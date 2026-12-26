@@ -1,4 +1,6 @@
 import { DataSource } from 'typeorm';
+import { REASON } from '../../contract/states/run-state';
+import { countQueries } from '../../testing/query-count.spec-helpers';
 import { DocumentEntity, RunEntity } from '../entities';
 import { ServerStallEntity } from '../waits/server-stall.entities';
 import { repositoryDatabase } from '../repository.spec-helpers';
@@ -128,5 +130,227 @@ describe('StatsRepository', () => {
     } finally {
       await db.close();
     }
+  });
+
+  describe('the medians of a range', () => {
+    const DAY = '2026-11-10T08:00:00.000Z';
+    const merged = (at: string): string => JSON.stringify({ merged: { 'acme/demo': { sha: 'abc', by: 'ada', at } } });
+    const closed = JSON.stringify({ closed: { repo: 'acme/demo', by: null, at: '2026-11-09T08:00:00.000Z' } });
+    /** A run done and closed: a skipped run is done with no merge outcome. */
+    const done = { status: 'done', state: 'done', mergeOutcome: closed };
+
+    /** Saves the runs, each parent before the subtasks that name it by `parent` (an index into the list). */
+    async function medians(
+      runs: (Partial<RunEntity> & { parent?: number })[],
+      since: string | null = null,
+      tzOffset = 0,
+    ) {
+      const db = await repositoryDatabase();
+      try {
+        const saved: RunEntity[] = [];
+        for (const [index, { parent, ...fields }] of runs.entries()) {
+          const [row] = await db.app
+            .get(DataSource)
+            .getRepository(RunEntity)
+            .save([
+              {
+                ...run(`run-${index}`, DAY),
+                ...fields,
+                ...(parent === undefined ? {} : { parentRunId: saved[parent].id }),
+              },
+            ]);
+          saved.push(row);
+        }
+        return await db.app.get(StatsRepository).mediansOf(since, tzOffset);
+      } finally {
+        await db.close();
+      }
+    }
+
+    it('gives null medians and no day for a range with no runs, and sends one statement', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const found = await countQueries(db.app, () => db.app.get(StatsRepository).mediansOf(null, 0));
+
+        expect(found.result).toEqual({
+          range: { doneMs: null, toMergeMs: null },
+          days: new Map(),
+          tasks: { medianUsd: null, medianMs: null, medianReturns: null },
+          epics: { medianUsd: null, medianMs: null, medianReturns: null },
+        });
+        expect(found.statements).toBe(1);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('takes the median work time of the done runs with a time above 0, a run and its subtasks together', async () => {
+      const found = await medians([
+        { ...done, activeMs: 600_000 },
+        { ...done, activeMs: 1_500_000 },
+        { ...done, activeMs: 900_000, parent: 1 },
+        { ...done, activeMs: 0 },
+        { status: 'running', activeMs: 5_000_000 },
+      ]);
+
+      expect(found.range.doneMs).toBe(1_500_000);
+    });
+
+    it('counts a done run that has no state, as a run stored before states was', async () => {
+      const found = await medians([{ status: 'done', activeMs: 600_000, spentUsd: 2 }]);
+
+      expect(found.range.doneMs).toBe(600_000);
+      expect([found.tasks.medianUsd, found.tasks.medianMs]).toEqual([2, 600_000]);
+    });
+
+    it('leaves a run done in the range but created before it out of every median', async () => {
+      const found = await medians(
+        [
+          { ...done, activeMs: 600_000, createdAt: '2026-11-01T08:00:00.000Z', doneAt: DAY },
+          { ...done, activeMs: 2_400_000, doneAt: DAY },
+        ],
+        '2026-11-05T00:00:00.000Z',
+      );
+
+      expect(found.range.doneMs).toBe(2_400_000);
+    });
+
+    it('takes the median time to merge of the range and of each local day, and none for a closed run', async () => {
+      const found = await medians(
+        [
+          {
+            ...done,
+            createdAt: '2026-11-08T15:00:00.000Z',
+            doneAt: '2026-11-08T12:00:00.000Z',
+            mergeOutcome: merged('2026-11-08T14:00:00.000Z'),
+          },
+          {
+            ...done,
+            createdAt: '2026-11-08T15:30:00.000Z',
+            doneAt: '2026-11-08T12:00:00.000Z',
+            mergeOutcome: merged('2026-11-08T13:00:00.000Z'),
+          },
+          { ...done, createdAt: '2026-11-08T16:00:00.000Z', doneAt: '2026-11-08T16:00:00.000Z', mergeOutcome: closed },
+          {
+            ...done,
+            createdAt: '2026-11-10T09:00:00.000Z',
+            doneAt: '2026-11-10T10:00:00.000Z',
+            mergeOutcome: merged('2026-11-10T10:30:00.000Z'),
+          },
+        ],
+        null,
+        0,
+      );
+
+      expect(found.range.toMergeMs).toBe(3_600_000);
+      expect(found.days).toEqual(
+        new Map([
+          ['2026-11-08', 5_400_000],
+          ['2026-11-10', 1_800_000],
+        ]),
+      );
+    });
+
+    it('puts a run on the local day of its start, ahead of UTC for a viewer east of it', async () => {
+      const found = await medians(
+        [
+          {
+            ...done,
+            createdAt: '2026-11-08T23:30:00.000Z',
+            doneAt: '2026-11-09T00:00:00.000Z',
+            mergeOutcome: merged('2026-11-09T01:00:00.000Z'),
+          },
+        ],
+        null,
+        -60,
+      );
+
+      expect([...found.days.keys()]).toEqual(['2026-11-09']);
+    });
+
+    it('measures the time to merge from the latest merge of the run, and never below 0', async () => {
+      const outcome = JSON.stringify({
+        merged: {
+          a: { sha: '1', by: null, at: '2026-11-10T09:00:00.000Z' },
+          b: { sha: '2', by: null, at: '2026-11-10T11:00:00.000Z' },
+        },
+      });
+      const found = await medians([
+        { ...done, doneAt: '2026-11-10T10:00:00.000Z', mergeOutcome: outcome },
+        { ...done, doneAt: '2026-11-10T10:00:00.000Z', mergeOutcome: merged('2026-11-10T09:00:00.000Z') },
+      ]);
+
+      expect(found.range.toMergeMs).toBe(1_800_000);
+    });
+
+    it('gives a run no time to merge when a time of it is not a time, and reads the other runs', async () => {
+      const unreadable = JSON.stringify({ merged: { a: { sha: '1', by: null, at: 'x' } } });
+      const found = await medians([
+        { ...done, doneAt: '2026-11-10T10:00:00.000Z', mergeOutcome: unreadable },
+        { ...done, doneAt: 'x', mergeOutcome: merged('2026-11-10T11:00:00.000Z') },
+        { ...done, doneAt: '2026-11-10T10:00:00.000Z', mergeOutcome: merged('2026-11-10T10:30:00.000Z') },
+      ]);
+
+      expect(found.range.toMergeMs).toBe(1_800_000);
+    });
+
+    it('takes the median spend of tasks in cents and of epics with their subtasks, and leaves a planned run out', async () => {
+      const planned = { status: 'waiting', state: 'waiting', stateReason: JSON.stringify({ code: REASON.notStarted }) };
+      const found = await medians([
+        { ...done, spentUsd: 2 },
+        { ...done, spentUsd: 4.004 },
+        { ...done, spentUsd: 30 },
+        { ...planned, spentUsd: 1000 },
+        { ...done, spentUsd: 1 },
+        { ...done, spentUsd: 2, parent: 4 },
+        { ...done, spentUsd: 3.5, parent: 4 },
+      ]);
+
+      expect(found.tasks.medianUsd).toBe(3.5);
+      expect(found.epics.medianUsd).toBe(6.5);
+    });
+
+    it('takes the median time of tasks from their work and of epics from start to done, leaving out times of 0', async () => {
+      const found = await medians([
+        { ...done, activeMs: 0 },
+        { ...done, activeMs: 10 },
+        { ...done, activeMs: 20 },
+        { ...done, activeMs: 40 },
+        { ...done, createdAt: DAY, doneAt: '2026-11-10T10:00:00.000Z' },
+        { ...done, activeMs: 5, parent: 4 },
+      ]);
+
+      expect(found.tasks.medianMs).toBe(15);
+      expect(found.epics.medianMs).toBe(7_200_000);
+    });
+
+    it('takes the median returns of finished tasks, and of an epic with the returns of its subtasks', async () => {
+      const found = await medians([
+        { ...done, returns: 1 },
+        { ...done, returns: 4 },
+        { ...done, returns: 2 },
+        { ...done, returns: 1 },
+        { ...done, returns: 2, parent: 3 },
+        { status: 'running', returns: 9 },
+      ]);
+
+      expect(found.tasks.medianReturns).toBe(2);
+      expect(found.epics.medianReturns).toBe(3);
+    });
+
+    it('leaves a skipped task and a task still working out of the medians, and keeps a skipped subtask in its epic', async () => {
+      /** A run skipped as `skipRun` stores it: done, with no merge outcome. */
+      const skipped = { status: 'done', state: 'done', mergeOutcome: null };
+      const found = await medians([
+        { ...done, spentUsd: 1, returns: 0, mergeOutcome: closed },
+        { ...done, spentUsd: 3, parent: 0, mergeOutcome: closed },
+        { ...skipped, spentUsd: 5, parent: 0 },
+        { ...skipped, spentUsd: 100 },
+        { status: 'running', spentUsd: 50 },
+      ]);
+
+      expect(found.tasks.medianUsd).toBe(3);
+      expect(found.epics.medianUsd).toBe(9);
+    });
   });
 });

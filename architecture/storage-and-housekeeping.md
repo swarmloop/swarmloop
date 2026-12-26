@@ -20,11 +20,40 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The move runs before the run-files pass, which then stores an old install's session and output files in the database.
 - **What is written once:** documents, events and stalls are appended and never rewritten.
   A newer document of a kind supersedes the older one.
+  The number of messages of a backlog's chat is kept in `backlog_message_totals`, changed only by `changeMessageTotal`, in the transaction of the write that adds or removes a message, so the chat page says how many older messages it leaves out without counting them.
 - **A write of a run** sets only the columns its writer changed, so a copy read earlier never sets back a change made since; after the write the copy is the stored row.
 - **A change of a run's row** goes through one door, `RunRepository.change`.
   It writes the columns its apply changed only while each still holds the value read (c01's record, `history/runs/run-read.ts`, through `history/runs/conditional-write.ts`).
   A write that lost a race is applied again on the row as it is now, in the same process one at a time.
   Rows are created in two places inside `history/`: `RunRepository.insertRun`, and `CommandRepository.accept`, which creates the row of a command for a run that does not exist yet inside its own transaction.
+- **Query count and budget:** every statement of every client of the database's pool is counted under the operation that sent it, with its text, the digest of its values and the rows it returned.
+  `GuardedDataSource.initialize` installs the counter once for the pool (`history/database/query-count.ts`), so the server, the TypeORM CLI and every test go through it, and nothing else counts queries.
+  An operation (`core/runtime/operation.ts`, one async context) is one of six kinds: a request, a live answer, a background pass, a change of a run's status, the end of a visit and a step.
+  An operation started inside another counts every statement to itself and to every open operation around it, and an operation that has ended counts nothing more, also in a timer it left behind.
+  A request starts in `RequestOperation` (`api/request/operation.ts`), which `ApiModule.configure` applies to every route and which names the operation `<METHOD> <route pattern>` once routing has resolved.
+  A live answer starts in `LiveWatches.send`, named `live <watch name>`, and a socket message of the gateway starts one named `live watch`, `live overview` or `live stats`, and a socket's first reads (`handleConnection`) run in one named `live connect`.
+  A pass owner registers `{ name, run }` in the pass register (`core/runtime/pass-register.ts`) in its constructor: `backlog pass`, `reconciler pass`, `housekeeping prune`, `housekeeping free runs` and `readiness rebuild`.
+  Its timer runs the pass through the register, which keeps the pass inside a pass operation until the work it started has ended, and the register lists the passes by name.
+  A step starts in `runInStepScope`, named `step <step name>`, and lasts until its events are written.
+  A change of a run's status runs in `inStatusChange` of `history/run-state.ts`, and `writeRunState` notes the run's key as changed in every open operation.
+  What a nested status change or visit end sent is judged by its own budget and is left out of the request, live answer, pass or step around it.
+  A planner turn runs in a `planner turn` operation of its own: what it sends is left out of the pass or request that woke it, and it has a budget of 60, judged with the two repeat rules like every other operation.
+  The one budget is `history/database/query-budget.ts`: a read request at most 8 queries, the run page and the Overview at most 15, a live answer 8 and the answers of `step`, `runs` and the Overview 15, a status change and a visit end 20, a step 15, and a pass 15 plus 2 for each run or repository it changed.
+  The backlog pass has a number of its own, 25 plus the same 2 for each change: it reads each kind of fact once, and with every case active (a green main, waiting runs with held questions, epics on a main move, runs woken from the main wait) that is more kinds than 15.
+  It adds 8 for each repository the checks report pass looks at and 30 for each report it sends.
+  The checks report pass notes each repository it looks at and each report it sends with the note a changed run uses (`note` in `core/runtime/operation.ts`), so the report of the pass carries those counts beside the changed ones.
+  A number of its own sits in `OWN_BUDGETS` with its reason, and every other operation keeps its number.
+  A number in the budget file is a signal that an operation grew, not a requirement.
+  A change that needs more queries while every strict rule holds raises its operation's number in the same change, with a reason that names what the added queries read and why a query already sent does not hold it, and the new number is the count measured.
+  Raising a number this way is not a loosened assertion and needs no question to a person or a planner.
+  The strict rules never move: no query twice with the same values, none once for each item, the same count and rows on a small and a large database, no full read of a growing table, and no read over every run.
+  A request that is not a GET has no count limit.
+  In every operation no statement is sent twice with the same values, and no statement text is sent 3 or more times with different values, which is one query for each item of a list; the statements of a transaction's own control are left out of these two rules.
+  `judge` gives the findings of an operation's report.
+  The counter writes a breach once an hour for each operation and its findings, counted by the clock of the database that installed it, with the count of breaches since its last line.
+  A breach with other findings is written at once as its own line, and a line holds the counts and the statement texts and never a value.
+  `QUERY_BUDGET_EXCEPTIONS` lists the operations whose work follows what a code host answers, each with its reason, and a spec pins its length so CI fails when it grows.
+  Specs count through `countQueries` and `measureStatements` (`server/src/testing/query-count.spec-helpers.ts`), and `meterDatabase` reads the same counter.
 - **The disk guard** stops a step from starting on a disk it may fill.
   It frees old runs first (not when the retention is never), then docker leftovers, and only then makes the run wait (`MIN_FREE_GB`).
 - **Retention** removes everything a finished run leaves, and every ended command of no run (creating a repository, refreshing the remote list), after the retention days, a stored server setting an admin changes in Settings (3, 7 or 30 days, or never; 7 by default; the old `RETAIN_DONE_DAYS` of the environment is imported once), and deleting a run removes everything of it, the texts of its calls included.

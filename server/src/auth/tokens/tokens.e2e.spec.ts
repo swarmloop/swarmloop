@@ -65,7 +65,7 @@ describe('personal tokens', () => {
     expect(run?.startedBy).toBe('ann');
     expect(run?.agents).toEqual(agents);
     const credentials = app.app.get(PersonalCredentials);
-    expect(await credentials.credentialKey('claude', run?.startedBy ?? null)).toBe('ann');
+    expect((await credentials.credentialKeysOf(['claude'], ['ann']))('claude', run?.startedBy ?? null)).toBe('ann');
     expect((await credentials.runtimeCredential('claude', run?.startedBy ?? null))?.value).toBe(OWN_KEY);
   });
 
@@ -144,9 +144,9 @@ describe('personal tokens', () => {
     const bob = await made('bob');
     expect(((await send('/tokens', bob.session).then((r) => r.json())) as TokensView).tokens).toHaveLength(1);
     await send(`/tokens/${ann.created.id}`, bob.session, 'DELETE');
-    expect(await app.app.get(PersonalTokens).personOf(ann.created.value)).toBe('ann');
+    expect((await app.app.get(PersonalTokens).tokenOf(ann.created.value))?.login).toBe('ann');
     expect((await send(`/tokens/${ann.created.id}`, ann.session, 'DELETE')).status).toBe(204);
-    expect(await app.app.get(PersonalTokens).personOf(ann.created.value)).toBeNull();
+    expect(await app.app.get(PersonalTokens).tokenOf(ann.created.value)).toBeNull();
   });
 });
 

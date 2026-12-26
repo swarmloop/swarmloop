@@ -51,15 +51,10 @@ async function withService(body: (service: AllTimeFactsService, db: Db) => Promi
   }
 }
 
-/** The runs' rows, read on each call as the caller of the service holds them. */
-async function allTimeOf(service: AllTimeFactsService, db: Db) {
-  return service.of(await db.app.get(FigureReads).runRows(null));
-}
-
 describe('AllTimeFactsService', () => {
   it('gives zero figures and no epic before any run merged', () =>
-    withService(async (service, db) => {
-      const facts = await allTimeOf(service, db);
+    withService(async (service) => {
+      const facts = await service.of();
 
       expect(facts.firstTry).toEqual({ merged: 0, firstTry: 0 });
       expect(facts.epics).toEqual({ epicCount: 0, taskCount: 0, averageEpicUsd: 0, averageTaskUsd: 0, priciest: null });
@@ -76,15 +71,15 @@ describe('AllTimeFactsService', () => {
         await mergedRun(db, key, { activeMs });
       }
 
-      expect((await allTimeOf(service, db)).times).toEqual({ taskMs: 2000, epicMs: null });
+      expect((await service.of()).times).toEqual({ taskMs: 2000, epicMs: null });
     }));
 
   it('shows a merge between two calls in the next answer, with nothing counted in between', () =>
     withService(async (service, db) => {
       await mergedRun(db, 'a', { spentUsd: 2 });
-      const first = await allTimeOf(service, db);
+      const first = await service.of();
       await mergedRun(db, 'b', { spentUsd: 4, returns: 1 });
-      const second = await allTimeOf(service, db);
+      const second = await service.of();
 
       expect(first.firstTry).toEqual({ merged: 1, firstTry: 1 });
       expect(second.firstTry).toEqual({ merged: 2, firstTry: 1 });
@@ -124,7 +119,7 @@ describe('AllTimeFactsService', () => {
         await data.transaction((manager) => addOutcomeChange(manager, epic.id, OPEN));
       }
 
-      const { epics: found, times } = await allTimeOf(service, db);
+      const { epics: found, times } = await service.of();
 
       expect(found).toMatchObject({ epicCount: 2, averageEpicUsd: 3 });
       expect(found.priciest).toEqual({
@@ -145,10 +140,9 @@ describe('AllTimeFactsService', () => {
       await db.app.get(DocumentRepository).putDocument(run, 'brief', 'THE-BRIEF-TEXT');
       // What the stored document set off in the background ends before the meter starts.
       await backgroundWork.settled();
-      const runs = await db.app.get(FigureReads).runRows(null);
       const meter = meterDatabase(db.app.get(DataSource));
 
-      const { result, sources, strings } = await meter.measure(() => service.of(runs));
+      const { result, sources, strings } = await meter.measure(() => service.of());
 
       expect(sources.filter((source) => /agent_exchanges|step_stats|loop_events|documents/.test(source))).toEqual([]);
       expect(sources.filter((source) => /figure_totals/.test(source))).toHaveLength(1);

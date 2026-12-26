@@ -1,4 +1,5 @@
 import type { BacklogChange } from '../../live/change';
+import type { DecisionRecord } from './writers';
 import { LiveHub } from '../../live/live.hub';
 import type { BacklogRepository } from './backlog.repository';
 import { NOW, seedBacklog, task, withBacklogs } from './backlog.repository.spec-helpers';
@@ -85,7 +86,7 @@ describe('BacklogRepository', () => {
           own: false,
           mergeMode: false,
           milestones: [],
-          decisions: 0,
+          firstDecisionId: null,
           requirements: false,
           events: 0,
           descriptions: [],
@@ -113,6 +114,7 @@ describe('BacklogRepository', () => {
       withBacklogs(async (backlogs, db) => {
         const id = (await seedBacklog(backlogs)).id as number;
         const { backlogChanges } = heardBy(db);
+        const decided: DecisionRecord[] = [];
 
         await backlogs.transaction(async (writers) => {
           const milestone = await writers.saveMilestone({
@@ -131,7 +133,8 @@ describe('BacklogRepository', () => {
           });
           await writers.saveTask(task(id, 'first', { milestoneId: milestone.id as number, depends: [] }));
           await writers.saveTask(task(id, 'second', { milestoneId: milestone.id as number, depends: [] }));
-          await writers.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW });
+          decided.push(await writers.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW }));
+          await writers.addDecision({ backlogId: id, text: 'Use Postgres', who: 'ada', createdAt: NOW });
           await writers.recordEvent(id, 'turn-1', 'action', { action: 'add tasks' });
           await writers.recordEvent(id, 'turn-1', 'action', { action: 'add tasks' });
           await writers.saveBacklog({ ...(await writers.findBacklog('swarmloop'))!, paused: false });
@@ -146,7 +149,7 @@ describe('BacklogRepository', () => {
             descriptions: ['first', 'second'],
             removedTasks: [],
             milestones: [2],
-            decisions: 1,
+            firstDecisionId: decided[0].id,
             requirements: true,
             events: 1,
           },

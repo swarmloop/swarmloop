@@ -11,13 +11,9 @@ import { waitingRow } from '../runs/run-new-rows';
 import type { BacklogChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
 import * as reads from './record-reads';
-import type { LastMerge, LatestMainEvent, MilestoneOfBacklog } from './record-reads';
+import type { LastMerge, LatestMainEvent, MilestoneOfBacklog, TaskOwner } from './record-reads';
 import {
   freeKey,
-  taskRunOn,
-  taskRunsOn,
-  tasksOn,
-  toTasks,
   writersOn,
   type PlannedRun,
   type BacklogEventRecord,
@@ -31,8 +27,11 @@ import {
   type DecisionRecord,
   type Facts,
   type MilestoneRecord,
+  type NoteLive,
   type RequirementRecord,
 } from './writers';
+import { passRuns, passTasks, taskRunOn, taskRunsOn, tasksOn, toTasks, type PassScope } from './rows/task-reads';
+import type { ListedRun } from '../runs/reads/listed-runs';
 import { transaction } from '../database/transaction';
 import { TaskWriteLog, touching, type TaskWriteListener } from './task-writes';
 
@@ -81,6 +80,11 @@ export class BacklogRepository implements BacklogWriters {
     return reads.findBacklog(this.dataSource.manager, name);
   }
 
+  /** The backlogs with these ids in id order, in one statement. */
+  backlogsOf(ids: readonly number[]): Promise<BacklogRecord[]> {
+    return reads.backlogsOf(this.dataSource.manager, ids);
+  }
+
   /** Whether the backlog exists and is not paused, as stored now: the read a step makes right before it changes something. */
   isOpen(id: number): Promise<boolean> {
     return reads.isOpen(this.dataSource.manager, id);
@@ -88,6 +92,16 @@ export class BacklogRepository implements BacklogWriters {
 
   milestones(backlogId: number): Promise<MilestoneRecord[]> {
     return reads.milestones(this.dataSource.manager, backlogId);
+  }
+
+  /** The milestones of the backlogs in scope by backlog id, in one statement. */
+  milestonesIn(scope: PassScope): Promise<Map<number, MilestoneRecord[]>> {
+    return reads.milestonesIn(this.dataSource.manager, scope);
+  }
+
+  /** The requirements of the backlogs by backlog id, in one statement. */
+  requirementsOf(backlogIds: readonly number[]): Promise<Map<number, RequirementRecord[]>> {
+    return reads.requirementsOf(this.dataSource.manager, backlogIds);
   }
 
   requirements(backlogId: number): Promise<RequirementRecord[]> {
@@ -111,18 +125,35 @@ export class BacklogRepository implements BacklogWriters {
 
   /**
    * The tasks of a backlog in plan order, with the run row of each started task by its run key, from the one read;
-   * `only` narrows them to some slugs or some milestones.
+   * `only` narrows them to some slugs or some milestones; `withDependents` also answers, by run id, the runs that depend on them.
    */
   taskRuns(
     backlogId: number,
     only?: Parameters<typeof taskRunsOn>[2],
-  ): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
-    return taskRunsOn(this.dataSource.manager, backlogId, only);
+    withDependents?: boolean,
+  ): ReturnType<typeof taskRunsOn> {
+    return taskRunsOn(this.dataSource.manager, backlogId, only, withDependents);
   }
 
   /** One task of a backlog by its slug with its run row; null when the backlog holds none. */
   taskRun(backlogId: number, slug: string): Promise<{ task: BacklogTaskRecord; run: RunEntity } | null> {
     return taskRunOn(this.dataSource.manager, backlogId, slug);
+  }
+
+  /**
+   * The tasks of the backlogs in scope in backlog and plan order with their dependencies, and their run rows, in two
+   * statements. `openMilestones` are the ids of the milestones that are not accepted, whose settled tasks it reads too.
+   */
+  passTasks(
+    scope: PassScope,
+    openMilestones: readonly number[],
+  ): Promise<{ tasks: BacklogTaskRecord[]; rows: RunEntity[] }> {
+    return passTasks(this.dataSource.manager, scope, openMilestones);
+  }
+
+  /** The runs, as a list reads them, of the given task keys in the backlogs in scope and every part below them, in one statement. */
+  passRuns(keys: readonly string[], scope: PassScope): Promise<ListedRun[]> {
+    return passRuns(this.dataSource.manager, keys, scope);
   }
 
   /** The task whose started run has this key; a task whose run is still planned has no run key. */
@@ -153,9 +184,9 @@ export class BacklogRepository implements BacklogWriters {
     return reads.findTaskOfRun(this.dataSource.manager, run);
   }
 
-  /** For each run key, the key of the backlog task run it belongs to: its own, or its epic's; keys of no task are left out. */
-  taskKeysOf(runKeys: string[]): Promise<Map<string, string>> {
-    return reads.taskKeysOf(this.dataSource.manager, runKeys);
+  /** For each run key, the backlog task run it belongs to: its own, or its epic's, with its backlog, slug and milestone; keys of no task are left out. */
+  taskOwnersOf(runKeys: string[]): Promise<Map<string, TaskOwner>> {
+    return reads.taskOwnersOf(this.dataSource.manager, runKeys);
   }
 
   /** The backlog, milestone and task slug of each run key that a task holds; other keys are left out. */
@@ -177,9 +208,14 @@ export class BacklogRepository implements BacklogWriters {
     return reads.decisions(this.dataSource.manager, backlogId);
   }
 
-  /** The newest `count` decisions, oldest first, and how many the backlog has. */
-  decisionTail(backlogId: number, count: number): Promise<{ added: DecisionRecord[]; total: number }> {
-    return reads.decisionTail(this.dataSource.manager, backlogId, count);
+  /** The decisions from the one with this id on, oldest first. */
+  decisionTail(backlogId: number, firstDecisionId: number): Promise<DecisionRecord[]> {
+    return reads.decisionTail(this.dataSource.manager, backlogId, firstDecisionId);
+  }
+
+  /** The id of the newest decision of a backlog; null when it has none. */
+  lastDecisionId(backlogId: number): Promise<number | null> {
+    return reads.lastDecisionId(this.dataSource.manager, backlogId);
   }
 
   /** The newest events first. */
@@ -188,8 +224,13 @@ export class BacklogRepository implements BacklogWriters {
   }
 
   /** The newest change of a task's description, read over the whole backlog with no window; null when it never changed. */
-  lastDescriptionChange(backlogId: number, slug: string): Promise<BacklogEventRecord | null> {
-    return reads.lastDescriptionChange(this.dataSource.manager, backlogId, slug);
+  async lastDescriptionChange(backlogId: number, slug: string): Promise<BacklogEventRecord | null> {
+    return (await this.lastDescriptionChanges(backlogId, [slug])).get(slug) ?? null;
+  }
+
+  /** The newest change of the description of each of these tasks, by slug, in one statement; a task that never changed is left out. */
+  lastDescriptionChanges(backlogId: number, slugs: readonly string[]): Promise<Map<string, BacklogEventRecord>> {
+    return reads.lastDescriptionChanges(this.dataSource.manager, backlogId, slugs);
   }
 
   /** Whether the backlog has an event with this key. */
@@ -197,9 +238,9 @@ export class BacklogRepository implements BacklogWriters {
     return reads.hasEvent(this.dataSource.manager, backlogId, key);
   }
 
-  /** The kind of the newest main event of a repository in a backlog, or null when there is none. */
-  latestMainEvent(backlogId: number, repository: string): Promise<'main-red' | 'main-green' | null> {
-    return reads.latestMainEvent(this.dataSource.manager, backlogId, repository);
+  /** Which of the event keys each backlog has stored, by backlog id, in one statement. */
+  knownEventKeys(pairs: readonly { backlogId: number; key: string }[]): Promise<Map<number, Set<string>>> {
+    return reads.knownEventKeys(this.dataSource.manager, pairs);
   }
 
   /** The newest main event of each repository of each backlog, in one statement. */
@@ -253,6 +294,10 @@ export class BacklogRepository implements BacklogWriters {
 
   holdTask(id: number, readRevision: number): Promise<boolean> {
     return this.writers.holdTask(id, readRevision);
+  }
+
+  writeNote(row: RunEntity, note: string, live: NoteLive): Promise<boolean> {
+    return this.transaction((writers) => writers.writeNote(row, note, live));
   }
 
   /** A stored key is looked up first and sends no insert; insertedOnce and the unique index still refuse a race. */

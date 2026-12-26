@@ -33,7 +33,7 @@ async function seedWebRun(db: Database, key: string, doneAt: string) {
 
 /** What the pass holds when it asks for a report: the finished runs of the backlog, and the report before and the task between, if any. */
 async function heldOf(db: Database, before: ChecksReportEntity | null = null, tuningBetween: string | null = null) {
-  return { runs: await db.app.get(ChecksReportInputs).finishedRuns(1, 'web', 20), before, tuningBetween };
+  return { runs: await db.app.get(ChecksReportInputs).finishedRuns(1, 'web'), before, tuningBetween };
 }
 
 function builderOf(db: Database): ChecksReportBuilder {

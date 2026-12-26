@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
 import type { StepEventDraft } from '../../contract/steps/step-events';
+import type { LiveChange } from '../../live/change';
+import { LiveHub } from '../../live/live.hub';
 import { BacklogRepository } from '../backlog/backlog.repository';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { CiJobRepository } from '../checks-figures/ci-job.repository';
@@ -168,6 +170,32 @@ describe('RunRemoval', () => {
     }
   });
 
+  it('remove tells the backlog its run counted in, read before the rows go', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await seed(db, 'run-1');
+      const backlog = await db.app.get(BacklogRepository).saveBacklog({
+        name: 'swarmloop',
+        owner: 'ada',
+        repositories: ['web'],
+        mergeMode: 'ok',
+        paused: true,
+        createdAt: NOW,
+      });
+      await db.app.get(DataSource).query('UPDATE runs SET backlog_id = $1 WHERE id = $2', [backlog.id, run.id]);
+      const heard: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => heard.push(change));
+      await db.app.get(RunRemoval).remove(run);
+      expect(heard).toContainEqual({
+        kind: 'removed',
+        key: 'run-1',
+        scope: [{ milestoneId: null, backlogId: backlog.id }],
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
   it('remove deletes the ci_jobs rows of the run and leaves those of another run', async () => {
     const db = await repositoryDatabase();
     try {
@@ -189,9 +217,10 @@ describe('RunRemoval', () => {
       const kept = await seed(db, 'run-2');
       const data = db.app.get(DataSource);
       for (const run of [removed, kept]) {
-        await data.query(`INSERT INTO checks_pending_runs (run_id, created_at) VALUES ($1, '2026-12-20T10:00:00.000Z')`, [
-          run.id,
-        ]);
+        await data.query(
+          `INSERT INTO checks_pending_runs (run_id, created_at) VALUES ($1, '2026-12-20T10:00:00.000Z')`,
+          [run.id],
+        );
       }
       await db.app.get(RunRemoval).remove(removed);
       const rows: Array<{ run_id: number }> = await data.query('SELECT run_id FROM checks_pending_runs');

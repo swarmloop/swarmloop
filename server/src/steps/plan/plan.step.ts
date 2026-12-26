@@ -1,5 +1,5 @@
 import { agentFor } from '../../config/agents/agents';
-import type { RunEntity } from '../../history/entities';
+import type { RunEntity, StepStatEntity } from '../../history/entities';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { AgentProfile, InputSpec, StepCapabilities, StepInput, StepResult } from '../contract/step-contract';
@@ -185,7 +185,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const looks = await approvedLooks(ctx.opened.run, this.looksDeps());
     const checkPages = withLookPages((await ctx.reread(ARTIFACTS.checkPages)) ?? [], looks);
     const design = await designRulesOf(mounts);
-    const round = await this.roundOf(ctx.opened.run);
+    const round = this.roundOf(ctx.opened.stats);
     const drawing = await drawingOf({ capture: this.capture, config: this.config }, ctx, {
       environment,
       mounts,
@@ -331,8 +331,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
   }
 
   /** The number of this plan visit as text: the pictures of one visit share it. */
-  private async roundOf(run: RunEntity): Promise<string> {
-    const stats = await this.visits.listStats(run.id);
+  private roundOf(stats: StepStatEntity[]): string {
     return String(stats.filter((stat) => stat.step === this.name).length + 1);
   }
 

@@ -39,7 +39,7 @@ describe('EpicFiles', () => {
       const { id, milestoneId } = await backlogWithEpic(h);
       await h.seedTask(id, 'other', { milestoneId, files: ['server/src/db/'] });
       await splitInto(h, 'epic-1', { one: ['server/src/db/run.ts'], two: ['brief.md', 'two.ts'] });
-      const backlogs = await h.backlogs.listBacklogs();
+      const backlogs = await h.passState();
 
       await h.epicFiles.run(backlogs);
 
@@ -63,7 +63,7 @@ describe('EpicFiles', () => {
       await h.seedTask(id, 'planned', { milestoneId, files: ['p.ts'] });
       await splitInto(h, 'epic-1', { one: ['brief.md'] });
 
-      await h.epicFiles.run(await h.backlogs.listBacklogs());
+      await h.epicFiles.run(await h.passState());
 
       expect((await h.task(id, 'epic')).revision).toBe(0);
       expect((await h.task(id, 'planned')).revision).toBe(0);
@@ -75,7 +75,7 @@ describe('EpicFiles', () => {
       const run = (await h.runs.findRun('epic-1')) as RunEntity;
       await h.db.app.get(DocumentRepository).putDocument(run, SUBTASKS_KIND, '[{"id":"one","title":"one"}]');
 
-      await h.epicFiles.run(await h.backlogs.listBacklogs());
+      await h.epicFiles.run(await h.passState());
 
       expect((await h.task(id, 'epic')).files).toEqual(['brief.md']);
     }));
@@ -84,15 +84,25 @@ describe('EpicFiles', () => {
     withHarness(async (h) => {
       const { id } = await backlogWithEpic(h);
       await splitInto(h, 'epic-1', { one: ['one.ts'] });
-      const documents = h.db.app.get(DocumentRepository);
-      const read = documents.latestBody.bind(documents);
-      jest.spyOn(documents, 'latestBody').mockImplementationOnce(async (key, kind) => {
-        await h.backlogs.saveTask({ ...(await h.task(id, 'epic')), mergeOk: true });
-        return read(key, kind);
-      });
+      const state = await h.passState();
+      await h.backlogs.saveTask({ ...(await h.task(id, 'epic')), mergeOk: true });
 
-      await h.epicFiles.run(await h.backlogs.listBacklogs());
+      await h.epicFiles.run(state);
 
       expect(await h.task(id, 'epic')).toMatchObject({ files: ['brief.md', 'one.ts'], mergeOk: true });
+    }));
+
+  it('reads no document of its own: the subtasks of a run come from the pass state', () =>
+    withHarness(async (h) => {
+      const { id } = await backlogWithEpic(h);
+      await splitInto(h, 'epic-1', { one: ['one.ts'] });
+      const state = await h.passState();
+      const documents = h.db.app.get(DocumentRepository);
+      const read = jest.spyOn(documents, 'latestBody');
+
+      await h.epicFiles.run(state);
+
+      expect(read).not.toHaveBeenCalled();
+      expect((await h.task(id, 'epic')).files).toEqual(['brief.md', 'one.ts']);
     }));
 });

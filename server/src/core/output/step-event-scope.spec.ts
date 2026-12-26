@@ -1,7 +1,15 @@
 import type { StepEventDraft } from '../../contract/steps/step-events';
 import { enteredBefore } from './entered-marks';
 import { FakeClock } from '../fake-clock.spec-helpers';
-import { recordStepEvent, runInStepScope, startCommandSpan, withScopeStep } from './step-event-scope';
+import { currentOperations, onOperationEnd, recordStatement, type OperationReport } from '../runtime/operation';
+import {
+  holdStepEvent,
+  recordStepEvent,
+  recordStepEvents,
+  runInStepScope,
+  startCommandSpan,
+  withScopeStep,
+} from './step-event-scope';
 
 function scope(runId: number, events: StepEventDraft[]) {
   return {
@@ -25,6 +33,24 @@ describe('step event scope', () => {
     ).not.toThrow();
   });
 
+  it('counts the statements of a step, and of the events it writes, in an operation named for the step', async () => {
+    const reports: OperationReport[] = [];
+    const stop = onOperationEnd((report) => reports.push(report));
+    const written = scope(9, []);
+    written.sink = () => {
+      recordStatement(currentOperations(), { text: 'INSERT INTO step_events', values: [], rows: 0 });
+      return Promise.resolve();
+    };
+    await runInStepScope(written, () => {
+      recordStatement(currentOperations(), { text: 'SELECT own', values: [], rows: 1 });
+      recordStepEvent({ kind: 'attempt.finished', route: 'ok', summary: 'done' });
+      return Promise.resolve();
+    });
+    stop();
+    expect(reports.map((report) => [report.kind, report.name])).toEqual([['step', 'step commit']]);
+    expect(reports[0].statements.map((one) => one.text)).toEqual(['SELECT own', 'INSERT INTO step_events']);
+  });
+
   it('marks the step it runs as the last entered callback', async () => {
     await runInStepScope(scope(8, []), () => Promise.resolve());
     expect(enteredBefore(Date.now())).toBe('step commit');
@@ -42,6 +68,64 @@ describe('step event scope', () => {
       { summary: 'two', runId: 7, attemptId: 'attempt-7', step: 'commit' },
     ]);
     expect(events.some((event) => 'seq' in event)).toBe(false);
+  });
+
+  it('hands events recorded together to the batch sink once, and one by one to the sink of a scope without it', async () => {
+    const bodies = [
+      { kind: 'attempt.finished' as const, route: 'ok' as const, summary: 'one' },
+      { kind: 'attempt.finished' as const, route: 'ok' as const, summary: 'two' },
+    ];
+    const batches: StepEventDraft[][] = [];
+    await runInStepScope(
+      {
+        ...scope(7, []),
+        sinkAll: (events) => {
+          batches.push(events);
+          return Promise.resolve();
+        },
+      },
+      () => {
+        recordStepEvents(bodies);
+        return Promise.resolve();
+      },
+    );
+    expect(batches.map((batch) => batch.map((event) => [event.runId, 'summary' in event && event.summary]))).toEqual([
+      [
+        [7, 'one'],
+        [7, 'two'],
+      ],
+    ]);
+    const single: StepEventDraft[] = [];
+    await runInStepScope(scope(7, single), () => {
+      recordStepEvents(bodies);
+      return Promise.resolve();
+    });
+    expect(single.map((event) => 'summary' in event && event.summary)).toEqual(['one', 'two']);
+  });
+
+  it('writes a held event in front of the next write, and at the end of the step when nothing else is recorded', async () => {
+    const started = { kind: 'attempt.started' as const, stepKind: 'server' as const, agent: null };
+    const finished = { kind: 'attempt.finished' as const, route: 'ok' as const, summary: 'done' };
+    const batches: string[][] = [];
+    const sinkAll = (events: StepEventDraft[]) => {
+      batches.push(events.map((event) => event.kind));
+      return Promise.resolve();
+    };
+    await runInStepScope({ ...scope(7, []), sinkAll }, () => {
+      holdStepEvent(started);
+      recordStepEvents([finished, finished]);
+      recordStepEvent(finished);
+      return Promise.resolve();
+    });
+    await runInStepScope({ ...scope(7, []), sinkAll }, () => {
+      holdStepEvent(started);
+      return Promise.resolve();
+    });
+    expect(batches).toEqual([
+      ['attempt.started', 'attempt.finished', 'attempt.finished'],
+      ['attempt.finished'],
+      ['attempt.started'],
+    ]);
   });
 
   it('hands the output of a tool call to the sink beside its event, in recording order', async () => {

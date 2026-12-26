@@ -7,7 +7,6 @@ import { PhaseTimes } from '../../../core/output/phase-times';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { CommandRepository } from '../../../history/commands/command.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
-import { FinalFiguresStore } from '../../../history/figures/final-figures.store';
 import type { ListedRun } from '../../../history/runs/reads/listed-runs';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { runOver } from '../../../history/runs/reads/run-over';
@@ -15,6 +14,7 @@ import { LiveHub } from '../../../live/live.hub';
 import type { LiveChange } from '../../../live/change';
 import { backgroundWork } from '../../../core/runtime/background-work';
 import { PipelineService } from '../../../pipeline/pipeline.service';
+import { HeardRows } from './heard-rows';
 import { ALL_PARTS, CLAIM_PARTS, parentPartsOf, partsOf, touchesParent, type RowPart } from './change-parts';
 import { newestFirst } from './changes';
 import { newestFirst as runsNewestFirst, RowAssembly } from './row-assembly';
@@ -45,6 +45,8 @@ export class RunListRows implements OnModuleDestroy {
   private readonly named = new Set<string>();
   /** The rows as the last read or update left them, by key. */
   private readonly current = new Map<string, RunSummary>();
+  /** The run rows the changes carried since the last re-read. */
+  private readonly heard = new HeardRows();
   private built = false;
   private readonly work = backgroundWork.owner('RunListRows');
   private stop: (() => void) | undefined;
@@ -56,7 +58,6 @@ export class RunListRows implements OnModuleDestroy {
     backlogs: BacklogRepository,
     private readonly pipeline: PipelineService,
     private readonly clock: Clock,
-    figures: FinalFiguresStore,
     @Optional() private readonly live?: LiveHub,
   ) {
     this.assembly = new RowAssembly({
@@ -65,7 +66,6 @@ export class RunListRows implements OnModuleDestroy {
       backlogs,
       pipeline,
       clock,
-      figures,
     });
   }
 
@@ -217,7 +217,10 @@ export class RunListRows implements OnModuleDestroy {
     try {
       await this.reread(taken, touching, feeding, phases);
     } catch (error) {
-      for (const [key, parts] of taken) this.add(key, parts);
+      for (const [key, parts] of taken) {
+        this.heard.missed(key);
+        this.add(key, parts);
+      }
       for (const key of touching) this.touching.add(key);
       for (const [key, parts] of feeding) this.feeding.set(key, parts);
       throw error;
@@ -226,6 +229,7 @@ export class RunListRows implements OnModuleDestroy {
 
   /** The change says which parts of the row to read again, and whether its parent's row is touched. */
   private mark(change: LiveChange): void {
+    this.heard.hear(change);
     const parts = partsOf(change);
     if (parts.length > 0) this.add(change.key, parts);
     if (touchesParent(change)) this.touching.add(change.key);
@@ -245,6 +249,7 @@ export class RunListRows implements OnModuleDestroy {
   private markMoved(): void {
     for (const [key, entry] of this.assembly.kept) {
       if (entry.claimed === this.pipeline.claimed(key)) continue;
+      this.heard.missed(key);
       this.add(key, CLAIM_PARTS);
       this.touching.add(key);
     }
@@ -257,7 +262,9 @@ export class RunListRows implements OnModuleDestroy {
     phases: PhaseTimes,
   ): Promise<void> {
     const keys = [...taken.keys()];
-    const found = await phases.time('re-read', () => this.runs.listedRuns({ key: In(keys) }));
+    const { heard, unread } = this.heard.take(keys);
+    const read = unread.length > 0 ? await phases.time('re-read', () => this.runs.listedRuns({ key: In(unread) })) : [];
+    const found = [...heard, ...read].sort(runsNewestFirst);
     const foundKeys = new Set(found.map((run) => run.key));
     for (const key of keys) {
       if (foundKeys.has(key) || !this.assembly.kept.has(key)) continue;

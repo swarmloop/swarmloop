@@ -6,6 +6,7 @@ import { DocumentEntity, RunEntity } from '../entities';
 import { ServerStallEntity } from '../waits/server-stall.entities';
 import { character, textPosition } from '../database/sql-dialect';
 import { rows } from '../database/raw-query';
+import { parseMedians, rangeMediansSql, type MedianRow, type StatsMedians } from './range-medians';
 import type { RunNameRow } from './range-runs';
 import { TITLE_MARK_CHARACTERS } from '../documents/title-marks';
 
@@ -22,8 +23,8 @@ const PROMPT_FOR_TITLE = `CASE WHEN ${textPosition(`ltrim(substr(run.prompt, 1, 
 export type StatsStallRow = Pick<ServerStallEntity, 'startedAt' | 'durationMs' | 'kind'>;
 
 /**
- * What the statistics read besides the kept figures: the names of the runs, the server stalls and the requirements a run is
- * titled by. No figure is read here, and none is counted.
+ * What the statistics read besides the kept figures: the names of the runs, the server stalls, the requirements a run is
+ * titled by and the medians of the runs of the range, which the database works out in one statement.
  */
 @Injectable()
 export class StatsRepository {
@@ -41,6 +42,11 @@ export class StatsRepository {
        ${since === null ? '' : 'WHERE run.created_at >= :since'} ORDER BY run.id`,
       { marks: TITLE_MARK_CHARACTERS, since },
     );
+  }
+
+  /** Every median of the runs created at `since` or later (every run when null) for a viewer `tzOffset` minutes behind UTC, in one statement. */
+  async mediansOf(since: string | null, tzOffset: number): Promise<StatsMedians> {
+    return parseMedians(await rows<MedianRow>(this.runs.manager, rangeMediansSql(since !== null), { since, tzOffset }));
   }
 
   /** The server stalls that began at `since` or later (every stall when null), oldest first. */

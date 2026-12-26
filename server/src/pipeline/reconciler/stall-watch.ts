@@ -28,17 +28,22 @@ export class StallWatch {
   /** The runs to act on now. Nothing while the server is paused, so a rebuild never cuts a run just resumed. */
   async decisions(claimed: (key: string) => boolean): Promise<{ run: RunEntity; decision: StallDecision }[]> {
     if (this.gate.paused()) return [];
+    const listed = (await this.runs.listRuns({ state: 'waiting' })).filter(
+      (run) => run.stateReason === null && !claimed(run.key),
+    );
+    const commands = await this.commands.listForRuns(listed.map((run) => run.id));
+    const idle = listed.filter(
+      (run) => !(commands.get(run.id) ?? []).some((command) => ['accepted', 'executing'].includes(command.state)),
+    );
+    const visits = await this.visits.statsOfRuns(idle.map((run) => run.id));
     const due: { run: RunEntity; decision: StallDecision }[] = [];
-    for (const run of await this.runs.listRuns({ state: 'waiting' })) {
-      if (run.stateReason !== null || claimed(run.key)) continue;
-      const commands = await this.commands.listForRun(run.id);
-      if (commands.some((command) => ['accepted', 'executing'].includes(command.state))) continue;
+    for (const run of idle) {
       const decision = stallDecision({
         now: this.clock.now(),
         key: run.key,
         currentStep: run.currentStep,
-        visits: await this.visits.listStats(run.id),
-        commands,
+        visits: visits.get(run.id) ?? [],
+        commands: commands.get(run.id) ?? [],
       });
       if (decision) due.push({ run, decision });
     }

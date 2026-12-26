@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { measureStatements } from '../../testing/query-count.spec-helpers';
 import type { CallStart, RequestUsage } from './agent-call';
 import { AgentCallRepository } from './agent-call.repository';
 import { AgentCallTextRepository } from './agent-call-text.repository';
@@ -107,7 +108,6 @@ describe('AgentCallRepository', () => {
         { usd: 0, tokens: 0 },
       ]);
       expect(await data.query(`SELECT scope FROM figure_totals`)).toEqual([]);
-      expect(await data.query(`SELECT chat_id FROM chat_spend`)).toEqual([]);
     } finally {
       await db.close();
     }
@@ -306,18 +306,6 @@ describe('AgentCallRepository', () => {
       expect(await log.lastCallOfChat('chat-none')).toBeNull();
     }));
 
-  it('keeps the spend of a chat', () =>
-    withLog(async (log, data) => {
-      const turn = await log.open(start({ runKey: undefined, turnKey: 'turn-1', chatId: 'c-turn' }));
-      await log.addRequest(turn, request({ usd: 0.75 }));
-      const resumed = await log.open(start({ chatId: 'chat-1', resumed: true }));
-      await log.addRequest(resumed, request({ usd: 1 }));
-      const again = await log.open(start({ chatId: 'chat-1', resumed: true }));
-      await log.addRequest(again, request({ usd: 2 }));
-      expect(await data.query(`SELECT usd FROM chat_spend WHERE chat_id = 'chat-1'`)).toEqual([{ usd: 3 }]);
-      expect(await log.lastCallOfChat('chat-1')).toMatchObject({ id: again });
-    }));
-
   it('keeps the prompt size of the last request on the row', () =>
     withLog(async (log) => {
       const id = await log.open(start());
@@ -413,35 +401,17 @@ describe('AgentCallRepository', () => {
         }
       }));
 
-    it('adds what a call spent to its chat when the chat id is first written at its end', () =>
+    it('stores the chat a call first learns at its end without reading the row first', () =>
       withKept(async (log, data) => {
-        const chatSpend = (): Promise<unknown> => data.query(`SELECT chat_id AS "chatId", usd FROM chat_spend`);
         const id = await log.open(start({ chatId: undefined }));
         await log.addRequest(id, request());
-        expect(await chatSpend()).toEqual([]);
-        await log.finish(id, { ...end, chatId: 'chat-new' });
-        expect(await chatSpend()).toEqual([{ chatId: 'chat-new', usd: 0.5 }]);
-        await log.addRequest(id, request({ usd: 0.25 }));
-        expect(await chatSpend()).toEqual([{ chatId: 'chat-new', usd: 0.75 }]);
-      }));
-
-    it('moves what a call spent from its old chat to the new one when its chat id changes at its end', () =>
-      withKept(async (log, data) => {
-        const id = await log.open(start({ chatId: 'chat-old' }));
-        await log.addRequest(id, request());
-        await log.finish(id, { ...end, chatId: 'chat-new' });
-        expect(await data.query(`SELECT chat_id AS "chatId", usd FROM chat_spend ORDER BY chat_id`)).toEqual([
-          { chatId: 'chat-new', usd: 0.5 },
-          { chatId: 'chat-old', usd: 0 },
+        const { counted } = await measureStatements(data, () => log.finish(id, { ...end, chatId: 'chat-new' }));
+        expect(await data.query(`SELECT chat_id AS "chatId" FROM agent_exchanges WHERE id = $1`, [id])).toEqual([
+          { chatId: 'chat-new' },
         ]);
-      }));
-
-    it('adds nothing to a chat again when a call that knew its chat ends', () =>
-      withKept(async (log, data) => {
-        const id = await log.open(start());
-        await log.addRequest(id, request());
-        await log.finish(id, { ...end, chatId: 'chat-1' });
-        expect(await data.query(`SELECT usd FROM chat_spend WHERE chat_id = 'chat-1'`)).toEqual([{ usd: 0.5 }]);
+        const texts = counted.map((statement) => statement.text);
+        expect(texts.filter((text) => /^\s*SELECT/i.test(text))).toEqual([]);
+        expect(texts.some((text) => text.includes('chat_spend'))).toBe(false);
       }));
   });
 });

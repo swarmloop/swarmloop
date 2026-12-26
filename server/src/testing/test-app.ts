@@ -7,7 +7,14 @@ import type { Server } from 'http';
 import { join } from 'path';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { IoAdapter } from '@nestjs/platform-socket.io';
-import type { INestApplication } from '@nestjs/common';
+import {
+  Module,
+  type INestApplication,
+  type Provider,
+  type Type,
+  type MiddlewareConsumer,
+  type NestModule,
+} from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { PeopleService } from '../auth/people/people.service';
 import { PersonalTokens } from '../auth/tokens/personal-tokens.service';
@@ -79,6 +86,8 @@ import { Reconciler } from '../pipeline/reconciler/reconciler';
 import { BlockAgentRunner } from './result-answer';
 import { FakeCodeHost, ScriptedFakeAgentRunner, ScriptedStep } from './test-app-steps';
 import { wireSteps } from './test-app-wiring';
+import { apiSurface } from './api-surface.spec-helpers';
+import { ConnectionCatalogModule } from '../auth/connection-catalog.module';
 
 export { ScriptedFakeAgentRunner, ScriptedStep };
 
@@ -101,6 +110,49 @@ function saidByReviewer(input: AgentRunInput, answer: unknown): void {
   input.onOutput?.(`${JSON.stringify(said)}\n`);
   input.onOutput?.('\nprocess exited 0\n');
 }
+
+/** The controllers the app mounts always, and the providers it declares always: `fullApi` adds the ones `ApiModule` has beyond them. */
+const MOUNTED: Type[] = [
+  HealthController,
+  ServerController,
+  RunsController,
+  ReadinessController,
+  DoneLatelyController,
+  OverviewController,
+  BacklogsController,
+  BacklogChatController,
+  StatsController,
+  BacklogFiguresController,
+];
+const PROVIDED: Provider[] = [
+  RunQueriesService,
+  RunFiles,
+  QuestionHolds,
+  RunListRows,
+  RunUsageReader,
+  EtaSummary,
+  RunCommandsService,
+  RunAnswersService,
+  RunSubtaskCommandsService,
+  SubtaskClose,
+  RunRebaseService,
+  PlanChatService,
+  PlannerRunCommands,
+  BacklogChatService,
+  CommandHandlers,
+  DoneLatelyService,
+  DoneFigures,
+  AllTimeFactsService,
+  OverviewService,
+  BacklogFiguresService,
+  BacklogFacts,
+  LivePush,
+  StatsReport,
+  StatsPush,
+  BacklogBriefs,
+  BacklogLive,
+  LiveGateway,
+];
 
 type FakeSandbox = Record<string, (...args: never[]) => Promise<unknown>>;
 
@@ -147,6 +199,8 @@ interface TestAppOptions {
   database?: PostgresDatabase;
   /** The app removes the root when it closes. Defaults to true for a root it made. */
   ownsRoot?: boolean;
+  /** Mounts every controller `ApiModule` declares, with the providers it declares, besides the ones the app has. Off by default: most specs use a few routes. */
+  fullApi?: boolean;
 }
 
 export interface TestApp {
@@ -170,6 +224,19 @@ export interface TestApp {
   close(): Promise<void>;
   /** A restart: this app stops and a new one starts on the same root and database. The new app owns the root. */
   restart(): Promise<TestApp>;
+}
+
+/**
+ * The middleware of the shipped server: a request of a test app runs in its own request operation, applied by the one
+ * `ApiModule.configure`. The module is loaded here, when the app boots, because loading it reads the environment and a
+ * spec that boots `ApiModule` itself sets that environment after it has imported this file.
+ */
+@Module({})
+class TestRequestOperations implements NestModule {
+  async configure(consumer: MiddlewareConsumer): Promise<void> {
+    const { ApiModule } = await import('../api/api.module');
+    new ApiModule().configure(consumer);
+  }
 }
 
 /** The application, serving socket.io on its listening port when asked, as the shipped server does. */
@@ -208,6 +275,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     get: (name: StepName) => steps.get(name) ?? null,
     describe: (env: SwarmloopEnv) => [...steps.values()].map((step) => step.describe(env)),
   };
+  const surface = options.fullApi ? await apiSurface() : { controllers: [], providers: [] };
   const module = await Test.createTestingModule({
     imports: [
       options.envFile === false
@@ -221,48 +289,11 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       ProvidersModule,
       SandboxModule,
       ReadinessModule,
+      TestRequestOperations,
+      ...(options.fullApi ? [ConnectionCatalogModule] : []),
     ],
-    controllers: [
-      HealthController,
-      ServerController,
-      RunsController,
-      ReadinessController,
-      DoneLatelyController,
-      OverviewController,
-      BacklogsController,
-      BacklogChatController,
-      StatsController,
-      BacklogFiguresController,
-    ],
-    providers: [
-      RunQueriesService,
-      RunFiles,
-      QuestionHolds,
-      RunListRows,
-      RunUsageReader,
-      EtaSummary,
-      RunCommandsService,
-      RunAnswersService,
-      RunSubtaskCommandsService,
-      SubtaskClose,
-      RunRebaseService,
-      PlanChatService,
-      PlannerRunCommands,
-      BacklogChatService,
-      CommandHandlers,
-      DoneLatelyService,
-      DoneFigures,
-      AllTimeFactsService,
-      OverviewService,
-      BacklogFiguresService,
-      BacklogFacts,
-      LivePush,
-      StatsReport,
-      StatsPush,
-      BacklogBriefs,
-      BacklogLive,
-      LiveGateway,
-    ],
+    controllers: [...MOUNTED, ...surface.controllers.filter((controller) => !MOUNTED.includes(controller))],
+    providers: [...PROVIDED, ...surface.providers.filter((provider) => !PROVIDED.includes(provider))],
   })
     .overrideProvider(Clock)
     .useValue(clock)

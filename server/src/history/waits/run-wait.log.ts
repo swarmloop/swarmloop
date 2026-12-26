@@ -10,6 +10,7 @@ import { LiveHub } from '../../live/live.hub';
 import { FIGURE_RUN_COLUMNS, type SeenRun } from '../figures/final-figures';
 import { FinalFiguresStore } from '../figures/final-figures.store';
 import { RunEntity } from '../runs/run.entity';
+import { storedRowOf } from '../runs/run-read';
 import { storedState } from '../run-state';
 import { RunWaitEntity } from './run-wait.entity';
 
@@ -31,7 +32,8 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly figures: FinalFiguresStore,
     @Optional() private readonly live?: LiveHub,
   ) {
-    this.stop = this.live?.onChanged(({ key }) => this.enqueue(() => this.observe(key))) ?? null;
+    this.stop =
+      this.live?.onChanged((change) => this.enqueue(() => this.observe(change.key, storedRowOf(change)))) ?? null;
   }
 
   /** Looks at every run that has not ended or still has an open stretch, so a wait that began while the server was down is still counted. */
@@ -63,17 +65,20 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
     });
   }
 
-  private async observe(key: string): Promise<void> {
-    const run = await this.record(this.dataSource.manager, key);
+  /** Looks at the run `key`: at the row a change carried, or at the row read by its key when there is none. */
+  private async observe(key: string, stored?: RunEntity): Promise<void> {
+    const run = await this.record(this.dataSource.manager, key, stored);
     if (run) await this.figures.seen(run);
   }
 
-  /** Brings the run's open stretch in line with its state. Gives the run as read, or null when there is none. */
-  private async record(manager: EntityManager, key: string): Promise<SeenRun | null> {
-    const run = await manager.findOne(RunEntity, {
-      select: { ...FIGURE_RUN_COLUMNS, state: true, stateReason: true, currentStep: true, stepStartedAt: true },
-      where: { key },
-    });
+  /** Brings the run's open stretch in line with its state. Gives the run as seen, or null when there is none. */
+  private async record(manager: EntityManager, key: string, stored?: RunEntity): Promise<SeenRun | null> {
+    const run =
+      stored ??
+      (await manager.findOne(RunEntity, {
+        select: { ...FIGURE_RUN_COLUMNS, state: true, stateReason: true, currentStep: true, stepStartedAt: true },
+        where: { key },
+      }));
     if (!run) return null;
     const { state, reason } = storedState(run);
     const phase = etaPhase(state, reason);

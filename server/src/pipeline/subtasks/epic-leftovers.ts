@@ -20,12 +20,18 @@ export class EpicLeftovers {
   ) {}
 
   async run(): Promise<void> {
-    for (const epic of await this.runs.listDoneEpicsWithOpenSubtasks()) {
-      const { outcome: epicOutcome } = storedState(epic);
-      if (epicOutcome !== 'merged' && epicOutcome !== 'closed') continue;
-      const children = await this.runs.childRuns(epic);
-      if (children.length === 0) continue;
-      const tasks = parseSubtasks(await this.documents.latestBody(epic.key, SUBTASKS_KIND));
+    const ended = (await this.runs.listDoneEpicsWithOpenSubtasks()).filter((epic) => {
+      const { outcome } = storedState(epic);
+      return outcome === 'merged' || outcome === 'closed';
+    });
+    const found = await this.childrenOf(ended);
+    const taskLists = await this.documents.latestBodyOfRuns(
+      found.map(({ epic }) => epic.key),
+      SUBTASKS_KIND,
+    );
+    for (const { epic, children } of found) {
+      const epicOutcome = storedState(epic).outcome;
+      const tasks = parseSubtasks(taskLists.get(epic.key) ?? null);
       for (const child of children) {
         const task = tasks.find((item) => item.id === child.taskId);
         if (this.leftAlone(child, task?.status)) continue;
@@ -36,6 +42,20 @@ export class EpicLeftovers {
         await this.subtasks.closeSkipped(epic, child, reason);
       }
     }
+  }
+
+  /** The epics that have subtask rows, each with its children in the order of its task lines: two reads for all of them. */
+  private async childrenOf(epics: readonly RunEntity[]): Promise<{ epic: RunEntity; children: RunEntity[] }[]> {
+    const lines = await this.runs.children(epics.map((epic) => epic.id));
+    const rows = new Map(
+      (await this.runs.listByKeys([...lines.values()].flatMap((line) => line.map(({ key }) => key)))).map((row) => [
+        row.key,
+        row,
+      ]),
+    );
+    return epics
+      .map((epic) => ({ epic, children: (lines.get(epic.id) ?? []).flatMap((line) => rows.get(line.key) ?? []) }))
+      .filter(({ children }) => children.length > 0);
   }
 
   private leftAlone(child: RunEntity, taskStatus: string | undefined): boolean {

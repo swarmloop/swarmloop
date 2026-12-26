@@ -1,9 +1,8 @@
 import { DataSource } from 'typeorm';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { LiveHub } from '../../live/live.hub';
-import { AgentCallRepository } from '../agent-calls/agent-call.repository';
-import { seedCall } from '../agent-calls/agent-call.spec-helpers';
-import { readFinalFigures } from '../figures/final-figures';
+import { DocumentRepository } from '../documents/document.repository';
+import { readFinalFigures, type FinalFigures } from '../figures/final-figures';
 import { FinalFiguresStore } from '../figures/final-figures.store';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunEntity } from '../runs/run.entity';
@@ -11,6 +10,7 @@ import { RunRepository } from '../runs/run.repository';
 import { RunWaitLog } from './run-wait.log';
 import { waitsOfRuns } from './wait-stretches';
 import { stateColumns, writeRunState } from '../run-state';
+import { measureStatements } from '../../testing/query-count.spec-helpers';
 
 async function setup() {
   const db = await repositoryDatabase();
@@ -41,6 +41,28 @@ describe('RunWaitLog', () => {
       db.clock.advance(60_000);
       await move('running');
       expect(await stretches()).toMatchObject([{ kind: 'person', startedAt: opened, endedAt: db.clock.iso() }]);
+      await log.onModuleDestroy();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('records the same wait from the row a change carries, with no read of the run', async () => {
+    const { db, dataSource, hub, log, run, stretches } = await setup();
+    try {
+      const opened = db.clock.iso();
+      const reason = { code: 'NEEDS_ANSWERS', message: 'NEEDS_ANSWERS' };
+      const { state, stateReason } = stateColumns(run, { status: 'waiting', reason });
+      await dataSource.getRepository(RunEntity).update({ key: run.key }, { status: 'waiting', state, stateReason });
+      const row = await dataSource.getRepository(RunEntity).findOneByOrFail({ key: run.key });
+      const { counted } = await measureStatements(dataSource, async () => {
+        hub.changed({ kind: 'run', key: run.key, columns: ['state'], row });
+        await backgroundWork.settled();
+      });
+      expect(await stretches()).toMatchObject([
+        { kind: 'person', code: 'NEEDS_ANSWERS', startedAt: opened, endedAt: null },
+      ]);
+      expect(counted.filter((statement) => /FROM "runs"/.test(statement.text))).toEqual([]);
       await log.onModuleDestroy();
     } finally {
       await db.close();
@@ -136,27 +158,32 @@ describe('RunWaitLog', () => {
   });
 
   describe('final figures', () => {
+    const MERGE_REQUEST_URL = 'https://host/web/-/merge_requests/5';
+    /** A merge request document: a run's figures worked out after it holds its link, and ones worked out before do not. */
+    const putMergeRequest = (db: Awaited<ReturnType<typeof setup>>['db'], run: RunEntity) =>
+      db.app
+        .get(DocumentRepository)
+        .putDocument(run, 'merge_request', `project: web\niid: 5\nurl: ${MERGE_REQUEST_URL}\ndraft: false\n`);
+
     const storedOf = async (dataSource: DataSource, key: string) => {
       const row = await dataSource.getRepository(RunEntity).findOneByOrFail({ key });
-      return row.finalFigures === null ? null : (JSON.parse(row.finalFigures) as { usd: number });
+      return row.finalFigures === null ? null : (JSON.parse(row.finalFigures) as FinalFigures);
     };
 
     it('works them out once, when a run is done, and a later change of the done run works nothing out again', async () => {
       const { db, dataSource, hub, log, move, run, stretches } = await setup();
       try {
-        const calls = db.app.get(AgentCallRepository);
-        await seedCall(calls, { runKey: run.key, usd: 2 });
         await move('waiting', 'NEEDS_ANSWERS');
         expect(await storedOf(dataSource, run.key)).toBeNull();
         await move('done');
-        expect(await storedOf(dataSource, run.key)).toMatchObject({ usd: 2 });
+        expect(await storedOf(dataSource, run.key)).toMatchObject({ mergeRequests: [] });
         expect(((await stretches())[0] ?? { endedAt: null }).endedAt).not.toBeNull();
 
-        await seedCall(calls, { runKey: run.key, usd: 5 });
+        await putMergeRequest(db, run);
         hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
         await backgroundWork.settled();
 
-        expect(await storedOf(dataSource, run.key)).toMatchObject({ usd: 2 });
+        expect(await storedOf(dataSource, run.key)).toMatchObject({ mergeRequests: [] });
         await log.onModuleDestroy();
       } finally {
         await db.close();
@@ -166,7 +193,6 @@ describe('RunWaitLog', () => {
     it('stores nothing while a reader meets the done run before its wait is closed, and stores the figures with the closed wait once the log closes it', async () => {
       const { db, dataSource, hub, log, move, run } = await setup();
       try {
-        await seedCall(db.app.get(AgentCallRepository), { runKey: run.key, usd: 2 });
         await move('waiting', 'NEEDS_ANSWERS');
         const { state, stateReason } = stateColumns(run, { status: 'done' });
         await dataSource.getRepository(RunEntity).update({ key: run.key }, { status: 'done', state, stateReason });
@@ -183,8 +209,7 @@ describe('RunWaitLog', () => {
         await backgroundWork.settled();
 
         const stored = await dataSource.getRepository(RunEntity).findOneByOrFail({ key: run.key });
-        const figures = JSON.parse(stored.finalFigures as string) as { usd: number; waits: { to: string | null }[] };
-        expect(figures.usd).toBe(2);
+        const figures = JSON.parse(stored.finalFigures as string) as FinalFigures;
         expect(figures.waits).toHaveLength(1);
         expect(figures.waits.every((wait) => wait.to !== null)).toBe(true);
         expect((await store.of([stored])).get(run.key)).toEqual(figures);
@@ -198,19 +223,18 @@ describe('RunWaitLog', () => {
       const { db, dataSource, hub, log, move, run } = await setup();
       try {
         const runs = db.app.get(RunRepository);
-        await seedCall(db.app.get(AgentCallRepository), { runKey: run.key, usd: 2 });
         await move('done');
-        expect(await storedOf(dataSource, run.key)).toMatchObject({ usd: 2 });
+        expect(await storedOf(dataSource, run.key)).toMatchObject({ mergeRequests: [] });
 
         await runs.change(run.key, (row) => writeRunState(row, { status: 'waiting' }));
         expect(await storedOf(dataSource, run.key)).toBeNull();
 
-        await seedCall(db.app.get(AgentCallRepository), { runKey: run.key, usd: 5 });
+        await putMergeRequest(db, run);
         await runs.change(run.key, (row) => writeRunState(row, { status: 'done' }));
         hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
         await backgroundWork.settled();
 
-        expect(await storedOf(dataSource, run.key)).toMatchObject({ usd: 7 });
+        expect(await storedOf(dataSource, run.key)).toMatchObject({ mergeRequests: [MERGE_REQUEST_URL] });
         await log.onModuleDestroy();
       } finally {
         await db.close();

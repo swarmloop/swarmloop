@@ -55,7 +55,7 @@ async function opened(
             ] as const),
       ),
     ),
-    held && held.view.decisionCount === view.decisionCount
+    held && held.view.lastDecisionId === view.lastDecisionId
       ? held.decisions
       : reads.json<BacklogDecisionView[]>(`/backlogs/${name}/decisions`),
     Promise.all(epics.map((task) => reads.json<BacklogSubtaskView[]>(`/backlogs/${name}/tasks/${task.slug}/subtasks`))),

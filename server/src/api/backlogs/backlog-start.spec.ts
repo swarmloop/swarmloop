@@ -84,6 +84,7 @@ function started(test: ReturnType<typeof doubles>): BacklogStartPort {
 
 const request = (extra: Partial<Start> = {}): Start => ({
   key: 'task-1',
+  revision: 0,
   title: 'Ship the field',
   prompt: 'Ship it',
   projects: ['web', 'server'],

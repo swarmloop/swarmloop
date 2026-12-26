@@ -5,11 +5,11 @@ import { viewPartOf } from '../../contract/views/live-parts';
 import { Clock } from '../../core/clock';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { BacklogRecord } from '../../history/backlog/writers';
-import type { RunFiguresRow } from '../../history/kept-figures/figure-reads';
+import { FigureReads } from '../../history/kept-figures/figure-reads';
 import { isSpendOnly, type WatchChange } from '../../live/change';
 import { LiveWatches } from '../../live/watch-registry';
 import { RunListRows } from '../run-queries/run-list/rows';
-import { OverviewService } from '../overview/overview.service';
+import { OverviewService, workingKeysOf } from '../overview/overview.service';
 import { figureKeysOf, mergeChanged } from '../overview/shown-changes';
 import { BacklogFacts, type BacklogFactsRead, type HeldBacklogFacts } from '../overview/scopes/backlog-facts';
 import { allBacklogsOf } from '../overview/scopes/scopes';
@@ -18,7 +18,7 @@ import { groupOf } from './backlog-groups';
 
 /**
  * Each backlog's figures, read from kept numbers: the Overview's own scopes of every backlog, kept current as a watched
- * `figures` read that works out again only the backlogs a change names, from the held backlog facts and run rows.
+ * `figures` read that works out again only the backlogs a change names, from the held backlog facts.
  */
 @Injectable()
 export class BacklogFiguresService {
@@ -26,6 +26,7 @@ export class BacklogFiguresService {
     private readonly clock: Clock,
     private readonly rows: RunListRows,
     private readonly overview: OverviewService,
+    private readonly figures: FigureReads,
     private readonly backlogs: BacklogFacts,
     private readonly repository: BacklogRepository,
     @Optional() watches?: LiveWatches,
@@ -47,19 +48,20 @@ export class BacklogFiguresService {
   /** The figures of every backlog, worked out from a whole read of the facts. */
   async read(): Promise<BacklogFiguresView> {
     const { view: runs } = await this.rows.read();
-    return this.figuresOf(await this.backlogs.reread(), runs);
+    const { facts, sentBack } = await this.backlogs.rereadWithReturns(workingKeysOf(runs));
+    return this.figuresOf(facts, runs, sentBack);
   }
 
   /**
-   * The figures of the backlogs of `facts`, from its run rows and the run list `runs`; `backlogIds` names the backlogs
-   * of `facts` to read, every one when it is left out.
+   * The figures of the backlogs of `facts`, from what the database counted over their runs, the run list `runs` and the
+   * returns of the runs working now (`sentBack`, by key).
    */
-  private async figuresOf(
+  private figuresOf(
     facts: HeldBacklogFacts,
     runs: RunsView,
-    backlogIds?: readonly number[],
-  ): Promise<BacklogFiguresView> {
-    const kept = await this.overview.backlogFiguresOf(facts, backlogIds);
+    sentBack: ReadonlyMap<string, number>,
+  ): BacklogFiguresView {
+    const kept = this.overview.backlogFiguresOf(facts, sentBack);
     const now = this.clock.now();
     const scopes = kept.scopesOf(runs, facts, now, facts.costs);
     const milestones = kept.milestonesOf(runs, facts);
@@ -89,7 +91,7 @@ export class BacklogFiguresService {
 
   /**
    * What changed since `held`: the backlogs the changes name (by a backlog change, or by the backlog of a run they name;
-   * a run that is gone names every backlog) are worked out again from the held facts and run rows and laid over the held
+   * a run that is gone names every backlog) are worked out again from the held facts and laid over the held
    * view by name, then All backlogs is summed again from the held scopes. The backlogs' own records come from one read,
    * because a run write moves a backlog's change time and a run change reads no backlog.
    */
@@ -100,17 +102,16 @@ export class BacklogFiguresService {
     const records = await this.repository.listBacklogs();
     const facts = await this.backlogs.held();
     const heldNames = new Set(held.backlogs.map(({ backlog }) => backlog));
-    const named = namedBy(records, facts.runs, changes);
+    const named = await this.namedBy(records, changes);
     const wanted = records.filter(({ name, id }) => named.has(id as number) || !heldNames.has(name));
-    const ids = wanted.map(({ id }) => id as number);
     const { view: runs } = await this.rows.read();
-    const read = await this.figuresOf(scopedTo(facts, wanted), runs, ids);
+    const sentBack = await this.figures.returnsOf(null, workingKeysOf(runs));
+    const read = this.figuresOf(scopedTo(facts, wanted), runs, sentBack);
     const readByName = new Map(read.backlogs.map((figures) => [figures.backlog, figures]));
     const heldByName = new Map(held.backlogs.map((figures) => [figures.backlog, figures]));
     const backlogs = records.flatMap(({ name }) => readByName.get(name) ?? heldByName.get(name) ?? []);
     const scopes = backlogs.map(({ scope }) => scope);
     const loose = runs.runs.filter((run) => !scopes.some(({ backlog }) => backlog === run.backlog?.name));
-    const sentBack = sentBackOf(held, facts.runs, changes);
     const all = allBacklogsOf(scopes, {
       runs: loose,
       readiness: facts.readiness,
@@ -120,6 +121,15 @@ export class BacklogFiguresService {
     const state: BacklogFiguresView = { backlogs, all };
     const part = viewPartOf(held, state);
     return part && { part, state };
+  }
+
+  /** The ids of the backlogs the changes name: by a backlog change, or by the backlog of a run they name. */
+  private async namedBy(records: readonly BacklogRecord[], changes: readonly WatchChange[]): Promise<Set<number>> {
+    if (changes.some(({ kind }) => kind === 'removed')) return new Set(records.map(({ id }) => id as number));
+    const names = changes.flatMap((change) => (change.kind === 'backlog' ? [change.backlog] : []));
+    const ofRuns = await this.figures.backlogIdsOf([...keysOf(changes)]);
+    const ofNames = records.filter(({ name }) => names.includes(name)).map(({ id }) => id as number);
+    return new Set([...ofRuns, ...ofNames]);
   }
 }
 
@@ -131,40 +141,13 @@ function scopedTo(facts: HeldBacklogFacts, records: readonly BacklogRecord[]): H
     backlogs: [...records],
     milestones: facts.milestones.filter(({ backlogId }) => ids.has(backlogId)),
     tasks: facts.tasks.filter(({ backlogId }) => ids.has(backlogId)),
+    settled: facts.settled.filter(({ backlogId }) => ids.has(backlogId)),
   };
 }
 
 /** The keys of the runs the changes name. */
 const keysOf = (changes: readonly WatchChange[]): Set<string> =>
   new Set(changes.flatMap((change) => (change.kind === 'backlog' || change.kind === 'items' ? [] : [change.key])));
-
-/** The ids of the backlogs the changes name: by a backlog change, or by the backlog of a held run row they name. */
-function namedBy(
-  records: readonly BacklogRecord[],
-  runs: readonly RunFiguresRow[],
-  changes: readonly WatchChange[],
-): Set<number> {
-  if (changes.some(({ kind }) => kind === 'removed')) return new Set(records.map(({ id }) => id as number));
-  const names = changes.flatMap((change) => (change.kind === 'backlog' ? [change.backlog] : []));
-  const keys = keysOf(changes);
-  const ofRuns = runs.flatMap(({ key, backlogId }) => (keys.has(key) && backlogId !== null ? [backlogId] : []));
-  const ofNames = records.filter(({ name }) => names.includes(name)).map(({ id }) => id as number);
-  return new Set([...ofRuns, ...ofNames]);
-}
-
-/** What the runs of no backlog sent back: what the held All backlogs scope showed, and the held returns of the runs named. */
-function sentBackOf(
-  held: BacklogFiguresView,
-  runs: readonly RunFiguresRow[],
-  changes: readonly WatchChange[],
-): Map<string, number> {
-  const sentBack = new Map(held.all.working.runs.map(({ key, sentBack: count }) => [key, count]));
-  const keys = keysOf(changes);
-  for (const run of runs.filter(({ key }) => keys.has(key))) {
-    sentBack.set(run.key, run.returns + run.subtasksReturns);
-  }
-  return sentBack;
-}
 
 /** What `blocksByMilestone` reads for the proposed milestones: no estimate, their kept cost, the backlog's repository count. */
 function proposedReads(facts: BacklogFactsRead) {

@@ -32,7 +32,6 @@ async function implementWith(key: string, answers: string[], chat: boolean | 'le
     await seedSession(app.get(AgentStepRepository), key, 'implement', {
       runtime: 'cursor',
       chatId: 'implement-chat',
-      usd: 1,
       ...(chat === 'legacy' ? {} : { resultName: chat === true ? 'implementation' : chat }),
     });
   }

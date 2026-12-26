@@ -6,12 +6,12 @@ import { factsOf, type AllTimeFacts } from './facts';
 import { moneyOf } from './money';
 import { periodOf, windowOf, type CountWindow, type FirstTimes } from './period';
 import { sourcesOf } from './sources';
-import { mergedRunsOf, unitsOfValues, unitValuesOf, type UnitRun } from './units';
+import { NO_UNITS } from '../../../history/kept-figures/units/unit-reads';
+import { unitsOfRange } from './units';
 
 const WARSAW = -60;
 // 12:30 in Warsaw on 2026-11-10.
 const NOW = Date.parse('2026-11-10T11:30:00.000Z');
-const MERGED = JSON.stringify({ merged: { repo: { sha: 'abc', by: 'ada', at: '2026-11-10T09:00:00.000Z' } } });
 
 const FIRST: FirstTimes = { firstRunAt: '2026-11-01T00:00:00.000Z', plannerAt: null };
 
@@ -114,74 +114,24 @@ describe('periodOf', () => {
   });
 });
 
-function run(id: number, extra: Partial<UnitRun> = {}): UnitRun {
-  return {
-    id,
-    parentRunId: null,
-    planned: 0,
-    state: 'done',
-    mergeOutcome: MERGED,
-    createdAt: '2026-11-10T00:00:00.000Z',
-    doneAt: '2026-11-10T04:00:00.000Z',
-    milestoneId: null,
-    spentUsd: 0,
-    activeMs: id * 1000,
-    returns: 0,
-    subtasksUsd: 0,
-    ...extra,
-  };
-}
-
-describe('unitsOfValues', () => {
-  it('counts the tasks and epics merged, an epic with the cost of its tasks and no turn', () => {
-    const runs = [
-      run(1, { spentUsd: 2 }),
-      run(2, { spentUsd: 1, subtasksUsd: 15 }),
-      run(3, { parentRunId: 2, spentUsd: 3 }),
-      run(4, { parentRunId: 2, spentUsd: 5 }),
-      run(5, { parentRunId: 2, spentUsd: 7, mergeOutcome: null }),
-    ];
-
-    expect(unitsOfValues(unitValuesOf(runs))).toEqual({
-      // The run alone and the two merged subtasks; the skipped subtask is no task.
+describe('unitsOfRange', () => {
+  it('gives the counts, the average spend rounded to cents, and the medians the database counted', () => {
+    expect(
+      unitsOfRange({
+        tasks: { count: 3, usd: 10, firstTry: 2, medianCents: 300, medianMs: 3000 },
+        epics: { count: 1, usd: 16, medianCents: 1600, medianMs: 4 * 3_600_000, medianTasks: 2 },
+      }),
+    ).toEqual({
       tasks: { count: 3, averageUsd: 3.33, medianUsd: 3, medianMs: 3000 },
-      // The epic: 1 + 3 + 5 + 7 with its skipped subtask's spend, 2 tasks inside, 4 hours.
       epics: { count: 1, medianTasks: 2, averageUsd: 16, medianUsd: 16, medianMs: 4 * 3_600_000 },
     });
   });
 
-  it('gives the tasks merged their returns, for the first-try count, and takes no time of 0 into the median', () => {
-    const runs = [run(1, { returns: 1 }), run(2), run(3, { parentRunId: 2, returns: 2, activeMs: 0 })];
-
-    const { tasks } = unitValuesOf(runs);
-
-    expect(tasks.map(({ returns }) => returns)).toEqual([1, 2]);
-    expect(unitsOfValues({ tasks, epics: [] }).tasks.medianMs).toBe(1000);
-  });
-
-  it('leaves out a planned run, a run that did not merge and a subtask of a run not listed', () => {
-    const runs = [
-      run(1, { planned: 1, state: 'waiting', mergeOutcome: null }),
-      run(2, { mergeOutcome: JSON.stringify({ closed: { repo: 'r', by: null, at: 'x' } }) }),
-      run(6, { parentRunId: 99 }),
-    ];
-
-    const { tasks, epics } = unitsOfValues(unitValuesOf(runs));
-    expect(tasks).toEqual({ count: 0, averageUsd: 0, medianUsd: 0, medianMs: 0 });
-    expect(epics.count).toBe(0);
-  });
-
-  it('lists the top-level runs done in the range and their subtasks, whenever they were created', () => {
-    const runs = [
-      run(1, { doneAt: '2026-11-05T00:00:00.000Z' }),
-      run(2, { parentRunId: 1, doneAt: null }),
-      run(3, { doneAt: '2026-10-05T00:00:00.000Z' }),
-      run(4, { doneAt: null }),
-      run(5, { planned: 1, doneAt: '2026-11-06T00:00:00.000Z' }),
-    ];
-
-    expect(mergedRunsOf(runs, '2026-11-01T00:00:00.000Z').map(({ id }) => id)).toEqual([1, 2]);
-    expect(mergedRunsOf(runs, null).map(({ id }) => id)).toEqual([1, 2, 3]);
+  it('gives zeros for a range with no unit merged', () => {
+    expect(unitsOfRange(NO_UNITS)).toEqual({
+      tasks: { count: 0, averageUsd: 0, medianUsd: 0, medianMs: 0 },
+      epics: { count: 0, medianTasks: 0, averageUsd: 0, medianUsd: 0, medianMs: 0 },
+    });
   });
 });
 
@@ -241,7 +191,9 @@ describe('facts', () => {
   const times: AllTimeFacts['times'] = { taskMs: 1_800_000, epicMs: 7_200_000 };
 
   it('builds the three facts', () => {
-    expect(factsOf({ merged: 59, firstTry: 5 }, { firstTry: { merged: 40, firstTry: 10 }, epics, times })).toEqual({
+    expect(
+      factsOf({ merged: 59, firstTry: 5 }, { firstTry: { merged: 40, firstTry: 10 }, epics, times, units: NO_UNITS }),
+    ).toEqual({
       firstTry: { merged: 59, firstTry: 5, allTimeOneIn: 4 },
       epicInTasks: { ratio: 5, epicUsd: 20, taskUsd: 4, epicMs: 7_200_000, taskMs: 1_800_000 },
       priciestEpic: { key: 'f95', title: 'Big', tasks: 7, hours: 12.3, returns: 3, usd: 41.23 },
@@ -250,7 +202,12 @@ describe('facts', () => {
 
   it('has no all-time share and no epic facts without a first-try merge or an epic', () => {
     const none = { ...epics, epicCount: 0, priciest: null };
-    expect(factsOf({ merged: 0, firstTry: 0 }, { firstTry: { merged: 3, firstTry: 0 }, epics: none, times })).toEqual({
+    expect(
+      factsOf(
+        { merged: 0, firstTry: 0 },
+        { firstTry: { merged: 3, firstTry: 0 }, epics: none, times, units: NO_UNITS },
+      ),
+    ).toEqual({
       firstTry: { merged: 0, firstTry: 0, allTimeOneIn: null },
       epicInTasks: null,
       priciestEpic: null,

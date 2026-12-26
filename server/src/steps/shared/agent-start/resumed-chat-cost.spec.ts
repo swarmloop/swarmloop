@@ -13,7 +13,6 @@ import type { LaunchResult } from '../visits/result-exchange';
 import type { RunEntity } from '../../../history/entities';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
-import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { VisitStartRepository } from '../../../history/visits/visit-start.repository';
 import { repositoryDatabase, repositoryVisit } from '../../../history/repository.spec-helpers';
@@ -94,7 +93,6 @@ async function visitsOfOneChat(
         db.app.get(AgentCallRepository),
         db.app.get(RunRepository),
         db.app.get(BacklogChatRepository),
-        db.app.get(FigureReads),
         new CallContexts(
           db.app.get(RunRepository),
           db.app.get(BacklogRepository),

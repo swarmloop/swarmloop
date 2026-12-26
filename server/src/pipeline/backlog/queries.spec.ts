@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
@@ -206,7 +207,7 @@ function changeOf(overrides: Partial<BacklogChange>): BacklogChange {
     descriptions: [],
     removedTasks: [],
     milestones: [],
-    decisions: 0,
+    firstDecisionId: null,
     requirements: false,
     events: 0,
     ...overrides,
@@ -236,7 +237,7 @@ describe('BacklogQueries itemsPart', () => {
         subtasks: {},
         decisions: [],
         events: [],
-        decisionCount: 0,
+        lastDecisionId: null,
         briefs: {},
       });
       expect(part).not.toHaveProperty('own');
@@ -334,22 +335,38 @@ describe('BacklogQueries itemsPart', () => {
       expect(held.tasks.order).toEqual(['b', 'a']);
     }));
 
-  it('reads the decisions and events added, and the count of all decisions', () =>
+  it('the decisions tail by id: the decisions from the first id the change names, with their ids and the newest', () =>
     withHarness(async (h) => {
       const shop = await h.seedBacklog('shop');
       const backlogs = h.db.app.get(BacklogRepository);
+      const ids: number[] = [];
       for (const text of ['one', 'two', 'three']) {
-        await backlogs.addDecision({ backlogId: shop.id as number, text, who: 'owner', createdAt: h.db.clock.iso() });
+        const saved = await backlogs.addDecision({
+          backlogId: shop.id as number,
+          text,
+          who: 'owner',
+          createdAt: h.db.clock.iso(),
+        });
+        ids.push(saved.id as number);
       }
       await backlogs.recordEvent(shop.id as number, 'a', 'action', { action: 'x' });
       const queries = backlogQueriesOn(h.db.app, h.db.clock);
       const view = await queries.view('shop', 'all');
 
-      const part = await queries.itemsPart(changeOf({ decisions: 2, events: 1 }));
+      const part = await queries.itemsPart(changeOf({ firstDecisionId: ids[1], events: 1 }));
+      const { result: none, sources } = await meterDatabase(h.db.app.get(DataSource)).measure(() =>
+        queries.itemsPart(changeOf({})),
+      );
 
-      expect(part.decisions.map((decision) => decision.text)).toEqual(['two', 'three']);
-      expect(part.decisionCount).toBe(view.decisionCount);
+      expect(part.decisions.map(({ id, text }) => [id, text])).toEqual([
+        [ids[1], 'two'],
+        [ids[2], 'three'],
+      ]);
+      expect(part.lastDecisionId).toBe(ids[2]);
+      expect(view.lastDecisionId).toBe(ids[2]);
       expect(part.events).toEqual([{ kind: 'action', facts: { action: 'x' }, at: expect.any(String) }]);
+      expect(none).toMatchObject({ decisions: [], lastDecisionId: null });
+      expect(sources.filter((sql) => /backlog_decisions/.test(sql))).toEqual([]);
     }));
 });
 

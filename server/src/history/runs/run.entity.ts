@@ -24,6 +24,28 @@ export const KEPT_RUN_FIELDS = [
 
 @Entity('runs')
 @Index('IDX_runs_parent_run_id', ['parentRunId'])
+@Index('IDX_runs_status', ['status'])
+@Index('IDX_runs_state', ['state'])
+@Index('IDX_runs_milestone_id', ['milestoneId'])
+@Index('IDX_runs_created_at', ['createdAt'])
+@Index('IDX_runs_done_at', ['doneAt'])
+@Index('IDX_runs_top_created_at', ['createdAt'], { where: '"parent_run_id" IS NULL' })
+@Index('IDX_runs_last_merge', ['backlogId', 'doneAt'], {
+  where: "task_status = 'merged' AND parent_run_id IS NULL AND done_at IS NOT NULL",
+})
+@Index('IDX_runs_settled_loose', ['backlogId', 'taskStatus', 'createdAt'], {
+  where: "milestone_id IS NULL AND task_status IN ('merged', 'skipped')",
+})
+@Index('IDX_runs_settled_created', ['backlogId', 'milestoneId', 'taskStatus', 'createdAt'])
+@Index('IDX_runs_settled_done', ['backlogId', 'milestoneId', 'taskStatus', 'doneAt'])
+@Index('IDX_runs_open_tasks', ['backlogId'], {
+  where: `"task_status" IS NULL OR "task_status" NOT IN ('merged', 'skipped')`,
+})
+@Index('IDX_runs_workspace_kept', ['createdAt', 'id'], { where: `"workspace" IS NULL` })
+@Index('IDX_runs_files_kept', ['createdAt', 'id'], { where: `"files_removed_at" IS NULL` })
+@Index('IDX_runs_wakeable', ['createdAt', 'id'], {
+  where: `"status" = 'waiting' OR ("status" <> 'running' AND "state" IS NULL) OR ("status" <> 'running' AND "state" <> 'done')`,
+})
 @Index('IDX_runs_backlog_task', ['backlogId', 'taskId'], { unique: true, where: '"backlog_id" IS NOT NULL' })
 export class RunEntity {
   @PrimaryGeneratedColumn()

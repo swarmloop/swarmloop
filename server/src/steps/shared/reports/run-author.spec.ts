@@ -12,7 +12,10 @@ function authorOf(
   registered = true,
 ) {
   const asked: string[] = [];
-  const runs = { findById: async (id: number) => rows.find((row) => row.id === id) ?? null };
+  const runs = {
+    startedByOf: async (ids: readonly number[]) =>
+      new Map(rows.filter((row) => ids.includes(row.id)).map((row) => [row.id, row.startedBy])),
+  };
   const registry = {
     has: () => registered,
     hostFor: async () => ({

@@ -42,7 +42,7 @@ vi.mock('../../../lib/endpoints/endpoints', () => ({ uploadFile: vi.fn() }));
 
 let user: UserEvent;
 
-const answer = itemsPart({ decisionCount: 7 });
+const answer = itemsPart({ lastDecisionId: 7 });
 const view = backlogView({
   repositories: ['shop', 'api'],
   milestones: [

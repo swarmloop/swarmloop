@@ -57,7 +57,6 @@ import { PlanConversation } from '../../steps/shared/planning/plan-conversation'
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { PlanChange, StarterPlan } from '../../steps/implement/asking/starter-actions';
-import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
 
 /** What the api layer does for the subtasks of a parent. It registers itself at init, so `pipeline` never imports `api`. */
@@ -223,11 +222,6 @@ export class SubtaskPort extends SubtaskOps {
 
   override askUp(run: RunEntity, question: ChainQuestion, startLevel: number): Promise<ChainAsked> {
     return this.chain.askUp(run, question, startLevel);
-  }
-
-  /** The question the chain left open in the plan chat of the run for its planner, or null. */
-  openQuestion(run: RunEntity): Promise<PlanChatEntry | null> {
-    return this.chain.openQuestion(run);
   }
 
   override needsWrittenAt(run: RunEntity): Promise<string | null> {

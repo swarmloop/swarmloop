@@ -10,8 +10,8 @@ import { SubtaskOrders } from './subtask-orders';
 const plan = (ids: string[]) =>
   JSON.stringify(ids.map((id) => ({ id, title: id, description: '', files: [], proof: '' })));
 
-/** The latest-document lookup of one `latestDocuments` call: one id lookup, then the rows by those ids. */
-const isDocumentRead = (sql: string) => /MAX\("document"."id"\)/.test(sql);
+/** The latest-document lookup of one `latestDocuments` call: one statement. */
+const isDocumentRead = (sql: string) => sql.includes('asked_kind');
 
 async function epicWith(db: Awaited<ReturnType<typeof repositoryDatabase>>, key: string, order: string[]) {
   const runs = db.app.get(RunRepository);

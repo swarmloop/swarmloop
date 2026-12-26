@@ -7,6 +7,7 @@ import { Clock } from '../../core/clock';
 import type { TurnStatus } from '../../contract/backlog/chat';
 import { BacklogEventEntity } from './backlog.entities';
 import { BacklogMessageEntity, BacklogTurnEntity } from './planner.entities';
+import { messageTotalOf } from './rows/message-total';
 import { toMessage, toTurn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
 import { messageWritersOn } from './rows/message-writers';
 import { toEvent, type BacklogEventRecord } from './writers';
@@ -104,7 +105,7 @@ export class BacklogChatRepository {
       order: { id: 'DESC' },
       take: count,
     });
-    const total = await manager.count(BacklogMessageEntity, { where: { backlogId } });
+    const total = await messageTotalOf(manager, backlogId);
     return { messages: rows.reverse().map(toMessage), older: total - rows.length };
   }
 
@@ -236,30 +237,41 @@ export class BacklogChatRepository {
   /** The backlogs that have a person's message or an event no turn has taken, in id order. */
   async backlogsWithWaitingWork(): Promise<number[]> {
     const manager = this.dataSource.manager;
-    const messages = await manager.find(BacklogMessageEntity, { where: waiting({ author: 'person' }, []) });
-    const events = await manager.find(BacklogEventEntity, { where: waiting({ kind: Not(ACTION_RECORD) }, []) });
+    const select = { backlogId: true };
+    const messages = await manager.find(BacklogMessageEntity, { select, where: waiting({ author: 'person' }, []) });
+    const events = await manager.find(BacklogEventEntity, { select, where: waiting({ kind: Not(ACTION_RECORD) }, []) });
     const ids = new Set([...messages, ...events].map((item) => item.backlogId));
     return [...ids].sort((left, right) => left - right);
   }
 
-  /** The slugs of merged tasks whose `task-merged` event no finished turn has handled yet. */
-  async unhandledMergedSlugs(backlogId: number): Promise<string[]> {
-    const events = await this.dataSource.manager.find(BacklogEventEntity, {
-      where: { backlogId, kind: 'task-merged' },
-      order: { id: 'ASC' },
-    });
-    const done = await this.doneKeys(backlogId);
-    const slugs: string[] = [];
+  /**
+   * The slugs of merged tasks whose `task-merged` event no finished turn has handled yet, by backlog, in the order of
+   * the events. A backlog with none has an empty list. It is one statement whatever the number of backlogs, and it reads
+   * only the events no turn has taken and those of the turns that are not done.
+   */
+  async unhandledMergedSlugsOf(backlogIds: readonly number[]): Promise<Map<number, string[]>> {
+    const slugs = new Map<number, string[]>(backlogIds.map((id) => [id, []]));
+    if (backlogIds.length === 0) return slugs;
+    const events = await readRows<{ backlogId: number; facts: string }>(
+      this.dataSource.manager,
+      `SELECT merged."backlogId", merged."facts"
+         FROM (
+           SELECT event.id AS id, event.backlog_id AS "backlogId", event.facts AS "facts"
+             FROM backlog_events event
+             WHERE event.backlog_id = ANY(:backlogIds) AND event.kind = 'task-merged' AND event.turn IS NULL
+           UNION ALL
+           SELECT event.id AS id, event.backlog_id AS "backlogId", event.facts AS "facts"
+             FROM backlog_events event
+             WHERE event.backlog_id = ANY(:backlogIds) AND event.kind = 'task-merged' AND event.turn IN (
+               SELECT turn.turn_key FROM backlog_turns turn
+                 WHERE turn.backlog_id = ANY(:backlogIds) AND turn.status <> 'done')) merged
+         ORDER BY merged.id`,
+      { backlogIds: [...backlogIds] },
+    );
     for (const event of events) {
-      if (event.turn !== null && done.has(event.turn)) continue;
       const slug = (JSON.parse(event.facts) as Record<string, string>).slug;
-      if (slug !== undefined) slugs.push(slug);
+      if (slug !== undefined) slugs.get(Number(event.backlogId))?.push(slug);
     }
     return slugs;
-  }
-
-  private async doneKeys(backlogId: number): Promise<Set<string>> {
-    const rows = await this.dataSource.manager.find(BacklogTurnEntity, { where: { backlogId, status: 'done' } });
-    return new Set(rows.map((row) => row.turnKey));
   }
 }

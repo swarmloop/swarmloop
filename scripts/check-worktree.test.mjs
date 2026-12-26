@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { changedFiles } from './check-worktree.mjs';
-import { lintAddedLines } from './lint-added-lines.mjs';
+import { BATCH_SIZE, lintAddedLines } from './lint-added-lines.mjs';
 
 test('selects modified and new files with spaces, excluding deleted and ignored files', () => {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-worktree-check-'));
@@ -95,6 +95,26 @@ test('fails a warning in a new untracked file', async () => {
   try {
     writeFileSync(join(fixture.root, 'new.ts'), 'var fresh = 1;\n');
     assert.deepEqual(await lintMessages(fixture, ['new.ts']), ['new.ts:1']);
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('keeps the findings of every batch when it lints more files than one batch', async () => {
+  const fixture = lintFixture();
+  try {
+    const files = Array.from({ length: BATCH_SIZE * 2 + 1 }, (_, index) => `file-${String(index).padStart(2, '0')}.ts`);
+    for (const file of files) writeFileSync(join(fixture.root, file), 'const clean = 1;\n');
+    writeFileSync(join(fixture.root, files[0]), 'var first = 1;\n');
+    writeFileSync(join(fixture.root, files[BATCH_SIZE]), 'const clean = 1;\ndebugger;\n');
+    writeFileSync(join(fixture.root, files.at(-1)), 'var last = 1;\n');
+    assert.deepEqual(await lintMessages(fixture, files), [
+      `${files[0]}:1`,
+      `${files[BATCH_SIZE]}:2`,
+      `${files.at(-1)}:1`,
+    ]);
+    const { report } = await lintAddedLines({ root: fixture.root, base: fixture.base, files });
+    for (const file of [files[0], files[BATCH_SIZE], files.at(-1)]) assert.ok(report.includes(file), file);
   } finally {
     rmSync(fixture.root, { recursive: true, force: true });
   }

@@ -1,4 +1,5 @@
 import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { StepStatEntity } from '../../../history/entities';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import type { DocumentDraft } from '../../../history/visits/visit';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -22,15 +23,25 @@ export async function answerErrorsOf(
   return byVisit;
 }
 
+/** The errors of the latest failed visit of `step` among the run's stats; a later successful visit leaves none. */
+export async function answerErrorsFrom(
+  deps: { documents: DocumentRepository },
+  stats: StepStatEntity[],
+  runId: number,
+  step: string,
+): Promise<string[] | undefined> {
+  const last = stats.filter((stat) => stat.step === step).at(-1);
+  if (last?.status !== 'failed') {
+    return undefined;
+  }
+  return (await answerErrorsOf(deps, runId, [last.id])).get(last.id);
+}
+
 /** Errors belong to the latest failed visit of this run and agent; a later successful visit leaves none. */
 export async function storedAnswerErrors(
   deps: { documents: DocumentRepository; visits: VisitRepository },
   runId: number,
   step: string,
 ): Promise<string[] | undefined> {
-  const last = (await deps.visits.listStats(runId)).filter((stat) => stat.step === step).at(-1);
-  if (last?.status !== 'failed') {
-    return undefined;
-  }
-  return (await answerErrorsOf(deps, runId, [last.id])).get(last.id);
+  return answerErrorsFrom(deps, await deps.visits.listStats(runId), runId, step);
 }

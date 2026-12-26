@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import { RunRebase } from './run-rebase';
+import { RunRebase, subtasksIdle } from './run-rebase';
 import { REASON, type RunState } from '../contract/states/run-state';
 import { actionsFor } from '../contract/commands/run-actions';
 import { storedState, writeRunState } from '../history/run-state';
@@ -401,5 +401,13 @@ describe('run rebase outcomes', () => {
 
     expect(seen.documents).toContainEqual([ARTIFACTS.rebaseConflict.kind, `pending\nhost-conflict\n${said}\n`]);
     expect(run.currentStep).toBe('implement');
+  });
+});
+
+describe('subtasksIdle', () => {
+  it('is true for no part and for parts that do not run, and false while one runs', () => {
+    expect(subtasksIdle([])).toBe(true);
+    expect(subtasksIdle([{ status: 'waiting' }, { status: 'done' }, { status: 'failed' }])).toBe(true);
+    expect(subtasksIdle([{ status: 'waiting' }, { status: 'running' }])).toBe(false);
   });
 });

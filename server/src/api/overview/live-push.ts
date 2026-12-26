@@ -4,11 +4,15 @@ import type { ViewPart } from '../../contract/views/live';
 import { viewPartOf } from '../../contract/views/live-parts';
 import { Clock } from '../../core/clock';
 import { backgroundWork } from '../../core/runtime/background-work';
+import { inOperation } from '../../core/runtime/operation';
 import type { BacklogChange, LiveChange } from '../../live/change';
+import type { RangeRunFigures } from '../../history/kept-figures/units/unit-reads';
 import { AllTimeFactsService } from './all-time-facts';
 import { OverviewService } from './overview.service';
+import { HeldRange } from './held-range';
 import { figureKeysOf, mergeChanged } from './shown-changes';
 import { BacklogFacts } from './scopes/backlog-facts';
+import { movesUnits } from './scopes/fact-changes';
 
 /** What a socket is asked: the range and the viewer's time-zone offset. */
 export interface OverviewQuery {
@@ -33,7 +37,7 @@ interface Watching {
 
 /**
  * Each socket's Overview query and the answer last sent it, so a change sends an answer only to the sockets it changed for.
- * Every answer is worked out from the held backlog facts and run rows and the kept quarter rows when a change asks for it
+ * Every answer is worked out from the held backlog facts, the counted runs and the kept quarter rows when a change asks for it
  * (a figure, a merge, an estimate or a backlog); no timer answers again, because the dashboard counts the times on from
  * the times it was sent.
  */
@@ -44,6 +48,11 @@ export class LivePush implements OnModuleDestroy {
   private readonly watching = new Map<string, Watching>();
   /** The run list of the latest refresh: what an answer is worked out with. */
   private view: RunsView | undefined;
+  /**
+   * What the database counted over the runs of each query's range, by query and range start: read again only when a run
+   * that counts ended, moved or went, never for an estimate or the spend of a running run.
+   */
+  private readonly counted = new HeldRange<RangeRunFigures>(movesUnits);
 
   constructor(
     private readonly overview: OverviewService,
@@ -61,7 +70,7 @@ export class LivePush implements OnModuleDestroy {
   async watch(socket: OverviewSocket, query: OverviewQuery, view: RunsView): Promise<void> {
     const watching: Watching = { socket, query, last: null };
     this.watching.set(socket.id, watching);
-    const answer = await this.overview.answer(view, query.range, query.tz);
+    const answer = await this.overview.answer(view, query.range, query.tz, await this.countedFor(query));
     // The socket left, or asked again, while the answer was worked out.
     if (this.watching.get(socket.id) === watching) {
       this.send(watching, answer);
@@ -78,6 +87,7 @@ export class LivePush implements OnModuleDestroy {
     if (figureKeysOf(changes).length === 0 && !mergeChanged(changes) && backlogChanges.length === 0) {
       return;
     }
+    this.counted.observe(changes, backlogChanges);
     await this.answerAll();
   }
 
@@ -89,12 +99,13 @@ export class LivePush implements OnModuleDestroy {
   /** The socket left: it is no longer answered. */
   forget(socketId: string): void {
     this.watching.delete(socketId);
+    if (this.watching.size === 0) this.counted.clear();
   }
 
   /** Answers the queries after the pass before, one at a time, so answers go out in the order they were worked out; a pass that fails is logged and the next one runs. */
   private answerAll(): Promise<void> {
     return this.work
-      .queue(() => this.answerEach())
+      .queue(() => inOperation({ kind: 'live', name: 'live overview' }, () => this.answerEach()))
       .catch((error) => this.logger.warn(`the overview was not answered again: ${String(error)}`));
   }
 
@@ -110,15 +121,37 @@ export class LivePush implements OnModuleDestroy {
       groups.set(key, [...(groups.get(key) ?? []), watching]);
     }
     const facts = await this.backlogs.held();
-    const allTime = await this.allTime.of(facts.runs);
+    const allTime = await this.allTime.of();
     for (const [first, ...rest] of groups.values()) {
-      const figures = await this.overview.figuresOf(first.query.range, first.query.tz, facts);
+      const { range, tz } = first.query;
+      const figures = await this.overview.figuresOf(
+        range,
+        tz,
+        facts,
+        view,
+        (await this.countedFor(first.query)) ?? this.overview.keptUnits(allTime, facts),
+      );
       const blockCosts = await this.backlogs.blockCostsOf(figures, facts);
       const answer = figures.answer(view, allTime, facts, this.clock.now(), blockCosts);
       for (const watching of [first, ...rest]) {
         this.send(watching, answer);
       }
     }
+    this.counted.endPass();
+  }
+
+  private countedKey(query: OverviewQuery): string {
+    return `${queryKey(query)}|${this.overview.sinceOf(query.range, query.tz)}`;
+  }
+
+  /**
+   * What the database counted over the runs of the query's range: the held count, else a new one, kept unless a change
+   * moved the runs meanwhile. None for all time, which is the kept totals.
+   */
+  private async countedFor(query: OverviewQuery): Promise<RangeRunFigures | undefined> {
+    const since = this.overview.sinceOf(query.range, query.tz);
+    if (since === null) return undefined;
+    return this.counted.of(this.countedKey(query), () => this.overview.unitsSince(since));
   }
 
   private send(watching: Watching, answer: OverviewView): void {

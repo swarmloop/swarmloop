@@ -18,9 +18,12 @@ import {
   seedSample,
   seedVisit,
 } from '../../../history/checks-figures/report-inputs.spec-helpers';
+import { judge } from '../../../history/database/query-budget';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { attachmentsDir } from '../../../history/files/run-paths';
+import { reportOf } from '../../../testing/query-count.spec-helpers';
+import { settleAll } from '../../../testing/settle-wait';
 import { plannerFacts } from '../planner/planner-facts.spec-helpers';
 import { ChecksReportBuilder } from './report-builder';
 import { ChecksReportPass } from './report-pass';
@@ -86,8 +89,9 @@ async function finish(
   return run;
 }
 
-/** The statements the body sends to Postgres, each one as its text. */
+/** The statements the body sends to Postgres, each one as its text, once the work started before it has ended. */
 async function statementsDuring(body: () => Promise<void>): Promise<string[]> {
+  await settleAll();
   const real = Reflect.get<PostgresQueryRunner, 'query'>(PostgresQueryRunner.prototype, 'query');
   const statements: string[] = [];
   const spy = jest.spyOn(PostgresQueryRunner.prototype, 'query').mockImplementation(function (
@@ -381,7 +385,7 @@ describe('the count triggers on stored runs', () => {
         h.app.get(ChecksReportRepository),
         h.clock,
       );
-      const runs = await h.app.get(ChecksReportInputs).finishedRuns(id, 'web', 20);
+      const runs = (await h.app.get(ChecksReportInputs).finishedRuns(id, 'web')).slice(0, 20);
       await builder.build(id, 'web', key, { runs, before: null, tuningBetween: null });
       expect(await reportEvents(h, id)).toEqual([]);
 
@@ -470,6 +474,72 @@ describe('the pairs the pass looks at', () => {
     }
     expect(counts[0]).toBe(counts[1]);
   });
+
+  it('sends the same number of queries for a pair looked at, whatever the number of finished runs that do not publish it', async () => {
+    const counts: number[] = [];
+    for (const reading of [3, 45]) {
+      await withPass(async (h, pass) => {
+        for (let index = 1; index <= reading; index++) {
+          await seedDelivery(h.app, await finish(h, index, 10), ['web read']);
+        }
+        await runPass(h, pass);
+        await finish(h, reading + 1, 10);
+        h.clock.advance(MINUTE);
+        const listed = await h.app.get(BacklogRepository).listBacklogs();
+        counts.push((await statementsDuring(() => pass.run(listed))).length);
+      });
+    }
+    expect(counts[0]).toBeGreaterThan(1);
+    expect(counts[1]).toBe(counts[0]);
+  });
+
+  it('notes the repository it looks at and the report it sends on the operation it runs in', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 4, 10);
+      await finish(h, 5, 10);
+
+      const { report } = await reportOf({ kind: 'pass', name: 'backlog pass' }, () => runPass(h, pass));
+
+      expect(report.looked).toEqual([`${id} web`]);
+      expect(report.reported).toEqual(['checks-report:web:runs:run-005']);
+    }));
+
+  it('reads the delivery list of a pair whose only finished run is the pending one once', () =>
+    withPass(async (h, pass) => {
+      await finish(h, 1, 10);
+
+      const { report } = await reportOf({ kind: 'pass', name: 'backlog pass' }, () => runPass(h, pass));
+
+      expect(report.looked).toHaveLength(1);
+      expect(judge(report)).toEqual([]);
+    }));
+
+  it('holds the newest runs that publish, newest first, when some of the newest finished runs do not', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 4, 10);
+      for (let index = 5; index <= 7; index++) await seedDelivery(h.app, await finish(h, index, 10), ['web read']);
+      await runPass(h, pass);
+      expect(await reportEvents(h, id)).toEqual([]);
+
+      await finishWithPass(h, pass, 8, 1, 10);
+
+      const key = 'checks-report:web:runs:run-008';
+      expect(await keysOf(h, id)).toEqual([key]);
+      const stored = await h.app.get(ChecksReportRepository).byKey(id, key);
+      expect(JSON.parse(stored?.report ?? '{}') as ChecksReport).toMatchObject({ runs: 5 });
+    }));
+
+  it('looks no further back than the newest 100 finished runs, so fewer than 5 publishing among them send no report', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 4, 10);
+      for (let index = 5; index < 105; index++) await seedDelivery(h.app, await finish(h, index, 10), ['web read']);
+      await runPass(h, pass);
+
+      await finishWithPass(h, pass, 105, 1, 10);
+
+      expect(await reportEvents(h, id)).toEqual([]);
+      expect(await baselineOf(h, id)).toMatchObject({ lastRunKey: 'run-105' });
+    }));
 
   it('looks only at the repository with a newly finished run', () =>
     withPass(async (h, pass, id) => {

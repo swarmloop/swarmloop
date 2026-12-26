@@ -183,7 +183,7 @@ describe('the one-time upgrade of an installation from before a run kept its fil
 
     // The imported chat is the one the next step resumes, and the launch count chip holds.
     expect(await chipAttempts('research')).toBe(1);
-    expect(await flow.app.app.get(AgentStepRepository).launches(KEY, 'research')).toBe(2);
+    expect((await flow.app.app.get(AgentStepRepository).launchesOf(KEY)).get('research') ?? 0).toBe(2);
     expect((await flow.app.app.get(AgentStepRepository).session(KEY, 'plan'))?.chatId).toBe('legacy-chat');
 
     // The imported attempt's raw view is the recorded one.
@@ -237,7 +237,7 @@ describe('the one-time upgrade of an installation from before a run kept its fil
     const events = await flow.app.app.get(StepEventLog).page(runId, {});
     await flow.restart();
     expect(dataFiles(root())).toEqual(before);
-    expect(await flow.app.app.get(AgentStepRepository).launches(KEY, 'plan')).toBe(0);
+    expect((await flow.app.app.get(AgentStepRepository).launchesOf(KEY)).get('plan') ?? 0).toBe(0);
     expect((await flow.app.app.get(StepEventLog).page(runId, {})).events).toEqual(events.events);
   });
 

@@ -13,6 +13,9 @@ Its screens:
   Live, the server sends an `overview` event for each viewer's own range and time zone, only when what it would answer changes, for as long as the page is open (leaving it ends the watch).
   It answers a watched query when a change touches its figures, a merge, an estimate or a backlog, and sends only the parts that differ; no timer answers it again.
   Every answer is read from kept numbers: the quarter rows of the range for the viewer's offset (its ended local days held summed by split as a copy of `figure_quarters`, dropped after the commit of any write to them and read again after a restart) and `figure_totals`.
+  The all-time medians of the Overview are the kept totals of `all`.
+  The medians of a range come from one database statement over the runs the range finds by their done and created times, held until a run that counts ends, moves or is taken back.
+  The settled counts of a milestone and of a backlog's items are kept in `figure_totals` by `moveSettledCount`, and no read counts the settled tasks.
   The live Overview and the figures watch read the rest from one held copy of the backlog facts and run rows (every run's figure row, the tasks' rows, the backlogs, milestones, main events, merges, estimates and readiness items).
   The live publisher lays each batch of changes over that copy once, before the watches and the Overview answer from it, and re-reads only the parts the batch names (the readiness items after a rebuild of the report).
   The page read and a watch's first answer read the copy whole, so the Overview has one path.
@@ -110,6 +113,10 @@ Its screens:
   picking a milestone in the list opens it without scrolling the list or the page, and the Planner chat's message box takes no focus on its own;
 - **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen as a drawer over the page, on one conversation; the chat's own read carries the backlog's latest events and the names of the tasks they and the messages name, so the panel never reads the task list, and a planner message sent live carries the names of the tasks it offers or proposes; a task's or a run's page adds that task to the message as a chip; the chat shows a turn at work and where each of the person's messages stands, and each decision as a small grey `planner decided:` line among the messages;
 - **Stats, Settings, Connections:** Stats opens with the At a glance section (the header with its range, what needs a person, the parts and the readiness line), whose range is the `period` word of the URL, above the statistics, which keep their own `range` word.
+  The Stats medians (the median work and merge times of a range and of each day, and the median spend, time and returns of the tasks and of the epics) come from one database statement over the runs created in the range, one row for each day or unit.
+  A watched Stats answer holds those medians live until a run that counts ends (its end time is written, with or without a done time), moves or is taken back, or a visit ends or a spend is written for a run shown as done.
+  A running run's spend, estimate or state sends the changed table and counts with no median read.
+  The Stats runs table is read from the runs' own rows.
   Settings' Server section is read only except its Retention choice, which an admin changes; its groups, order and descriptions are those of `defaults.env`, read once through `DefaultsLayout`.
 
 **Brief & plan.**

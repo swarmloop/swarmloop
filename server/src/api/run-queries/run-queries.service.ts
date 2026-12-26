@@ -29,12 +29,11 @@ import type { StepEventPage } from '../../contract/steps/step-events';
 import { DocumentView, FlowView, LogPage, StepView } from '../../contract/api';
 import type { ConversationView } from '../../contract/backlog/plan-chat';
 import type { RunBriefView } from '../../contract/views/run-brief';
-import { BRIEF_VIEW_KINDS, briefViewOf } from '../run-view/flow/brief';
 import { conversationWatch } from './watches/conversation-watch';
 import { briefWatch } from './watches/brief-watch';
 import type { TaskNotes } from '../run-view/visits/documents';
 import { ReviewerSteps } from '../run-view/visits/reviewer-steps';
-import { eventPaging, requireListedRun, requireRun, stepMeta } from './run';
+import { eventPaging, requireListedRun, stepMeta } from './run';
 import { readCheckLog, readStepLog } from './log';
 import { readRawLog } from './raw-log';
 import { transcriptWatch } from './watches/transcript-watch';
@@ -47,7 +46,7 @@ import { RunListRows } from './run-list/rows';
 import { storedLines, type StoredLine } from '../run-view/flow/task-runs';
 import { sectionOf, type TaskSection, type TaskSources } from './tasks';
 import { buildFlowPage, buildFlowParts, type BuiltFlowParts, type FlowSources } from './flow-page';
-import { buildBrief, buildConversation, pageViewReads } from './page-views';
+import { briefViewFrom, buildConversation, pageViewReads } from './page-views';
 import type { FlowPartName } from './flow-parts';
 import { pageOf } from './run-list/page';
 import { runsWatch } from './run-list/runs-watch';
@@ -111,8 +110,8 @@ export class RunQueriesService implements OnModuleDestroy {
       config,
       live,
       reviewRunning: (run) => reviewRunning(this.visitDeps(), run),
-      runningVisit: (run, name, previousAttempt, samples) =>
-        runningVisit(this.visitDeps(), run, name, previousAttempt, samples),
+      runningVisit: (run, name, previousAttempt, samples, last) =>
+        runningVisit(this.visitDeps(), run, name, previousAttempt, samples, last),
       meta: (run, name) => this.meta(run, name),
     });
     this.stops = live
@@ -158,10 +157,7 @@ export class RunQueriesService implements OnModuleDestroy {
 
   /** The brief of a run with its plan, the plan's latest revision and, for an epic, the contract's decisions. */
   async brief(key: string): Promise<RunBriefView> {
-    const run = await requireRun(this.runs, key);
-    const brief = await buildBrief(this.flowSources(), key);
-    const documents = await this.documents.latestDocuments([run.id], [...BRIEF_VIEW_KINDS]);
-    return briefViewOf(brief, documents);
+    return briefViewFrom(await pageViewReads(this.flowSources()).brief(key));
   }
 
   /** The latest stored document of one kind of a run; a missing run or kind is not found. */
