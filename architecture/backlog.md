@@ -120,7 +120,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A finished run of a repository is a done run of the backlog, a task's run or a part of it, that publishes the repository and has check or CI rows of it.
   A report is computed once, for the key of the event that asks for it, stored with that event (`checks_reports`, one row per backlog and key), and never computed on a read.
   Its figures are the median minutes a run spends in checks and in CI, then a line for each check command and for each CI job, ordered by the hours each cost (its own time, its wait and its returns).
-  A check line holds how often it ran, its median and longest minutes, the minutes it waited for a place, the cores it held and used (a browser check's browser too), the returns it caused and its passes after a failure on the same files.
+  A check line holds how often it ran, its median and longest minutes, the minutes it waited for a place, the median cores its runs held (a browser check's browser too) and the cores it used, the returns it caused and its passes after a failure on the same files.
   A job line holds its median and longest minutes, how much of them its set-up steps took and how much its own commands, its wait for a runner, the returns it caused with the step that failed and its passes on a re-run of the same commit.
   The report names the job that ends last, because that job alone sets how long CI takes, and the check that costs most.
   It lists each flaky test or job of its repository recorded since the newest merged tuning task was started (every one while none merged), with how often it was recorded and in which runs, and no such line when there is none.

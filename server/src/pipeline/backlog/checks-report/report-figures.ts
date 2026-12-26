@@ -110,6 +110,10 @@ function msBetween(from: string | null, to: string | null): number | null {
   return from === null || to === null ? null : Date.parse(to) - Date.parse(from);
 }
 
+export const checkName = (row: CheckRow): string => row.name ?? row.command;
+export const checkRanMs = (row: CheckRow): number | null => msBetween(row.startedAt, row.endedAt);
+export const checkWaitMs = (row: CheckRow): number | null => msBetween(row.queuedAt, row.startedAt);
+
 function endedMs(row: { endedAt: string | null }): number {
   return row.endedAt === null ? -Infinity : Date.parse(row.endedAt);
 }
@@ -140,10 +144,8 @@ function coresUsed(rows: CheckRow[], inputs: ReportInputs, sourceOf: (row: Check
 }
 
 function checkLine(name: string, group: CheckRow[], inputs: ReportInputs, returnMs: number): CheckLine {
-  const times = present(group.map((row) => msBetween(row.startedAt, row.endedAt)));
-  const waitMs = sum(
-    present(group.map((row) => msBetween(row.queuedAt, row.startedAt))).map((wait) => Math.max(0, wait)),
-  );
+  const times = present(group.map(checkRanMs));
+  const waitMs = sum(present(group.map(checkWaitMs)).map((wait) => Math.max(0, wait)));
   const held = present(group.map((row) => row.cores));
   const browser = group.filter((row) => (row.browserCores ?? 0) > 0);
   const returns = inputs.rows.loops.filter(
@@ -156,9 +158,9 @@ function checkLine(name: string, group: CheckRow[], inputs: ReportInputs, return
     medianMs: medianOrZero(times),
     longestMs: Math.max(0, ...times),
     waitMs,
-    coresHeld: held.length === 0 ? null : Math.max(...held),
+    coresHeld: median(held),
     coresUsed: coresUsed(group, inputs, (row) => String(row.commandIndex)),
-    browserCoresHeld: browser.length === 0 ? null : Math.max(...present(browser.map((row) => row.browserCores))),
+    browserCoresHeld: median(present(browser.map((row) => row.browserCores))),
     browserCoresUsed:
       browser.length === 0 ? null : coresUsed(browser, inputs, (row) => rendererSampleSource(row.commandIndex)),
     returns,
@@ -166,8 +168,6 @@ function checkLine(name: string, group: CheckRow[], inputs: ReportInputs, return
     costMs: sum(times) + waitMs + returns * returnMs,
   };
 }
-
-const checkName = (row: CheckRow) => row.name ?? row.command;
 
 function checkLines(inputs: ReportInputs): CheckLine[] {
   const returnMs = returnCost(inputs.rows.visits, 'checks');
