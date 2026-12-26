@@ -1,3 +1,4 @@
+import { expectContinuedWithInstructions } from '../../testing/continued-instructions.spec-helpers';
 import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
@@ -50,7 +51,7 @@ describe('plan step', () => {
       expect(done.exitCode).toBe(0);
       const input = agent.mock.calls[0]?.[0] as AgentRunInput;
       expect(input.mode).toBe('plan');
-      expect(input.prompt).toContain('Do not copy these stage-local limits into the implementation checklist');
+      expect(input.instructions).toContain('Do not copy these stage-local limits into the implementation checklist');
       expect(input.prompt).not.toContain('Tests run only in the GitLab or GitHub pipeline');
       expect(input.model).toBe('opus-5.5-extra-high');
       expect(input.timeLimitMs).toBe(20 * 60 * 1000);
@@ -194,12 +195,14 @@ describe('plan step', () => {
       expect(done.exitCode).toBe(0);
       const input = agent.mock.calls[0]?.[0] as AgentRunInput;
       expect(input.resumeChatId).toBe('chat-1');
-      expect(input.prompt).toContain('Do not copy these stage-local limits into the implementation checklist');
+      expect(input.instructions).toContain('Do not copy these stage-local limits into the implementation checklist');
       expect(input.prompt).not.toContain('Tests run only in the GitLab or GitHub pipeline');
       // The stored visit reported no session totals, so a session total counts whole.
       expect(input.prior).toEqual({ usd: 0, tokensIn: 0, tokensOut: 0 });
-      expect(input.prompt).toContain('The requirements in this message are the whole task');
+      expect(input.prompt).toContain('End your final message with exactly one result block');
+      expect(input.prompt).not.toContain('\nRequirements:\n');
       expect(input.prompt).not.toContain('# Plan');
+      expect(input.instructions).toContain('# Plan');
       expect(input.prompt).not.toContain('ship the field');
       expect(input.prompt).not.toContain('What previous steps did');
     } finally {
@@ -214,40 +217,42 @@ describe('plan step', () => {
     it('sends the plan skill with Split on the first visit in the research chat', async () => {
       const input = await stepFirst('PROJ-60');
       expect(input.resumeChatId).toBe('chat-1');
-      expect(input.prompt).toContain('# Plan');
-      expect(input.prompt).toContain('## Split');
-      expect(input.prompt).not.toContain('The requirements in this message are the whole task');
+      expect(input.instructions).toContain('# Plan');
+      expect(input.instructions).toContain('## Split');
+      expect(input.prompt).toContain('\nRequirements:\n');
     });
 
     it('sends the plan skill without Split on the first visit of a run that may not split', async () => {
       const input = await stepFirst('PROJ-61', { split: false });
       expect(input.resumeChatId).toBe('chat-1');
-      expect(input.prompt).toContain('# Plan');
-      expect(input.prompt).not.toContain('## Split');
+      expect(input.instructions).toContain('# Plan');
+      expect(input.instructions).not.toContain('## Split');
     });
 
     it('asks a runtime without a plan tool for the checklist in the answer', async () => {
       const input = await stepFirst('PROJ-63', { runtime: 'claude' });
       expect(input.prompt).toContain('End your final message with exactly one result block');
       expect(input.prompt).not.toContain('plan tool');
+      expect(input.instructions).not.toContain('plan tool');
     });
 
-    it('adds no project rules to the research chat of the same runtime', async () => {
+    it('gives the research chat of the same runtime the project rules too, as instructions', async () => {
       const input = (await runSplit('PROJ-63', planBlock(['x']), { chat: true, rules: RULES('claude') })).input;
       expect(input.resumeChatId).toBe('chat-1');
+      expect(input.instructions).toContain('Project rules (billing-api):\nKeep it small.');
       expect(input.prompt).not.toContain('Project rules');
     });
 
     it('opens a new chat with the project rules when the stored chat belongs to another runtime', async () => {
       const input = (await runSplit('PROJ-64', planBlock(['x']), { chat: true, rules: RULES('cursor') })).input;
       expect(input.resumeChatId).toBeNull();
-      expect(input.prompt).toContain('Project rules (billing-api):\nKeep it small.\n\nRequirements:');
+      expect(input.instructions).toContain('Project rules (billing-api):\nKeep it small.');
     });
 
     it('sends a subtask the plan skill without Split on its first visit', async () => {
       const input = await stepFirst('PROJ-62-t1', { subtask: true });
-      expect(input.prompt).toContain('# Plan');
-      expect(input.prompt).not.toContain('## Split');
+      expect(input.instructions).toContain('# Plan');
+      expect(input.instructions).not.toContain('## Split');
     });
   });
 
@@ -267,9 +272,14 @@ describe('plan step', () => {
       const run = await app.get(RunRepository).findRun('PROJ-63');
       await app.get(DocumentRepository).putDocument(run!, 'answers', 'question: which column type?\nanswer: text\n');
       await app.get(PipelineService).step('plan', 'PROJ-63');
-      const [first, second] = agent.mock.calls.map((call) => (call[0] as AgentRunInput).prompt);
-      expect(first).toContain('# Plan');
-      expect(second).toContain('The requirements in this message are the whole task');
+      const [, second] = agent.mock.calls.map((call) => (call[0] as AgentRunInput).prompt);
+      const [firstInstructions, secondInstructions] = agent.mock.calls.map(
+        (call) => (call[0] as AgentRunInput).instructions,
+      );
+      expect(firstInstructions).toContain('# Plan');
+      expect(secondInstructions).toBe(firstInstructions);
+      expect(second).toContain('End your final message with exactly one result block');
+      expect(second).not.toContain('\nRequirements:\n');
       expect(second).toContain('answer: text');
       expect(second).not.toContain('# Plan');
     } finally {
@@ -289,7 +299,8 @@ describe('plan step', () => {
       await storePlanVisit(app, 'PROJ-64');
       await app.get(PipelineService).step('plan', 'PROJ-64');
       const { prompt } = agent.mock.calls[0]?.[0] as AgentRunInput;
-      expect(prompt).toContain('The requirements in this message are the whole task');
+      expect(prompt).toContain('End your final message with exactly one result block');
+      expect(prompt).not.toContain('\nRequirements:\n');
       expect(prompt).not.toContain('# Plan');
     } finally {
       await app.close();
@@ -383,7 +394,8 @@ describe('plan step', () => {
       await app.get(PipelineService).step('plan', 'PROJ-47');
       const [plain, resumed] = agent.mock.calls.map((call) => (call[0] as AgentRunInput).prompt);
       expect(plain).not.toContain('\nImpact:\n');
-      expect(resumed).toContain('The requirements in this message are the whole task');
+      expect(resumed).toContain('End your final message with exactly one result block');
+      expect(resumed).not.toContain('\nRequirements:\n');
       expect(resumed).toContain('\nImpact:\n- live agent log | step-documents.tsx | kept');
     } finally {
       await app.close();
@@ -590,7 +602,12 @@ describe('plan step', () => {
       await seed(app, 'PROJ-146', '');
       const done = await app.get(PipelineService).step('plan', 'PROJ-146');
       expect(done.exitCode).toBe(0);
-      expect(launchedPrompt(spawn.mock.calls[1])).toBe(planContinue());
+      // Cursor takes no instructions as an argument, so they head the continue prompt too.
+      expectContinuedWithInstructions(
+        launchedPrompt(spawn.mock.calls[1]),
+        launchedPrompt(spawn.mock.calls[0]),
+        planContinue(),
+      );
       expect(resumeArg(spawn.mock.calls[1])).toBe('plan-chat');
       const runs = app.get(RunRepository);
       const visitRepository = app.get(VisitRepository);

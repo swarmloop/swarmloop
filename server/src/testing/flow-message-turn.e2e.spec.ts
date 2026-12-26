@@ -289,8 +289,8 @@ describe('a person writes to the planner of a run no step drives', () => {
     expect(blocks.planSession?.after).toEqual(blocks.planSession?.before);
     expect(blocks.steps[0]).toBe('research');
     expect((await runOf())?.currentStep).toBe('done');
-    // Research opened the plan chat itself, so it sent the project rules.
-    expect(blocks.prompts.find((launch) => launch.step === 'research')?.prompt).toContain('Project rules (');
+    // Every launch carries the project rules as its instructions, the research that opens the plan chat included.
+    expect(blocks.prompts.find((launch) => launch.step === 'research')?.instructions).toContain('Project rules (');
     // The planner's turn is no plan visit: the first plan still gets the full prompt, not the follow-up of a re-plan.
     const plan = blocks.prompts.find((launch) => launch.step === 'plan')?.prompt ?? '';
     expect(plan).not.toBe('');

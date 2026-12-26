@@ -12,6 +12,7 @@ import {
   plannerCoreSection,
 } from '../planning/planner-core';
 import { READING_WITH_A_READER_MARK, readingWithAReader } from '../requirement-reads/reader-asking';
+import { SHARED_SKILL_MARK, sharedSkillText } from './shared-skill-text';
 import { alsoReadLine, skillFileReads, STAY_LINE_START } from '../requirement-reads/outside-reads';
 import type { OutsideRead } from '../requirement-reads/outside-reads';
 import { requirementsBrief } from '../requirement-reads/requirements-brief';
@@ -41,16 +42,6 @@ export function workingDirectoryBlock(names: string[], mounts: SandboxMount[], r
   return ['Working directories, and nowhere else:', ...lines, ...stay('these paths')].join('\n');
 }
 
-export const LOCAL_RUN_RULE =
-  'Do not start a service, a database, or the application. Do not run tests on this machine.';
-
-export const PLAN_EXECUTION_RULE = [
-  'The execution limits of this planning stage apply only to your current tools and actions.',
-  'Do not copy these stage-local limits into the implementation checklist or turn them into project requirements.',
-  'Plan the checks the change needs. Implementation uses its own execution environment to decide which commands can run locally.',
-  'When revising an existing checklist, remove inherited planning-stage execution limits, but preserve explicit restrictions in the original task or later user instructions.',
-].join(' ');
-
 /** The rule that starts every launch: the language of the person it is for, and what stays in English whatever it is. */
 export function agentLanguageRule(code?: string): string {
   const { code: found, english } = languageOf(code);
@@ -73,7 +64,10 @@ function sourceState(hostPath: string): string {
 }
 
 /** A line that is a mark stands for its shared text; any other line stays. */
-function markedText(line: string): string {
+function markedText(line: string, planTool: boolean): string {
+  if (line.startsWith(SHARED_SKILL_MARK) && line.endsWith(']')) {
+    return skillText(sharedSkillText(line.slice(SHARED_SKILL_MARK.length, -1)), planTool);
+  }
   if (line === NEAR_TESTS_MARK) {
     return NEAR_TESTS_RULE;
   }
@@ -94,6 +88,8 @@ function markedText(line: string): string {
  * A `[near tests rule]` line becomes the near-tests rule, a `[planner core]` line the planners' core text and a
  * `[reading with a reader]` line the text of the agents that have a reader, and a `[backlog actions]` line the list of
  * the actions of a backlog turn. A `[planner core: <heading>]` line becomes that one section of the core text.
+ * A `[shared: <path>]` line becomes the text of the file `skills/<path>`, read the same way, so its own marks and
+ * plan-tool lines resolve too.
  */
 export function skillText(raw: string, planTool: boolean): string {
   const kept: string[] = [];
@@ -107,7 +103,7 @@ export function skillText(raw: string, planTool: boolean): string {
         kept.push(line.slice(NO_PLAN_TOOL_MARK.length));
       }
     } else {
-      kept.push(markedText(line));
+      kept.push(markedText(line, planTool));
     }
   }
   return kept.join('\n');
@@ -145,22 +141,16 @@ export function skillSection(skill: string, heading: string): string {
   return (start?.split(/^## /m)[0] ?? '').trim();
 }
 
-export function skillPrompt(
-  skill: string,
-  requirements: string,
-  names: string[],
-  sections: { heading: string; body: string }[] = [],
-  mounts: SandboxMount[] = [],
-  options: {
-    deferExecutionRules?: boolean;
-    split?: boolean;
-    planTool?: boolean;
-    rules?: { heading: string; body: string }[];
-    reads?: OutsideRead[];
-    /** The project names screens: the skill keeps its `## Screens` section. */
-    screens?: boolean;
-  } = {},
-): string {
+/** What of a skill an agent is given: the `## Split` and `## Screens` sections only when the run needs them, and the plan-tool lines of its runtime. */
+export interface SkillRender {
+  split?: boolean;
+  planTool?: boolean;
+  /** The project names screens: the skill keeps its `## Screens` section. */
+  screens?: boolean;
+}
+
+/** The skill as an agent reads it, without the section for a chat with a person. */
+function renderedSkill(skill: string, options: SkillRender): string {
   const file = join(__dirname, '../../../../../skills', skill, 'SKILL.md');
   let text = '';
   try {
@@ -171,26 +161,35 @@ export function skillPrompt(
   // The `## Split` section of a skill is for a run that may split. Any other run reads the text before it.
   const first = text.split(new RegExp(`^${ANSWER_HEADING}$`, 'm'))[0] ?? text;
   const whole = options.split ? first : (first.split(/^## Split$/m)[0] ?? first);
-  const body = options.screens ? whole : whole.replace(SCREENS_SECTION, '');
-  const reads = [...(options.reads ?? []), ...skillFileReads(body)];
+  return options.screens ? whole : whole.replace(SCREENS_SECTION, '');
+}
+
+/** The agent's instructions for a role: its rendered skill, then the project's rules, one section each. */
+export function skillInstructions(
+  skill: string,
+  options: SkillRender & { rules?: { heading: string; body: string }[] } = {},
+): string {
+  const rules = (options.rules ?? []).flatMap((rule) => ['', `${rule.heading}:`, rule.body.trimEnd()]);
+  return [renderedSkill(skill, options).trimEnd(), ...rules].join('\n');
+}
+
+/** The message of a visit with a role's skill: where the agent works, its requirements and the visit's own sections. */
+export function skillMessage(
+  skill: string,
+  requirements: string,
+  names: string[],
+  sections: { heading: string; body: string }[] = [],
+  mounts: SandboxMount[] = [],
+  options: SkillRender & { reads?: OutsideRead[] } = {},
+): string {
+  const reads = [...(options.reads ?? []), ...skillFileReads(renderedSkill(skill, options))];
   const where =
     mounts.length > 0
       ? workingDirectoryBlock(names, mounts, reads)
       : ['Worktrees:', ...names.map((name) => `- ${name}`), ...(reads.length > 0 ? [alsoReadLine(reads)] : [])].join(
           '\n',
         );
-  const executionRule = options.deferExecutionRules ? '' : LOCAL_RUN_RULE;
-  const parts = [
-    where,
-    '',
-    executionRule,
-    '',
-    body.trimEnd(),
-    '',
-    ...(options.rules ?? []).flatMap((rule) => [`${rule.heading}:`, rule.body.trimEnd(), '']),
-    'Requirements:',
-    requirementsBrief(requirements),
-  ];
+  const parts = [where, '', 'Requirements:', requirementsBrief(requirements)];
   for (const section of sections) {
     parts.push('', `${section.heading}:`, section.body.trimEnd());
   }

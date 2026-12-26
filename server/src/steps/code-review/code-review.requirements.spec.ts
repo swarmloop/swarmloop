@@ -127,7 +127,7 @@ describe('code review with the requirements list', () => {
       expect(occurrences(call.prompt, 'covers: R3')).toBe(1);
     }
     const requirements = reviewers.find((call) => call.step === 'code-review-requirements')!;
-    expect(requirements.prompt).toContain('by its id');
+    expect(requirements.instructions).toContain('by its id');
   });
 
   it('gives the report the list once, and shows how many requirements the review marked met', async () => {
@@ -144,7 +144,8 @@ describe('code review with the requirements list', () => {
     expect(code.prompt).toContain('Continue this code review');
     expect(code.prompt).not.toContain('\nRequirements list:\n');
     expect(code.prompt).not.toContain('covers:');
-    expect(code.prompt).toContain('name one broken behavior');
+    expect(code.prompt).toContain('Judge only this angle.');
+    expect(code.instructions).toContain('name one broken behavior');
   });
 
   it('returns for one missing requirement and names it in the return and the issue', async () => {

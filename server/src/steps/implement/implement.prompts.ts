@@ -2,8 +2,8 @@ import type { PlanRevision } from '../../contract/backlog/plan-chat';
 import { isChecksReturn, isPipelineReturn } from '../follow-up';
 import { handoffText, reviewReturn } from '../shared/visits/handoff';
 import type { FailedCommand } from '../../environment/project/types';
-import { NEAR_TESTS_RULE } from '../shared/git-work/near-tests-rule';
-import { TASK_SCOPE } from '../shared/requirement-reads/requirements-brief';
+import { sharedSkillText } from '../shared/prompts/shared-skill-text';
+import { skillSection } from '../shared/prompts/skill-prompt';
 import { implementation, implementationFor } from '../../agent-result/definitions/implementation/implementation';
 import { implementationImproveFor } from '../../agent-result/definitions/implementation/improve';
 import type { ResultDefinition } from '../../agent-result/result-definition';
@@ -23,6 +23,16 @@ function answerLines(answer: PlanChatEntry | null | undefined): string[] {
   return [`${heading}:`, body];
 }
 
+/** The conflict agents get no skill, so the skill's rule for an agent image comes in from its shared file. */
+function agentImageRule(): string {
+  return sharedSkillText('implement/agent-image.md');
+}
+
+/** What only the conflict agents are told about the package manager and git, from its file of the implement skills. */
+function conflictAgentRules(): string {
+  return sharedSkillText('implement/conflict-agents.md');
+}
+
 export function rebaseConflictPrompt(input: {
   repo: string;
   files: string[];
@@ -40,9 +50,8 @@ export function rebaseConflictPrompt(input: {
     files,
     'Requirements:',
     input.requirements.trim(),
-    "A conflict in a lockfile or another file the package manager writes is not merged by hand: keep the new base's version of it, then run the package manager again for this branch's changes to its manifest.",
-    'Do not run git.',
-    'Do not push. Do not create a branch.',
+    agentImageRule(),
+    conflictAgentRules(),
     ...answerLines(input.answer),
     resultPromptFor(rebaseResolution, null),
   ].join('\n');
@@ -71,8 +80,8 @@ export function ownConflictPrompt(input: {
     input.requirements.trim(),
     'Handoff:',
     handoffText(input.handoff).trim(),
-    'Do not run git.',
-    'Do not push. Do not create a branch.',
+    agentImageRule(),
+    conflictAgentRules(),
     ...answerLines(input.answer),
     resultPromptFor(rebaseResolution, null),
   ].join('\n');
@@ -93,24 +102,30 @@ export function hostConflictPrompt(input: {
     "Change only this branch's files so that the merge request merges cleanly into its base.",
     'Requirements:',
     input.requirements.trim(),
-    'Do not run git.',
-    'Do not push. Do not create a branch.',
+    agentImageRule(),
+    conflictAgentRules(),
     ...answerLines(input.answer),
     resultPromptFor(rebaseResolution, null),
   ].join('\n');
 }
 
-const EDIT_TOOLS_RULE =
-  "Change files with the runtime's own edit and write tools, and read them with its read tool. Use the shell to run commands, not to rewrite files.";
-const RERUN_RULE =
-  'On a return from the checks step, or a pipeline return whose failed job names a command the project also runs as a check, the failed commands come with it. Rerun each failed command in the sandbox after the change, and end only when it passes. When it cannot pass, `summary` says which command still fails and why.';
-
-const REJECTED_LINE =
-  'For each finding of this code review you do not fix, add an entry to `rejected`: the reviewer name the return gives, the finding, and why it does not hold here. A finding you fix gets no entry.';
+const REJECTED_LINE = 'For each finding of this code review you do not fix, add an entry to `rejected`.';
 
 /** True when the return notes are a code review return, which the step may answer with `rejected`. */
 function answersReview(notes: string | null): boolean {
   return reviewReturn(notes) && !isChecksReturn(notes);
+}
+
+/** The skill sections that the situation of a return needs: what a person or a check sent back, and what to do with it. */
+function returnSections(skill: 'implement' | 'implement-improve', notes: string | null): string[] {
+  const headings = isPipelineReturn(notes)
+    ? ['A failed check or job', 'A pipeline return']
+    : isChecksReturn(notes)
+      ? ['A failed check or job']
+      : answersReview(notes)
+        ? ['A code review return']
+        : [];
+  return headings.map((heading) => skillSection(skill, heading));
 }
 
 /** What a pass is told of the renders it may ask for, when its plan touches a screen of the project. */
@@ -135,7 +150,7 @@ function lookLines(looks: RenderOffer['looks']): string[] {
   return [
     'This change builds these pages from approved pictures, so their look is judged against them:',
     ...renders,
-    'Compare each render with the approved picture of the same size and scheme by look, as the Screens section of your skill says, and correct every visible difference.',
+    'Compare each render with the approved picture of the same size and scheme by look, as the Screens section of your skill says.',
   ];
 }
 
@@ -175,7 +190,7 @@ export function checksStillRed(red: FailedCommand[], received: string | null): s
     'The server ran the failed checks again after your turn, and they still fail:',
     ...red.map(({ repo, command, tail }) => `\n${repo}: ${command}\n${tail.trim()}`),
     '',
-    'Fix the cause, run each failed command again in the sandbox, and end only when it passes. When it cannot pass, say in the summary which command still fails and why.',
+    skillSection('implement', 'A failed check or job'),
     '',
     resultPromptFor(implementation, received),
   ].join('\n');
@@ -217,26 +232,17 @@ export function implementFollowUp(
   offer: RenderOffer | null = null,
 ): string {
   const lines = [
-    'Implement this approved checklist in the mounted worktree. Read a file before editing it.',
-    'Do only that checklist. Context from earlier may change how an item is done. Do not start work that belongs to another ticket.',
-    'A pipeline return outranks the approved checklist. So do instructions a person added after the checklist was approved. If the fix contradicts an item, do the fix.',
-    'When an item changes, send the full corrected checklist in `plan`. Without a contradiction, leave `plan` out.',
-    'Do not start a service. Do not commit. Do not create a branch.',
-    NEAR_TESTS_RULE,
-    EDIT_TOOLS_RULE,
-    RERUN_RULE,
-    'Write the smallest change that does the checklist. Keep to the structure and patterns already in the tree, and keep it clean, simple, and straightforward: DRY, KISS, SOLID. Favor clear, well-factored code over clever or cramped code: each function, module, and layer has one clear responsibility. Reach for an abstraction when it makes the code clearer and matches how the tree is already organized; do not add a file, helper, or layer that does not earn its place or that the task does not need. When a change leaves a component, file, export, import, comment, or commented-out code with no remaining use, remove that leftover in the same change. Keep the behavior complete and reliable: the cases the requirement names work, and errors are handled the way the tree already handles them. Cover the change with tests in the style the tree already uses.',
+    'Implement this approved checklist in the mounted worktree.',
+    'Do only that checklist.',
     '',
     'Plan:',
     plan.trim(),
   ];
   if (notes?.trim()) {
-    lines.push('', notes.trim(), '');
-    lines.push(
-      isPipelineReturn(notes)
-        ? 'A pipeline return is a test that failed on this commit. Change the code or that test. Do not leave the files as they are. Do not add a mechanism it did not name.'
-        : 'The return is one list. Fix what it names, and do not undo what it says holds. Do not add a mechanism it did not name. In the summary, say that behavior now holds.',
-    );
+    lines.push('', notes.trim());
+    for (const section of returnSections('implement', notes)) {
+      lines.push('', section);
+    }
   }
   for (const { heading, body } of context) {
     lines.push('', `${heading}:`, body.trim());
@@ -246,19 +252,13 @@ export function implementFollowUp(
   return lines.join('\n');
 }
 
-const CHECK_FAILED_LINE = 'The server check below failed on your files. Run it, fix the cause, run it again.';
+const CHECK_FAILED_LINE = 'The server check below failed on your files.';
 
 export function implementImproveFollowUp(notes: string | null, received: string | null, subtask = false): string {
   const lines = [
-    'Check the change for logical and technical gaps and fix only those. Start from the files this change touched. Open another file only to follow a call from the change or a test the return names. Do not sweep the tree with grep. When there is no gap and no command came back red, leave the files. A pipeline return changes the code or the failed test. Do not leave them. Do not widen the change. Do not implement a linked ticket.',
-    TASK_SCOPE,
-    NEAR_TESTS_RULE,
-    EDIT_TOOLS_RULE,
-    RERUN_RULE,
-    'Do not start a service, a database, or the application. Do not run `git commit`, `git push`, or `git add -A`. Do not create a branch.',
-    'A pipeline return outranks the approved checklist. So do instructions a person added after the checklist was approved. If the fix contradicts an item, do the fix.',
-    'When an item changes, send the full corrected checklist in `plan`. Without a contradiction, leave `plan` out.',
-    'When this pass changed the files, fill `implementation`. When nothing changed and the return is not a pipeline failure, leave `implementation` empty.',
+    'Go over the change in the working directory again and hand it over.',
+    '',
+    skillSection('implement-improve', 'The improve pass'),
   ];
   const returned = notes?.trim();
   if (returned) {
@@ -266,7 +266,11 @@ export function implementImproveFollowUp(notes: string | null, received: string 
     if (returned.startsWith('## checks')) {
       lines.push(CHECK_FAILED_LINE);
     }
-    lines.push(returned, '');
+    lines.push(returned);
+    for (const section of returnSections('implement-improve', returned)) {
+      lines.push('', section);
+    }
+    lines.push('');
   }
   const ask = implementImproveAsk(returned ?? null, subtask);
   lines.push(...ask.lines, resultTextFor(ask, received));

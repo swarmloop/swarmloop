@@ -1,5 +1,6 @@
 import { OWN_CONFLICT_LEAD } from '../steps/implement/implement.prompts';
-import { NO_STEP_RUNS, PERSON_WORDS } from '../steps/plan/plan.prompts';
+import { PERSON_WORDS } from '../steps/plan/plan.prompts';
+import { skillSection } from '../steps/shared/prompts/skill-prompt';
 import { CODE_REVIEWERS } from '../contract/steps/steps';
 import { REVIEW_SECTIONS } from '../agent-result/definitions/review';
 import type { AgentRunResult } from '../agent/run/result';
@@ -128,7 +129,7 @@ export function resultAnswer(prose: string, value: unknown): string {
  * `rebase`; the planner's turn on a message while no step runs is no step, and has its own script, `plan-turn`.
  */
 function scriptOf(input: { step: string; prompt?: string }): string {
-  if (input.step === 'plan' && input.prompt?.includes(NO_STEP_RUNS)) return 'plan-turn';
+  if (input.step === 'plan' && input.prompt?.includes(skillSection('plan', 'No step runs'))) return 'plan-turn';
   const resolving = input.prompt?.includes('The commit being replayed is') || input.prompt?.includes(OWN_CONFLICT_LEAD);
   return input.step === 'implement' && resolving ? 'rebase' : input.step;
 }
@@ -157,7 +158,13 @@ function textOf(answer: ScriptedAnswer, script: string): string {
  */
 export class BlockAgentRunner {
   readonly steps: string[] = [];
-  readonly prompts: { step: string; prompt: string; freshPrompt?: string; epicKeys?: string[] }[] = [];
+  readonly prompts: {
+    step: string;
+    prompt: string;
+    instructions: string;
+    freshPrompt?: string;
+    epicKeys?: string[];
+  }[] = [];
   private readonly scripts: Map<string, ScriptedAnswer[]>;
   private readonly defaults: Record<string, unknown>;
 
@@ -169,6 +176,7 @@ export class BlockAgentRunner {
   async run(input: {
     step: string;
     prompt?: string;
+    instructions?: string;
     freshPrompt?: string;
     sessionFile?: SessionSlot;
     root?: string;
@@ -182,6 +190,7 @@ export class BlockAgentRunner {
     this.prompts.push({
       step: script,
       prompt: input.prompt ?? '',
+      instructions: input.instructions ?? '',
       freshPrompt: input.freshPrompt,
       epicKeys: input.epicKeys,
     });

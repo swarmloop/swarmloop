@@ -25,6 +25,7 @@ export interface OpenWorkplace extends Workplace {
     manifestHosts: Workplace['manifestHosts'];
     project: Workplace['project'];
     projectFor: ReturnType<typeof projectFor>;
+    instructionsFor: (runtime: RuntimeName) => string;
   };
 }
 
@@ -38,10 +39,11 @@ export async function openWorkplace(
     runtime: RuntimeName;
     branch: PerRepo<string>;
     basePrompt: string;
+    instructionsFor: (runtime: RuntimeName) => string;
     documents: DocumentRepository;
   },
 ): Promise<OpenWorkplace> {
-  const { mounts, runtime, branch, basePrompt, documents } = setup;
+  const { mounts, runtime, branch, basePrompt, instructionsFor, documents } = setup;
   const { key } = ctx.opened.run;
   const heads = await featureHeads(mounts, branch);
   const files = await plannedFiles(documents, key);
@@ -51,7 +53,7 @@ export async function openWorkplace(
     await agentWorkplace(environments, place, basePrompt);
   const snapshot = ctx.opened.run.targetPath ? checkoutSnapshot : worktreeSnapshot;
   const before = await snapshot(mounts);
-  const sameWorkplace = { mounts, allowHosts, manifestHosts, project, projectFor: reproject };
+  const sameWorkplace = { mounts, allowHosts, manifestHosts, project, projectFor: reproject, instructionsFor };
   return {
     heads,
     place,

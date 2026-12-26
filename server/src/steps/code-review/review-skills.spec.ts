@@ -1,25 +1,40 @@
-import { readFileSync } from 'fs';
-import { join } from 'path';
-import { skillPrompt } from '../shared/prompts/skill-prompt';
+import { skillInstructions } from '../shared/prompts/skill-prompt';
 
-const skill = (name: string) =>
-  readFileSync(join(__dirname, `../../../../skills/code-review/${name}/SKILL.md`), 'utf8');
+/** A reviewer skill as the agent reads it, its shared files in place. */
+const skill = (name: string) => skillInstructions(`code-review/${name}`, { screens: true });
 
 const FAILED_JOB =
-  "A change that makes a failed job pass is part of the task only within the task's own files (its listed files and the files of a sibling already merged into the epic, or else the files its plan names; a red outside them is not the run's to fix), except one that loosens or removes an assertion, skips or deletes a test, or widens a tolerance. That is a return unless";
+  "A change that makes a failed job pass is required only within the task's own files and the files of a sibling merged into its epic; outside them it is a return unless a planner's answer allowed it.\nWithin them, the exception is a change that loosens or removes an assertion, skips or deletes a test, or widens a tolerance. That is a return unless";
+
+const FILES_OUTSIDE_THE_PLAN =
+  "The Files outside the plan section lists the files the change touches outside the task's own files.";
 
 describe('code-review skills', () => {
   it('has the requirements reviewer return each test outside the plan unless it was approved', () => {
     const text = skill('requirements');
-    expect(text).toContain('Files outside the plan');
-    expect(text).toContain('Return each test file in it, by name, unless the plan names it');
+    expect(text).toContain(
+      'Return each test file of the Files outside the plan section, by name, unless the plan names it',
+    );
     expect(text).toContain("a planner's or a person's answer approved that change");
     expect(text).toContain('an edit that keeps the expected value is no exception');
+  });
+
+  it('tells every reviewer that gets the list what Files outside the plan means, once', () => {
+    for (const name of ['requirements', 'code', 'behavior']) {
+      expect(skill(name).split(FILES_OUTSIDE_THE_PLAN)).toHaveLength(2);
+    }
+  });
+
+  it('tells every reviewer not to run git and not to open .git', () => {
+    for (const name of ['requirements', 'code', 'behavior']) {
+      expect(skill(name)).toContain('Do not edit files. Do not run git. Do not open .git.');
+    }
   });
 
   it('words the failed-job rule the same in the requirements and behavior skills', () => {
     expect(skill('requirements')).toContain(FAILED_JOB);
     expect(skill('behavior')).toContain(FAILED_JOB);
+    expect(skill('code')).not.toContain('A change that makes a failed job pass');
   });
 
   it('returns a change to the file of another task only when that task is not merged yet', () => {
@@ -103,9 +118,9 @@ describe('code-review skills', () => {
     const text = skill('requirements');
     expect(text).toContain('\n## Screens\n');
     expect(text).toContain('what the reference shows and the screen lacks');
-    const plain = skillPrompt('code-review/requirements', 'x', ['repo']);
+    const plain = skillInstructions('code-review/requirements');
     expect(plain).not.toContain('what the reference shows and the screen lacks');
-    expect(skillPrompt('code-review/requirements', 'x', ['repo'], [], [], { screens: true })).toContain(
+    expect(skillInstructions('code-review/requirements', { screens: true })).toContain(
       'what the reference shows and the screen lacks',
     );
   });

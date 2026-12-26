@@ -1,0 +1,1 @@
+For each file the checklist changes, compare its current size with the limit. When the change would take a file past the limit or within about 15% of it, the first item that touches the file splits it by responsibility in a move-only change (no logic change), and later items add the new code to the file that now owns it.

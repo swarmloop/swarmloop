@@ -15,12 +15,13 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { withAddedRepos } from '../follow-up';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
 import { planAmended } from '../shared/planning/amendment';
-import { designRulesOf, projectRules } from '../shared/git-work/project-rules';
+import { designRulesOf, skillInstructionsFor } from '../shared/git-work/project-rules';
+import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import { AgentDoor } from '../shared/agent-start/agent-door';
 import { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { appendImpact, appendMechanisms, withHandoff, withImpact, withMechanisms } from '../shared/visits/handoff';
-import { PLAN_EXECUTION_RULE, skillPrompt } from '../shared/prompts/skill-prompt';
+import { skillMessage } from '../shared/prompts/skill-prompt';
 import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { renderSummary, withPlan } from '../plan/record';
@@ -130,6 +131,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const agentResult = await ctx.launch({
       prompt: prompts.first,
       briefFor: prompts.briefFor,
+      instructionsFor: prompts.instructionsFor,
       mounts: start.mounts,
       continuePrompt: planImproveContinue(),
       result: asked,
@@ -144,6 +146,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
             mounts: start.mounts,
             result: asked,
             check,
+            instructionsFor: prompts.instructionsFor,
             continuePrompt: planImproveContinue(),
             read: (raw) => completePlanImprove(raw as Partial<PlanImproveResult>),
             listOf: (result) => mergedList(mergedList(list, answered), result),
@@ -197,20 +200,20 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     };
   }
 
-  /** The first prompt of the visit and the full prompt for another runtime, both ending with the added repos. */
+  /** The first prompt of the visit, the full prompt for a new chat on another agent (both ending with the added repos) and the agent's instructions. */
   private async promptsOf(
     input: StepInput<typeof INPUTS>,
     ctx: ModelStepContext,
     start: ImproveStart,
     asked: ReturnType<typeof planImproveFor>,
-  ): Promise<{ first: string; briefFor: (target: string) => string }> {
-    const { names, mounts, prior, impact, mechanismsText, limits, list, continued, runtime } = start;
+  ): Promise<{ first: string; briefFor: () => string; instructionsFor: (runtime: RuntimeName) => string }> {
+    const { names, mounts, prior, impact, mechanismsText, limits, list, continued } = start;
     const { maySplit } = limits;
     const splitSections = splitSectionsOf(start);
     const design = await designRulesOf(mounts);
-    const fullFor = (target: string, received: string | null, resumed = false): string =>
+    const fullFor = (received: string | null, resumed = false): string =>
       [
-        skillPrompt(
+        skillMessage(
           'plan-improve',
           input.requirements,
           names,
@@ -230,12 +233,11 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
             mechanismsText,
           ),
           mounts,
-          { split: maySplit, rules: projectRules(names, mounts, target, resumed, design) },
+          { split: maySplit },
         ),
         resultPromptFor(asked, received),
       ].join('\n\n');
     const added = await ctx.reread(ARTIFACTS.addedRepos);
-    const finish = (prompt: string): string => `${withAddedRepos(prompt, added)}\n\n${PLAN_EXECUTION_RULE}`;
     const received = continued?.chatId ? (continued.resultName ?? null) : null;
     const chosen =
       continued?.chatId && !maySplit
@@ -248,8 +250,12 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
             ctx.opened.run,
             maySplit,
           )
-        : fullFor(runtime, received, Boolean(continued?.chatId));
-    return { first: finish(chosen), briefFor: (other) => finish(fullFor(other, null)) };
+        : fullFor(received, Boolean(continued?.chatId));
+    return {
+      first: withAddedRepos(chosen, added),
+      briefFor: () => withAddedRepos(fullFor(null), added),
+      instructionsFor: skillInstructionsFor('plan-improve', names, mounts, design, { split: maySplit }),
+    };
   }
 
   private async done(

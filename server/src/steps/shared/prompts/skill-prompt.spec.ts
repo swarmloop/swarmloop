@@ -4,11 +4,23 @@ import { checksStillRed, implementFollowUp, implementImproveFollowUp } from '../
 import { BACKLOG_ACTIONS_MARK, backlogActionsText } from './backlog-actions-text';
 import { NEAR_TESTS_MARK, NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
 import { PLANNER_CORE_MARK, plannerCore, plannerCoreSection } from '../planning/planner-core';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { READING_WITH_A_READER_MARK, readingWithAReader } from '../requirement-reads/reader-asking';
-import { agentLanguageRule, readerPrompt, skillPrompt, skillSection, skillText } from './skill-prompt';
+import { SHARED_SKILL_MARK, sharedSkillText } from './shared-skill-text';
+import {
+  agentLanguageRule,
+  readerPrompt,
+  skillInstructions,
+  skillMessage,
+  skillSection,
+  skillText,
+} from './skill-prompt';
 
 const skill = (name: string): string =>
   readFileSync(join(__dirname, '../../../../../skills', name, 'SKILL.md'), 'utf8');
+
+/** The skill as an agent reads it: its shared files in place, every section kept. */
+const shown = (name: string): string => skillText(skill(name), true);
 
 describe('impact skill rules', () => {
   it('research holds the impact section, the question form and the naming rule', () => {
@@ -52,7 +64,7 @@ describe('impact skill rules', () => {
   });
 
   it('behavior holds the reachability rule, the named-capability exception and the return lines', () => {
-    const text = skill('code-review/behavior');
+    const text = shown('code-review/behavior');
     expect(text).toContain('Read the Impact section');
     expect(text).toContain('still reachable with the data the system writes now');
     expect(text).toContain('always true or always false counts as removal');
@@ -77,7 +89,7 @@ describe('review against the input', () => {
     'loosens or removes an assertion, skips or deletes a test, or widens a tolerance. That is a return unless';
 
   it('requirements lists the input, checks each item and returns every unmet one at once', () => {
-    const text = skill('code-review/requirements');
+    const text = shown('code-review/requirements');
     expect(text).toContain('Check each requirement by its id against the diff: the list, not the plan');
     expect(text).toContain('`status` (`met`, `partial` or `missing`)');
     expect(text).toContain('One return names every id that is not met, not only the first');
@@ -89,17 +101,20 @@ describe('review against the input', () => {
   });
 
   it.each(reviewers)('%s holds the authority line and never passes on the plan alone', (name) => {
-    const text = skill(name);
+    const text = shown(name);
     expect(text).toContain(authority);
     expect(text).toContain('"The plan said to stop" and "the plan asks nothing more" are never a reason');
-    expect(text).toContain('is never the reason on its own');
     expect(text).not.toContain('already what the approved plan asks');
+  });
+
+  it.each(reviewers.filter((name) => name !== 'code-review'))('%s never passes on "nothing changed" alone', (name) => {
+    expect(shown(name)).toContain('is never the reason on its own');
   });
 
   it.each(['code-review/requirements', 'code-review/behavior'])(
     '%s returns a loosened assertion in a CI fix',
     (name) => {
-      const text = skill(name);
+      const text = shown(name);
       expect(text).toContain(loosened);
       expect(text).toContain(
         "implement's account says why the old assertion was wrong and what the new one still proves",
@@ -127,14 +142,14 @@ describe('plan-improve and implement answer to the input', () => {
   });
 
   it.each(['implement', 'implement-improve'])('%s ends the account with a not built line', (name) => {
-    const text = skill(name);
+    const text = shown(name);
     expect(text).toContain('`not built: <item> - <why>`');
     expect(text).toContain('`not built: nothing`');
     expect(text).toContain('Stopping part way without that line is never allowed.');
   });
 
   it.each(['plan', 'implement'])('%s holds the limit rule', (name) => {
-    const text = skill(name);
+    const text = shown(name);
     expect(text).toContain('A limit never decides which requirement goes.');
     expect(text).toContain('do not cut another rule or requirement to make room');
     expect(text).toContain('a question to whoever started the run, before implement');
@@ -146,15 +161,28 @@ describe('plan-improve and implement answer to the input', () => {
       'Change a test only when the test is wrong, and say in `summary` why the old assertion was wrong',
     );
   });
+
+  it.each(['implement', 'implement-improve'])(
+    '%s fixes a red test in the code unless the task changes that behavior',
+    (name) => {
+      const text = shown(name);
+      expect(text).toContain(
+        'Existing tests keep their names, and an assertion changes only where the task changes that behavior on purpose',
+      );
+      expect(text).toContain('any other red test is fixed in the code');
+      expect(text).not.toContain('Change the code or that test');
+      expect(text).not.toContain(['A pipeline return changes the code', 'or the failed test'].join(' '));
+    },
+  );
 });
 
 describe('split skill text', () => {
   it.each(['plan', 'plan-improve'])('no split text when the run may not split (%s)', (name) => {
-    const plain = skillPrompt(name, '{}', ['api']);
+    const plain = skillInstructions(name);
     expect(plain).not.toContain('## Split');
     expect(plain).not.toContain('tasks:');
-    expect(skillPrompt(name, '{}', ['api'], [], [], { split: true })).toContain('## Split');
-    expect(plain).toBe(skillPrompt(name, '{}', ['api'], [], [], { split: false }));
+    expect(skillInstructions(name, { split: true })).toContain('## Split');
+    expect(plain).toBe(skillInstructions(name, { split: false }));
   });
 });
 
@@ -162,10 +190,7 @@ describe('sizing the work for the named agents', () => {
   const sized = 'Size the work so those agents do it well in one pass';
   const own = 'does not split, whatever the subtask agents are';
   const neverMerged = 'is never merged with feature work';
-  const prompts = (name: string) => [
-    skillPrompt(name, '{}', ['api']),
-    skillPrompt(name, '{}', ['api'], [], [], { split: true }),
-  ];
+  const prompts = (name: string) => [skillInstructions(name), skillInstructions(name, { split: true })];
 
   it.each(['plan', 'plan-improve'])(
     '%s sizes the work for the agents of its Agents section, with and without split',
@@ -176,7 +201,7 @@ describe('sizing the work for the named agents', () => {
         expect(text).toContain('more for a stronger one');
         expect(text).not.toContain('normal run');
       }
-      expect(skillPrompt('plan', '{}', ['api'])).toContain(sized);
+      expect(skillInstructions('plan')).toContain(sized);
     },
   );
 
@@ -188,11 +213,11 @@ describe('sizing the work for the named agents', () => {
   });
 
   it.each(['plan', 'plan-improve'])('%s keeps the first task of shared changes apart from feature work', (name) => {
-    expect(skillPrompt(name, '{}', ['api'], [], [], { split: true })).toContain(neverMerged);
+    expect(skillInstructions(name, { split: true })).toContain(neverMerged);
   });
 
   it('plan sizes the parts of a split for the subtask agents', () => {
-    expect(skillPrompt('plan', '{}', ['api'], [], [], { split: true })).toContain(
+    expect(skillInstructions('plan', { split: true })).toContain(
       'size each task so the subtask agents do it well in one pass',
     );
   });
@@ -200,7 +225,7 @@ describe('sizing the work for the named agents', () => {
 
 describe('the split keep: section', () => {
   it.each(['plan', 'plan-improve'])('%s says keep entries, tasks that change the tree and new proofs', (name) => {
-    const text = skillPrompt(name, '{}', ['api'], [], [], { split: true });
+    const text = skillInstructions(name, { split: true });
     expect(text).toContain('`keep` entry');
     expect(text).toMatch(/tasks are only work that changes the tree/i);
     expect(text).toContain('`new <test>`');
@@ -217,10 +242,8 @@ describe('implement skill rules', () => {
   ];
 
   it.each([
-    ['implement skill', skillPrompt('implement', '{}', ['api'], [], [], { deferExecutionRules: true })],
-    ['implement-improve skill', skillPrompt('implement-improve', '{}', ['api'], [], [], { deferExecutionRules: true })],
-    ['implement follow-up', implementFollowUp('- item', null, [], null)],
-    ['implement-improve follow-up', implementImproveFollowUp(null, null)],
+    ['implement skill', skillInstructions('implement')],
+    ['implement-improve skill', skillInstructions('implement-improve')],
   ])('%s holds the near-tests, edit-tool and rerun rules', (_name, text) => {
     for (const rule of rules) {
       expect(text).toContain(rule);
@@ -228,12 +251,12 @@ describe('implement skill rules', () => {
   });
 
   it.each(['implement', 'implement-improve'])('%s skill holds the structure and quick-check rules', (name) => {
-    const text = skill(name);
+    const text = shown(name);
     expect(text).toContain('A new responsibility goes in its own file, named for it.');
     expect(text).toContain('is split by responsibility, never squeezed');
     expect(text).toContain('search the tree for one that does the same and use it');
     expect(text).not.toContain('run every check of `.swarmloop.json`');
-    expect(text).not.toContain('Run only the spec files of the files you changed');
+    expect(skill(name)).not.toContain('Run only the spec files of the files you changed');
   });
 
   it('says in the near-tests rule what to run, how to read it and what to leave to the checks step', () => {
@@ -252,14 +275,14 @@ describe('implement skill rules', () => {
   });
 
   it('puts the near-tests rule once in the first turn and in each follow-up', () => {
-    const texts = [
-      skillPrompt('implement', '{}', ['api'], [], [], { deferExecutionRules: true }),
-      skillPrompt('implement-improve', '{}', ['api'], [], [], { deferExecutionRules: true }),
+    for (const text of [skillInstructions('implement'), skillInstructions('implement-improve')]) {
+      expect(text.split(NEAR_TESTS_RULE)).toHaveLength(2);
+    }
+    for (const text of [
       implementFollowUp('- item', '## checks\nFAIL npm test', [], null),
       implementImproveFollowUp(null, null),
-    ];
-    for (const text of texts) {
-      expect(text.split(NEAR_TESTS_RULE)).toHaveLength(2);
+    ]) {
+      expect(text).not.toContain(NEAR_TESTS_RULE);
     }
   });
 
@@ -268,8 +291,8 @@ describe('implement skill rules', () => {
     const files = (readdirSync(skillsDir, { recursive: true }) as string[]).filter((f) => f.endsWith('SKILL.md'));
     const texts = [
       ...files.map((file) => readFileSync(join(skillsDir, file), 'utf8')),
-      skillPrompt('implement', '{}', ['api']),
-      skillPrompt('implement-improve', '{}', ['api']),
+      skillInstructions('implement'),
+      skillInstructions('implement-improve'),
       implementFollowUp('- item', '## checks\nFAIL npm test', [], null),
       implementImproveFollowUp(null, null),
       checksStillRed([{ repo: 'api', command: 'npm test', tail: 'FAIL' }], null),
@@ -389,8 +412,8 @@ describe('skillText', () => {
   });
 
   it('gives the core to a reader of the backlog skill and to no reader of the implement skill', () => {
-    expect(skillPrompt('backlog-plan', '{}', ['api'])).toContain(plannerCore());
-    expect(skillPrompt('implement', '{}', ['api'])).not.toContain(plannerCore());
+    expect(skillInstructions('backlog-plan')).toContain(plannerCore());
+    expect(skillInstructions('implement')).not.toContain(plannerCore());
   });
 
   it('leaves the quote check out of the core, which the asking text of the reader carries', () => {
@@ -417,12 +440,14 @@ describe('skillText', () => {
       .filter((line) => line.length > 20)) {
       expect(text).not.toContain(line);
     }
-    const prompt = skillPrompt(name, '{}', ['api'], [], [], { split: true });
+    const prompt = skillInstructions(name, { split: true });
     expect(prompt.split(readingWithAReader())).toHaveLength(2);
     const reads =
       'The reader is for searching and reading around the change; the diff, the lines under review and the lines being edited you read yourself.';
     const own = /^(implement|implement-improve|code-review\/)/.test(name);
-    expect(text.includes(reads)).toBe(own);
+    expect(text.includes('[shared: reader/own-reads.md]')).toBe(own);
+    expect(text).not.toContain(reads);
+    expect(prompt.includes(reads)).toBe(own);
   });
 
   it('leaves the asking text out of the plan section for a person', () => {
@@ -435,27 +460,125 @@ describe('skillText', () => {
   });
 });
 
+describe('shared skill files', () => {
+  it('swaps a shared mark for the text of that file, which resolves its own marks', () => {
+    expect(skillText(['a', '[shared: reader/own-reads.md]', 'b'].join('\n'), true)).toBe(
+      ['a', sharedSkillText('reader/own-reads.md'), 'b'].join('\n'),
+    );
+    expect(skillText('[shared: implement/hand-over.md]', true)).toContain(
+      sharedSkillText('implement/failed-job-scope.md'),
+    );
+    expect(skillText('[shared: implement/hand-over.md]', true)).not.toContain(SHARED_SKILL_MARK);
+  });
+
+  it('throws as a missing skill does when the file is missing', () => {
+    expect(() => skillText('[shared: plan/no-such-file.md]', true)).toThrow(SwarmloopError);
+    expect(() => skillText('[shared: plan/no-such-file.md]', true)).toThrow('plan/no-such-file.md');
+  });
+
+  it('finds a section that lives inside a shared file through skillSection', () => {
+    expect(skill('code-review/code')).not.toMatch(/^## The decision$/m);
+    expect(skillSection('code-review/code', 'The decision')).toContain('Give a `summary` list and the decision.');
+    expect(skillSection('code-review/behavior', 'The decision')).toContain(
+      'On `decision: return`, name one broken behavior in this diff.',
+    );
+  });
+
+  it.each(['implement', 'implement-improve'])(
+    'puts the failed-job rule once in the %s skill, with no mark left',
+    (name) => {
+      const text = skillInstructions(name);
+      expect(text.split(sharedSkillText('implement/failed-job-scope.md'))).toHaveLength(2);
+      expect(text).not.toMatch(/^\[shared: /m);
+    },
+  );
+
+  it.each(['code-review/behavior', 'code-review/requirements'])(
+    'shares the failed-job rule of implement with %s',
+    (name) => {
+      expect(shown(name)).toContain(sharedSkillText('implement/failed-job-scope.md'));
+    },
+  );
+
+  it.each(['code-review/requirements', 'code-review/code', 'code-review/behavior'])(
+    'tells %s what the Files outside the plan section lists',
+    (name) => {
+      expect(skillInstructions(name)).toContain(
+        "The Files outside the plan section lists the files the change touches outside the task's own files.",
+      );
+    },
+  );
+
+  it.each([
+    ['plan/agents-section.md', ['plan', 'plan-improve']],
+    ['plan/impact-section.md', ['plan', 'plan-improve']],
+    ['plan/file-size.md', ['plan', 'plan-improve']],
+    ['plan/plan-only.md', ['plan', 'plan-improve']],
+    ['plan/split-section.md', ['plan', 'plan-improve']],
+    ['plan/no-split.md', ['plan', 'plan-improve']],
+    ['plan/limits.md', ['plan', 'implement']],
+    ['plan/code-quality.md', ['plan', 'plan-improve', 'implement']],
+    ['plan/read-scope.md', ['plan', 'research']],
+    ['plan/sibling-wait.md', ['plan', 'research']],
+    ['implement/hand-over.md', ['implement', 'implement-improve']],
+    ['code-review/review-core.md', ['code-review/requirements', 'code-review/code', 'code-review/behavior']],
+    ['code-review/decision.md', ['code-review/code', 'code-review/behavior']],
+  ])('gives each skill the text of %s once and keeps no copy of it in a skill file', (path, names) => {
+    const shared = sharedSkillText(path);
+    for (const name of names) {
+      expect(skill(name)).toContain(`\n[shared: ${path}]\n`);
+      expect(skill(name)).not.toContain(shared);
+      expect(skillInstructions(name, { split: true }).split(skillText(shared, true))).toHaveLength(2);
+    }
+  });
+
+  it.each(['research', 'plan', 'plan-improve', 'implement', 'implement-improve', 'code-review/requirements'])(
+    'gives the %s skill the task scope and the linked context once',
+    (name) => {
+      expect(skillInstructions(name).split(sharedSkillText('plan/task-scope.md').trim())).toHaveLength(2);
+    },
+  );
+});
+
 describe('the plan skills', () => {
   it.each(['plan', 'plan-improve'])('the %s prompt is the same for every runtime and names no answer label', (name) => {
-    const prompt = skillPrompt(name, '{}', ['api'], [], [], { split: true });
-    expect(skillPrompt(name, '{}', ['api'], [], [], { split: true, planTool: false })).toBe(prompt);
+    const prompt = skillInstructions(name, { split: true });
+    expect(skillInstructions(name, { split: true, planTool: false })).toBe(prompt);
     expect(prompt).not.toMatch(/\[(no )?plan tool\]/);
     expect(prompt).not.toMatch(/^(plan|summary|tasks|contract|keep|questions):$/m);
   });
 });
 
-describe('project rules in a skill prompt', () => {
+describe('project rules in the skill instructions', () => {
   const rules = [{ heading: 'Project rules (api)', body: 'Keep it small.\n' }];
 
   it('is byte-identical without rules', () => {
-    expect(skillPrompt('plan', '{}', ['api'], [], [], { rules: [] })).toBe(skillPrompt('plan', '{}', ['api']));
+    expect(skillInstructions('plan', { rules: [] })).toBe(skillInstructions('plan'));
   });
 
-  it('puts each section after the skill text and before the requirements', () => {
-    const prompt = skillPrompt('plan', '{}', ['api'], [], [], { rules });
-    const skillEnd = prompt.indexOf('Project rules (api):');
-    expect(skillEnd).toBeGreaterThan(prompt.indexOf('# '));
-    expect(prompt).toContain('Project rules (api):\nKeep it small.\n\nRequirements:');
+  it('puts each section after the skill text, and holds no requirements', () => {
+    const text = skillInstructions('plan', { rules });
+    expect(text.indexOf('Project rules (api):')).toBeGreaterThan(text.indexOf('# '));
+    expect(text.endsWith('\n\nProject rules (api):\nKeep it small.')).toBe(true);
+    expect(text).not.toContain('Requirements:');
+  });
+});
+
+describe('skillMessage', () => {
+  const mounts = [{ hostPath: '/nonexistent', containerPath: '/work/api' }];
+  const sections = [{ heading: 'Plan', body: 'one\n' }];
+
+  it('holds the working directory, the requirements and the sections, and no skill text and no rule', () => {
+    const message = skillMessage('plan', '{"prompt":"Update the field"}', ['api'], sections, mounts);
+    expect(message).toContain('The only working directory is /work/api (api).');
+    expect(message).not.toContain('Do not run tests');
+    expect(message).toContain('Requirements:');
+    expect(message.endsWith('\n\nPlan:\none')).toBe(true);
+    expect(message).not.toContain(skillInstructions('plan').split('\n')[0]);
+  });
+
+  it('lists the worktrees when it has no mounts', () => {
+    expect(skillMessage('plan', '{}', ['api'])).toContain('Worktrees:\n- api');
   });
 });
 
@@ -484,7 +607,7 @@ describe('fix-the-cause sentence', () => {
   it.each(['implement', 'implement-improve', 'code-review/code', 'code-review/behavior'])(
     '%s names the special case keyed on what the failure showed',
     (name) => {
-      expect(skill(name)).toContain('keyed on the specific name, message text, id or value seen in the failure');
+      expect(shown(name)).toContain('keyed on the specific name, message text, id or value seen in the failure');
     },
   );
 
@@ -521,9 +644,10 @@ describe('needs: a task that needs a sibling waits for it', () => {
   });
 
   it('limits a fix that makes a job pass to the files of the task and leaves a red job of a sibling alone', () => {
-    const text = skill('implement');
+    const text = shown('implement');
 
-    expect(text).toContain("part of the task only within the task's own files");
+    expect(text).toContain("required only within the task's own files and the files of a sibling merged into its epic");
+    expect(text).toContain("outside them it is a return unless a planner's answer allowed it");
     expect(text).toContain('named as the cause in `cause` and left alone');
   });
 
@@ -586,7 +710,7 @@ describe('the project base pointer', () => {
   });
 
   it('plan names the project base file for a run that does not split', () => {
-    expect(skillPrompt('plan', '{}', ['api'])).toContain(base);
+    expect(skillInstructions('plan')).toContain(base);
   });
 });
 

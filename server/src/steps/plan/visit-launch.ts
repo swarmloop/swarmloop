@@ -3,9 +3,9 @@ import type { Clock } from '../../core/clock';
 import type { SwarmloopEnv } from '../../config/env/env';
 import type { StepName } from '../../contract/steps/steps';
 import type { ModelStepContext } from '../agent-step';
-import { projectRules } from '../shared/git-work/project-rules';
 import { appendImpact, appendMechanisms } from '../shared/visits/handoff';
-import { skillPrompt } from '../shared/prompts/skill-prompt';
+import { skillMessage } from '../shared/prompts/skill-prompt';
+import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
 import { askedAgain, askerOf } from '../shared/questions/question-parts';
 import { requirementsSection } from '../shared/planning/coverage-correction';
@@ -21,7 +21,7 @@ import { seeRenders } from './drawings/see-renders';
 import { checkedPageLines, drawingPromptLines } from './drawings/prompt-lines';
 import { drawingRender, type DrawingDeps } from './drawings/visit-pictures';
 import { planContinue, planFollowUp } from './plan.prompts';
-import { finished } from './messages';
+import { withAddedRepos } from '../follow-up';
 import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
 
 /** What the plan step lends to the launch of a visit. */
@@ -33,14 +33,14 @@ export interface PlanLaunchDeps extends DrawingDeps {
   looks: LooksDeps;
 }
 
-/** The first prompt of the visit and the full prompt for another runtime, both ending with the added repos. */
+/** The first prompt of the visit, the full prompt for a new chat on another agent (both ending with the added repos) and the agent's instructions. */
 function promptsOf(
   deps: PlanLaunchDeps,
   requirements: string,
   ctx: ModelStepContext,
   reads: PlanReads,
   visit: PlanVisit,
-): { first: string; briefFor: (target: string) => string } {
+): { first: string; briefFor: () => string; instructionsFor: (runtime: RuntimeName) => string } {
   const {
     names,
     mounts,
@@ -55,17 +55,21 @@ function promptsOf(
     asked,
     environment,
     checkPages,
-    design,
     drawing,
+    instructionsFor,
   } = visit;
   const agents = plannerAgentsSection(deps.env, ctx.opened.run, limits.maySplit);
-  const fullFor = (target: string, chatReceived: string | null, resumed = false): string =>
+  const render = { split: limits.maySplit, screens: Boolean(environment) };
+  const fullFor = (chatReceived: string | null, resumed = false): string =>
     [
-      skillPrompt('plan', requirements, names, [...listed(sections, list, resumed && !subtask), agents], mounts, {
-        split: limits.maySplit,
-        rules: projectRules(names, mounts, target, resumed, design),
-        screens: Boolean(environment),
-      }),
+      skillMessage(
+        'plan',
+        requirements,
+        names,
+        [...listed(sections, list, resumed && !subtask), agents],
+        mounts,
+        render,
+      ),
       ...drawingPromptLines({ environment, pages: drawing.pages, baseline: drawing.baseline }),
       ...checkedPageLines(environment, checkPages),
       resultPromptFor(asked, chatReceived),
@@ -80,10 +84,11 @@ function promptsOf(
         ctx.opened.run,
         limits.maySplit,
       )
-    : fullFor(session.runtime, session.received, Boolean(session.chat?.chatId));
+    : fullFor(session.received, Boolean(session.chat?.chatId));
   return {
-    first: finished(chosen, added),
-    briefFor: (other) => finished(fullFor(other, null), added),
+    first: withAddedRepos(chosen, added),
+    briefFor: () => withAddedRepos(fullFor(null), added),
+    instructionsFor,
   };
 }
 
@@ -126,6 +131,7 @@ export async function launchPlan(
     ...options,
     prompt: prompts.first,
     briefFor: prompts.briefFor,
+    instructionsFor: prompts.instructionsFor,
     briefing: { continued: visit.session.goesOn },
   });
   const seen = await seeRenders({
@@ -135,7 +141,8 @@ export async function launchPlan(
       const again = await ctx.launch({
         ...options,
         prompt: `${message}\n\n${resultPromptFor(visit.asked, null)}`,
-        briefFor: (other) => `${prompts.briefFor(other)}\n\n${message}`,
+        briefFor: () => `${prompts.briefFor()}\n\n${message}`,
+        instructionsFor: prompts.instructionsFor,
       });
       return { drawn: current, value: again.resultValue };
     },
@@ -146,7 +153,7 @@ export async function launchPlan(
     completePlan(seen.value as Partial<PlanResult>),
     latestDrawings([...carried, ...kept.map((picture) => picture.drawing)]),
   );
-  return { result, check, exchange, drawn: () => kept };
+  return { result, check, exchange, instructionsFor: prompts.instructionsFor, drawn: () => kept };
 }
 
 /** The pictures of the render's drawings, or none for a project without screens. */

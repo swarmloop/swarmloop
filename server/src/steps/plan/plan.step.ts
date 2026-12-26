@@ -35,7 +35,7 @@ import { splitFacts } from './task-depth';
 import { answerMessages, type MessageDeps } from './messages';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
-import { designRulesOf } from '../shared/git-work/project-rules';
+import { planInstructions } from '../shared/planning/plan-instructions';
 import { repositoryScreens } from '../../environment/screens/repository-screens';
 import { approvedLooks, withLookPages, type ApprovedLook } from '../shared/screens/approved-looks';
 import type { LooksDeps } from './drawings/approved-image';
@@ -184,7 +184,6 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const environment = mounts[0] ? (await repositoryScreens(mounts[0].hostPath))?.environment : undefined;
     const looks = await approvedLooks(ctx.opened.run, this.looksDeps());
     const checkPages = withLookPages((await ctx.reread(ARTIFACTS.checkPages)) ?? [], looks);
-    const design = await designRulesOf(mounts);
     const round = this.roundOf(ctx.opened.stats);
     const drawing = await drawingOf({ capture: this.capture, config: this.config }, ctx, {
       environment,
@@ -210,7 +209,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       environment,
       checkPages,
       drawing,
-      design,
+      instructionsFor: await planInstructions(names, mounts, limits.maySplit),
       round,
     };
   }

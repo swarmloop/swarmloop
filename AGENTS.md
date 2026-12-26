@@ -13,6 +13,9 @@ The lint config, `scripts/structure-rules.json` and `.github/workflows/ci.yml` e
   Change the one path; when it cannot take the case, change the design and its file.
 - A change that changes a rule or the design of a mechanism updates that mechanism's file in the same change; a change that carries out a rule as written touches no architecture file.
   A task names the architecture files it changes in its files, as any other file.
+- A rule for an agent lives once, in the skill of its role; a text several roles share is a shared file behind a marker.
+  Server code gives an agent only the visit's data, its ask and the result format, and a brief gives only its task.
+  Never restate or reword a skill's rule in a prompt or a brief: change the skill.
 
 ## Product code
 

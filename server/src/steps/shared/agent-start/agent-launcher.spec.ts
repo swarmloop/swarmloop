@@ -19,6 +19,7 @@ import { AttachmentStore } from '../../../history/files/attachment-store';
 import { imagesDir } from '../../../history/files/run-paths';
 import type { VisitDraft } from '../../../history/visits/visit';
 import type { SandboxService } from '../../../sandbox/sandbox.service';
+import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
 import { AgentLauncher } from './agent-launcher';
 import { recordedEvents, spawnedChildren, type Child } from './agent-launcher.spec-helpers';
 import { pricedModels } from '../../../agent/models/stored-models.spec-helpers';
@@ -442,7 +443,11 @@ describe('AgentLauncher for an owner that is not a run', () => {
 describe('AgentLauncher language rule', () => {
   const ran = { chatId: null, tokensIn: 0, tokensOut: 0, usd: 0, calls: 1, exitCode: 0, resumed: false, samples: [] };
 
-  async function launched(language: LaunchLanguage | undefined, login: string) {
+  async function launched(
+    language: LaunchLanguage | undefined,
+    login: string,
+    instructionsFor?: (runtime: RuntimeName) => string,
+  ) {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-launcher-language-'));
     const run = jest.fn().mockResolvedValue(ran);
     await new AgentLauncher(
@@ -469,23 +474,30 @@ describe('AgentLauncher language rule', () => {
       timeLimitMs: 1,
       prompt: 'plan the backlog',
       freshPrompt: 'plan the backlog again',
+      instructionsFor,
       workspace: root,
       mounts: [],
     });
-    return run.mock.calls[0][0] as { prompt: string; freshPrompt: string };
+    return run.mock.calls[0][0] as { prompt: string; freshPrompt: string; instructions: string };
   }
 
-  it("starts the prompt and the fresh prompt with the rule of the login's language, then the foreground rule", async () => {
+  it("starts the instructions with the rule of the login's language, then the foreground rule, and leaves the prompts alone", async () => {
     const settings = { read: async (login: string) => (login === 'ada' ? { language: 'uk' } : null) };
     const input = await launched(new LaunchLanguage(settings as never, {} as never), 'ada');
-    const start = `${agentLanguageRule('uk')}\n${AGENT_FOREGROUND_RULE}\n\n`;
-    expect(input.prompt).toBe(`${start}plan the backlog`);
-    expect(input.freshPrompt).toBe(`${start}plan the backlog again`);
+    expect(input.instructions).toBe(`${agentLanguageRule('uk')}\n${AGENT_FOREGROUND_RULE}`);
+    expect(input.prompt).toBe('plan the backlog');
+    expect(input.freshPrompt).toBe('plan the backlog again');
   });
 
   it('starts with the English sentence when there is no language service', async () => {
     const input = await launched(undefined, 'ada');
-    expect(input.prompt).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}\n\nplan the backlog`);
+    expect(input.instructions).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}`);
+  });
+
+  it("puts the role's instructions for the runtime of the launch after the two rules", async () => {
+    const input = await launched(undefined, 'ada', (runtime) => `skill for ${runtime}`);
+    expect(input.instructions).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}\n\nskill for claude`);
+    expect(input.prompt).toBe('plan the backlog');
   });
 });
 

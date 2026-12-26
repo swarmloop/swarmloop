@@ -7,8 +7,6 @@ export function environmentNote(record: EnvironmentRecord): string {
   const lines = [
     `# Project environment`,
     'These are the execution capabilities of the current implementation stage, including resumed sessions.',
-    'Planning and read-only review restrictions apply only to those earlier stages. A sandbox test ban copied from those stages into a checklist does not restrict this project environment.',
-    'Preserve explicit restrictions from the original task and later user instructions. If they conflict with required checks, explain the conflict rather than silently overriding them.',
     `This container runs in ${record.image ?? config.image ?? 'the project image'} from ${config.source} of ${record.repo}, with the project's own toolchain.`,
     config.network === 'setup'
       ? "The project's toolchain is ready: the setup installed the dependencies; package registries are not reachable, so you cannot add or update a dependency. When the task needs a new one, say so in the summary. There is no Docker, no database or other service, and no other network."
@@ -46,6 +44,14 @@ export function environmentNote(record: EnvironmentRecord): string {
     'The server runs every declared check after the implement-improve pass, before code review; a failed check stops the run there.',
   );
   return lines.join('\n');
+}
+
+/** What an implement agent is told of its container when the repository has no project image to run it in. */
+export function agentImageNote(): string {
+  return [
+    '# Project environment',
+    "This container is the agent image, with no project environment: the project's toolchain is not installed here, and the checks step is the first full check.",
+  ].join('\n');
 }
 
 /** Append the current environment policy without rewriting task requirements or saved checklists. */

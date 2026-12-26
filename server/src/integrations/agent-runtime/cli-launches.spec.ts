@@ -36,6 +36,7 @@ function launchesOf(name: RuntimeName): Record<string, string[]> {
     resumeChatId: null,
     mode: 'agent',
     tools: 'write',
+    instructionsFile: '/work/brief/instructions/implement.md',
   };
   const launch = (input: AgentPrintInput, effort?: Effort): string[] =>
     cliArgs(runtime, input, { briefs: true, effort }).args;

@@ -1,5 +1,6 @@
-import { skillPrompt } from './shared/prompts/skill-prompt';
-import { LINKED_CONTEXT, requirementsBrief, TASK_SCOPE } from './shared/requirement-reads/requirements-brief';
+import { skillInstructions, skillMessage } from './shared/prompts/skill-prompt';
+import { sharedSkillText } from './shared/prompts/shared-skill-text';
+import { requirementsBrief } from './shared/requirement-reads/requirements-brief';
 
 describe('requirements brief', () => {
   const record = {
@@ -69,8 +70,7 @@ describe('requirements brief', () => {
   it('keeps one ticket as the work and the rest as context', () => {
     const brief = requirementsBrief(`${JSON.stringify(record)}\n`);
     expect(brief.startsWith('Work, and only this work: PROJ-1, PROJ-8.')).toBe(true);
-    expect(brief).toContain(TASK_SCOPE);
-    expect(brief).toContain(LINKED_CONTEXT);
+    expect(brief).not.toContain(sharedSkillText('plan/task-scope.md').trim());
     expect(brief).not.toContain('not a reason for decision: return');
     expect(brief).toContain('Instructions:');
     expect(brief).toContain('https://example.test/browse/PROJ-1');
@@ -102,7 +102,7 @@ describe('requirements brief', () => {
   });
 
   it('puts the brief in the agent prompt', () => {
-    const prompt = skillPrompt(
+    const prompt = skillMessage(
       'research',
       JSON.stringify(record),
       ['api'],
@@ -112,6 +112,6 @@ describe('requirements brief', () => {
     expect(prompt).toContain('Work, and only this work: PROJ-1, PROJ-8.');
     expect(prompt).toContain('Linked body');
     expect(prompt).toContain('Ada: Linked note');
-    expect(prompt).toContain('Do not treat another ticket as work to do');
+    expect(skillInstructions('research')).toContain('Do not treat another ticket as work to do');
   });
 });

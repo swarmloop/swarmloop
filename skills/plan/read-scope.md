@@ -1,0 +1,1 @@
+The working directory is named at the top of this prompt, including whether it has source files. Read only that path, and only when it has source files. Do not search anywhere else. The requirements record is already in the prompt.

@@ -10,8 +10,9 @@ import type { AgentRunInput as BaseAgentRunInput } from '../run/input';
 import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
 import { sessionHome } from '../../history/accounts/session-group';
 import { runLogMount } from '../../core/output/run-logs';
-import { attachmentsMount, briefMounts, epicBriefMounts, imagesMount, spillPrompt } from './args';
+import { attachmentsMount, briefMounts, deliverInstructions, epicBriefMounts, imagesMount, spillPrompt } from './args';
 import { cliArgs } from './cli-args';
+import { chatHoldsInstructions, recordChatInstructions } from './chat-instructions';
 import { copySkillBriefs, SKILLS_DIR } from './skill-briefs';
 
 /** What one launch needs before it is spawned. */
@@ -47,6 +48,21 @@ export class AgentLaunchPrep {
     return { tmp: await prepareRunTmp(path, sandboxUserId(), !input.resumeChatId) };
   }
 
+  /**
+   * True when a launch resumes a chat that was opened with other instructions, on a runtime whose chat keeps the
+   * first ones: the launch's own go at the head of its message. A launch that opens a chat notes its instructions.
+   */
+  private repeatsInstructions(input: LaunchInput, runtime: AgentRuntime, statePath: string): boolean {
+    if (!input.instructions || !runtime.keepsFirstInstructions) {
+      return false;
+    }
+    if (!input.resumeChatId) {
+      recordChatInstructions(statePath, input.instructions);
+      return false;
+    }
+    return !chatHoldsInstructions(statePath, input.instructions);
+  }
+
   /** Prepares the state directory, chat mode, prompt delivery, and arguments for one launch. */
   prepare(input: LaunchInput, runtime: AgentRuntime, resumed: boolean): Launch {
     const userId = sandboxUserId();
@@ -57,14 +73,22 @@ export class AgentLaunchPrep {
     if (input.resumeChatId) {
       runtime.beforeResume(statePath, input.resumeChatId, input.mode);
     }
-    const delivered = spillPrompt(input.prompt, statePath, input.step);
-    const briefs = briefMounts(statePath, input.step, delivered.mounts);
+    const instructed = deliverInstructions(
+      input.instructions,
+      input.prompt,
+      runtime,
+      statePath,
+      input.step,
+      this.repeatsInstructions(input, runtime, statePath),
+    );
+    const delivered = spillPrompt(instructed.prompt, statePath, input.step);
+    const briefs = briefMounts(statePath, input.step, [...instructed.mounts, ...delivered.mounts]);
     if (briefs.length > 0) {
       copySkillBriefs(SKILLS_DIR, join(statePath, 'briefs'));
     }
     const { args, unsetEnv } = cliArgs(
       runtime,
-      { ...input, prompt: delivered.text },
+      { ...input, prompt: delivered.text, instructionsFile: instructed.instructionsFile },
       { briefs: briefs.length > 0, effort: input.effort },
     );
     if (!resumed) {
