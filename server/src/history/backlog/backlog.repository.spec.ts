@@ -280,6 +280,24 @@ describe('BacklogRepository', () => {
       expect((await backlogs.tasks(backlog.id as number))[0].revision).toBe(1);
     }));
 
+  it('reads only the tasks of the given ids, in plan order, each with its depends', () =>
+    withBacklogs(async (backlogs) => {
+      const id = (await seedBacklog(backlogs)).id as number;
+      await backlogs.saveTask(task(id, 'a', { position: 1 }));
+      await backlogs.saveTask(task(id, 'b', { position: 2 }));
+      await backlogs.saveTask(task(id, 'c', { depends: ['a'], position: 3 }));
+      const [a, , c] = await backlogs.tasks(id);
+
+      expect((await backlogs.tasksById(id, [c.id as number])).map(({ slug, depends }) => [slug, depends])).toEqual([
+        ['c', ['a']],
+      ]);
+      expect((await backlogs.tasksById(id, [c.id as number, a.id as number])).map(({ slug }) => slug)).toEqual([
+        'a',
+        'c',
+      ]);
+      expect(await backlogs.tasksById(id, [])).toEqual([]);
+    }));
+
   describe('writeNote', () => {
     const live = { backlog: 'crm', milestone: 3 };
 
