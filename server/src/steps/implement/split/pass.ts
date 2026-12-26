@@ -19,7 +19,7 @@ import { askerOf, withoutPartQuestions, type StoredQuestion } from '../../shared
 import { renderQuestions } from '../../research/record';
 import type { OwnEdits, SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { refusedRoute } from '../../shared/agent-start/start-refused';
-import { withoutSkipped } from '../../shared/subtasks/subtask-question-line';
+import { questionTask, withoutSkipped } from '../../shared/subtasks/subtask-question-line';
 import { skippedByEpic } from '../../shared/subtasks/subtask-skip-reason';
 import { mergedOf, moveNote, neverLaunched, neverStarted, taskStatusOf } from '../../shared/subtasks/subtask-status';
 import type { StepContext } from '../../step-core';
@@ -124,6 +124,9 @@ export class SplitPass {
       { contract: looked.contract, at: startedAt },
     );
     const open = placed.lines;
+    // A question asked in this pass holds the part that asked now, not at a later pass.
+    const newlyAsked = open.filter((line) => !carried.includes(line)).flatMap((line) => questionTask(line) ?? []);
+    await this.deps.subtasks.holdAsked(run, newlyAsked);
     // Only the epic's own questions stop its pass: a part's question holds the part that asked.
     const ownOpen = withoutPartQuestions(open, placed.parts, askerOf(run, run.currentStep));
     const questions = renderQuestions(open);

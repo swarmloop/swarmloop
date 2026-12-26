@@ -8,6 +8,8 @@ import type { FlowItem } from '../../../contract/api';
 import type { DocumentEntity } from '../../../history/entities';
 import { holdFacts, markHolders } from './question-holds';
 import { holdServices, seedBacklogTask } from './question-holds.spec-helpers';
+import { renderQuestions } from '../../research/record';
+import { askedQuestion } from '../../implement/split/questions';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 
 const QUESTION = 'Which store?';
@@ -143,6 +145,97 @@ describe('QuestionHolds of a part', () => {
       expect(await holds.ofBacklog(part)).toBe(false);
       expect(await holds.facts(part)).toEqual({ needsAnswers: false, asksPlanner: true, epicPlanner: true });
       expect((await holds.held(part)).map((item) => item.id)).toEqual([QUESTION]);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe("QuestionHolds of a part's question that waits in its epic", () => {
+  const ASKED = askedQuestion('task-1', QUESTION, '2026-01-01T00:00:00.000Z');
+
+  /** An epic at implement that holds the question of its part, which has no question of its own. */
+  async function epicAsked(passedOn: boolean, inBacklog: boolean) {
+    const { db, runs, documents, holds } = await setup();
+    const epic = await runs.openWaiting('epic-1', '/target');
+    epic.currentStep = 'implement';
+    epic.epicAt = '2026-01-01T00:00:00.000Z';
+    await storeRun(runs, epic);
+    await documents.putDocument(epic, 'subtask_questions', renderQuestions([ASKED.question]));
+    await documents.putDocument(epic, 'question_parts', ARTIFACTS.questionParts.format([ASKED]));
+    if (passedOn) {
+      const line = { question: ASKED.question, line: 'Only you can choose.', at: 'now' };
+      await documents.putDocument(epic, 'passed_on', ARTIFACTS.passedOn.format([line]));
+    }
+    if (inBacklog) await seedBacklogTask(db.app, 'epic-1');
+    const part = await runs.openSubtask('sub-1', epic.id, 'task-1');
+    return { db, holds, epic: (await runs.findRun('epic-1'))!, part };
+  }
+
+  const PART = 'subtask:task-1';
+
+  it('gives the part asksPlanner while the planner holds its question, and the epic nothing', async () => {
+    const { db, holds, epic } = await epicAsked(false, true);
+    try {
+      expect((await holds.partFacts(epic)).get(PART)).toEqual({
+        needsAnswers: false,
+        asksPlanner: true,
+        epicPlanner: true,
+      });
+      expect(await holds.facts(epic)).toEqual({ needsAnswers: false, asksPlanner: false });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives the part needsAnswers once the question is passed on, and the epic nothing', async () => {
+    const { db, holds, epic } = await epicAsked(true, true);
+    try {
+      expect((await holds.partFacts(epic)).get(PART)).toEqual({
+        needsAnswers: true,
+        asksPlanner: false,
+        epicPlanner: true,
+      });
+      expect(await holds.facts(epic)).toEqual({ needsAnswers: false, asksPlanner: false });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives the part needsAnswers at once when no backlog started the epic', async () => {
+    const { db, holds, epic } = await epicAsked(false, false);
+    try {
+      expect((await holds.partFacts(epic)).get(PART)).toMatchObject({ needsAnswers: true, asksPlanner: false });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the questions of every part of the epic in one statement', async () => {
+    const { db, holds, epic } = await epicAsked(false, true);
+    try {
+      const { counted } = await measureStatements(db.app.get(DataSource), () => holds.partFacts(epic));
+      expect(documentReads(counted)).toHaveLength(1);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the same one statement for three parts with a question each as for one', async () => {
+    const { db, holds, epic } = await epicAsked(false, true);
+    try {
+      const runs = db.app.get(RunRepository);
+      const documents = db.app.get(DocumentRepository);
+      const asked = ['task-1', 'task-2', 'task-3'].map((id) =>
+        askedQuestion(id, `${QUESTION} ${id}`, '2026-01-01T00:00:00.000Z'),
+      );
+      await runs.openSubtask('sub-2', epic.id, 'task-2');
+      await runs.openSubtask('sub-3', epic.id, 'task-3');
+      await documents.putDocument(epic, 'subtask_questions', renderQuestions(asked.map((one) => one.question)));
+      await documents.putDocument(epic, 'question_parts', ARTIFACTS.questionParts.format(asked));
+      const { counted, result } = await measureStatements(db.app.get(DataSource), () => holds.partFacts(epic));
+      expect(documentReads(counted)).toHaveLength(1);
+      expect([...result.keys()].sort()).toEqual(['subtask:task-1', 'subtask:task-2', 'subtask:task-3']);
     } finally {
       await db.close();
     }

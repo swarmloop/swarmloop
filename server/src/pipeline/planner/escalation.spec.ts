@@ -299,6 +299,7 @@ describe('releasing the run that waits for an escalated question', () => {
       const part = await runs.openSubtask('PROJ-1-t1', parent.id, 't1');
       const holds = {
         facts: () => Promise.resolve({ needsAnswers: false, asksPlanner: true, epicPlanner: true }),
+        partFacts: () => Promise.resolve(new Map()),
       } as unknown as QuestionHolds;
 
       await releaseAsked(runs, holds, part.key);
@@ -319,6 +320,7 @@ describe('releasing the run that waits for an escalated question', () => {
       const part = await runs.openSubtask('PROJ-1-t1', parent.id, 't1');
       const nothing = {
         facts: () => Promise.resolve({ needsAnswers: false, asksPlanner: false }),
+        partFacts: () => Promise.resolve(new Map()),
       } as unknown as QuestionHolds;
 
       await releaseAsked(runs, nothing, part.key);

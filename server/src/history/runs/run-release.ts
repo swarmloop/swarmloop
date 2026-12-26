@@ -33,7 +33,7 @@ export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: Rele
   const attempt = run.activeAttempt;
   Object.assign(
     run,
-    stateColumns(run, { ...state, activeAttempt: null, at: deps.clock.iso() }),
+    stateColumns(run, { ...state, activeAttempt: null, ...(state.facts ? {} : { at: deps.clock.iso() }) }),
     stepStartedAt === undefined ? {} : { stepStartedAt },
   );
   const at = deps.clock.iso();
@@ -59,7 +59,8 @@ export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: Rele
         await touchBacklog(manager, run.backlogId, at);
         if (before) await addOutcomeChange(manager, run.id, before, row);
       }
-      return (await deps.openItems.hold(manager, { id: run.id }, row)) ?? row;
+      // Facts the caller gives are the state it worked out from the run's questions, wherever they are kept: they stay.
+      return (change.facts ? null : await deps.openItems.hold(manager, { id: run.id }, row)) ?? row;
     }),
   );
   adoptRow(run, stored ?? (await deps.runs.findOneByOrFail({ id: run.id })));

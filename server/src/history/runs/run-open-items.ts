@@ -51,23 +51,10 @@ export class RunOpenItems {
     const documents = await latestDocumentsOf(manager.getRepository(DocumentEntity), [run.id], this.rules.kinds);
     const asksPaste = run.currentStep === 'requirements' && documents.some(({ kind }) => kind === 'pending');
     const pastes = asksPaste ? await manager.getRepository(PasteEntity).find({ where: { runKey: run.key } }) : [];
-    const base = { run, documents, pasteUrls: pastes.map((paste) => paste.url), ofBacklog: false };
-    const own = this.rules.facts(base);
-    // The questions a part asked wait in its epic: they are read only when the part's own items show nothing.
-    const epic = !own.needsAnswers && !own.asksPlanner ? await this.epicOf(manager, run) : undefined;
-    const input = epic ? { ...base, epic } : base;
-    const facts = epic ? this.rules.facts(input) : own;
+    const input = { run, documents, pasteUrls: pastes.map((paste) => paste.url), ofBacklog: false };
+    const facts = this.rules.facts(input);
     // The backlog link only decides who holds a question: it is read only when an item is open.
     return facts.needsAnswers ? this.rules.facts({ ...input, ofBacklog: await this.ofBacklog(manager, run) }) : facts;
-  }
-
-  /** The epic of a part with its latest documents; undefined for a run that is no part. */
-  private async epicOf(manager: EntityManager, run: RunEntity) {
-    if (typeof run.parentRunId !== 'number') return undefined;
-    const epic = await manager.findOneBy(RunEntity, { id: run.parentRunId });
-    if (!epic) return undefined;
-    const documents = await latestDocumentsOf(manager.getRepository(DocumentEntity), [epic.id], this.rules.kinds);
-    return { run: epic, documents };
   }
 
   /** True when the run, or a run above it, is the run of a task of a backlog. */

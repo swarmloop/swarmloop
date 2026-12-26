@@ -7,7 +7,7 @@ import { storedState, stateColumns } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { QuestionHolds, readPassedOn } from '../../steps/shared/questions/question-holds';
-import { releaseAsked } from './escalation';
+import { releaseAsked, releaseAsking } from './escalation';
 
 /** Passes the questions of a backlog's run that its planner holds on to the person, each with the planner's line. */
 @Injectable()
@@ -38,6 +38,8 @@ export class QuestionPassOn {
       ARTIFACTS.passedOn.format([...passed, ...held.map((item) => ({ question: item.id, line, at }))]),
     );
     await releaseAsked(this.runs, this.holds, run.key);
+    // The parts whose question was passed on wait for the person now.
+    await releaseAsking(this.runs, this.holds, run, await this.runs.childRuns(run));
     return held.map((item) => item.id);
   }
 

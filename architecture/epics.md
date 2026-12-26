@@ -54,7 +54,8 @@ Every open item of a part, answered or not, is held by the epic's planner (`mark
 A part's question holds only that part: the epic counts it toward neither `needsAnswers` nor `asksPlanner`, and the epic's pass, which merges green parts and starts ready ones, goes on while it is open.
 The epic's page shows it at every step of the epic (`openItems`, `steps/shared/questions/open-items.ts`) until it is answered or its task is skipped.
 A part's question goes up releasing the part that asked, never the epic (`releaseAsked`, `pipeline/planner/escalation.ts`).
-The part reads the question among its epic's (`askedInEpic`, `question-holds.ts`): it waits for the epic's planner while the planner holds it, and for the person once it is passed on or when no backlog started the epic.
+The part holds its question: it waits for the epic's planner while the planner holds it, and for the person once it is passed on or when no backlog started the epic.
+The part's wait is worked out and written when its question changes (asked, passed on, answered), through `releaseAsked`, `releaseNewAsks` and `releaseAsking` in `pipeline/planner/escalation.ts`, with one read of the epic's questions for all its parts (`QuestionHolds.partFacts`), and never on a pass or a read.
 The epic's own question, told from a part's by the asker in the stored parts (`isPartQuestion`, `steps/shared/questions/question-parts.ts`), still holds the epic.
 A failed job in a file that no task of the epic lists goes to the part.
 The part sends it up as a `question` that names the failed job and the file, and a CI failure that repeats on the same commit goes up the same way (`retryUnchangedPipeline`, `steps/implement/returns/pipeline-return.ts`).
