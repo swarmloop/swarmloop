@@ -121,6 +121,8 @@ async function dailyPass(flow: FlowHarness, days: number): Promise<string> {
       'clearTimeout',
     ],
   });
+  // The daily pass also refreshes the runtime prices and context windows from vendor web pages: the spec answers them at once.
+  const vendorPages = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
   try {
     housekeeping.schedule();
     jest.advanceTimersByTime(DAY_MS);
@@ -129,6 +131,7 @@ async function dailyPass(flow: FlowHarness, days: number): Promise<string> {
     }
   } finally {
     await housekeeping.onModuleDestroy();
+    vendorPages.mockRestore();
     jest.useRealTimers();
     app.clock.advance(-days * DAY_MS);
   }
