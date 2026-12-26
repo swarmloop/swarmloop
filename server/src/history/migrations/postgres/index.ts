@@ -25,6 +25,7 @@ import { RunRunner1802500000000 } from './1802500000000-run-runner';
 import { BriefRulesBlock1802600000000 } from './1802600000000-brief-rules-block';
 import { KeptNeeds1802700000000 } from './1802700000000-kept-needs';
 import { MilestoneNumbers1802800000000 } from './1802800000000-milestone-numbers';
+import { TuningMerges1802900000000 } from './1802900000000-tuning-merges';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -57,5 +58,6 @@ export function postgresMigrations(): MigrationClass[] {
     BriefRulesBlock1802600000000,
     KeptNeeds1802700000000,
     MilestoneNumbers1802800000000,
+    TuningMerges1802900000000,
   ];
 }

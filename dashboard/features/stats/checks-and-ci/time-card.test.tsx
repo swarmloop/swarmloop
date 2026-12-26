@@ -21,6 +21,18 @@ describe('TimeCard', () => {
     expect(marks).toEqual(['tuning, 23 Dec', 'tuning, 19 Dec']);
   });
 
+  it('sits the days half a day in from the plot edges and each mark just after its day', () => {
+    const { container } = render(<TimeCard view={checksView()} />);
+    const at = (element: Element | null | undefined, name = 'x') => Number(element?.getAttribute(name));
+    const labels = [...container.querySelectorAll('svg text')];
+    const day = (name: string) => at(labels.find((text) => text.textContent === name));
+    const mark = at(container.querySelector('[data-mark="tuning, 19 Dec"] line'), 'x1');
+    const spacing = day('18 Dec') - day('17 Dec');
+    expect(day('17 Dec') - 44).toBeCloseTo(spacing / 2);
+    expect(mark).toBeGreaterThan(day('19 Dec'));
+    expect(mark - day('19 Dec')).toBeLessThan(spacing / 2);
+  });
+
   it('labels the y axis in minutes only', () => {
     const { container } = render(<TimeCard view={checksView()} />);
     const labels = [...container.querySelectorAll('svg text')].map((text) => text.textContent);

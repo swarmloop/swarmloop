@@ -257,6 +257,15 @@ const LISTED_ANSWERS: Record<string, string> = {
     'the medians are over the runs finished in the last week, and the history of a large backlog holds more of them',
 };
 
+/**
+ * The statements of an operation of LISTED_ANSWERS that read what grows by design, the rest of its statements stay under
+ * the comparison: the Checks and CI page reads the runs of the week and their check commands and CI jobs, never the
+ * tunings or their windows.
+ */
+const LISTED_READS: Record<string, string[]> = {
+  'live checks': ['AND done_at >= $', 'FROM check_commands WHERE run_id = ANY', 'FROM ci_jobs WHERE run_id = ANY'],
+};
+
 /** The statements that read a range by design: what a person asks of a week is the runs of that week, which the seed does on one day. */
 const RANGE_READS = ['in_range AS', 'tops AS'];
 
@@ -298,10 +307,11 @@ function statementsReadingMore(
 ): string[] {
   const found: string[] = [];
   for (const [name, measure] of large) {
-    if (name in LISTED_ANSWERS) continue;
+    if (name in LISTED_ANSWERS && !(name in LISTED_READS)) continue;
     for (const [text, plan] of measure.plans) {
       const before = small.get(name)?.plans.get(text);
-      const change = before === undefined || isExempt(text) ? null : more(plan, before);
+      const listed = LISTED_READS[name]?.some((marker) => text.includes(marker)) ?? false;
+      const change = before === undefined || listed || isExempt(text) ? null : more(plan, before);
       if (change) found.push(`${name}: ${change[1]} -> ${change[0]}: ${text.slice(0, 160)}`);
     }
   }

@@ -1,5 +1,5 @@
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SeriesChart, SeriesLegend, type ChartLine } from './series-chart';
 
 const minutes = { format: (value: number) => `${value} min`, floor: 1 };
@@ -85,10 +85,97 @@ describe('SeriesChart', () => {
     expect(screen.getByText('tuning, Tue')).toBeInTheDocument();
   });
 
+  it('draws a mark in its own colour', () => {
+    const { container } = render(
+      <SeriesChart lines={[median]} left={minutes} marks={[{ x: 0.5, label: 'tuning, Mon', color: 'rgb(7, 8, 9)' }]} />,
+    );
+
+    expect(container.querySelector('g[data-mark] line')).toHaveAttribute('stroke', 'rgb(7, 8, 9)');
+    expect(screen.getByText('tuning, Mon')).toHaveAttribute('fill', 'rgb(7, 8, 9)');
+  });
+
+  it('keeps the label of a mark at the edge inside the drawing', () => {
+    render(<SeriesChart lines={[median]} left={minutes} marks={[{ x: 1, label: 'tuning, Tue' }]} />);
+
+    expect(screen.getByText('tuning, Tue')).toHaveAttribute('text-anchor', 'end');
+  });
+
+  it('keeps room inside the plot before the first x and after the last when asked', () => {
+    const points = (padding?: number) => {
+      const { container, unmount } = render(<SeriesChart lines={[median]} left={minutes} xPadding={padding} />);
+      const [first, last] = (container.querySelector('polyline')?.getAttribute('points') ?? '')
+        .split(' ')
+        .map((point) => Number(point.split(',')[0]));
+      unmount();
+      return [first, last];
+    };
+
+    const [flushFirst, flushLast] = points();
+    const [paddedFirst, paddedLast] = points(0.5);
+    expect(paddedFirst).toBeGreaterThan(flushFirst);
+    expect(paddedLast).toBeLessThan(flushLast);
+    expect(paddedFirst - flushFirst).toBeCloseTo(flushLast - paddedLast);
+  });
+
   it('draws a dot for a line of one point', () => {
     const { container } = render(<SeriesChart lines={[{ ...median, points: [{ x: 0, y: 3 }] }]} left={minutes} />);
 
     expect(container.querySelectorAll('circle')).toHaveLength(1);
+  });
+});
+
+describe('SeriesChart fitted to its card', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('draws at the measured width one to one, and at 640 where nothing measures', () => {
+    let measure: (width: number) => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          measure = (width) => callback([{ contentRect: { width } } as ResizeObserverEntry], this as never);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    render(<SeriesChart lines={[median]} left={minutes} fit height={240} ariaLabel="Chart" />);
+    const chart = screen.getByRole('img', { name: 'Chart' });
+    expect(chart).toHaveAttribute('viewBox', '0 0 640 240');
+
+    act(() => measure(300));
+    expect(chart).toHaveAttribute('viewBox', '0 0 300 240');
+  });
+});
+
+describe('SeriesChart x labels in a narrow card', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('leaves out labels that would touch, keeping the last', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          callback([{ contentRect: { width: 200 } } as ResizeObserverEntry], this as never);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const days = ['17 Dec', '18 Dec', '19 Dec', '20 Dec', '21 Dec', '22 Dec', '23 Dec'];
+    render(
+      <SeriesChart
+        lines={[{ ...median, points: days.map((_, x) => ({ x, y: x })) }]}
+        left={minutes}
+        fit
+        xLabels={days.map((label, x) => ({ x, label }))}
+      />,
+    );
+
+    expect(screen.getByText('23 Dec')).toBeInTheDocument();
+    expect(screen.queryByText('22 Dec')).toBeNull();
+    expect(screen.queryByText('21 Dec')).toBeNull();
+    expect(screen.getByText('20 Dec')).toBeInTheDocument();
   });
 });
 

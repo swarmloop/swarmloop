@@ -8,11 +8,11 @@ import Typography from '@mui/material/Typography';
 import { useViewUrl } from '../../lib/view-url';
 import { statsChecksPath, statsPath, statsTabOf } from '../../lib/view-paths';
 
-/** A tab reads quiet and regular; the open one reads in the text colour at a medium weight. */
+/** A tab reads quiet and regular; the open one reads in the primary colour at a medium weight. */
 const TAB_SX = {
   color: 'text.secondary',
   fontWeight: 400,
-  '&.Mui-selected': { color: 'text.primary', fontWeight: 500 },
+  '&.Mui-selected': { color: 'primary.main', fontWeight: 500 },
 };
 
 const LABELS = { overview: 'Overview', checks: 'Checks and CI' } as const;

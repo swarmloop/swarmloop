@@ -61,7 +61,7 @@ export function TuningsCard({ view }: { view: ChecksView }): ReactElement {
                 <Td sx={{ fontFamily: MONO, color: 'text.secondary', whiteSpace: 'nowrap' }}>
                   {mergedWords(tuning.mergedAt)}
                 </Td>
-                <Td>
+                <Td sx={{ width: '44%', minWidth: 220 }}>
                   <MuiLink component={Link} href={runPath(tuning.key)}>
                     {tuning.title}
                   </MuiLink>

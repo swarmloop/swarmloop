@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
+import { useTheme } from '@mui/material/styles';
 import type { ChecksView } from '@contract/views/stats';
 import { FigureCard } from '../../../components/ui/cards/figure-card';
 import { SeriesChart, SeriesLegend, type ChartLine } from '../../../components/ui/series-chart';
@@ -36,19 +37,27 @@ function chartLines(days: ChecksView['days']): ChartLine[] {
   ];
 }
 
+/** How far past its day's point a tuning's mark stands, in days. */
+const AFTER_POINT = 0.2;
+
+/** Half a day of room before the first day and after the last, so the points sit inside the plot. */
+const DAY_PADDING = 0.5;
+
 /** A dashed mark at the day of each tuning merged within the chart's days. */
-function tuningMarks(view: ChecksView): { x: number; label: string }[] {
+function tuningMarks(view: ChecksView, color: string): { x: number; label: string; color: string }[] {
   return view.tunings.flatMap((tuning) => {
     const day = localDay(new Date(tuning.mergedAt));
     const x = view.days.findIndex((item) => item.day === day);
-    return x < 0 ? [] : [{ x, label: `tuning, ${dayWords(day)}` }];
+    return x < 0 ? [] : [{ x: x + AFTER_POINT, label: `tuning, ${dayWords(day)}`, color }];
   });
 }
 
-const figureSx = { fontFamily: MONO, fontSize: 20 };
+const figureSx = { fontFamily: MONO, fontSize: 22, fontWeight: 500, pr: 6, borderTop: 0, whiteSpace: 'nowrap' };
 
 /** The median time of a run in checks and in CI over 24 hours and 7 days, and the same by day. */
 export function TimeCard({ view }: { view: ChecksView }): ReactElement {
+  const theme = useTheme();
+  const markColor = theme.vars?.palette.primary.main ?? theme.palette.primary.main;
   const { day, week } = view.time;
   const lines = chartLines(view.days);
   const rows = [
@@ -64,7 +73,7 @@ export function TimeCard({ view }: { view: ChecksView }): ReactElement {
         </CardHead>
         <SeriesLegend lines={lines} />
       </Box>
-      <ScrollTable label="Median per run">
+      <ScrollTable label="Median per run" compact>
         <thead>
           <tr>
             <Th name="Median per run" />
@@ -75,9 +84,9 @@ export function TimeCard({ view }: { view: ChecksView }): ReactElement {
         <tbody>
           {rows.map((row) => (
             <tr key={row.name}>
-              <Td sx={{ fontWeight: 600, borderTop: 0 }}>{row.name}</Td>
-              <Td sx={{ ...figureSx, borderTop: 0 }}>{minutes(row.day)}</Td>
-              <Td sx={{ ...figureSx, color: 'text.secondary', borderTop: 0 }}>{minutes(row.week)}</Td>
+              <Td sx={{ fontWeight: 600, pr: 6, borderTop: 0, whiteSpace: 'nowrap' }}>{row.name}</Td>
+              <Td sx={figureSx}>{minutes(row.day)}</Td>
+              <Td sx={{ ...figureSx, fontWeight: 400, color: 'text.secondary' }}>{minutes(row.week)}</Td>
             </tr>
           ))}
         </tbody>
@@ -87,7 +96,10 @@ export function TimeCard({ view }: { view: ChecksView }): ReactElement {
           lines={lines}
           left={{ format: (ms) => `${Math.round(ms / 60_000)} min` }}
           xLabels={view.days.map((item, x) => ({ x, label: dayWords(item.day) }))}
-          marks={tuningMarks(view)}
+          marks={tuningMarks(view, markColor)}
+          fit
+          xPadding={DAY_PADDING}
+          height={240}
           ariaLabel="Median time per run in checks and CI for each of the last 7 days"
         />
       </Box>
