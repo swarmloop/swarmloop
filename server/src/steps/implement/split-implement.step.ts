@@ -99,7 +99,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
     // Taken before the pass reads the subtasks: a subtask that changes during the pass, whose resume is a no-op,
     // still differs from it, so the timer starts the pass that sees it.
     const seen = parent ? await this.runs.subtaskFingerprint(parent) : null;
-    const result = await super.execute(key, options, snapshot);
+    const result = await super.execute(key, { ...options, runner: 'split' }, snapshot);
     if (parent && seen !== null) await this.runs.recordSubtaskFingerprint(parent, seen);
     return result;
   }

@@ -68,6 +68,7 @@ export interface SwarmloopEnv extends CodeHostServerEnv, CodeHostLoginEnv, Runti
   EPIC_REPLAN_EVERY_MERGE: boolean;
   SPLIT: 'auto' | 'off';
   SPLIT_MAX_TASKS: number;
+  RUNS_PARALLEL: number;
   SUBTASKS_PARALLEL: number;
   BACKLOG_PARALLEL: number;
   SWARMLOOP_ROOT: string | undefined;
@@ -221,6 +222,7 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys, adapterKey
     EPIC_REPLAN_EVERY_MERGE: config.getOrThrow<boolean>('EPIC_REPLAN_EVERY_MERGE'),
     SPLIT: config.getOrThrow<'auto' | 'off'>('SPLIT'),
     SPLIT_MAX_TASKS: config.getOrThrow<number>('SPLIT_MAX_TASKS'),
+    RUNS_PARALLEL: config.getOrThrow<number>('RUNS_PARALLEL'),
     SUBTASKS_PARALLEL: config.getOrThrow<number>('SUBTASKS_PARALLEL'),
     BACKLOG_PARALLEL: config.getOrThrow<number>('BACKLOG_PARALLEL'),
     SWARMLOOP_ROOT: root ? root : undefined,

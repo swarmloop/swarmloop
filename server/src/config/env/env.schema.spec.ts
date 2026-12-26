@@ -412,6 +412,14 @@ describe('split settings', () => {
     expect(bad.error?.message).toContain('SPLIT');
   });
 
+  it('RUNS_PARALLEL defaults to 4 and takes a whole number from 1', () => {
+    expect(validateSettings(complete, { convert: true }).value.RUNS_PARALLEL).toBe(4);
+    expect(validateSettings({ ...complete, RUNS_PARALLEL: '5' }, { convert: true }).value.RUNS_PARALLEL).toBe(5);
+    expect(validateSettings({ ...complete, RUNS_PARALLEL: '0' }, { convert: true }).error?.message).toContain(
+      'RUNS_PARALLEL',
+    );
+  });
+
   it('SUBTASKS_PARALLEL defaults to 3 and takes a whole number from 1', () => {
     expect(validateSettings(complete, { convert: true }).value.SUBTASKS_PARALLEL).toBe(3);
     expect(validateSettings({ ...complete, SUBTASKS_PARALLEL: '5' }, { convert: true }).value.SUBTASKS_PARALLEL).toBe(

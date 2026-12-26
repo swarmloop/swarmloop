@@ -310,12 +310,13 @@ export class SplitPass {
   /** What a waiting task waits for, on the task and on its run. */
   private async explain(parent: RunEntity, tasks: Subtask[]): Promise<Subtask[]> {
     const explained: Subtask[] = [];
+    const running = tasks.filter((task) => task.status === 'running').length;
     for (const task of tasks) {
       if (task.status !== 'waiting') {
         explained.push(task);
         continue;
       }
-      const note = waitNote(task, tasks);
+      const note = waitNote(task, tasks, running);
       const child = await this.deps.subtasks.find(parent, task.id);
       if (child) await this.deps.subtasks.waitFor(child, note);
       explained.push({ ...task, note });
