@@ -7,8 +7,6 @@ export function environmentNote(record: EnvironmentRecord): string {
   const lines = [
     `# Project environment`,
     'These are the execution capabilities of the current implementation stage, including resumed sessions.',
-    'Planning and read-only review restrictions apply only to those earlier stages. A sandbox test ban copied from those stages into a checklist does not restrict this project environment.',
-    'Preserve explicit restrictions from the original task and later user instructions. If they conflict with required checks, explain the conflict rather than silently overriding them.',
     `This container runs in ${record.image ?? config.image ?? 'the project image'} from ${config.source} of ${record.repo}, with the project's own toolchain.`,
     config.network === 'setup'
       ? "The project's toolchain is ready: the setup installed the dependencies; package registries are not reachable, so you cannot add or update a dependency. When the task needs a new one, say so in the summary. There is no Docker, no database or other service, and no other network."

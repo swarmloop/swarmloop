@@ -286,7 +286,7 @@ describe('implement-improve step', () => {
     expect(done.exitCode).toBe(0);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.resumeChatId).toBe('implement-chat');
-    expect(input.prompt).toContain('Check the change for logical and technical gaps and fix only those');
+    expect(input.prompt).toContain('Go over the change in the working directory again and hand it over.');
     expect(input.prompt).not.toContain('# Implement improve');
     expect(input.prompt).not.toContain('Ship the field');
     expect(input.prompt).not.toContain('add the field');
@@ -295,7 +295,7 @@ describe('implement-improve step', () => {
   });
 
   describe('a failed server check', () => {
-    const FIX_LINE = 'The server check below failed on your files. Run it, fix the cause, run it again.';
+    const FIX_LINE = 'The server check below failed on your files.';
     const checksBody = 'billing-api: required check failed (exit 1):\n$ npm run lint\nerror: no-unused-vars';
 
     async function chat(app: Awaited<ReturnType<typeof boot>>, root: string, key: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { docSentenceViolations } from './doc-sentences.mjs';
@@ -12,6 +12,17 @@ const repoRoot = resolve(scriptsDir, '..');
 function readText(path) {
   const bytes = readFileSync(path);
   return bytes.includes(0) ? null : bytes.toString('utf8');
+}
+
+/** The files a forbidInFile entry reads: the file itself, or every listed file under the folder it names. */
+function forbiddenIn(root, file, files) {
+  if (!existsSync(join(root, file))) {
+    return [];
+  }
+  if (!statSync(join(root, file)).isDirectory()) {
+    return [file];
+  }
+  return files.filter((rel) => rel.startsWith(`${file}/`) && existsSync(join(root, rel)));
 }
 
 function gitIgnores(root) {
@@ -95,13 +106,16 @@ export function findViolations({ root, rules, files, isIgnored = gitIgnores(root
     }
   }
   for (const { file, pattern: forbidden } of rules.forbidInFile ?? []) {
-    const text = existsSync(join(root, file)) ? readText(join(root, file)) : null;
     const forbiddenPattern = new RegExp(forbidden);
-    text?.split('\n').forEach((line, index) => {
-      if (forbiddenPattern.test(line)) {
-        violations.push(`${file}:${index + 1}: ${line.trim()}`);
-      }
-    });
+    for (const rel of forbiddenIn(root, file, files)) {
+      readText(join(root, rel))
+        ?.split('\n')
+        .forEach((line, index) => {
+          if (forbiddenPattern.test(line)) {
+            violations.push(`${rel}:${index + 1}: ${line.trim()}`);
+          }
+        });
+    }
   }
   const present = files.filter((rel) => existsSync(join(root, rel)));
   if (rules.folders) {

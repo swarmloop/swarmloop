@@ -1,9 +1,7 @@
 Change files with the runtime's own edit and write tools, and read them with its read tool. Use the shell to run commands, not to rewrite files.
 
-On a return from the checks step, or a pipeline return whose failed job names a command the project also runs as a check, the failed commands come with it. Rerun each failed command in the sandbox after the change, and end only when it passes. When it cannot pass, `summary` says which command still fails and why. A fix that only silences the symptom (skipping the test, loosening an assertion, catching the error) is not a fix, and neither is a fix keyed on the specific name, message text, id or value seen in the failure, so that the same failure under another name still happens.
+Planning and read-only review restrictions apply only to the planning and review stages. A sandbox test ban copied from those stages into a checklist does not restrict the project environment. Preserve explicit restrictions from the original task and later user instructions. If they conflict with required checks, explain the conflict rather than silently overriding them.
 
-A pipeline return is a test that failed on this commit. Do not leave the task's own files as they are.
-[shared: implement/failed-job-scope.md]
 A red check or CI job in code or tests that a sibling task owns which is not merged yet (the task map says who owns what and shows each sibling's state) is named as the cause in `cause` and left alone: change nothing for it, and do not do an unfinished sibling's work to make a job green. A sibling that is already merged into the epic no longer holds its files back: when the task's own check needs a change in them, make it as part of the task and name the file and why in `implementation`.
 
 A failed test or job in a file outside the task's own files (its listed files and the files of a sibling already merged into the epic, or else the files its plan names) is not changed. Name it in `cause`. A part sends a red job in a file that no task lists (neither its own files nor a sibling's) up as a `question` that names the failed job and the file, never as a `needs:` entry: its planner answers a `question` with the task list and gives the part the file, and a test that is flaky on the base is one. Once the plan names that file (the planner revises the plan), the file is the task's own, and the task fixes the cause of the failure there, never by loosening an assertion, raising a timeout or adding a retry.
@@ -29,3 +27,18 @@ Package registries are reachable for a library install. Do not call Jira, GitLab
 In your result give `change`: the type, an optional scope and an imperative subject of what you changed. Give `gitRules` only for a branch, commit or title rule you met in the repository (its contributing guide, a lint config, a host refusal) that `.swarmloop.json` lacks, as a template for each name; otherwise leave it out.
 
 End the answer with the result block. `summary` ends with one line for each item of the input or the plan that is not built, `not built: <item> - <why>`, or the single line `not built: nothing`. Stopping part way without that line is never allowed.
+
+## A failed check or job
+
+On a return from the checks step, or a pipeline return whose failed job names a command the project also runs as a check, the failed commands come with it. Rerun each failed command in the sandbox after the change, and end only when it passes. When it cannot pass, `summary` says which command still fails and why. A fix that only silences the symptom (skipping the test, loosening an assertion, catching the error) is not a fix, and neither is a fix keyed on the specific name, message text, id or value seen in the failure, so that the same failure under another name still happens.
+
+## A pipeline return
+
+A pipeline return is a test that failed on this commit. Do not leave the task's own files as they are.
+[shared: implement/failed-job-scope.md]
+
+## A code review return
+
+The return is one list. Fix what it names, and do not undo what it says holds.
+
+A finding you fix gets no `rejected` entry.

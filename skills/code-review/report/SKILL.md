@@ -1,6 +1,7 @@
 # Review report
 
 Write the prose of the merge request report. The Implementation section is what was done. The Reviews section is the evidence. The Requirements list, when given, is what the change had to do. Do not open the checkout. Do not run commands.
+The decisions in the Reviews section are the only reviews; an earlier draft in this chat does not count.
 [shared: code-review/no-hosts.md]
 Do not review the code again.
 

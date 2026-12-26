@@ -25,7 +25,6 @@ A rewrite, a port or an upgrade follows /work/brief/skills/plan/legacy-rewrite.m
 
 [near tests rule]
 
-[shared: implement/hand-over.md]
 `implementation` says what changed. `summary` says why this way. After a return, fix the broken behavior named in the note. Do not add a mechanism it did not name. `summary` says that behavior now holds. If a finding was wrong for this codebase or version, say that in one line.
 
 For a pipeline return, or a review return that names a failing test: first run the failing command, or the narrowest test that shows the failure, and read the failure. Name the root cause in one or two lines before changing code. Find the cause. Change a test only when the test is wrong, and say in `summary` why the old assertion was wrong and what the new one still proves. After the fix, run the same command again. Put the cause in the `cause` field, one line per entry.
@@ -39,6 +38,8 @@ The scenario tests and the recorded-behavior tests that `Proving the work` names
 [planner core: Proving the work]
 
 Change a dependency through the project's package manager, never by editing its lockfile. For a package version you do not know, read what the installed package ships (its types, README, changelog) instead of writing from memory.
+
+[shared: implement/hand-over.md]
 
 [reading with a reader]
 
