@@ -70,7 +70,7 @@ export async function withAnswerRoutes(test: (parts: AnswerRoutes) => Promise<vo
     );
     new CommandHandlers(
       app.get(CommandService),
-      { reconcileCommands: jest.fn(), resumeSubtaskParents: jest.fn() } as never,
+      { reconcileCommands: jest.fn(), handBackUnclaimedStarts: jest.fn(), resumeSubtaskParents: jest.fn() } as never,
       app.get(RunCommandsService),
       answering,
       app.get(RunSubtaskCommandsService),

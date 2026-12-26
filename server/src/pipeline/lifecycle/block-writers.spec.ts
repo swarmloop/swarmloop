@@ -113,6 +113,8 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
         nothing,
         nothing,
         nothing,
+        nothing,
+        nothing,
       );
       await lifecycle.stop('KEY-1', 'octocat');
       expect(storedState(run).reason?.message).toBe(stoppedWords('octocat'));
@@ -134,6 +136,8 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
         nothing,
         nothing,
         { halted: () => false } as never,
+        nothing,
+        nothing,
         nothing,
         nothing,
         nothing,

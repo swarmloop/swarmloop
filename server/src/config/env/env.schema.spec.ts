@@ -327,6 +327,37 @@ describe('env schema', () => {
     }
   });
 
+  it('SUBTASKS_PARALLEL and BACKLOG_PARALLEL change nothing and produce one warning naming both and RUNS_PARALLEL', async () => {
+    const warnings: string[] = [];
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => {
+      warnings.push(String(message));
+    });
+    try {
+      const plain = await compileWith(complete);
+      expect(warnings).toEqual([]);
+      const old = await compileWith({ ...complete, SUBTASKS_PARALLEL: '3', BACKLOG_PARALLEL: '3' });
+      expect(old.env).toEqual(plain.env);
+      expect(warnings).toEqual([
+        'SUBTASKS_PARALLEL and BACKLOG_PARALLEL are no longer read: RUNS_PARALLEL bounds every run on the server',
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('a lone BACKLOG_PARALLEL produces one warning naming only it', async () => {
+    const warnings: string[] = [];
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => {
+      warnings.push(String(message));
+    });
+    try {
+      await compileWith({ ...complete, BACKLOG_PARALLEL: '3' });
+      expect(warnings).toEqual(['BACKLOG_PARALLEL is no longer read: RUNS_PARALLEL bounds every run on the server']);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('AGENTS_BACKLOG_READ changes nothing and produces one warning naming AGENTS_READ and READ_ROLES', async () => {
     const warnings: string[] = [];
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => {
@@ -412,21 +443,11 @@ describe('split settings', () => {
     expect(bad.error?.message).toContain('SPLIT');
   });
 
-  it('SUBTASKS_PARALLEL defaults to 3 and takes a whole number from 1', () => {
-    expect(validateSettings(complete, { convert: true }).value.SUBTASKS_PARALLEL).toBe(3);
-    expect(validateSettings({ ...complete, SUBTASKS_PARALLEL: '5' }, { convert: true }).value.SUBTASKS_PARALLEL).toBe(
-      5,
-    );
-    expect(validateSettings({ ...complete, SUBTASKS_PARALLEL: '0' }, { convert: true }).error?.message).toContain(
-      'SUBTASKS_PARALLEL',
-    );
-  });
-
-  it('BACKLOG_PARALLEL defaults to 3 and takes a whole number from 1', () => {
-    expect(validateSettings(complete, { convert: true }).value.BACKLOG_PARALLEL).toBe(3);
-    expect(validateSettings({ ...complete, BACKLOG_PARALLEL: '5' }, { convert: true }).value.BACKLOG_PARALLEL).toBe(5);
-    expect(validateSettings({ ...complete, BACKLOG_PARALLEL: '0' }, { convert: true }).error?.message).toContain(
-      'BACKLOG_PARALLEL',
+  it('RUNS_PARALLEL defaults to 4 and takes a whole number from 1', () => {
+    expect(validateSettings(complete, { convert: true }).value.RUNS_PARALLEL).toBe(4);
+    expect(validateSettings({ ...complete, RUNS_PARALLEL: '5' }, { convert: true }).value.RUNS_PARALLEL).toBe(5);
+    expect(validateSettings({ ...complete, RUNS_PARALLEL: '0' }, { convert: true }).error?.message).toContain(
+      'RUNS_PARALLEL',
     );
   });
 

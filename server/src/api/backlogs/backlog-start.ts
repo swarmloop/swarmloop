@@ -7,7 +7,8 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { RunRepository } from '../../history/runs/run.repository';
-import { plannedReason } from '../../history/backlog/task-rows';
+import { REASON } from '../../contract/states/run-state';
+import { handBackStart } from '../../history/backlog/task-rows';
 import { ownerColumns, writeRunState } from '../../history/run-state';
 import { TuningLogs } from '../../pipeline/backlog/checks-report/tuning-logs';
 import { BacklogStartPort } from '../../pipeline/backlog/scheduling/start-port';
@@ -54,7 +55,8 @@ export class BacklogStart implements OnModuleInit {
             Object.assign(run, ownerColumns(owner, agents, run.createdAt));
             run.title ||= title;
             run.mainAtStart = mains;
-            writeRunState(run, { status: 'waiting' });
+            // Queued for its turn from the claim until its first step is claimed: the run holds its place in between.
+            writeRunState(run, { status: 'waiting', reason: { code: REASON.queued, message: 'queued for its turn' } });
           },
           revision,
         ),
@@ -78,8 +80,10 @@ export class BacklogStart implements OnModuleInit {
         );
       } catch (error) {
         // The start did not arrive: the run waits for the backlog again, and the next pass tries it.
-        await this.backlogs.noting(key, () =>
-          this.runRows.change(key, (run) => writeRunState(run, { status: 'waiting', reason: plannedReason('') })),
+        await handBackStart(
+          (k, apply) => this.runRows.change(k, apply),
+          (k, change) => this.backlogs.noting(k, change),
+          key,
         );
         throw error;
       }

@@ -135,7 +135,7 @@ export abstract class StepCore implements Step {
     snapshot?: StepSnapshot,
     options: StepOptions = {},
   ): Promise<PipelineResult> {
-    const opened = await openStep(this.runs, this.visits, this.clock, key, this.name);
+    const opened = await openStep(this.runs, this.visits, this.clock, key, this.name, options.runner);
     await options.opened?.();
     return this.recordsEvents
       ? this.inEventScope(opened, () => this.attempt(opened, key, body, snapshot, options))

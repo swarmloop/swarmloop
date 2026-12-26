@@ -1,7 +1,8 @@
 import { REASON } from '../../contract/states/run-state';
 import { STEP_PLACE_WAITS, WAITS } from '../../contract/states/waits';
+import type { EntityManager } from 'typeorm';
 import { isJson, jsonObject, jsonText, likeAnyCase } from '../database/sql-dialect';
-import type { RunEntity } from './run.entity';
+import { RunEntity } from './run.entity';
 
 /** The SQL condition of a raw read over the run table `alias` that holds for a planned run: a backlog task that has not started. */
 export function plannedRunSql(alias: string): string {
@@ -47,7 +48,7 @@ export function mergedRunSql(alias: string): string {
  * The SQL condition of a raw read over the run table `alias` that holds for a run with a step going: `stepRuns` reads
  * the same. A stored reason's `on` is read as `readReason` reads it: the stored one, else its code's `WAITS` row.
  */
-export function stepRunsSql(alias: string): string {
+function stepRunsSql(alias: string): string {
   const reason = `${alias}.state_reason`;
   const code = jsonText(reason, 'code');
   const on = jsonText(reason, 'on');
@@ -56,6 +57,64 @@ export function stepRunsSql(alias: string): string {
   ).join(' OR ');
   const waitsForPlace = `CASE WHEN ${isJson(reason)} THEN CASE WHEN (${placeWait}) THEN 1 ELSE 0 END ELSE 0 END = 1`;
   return `(${alias}.state = 'working' OR (${alias}.state = 'waiting' AND ${waitsForPlace}))`;
+}
+
+/** The SQL condition of a raw read over the run table `alias` that holds for a run waiting for its turn (`REASON.queued`). */
+function queuedSql(alias: string): string {
+  const reason = `${alias}.state_reason`;
+  const queuedCode = `CASE WHEN ${jsonText(reason, 'code')} = '${REASON.queued}' THEN 1 ELSE 0 END`;
+  return `(${alias}.state = 'waiting' AND CASE WHEN ${isJson(reason)} THEN ${queuedCode} ELSE 0 END = 1)`;
+}
+
+/** The ids of the runs whose start a person sent and no claim took yet. */
+const PENDING_STARTS = `SELECT c.run_id AS id FROM commands c WHERE c.state IN ('accepted', 'executing') AND c.type = 'start' AND c.run_id IS NOT NULL`;
+
+/** The SQL condition of a raw read over the run table `alias` that holds for a run whose start a person sent and no claim took yet. */
+function startPendingSql(alias: string): string {
+  return `${alias}.id IN (${PENDING_STARTS})`;
+}
+
+/**
+ * The SQL condition of a raw read over the run table `alias` that holds for a run with a step going that holds a place:
+ * a step going (`stepRunsSql`) that is not the pipeline step, which waits for CI, and not an epic's split pass over its
+ * parts (`runner` says `split`); or a run waiting for its turn (`queuedSql`). `backlog_id` plays no part: a task, a
+ * part and a run alike.
+ */
+function stepHoldsSql(alias: string): string {
+  const going = `(${stepRunsSql(alias)} AND ${alias}.current_step <> 'pipeline' AND NOT (${alias}.current_step = 'implement' AND ${alias}.runner = 'split'))`;
+  return `(${alias}.state IN ('working', 'waiting') AND (${going} OR ${queuedSql(alias)}))`;
+}
+
+/**
+ * The runs on the whole server that hold a place, each counted once, in one query: the runs that hold one by their
+ * step or their turn (`stepHoldsSql`), and the runs whose start a person sent and no claim took yet. The two are
+ * counted as a union of their ids, so each reads by its own index and not by one scan of the run table.
+ */
+export async function heldPlaces(manager: EntityManager): Promise<number> {
+  const stepped = manager
+    .createQueryBuilder(RunEntity, 'run')
+    .select('run.id', 'id')
+    .where(stepHoldsSql('run'))
+    .getQuery();
+  const rows: { held: string | number }[] = await manager.query(
+    `SELECT COUNT(*) AS held FROM (${stepped} UNION ${PENDING_STARTS}) AS held_runs`,
+  );
+  return Number(rows[0]?.held ?? 0);
+}
+
+/**
+ * The keys of the runs queued for their turn, a backlog task or a part, with no start command accepted or executing: a
+ * start whose claim never came. One query; its `status = 'waiting'` is the partial index of the waiting runs.
+ */
+export async function unclaimedStarts(manager: EntityManager): Promise<string[]> {
+  const rows = await manager
+    .createQueryBuilder(RunEntity, 'run')
+    .select('run.key', 'key')
+    .where(`run.status = 'waiting'`)
+    .andWhere(queuedSql('run'))
+    .andWhere(`NOT ${startPendingSql('run')}`)
+    .getRawMany<{ key: string }>();
+  return rows.map((row) => row.key);
 }
 
 /** The SQL condition of a raw read over the run table `alias` that holds for a run done with no merge outcome: a skipped run. */

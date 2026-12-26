@@ -3,6 +3,7 @@ import { AppConfig } from '../config/env/env';
 import { RunStop } from '../agent/run/stop';
 import type { RunEntity } from '../history/entities';
 import { RunRepository } from '../history/runs/run.repository';
+import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { storedState } from '../history/run-state';
 import { waitsOnMerge } from '../contract/states/waits';
@@ -22,6 +23,7 @@ import { AgentDoor } from '../steps/shared/agent-start/agent-door';
 import { SubtaskPort } from './subtasks/port';
 import { RunDriver } from './lifecycle/driving/run-driver';
 import { RunInstructions } from './lifecycle/run-instructions';
+import { PlaceKeeper } from './places/place-keeper';
 import { Reconciler } from './reconciler/reconciler';
 import { RunLifecycle } from './lifecycle/run-lifecycle';
 import { LimitRelease } from '../steps/shared/limits/limit-release';
@@ -62,6 +64,8 @@ export class PipelineService implements OnApplicationBootstrap {
     private readonly reopening: RunReopen,
     private readonly ownTurn: PlannerOwnTurn,
     private readonly chat: PlanChatStore,
+    backlogs: BacklogRepository,
+    keeper: PlaceKeeper,
   ) {
     this.instructions = new RunInstructions(runs, documents, registry);
     this.driver = new RunDriver(
@@ -95,6 +99,8 @@ export class PipelineService implements OnApplicationBootstrap {
       this.instructions,
       reconciler,
       gate,
+      backlogs,
+      keeper,
     );
   }
 

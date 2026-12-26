@@ -33,6 +33,9 @@ The estimate of time left comes from the history of finished runs of the same ki
 A run's time left is what the earlier runs still needed once they had spent as long in the step as this run has since its first entry into it, measured the same way: the median of each longer sample minus that time.
 A run that has just entered a step gets the median of the step; a run that has stayed past every sample has no time to show, and its estimate says it takes longer than usual, never a minimum time.
 An epic's estimate is kept on its row by `RunEtaKeeper`, worked out from its task runs' stored estimates: the longest chain, with an overrunning task counted at no time left, plus the parent's next step, and while a task remains the epic's own step-table estimate is not read; an epic or milestone whose longest chain holds an overrunning task says it takes longer than usual too, and one with a task that waits for a person says it waits for you.
+An epic's estimate spreads its tasks' remaining time over `RUNS_PARALLEL` divided by the places held on the server now (at least 1), and the longest chain still bounds it from below.
+Both estimates read the place keeper's count from memory, which the hand-out of each run change keeps true, and add no query.
+The epic's estimate is worked out again at the run's next event, and a milestone's estimate whenever the backlog is read.
 The estimate of a run is kept on its row (`runs.eta`, rule 20) by one writer, `RunEtaKeeper` in `server/src/pipeline/`: it hears the wait log's changes of a run and works the estimate out only when something happened to the run.
 It sets no timer: the events are that the run enters a step, a wait starts or ends, the run is relaunched, the step numbers change, and a subtask starts, ends or has its stored estimate changed, which works out only its own epic again.
 Its own write is a change of the run with the same inputs and works nothing out.
@@ -70,6 +73,7 @@ It keeps in memory the held days of `FigureReads` and the held backlog facts and
 A page read and the first answer of a watch read the backlog facts whole, and a live answer re-reads only the parts a change names.
 Read whole, the backlogs, their milestones, the latest main events and the latest merge of each backlog (a task of no milestone included) are read in one statement each.
 Read whole, the tasks of the backlogs, in a milestone or not, are read in one statement, the tasks of the active milestones in one more with the stored estimates of their runs, from which the one milestone estimate is worked out, and the cached readiness report is taken.
+A milestone's estimate counts as many tasks at once as hold a place now, at least 1.
 Its all-time figures (the first-try share of all time, what an epic costs in tasks, the priciest epic) come from the totals of `all` and the runs' own rows when asked.
 The all-time medians of a task and of an epic are kept in the totals of `all` by the one writer of the outcome: their times (`task_median_ms`, `epic_median_ms`), their spend in cents (`task_median_cents`, `epic_median_cents`) and the tasks inside an epic (`epic_median_tasks`).
 One statement works all five out together, only when a run ends merged, a merge is taken back or the done time of a merged run moves; a read takes the kept values.

@@ -20,6 +20,7 @@ import {
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
 import { keepRequirementsOf, releaseRun, type ReleaseChange } from './run-release';
 import { claimedRow, waitingRow } from './run-new-rows';
+import { heldPlaces, unclaimedStarts } from './run-state-sql';
 import { conditionalRunUpdate } from './conditional-write';
 import { RunOpenItems } from './run-open-items';
 import { RunRecords } from './run-records';
@@ -271,20 +272,30 @@ export class RunRepository extends RunReads {
     return this.insertRun(run);
   }
 
+  /** The runs on the whole server that hold a place, in one query. */
+  heldPlaces(): Promise<number> {
+    return heldPlaces(this.dataSource.manager);
+  }
+
+  /** The keys of the backlog tasks queued for their turn with no start command accepted or executing, in one query. */
+  unclaimedStarts(): Promise<string[]> {
+    return unclaimedStarts(this.dataSource.manager);
+  }
+
   async openWaiting(key: string, targetPath: string): Promise<RunEntity> {
     return this.insertRun(this.newWaitingRun(key, targetPath));
   }
 
-  async begin(key: string, step: string): Promise<RunEntity> {
-    return this.claim(key, step);
+  async begin(key: string, step: string, runner: RunEntity['runner'] = 'agent'): Promise<RunEntity> {
+    return this.claim(key, step, runner);
   }
 
   /** Takes the run for a step with one conditional write. The loser of a race gets `already running`. */
-  async claim(key: string, step: string): Promise<RunEntity> {
+  async claim(key: string, step: string, runner: RunEntity['runner'] = 'agent'): Promise<RunEntity> {
     for (let tries = 0; tries < 2; tries++) {
       const existing = await this.findRun(key);
       if (!existing) {
-        return this.insertClaimed(key, step);
+        return this.insertClaimed(key, step, runner);
       }
       if (this.held(existing)) {
         break;
@@ -292,7 +303,7 @@ export class RunRepository extends RunReads {
       const runtime = agentFor(this.config.env, existing, 'implement').runtime;
       const now = this.clock.iso();
       const columns = {
-        ...claimedColumns(step, randomUUID()),
+        ...claimedColumns(step, randomUUID(), runner),
         runtime,
         stepStartedAt: now,
         updatedAt: now,
@@ -346,8 +357,16 @@ export class RunRepository extends RunReads {
     return keepRequirementsOf(this.dataSource, runId, fact);
   }
 
-  private async insertClaimed(key: string, step: string): Promise<RunEntity> {
-    const created = claimedRow((row) => this.runs.create(row), this.config, this.clock, key, step, randomUUID());
+  private async insertClaimed(key: string, step: string, runner: RunEntity['runner']): Promise<RunEntity> {
+    const created = claimedRow(
+      (row) => this.runs.create(row),
+      this.config,
+      this.clock,
+      key,
+      step,
+      randomUUID(),
+      runner,
+    );
     try {
       return await this.insertRun(created);
     } catch (error) {

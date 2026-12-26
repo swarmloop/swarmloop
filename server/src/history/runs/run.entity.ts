@@ -60,6 +60,10 @@ export class RunEntity {
   @Column({ name: 'current_step' })
   currentStep!: string;
 
+  /** Who works the claimed step: the step's agent, or the server's split pass over an epic's parts. Every claim writes it. */
+  @Column({ type: 'text', default: 'agent' })
+  runner!: 'agent' | 'split';
+
   @Column()
   runtime!: string;
 

@@ -5,7 +5,7 @@ import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { RunEntity } from '../entities';
 import { rows } from '../database/raw-query';
 import { jsonText } from '../database/sql-dialect';
-import { mergedRunSql, stepRunsSql } from '../run-state';
+import { mergedRunSql } from '../run-state';
 import {
   BacklogEntity,
   BacklogEventEntity,
@@ -394,17 +394,4 @@ export function allMilestones(manager: EntityManager): Promise<MilestoneOfBacklo
        FROM backlog_milestones milestone JOIN backlogs backlog ON backlog.id = milestone.backlog_id
        ORDER BY backlog.id, milestone.number, milestone.id`,
   );
-}
-
-/** Backlog tasks on the whole server that hold a place: their run, or a subtask of their run, has a step going (`stepRuns`). */
-export function heldPlaces(manager: EntityManager): Promise<number> {
-  return manager
-    .createQueryBuilder(RunEntity, 'run')
-    .where('run.backlogId IS NOT NULL')
-    .andWhere(
-      `run.id IN (
-         SELECT going.id FROM runs going WHERE ${stepRunsSql('going')}
-         UNION SELECT going.parent_run_id FROM runs going WHERE going.parent_run_id IS NOT NULL AND ${stepRunsSql('going')})`,
-    )
-    .getCount();
 }

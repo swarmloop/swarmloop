@@ -64,12 +64,6 @@ export class SplitNeeds {
     return false;
   }
 
-  /** How many open tasks wait for a sibling. They hold no slot: the sibling may be one that has not started. */
-  async waiting(parent: RunEntity, tasks: Subtask[]): Promise<number> {
-    const asking = await this.asking(parent, tasks);
-    return asking.filter(({ task, needs, early }) => actionFor(task, needs, tasks, early) === 'wait').length;
-  }
-
   /** Tasks in `waiting` have a question open for the person, so they are left alone. */
   async run(opened: OpenedStep, tasks: Subtask[], contract: string, waiting: string[]): Promise<NeedsPass> {
     let current: NeedsPass = { tasks, contract, asks: [] };

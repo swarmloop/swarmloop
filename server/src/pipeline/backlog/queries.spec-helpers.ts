@@ -9,18 +9,23 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import { EtaHistoryRepository } from '../../history/stats/eta-history.repository';
 import { EtaSummary } from '../eta-summary';
+import { PlaceKeeper } from '../places/place-keeper';
 import { BacklogQueries } from './queries';
 import { BacklogSummaries } from './summaries';
 import { TaskFigures } from './task-figures';
 
-/** The task figures over the repositories of an app, wired as the server wires them. */
-export function taskFiguresOn(app: { get<T>(token: Type<T>): T }, clock: Clock): TaskFigures {
+/** The task figures over the repositories of an app, wired as the server wires them; `places` is the keeper whose held count they read. */
+export function taskFiguresOn(
+  app: { get<T>(token: Type<T>): T },
+  clock: Clock,
+  places = new PlaceKeeper(app.get(RunRepository), app.get(AppConfig)),
+): TaskFigures {
   return new TaskFigures(
     app.get(RunRepository),
     app.get(DocumentRepository),
     new EtaSummary(app.get(EtaHistoryRepository), app.get(FinalFiguresStore)),
     app.get(FinalFiguresStore),
-    app.get(AppConfig),
+    places,
     clock,
   );
 }
