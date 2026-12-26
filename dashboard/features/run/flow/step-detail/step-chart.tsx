@@ -4,7 +4,7 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
 import { DisclosureIcon } from '../../../../components/ui/disclosure-icon';
-import { SamplesRemoved, SeriesChart, SeriesLegend, type SeriesLine } from '../../logs/series';
+import { ResourceChart, ResourceLegend, SamplesRemoved, type SeriesLine } from '../../logs/series';
 import { cores, memory } from '../../../../lib/format/format';
 import type { CheckCommandView, StepView } from '@contract/api';
 import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
@@ -104,11 +104,11 @@ function Resources({
         <Typography color="text.secondary" sx={{ fontSize: 13 }}>
           {`${cores(visit.cpuAvg)} cores avg · ${cores(visit.cpuPeak)} peak · ${memory(visit.memPeak)} peak`}
         </Typography>
-        <SeriesLegend samples={[]} lines={lines} sx={{ ml: 'auto' }} />
+        <ResourceLegend samples={[]} lines={lines} sx={{ ml: 'auto' }} />
       </Box>
       {open ? (
         <>
-          <SeriesChart samples={[]} lines={lines} legend={false} />
+          <ResourceChart samples={[]} lines={lines} legend={false} />
           <Typography color="text.secondary" sx={{ mt: 1, fontSize: 13 }}>
             {chartSentence(samples)}
           </Typography>
@@ -180,5 +180,5 @@ export function CommandChart({
   if (samples.length === 0 && command.status === 'interrupted') {
     return <NoSamplesLine />;
   }
-  return <SeriesChart samples={samples} />;
+  return <ResourceChart samples={samples} />;
 }

@@ -118,6 +118,14 @@
         ]
       },
       {
+        "name": "stats-checks",
+        "path": "/stats/checks?in=swarmloop",
+        "sizes": [
+          { "width": 1440, "height": 900 },
+          { "width": 390, "height": 844 }
+        ]
+      },
+      {
         "name": "settings",
         "path": "/settings",
         "sizes": [

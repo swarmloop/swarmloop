@@ -61,6 +61,10 @@ export const emptyWatchMessage = Joi.object({}).allow(null).required();
 
 export const figuresWatchMessage = Joi.object({ tz: tzOffset.required() }).allow(null).required();
 
+export const checksWatchMessage = Joi.object({ backlog: name.required(), tz: tzOffset.required() })
+  .allow(null)
+  .required();
+
 export const signInWatchMessage = Joi.object({ id: name.required(), session: name.required() }).allow(null).required();
 
 /** Every runs view the socket shows; an empty list stops them. */

@@ -4,7 +4,7 @@ import type {
   ChecksReportRows,
   FinishedReportRun,
 } from '../../../history/checks-figures/report-inputs';
-import { checksReport } from './report-figures';
+import { checkName, checkRanMs, checkWaitMs, checksReport } from './report-figures';
 import type { ReportFigures } from './report-figures';
 
 const MINUTE = 60_000;
@@ -232,5 +232,43 @@ describe('checksReport', () => {
       jobs: [],
       costliestCheck: null,
     });
+  });
+});
+
+describe('cores a check held', () => {
+  const held = (checks: CheckRow[]) =>
+    checksReport({ repository: 'web', runs: RUNS, rows: rows({ checks }), recorded: [] }, null, null).checks[0];
+  const withCores = (cores: Array<number | null>, key: 'cores' | 'browserCores') =>
+    cores.map((value, index) => check(index + 1, 'knip', 0, 1, { [key]: value }));
+
+  it('gives the median when most runs held 1 core and a few older ones held 2', () => {
+    expect(held(withCores([2, 2, 1, 1, 1], 'cores')).coresHeld).toBe(1);
+  });
+
+  it('gives the same number when every run held it', () => {
+    expect(held(withCores([3, 3, 3], 'cores')).coresHeld).toBe(3);
+  });
+
+  it('gives the browser cores the same way', () => {
+    expect(held(withCores([2, 2, 1, 1, 1], 'browserCores')).browserCoresHeld).toBe(1);
+    expect(held(withCores([2, 2], 'browserCores')).browserCoresHeld).toBe(2);
+  });
+
+  it('gives null for both when no row has the figure', () => {
+    expect(held(withCores([null, null], 'cores'))).toMatchObject({ coresHeld: null, browserCoresHeld: null });
+  });
+});
+
+describe('check measures', () => {
+  it('names a check by its name, or its command without one', () => {
+    expect(checkName(check(1, 'lint', 0, 1))).toBe('lint');
+    expect(checkName(check(1, 'lint', 0, 1, { name: null }))).toBe('npm run lint');
+  });
+
+  it('measures the ran and wait times, and gives null when a time is missing', () => {
+    const row = check(1, 'lint', 2, 5);
+    expect([checkRanMs(row), checkWaitMs(row)]).toEqual([5 * MINUTE, 2 * MINUTE]);
+    expect(checkRanMs({ ...row, endedAt: null })).toBeNull();
+    expect(checkWaitMs({ ...row, queuedAt: null })).toBeNull();
   });
 });

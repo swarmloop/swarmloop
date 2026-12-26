@@ -22,6 +22,11 @@ export function hoursMinutes(ms: number): string {
   return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
 }
 
+/** A time in minutes with one decimal: `6.3 min`, `0.2 min`. */
+export function minutesTenths(ms: number): string {
+  return `${(ms / 60_000).toFixed(1)} min`;
+}
+
 /** A time as hours and zero-padded minutes: `24 h 07 min`, `27 min`, or `under 1 min`. */
 export function spanWords(ms: number): string {
   const minutes = Math.floor(ms / 60_000);

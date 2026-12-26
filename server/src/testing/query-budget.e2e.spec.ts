@@ -10,7 +10,7 @@ import { BacklogFacts } from '../api/overview/scopes/backlog-facts';
 import { RunListRows } from '../api/run-queries/run-list/rows';
 import { LiveWatches } from '../live/watch-registry';
 import { DONE_RUN, RUNNING_RUN } from './live-pages-scenario.spec-helpers';
-import { OVERVIEW_TZ, requestsOf, watchQueriesOf } from './query-budget-operations.spec-helpers';
+import { OVERVIEW_TZ, requestsOf, seedChecksHistory, watchQueriesOf } from './query-budget-operations.spec-helpers';
 import { HISTORY_RUN, seedBudgetDatabase, type BudgetSize } from './query-budget.spec-helpers';
 import { countQueries, plannedStatements } from './query-count.spec-helpers';
 import { inOperation, onOperationEnd, type OperationReport } from '../core/runtime/operation';
@@ -91,6 +91,7 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
   const app = await createTestApp({ fullApi: true });
   try {
     const { calls, scenario } = await seedBudgetDatabase(app, size);
+    await seedChecksHistory(app);
     const source = app.app.get(DataSource);
     const measures = new Map<string, Measure>();
     const probes = new Map<string, Map<string, Plan>>();
@@ -252,6 +253,17 @@ const LISTED_ANSWERS: Record<string, string> = {
   'GET /stats (a week)': 'the answer is the table of the runs of the range, which the person sorts in the page',
   'live stats (a week)': 'the answer is the table of the runs of the range, which the person sorts in the page',
   'live stats (a run ended)': 'the answer is the table of the runs of the range, which the person sorts in the page',
+  'live checks':
+    'the medians are over the runs finished in the last week, and the history of a large backlog holds more of them',
+};
+
+/**
+ * The statements of an operation of LISTED_ANSWERS that read what grows by design, the rest of its statements stay under
+ * the comparison: the Checks and CI page reads the runs of the week and their check commands and CI jobs, never the
+ * tunings or their windows.
+ */
+const LISTED_READS: Record<string, string[]> = {
+  'live checks': ['AND done_at >= $', 'FROM check_commands WHERE run_id = ANY', 'FROM ci_jobs WHERE run_id = ANY'],
 };
 
 /** The statements that read a range by design: what a person asks of a week is the runs of that week, which the seed does on one day. */
@@ -295,10 +307,11 @@ function statementsReadingMore(
 ): string[] {
   const found: string[] = [];
   for (const [name, measure] of large) {
-    if (name in LISTED_ANSWERS) continue;
+    if (name in LISTED_ANSWERS && !(name in LISTED_READS)) continue;
     for (const [text, plan] of measure.plans) {
       const before = small.get(name)?.plans.get(text);
-      const change = before === undefined || isExempt(text) ? null : more(plan, before);
+      const listed = LISTED_READS[name]?.some((marker) => text.includes(marker)) ?? false;
+      const change = before === undefined || listed || isExempt(text) ? null : more(plan, before);
       if (change) found.push(`${name}: ${change[1]} -> ${change[0]}: ${text.slice(0, 160)}`);
     }
   }
@@ -346,6 +359,15 @@ describe('every operation has a budget that holds on a small and on a large data
     small = await measureAll('small');
     large = await measureAll('large');
   }, 300_000);
+
+  it('sends six queries for the Checks and CI page on both, none twice and none over an event or log table', () => {
+    for (const { measures } of [small, large]) {
+      expect(measures.get('live checks')?.statements).toBe(6);
+      expect(measures.get('live checks')?.findings).toEqual([]);
+      const read = [...(measures.get('live checks')?.plans.keys() ?? [])].join('\n');
+      expect(read).not.toMatch(/FROM (events|loop_events|agent_calls|step_stats|resource_samples)\b/);
+    }
+  });
 
   it('has data for every operation the app has', () => {
     expect([...small.missing, ...large.missing]).toEqual([]);
