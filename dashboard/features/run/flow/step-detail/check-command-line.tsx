@@ -10,10 +10,12 @@ import Schedule from '@mui/icons-material/Schedule';
 import SkipNext from '@mui/icons-material/SkipNext';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
+import Tooltip from '@mui/material/Tooltip';
 import type { CheckCommandView, StepView } from '@contract/api';
 import { DisclosureIcon } from '../../../../components/ui/disclosure-icon';
 import { duration } from '../../../../lib/format/format';
 import { statusColor } from '../../../../lib/appearance/theme';
+import { usePhone } from '../../../../lib/appearance/use-phone';
 import { useLiveBridge } from '../../../shell';
 import { commandLabel, commandMs } from '../../check-commands';
 import { CommandOutput } from './command-output';
@@ -40,22 +42,66 @@ function QueuedWord({ runKey, command }: { runKey: string; command: CheckCommand
   return <>{body?.split('\n').findLast((line) => line.trim() !== '') ?? STATUS.waiting.word}</>;
 }
 
-/** A skipped command: muted from the start, with its reason where a running one shows its time. It does not open. */
+/** A skipped command: muted from the start, one line. Its name stays whole; a long reason is cut at the end and shown whole in a tooltip held under it, never over the lines above. It does not open. */
 function SkippedLine({ command, reason }: { command: CheckCommandView; reason: string | undefined }): ReactElement {
   const { Icon } = STATUS.skipped;
+  const phone = usePhone();
+  const words = reason ? `skipped · ${reason}` : 'skipped';
+  const text = (
+    <Box
+      component="span"
+      tabIndex={reason ? 0 : undefined}
+      role={reason ? 'note' : undefined}
+      sx={{
+        outline: 'none',
+        flex: 1,
+        minWidth: 0,
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+        color: 'text.disabled',
+        ...(phone
+          ? { flexBasis: '100%', pl: 7.75, textAlign: 'left', minHeight: 40, alignContent: 'center' }
+          : { textAlign: 'right' }),
+      }}
+    >
+      {words}
+    </Box>
+  );
   return (
     <Box
       component="li"
-      sx={{ listStyle: 'none', display: 'flex', alignItems: 'center', gap: 1.5, py: 0.5, fontSize: 13 }}
+      sx={{
+        listStyle: 'none',
+        display: 'flex',
+        flexWrap: phone ? 'wrap' : 'nowrap',
+        alignItems: 'center',
+        columnGap: 1.5,
+        py: 0.5,
+        fontSize: 13,
+      }}
     >
       <Box aria-hidden sx={{ width: 20, flexShrink: 0 }} />
       <Icon aria-hidden sx={{ fontSize: 18, color: 'text.disabled' }} />
-      <Box component="span" sx={{ fontFamily: 'var(--font-mono)', flex: 1, minWidth: 0, color: 'text.disabled' }}>
+      <Box
+        component="span"
+        sx={{ fontFamily: 'var(--font-mono)', flexShrink: 0, whiteSpace: 'nowrap', color: 'text.disabled' }}
+      >
         {commandLabel(command)}
       </Box>
-      <Box component="span" sx={{ color: 'text.disabled' }}>
-        {reason ? `skipped · ${reason}` : 'skipped'}
-      </Box>
+      {reason ? (
+        <Tooltip
+          describeChild
+          title={words}
+          enterTouchDelay={0}
+          placement="bottom"
+          slotProps={{ popper: { modifiers: [{ name: 'flip', enabled: false }] } }}
+        >
+          {text}
+        </Tooltip>
+      ) : (
+        text
+      )}
     </Box>
   );
 }
