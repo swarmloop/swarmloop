@@ -44,6 +44,7 @@ function controller() {
     runMilestone: answer,
     moveMilestone: answer,
     acceptMilestone: answer,
+    deleteMilestone: answer,
     addRequirements: answer,
     closeRequirement: answer,
     addTasks: answer,
@@ -95,6 +96,7 @@ describe('BacklogsController', () => {
       [() => routes.moveMilestone('ada', 'shop', 2, body), ['ada', 'shop', 2, body]],
       [() => routes.runMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
       [() => routes.acceptMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
+      [() => routes.deleteMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
       [() => routes.addRequirements('ada', 'shop', 2, body), ['ada', 'shop', 2, body]],
       [() => routes.closeRequirement('ada', 'shop', 'M1.R1', body), ['ada', 'shop', 'M1.R1', body]],
       [() => routes.addTasks('ada', 'shop', body), ['ada', 'shop', body]],
@@ -348,13 +350,14 @@ describe('BacklogsController input door', () => {
   const addTasks = jest.fn().mockResolvedValue(VIEW);
   const changeTask = jest.fn().mockResolvedValue(VIEW);
   const moveMilestone = jest.fn().mockResolvedValue(VIEW);
+  const deleteMilestone = jest.fn().mockResolvedValue(VIEW);
   let app: Awaited<ReturnType<typeof boot>>;
 
   async function boot() {
     const module = await Test.createTestingModule({
       controllers: [BacklogsController],
       providers: [
-        { provide: ActionsToken, useValue: { addTasks, changeTask, moveMilestone } },
+        { provide: ActionsToken, useValue: { addTasks, changeTask, moveMilestone, deleteMilestone } },
         { provide: BacklogQueries, useValue: {} },
         { provide: Clock, useValue: new FakeClock() },
       ],
@@ -407,6 +410,12 @@ describe('BacklogsController input door', () => {
     const answer = await send('PATCH', '/backlogs/shop/milestones/abc', { after: null });
     expect(answer.status).toBe(400);
     expect(moveMilestone).not.toHaveBeenCalled();
+  });
+
+  it('refuses a milestone number that is not a count for a delete, and does not call the action', async () => {
+    const answer = await send('DELETE', '/backlogs/shop/milestones/abc', undefined);
+    expect(answer.status).toBe(400);
+    expect(deleteMilestone).not.toHaveBeenCalled();
   });
 
   it('hands a valid request to the action with the number converted', async () => {

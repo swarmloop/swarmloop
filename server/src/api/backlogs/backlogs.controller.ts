@@ -186,6 +186,15 @@ export class BacklogsController {
     return this.actions.acceptMilestone(actor, name, number);
   }
 
+  @Delete(':name/milestones/:number')
+  deleteMilestone(
+    @Actor() actor: string | null,
+    @Param('name', input(backlogName)) name: string,
+    @Param('number', input(milestoneNumber)) number: number,
+  ): Promise<BacklogItemsPart> {
+    return this.actions.deleteMilestone(actor, name, number);
+  }
+
   @Post(':name/milestones/:number/requirements')
   addRequirements(
     @Actor() actor: string | null,

@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { BacklogTaskRecord, BacklogWriters } from '../../../history/backlog/writers';
-import { claimOrRefuse, holdOrRefuse } from './task-claim';
+import { claimAllOrRefuse, claimOrRefuse, holdOrRefuse } from './task-claim';
 import { task, tasksOf, withActions, type Harness } from './task-actions.spec-helpers';
 
 /** What a planner turn does with a refused action: the refusal is caught inside the transaction, which commits. */
@@ -102,5 +102,31 @@ describe('task claim', () => {
       expect(large.result).toBeInstanceOf(ConflictException);
       expect([large.statements, large.rows]).toEqual([small.statements, small.rows]);
       expect(new Set(small.sources).size).toBe(small.sources.length);
+    }));
+
+  it('claimAllOrRefuse moves every task to its next revision in one claim and refuses with the first task that changed since it was read, writing nothing', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('a'), task('b'), task('c')]);
+      const [readA, readB, readC] = await tasksOf(harness);
+      await harness.backlogs.claimTask(readC.id as number, 0);
+
+      await expect(
+        harness.backlogs.transaction((writers) =>
+          claimAllOrRefuse(writers, [
+            { task: readA, expected: 0 },
+            { task: readB, expected: 0 },
+            { task: readC, expected: 0 },
+          ]),
+        ),
+      ).rejects.toThrow('c changed since it was read: it is now revision 1');
+      expect((await tasksOf(harness)).map((record) => record.revision)).toEqual([0, 0, 1]);
+
+      await harness.backlogs.transaction((writers) =>
+        claimAllOrRefuse(writers, [
+          { task: readA, expected: 0 },
+          { task: readB, expected: 0 },
+        ]),
+      );
+      expect((await tasksOf(harness)).map((record) => record.revision)).toEqual([1, 1, 1]);
     }));
 });

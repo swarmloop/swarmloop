@@ -15,7 +15,8 @@ function titlesOf(tasks: readonly BacklogTaskName[], slugs: string | undefined):
   return list.length > 0 ? list.map((slug) => titleOf(tasks, slug)).join(', ') : 'tasks';
 }
 
-function sentenceFor(tasks: readonly BacklogTaskName[], facts: Facts): string {
+/** The sentence of an action on the backlog, its milestones, requirements, scope and decisions; undefined for another action. */
+function backlogSentence(facts: Facts): string | undefined {
   switch (facts.action) {
     case 'create backlog':
       return 'created this backlog';
@@ -23,6 +24,8 @@ function sentenceFor(tasks: readonly BacklogTaskName[], facts: Facts): string {
       return `proposed milestone ${facts.milestone}`;
     case 'accept milestone':
       return `accepted milestone ${facts.milestone}`;
+    case 'delete milestone':
+      return `deleted milestone ${facts.milestone}`;
     case 'run milestone':
       return `started milestone ${facts.milestone}`;
     case 'run backlog':
@@ -37,6 +40,14 @@ function sentenceFor(tasks: readonly BacklogTaskName[], facts: Facts): string {
       return 'paused the backlog';
     case 'unpause':
       return 'resumed the backlog';
+    default:
+      return undefined;
+  }
+}
+
+/** The sentence of an action on a task, by its title; undefined for another action. */
+function taskSentence(tasks: readonly BacklogTaskName[], facts: Facts): string | undefined {
+  switch (facts.action) {
     case 'add tasks':
       return `added ${titlesOf(tasks, facts.tasks)}`;
     case 'change task':
@@ -55,8 +66,12 @@ function sentenceFor(tasks: readonly BacklogTaskName[], facts: Facts): string {
     case 'delete task':
       return `deleted ${titleOf(tasks, facts.task)}`;
     default:
-      return 'changed the backlog';
+      return undefined;
   }
+}
+
+function sentenceFor(tasks: readonly BacklogTaskName[], facts: Facts): string {
+  return backlogSentence(facts) ?? taskSentence(tasks, facts) ?? 'changed the backlog';
 }
 
 /** One plain sentence for a by-hand action of the backlog's events: who did what, with task titles in place of slugs. */

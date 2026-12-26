@@ -262,7 +262,7 @@ export class BacklogTaskActions {
     checkNotStartedForDelete(task);
     const change = await this.support.change(context, name, async (writers) => {
       await claimOrRefuse(writers, task, expectedRevision ?? task.revision ?? 0);
-      await writers.deleteTask(task.id as number);
+      await writers.deleteTasks([task.id as number]);
       await this.support.record(writers, backlog.id as number, who, action, { task: slug }, context);
     });
     await this.support.afterCommit(context, [() => this.attachments.removeAll(task)]);

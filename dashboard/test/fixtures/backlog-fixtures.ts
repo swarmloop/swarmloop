@@ -334,6 +334,49 @@ export function listedBacklog(name: string): BacklogView {
   };
 }
 
+/**
+ * A backlog the signed-in person owns, for a test that deletes a milestone: M1 is active with one task, M2 is proposed
+ * with two tasks and four requirements. The milestones in `gone` and what belongs to them are left out, as a read after
+ * their delete shows it.
+ */
+export function dropMilestoneBacklog(name: string, gone: readonly number[] = []): BacklogView {
+  const kept = (number: number | null): boolean => number === null || !gone.includes(number);
+  const tasks = [
+    boardTask('steady', 0, { milestone: 1 }),
+    boardTask('drop-one', 0, { milestone: 2 }),
+    boardTask('drop-two', 1, { milestone: 2 }),
+  ].filter((item) => kept(item.milestone));
+  return backlogView({
+    name,
+    owner: 'fixture',
+    milestones: [
+      milestone({ number: 1, title: 'Steady', status: 'active' }),
+      milestone({ number: 2, title: 'Dropped', status: 'proposed' }),
+    ].filter((item) => kept(item.number)),
+    requirements: Array.from({ length: 4 }, (_, index) =>
+      requirement({ ref: `M2.R${index + 1}`, milestone: 2, text: `Dropped requirement ${index + 1}` }),
+    ).filter((item) => kept(item.milestone)),
+    tasks,
+    shown: 'all',
+  });
+}
+
+/** What the delete of milestone `number` of the backlog changed on the page: its tasks go, and the order is without it. */
+export function droppedMilestonePart(name: string, number: number): BacklogItemsPart {
+  const before = dropMilestoneBacklog(name);
+  const after = dropMilestoneBacklog(name, [number]);
+  const slugs = after.tasks.map((item) => item.slug);
+  return itemsPart({
+    tasks: {
+      changed: [],
+      removed: before.tasks.map((item) => item.slug).filter((slug) => !slugs.includes(slug)),
+      order: slugs,
+    },
+    milestones: { changed: [], removed: [], order: after.milestones.map((item) => String(item.number)) },
+    requirements: after.requirements,
+  });
+}
+
 /** The changes of a keyed list whose items are these rows: they changed, and the list holds them in this order. */
 export function rowChanges<T>(
   changed: T[],

@@ -164,12 +164,13 @@ export class TaskMoves {
     others: BacklogTaskRecord[],
     own: BacklogTaskRecord[],
     reads: Pick<BacklogWriters, 'requirements' | 'milestones'>,
+    milestones?: Milestone[],
   ): Promise<{ chained: ChainedBacklog; mine: BacklogTaskRecord[] }> {
     const scope = await this.scope(backlog, others, reads);
     checkTasks(own, scope);
     const chained = chainBacklog(
       [...others, ...own],
-      await reads.milestones(backlog.id as number),
+      milestones ?? (await reads.milestones(backlog.id as number)),
       await this.docs.of(backlog.repositories),
     );
     const mine = chained.tasks.slice(others.length);
@@ -177,10 +178,19 @@ export class TaskMoves {
     return { chained, mine };
   }
 
-  /** Makes the chain again from the current order and saves the edges that changed, in the caller's write. */
-  async rechain(writers: BacklogWriters, backlog: Backlog, who: string): Promise<void> {
-    const tasks = await writers.tasks(backlog.id as number);
-    const { chained } = await this.chainChecked(backlog, tasks, [], writers);
+  /**
+   * Makes the chain again from the current order and saves the edges that changed, in the caller's write. A caller
+   * that holds the tasks and the milestones as they are stored in this transaction hands them in, and they are not
+   * read again.
+   */
+  async rechain(
+    writers: BacklogWriters,
+    backlog: Backlog,
+    who: string,
+    read?: { tasks: BacklogTaskRecord[]; milestones: Milestone[] },
+  ): Promise<void> {
+    const tasks = read?.tasks ?? (await writers.tasks(backlog.id as number));
+    const { chained } = await this.chainChecked(backlog, tasks, [], writers, read?.milestones);
     await this.writeEdges(writers, backlog, chained, [], who);
   }
 

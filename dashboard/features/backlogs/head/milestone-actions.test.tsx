@@ -10,6 +10,7 @@ import { MilestoneActions } from './milestone-actions';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   acceptMilestone: vi.fn(),
+  deleteBacklogMilestone: vi.fn(),
   pauseBacklog: vi.fn(),
   runMilestone: vi.fn(),
   unpauseBacklog: vi.fn(),
@@ -37,7 +38,15 @@ function actions(
     tasks: done ? [task({ milestone: at, status: 'merged' })] : [task({ milestone: at })],
   });
   return render(
-    <MilestoneActions view={shown} block={block} pick={pick} login={login} owner={owner} onItems={vi.fn()} />,
+    <MilestoneActions
+      view={shown}
+      block={block}
+      pick={pick}
+      login={login}
+      owner={owner}
+      onItems={vi.fn()}
+      onSelect={vi.fn()}
+    />,
     {
       wrapper: LiveBridgeProvider,
     },
@@ -95,6 +104,12 @@ describe('MilestoneActions', () => {
     actions({ pick: proposed });
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(runMilestone).toHaveBeenCalledWith('swarmloop', 2);
+  });
+
+  it('shows Delete beside Start for the owner of a proposed milestone', () => {
+    actions({ pick: proposed });
+    expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete M2' })).toBeTruthy();
   });
 
   it('offers no Start to a person who does not own the backlog', () => {

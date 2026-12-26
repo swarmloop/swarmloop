@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { OverviewRange } from '@contract/api';
+import type { BacklogFiguresView } from '@contract/backlog/figures';
 import { listedRuns } from './fixtures/listed-runs';
 import { overviewPictureView } from './fixtures/overview-picture';
 import { runsPage } from './fixtures/runs-page';
@@ -104,10 +105,16 @@ function runsAnswers(queries: RunsQuery[]): string[] {
   });
 }
 
+/** The time zone offset the pages ask their `figures` read in: a part is sent for the read of the same offset. */
+let figuresTz = 0;
+
 /** The messages that answer an event: an `overview` query its view, a `runs` query list the whole page of each query; any other event none. */
 function partsOf(event: EventPacket): string[] {
   if (event.name === 'runs') {
     return runsAnswers(event.args[0] as RunsQuery[]);
+  }
+  if (event.name === 'figures' && event.args[0] !== null) {
+    figuresTz = (event.args[0] as { tz: number }).tz;
   }
   if (event.name === 'overview') {
     const view = overviewAnswer(event.args[0] as { range: OverviewRange } | null);
@@ -145,6 +152,20 @@ export function answerPackets(packet: string): string[] {
   return [...parts, ...acknowledgement(event, parts)];
 }
 
+/** The connections that are open: a client that closed or broke is dropped, so a broadcast reaches only live pages. */
+const connections = new Set<Duplex>();
+
+/** Sends one event to every open connection, as the server's live socket does for a change a page did not ask for. */
+export function broadcast(event: string, payload: unknown): void {
+  const frame = encodeFrame(OPCODE.text, `42${JSON.stringify([event, payload])}`);
+  for (const connection of connections) connection.write(frame);
+}
+
+/** Sends the figures of every backlog as a whole view to the pages that watch them, as the server does when a backlog changes. */
+export function broadcastFigures(view: BacklogFiguresView): void {
+  broadcast('figures', { tz: figuresTz, part: { view } });
+}
+
 function accept(request: IncomingMessage, connection: Duplex): void {
   const key = request.headers['sec-websocket-key'];
   if (typeof key !== 'string') {
@@ -155,6 +176,8 @@ function accept(request: IncomingMessage, connection: Duplex): void {
     `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
   );
   connection.write(encodeFrame(OPCODE.text, OPEN_PACKET));
+  connections.add(connection);
+  connection.on('close', () => connections.delete(connection));
   let pending: Buffer = Buffer.alloc(0);
   connection.on('data', (chunk: Buffer) => {
     const { frames, rest } = decodeFrames(Buffer.concat([pending, chunk]));
@@ -171,7 +194,10 @@ function accept(request: IncomingMessage, connection: Duplex): void {
       }
     }
   });
-  connection.on('error', () => connection.destroy());
+  connection.on('error', () => {
+    connections.delete(connection);
+    connection.destroy();
+  });
 }
 
 /** Answers the WebSocket upgrade of the dashboard's live socket, so that its header says live. Every event the page sends is ignored but the `overview` and `runs` queries, which it answers, and every event that asks for an acknowledgement, which it acknowledges. */

@@ -40,6 +40,8 @@ function describeBacklogAction(action: Exclude<BacklogTurnAction, RunAction>): s
       return `propose the milestone "${action.title}"`;
     case 'acceptMilestone':
       return `accept milestone M${action.milestone}`;
+    case 'deleteMilestone':
+      return `delete milestone M${action.milestone}`;
     case 'addRequirements':
       return `add requirements to milestone M${action.milestone}`;
     case 'recordDecision':

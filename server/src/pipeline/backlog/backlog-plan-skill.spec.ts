@@ -70,6 +70,13 @@ describe('the backlog-plan skill', () => {
     expect(core).not.toContain('revision');
   });
 
+  it('lets the planner delete a milestone only when the person asked, once, and never sends the person to a button', () => {
+    const rule = '`deleteMilestone` drops a proposed or a queued milestone';
+    expect(skill.split(rule)).toHaveLength(2);
+    expect(skill).toContain('and only when the person asked for it in the chat');
+    expect(skill).toContain('never send the person to a button or a page to do it, and name only buttons the page has');
+  });
+
   it('has a brief that asks for a new or redesigned screen name its real-size data, and a design task name it for each screen', () => {
     const named = 'the most entries each list on it shows and the longest texts';
     expect(skill).toContain(`names the data the page shows at real size: ${named}`);

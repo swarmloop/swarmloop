@@ -50,9 +50,15 @@ export class RunDependencyRepository {
 
   /** The run is gone: the rows where it waits and the rows where others wait for it go. */
   async removeRun(runId: number): Promise<void> {
+    await this.removeRuns([runId]);
+  }
+
+  /** The runs are gone: the rows where they wait and the rows where others wait for them go, in two statements. */
+  async removeRuns(runIds: readonly number[]): Promise<void> {
+    if (runIds.length === 0) return;
     await this.rows.manager.transaction(async (manager) => {
-      await manager.delete(RunDependencyEntity, { runId });
-      await manager.delete(RunDependencyEntity, { dependsOnRunId: runId });
+      await manager.delete(RunDependencyEntity, { runId: In([...runIds]) });
+      await manager.delete(RunDependencyEntity, { dependsOnRunId: In([...runIds]) });
     });
   }
 }

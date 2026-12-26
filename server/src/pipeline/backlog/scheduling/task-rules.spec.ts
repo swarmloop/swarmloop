@@ -8,6 +8,7 @@ import {
   checkSlug,
   checkTasks,
   isStarted,
+  milestoneDeleteRefusal,
   type CheckedTask,
   type TaskScope,
 } from './task-rules';
@@ -127,5 +128,44 @@ describe('task rules through requirements', () => {
 
   it('accepts a task that depends on a requirement it covers itself', () => {
     expect(() => checkTasks([task({ covers: ['M1.R1'], depends: ['M1.R1'] })], scope)).not.toThrow();
+  });
+});
+
+describe('milestoneDeleteRefusal', () => {
+  const queued = { id: 3, number: 3, status: 'queued' as const };
+  const row = (slug: string, milestoneId: number | null, extra: Record<string, unknown> = {}) => ({
+    slug,
+    milestoneId,
+    runKey: null,
+    depends: [],
+    ...extra,
+  });
+
+  it('names the status of a milestone that is not proposed or queued', () => {
+    for (const status of ['active', 'accepted'] as const) {
+      expect(milestoneDeleteRefusal({ ...queued, status }, [])).toBe(
+        `M3 is ${status}: only a proposed or a queued milestone can be deleted`,
+      );
+    }
+  });
+
+  it('names the first task of the milestone that has started', () => {
+    const tasks = [row('idle', 3), row('begun', 3, { runKey: 'begun-1' })];
+    expect(milestoneDeleteRefusal(queued, tasks)).toBe('M3 cannot be deleted: begun has started');
+  });
+
+  it('names a task outside the milestone, or of none, that declares a dependency on one of its tasks', () => {
+    expect(milestoneDeleteRefusal(queued, [row('mine', 3), row('later', 4, { depends: ['mine'] })])).toBe(
+      'M3 cannot be deleted: later depends on mine',
+    );
+    expect(milestoneDeleteRefusal(queued, [row('mine', 3), row('loose', null, { depends: ['mine'] })])).toBe(
+      'M3 cannot be deleted: loose depends on mine',
+    );
+  });
+
+  it('lets a milestone go when only a chained edge or a task of its own depends on its tasks', () => {
+    const chained = row('later', 4, { depends: ['mine'], chained: ['mine'] });
+    expect(milestoneDeleteRefusal(queued, [row('mine', 3), chained])).toBeNull();
+    expect(milestoneDeleteRefusal(queued, [row('mine', 3), row('inside', 3, { depends: ['mine'] })])).toBeNull();
   });
 });

@@ -59,6 +59,20 @@ describe('RunDependencyRepository', () => {
     expect((await dependencies.dependentsOf([302, 301])).size).toBe(0);
   });
 
+  it('removeRuns drops the rows where each run waits and where others wait for it', async () => {
+    await dependencies.replace(301, [302]);
+    await dependencies.replace(303, [301]);
+    await dependencies.replace(305, [306]);
+    await dependencies.replace(307, [303]);
+
+    await dependencies.removeRuns([301, 303]);
+
+    expect((await dependencies.linksOf(301)).dependsOn).toEqual([]);
+    expect((await dependencies.linksOf(303)).dependsOn).toEqual([]);
+    expect((await dependencies.linksOf(307)).dependsOn).toEqual([]);
+    expect((await dependencies.linksOf(305)).dependsOn).toEqual([306]);
+  });
+
   it('reads nothing for no runs', async () => {
     expect((await dependencies.dependentsOf([])).size).toBe(0);
   });

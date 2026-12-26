@@ -83,3 +83,28 @@ export function backlogFiguresFor(names: string[]): BacklogFiguresView {
     })),
   };
 }
+
+/**
+ * The figures entry of the backlog that `dropMilestoneBacklog` makes: M1 is active and M2 proposed with its own figures.
+ * The milestones in `gone` are left out, as the figures show them after their delete.
+ */
+export function dropFigures(name: string, gone: readonly number[] = []): BacklogFigures {
+  const [working] = backlogFiguresView().backlogs as [BacklogFigures];
+  const [, active, queued] = working.scope.milestones as [
+    OverviewMilestonePick,
+    OverviewMilestonePick,
+    OverviewMilestonePick,
+  ];
+  const picks: OverviewMilestonePick[] = [
+    { ...active, number: 1, title: 'Steady' },
+    { ...queued, number: 2, title: 'Dropped', status: 'proposed' as const },
+  ].filter((pick) => !gone.includes(pick.number));
+  return {
+    ...working,
+    backlog: name,
+    scope: { ...working.scope, backlog: name, milestones: picks, activeMilestone: 1, items: null },
+    proposed: [],
+    shown: 1,
+    active: working.active && { ...working.active, backlog: name, number: 1, title: 'Steady' },
+  };
+}

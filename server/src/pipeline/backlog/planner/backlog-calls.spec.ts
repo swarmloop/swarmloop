@@ -48,6 +48,21 @@ describe('PlannerBacklogCalls', () => {
       expect(await harness.tasks(backlogId)).toEqual([]);
     }));
 
+  it("a deleteMilestone deletes the milestone through the owner's action", () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed(['web']);
+      await runAction(harness, { action: 'proposeMilestone', title: 'Second', goal: 'G' });
+      await runAction(harness, {
+        action: 'addTasks',
+        tasks: [{ id: 'one', title: 'One', description: 'D', repositories: ['web'], files: ['one.ts'], milestone: 2 }],
+      });
+
+      await runAction(harness, { action: 'deleteMilestone', milestone: 2 });
+
+      expect((await harness.backlogs.milestones(backlogId)).map((milestone) => milestone.number)).toEqual([1]);
+      expect(await harness.tasks(backlogId)).toEqual([]);
+    }));
+
   it('accepts each kind of action with body fields only, so action and reason are not handed on', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed(['web']);

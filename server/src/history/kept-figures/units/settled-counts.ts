@@ -15,17 +15,19 @@ function countedAs(place: SettledPlace | null): { scope: string; column: 'settle
   };
 }
 
+/** A task that was `before` and is `after`; null for a task that did not exist, or is gone. */
+interface SettledMove {
+  before: SettledPlace | null;
+  after: SettledPlace | null;
+}
+
 /**
- * The one writer of the settled counts: a task that was `before` and is `after` (null for a task that did not exist, or
- * is gone) takes one off the count of its old place and puts one on the count of its new place, in one statement and in
+ * The one writer of the settled counts: each task that was `before` and is `after` (null for a task that did not exist, or
+ * is gone) takes one off the count of its old place and puts one on the count of its new place, all in one statement and in
  * the caller's transaction, so a merge, a skip, a reopen, a move to another milestone and a deletion all keep the count
  * right. A task that stays in the same place sends nothing.
  */
-export async function moveSettledCount(
-  manager: EntityManager,
-  before: SettledPlace | null,
-  after: SettledPlace | null,
-): Promise<void> {
+export async function moveSettledCounts(manager: EntityManager, moves: readonly SettledMove[]): Promise<void> {
   const deltas = new Map<string, { settled_merged: number; settled_skipped: number }>();
   const add = (place: SettledPlace | null, step: number): void => {
     const counted = countedAs(place);
@@ -34,8 +36,10 @@ export async function moveSettledCount(
     row[counted.column] += step;
     deltas.set(counted.scope, row);
   };
-  add(before, -1);
-  add(after, 1);
+  for (const { before, after } of moves) {
+    add(before, -1);
+    add(after, 1);
+  }
   const moved = [...deltas].filter(([, row]) => row.settled_merged !== 0 || row.settled_skipped !== 0);
   if (moved.length === 0) return;
   await write(
@@ -52,6 +56,15 @@ export async function moveSettledCount(
       ]),
     ),
   );
+}
+
+/** One task's move of the settled counts: `moveSettledCounts` with one move. */
+export function moveSettledCount(
+  manager: EntityManager,
+  before: SettledPlace | null,
+  after: SettledPlace | null,
+): Promise<void> {
+  return moveSettledCounts(manager, [{ before, after }]);
 }
 
 /**

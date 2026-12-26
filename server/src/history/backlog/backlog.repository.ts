@@ -280,15 +280,31 @@ export class BacklogRepository implements BacklogWriters {
   }
 
   deleteTask(id: number): Promise<void> {
-    return this.transaction((writers) => writers.deleteTask(id));
+    return this.deleteTasks([id]);
+  }
+
+  deleteTasks(ids: readonly number[]): Promise<void> {
+    return this.transaction((writers) => writers.deleteTasks(ids));
+  }
+
+  deleteMilestone(id: number): Promise<{ backlogId: number; number: number } | null> {
+    return this.transaction((writers) => writers.deleteMilestone(id));
+  }
+
+  claimMilestoneNumber(backlogId: number): Promise<number> {
+    return this.writers.claimMilestoneNumber(backlogId);
   }
 
   claimTask(id: number, expectedRevision: number): Promise<boolean> {
     return this.writers.claimTask(id, expectedRevision);
   }
 
-  holdTask(id: number, readRevision: number): Promise<boolean> {
-    return this.writers.holdTask(id, readRevision);
+  claimTasks(claims: readonly { id: number; expectedRevision: number }[]): Promise<number[]> {
+    return this.writers.claimTasks(claims);
+  }
+
+  holdTasks(claims: readonly { id: number; expectedRevision: number }[]): Promise<number[]> {
+    return this.writers.holdTasks(claims);
   }
 
   tasksById(backlogId: number, ids: number[]): Promise<BacklogTaskRecord[]> {

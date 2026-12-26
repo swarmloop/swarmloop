@@ -97,6 +97,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Delete and skip.**
   Deleting a task that has not started deletes its run row with its dependency rows and its flow; a started task is refused (skip it).
   Skipping a task that has not started ends its run `done` with the reason `SKIPPED` through the one skip path, with nothing to stop; a started run is stopped first.
+  A task delete and a task claim take several tasks in one batch (`deleteTasks`, `claimTasks`): a statement for all of them, so the queries of a delete do not grow with the number of tasks.
+  A claim of several tasks moves all of them, or none when one changed since it was read.
 - **The old table.**
   The migration `backlog-tasks-into-runs` copies every row of `backlog_tasks` into `runs`: a task with a run fills that run's backlog fields, one without becomes a planned run (a done run when it is merged or skipped).
   No code reads or writes `backlog_tasks` after it.
@@ -172,6 +174,13 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Run milestone and Run backlog use one queue rule: with no active milestone the first chosen becomes active and the others queue in a chain behind it; with an active one every chosen milestone queues behind the last of its chain.
   The chosen ones go in their stored order (`queued_after_id`, set by the move milestone action; unlinked ones by number), so queued milestones start in the order the owner put them in, and Run backlog queues the proposed ones in theirs.
   Accept starts the milestone queued behind it in the same write.
+- **Delete a milestone.**
+  `DELETE /backlogs/:name/milestones/:number` is the owner's, as run and move are, and the planner takes the same action as `deleteMilestone`, only when the person asked for it in the chat.
+  It takes only a proposed or a queued milestone; an active or an accepted one is refused with a sentence that says its status.
+  It is refused, with nothing deleted, when one of the milestone's tasks has started or a task outside the milestone declares a dependency on one of them (`milestoneDeleteRefusal`); a chain edge does not hold it, because the chain is made again in the same write.
+  One transaction claims the milestone's tasks in one write (so a task that changed since it was read refuses the delete as it refuses a task delete), deletes them as a batch, deletes the milestone with its requirements, links the milestones of its status group again without it (the code of the move) and makes the file chain again.
+  It records a `delete milestone` action with the milestone and its tasks, removes the attachments of the tasks after the commit, and reaches every open page as the change of that transaction: the milestone's number leaves the order of the items part, and its tasks are removed.
+  A milestone number is never given again: `backlogs.last_milestone_number` holds the highest number the backlog gave, and a new milestone takes one above it (or above the highest milestone it holds, when that is more) in one statement, so an old chat message that proposed the deleted milestone offers no start for the next one.
   A pass that finds more than one active milestone (an old backlog) keeps the lowest-numbered and queues each later one, in number order, behind the end of the chain so far, followed by its own existing chain, so the result is one chain, before anything starts.
 - **Order by position.**
   Tasks start in their stored `position` order within the start rules (files named, the file chain, one active milestone): position decides only among tasks the dependencies and the rules already allow, and never starts a task before them.
