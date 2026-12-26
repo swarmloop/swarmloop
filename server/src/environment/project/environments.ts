@@ -1,5 +1,6 @@
 import { basename } from 'path';
-import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore, waitingText } from '../checks/check-pool';
+import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore } from '../checks/check-pool';
+import { waitingText } from '../checks/places/check-places';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
 import { addCheckRows, keepsStateFiles } from '../checks/check-rows';
