@@ -142,13 +142,15 @@ describe('ProjectEnvironments', () => {
       checkCode: 2,
       config: { ...manifest, checks: ['php test.php', 'python3 test.py'] },
     });
-    await expect(service.check(input)).rejects.toThrow(RequiredCheckFailed);
+    const error = await service.check(input).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(RequiredCheckFailed);
     const shells = spawned.map((launch) => launch.project?.shell);
     expect(shells[0]).toBe('npm ci');
     expect(shells.slice(1).sort()).toEqual(['php test.php', 'python3 test.py']);
-    expect(stored.find((document) => document.kind === 'return')?.body).toContain('php test.php');
-    // The tree the return judged is stored with it, for the visit that answers it.
-    expect(stored.map((document) => document.kind)).toContain('checks_tree');
+    expect((error as Error).message).toContain('php test.php');
+    // The notes and the tree of the return are the checks step's to store, as it closes the return.
+    expect(stored.map((document) => document.kind)).not.toContain('return');
+    expect(stored.map((document) => document.kind)).not.toContain('checks_tree');
   });
 
   it('uses each repository image and checks instead of reusing the first environment', async () => {
@@ -171,12 +173,13 @@ describe('ProjectEnvironments', () => {
   });
 
   it('does not accept checks that rewrite the project after testing it', async () => {
-    const { service, input, stored } = setup({
+    const { service, input } = setup({
       writes: true,
       onCheck: (repo) => writeFileSync(join(repo, 'changed.py'), 'print(2)\n'),
     });
-    await expect(service.check(input)).rejects.toThrow(RequiredCheckFailed);
-    expect(stored.find((document) => document.kind === 'return')?.body).toContain('rerun the checks');
+    const error = await service.check(input).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(RequiredCheckFailed);
+    expect((error as Error).message).toContain('rerun the checks');
   });
 
   it('keeps the config the run started with', async () => {
@@ -387,15 +390,15 @@ describe('ProjectEnvironments', () => {
       });
     });
 
-    it('throws RequiredCheckRepeated for the same command on unchanged files and keeps the return notes', async () => {
-      const { service, input, stored } = setup({ checkCode: 2 });
+    it('throws RequiredCheckRepeated for the same command on unchanged files and carries the notes of the failures', async () => {
+      const { service, input } = setup({ checkCode: 2 });
       await expect(service.check(input)).rejects.toThrow(RequiredCheckFailed);
-      await expect(service.check({ ...input, step: 'implement-improve' })).rejects.toThrow(
-        new RequiredCheckRepeated(
-          `${basename(input.mounts[0].hostPath)}: npm test failed again on unchanged files after a relaunch`,
-        ),
+      const repeated = await service.check({ ...input, step: 'implement-improve' }).catch((caught: unknown) => caught);
+      expect(repeated).toBeInstanceOf(RequiredCheckRepeated);
+      expect((repeated as RequiredCheckRepeated).message).toBe(
+        `${basename(input.mounts[0].hostPath)}: npm test failed again on unchanged files after a relaunch`,
       );
-      expect(stored.filter((item) => item.kind === 'return').at(-1)?.body).toContain('required check failed (exit 2)');
+      expect((repeated as RequiredCheckRepeated).notes).toContain('required check failed (exit 2)');
     });
 
     it('throws a plain RequiredCheckFailed when the files changed in between', async () => {
@@ -439,7 +442,7 @@ describe('ProjectEnvironments checks', () => {
   const failing = new Set([twelve[3], twelve[7], twelve[11]]);
 
   it('runs every command and returns once with all failed commands named', async () => {
-    const { service, input, spawned, stored, rows } = setup({
+    const { service, input, spawned, rows } = setup({
       config: { ...manifest, checks: twelve },
       checkExit: (command) => (failing.has(command) ? 1 : 0),
     });
@@ -447,12 +450,11 @@ describe('ProjectEnvironments checks', () => {
     expect(error).toBeInstanceOf(RequiredCheckFailed);
     expect(error).not.toBeInstanceOf(RequiredCheckRepeated);
     expect(spawned.filter((launch) => launch.allowHosts.length === 0)).toHaveLength(12);
-    const returned = stored.filter((document) => document.kind === 'return');
-    expect(returned).toHaveLength(1);
+    const { message } = error as Error;
     for (const command of failing) {
-      expect(returned[0].body).toContain(`$ ${command}`);
+      expect(message).toContain(`$ ${command}`);
     }
-    expect(returned[0].body.match(/required check failed \(exit 1\)/g)).toHaveLength(3);
+    expect(message.match(/required check failed \(exit 1\)/g)).toHaveLength(3);
     expect(rows.filter((row) => row.status === 'failed').map((row) => row.command)).toEqual([...failing]);
     expect(rows.filter((row) => row.status === 'passed')).toHaveLength(9);
   });

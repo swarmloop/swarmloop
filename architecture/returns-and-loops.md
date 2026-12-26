@@ -4,6 +4,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 
 **Target.**
 - Checks, code-review, commit and pipeline return to implement with the reason.
+- Whatever returns a run to implement replaces the return notes with its own in the one step close, the step's own notes when it writes them, else the notes of its issues.
+  A checks return stores the tree it judged, whatever failed in it: a command, `looks` or the render of the pages.
+  A stop at the loop limit carries the notes of the last return as its log when the step left no other text.
 - The return limits are `MAX_RETURNS` and `MAX_PIPELINE_RETURNS`.
   A loop that goes on past them, or the same input twice, stops in a wait its planner holds, with the history of the returns.
   A part of an epic that waits for an unmerged sibling it named in its needs is not the same input asked again: the start gate holds every start of it but a person's until its epic reruns it once the sibling has merged ([epics](epics.md)).
