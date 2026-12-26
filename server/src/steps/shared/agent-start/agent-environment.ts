@@ -1,4 +1,7 @@
-import { LOCAL_RUN_RULE } from '../prompts/skill-prompt';
+import { helperFor } from '../../../config/agents/agents';
+import type { AgentRunInput } from '../../../agent/run/input';
+import type { AgentLaunchRequest } from './agent-launch-request';
+import { LOCAL_RUN_RULE, readerPrompt } from '../prompts/skill-prompt';
 import { environmentNote, withEnvironment } from '../../../environment/project/note';
 import { environmentMount } from '../../../environment/project/preparation';
 import type { AgentEnvironment, EnvironmentInput, ServicesConfig } from '../../../environment/project/types';
@@ -81,5 +84,20 @@ export function withServicesOn(
         const moved = await reproject(runtime);
         return moved && { ...moved, services: scope.launch };
       }),
+  };
+}
+
+/**
+ * The helper of the runtime that runs this launch, as the runtime interface takes it. Nothing when there is none, and
+ * nothing for a launch with no tools: it answers from what it was told and has nothing to read. The agent keeps all its
+ * read tools; the helper gets the reader's skill as its instructions.
+ */
+export function helperInput(request: AgentLaunchRequest): Pick<AgentRunInput, 'helper'> {
+  const helper = request.tools === 'none' ? undefined : helperFor(request.helpers, request.runtime);
+  if (!helper) {
+    return {};
+  }
+  return {
+    helper: { model: helper.model, ...(helper.effort ? { effort: helper.effort } : {}), prompt: readerPrompt() },
   };
 }

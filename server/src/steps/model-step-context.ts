@@ -33,8 +33,8 @@ export interface ModelStepContext {
     briefFor?: (runtime: RuntimeName) => string;
     /** The project launch for the runtime of another agent, when the launch moves to one after a provider limit. */
     projectFor?: (runtime: RuntimeName) => Promise<ProjectLaunch | undefined>;
-    /** The step took the agent place for this call and its services: every launch of the call, relaunches and failover included, runs without taking another. */
-    placeHeld?: boolean;
+    /** The id of the start the step already holds for this call and its services: every launch of the call, relaunches and failover included, joins it. */
+    heldStart?: string;
     /** The result block the answer must end with. The launch returns its validated object as `resultValue`. */
     result?: ResultDefinition;
     /** Checks the validated object. Each message goes back to the agent in the follow-up. */

@@ -490,6 +490,7 @@ describe('implement-improve step beside the services of the project', () => {
   const services = { compose: 'compose.yaml', use: { db: {} } };
   const network = 'swarmloop-services-PROJ-194-implement-improve-1';
   const scope = {
+    start: 'PROJ-194/implement-improve/services',
     addresses: ['10.0.0.2'],
     launch: {
       network,
@@ -527,6 +528,7 @@ describe('implement-improve step beside the services of the project', () => {
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.project?.services).toMatchObject({ network, env: [{ name: 'SWARMLOOP_SERVICES_URL' }] });
     expect(input.withoutPlace).toBe(true);
+    expect(input.heldStart).toBe('PROJ-194/implement-improve/services');
     expect(up).toBe(false);
   });
 

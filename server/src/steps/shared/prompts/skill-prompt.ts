@@ -63,6 +63,11 @@ export function agentLanguageRule(code?: string): string {
 export const AGENT_FOREGROUND_RULE =
   'Run every command in the foreground and wait for it. When your answer ends, the process ends.';
 
+/** What every launch's prompt starts with: the language rule and the foreground rule. */
+export function withRules(prompt: string, language: string): string {
+  return `${language}\n${AGENT_FOREGROUND_RULE}\n\n${prompt}`;
+}
+
 function sourceState(hostPath: string): string {
   try {
     const entries = readdirSync(hostPath).filter((name) => name !== '.git');

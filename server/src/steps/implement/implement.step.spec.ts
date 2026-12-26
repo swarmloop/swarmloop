@@ -405,6 +405,7 @@ describe('implement step', () => {
     expect(input.mounts.map((mount) => mount.containerPath)).toEqual(['/work/api', '/work/web']);
     expect(input.project?.services).toBeUndefined();
     expect(input.withoutPlace).toBe(false);
+    expect(input.heldStart).toBeUndefined();
     const documents = app.get<Repository<DocumentEntity>>(getRepositoryToken(DocumentEntity));
     const notes = await documents.find({
       where: { kind: 'implementation', runId: (await app.get(RunRepository).findRun('PROJ-67'))!.id },
@@ -431,6 +432,7 @@ describe('implement step', () => {
         up = true;
         try {
           return await use({
+            start: 'PROJ-684/implement/services',
             addresses: ['10.0.0.2'],
             launch: {
               network,
@@ -449,6 +451,7 @@ describe('implement step', () => {
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.project?.services).toMatchObject({ network, env: [{ name: 'SWARMLOOP_SERVICES_URL' }] });
     expect(input.withoutPlace).toBe(true);
+    expect(input.heldStart).toBe('PROJ-684/implement/services');
     expect(started.mock.calls[0]?.[0]).toMatchObject({
       key: 'PROJ-684',
       step: 'implement',
@@ -476,11 +479,13 @@ describe('implement step', () => {
     });
     jest.spyOn(app.get(EnvironmentService), 'rerun').mockResolvedValueOnce([failed]).mockResolvedValue([]);
     const network = 'swarmloop-services-PROJ-685-implement-1';
-    jest
-      .spyOn(app.get(EnvironmentService).services!, 'withAgentServices')
-      .mockImplementation((_input, use) =>
-        use({ addresses: [], launch: { network, hosts: ['db'], env: [], volumes: [] } }),
-      );
+    jest.spyOn(app.get(EnvironmentService).services!, 'withAgentServices').mockImplementation((_input, use) =>
+      use({
+        start: 'PROJ-685/implement/services',
+        addresses: [],
+        launch: { network, hosts: ['db'], env: [], volumes: [] },
+      }),
+    );
     await seed(app, 'PROJ-685', 'approve');
     const seeded = (await app.get(RunRepository).findRun('PROJ-685'))!;
     const documents = app.get(DocumentRepository);
@@ -495,6 +500,7 @@ describe('implement step', () => {
     for (const input of inputs) {
       expect(input.project?.services).toMatchObject({ network });
       expect(input.withoutPlace).toBe(true);
+      expect(input.heldStart).toBe('PROJ-685/implement/services');
     }
   });
 

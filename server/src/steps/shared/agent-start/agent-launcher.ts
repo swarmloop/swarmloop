@@ -1,6 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { effortFields } from '../../../contract/steps/effort';
-import { helperFor } from '../../../config/agents/agents';
 import { AppConfig } from '../../../config/env/env';
 import { redact } from '../../../config/env/redact';
 import { AGENT_RUNNER } from '../../../agent/run/runner';
@@ -16,6 +15,9 @@ import { AttachmentStore } from '../../../history/files/attachment-store';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { epicsAbove } from '../../../history/runs/subtasks/epics-above';
 import { sessionHome } from '../../../history/accounts/session-group';
+import type { WorkKey } from '../../../history/stats/kept-needs';
+import { KeptNeedsRepository } from '../../../history/stats/kept-needs.repository';
+import type { WorkNeed } from '../../../sandbox/limits/work-room';
 import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import { NO_USAGE } from '../../../agent/stream/since-recorded';
 import type { OpenScope } from '../../../history/agent-calls/agent-call';
@@ -24,7 +26,8 @@ import type { CallLink } from './agent-call-recorder';
 import type { OpenCall } from './open-call';
 import { ResultInvalid } from '../questions/answer-errors';
 import { assertNotStopped } from '../../../agent/run/step-stopped';
-import { AGENT_FOREGROUND_RULE, agentLanguageRule, readerPrompt } from '../prompts/skill-prompt';
+import { agentLanguageRule, withRules } from '../prompts/skill-prompt';
+import { helperInput } from './agent-environment';
 import { LaunchLanguage } from '../prompts/launch-language';
 import { withAttachments, type EpicFiles } from '../prompts/attachments-section';
 import { withLogReads } from '../requirement-reads/outside-reads';
@@ -34,7 +37,7 @@ import { LimitFailover } from '../limits/limit-failover';
 import { ModelHostUnavailable } from '../limits/model-host-unavailable';
 import { AgentStoppedFromOutside } from '../visits/stopped-from-outside';
 import { stoppedFromOutside } from '../../../agent/run/result';
-import type { AgentRunInput, SessionSlot } from '../../../agent/run/input';
+import type { SessionSlot } from '../../../agent/run/input';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { loopWatch, recordStart, recordWork } from './launch-work';
 import { answerIsReadable, exchangeResult, resultFollowUpRequest, withAnswerErrors } from '../visits/result-exchange';
@@ -42,23 +45,9 @@ import type { LaunchResult } from '../visits/result-exchange';
 import { readResult } from '../../../agent-result/read-result';
 import { RESULT_AS_BEFORE } from '../../../agent-result/result-prompt';
 
-function withRules(prompt: string, language: string): string {
-  return `${language}\n${AGENT_FOREGROUND_RULE}\n\n${prompt}`;
-}
-
-/**
- * The helper of the runtime that runs this launch, as the runtime interface takes it. Nothing when there is none, and
- * nothing for a launch with no tools: it answers from what it was told and has nothing to read. The agent keeps all its
- * read tools; the helper gets the reader's skill as its instructions.
- */
-function helperInput(request: AgentLaunchRequest): Pick<AgentRunInput, 'helper'> {
-  const helper = request.tools === 'none' ? undefined : helperFor(request.helpers, request.runtime);
-  if (!helper) {
-    return {};
-  }
-  return {
-    helper: { model: helper.model, ...(helper.effort ? { effort: helper.effort } : {}), prompt: readerPrompt() },
-  };
+/** What names an agent's kept need: the run's projects as stored, the agent kind, and the step the agent works for. */
+function agentKey(request: Pick<AgentLaunchRequest, 'run' | 'step' | 'liveStep'>): WorkKey {
+  return { repository: request.run.projects ?? '', kind: 'agent', name: request.liveStep ?? request.step };
 }
 
 /** What runOnce has made by the time it builds the runner's input. */
@@ -74,6 +63,8 @@ interface LaunchOwn {
   epics: EpicFiles[];
   /** The language rule the prompt starts with, for the person the launch is for. */
   language: string;
+  /** What the agent's start needs of the machine, from its kept need. */
+  need: WorkNeed | undefined;
 }
 
 /** Starts one agent process for a step: the session slot, the prompt prefix, and the run's spend counters. */
@@ -90,6 +81,7 @@ export class AgentLauncher {
     @Optional() private readonly startWaits?: StartWaits,
     @Optional() private readonly runs?: RunRepository,
     @Optional() private readonly launchLanguage?: LaunchLanguage,
+    @Optional() private readonly keptNeeds?: KeptNeedsRepository,
   ) {}
 
   /**
@@ -132,6 +124,11 @@ export class AgentLauncher {
       replaces = launched.main;
       current = await this.moved(current, await failover.limited(current, result));
     }
+  }
+
+  /** Reads the kept needs of agents that start together in one query, so each of their launches finds its key held. */
+  async keepNeeds(starts: Pick<AgentLaunchRequest, 'run' | 'step' | 'liveStep'>[]): Promise<void> {
+    await this.keptNeeds?.load(starts.map(agentKey));
   }
 
   /** Writes the row of a start the door refused, with its reason. */
@@ -242,7 +239,19 @@ export class AgentLauncher {
     try {
       const epics = await this.epicFiles(request);
       const language = (await this.launchLanguage?.ruleFor(request)) ?? agentLanguageRule();
-      const input = this.agentInput(request, { sessionFile, chatId, call, loop, ending, feed, work, epics, language });
+      const need = await this.agentNeed(request);
+      const input = this.agentInput(request, {
+        sessionFile,
+        chatId,
+        call,
+        loop,
+        ending,
+        feed,
+        work,
+        epics,
+        language,
+        need,
+      });
       result = await this.ran(request, input, call);
     } catch (error) {
       // A launch that ends before its spawn (an error or a stop) ends its start wait here, through the writer the spawn tells.
@@ -264,6 +273,20 @@ export class AgentLauncher {
     return { result, ids: call?.ids ?? [] };
   }
 
+  /**
+   * What the agent's start needs of the machine: the kept need of its key, which is the step's name for the run's projects.
+   * The first launch of a key loads it by one query; a key already held (a follow-up, a relaunch, a failover, a step with
+   * services) sends none.
+   */
+  private async agentNeed(request: AgentLaunchRequest): Promise<WorkNeed | undefined> {
+    if (!this.keptNeeds) {
+      return undefined;
+    }
+    const key = agentKey(request);
+    await this.keptNeeds.load([key]);
+    return this.keptNeeds.need(key, request.tools === 'write');
+  }
+
   /** The files of the epics above the run's owner, the nearest first. An owner with no parent (a run that is not a part) has none. */
   private async epicFiles(request: AgentLaunchRequest): Promise<EpicFiles[]> {
     if (!this.runs || typeof request.run.parentRunId !== 'number') {
@@ -279,7 +302,7 @@ export class AgentLauncher {
 
   /** What the runner is given for one launch of the request: its prompt, its chat, and the spend counters of its owner. */
   private agentInput(request: AgentLaunchRequest, own: LaunchOwn): RunnerInput {
-    const { sessionFile, chatId, call, loop, ending, feed, work, epics, language } = own;
+    const { sessionFile, chatId, call, loop, ending, feed, work, epics, language, need } = own;
     const names = this.files?.names(request.key) ?? [];
     const startWaits = this.startWaits;
     startWaits?.register(request.key, request.run.recordStartWait);
@@ -325,7 +348,9 @@ export class AgentLauncher {
       resultName: request.result?.name,
       answered: this.answered(request),
       project: request.project,
-      withoutPlace: plannerCall(request) || request.placeHeld === true,
+      withoutPlace: plannerCall(request) || request.heldStart !== undefined,
+      need,
+      heldStart: request.heldStart,
     };
   }
 

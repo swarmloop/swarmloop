@@ -95,6 +95,9 @@ export async function runRound(deps: ReviewDeps, input: RoundInput): Promise<Fin
     steps: deps.door.agentSteps,
   });
   const design = await designRulesOf(input.mounts, input.pages);
+  await deps.door.keepNeeds(
+    input.pending.map((reviewer) => ({ run: input.opened.run, step: `code-review-${reviewer.name}` })),
+  );
   const jobs = input.pending.map((reviewer) => reviewJob(reviewer, input, changes, may, design));
   const fix = fixNotes(documents, input.handoff);
   const running = jobs.map((job) =>
