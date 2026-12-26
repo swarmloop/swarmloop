@@ -8,7 +8,7 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { cleanFileName } from '../../core/files/clean-file-name';
 import { AttachmentStore } from './attachment-store';
-import { attachmentsDir, imagesDir, uploadsDir } from './run-paths';
+import { attachmentsDir, checkFilesDir, imagesDir, uploadsDir } from './run-paths';
 
 const DAY = 86_400_000;
 
@@ -43,6 +43,17 @@ describe('AttachmentStore', () => {
     mkdirSync(join(imagesDir(config, 'run-1'), 'plan', '1'), { recursive: true });
     writeFileSync(join(imagesDir(config, 'run-1'), 'plan', '1', 'a.png'), 'x');
     expect(store.hasImages('run-1')).toBe(true);
+  });
+
+  it('tells whether the checks of a run kept files: not for a run with no images or only a drawing', () => {
+    const { store, config } = setup();
+    expect(store.hasCheckFiles('run-1')).toBe(false);
+    mkdirSync(join(imagesDir(config, 'run-1'), 'plan', '1'), { recursive: true });
+    writeFileSync(join(imagesDir(config, 'run-1'), 'plan', '1', 'a.png'), 'x');
+    expect(store.hasCheckFiles('run-1')).toBe(false);
+    mkdirSync(join(checkFilesDir(config, 'run-1'), '1', 'web', '1'), { recursive: true });
+    writeFileSync(join(checkFilesDir(config, 'run-1'), '1', 'web', '1', 'trace.zip'), 'x');
+    expect(store.hasCheckFiles('run-1')).toBe(true);
   });
 
   it('copies the present named files into another key, keeps the source and leaves out a file that is gone', async () => {
