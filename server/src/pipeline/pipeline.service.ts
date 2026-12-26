@@ -24,6 +24,7 @@ import { SubtaskPort } from './subtasks/port';
 import { RunDriver } from './lifecycle/driving/run-driver';
 import { RunInstructions } from './lifecycle/run-instructions';
 import { PlaceKeeper } from './places/place-keeper';
+import { RunMoves } from '../steps/shared/base-moves/run-moves';
 import { Reconciler } from './reconciler/reconciler';
 import { RunLifecycle } from './lifecycle/run-lifecycle';
 import { LimitRelease } from '../steps/shared/limits/limit-release';
@@ -66,6 +67,7 @@ export class PipelineService implements OnApplicationBootstrap {
     private readonly chat: PlanChatStore,
     backlogs: BacklogRepository,
     keeper: PlaceKeeper,
+    moves: RunMoves,
   ) {
     this.instructions = new RunInstructions(runs, documents, registry);
     this.driver = new RunDriver(
@@ -84,6 +86,7 @@ export class PipelineService implements OnApplicationBootstrap {
       limits,
       reportRefresh,
       turns,
+      moves,
     );
     this.lifecycle = new RunLifecycle(
       runs,

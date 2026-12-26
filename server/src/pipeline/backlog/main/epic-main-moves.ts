@@ -6,7 +6,7 @@ import { BacklogRepository, type BacklogTaskRecord } from '../../../history/back
 import { storedState } from '../../../history/run-state';
 import { RunRepository } from '../../../history/runs/run.repository';
 import type { RunEntity } from '../../../history/entities';
-import { RunRebase, subtasksIdle } from '../../../steps/run-rebase';
+import { RunRebase } from '../../../steps/run-rebase';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { BlockedParts } from './blocked-parts';
 import { MainHeld } from './held';
@@ -43,14 +43,15 @@ interface NewHead {
 }
 
 /**
- * Brings a new green main, or a new main with no CI, into the running epics of the backlogs. An epic whose subtasks are idle is sent the same
- * `rebase` a person's Rebase sends; the key names the epic and the heads, so each head moves an epic once. An epic whose
+ * Brings a green main, or a main with no CI, into the running epics of the backlogs when its head carries a merged fix
+ * of main that the epic's worktree lacks: a task of the backlog with `fixesMain` for that repository. The epic is sent the same `rebase` a person's Rebase sends, whether its parts run or not; the key names
+ * the epic and the heads, so each head moves an epic once. Any other new head is taken at the epic's merge. An epic whose
  * task depends on a task that is not settled is not moved: it is held for that task and moves once it merges. An epic
  * that waits on the main wait, or one of whose parts does (not for main's environment, which is tried on a timer), and whose task waits for nothing now (a merged fix of main included, whatever main's CI
  * reads), is sent that `rebase` once per wait even when it already holds main's heads (a dependency that was skipped,
  * or one that merged in another repository), so it never stays waiting with words that no longer hold. Its move onto a
  * new head takes only green or no-CI heads. An epic that was held while its parts were blocked first has those parts
- * resumed as a person's Resume does, and is sent its rebase in a later pass, once its parts are idle again.
+ * resumed as a person's Resume does, and is sent its rebase in a later pass.
  */
 @Injectable()
 export class EpicMainMoves {
@@ -71,11 +72,11 @@ export class EpicMainMoves {
    */
   async run(state: PassState, mains: Map<string, MainReading>): Promise<void> {
     const backlogs = state.backlogs().filter((found) => !found.paused);
-    const idle = new Map(
-      backlogs.map((backlog) => [backlog.id as number, this.idleEpics(state, backlog.id as number)]),
+    const open = new Map(
+      backlogs.map((backlog) => [backlog.id as number, this.openEpics(state, backlog.id as number)]),
     );
-    // Only an epic takes a main move, and its routing reads its whole row and documents: those of the idle epics are one read each.
-    const keys = [...idle.values()].flat().map((task) => task.runKey as string);
+    // Only an epic takes a main move, and its routing reads its whole row and documents: those of the open epics are one read each.
+    const keys = [...open.values()].flat().map((task) => task.runKey as string);
     const rows = new Map((keys.length > 0 ? await this.runs.listByKeys(keys) : []).map((row) => [row.key, row]));
     const taking = await this.rebaser.takesMainOf([...rows.values()]);
     state.keepEpics([...rows.values()], taking);
@@ -84,12 +85,12 @@ export class EpicMainMoves {
       const tasks = backlogTasks(state.tasksOf(id), new Set(), new Map());
       const runs = state.runsOf(id);
       let opened = false;
-      for (const task of idle.get(id) ?? []) {
+      for (const task of open.get(id) ?? []) {
         const epic = rows.get(task.runKey as string);
         if (!epic || !taking.has(epic.key)) continue;
         const shown = tasks.find((found) => found.id === task.slug) as BacklogTask;
         await readMainsToWake(this.host, task.repositories, backlog.owner, mains);
-        const heads = await this.newHeads(epic, task, mains);
+        const heads = await this.newHeads(state, id, epic, task, mains);
         const held = heads.length === 0 ? heldOnMain(runs.runOf(epic.key) as PassRun, runs, state) : null;
         const wakes = held !== null && taskWait(shown, tasks, mains) === null;
         if (heads.length === 0 && !wakes) continue;
@@ -103,23 +104,21 @@ export class EpicMainMoves {
     }
   }
 
-  /** The unsettled tasks of a backlog whose run is an epic with no dependency to wait for and no part that runs, as the pass read them. */
-  private idleEpics(state: PassState, backlogId: number): BacklogTaskRecord[] {
+  /** The unsettled tasks of a backlog whose run is an epic with no dependency to wait for, as the pass read them. */
+  private openEpics(state: PassState, backlogId: number): BacklogTaskRecord[] {
     const tasks = backlogTasks(state.tasksOf(backlogId), new Set(), new Map());
     const runs = state.runsOf(backlogId);
     return state.tasksOf(backlogId).filter((task) => {
       if (task.runKey === null || settled(task)) return false;
       const shown = tasks.find((found) => found.id === task.slug) as BacklogTask;
       const seen = runs.runOf(task.runKey);
-      return (
-        dependencyWait(shown, tasks) === null && seen !== undefined && isEpic(seen) && subtasksIdle(runs.partsOf(seen))
-      );
+      return dependencyWait(shown, tasks) === null && seen !== undefined && isEpic(seen);
     });
   }
 
   /**
    * An epic held on the main wait while its parts were blocked, whose task waits for nothing now, first has those parts
-   * resumed, as a person's Resume does. True when it did: its rebase, or its move, follows in a later pass, once its parts are idle.
+   * resumed, as a person's Resume does. True when it did: its rebase, or its move, follows in a later pass.
    */
   private async resumesParts(
     epic: RunEntity,
@@ -131,15 +130,33 @@ export class EpicMainMoves {
     return this.blocked.resume(epic, storedState(epic).reason?.since ?? '');
   }
 
-  private async newHeads(epic: RunEntity, task: BacklogTaskRecord, mains: Map<string, MainReading>) {
+  /** The heads the epic takes: a green head it does not hold, when it carries a merged fix of main the epic's worktree lacks. */
+  private async newHeads(
+    state: PassState,
+    backlogId: number,
+    epic: RunEntity,
+    task: BacklogTaskRecord,
+    mains: Map<string, MainReading>,
+  ) {
     const heads: NewHead[] = [];
     for (const repository of task.repositories) {
       const reading = mains.get(repository);
       const head = reading && 'head' in reading ? reading.head : null;
       if (!mainPasses(reading) || !head) continue;
-      if (!(await this.held.holds(epic.key, repository, head))) heads.push({ repository, head });
+      if (await this.held.holds(epic.key, repository, head)) continue;
+      if (await this.lacksFix(state, backlogId, repository, epic)) heads.push({ repository, head });
     }
     return heads;
+  }
+
+  /** True when a merged fix of main in `repository` is a commit the epic's worktree does not hold. */
+  private async lacksFix(state: PassState, backlogId: number, repository: string, epic: RunEntity): Promise<boolean> {
+    for (const fix of state.tasksOf(backlogId)) {
+      const commit = fix.merged[repository];
+      if (fix.fixesMain !== repository || fix.status !== 'merged' || !commit) continue;
+      if (!(await this.held.holds(epic.key, repository, commit))) return true;
+    }
+    return false;
   }
 
   /** Sends the epic held on the main wait its rebase once per wait: the key names the wait of the run that holds it, as the plain wake's does. */

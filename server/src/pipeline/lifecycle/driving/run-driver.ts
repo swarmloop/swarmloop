@@ -29,6 +29,7 @@ import type { SubtaskPort } from '../../subtasks/port';
 import type { LimitRelease } from '../../../steps/shared/limits/limit-release';
 import type { ReportRefresh } from '../../../steps/shared/reports/report-refresh';
 import type { PlannerTurns } from '../../planner/turns';
+import type { RunMoves } from '../../../steps/shared/base-moves/run-moves';
 
 const HOP_LIMIT = STEPS.length * 3;
 
@@ -55,6 +56,7 @@ export class RunDriver {
     private readonly limits?: LimitRelease,
     private readonly reportRefresh?: ReportRefresh,
     private readonly turns?: PlannerTurns,
+    private readonly moves?: RunMoves,
   ) {
     this.hop = new HopGate(gate, guards, runs, door, subtasks);
     this.reads = new HopReads(documents, config, guards, this.hop, turns);
@@ -111,7 +113,7 @@ export class RunDriver {
       if (this.runStop.halted(key)) {
         return { exitCode: ran ? 0 : 1, message: `${key} stopped` };
       }
-      const rebased = (await this.subtasks?.applyPendingRebase(key)) as StepName | null | undefined;
+      const rebased = await this.takeRebase(key);
       if (rebased) {
         // A taken rebase relaunches the run on a new head: a new round, as a person's start.
         step = rebased;
@@ -170,6 +172,12 @@ export class RunDriver {
     return result;
   }
 
+  /** The rebase a working part was sent, taken once no move of the run is in flight; the step it goes on at, or null. */
+  private async takeRebase(key: string): Promise<StepName | null | undefined> {
+    await this.moves?.whenNoMove(key);
+    return (await this.subtasks?.applyPendingRebase(key)) as StepName | null | undefined;
+  }
+
   private async markLoop(hop: HopRun, held: HopStats): Promise<void> {
     const run = await hop.row();
     if (!run) {
@@ -186,6 +194,16 @@ export class RunDriver {
     options: StepOptions,
     hop = new HopRun(this.runs, key),
   ): Promise<PipelineResult> {
+    // A step never starts while a move of its run runs: it opens the moved tree, and a move sent after that is queued.
+    const release = await this.moves?.beginStep(key);
+    try {
+      return await this.open(name, key, options, hop);
+    } finally {
+      release?.();
+    }
+  }
+
+  private async open(name: StepName, key: string, options: StepOptions, hop: HopRun): Promise<PipelineResult> {
     const pendingError = await this.applyPending(key);
     if (pendingError) {
       return { exitCode: 1, message: pendingError };

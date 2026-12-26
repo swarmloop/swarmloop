@@ -94,7 +94,8 @@ Tasks that change the same file go one after another, never side by side, and `R
 
 - The epic is planned wide, not long: changes several tasks need go into one first task, and a dependency exists only when a task needs another's result.
 - When a task's result differs from its plan, or after every merged task (`EPIC_REPLAN_EVERY_MERGE`), the epic's planner looks at what is left, and may add a **gap task** for work the plan missed.
-- A running epic takes `main` by itself: when `main` moves, the epic is rebased onto it and its open tasks follow, so a task never waits for code that `main` already has.
+- A running epic takes `main` when a green head of `main` carries a merged fix of main that the epic lacks, also while its parts run, and its open tasks follow.
+  Any other new head of `main` waits for the epic's merge.
   A conflict goes to implement like any other.
 - When an epic is done, every task of it that is not done is closed with the reason in words.
 

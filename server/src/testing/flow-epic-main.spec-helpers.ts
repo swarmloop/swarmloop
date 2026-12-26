@@ -20,10 +20,18 @@ import { handoffText } from '../steps/shared/visits/handoff';
 import type { checkDocker } from './check-docker.spec-helpers';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness, setOrigin } from './flow-harness';
-import type { BlockAgentRunner } from './result-answer';
+import { BlockAgentRunner } from './result-answer';
 import { git, save } from './runs.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
 import { waitOrFail } from '../contract/states/waits';
+import { gate } from '../core/runtime/background-work.spec-helpers';
+import { StartGate } from '../pipeline/commands/start-gate';
+import { SubtaskPort } from '../pipeline/subtasks/port';
+import { PipelineService } from '../pipeline/pipeline.service';
+import { RunMoves } from '../steps/shared/base-moves/run-moves';
+import { RunRebase } from '../steps/run-rebase';
+import { RunRebaseService } from '../api/run-commands/run-rebase.service';
+import type { StepOptions } from '../core/errors/pipeline-result';
 
 type Flow = Awaited<ReturnType<typeof createFlowHarness>>;
 
@@ -198,6 +206,41 @@ export function epicMainKit(flow: () => Flow) {
     });
   }
 
+  /** The fix of main that landed at `sha`: a merged task of the backlog with `fixesMain`. */
+  async function mergeFix(sha: string): Promise<void> {
+    const backlogs = flow().app.app.get(BacklogRepository);
+    const [backlog] = await backlogs.listBacklogs();
+    const epic = (await runs().findRun(KEY))!;
+    const fix = await backlogs.saveTask({
+      backlogId: backlog.id as number,
+      milestoneId: null,
+      slug: 'main-fix',
+      title: 'Fix main',
+      description: 'Fix main',
+      repositories: ['demo'],
+      covers: [],
+      depends: [],
+      files: [],
+      proof: [],
+      attachments: [],
+      manual: false,
+      fixesMain: 'demo',
+      tunesChecks: null,
+      status: 'merged',
+      runKey: null,
+      note: '',
+      runNow: false,
+      mergeOk: false,
+      merged: { demo: sha },
+      madeBy: 'person',
+      position: 2,
+      createdAt: epic.createdAt,
+    });
+    await runs().change(fix.key, (row) => {
+      row.doneAt = new Date(Date.parse(epic.createdAt) - 5000).toISOString();
+    });
+  }
+
   /** A commit on main, pushed to origin from a clone of its own; the sha. */
   function landOnMain(file: string, text: string): string {
     const other = mkdtempSync(join(tmpdir(), 'swarmloop-main-'));
@@ -275,6 +318,7 @@ export function epicMainKit(flow: () => Flow) {
     seedEpic,
     seedBacklog,
     landOnMain,
+    mergeFix,
     backlogPass,
     settleAll,
     block,
@@ -285,4 +329,116 @@ export function epicMainKit(flow: () => Flow) {
     handUpQuestion,
     waitingKept,
   };
+}
+
+/** What a visit of a part saw of its worktree: the head it started on and the head it ended on. */
+export interface PartVisit {
+  start: string;
+  end: string;
+}
+
+/** The part's start reaches the real driver, as a person's start does; the harness only records it otherwise. */
+export function driveParts(flow: Flow): void {
+  const started = PipelineService.prototype.startDetached.bind(flow.app.pipeline);
+  jest
+    .spyOn(flow.app.pipeline, 'startDetached')
+    .mockImplementation((key: string, options?: StepOptions) => started(key, options));
+}
+
+/**
+ * The first start of `partKey` is refused and put to its planner, whose answer waits for `answer.open()`. The drive of
+ * the part holds the run meanwhile and goes on with no command once the answer comes. `waiting` opens when the driver
+ * waits for the moves of the part after that: the visit has not started then, and none starts until the moves end.
+ */
+export function askOnce(flow: Flow, partKey: string) {
+  const answer = gate();
+  const waiting = gate();
+  const door = flow.app.app.get(StartGate);
+  const admit = door.admit.bind(door);
+  let asked = false;
+  jest.spyOn(door, 'admit').mockImplementation(async (key, step, options) => {
+    if (key !== partKey || asked) return admit(key, step, options);
+    asked = true;
+    return {
+      kind: 'refused',
+      message: 'waiting for its planner',
+      startLevel: 0,
+      question: { from: partKey, text: 'Which type are the ids?' },
+    };
+  });
+  jest.spyOn(flow.app.app.get(SubtaskPort), 'askUp').mockImplementation(async () => {
+    await answer.passed;
+    return { asked: 'epic-planner', level: 0, answer: 'Ids are numbers.' };
+  });
+  let answered = false;
+  const moves = flow.app.app.get(RunMoves);
+  const whenNoMove = moves.whenNoMove.bind(moves);
+  jest.spyOn(moves, 'whenNoMove').mockImplementation((key) => {
+    if (key === partKey && answered) waiting.open();
+    return whenNoMove(key);
+  });
+  return {
+    answer: () => {
+      answered = true;
+      answer.open();
+    },
+    waiting: waiting.passed,
+  };
+}
+
+/**
+ * The move of `partKey` stays open until `release()`: `before` holds the command of the move before it looks at the run,
+ * `during` holds it inside the move, before the real rebase runs. `reached` opens when the move waits there.
+ */
+export function holdMove(flow: Flow, partKey: string, at: 'before' | 'during') {
+  const reached = gate();
+  const released = gate();
+  const hold = async (key: string) => {
+    if (key !== partKey) return;
+    reached.open();
+    await released.passed;
+  };
+  if (at === 'before') {
+    const service = flow.app.app.get(RunRebaseService);
+    const rebase = service.rebase.bind(service);
+    jest.spyOn(service, 'rebase').mockImplementation(async (key, ...rest) => {
+      await hold(key);
+      return rebase(key, ...rest);
+    });
+  } else {
+    const action = flow.app.app.get(RunRebase);
+    const rebase = action.rebase.bind(action);
+    jest.spyOn(action, 'rebase').mockImplementation(async (key, ...rest) => {
+      await hold(key);
+      return rebase(key, ...rest);
+    });
+  }
+  return { reached: reached.passed, release: released.open };
+}
+
+/** An agent that commits in the worktree `tree()` names as it works on an implement visit of the run `key`. */
+export class CommittingAgent extends BlockAgentRunner {
+  committed = 0;
+
+  constructor(
+    private readonly key: string,
+    private readonly tree: () => string,
+  ) {
+    super();
+  }
+
+  override async run(input: Parameters<BlockAgentRunner['run']>[0]) {
+    if (input.step === 'implement' && input.runKey === this.key) {
+      this.committed += 1;
+      commitFile(this.tree(), `src/own-${this.committed}.ts`, `export const own = ${this.committed};\n`);
+    }
+    return super.run(input);
+  }
+}
+
+/** A commit in a worktree, as an agent that ran `git commit` leaves it. */
+function commitFile(tree: string, file: string, text: string): void {
+  writeFileSync(join(tree, file), text);
+  git(tree, ['add', file]);
+  git(tree, [...OWN, 'commit', '-m', `feat: ${file}`]);
 }
