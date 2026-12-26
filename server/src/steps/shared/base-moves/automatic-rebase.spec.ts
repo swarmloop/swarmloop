@@ -49,16 +49,6 @@ async function afterClose(
 }
 
 describe('automatic rebase', () => {
-  it("waits with its next try when an epic's parts still run", async () => {
-    const { run, ended } = await afterClose(new ConflictException(ERROR_CODES.SUBTASKS_RUNNING));
-
-    const { state, reason } = storedState(run);
-    expect(state).toBe('waiting');
-    expect(reason).toMatchObject({ code: ERROR_CODES.CI_NOT_STARTED, retryAt: '2026-01-01T00:02:00.000Z' });
-    expect(reason?.message).toContain("automatic rebase waits for the epic's tasks to settle");
-    expect(ended.exitCode).not.toBe(1);
-  });
-
   it('blocks as a rebase conflict for any other failure', async () => {
     const { run, ended } = await afterClose(new ConflictException('merge failed'));
 

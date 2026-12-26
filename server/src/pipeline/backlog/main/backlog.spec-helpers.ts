@@ -536,6 +536,23 @@ export async function backlogHarness(parallel = 3) {
       }
       return saved;
     },
+    /**
+     * A fix of main of `repository` that merged at `commit` after the run `after` started, as the pass reads it: a merged
+     * task with `fixesMain`, whose row is done one second after that run was created.
+     */
+    /** A merged fix of main whose run was done before the epic `after` was created. */
+    async mergeFix(backlogId: number, after: string, commit = 'fix-sha', repository = 'web') {
+      const epic = (await runs.findRun(after)) as RunEntity;
+      const fix = await this.seedTask(backlogId, 'main-fix', {
+        fixesMain: repository,
+        status: 'merged',
+        merged: { [repository]: commit },
+      });
+      await runs.change(fix.key, (row) => {
+        row.doneAt = new Date(Date.parse(epic.createdAt) - 5000).toISOString();
+      });
+      return fix;
+    },
     /** Moves the run of a started task to a state, the way a step would. */
     async moveRun(key: string, change: RunStateChange) {
       const run = await runs.findRun(key);

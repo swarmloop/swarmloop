@@ -18,6 +18,11 @@ import { countOneStep, drive, installScripts } from './run-driver.spec-helpers';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { HELD_ACTION } from '../../../steps/contract/route';
 import { textDocument } from '../../../steps/shared/visits/handoff';
+import { RunMoves } from '../../../steps/shared/base-moves/run-moves';
+import { createTestApp } from '../../../testing/test-app';
+import { PipelineService } from '../../pipeline.service';
+import { ProjectAppendService } from '../../../steps/prepare/project-append.service';
+import { STEPS } from '../../../contract/steps/steps';
 
 describe('run driver blocks', () => {
   it('blocks a review return loop at MAX_RETURNS with LOOP_LIMIT and offers Resume', async () => {
@@ -292,6 +297,73 @@ describe('run driver and the parent of a subtask', () => {
       const stats = await app.app.get(VisitRepository).listStats(run.id);
       const relaunched = stats.find((stat) => stat.step === 'implement')!;
       expect(await app.app.get(DocumentRepository).latestBody(`${PARENT}-a`, 'loop_mark')).toBe(`${relaunched.id}\n`);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('run driver and the moves of its run', () => {
+  it('starts no step while a move of the run is in flight, and opens the step once it ended', async () => {
+    const app = await createTestApp();
+    try {
+      const events: string[] = [];
+      installScripts(
+        app,
+        {
+          requirements: () => {
+            events.push('step');
+            return { outcome: 'waiting', exitCode: 0 };
+          },
+        },
+        STEPS.filter((name) => name !== 'done'),
+      );
+      const moves = app.app.get(RunMoves);
+      const settled = moves.whenNoMove.bind(moves);
+      let reached!: () => void;
+      const atGate = new Promise<void>((resolve) => (reached = resolve));
+      jest.spyOn(moves, 'whenNoMove').mockImplementation((key) => {
+        reached();
+        return settled(key);
+      });
+      let release!: () => void;
+      void moves.track(
+        'PROJ-1',
+        new Promise<void>((resolve) => (release = resolve)).then(() => void events.push('move ended')),
+      );
+
+      const driving = app.app.get(PipelineService).runThrough('PROJ-1', { auto: true });
+      await Promise.race([atGate, driving]);
+      expect(events).toEqual([]);
+      release();
+      await driving;
+
+      expect(events).toEqual(['move ended', 'step']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('reads the run as stepping from before its start does anything until its step ends, so a move sent then is queued', async () => {
+    const app = await createTestApp();
+    try {
+      installScripts(
+        app,
+        { requirements: () => ({ outcome: 'waiting', exitCode: 0 }) },
+        STEPS.filter((name) => name !== 'done'),
+      );
+      const moves = app.app.get(RunMoves);
+      const flush = app.app.get(ProjectAppendService).flush.bind(app.app.get(ProjectAppendService));
+      const seen: boolean[] = [];
+      jest.spyOn(app.app.get(ProjectAppendService), 'flush').mockImplementation(async (key) => {
+        seen.push(moves.stepping(key));
+        return flush(key);
+      });
+
+      await app.app.get(PipelineService).runThrough('PROJ-1', { auto: true });
+
+      expect(seen).toEqual([true]);
+      expect(moves.stepping('PROJ-1')).toBe(false);
     } finally {
       await app.close();
     }

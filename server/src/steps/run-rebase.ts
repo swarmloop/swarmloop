@@ -20,7 +20,7 @@ import { mountsForStep, repoNames, worktreePath } from '../git/repo-names';
 import { ARTIFACTS } from './contract/artifacts';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { storedState, writeRunState } from '../history/run-state';
-import { blockedOnPerson, stepRuns, waitsOnLimit } from '../contract/states/waits';
+import { blockedOnPerson, waitsOnLimit } from '../contract/states/waits';
 import { MergeRequestDrafts } from './merge-request/draft';
 import { runJournal } from './shared/publishing/rebase-journal';
 import type { RebaseJournal } from '../git/rebase';
@@ -31,14 +31,11 @@ import { RebasedPublisher } from './shared/publishing/rebased-publisher';
 import type { RebaseStop } from '../git/rebase/types';
 import { BaseTips } from './shared/prompts/base-tips';
 import { stampGate, worktreesFingerprint } from './shared/visits/gate';
+import { RunMoves } from './shared/base-moves/run-moves';
+import { runBusy } from '../history/commands/run-busy';
 
 /** The steps a run is at once its review has passed. */
 const PAST_REVIEW: readonly string[] = ['commit', 'merge-request', 'pipeline'];
-
-/** True when no part of an epic runs, a part that is held being one that runs; an epic with no parts is idle. */
-export function subtasksIdle(parts: readonly Pick<RunEntity, 'status'>[]): boolean {
-  return !parts.some((part) => part.status === 'running');
-}
 
 export abstract class RunRebaseEnvironment {
   abstract refreshAfterRebase(
@@ -65,13 +62,15 @@ export class RunRebase {
     private readonly author: RunAuthor,
     private readonly publisher: RebasedPublisher,
     private readonly checkouts: CheckoutRepository,
+    private readonly moves: RunMoves,
   ) {
     this.tips = new BaseTips(runs, documents);
   }
 
   /**
    * A reconciler resume of an unfinished journal is not a new command: it does not raise the generation. `byParent`
-   * is the parent of a subtask moving it onto the feature branch, which a person is never offered for a working run.
+   * is the parent of a subtask moving it onto the feature branch. A move is in flight until it ends, and no step of the
+   * run starts meanwhile; a run whose step runs is never moved by its parent, its move waits as its pending rebase.
    * A run that waits on a limit is moved and left waiting (`stay`): only a person's Resume, Replay or Skip lifts it.
    * A subtask that waits on a question or a sibling (`keepsWait`) is moved and left waiting the same way.
    * Any other waiting run goes on instead: the move gave it a new tree, so what it waited on is judged again on it.
@@ -79,7 +78,7 @@ export class RunRebase {
    * Rebase of an epic, a main move included, publishes the rebased branch so the subtasks move onto it. A main move that conflicts goes to implement like every rebase conflict
    * (`resolve`): the conflict agent resolves it, and the end of its round moves the subtasks.
    */
-  async rebase(
+  rebase(
     key: string,
     resume = false,
     byParent = false,
@@ -87,12 +86,22 @@ export class RunRebase {
     keepsWait = false,
     hostConflict: string | null = null,
   ): Promise<'resume' | 'start' | 'stay' | 'resolve'> {
+    return this.moves.track(key, this.move(key, resume, byParent, byMain, keepsWait, hostConflict));
+  }
+
+  private async move(
+    key: string,
+    resume: boolean,
+    byParent: boolean,
+    byMain: boolean,
+    keepsWait: boolean,
+    hostConflict: string | null,
+  ): Promise<'resume' | 'start' | 'stay' | 'resolve'> {
     const run = await this.requireRun(key);
     await this.assertOffered(run, byParent, byMain, keepsWait);
     const stays = this.staysAfterMove(run, byParent, keepsWait);
     const status = run.status;
     if (!resume) {
-      await this.assertSubtasksIdle(run);
       await this.turnBackToDraft(run);
       await this.runs.bumpGeneration(key);
     }
@@ -204,16 +213,15 @@ export class RunRebase {
     return byParent && (keepsWait || (state === 'failed' && reason?.code !== ERROR_CODES.CHECK_FAILED));
   }
 
-  /** A Rebase is for the states `actionsFor` offers it in, and for a blocked, working or waiting subtask when its parent sends it. */
+  /** A Rebase is for the states `actionsFor` offers it in, and for a blocked, failed or waiting subtask when its parent sends it. */
   private async assertOffered(run: RunEntity, byParent: boolean, byMain: boolean, keepsWait: boolean): Promise<void> {
+    // A parent never moves a run whose step is under way: the step holds its tree, and the move waits as its pending rebase.
+    if (byParent && this.moves.stepping(run.key)) throw runBusy(run.key, run);
     const { state, reason, outcome } = storedState(run);
     const parentMay =
       byParent &&
       isSubtask(run) &&
-      (blockedOnPerson(state, reason) ||
-        state === 'failed' ||
-        stepRuns(state, reason) ||
-        (keepsWait && state === 'waiting'));
+      (blockedOnPerson(state, reason) || state === 'failed' || (keepsWait && state === 'waiting'));
     const mainMay = byMain && (await this.takesMain(run));
     if (!parentMay && !mainMay && !actionsFor(state, reason?.code ?? null, { outcome }).includes('rebase')) {
       throw new ConflictException(`${run.key} is ${state}`);
@@ -237,16 +245,6 @@ export class RunRebase {
       if (isHostOutage(error)) throw error;
       throw new ConflictException(error instanceof SwarmloopError ? error.message : 'merge request failed');
     }
-  }
-
-  /** The feature branch moves under a subtask that works on it: a Rebase waits until none runs. */
-  private async assertSubtasksIdle(run: RunEntity): Promise<void> {
-    if (!(await this.subtasksIdle(run))) throw new ConflictException(ERROR_CODES.SUBTASKS_RUNNING);
-  }
-
-  /** True when no subtask of the run runs or is held; a run with no subtasks is idle. */
-  async subtasksIdle(run: RunEntity): Promise<boolean> {
-    return !isEpic(run) || subtasksIdle(await this.runs.childRuns(run));
   }
 
   /** The worktree heads of a run, as `<repo>@<sha>` sorted and joined: the tip the subtasks of an epic move onto. */

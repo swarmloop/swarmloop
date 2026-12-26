@@ -21,8 +21,11 @@ async function withHarness(body: (harness: Harness) => Promise<void>): Promise<v
 
 const WAITING = { code: 'SUBTASKS_RUNNING', message: 'subtasks run' };
 
-/** A backlog whose one task has a run that became an epic between passes. Returns the epic's run key. */
-async function epicBetweenPasses(h: Harness, options: { paused?: boolean } = {}) {
+/**
+ * A backlog whose one task has a run that became an epic between passes, and a merged fix of main
+ * (`fix: false` leaves it out). Returns the epic's run key.
+ */
+async function epicBetweenPasses(h: Harness, options: { paused?: boolean; fix?: boolean } = {}) {
   h.setMain('web');
   const backlog = await h.seedBacklog('one', { owner: 'ada', repositories: ['web'], ...options });
   const milestone = await h.seedMilestone(backlog.id as number, 1);
@@ -31,6 +34,7 @@ async function epicBetweenPasses(h: Harness, options: { paused?: boolean } = {})
   await h.seedTask(backlog.id as number, 'a', { milestoneId: milestone.id as number, runKey: key });
   await h.markSplit(key);
   await h.moveRun(key, { status: 'waiting', currentStep: 'implement', reason: WAITING });
+  if (options.fix !== false) await h.mergeFix(backlog.id as number, key);
   return { key, backlogId: backlog.id as number };
 }
 
@@ -52,6 +56,28 @@ describe('EpicMainMoves', () => {
         `epic-main-${key}-web@${head}`,
         `epic-main-${key}-web@acme/web-head-1`,
       ]);
+    }));
+
+  it('sends nothing for a new green head that carries no merged fix of main', () =>
+    withHarness(async (h) => {
+      await epicBetweenPasses(h, { fix: false });
+      await h.tick();
+      expect(rebases(h)).toEqual([]);
+    }));
+
+  it('sends nothing for a fix of main the epic already holds', () =>
+    withHarness(async (h) => {
+      await epicBetweenPasses(h);
+      h.epics.held.add('web@fix-sha');
+      await h.tick();
+      expect(rebases(h)).toEqual([]);
+    }));
+
+  it('takes the head of a merged fix the epic lacks, though the fix run was done before the epic was created', () =>
+    withHarness(async (h) => {
+      const { key } = await epicBetweenPasses(h);
+      await h.tick();
+      expect(rebases(h).map((sent) => sent.key)).toEqual([key]);
     }));
 
   it('takes a new head of a main with no CI', () =>
@@ -140,7 +166,7 @@ describe('EpicMainMoves', () => {
     ['wakes it', true],
     ['moves it onto a new head', false],
   ])(
-    'resumes the parts that were blocked when a held epic is taken, and then %s once they are idle',
+    'resumes the parts that were blocked when a held epic is taken, and then %s while another part runs',
     (_name, holdsHead) =>
       withHarness(async (h) => {
         const { key, backlogId } = await epicBetweenPasses(h);
@@ -170,10 +196,6 @@ describe('EpicMainMoves', () => {
           { type: 'resume', key: 'a-part', idempotencyKey: `epic-held-${key}-${since}-a-part` },
         ]);
         await h.seedPart(key, 'b-part', { status: 'running', currentStep: 'implement' });
-        await h.tick();
-        expect(rebases(h)).toEqual([]);
-
-        await h.moveRun('b-part', { status: 'waiting' });
         await h.tick();
         expect(rebases(h)).toEqual([
           {
@@ -308,15 +330,14 @@ describe('EpicMainMoves', () => {
       ]);
     }));
 
-  it('waits while a subtask runs or is held, and moves the epic once none does', () =>
+  it('moves the epic that carries a fix of main while a subtask runs', () =>
     withHarness(async (h) => {
       const { key } = await epicBetweenPasses(h);
       await h.seedPart(key, 'a-part', { status: 'running', currentStep: 'implement' });
       await h.tick();
-      expect(rebases(h)).toEqual([]);
-      await h.moveRun('a-part', { status: 'waiting' });
-      await h.tick();
-      expect(rebases(h)).toHaveLength(1);
+      expect(rebases(h)).toEqual([
+        { type: 'rebase', key, idempotencyKey: `epic-main-${key}-web@${h.fake.headOf('acme/web')}` },
+      ]);
     }));
 
   it('takes an epic that a blocked subtask holds', () =>

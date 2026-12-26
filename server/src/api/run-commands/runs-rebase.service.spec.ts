@@ -12,6 +12,7 @@ import { isAbsolute, join } from 'path';
 import { RunRepository } from '../../history/runs/run.repository';
 
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { epicMovedNote } from '../../steps/implement/split/rebase';
 
 import { FlowRepository } from '../../history/documents/flow.repository';
 
@@ -579,13 +580,14 @@ describe('runs api', () => {
       return { app, runs, rebased };
     }
 
-    it('refuses a rebase while a subtask runs, and leaves the generation as it was', async () => {
+    it('rebases an epic while a subtask runs, and queues the move of the running subtask for its next step', async () => {
       const { app, runs, rebased } = await splitParent('running');
       try {
         const before = (await runs.findRun('proj-60'))?.generation;
-        await expect(app.get(RunRebaseService).rebase('proj-60')).rejects.toThrow('SUBTASKS_RUNNING');
-        expect((await runs.findRun('proj-60'))?.generation).toBe(before);
+        await app.get(RunRebaseService).rebase('proj-60');
+        expect((await runs.findRun('proj-60'))?.generation).toBe((before ?? 0) + 1);
         expect(rebased).toEqual([]);
+        expect(await app.get(DocumentRepository).latestBody('proj-60-a', 'pending_rebase')).toBe(epicMovedNote());
       } finally {
         await app.close();
       }

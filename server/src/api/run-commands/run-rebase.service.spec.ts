@@ -13,6 +13,8 @@ function serviceWith(rebase: () => Promise<'resume' | 'start'>): RunRebaseServic
     { findRun: async () => null } as never,
     {} as never,
     {} as never,
+    {} as never,
+    { stepping: () => false } as never,
   );
 }
 
@@ -36,6 +38,8 @@ function startingWith(next: 'resume' | 'start') {
     { findRun: async () => null } as never,
     {} as never,
     {} as never,
+    {} as never,
+    { stepping: () => false } as never,
   );
   return { service, seen };
 }
@@ -72,6 +76,8 @@ function splitEpic(next: 'resume' | 'start' | 'stay' | 'resolve') {
     { findRun: async () => run } as never,
     { ensureForRequest: async () => undefined } as never,
     { move: async (parent: RunEntity) => void seen.moved.push(parent) } as never,
+    {} as never,
+    { stepping: () => false } as never,
   );
   return { service, seen, run };
 }

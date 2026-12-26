@@ -25,6 +25,7 @@ import { RunStop } from '../../agent/run/stop';
 import { CommandOutcomes } from './command-outcomes';
 import { commandView } from './command-view';
 import { LiveHub } from '../../live/live.hub';
+import { RunMoves } from '../../steps/shared/base-moves/run-moves';
 
 interface CommandContext {
   commandId: string;
@@ -74,6 +75,7 @@ export class CommandService {
     private readonly credentials: PersonalCredentials,
     private readonly userSettings: UserSettingRepository,
     private readonly documents: DocumentRepository,
+    private readonly moves: RunMoves,
     @Optional() private readonly live?: LiveHub,
   ) {
     this.outcomes = new CommandOutcomes(commands);
@@ -295,14 +297,14 @@ export class CommandService {
     if (this.scheduled.has(command.id)) return;
     this.scheduled.add(command.id);
     if (command.type !== 'stop') {
-      this.queue
-        .run(key, () => this.execute(command, key))
-        .catch((error: unknown) => {
-          this.logger.warn(
-            `${command.type} of ${key} did not run: ${error instanceof Error ? error.message : String(error)}`,
-          );
-          this.outcomes.refuse(command.id, error);
-        });
+      const queued = this.queue.run(key, () => this.execute(command, key));
+      // A move is in flight from here to the end of its execution: no step of the run starts meanwhile.
+      (command.type === 'rebase' ? this.moves.track(key, queued) : queued).catch((error: unknown) => {
+        this.logger.warn(
+          `${command.type} of ${key} did not run: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        this.outcomes.refuse(command.id, error);
+      });
       return;
     }
     void this.work.track(

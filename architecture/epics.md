@@ -98,6 +98,10 @@ Its implement step is the **split pass**, which runs on every change and in this
 8. Then wait on the open tasks, or go on when all are settled.
    The epic then runs its own checks, review, merge request and CI on the whole branch like any run.
 
-When `main` moves while the epic waits, the epic takes it (rule 6).
+An epic takes `main` (rule 6) when a green head of `main` carries a merged fix of main (a task of its backlog with `fixesMain` for that repository) that the epic's worktree does not hold, also while its parts run.
+It also takes `main` at its merge, on the main wake of a held run (the epic or one of its parts), and on a planner's or a person's Rebase.
+Any other new head of `main` waits for the epic's merge.
+No rebase of an epic waits for its parts: a clean one moves every open part onto the epic's new tip with a note, whoever sent it.
+A part that waits moves now and keeps its wait, a part that waits for its merge moves now, and a part that works takes the move as its pending rebase before its next step.
 A conflict goes to its implement agent, and the resolution is checked and reviewed before the open tasks move.
 An epic that ends closes every child that did not finish.

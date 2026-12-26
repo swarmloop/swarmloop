@@ -98,6 +98,7 @@ export class CommandHandlers implements OnModuleInit, OnApplicationBootstrap {
             undefined,
             payload.keepsWait === true,
             typeof payload.hostConflict === 'string' ? payload.hostConflict : null,
+            typeof payload.note === 'string' ? payload.note : undefined,
           ),
     );
   }

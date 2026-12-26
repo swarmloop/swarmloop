@@ -12,6 +12,9 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import { mergeHandoff } from '../../steps/shared/visits/handoff';
 import type { RunRebase } from '../../steps/run-rebase';
 import type { CommandService } from '../commands/command.service';
+import { epicMovedNote } from '../../steps/implement/split/rebase';
+import { queuePendingRebase } from '../lifecycle/pending-rebase';
+import { refusedAsBusy } from '../../history/commands/run-busy';
 
 /** The idempotency key every move of a part by its parent starts with. */
 const MOVE_KEY = 'subtask-rebase-';
@@ -64,7 +67,7 @@ export class SubtaskRebases {
     if (!take) return false;
     const { state, reason } = storedState(run);
     if (stepRuns(state, reason)) {
-      if (event) await this.queueRebase(run, event.note);
+      if (event) await queuePendingRebase(this.documents, run, event.note);
       return !!event;
     }
     try {
@@ -73,7 +76,7 @@ export class SubtaskRebases {
         this.logger.warn(`${run.key} was not rebased: its parent has no tip to move it onto`);
         return false;
       }
-      await this.sendRebase(run, tip, take.keepsWait);
+      await this.sendRebase(run, tip, take.keepsWait, event?.note ?? epicMovedNote());
     } catch (error) {
       this.logger.warn(`${run.key} was not rebased: ${error instanceof Error ? error.message : String(error)}`);
       return false;
@@ -87,8 +90,8 @@ export class SubtaskRebases {
    * try is a new event named after the command that died, so a rebase that failed once is sent again and never the
    * same one twice.
    */
-  private async sendRebase(run: RunEntity, tip: string, keepsWait: boolean): Promise<void> {
-    const payload = keepsWait ? { byParent: true, keepsWait: true } : { byParent: true };
+  private async sendRebase(run: RunEntity, tip: string, keepsWait: boolean, note: string): Promise<void> {
+    const payload = keepsWait ? { byParent: true, note, keepsWait: true } : { byParent: true, note };
     let idempotencyKey = `${MOVE_KEY}${run.key}-${tip}`;
     for (;;) {
       const sent = await this.commands.accept('rebase', run.key, payload, { idempotencyKey });
@@ -102,7 +105,13 @@ export class SubtaskRebases {
    * that follows; a conflict stays parked for its implement agent. An error goes to the caller.
    */
   async catchUp(run: RunEntity): Promise<void> {
-    await this.rebaser?.rebase(run.key, false, true, false, true);
+    try {
+      await this.rebaser?.rebase(run.key, false, true, false, true);
+    } catch (error) {
+      // A step of the run is under way: its tree stays, and the move waits as its pending rebase.
+      if (!refusedAsBusy(error)) throw error;
+      await queuePendingRebase(this.documents, run, epicMovedNote());
+    }
   }
 
   /**
@@ -122,12 +131,6 @@ export class SubtaskRebases {
     }
     if ((await this.mergeRequests(run)).length > 0 || (byEvent && worktrees)) return { keepsWait: false };
     return null;
-  }
-
-  private async queueRebase(run: RunEntity, note: string): Promise<void> {
-    if ((await this.documents.latestBody(run.key, ARTIFACTS.pendingRebase.kind)) !== note) {
-      await this.documents.putDocument(run, ARTIFACTS.pendingRebase.kind, note);
-    }
   }
 
   private async noteRebase(run: RunEntity, note: string): Promise<void> {

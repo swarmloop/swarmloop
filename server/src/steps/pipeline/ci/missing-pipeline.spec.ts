@@ -31,8 +31,6 @@ interface World {
   /** The loop rows the step recorded. */
   loops: { counter: string; attempt: number; detail: object | undefined }[];
   stored: Record<string, unknown>;
-  /** Whether the epic's parts are all settled. */
-  idle: boolean;
 }
 
 /** A worktree whose published sha, branch and files are what the step expects, and a run that waits at pipeline. */
@@ -53,7 +51,6 @@ function world(attemptsPipeline = 0): World {
     conflicts: [],
     loops: [],
     stored: { repos: ['demo'] },
-    idle: true,
   };
 }
 
@@ -71,8 +68,7 @@ function look(
     write: () => Promise.resolve(),
   } as unknown as StepContext;
   // The Rebase answers as RunRebase does for a head it leaves in place: the run goes to implement.
-  const rebase: Pick<RunRebase, 'rebase' | 'subtasksIdle'> = {
-    subtasksIdle: () => Promise.resolve(w.idle),
+  const rebase: Pick<RunRebase, 'rebase'> = {
     rebase: (_key, _resume, _byParent, _byMain, _keepsWait, hostConflict) => {
       w.conflicts.push(hostConflict ?? null);
       w.run.currentStep = 'implement';
@@ -160,22 +156,6 @@ describe('missingPipeline', () => {
     await look(world(), CONFLICT, 6, readyDraft);
 
     expect(readyDraft).not.toHaveBeenCalled();
-  });
-
-  it("waits with the next try and counts no try while the epic's parts run", async () => {
-    const w = world();
-    w.idle = false;
-
-    const result = await look(w, CONFLICT);
-
-    expect(result.route).toMatchObject({
-      to: 'wait',
-      code: ERROR_CODES.CI_NOT_STARTED,
-      reason: "automatic rebase waits for the epic's tasks to settle; next try at 2026-01-01T00:02:00.000Z",
-      retryAt: '2026-01-01T00:02:00.000Z',
-    });
-    expect(result).not.toHaveProperty('afterClose');
-    expect(w.run.attemptsPipeline).toBe(0);
   });
 
   it('stops at the limit and says how many automatic rebases were tried', async () => {
