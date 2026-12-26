@@ -6,7 +6,6 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { CheckCommandEntity } from '../../history/entities';
-import type { SampleDraft } from '../../history/visits/visit';
 import type { LiveHub } from '../../live/live.hub';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { CheckNetworks } from '../../sandbox/containers/check-network';
@@ -15,8 +14,7 @@ import type { CheckedRepo, CheckOutcome, CheckResult, EnvironmentInput, Prepared
 import { checkServicesInput } from '../services/check-input';
 import { ServicesFailed } from '../services/failed';
 import type { ProjectServices } from '../services/with-services';
-import { CheckSlots } from './check-slots';
-import { CheckCapacity } from './check-capacity';
+import { CheckPlaces, waitingText, type CheckPlacesDeps } from './places/check-places';
 import type { CpuSlice } from '../../sandbox/launch/types';
 import { checkCores, checkRun } from '../project/config';
 import type { CheckEntry } from '../image/manifest-types';
@@ -28,21 +26,13 @@ import { artifactsPath, keepArtifacts, keptFolderOf } from './browser/keep-artif
 
 const GB = 1024 ** 3;
 
-interface CheckPoolDeps {
+interface CheckPoolDeps extends CheckPlacesDeps {
   /** Where a check's kept folder goes: into the run. */
   config: AppConfig;
-  checksParallel: () => number;
-  /** Reads the cores Docker has, so the cores a command takes are known before it takes a place. */
-  readCores?: () => Promise<{ cpus: number } | undefined>;
-  /** Keeps cores from the agents and setup that start while a browser check's browser uses them, and runs the renderer on them. Gives them back once. */
-  holdCores?: (cores: number[]) => Promise<() => Promise<void>>;
-  /** Samples the renderer into `samples` while a browser check holds cores for its browser. Returns the stop, which is called before the cores are given back. */
-  sampleRenderer?: (samples: SampleDraft[], commandIndex: number) => Promise<() => void>;
   clock: Clock;
   documents: Pick<DocumentRepository, 'putDocument'>;
   commands: Pick<CheckCommandRepository, 'save'>;
   live?: Pick<LiveHub, 'changed' | 'log'>;
-  halted?: (key: string) => boolean;
   shell: () => ShellDeps;
   /** Runs a browser check with the browser and the app it needs. Without it a browser check runs as any check. */
   browser?: BrowserRunner;
@@ -67,11 +57,6 @@ function entryOf(repo: CheckedRepo, row: CheckCommandEntity): CheckEntry | undef
 function browserEntryOf(repo: CheckedRepo, row: CheckCommandEntity): BrowserEntry | undefined {
   const entry = entryOf(repo, row);
   return typeof entry === 'object' && entry.browser === true ? { row, artifacts: entry.artifacts } : undefined;
-}
-
-/** What a command that waits for a free place shows. */
-export function waitingText(ahead: number): string {
-  return `waiting for a free check slot (${ahead} ahead)`;
 }
 
 /** Gigabytes with at most one decimal and no trailing `.0`. */
@@ -116,14 +101,12 @@ export class ChecksStopped extends SwarmloopError {
 
 /** Runs the check commands of every repository, and runs a command that ran out of memory once more. */
 export class CheckPool {
-  private readonly slots: CheckSlots;
-  private readonly capacity: CheckCapacity;
+  private readonly places: CheckPlaces;
   /** Checks that write to one artifacts folder take turns, so one never keeps or removes the files of another. */
   private readonly turns = new ArtifactTurns();
 
   constructor(private readonly deps: CheckPoolDeps) {
-    this.capacity = new CheckCapacity(deps.readCores);
-    this.slots = new CheckSlots(deps.checksParallel, () => this.capacity.cpus(), deps.halted);
+    this.places = new CheckPlaces(deps);
   }
 
   /** Waits for the folder turns taken; a turn taken after it is refused. */
@@ -131,53 +114,20 @@ export class CheckPool {
     return this.turns.close();
   }
 
-  /** Takes the waiting commands of a run out of the line, so they never start. */
+  /** Takes the waiting commands of a run out of the line, so they never start. See CheckPlaces. */
   stopWaiting(key: string): void {
-    this.slots.drop(key);
+    this.places.stopWaiting(key);
   }
 
-  /**
-   * Runs `fn` in a place of the line, with the cores its command takes as its own. A browser check's place also holds the
-   * cores of its browser until `fn` ends, so no check takes them and no agent or setup that starts meanwhile gets them,
-   * and the renderer's browser runs on them: the hold is made before `fn` starts and given back before the place is. The
-   * renderer is sampled from the hold to its end, when the check command is known by `need.commandIndex`.
-   * Null when a Stop took the command out of the line.
-   */
-  async withPlace<T>(
+  /** Runs `fn` in a place of the line, null when a Stop took the command out of it. See CheckPlaces. */
+  withPlace<T>(
     input: EnvironmentInput,
     need: { command: number; browser: number; commandIndex?: number },
     onAhead: (ahead: number) => void,
     fn: (place: number, cpuSlice?: CpuSlice | null) => Promise<T>,
     ready?: Promise<unknown>,
   ): Promise<T | null> {
-    try {
-      if (this.deps.readCores) await this.capacity.enter();
-      const taken = await this.slots.take(input.key, need.command + need.browser, onAhead, {
-        age: input.run.createdAt,
-        fixesMain: Boolean(input.run.fixesMain),
-        ready,
-      });
-      if (!taken) return null;
-      const own = taken.cores?.slice(0, need.command);
-      const browserCores = taken.cores?.slice(need.command) ?? [];
-      const releaseBrowser = browserCores.length > 0 ? await this.deps.holdCores?.(browserCores) : undefined;
-      let stopSamples: (() => void) | undefined;
-      try {
-        if (releaseBrowser) stopSamples = await this.sampleRenderer(input, need.commandIndex);
-        return await fn(taken.place, own ? { cores: own } : null);
-      } finally {
-        stopSamples?.();
-        if (releaseBrowser) await releaseBrowser();
-        taken.release();
-      }
-    } finally {
-      if (this.deps.readCores) this.capacity.leave();
-    }
-  }
-
-  private async sampleRenderer(input: EnvironmentInput, commandIndex?: number): Promise<(() => void) | undefined> {
-    if (commandIndex === undefined || !input.samples) return undefined;
-    return this.deps.sampleRenderer?.(input.samples, commandIndex);
+    return this.places.withPlace(input, need, onAhead, fn, ready);
   }
 
   /**

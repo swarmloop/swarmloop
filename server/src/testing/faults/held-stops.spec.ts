@@ -310,6 +310,7 @@ describe("a stop of a part, from the failed step to the epic planner's act", () 
     const flow = await createFlowHarness(KEY, {
       realHost: true,
       taskWorktrees: true,
+      env: { RUNS_PARALLEL: '4' },
       blocks: new BlockAgentRunner({ plan: [answer] }),
     });
     const epic = epicMerges(() => flow, KEY);

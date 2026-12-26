@@ -1,10 +1,12 @@
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { RunEntity } from '../../history/entities';
 import type { SampleDraft } from '../../history/visits/visit';
+import type { WorkPeaks } from '../../history/visits/work-peaks';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { ManifestHosts, ProjectLaunch } from '../../sandbox/launch/launch';
 import { setupHosts } from '../../sandbox/launch/hosts';
 import type { CpuSlice } from '../../sandbox/launch/types';
+import type { WorkNeed } from '../../sandbox/limits/work-room';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 
 /** What a shell needs of the run: the same fields as an environment input. */
@@ -16,6 +18,8 @@ export interface ShellInput {
   mounts: SandboxMount[];
   runtime: RuntimeName;
   samples?: SampleDraft[];
+  /** Where the samples are noted under the key of their work. */
+  peaks?: WorkPeaks;
   /** The check network the container joins instead of having none. */
   network?: string;
   /** Extra environment of the container: only the names the sandbox guard lets through. */
@@ -38,6 +42,10 @@ interface ShellLaunchInput {
   userId: number;
   /** The check network the container joins instead of having none. Wins over the one of `input`. */
   network?: string;
+  /** The kept need of a setup, which waits for it in the gate's line. A check's own line asks the room. */
+  need?: WorkNeed;
+  /** Told the words of the room while a setup waits for it. */
+  onWait?: (text: string) => void;
 }
 
 /** The sandbox launch of one setup or check command. */
@@ -73,10 +81,11 @@ export async function startShell(
   onFailure: () => Promise<void>,
 ): ReturnType<SandboxService['spawn']> {
   try {
-    return await sandbox.spawn(shellLaunch(args), {
-      onPaused,
-      work: args.phase === 'setup' ? 'setup' : 'check',
-    });
+    const hold =
+      args.phase === 'setup'
+        ? { onPaused, work: 'setup' as const, need: args.need, onWait: args.onWait }
+        : { onPaused, work: 'check' as const };
+    return await sandbox.spawn(shellLaunch(args), hold);
   } catch (error) {
     await onFailure();
     throw error;

@@ -29,6 +29,7 @@ import { AgentStepEntity } from './visits/agent-step.entity';
 import { StepEventOutputEntity } from './documents/step-event-output.entity';
 import { ServerSettingEntity } from './accounts/server-setting.entity';
 import { FigureQuarterEntity } from './kept-figures/figure-quarter.entity';
+import { KeptNeedEntity } from './stats/kept-need.entity';
 import { FigureTotalEntity } from './kept-figures/figure-total.entity';
 import { CiJobEntity } from './checks-figures/ci-job.entity';
 import { ChecksReportEntity } from './checks-figures/checks-report.entity';
@@ -369,4 +370,5 @@ export const entities = [
   ChecksReportEntity,
   ChecksBaselineEntity,
   ChecksPendingRunEntity,
+  KeptNeedEntity,
 ];

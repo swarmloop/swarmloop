@@ -140,6 +140,11 @@ export class AgentDoor {
     return { kind: 'refused', ...refusal };
   }
 
+  /** Reads the kept needs of the agents of a round that start together in one query, before the first of them starts. */
+  async keepNeeds(starts: Parameters<AgentLauncher['keepNeeds']>[0]): Promise<void> {
+    await this.launcher.keepNeeds(starts);
+  }
+
   /** Records how the hop's visit was started, once its step is open. */
   async noteStep(key: string, step: StepName, start: AdmittedStart, options: StepOptions): Promise<void> {
     const run = start.agent ? await this.runs.findRun(key) : null;

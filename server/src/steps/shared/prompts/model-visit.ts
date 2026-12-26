@@ -5,6 +5,7 @@ import { effortFields } from '../../../contract/steps/effort';
 import type { EffortFields } from '../../../contract/steps/effort';
 import type { KillReason } from '../../../core/errors/kill-reason';
 import type { AgentRunResult } from '../../../agent/run/runner';
+import { fromSamples } from '../../../history/visits/work-peaks';
 
 /** How a visit killed by its agent's own limit is stored. */
 export function visitKillReason(reason: KillReason): string {
@@ -23,6 +24,17 @@ function agentPart(
     resumed: agent?.resumed ?? false,
     shellEdits: agent?.shellEdits ?? 0,
   };
+}
+
+/** The agent's peak under its kept key: the repository's step. A visit with no agent sample has none. */
+export function agentPeaks(
+  opened: OpenedStep,
+  step: string,
+  agent: Pick<AgentRunResult, 'samples'> | null,
+): Pick<VisitDraft, 'workPeaks'> {
+  const samples = (agent?.samples ?? []).filter((sample) => sample.source === 'agent');
+  const peaks = fromSamples({ repository: opened.run.projects ?? '', kind: 'agent', name: step }, samples);
+  return peaks.length > 0 ? { workPeaks: peaks } : {};
 }
 
 function wallDuration(nowMs: number, startedAt: string): number {
@@ -67,6 +79,7 @@ export function modelVisit(
     ...agentPart(agent),
     callIds: input.callIds,
     samples: [...(input.samples ?? []), ...(agent?.samples ?? [])],
+    ...agentPeaks(input.opened, input.step, agent),
     document: null,
     documents: documents.length > 0 ? documents : undefined,
   };

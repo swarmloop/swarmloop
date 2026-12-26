@@ -2,7 +2,6 @@ import { DataSource } from 'typeorm';
 import { STEPS } from '../contract/steps/steps';
 import { SUBTASKS_KIND, type Subtask } from '../contract/steps/subtask';
 import { TAKES_LONGER, WAITS_FOR_YOU, type RunEta } from '../contract/views/eta';
-import { AppConfig } from '../config/env/env';
 import { backgroundWork } from '../core/runtime/background-work';
 import { SEED_RUN_MS, seedFor } from '../eta/seed';
 import { DocumentRepository } from '../history/documents/document.repository';
@@ -82,8 +81,7 @@ async function setup(samples: number[] = [10, 20, 30], held = 1) {
     db.app.get(VisitRepository),
     db.clock,
     db.app.get(DocumentRepository),
-    db.app.get(AppConfig),
-    { held: () => held } as unknown as PlaceKeeper,
+    { held: () => held, limit: () => 4 } as unknown as PlaceKeeper,
   );
   const runs = db.app.get(RunRepository);
   const run = await runs.openWaiting('run-1', '/target');
@@ -497,7 +495,7 @@ describe('RunEtaKeeper', () => {
     });
 
     it("an epic's estimate shares RUNS_PARALLEL among the places held now, at least 1", async () => {
-      // RUNS_PARALLEL is 4 in the test env; two independent tasks carry the same stored estimate.
+      // The place keeper's limit is 4 here; two independent tasks carry the same stored estimate.
       const estimateWith = async (held: number) => {
         const { db, keeper, run, working, planEpic, startTask, stored } = await setup(undefined, held);
         try {

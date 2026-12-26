@@ -1,5 +1,6 @@
 import { basename } from 'path';
 import type { AppConfig, SwarmloopEnv } from '../../config/env/env';
+import { storedProjects } from '../../config/agents/checkout-path';
 import { resolveRepoRoot } from '../../config/env/repo-root';
 import type { Clock } from '../../core/clock';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
@@ -9,6 +10,7 @@ import type { CheckoutRepository } from '../../history/accounts/checkout.reposit
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
+import type { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { LiveHub } from '../../live/live.hub';
 import type { CheckNetworks } from '../../sandbox/containers/check-network';
@@ -23,7 +25,7 @@ import { ImageBuildFailed, imagePath, resolveProjectImage } from '../image/proje
 import { isEnvironmentFile, originHosts, readEnvironmentConfig } from './config';
 import type { ProjectServices } from '../services/with-services';
 import { ProjectLaunches } from './launches';
-import { runShell, type ShellDeps } from './run-shell';
+import { runShell, setupWorkKey, type ShellDeps } from './run-shell';
 import type { AgentEnvironment, EnvironmentInput, EnvironmentRecord, PreparedEnvironment } from './types';
 
 /** The mount of the repository the environment is read from: the one named for it, else the first. */
@@ -51,6 +53,8 @@ export interface EnvironmentDeps {
   services?: Pick<ProjectServices, 'withServices'>;
   /** The check network a check with services runs on. */
   networks?: Pick<CheckNetworks, 'withNetwork'>;
+  /** The kept needs of the setups, which wait for the room in the gate's line. */
+  keptNeeds?: Pick<KeptNeedsRepository, 'load' | 'need'>;
 }
 
 /** The setup of a project's environment ended with an exit code that is not 0. */
@@ -227,6 +231,7 @@ export class ProjectPreparation {
     const done = record.setup?.exitCode === 0 && record.setup.command === command && record.setup.image === image;
     if (command && !done) {
       const manifest = { hosts: record.config.hosts?.setup ?? [], origins };
+      await this.loadSetupNeeds(input, mount);
       const result = await runShell(this.shellDeps(), input, launch, command, mount, 'setup', undefined, manifest);
       record.setup = { command, image, exitCode: result.exitCode, tail: result.tail };
       if (store) {
@@ -247,6 +252,16 @@ export class ProjectPreparation {
     };
   }
 
+  /** The kept needs of the setups of every repository of the run, in one load: the keys it holds are not read again. */
+  private async loadSetupNeeds(input: EnvironmentInput, mount: SandboxMount): Promise<void> {
+    const names = [
+      ...storedProjects(input.run.projects),
+      basename(mount.hostPath),
+      ...input.mounts.map((item) => basename(item.hostPath)),
+    ];
+    await this.deps.keptNeeds?.load([...new Set(names)].map(setupWorkKey));
+  }
+
   protected shellDeps(): ShellDeps {
     return {
       root: resolveRepoRoot(this.deps.env().SWARMLOOP_ROOT, __dirname),
@@ -254,6 +269,7 @@ export class ProjectPreparation {
       sandbox: this.sandbox,
       live: this.live,
       halted: this.deps.halted,
+      needs: this.deps.keptNeeds,
     };
   }
 

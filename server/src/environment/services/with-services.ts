@@ -1,18 +1,24 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { posix } from 'path';
+import { basename, posix } from 'path';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { markedInterval } from '../../core/output/entered-marks';
 import { keptTail, runLogPath, type TailKeeper } from '../../core/output/run-logs';
+import { SAMPLE_MS } from '../../core/runtime/awake-time';
 import { delay } from '../../core/runtime/delay';
 import { repoNames } from '../../git/repo-names';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { root } from '../../history/files/run-paths';
+import { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
+import type { WorkKey } from '../../history/stats/kept-needs';
+import type { WorkPeaks } from '../../history/visits/work-peaks';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import { CheckNetworks, type CheckNetwork } from '../../sandbox/containers/check-network';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
+import { containerSampler } from '../../sandbox/containers/container-sampler';
 import { RENDER_PROXY_IP } from '../../sandbox/containers/egress';
 import { FaketimeVolume } from '../../sandbox/images/faketime-volume';
 import { imageName } from '../../sandbox/images/image-resolver';
@@ -31,6 +37,7 @@ import {
   serviceContainer,
   servicesUrl,
 } from '../../sandbox/launch/service-names';
+import type { WorkNeed } from '../../sandbox/limits/work-room';
 import { RENDER_SERVER_ADDRESS } from '../../sandbox/render/relay/listener';
 import { STEADY_NOW } from '../../sandbox/render/steady-page';
 import { SandboxService } from '../../sandbox/sandbox.service';
@@ -42,7 +49,7 @@ import { copyFilesIn, type FileMount } from './copy-in';
 import { failingAs, ServicesFailed } from './failed';
 import { pathKind, withFolderTar, type RepositoryAt } from './repository-paths';
 import { ServiceExec } from './service-exec';
-import { serviceImage } from './service-images';
+import { imagesOf } from './service-images';
 import { startServices } from './service-start';
 
 /** What a step or check asks of its services: the compose file and the services of it to run, in the tree under test. */
@@ -55,6 +62,10 @@ export interface ServicesInput {
   repo: RepositoryAt;
   /** The cores, weight and memory of what the services serve. They take none of their own. */
   served: ServiceRunContext['served'];
+  /** The start the service containers are counted under: the check's or the step's. With none, each counts by its own sample. */
+  start?: string;
+  /** Where the samples of the service containers are noted, under the key of each service, for the visit that asked. */
+  peaks?: WorkPeaks;
 }
 
 interface CheckServicesInput extends ServicesInput {
@@ -65,6 +76,8 @@ interface AgentServicesInput extends ServicesInput {
   runtime: RuntimeName;
   onPaused: () => void;
   onWait: (text: string) => void;
+  /** The run's projects as stored: the repository of the agent's kept need. */
+  projects?: string;
 }
 
 /** What the work sees of its running services. */
@@ -72,6 +85,13 @@ export interface ServicesScope {
   /** The address of each service's container on the network, for the lease of a render. */
   addresses: string[];
   launch: NonNullable<ProjectLaunch['services']>;
+  /** The start the agent and its services are one of: the agent's own launches join it. */
+  start?: string;
+}
+
+/** The kept need of a service: the repository under test and the name of the service. */
+function serviceKey(repo: RepositoryAt, name: string): WorkKey {
+  return { repository: basename(repo.path), kind: 'service', name };
 }
 
 /** The repository paths of a plan as the start needs them: files to copy in, and the folders that fill volumes. */
@@ -121,6 +141,7 @@ export class ProjectServices {
     private readonly documents: DocumentRepository,
     private readonly config: AppConfig,
     private readonly clock: Clock,
+    private readonly keptNeeds: KeptNeedsRepository,
     @Optional() private readonly pause: (ms: number) => Promise<void> = delay,
   ) {
     this.faketime = new FaketimeVolume((args, timeoutMs) => this.sandbox.run(args, timeoutMs), this.toolsImage);
@@ -146,8 +167,9 @@ export class ProjectServices {
   }
 
   /**
-   * The same for the agent of a step: it takes the agent's place first, then makes the step's services network, so the
-   * agent and its services are one start; the agent's own launches inside take no second place.
+   * The same for the agent of a step: it takes the agent's place first, with the summed need of the agent and its
+   * services, then makes the step's services network, so the agent and its services are one start that starts whole or
+   * waits with none; the agent's own launches inside take no second place.
    */
   async withAgentServices<T>(
     input: AgentServicesInput,
@@ -156,20 +178,39 @@ export class ProjectServices {
     if (!input.services || Object.keys(input.services.use).length === 0) {
       return use(undefined);
     }
-    const release = await this.gate.admit(input.onPaused, input.key, { step: input.step, onWait: input.onWait });
+    const start = `${input.key}/${input.step}/services`;
+    const need = await this.startNeed(input, input.services);
+    const release = await this.gate.admit(input.onPaused, input.key, {
+      step: input.step,
+      onWait: input.onWait,
+      need,
+      start,
+    });
     try {
       return await this.networks.withNetwork(
         `${input.key}-${input.step}`,
         input.runtime,
         (network) =>
-          this.withServices({ ...input, network }, (scope) =>
-            use(scope && { ...scope, launch: { ...scope.launch, network: network.name } }),
+          this.withServices({ ...input, network, start }, (scope) =>
+            use(scope && { ...scope, start, launch: { ...scope.launch, network: network.name } }),
           ),
         SERVICES_NETWORK_PREFIX,
       );
     } finally {
       release();
     }
+  }
+
+  /** The agent's need and the need of each service it uses, summed: services take memory and no cores of their own. */
+  private async startNeed(input: AgentServicesInput, services: ServicesConfig): Promise<WorkNeed> {
+    const agent: WorkKey = { repository: input.projects ?? '', kind: 'agent', name: input.step };
+    const used = Object.keys(services.use).map((name) => serviceKey(input.repo, name));
+    await this.keptNeeds.load([agent, ...used]);
+    const { memoryBytes, cpus } = this.keptNeeds.need(agent, true);
+    return {
+      memoryBytes: used.reduce((sum, key) => sum + this.keptNeeds.need(key, false).memoryBytes, memoryBytes),
+      cpus,
+    };
   }
 
   private async start(input: CheckServicesInput, services: ServicesConfig, teardown: Teardown): Promise<ServicesScope> {
@@ -185,7 +226,16 @@ export class ProjectServices {
     });
     const planned = await this.mountsOf(repo, network.name, planServices(project, services.use));
     const plans = planned.map((one) => one.plan);
-    const images = await this.imagesOf(plans, input);
+    const images = await imagesOf(
+      {
+        docker: (args, timeoutMs) => this.sandbox.run(args, timeoutMs),
+        pathOf: (name) => this.checkouts.pathOf(name),
+        // The `repos` document of the run: the repositories a `use` entry may build in.
+        repositories: async () => repoNames((await this.documents.latestBody(input.key, 'repos')) ?? ''),
+      },
+      plans,
+      repo,
+    );
     const clocked = plans.find((plan) => plan.clock);
     const faketimeVolume = clocked ? await failingAs(clocked.name, () => this.faketime.ensure()) : '';
     const volumes = new ServiceVolumes({
@@ -227,7 +277,32 @@ export class ProjectServices {
       plans,
       context,
     );
+    this.sampleServices(input, plans, teardown);
     return this.openCall(network, plans, teardown);
+  }
+
+  /**
+   * Counts each service container under the start it serves and samples it, so the room sees its memory and the visit
+   * keeps its peak. Both end with the services, also when the work fails.
+   */
+  private sampleServices(input: CheckServicesInput, plans: ServicePlan[], teardown: Teardown): void {
+    const containers: string[] = [];
+    const timers: NodeJS.Timeout[] = [];
+    for (const plan of plans) {
+      const container = serviceContainer(input.network.name, plan.name);
+      this.sandbox.work.start(container, 'service', input.start ? { start: input.start } : {});
+      containers.push(container);
+      const take = containerSampler(this.sandbox, this.clock, container, `service ${plan.name}`, (sample) =>
+        input.peaks?.note(serviceKey(input.repo, plan.name), sample),
+      );
+      take();
+      timers.push(markedInterval('service sample', take, SAMPLE_MS));
+    }
+    teardown.add('ending the samples of the services', () => {
+      timers.forEach((timer) => clearInterval(timer));
+      containers.forEach((container) => this.sandbox.work.end(container));
+      return Promise.resolve();
+    });
   }
 
   /**
@@ -252,22 +327,6 @@ export class ProjectServices {
       planned.push({ ...one, plan: { ...plan, repoMounts: kept } });
     }
     return planned;
-  }
-
-  /** The image of each service, one build or pull each: before any volume, so a build that fails leaves nothing behind. */
-  private async imagesOf(plans: ServicePlan[], input: CheckServicesInput): Promise<Map<string, string>> {
-    const { repo, key } = input;
-    const deps = {
-      docker: (args: string[], timeoutMs?: number) => this.sandbox.run(args, timeoutMs),
-      pathOf: (name: string) => this.checkouts.pathOf(name),
-      // The `repos` document of the run: the repositories a `use` entry may build in.
-      repositories: async () => repoNames((await this.documents.latestBody(key, 'repos')) ?? ''),
-    };
-    const images = new Map<string, string>();
-    for (const plan of plans) {
-      images.set(plan.name, await serviceImage(deps, plan, repo));
-    }
-    return images;
   }
 
   /**

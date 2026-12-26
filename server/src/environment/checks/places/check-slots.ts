@@ -1,4 +1,4 @@
-import { takeCores } from '../../sandbox/limits/core-slices';
+import { takeCores } from '../../../sandbox/limits/core-slices';
 
 interface Waiting {
   key: string;

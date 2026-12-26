@@ -1,4 +1,5 @@
 import { spawn, ChildProcess } from 'child_process';
+import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'path';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
 import { AppConfig, splitList } from '../config/env/env';
@@ -25,7 +26,9 @@ import type { DockerMachine } from './containers/docker-machine';
 import { RunningWork } from './containers/running-work';
 import { ContainerStats } from './containers/container-stats';
 import { MachineLimits } from './limits/machine-limits';
-import { ContainerGate } from './containers/container-gate';
+import { ContainerGate, lineHold } from './containers/container-gate';
+import { WorkRoom } from './limits/work-room';
+import type { WorkNeed } from './limits/work-room';
 import { MetadataRemoval } from './mounts/metadata-removal';
 import { OwnMounts } from './mounts/own-mounts';
 import type { DaemonPlace } from './mounts/own-mounts';
@@ -33,6 +36,16 @@ import { handToSandbox, SandboxOwnership } from './launch/owner';
 import type { AgentHold } from './containers/container-gate';
 
 export type { DockerRunner };
+
+/** What a held spawn carries: the pause, its hold in the gate's line, and the start and need its container is counted under. */
+interface SpawnHold {
+  onPaused: () => void;
+  agent?: AgentHold;
+  work?: 'check' | 'setup';
+  need?: WorkNeed;
+  onWait?: (text: string) => void;
+  start?: string;
+}
 
 export interface SandboxChild extends ChildProcess {
   containerName: string;
@@ -50,18 +63,23 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
 
   readonly gate: ContainerGate;
   readonly work: RunningWork;
+  readonly room: WorkRoom;
   private readonly metadataRemoval = new MetadataRemoval();
   private readonly containerStats: ContainerStats;
+  private rendererName: string | undefined;
 
   constructor(
     @Optional() private readonly config?: AppConfig,
     @Optional() gate?: ContainerGate,
     @Optional() work?: RunningWork,
     @Optional() clock?: Clock,
+    @Optional() room?: WorkRoom,
   ) {
-    this.gate = gate ?? new ContainerGate(config);
     this.work = work ?? new RunningWork();
+    this.room = room ?? new WorkRoom(this.work);
+    this.gate = gate ?? new ContainerGate(config, this.room);
     this.limits = new MachineLimits(() => this.docker, config);
+    this.room.useSize(() => this.limits.knownRoom());
     this.containerStats = new ContainerStats((args) => this.docker(args), this.work, clock ?? new SystemClock());
   }
 
@@ -110,9 +128,20 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
     return this.limits.holdCores(cores);
   }
 
-  /** The name of the renderer container that `stats` reads, or undefined outside compose. */
-  rendererContainer(): Promise<string | undefined> {
-    return this.limits.rendererContainer();
+  /**
+   * The name of the renderer container that `stats` reads, or undefined outside compose. The first time a name is
+   * found, the renderer is counted in the running work: it never waits, and its last sample takes room from the starts.
+   */
+  async rendererContainer(): Promise<string | undefined> {
+    const name = await this.limits.rendererContainer();
+    if (name && name !== this.rendererName) {
+      if (this.rendererName) {
+        this.work.end(this.rendererName);
+      }
+      this.rendererName = name;
+      this.work.start(name, 'renderer');
+    }
+    return name;
   }
 
   /** The egress proxy all sandboxes go out through. SANDBOX_EGRESS=open turns it off. */
@@ -152,17 +181,19 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /**
-   * With `held`, the container waits while the server is paused (`onPaused` says so once) and is counted until it ends.
-   * With `held.agent`, it also waits while AGENTS_PARALLEL agent containers run, unless `held.agent.withoutPlace` says
-   * the start takes no place, as a planner's does.
-   * Without it, the container starts at once and is not counted.
+   * With `held`, the container waits while the server is paused (`onPaused` says so once) and is counted until it ends,
+   * under the start `held.start` names, linked to its `need`.
+   * With `held.agent` or `held.work` 'setup', it also waits in the gate's line until the room fits its need, and an
+   * agent while AGENTS_PARALLEL agent containers run, unless `held.agent.withoutPlace` says the start takes no place,
+   * as a planner's does. A check is not asked by the gate: its own line asks the room and passes its start and need.
+   * Without `held`, the container starts at once and is not counted.
    */
-  async spawn(
-    given: Omit<SandboxLaunch, 'workRoots' | 'emptyWork'>,
-    held?: { onPaused: () => void; agent?: AgentHold; work?: 'check' | 'setup' },
-  ): Promise<SandboxChild> {
+  async spawn(given: Omit<SandboxLaunch, 'workRoots' | 'emptyWork'>, held?: SpawnHold): Promise<SandboxChild> {
     const egress = this.egress();
-    const admitted = held ? await this.gate.admit(held.onPaused, given.runKey, held.agent) : () => undefined;
+    const start = held?.start ?? held?.agent?.start ?? randomUUID();
+    const admitted = held
+      ? await this.gate.admit(held.onPaused, given.runKey, lineHold({ ...held, start }))
+      : () => undefined;
     let metadata: SandboxMount[] = [];
     let owned: string[] = [];
     let release = () => undefined as void;
@@ -186,11 +217,7 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
       const { launch } = acquired;
       const child = await this.spawnLaunch(launch);
       child.memoryCapBytes = memoryCapBytes;
-      const kind = held?.agent ? 'agent' : held?.work;
-      if (kind) {
-        started = child.containerName;
-        this.work.start(started, kind);
-      }
+      started = this.count(child.containerName, start, held);
       child.once('close', cleanup);
       child.once('error', cleanup);
       return child;
@@ -198,6 +225,16 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
       cleanup();
       throw error;
     }
+  }
+
+  /** Counts a started container in the running work under its start, linked to its need. Returns its name, or '' for a container that is not counted. */
+  private count(name: string, start: string, held: SpawnHold | undefined): string {
+    const kind = held?.agent ? 'agent' : held?.work;
+    if (!kind) {
+      return '';
+    }
+    this.work.start(name, kind, { start, need: held?.need ?? held?.agent?.need });
+    return name;
   }
 
   private async spawnLaunch(launch: Omit<SandboxLaunch, 'workRoots' | 'emptyWork'>): Promise<SandboxChild> {
