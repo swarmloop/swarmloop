@@ -95,7 +95,7 @@ The runs are counted from the last report or from the merge of the last tuning t
 It also comes at once when the checks and CI of the last 20 finished runs have become twice as slow as their lowest median since the last tuning task merged.
 No report is sent for a repository with fewer than 5 finished runs, or while a task that tunes its checks is open.
 The report holds the median minutes a run spends in checks and in CI, then each check and each CI job, ordered by the hours it costs.
-A check shows how often it ran, its median and longest minutes, its wait for a place, the cores it holds and uses, the returns it caused and its passes after a failure.
+A check shows how often it ran, its median and longest minutes, its wait for a place, the median cores its runs held and the cores it uses, the returns it caused and its passes after a failure.
 A CI job shows its median and longest minutes, its set-up and its own minutes, its wait for a runner, the returns it caused and its passes on a re-run, and the report names the job that ends last.
 It lists each flaky test or job recorded since the last tuning task started, with how often it was recorded and in which runs, whatever runs the report covers.
 It also gives the same figures of the report before it, and the tuning task merged between the two.
