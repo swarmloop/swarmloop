@@ -39,6 +39,7 @@ export type BacklogTurnAction = Reasoned &
   (
     | { action: 'proposeMilestone'; title: string; goal: string }
     | { action: 'acceptMilestone'; milestone: number }
+    | { action: 'deleteMilestone'; milestone: number }
     | { action: 'addRequirements'; milestone: number; texts: string[] }
     | { action: 'recordDecision'; text: string }
     | { action: 'addTasks'; tasks: AddTaskBody[] }
@@ -101,6 +102,7 @@ const instruction = Joi.string();
 const ACTIONS: Record<BacklogTurnAction['action'], Joi.ObjectSchema> = {
   proposeMilestone: onBacklog({}, proposeMilestoneBody),
   acceptMilestone: onBacklog({ milestone: milestoneNumber.required() }),
+  deleteMilestone: onBacklog({ milestone: milestoneNumber.required() }),
   addRequirements: onBacklog({ milestone: milestoneNumber.required() }, addRequirementsBody),
   recordDecision: onBacklog({}, recordDecisionBody),
   addTasks: onBacklog({ tasks: addTasksBody.required() }),
@@ -182,7 +184,7 @@ const action = requiredBy(
     proof: optionalOf(addTaskBody, 'proof', DESCRIPTIONS.proof),
     attachments: optionalOf(addTaskBody, 'attachments', DESCRIPTIONS.attachments),
     milestone: milestoneNumber.description(
-      'The number of the milestone. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
+      'The number of the milestone; acceptMilestone, deleteMilestone: the milestone to accept, or to delete with its requirements and its tasks. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
     ),
     goal: optionalOf(proposeMilestoneBody, 'goal', 'proposeMilestone: the goal of the milestone'),
     texts: optionalOf(addRequirementsBody, 'texts', 'addRequirements: one requirement per entry'),

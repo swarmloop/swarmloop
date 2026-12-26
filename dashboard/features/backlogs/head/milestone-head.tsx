@@ -50,7 +50,15 @@ export function MilestoneHead({
           mergeMode={view.mergeMode}
           paused={view.paused}
           actions={
-            <MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onItems={onItems} />
+            <MilestoneActions
+              view={view}
+              block={block}
+              pick={pick}
+              owner={owner}
+              login={login}
+              onItems={onItems}
+              onSelect={onSelect}
+            />
           }
         />
       )}

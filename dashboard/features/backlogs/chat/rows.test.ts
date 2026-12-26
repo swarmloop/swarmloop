@@ -206,6 +206,13 @@ describe('liveOffers', () => {
     ]);
   });
 
+  it('a message that proposed a deleted milestone offers no start when a later milestone is proposed under a new number', () => {
+    // M3 was proposed, then deleted; the next proposal is M4, never M3 again.
+    const view = backlogView({ milestones: [milestone({ number: 4, status: 'proposed' })], tasks: [] });
+
+    expect(liveOffers(planner({ proposes: 3, offers: [{ milestone: 3 }] }), view, 4, [])).toEqual([]);
+  });
+
   it('keeps an offered task only while it has not started, and is not settled, whatever its milestone', () => {
     // The names come from the chat, not from the tasks the page shows: the view holds none of them.
     const names = [

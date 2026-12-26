@@ -1,6 +1,6 @@
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogFigures } from '@contract/backlog/figures';
-import type { OverviewMilestone } from '@contract/api';
+import type { OverviewMilestone, OverviewScope } from '@contract/api';
 import { boardBacklog } from './backlog-fixtures';
 import { PICTURE_COST, PICTURE_GOAL, pictureScopes } from './overview-picture';
 
@@ -59,5 +59,22 @@ export function pictureFigures(template: BacklogFigures, name: string): BacklogF
   const [scope] = pictureScopes();
   if (scope === undefined || template.active === null) return template;
   const active: OverviewMilestone = { ...template.active, backlog: name, cost: PICTURE_COST };
-  return { ...template, backlog: name, scope: { ...scope, backlog: name }, proposed: [], shown: 1, active };
+  return {
+    ...template,
+    backlog: name,
+    scope: { ...scope, backlog: name, milestones: oneTaskQueued(scope) },
+    proposed: [],
+    shown: 1,
+    active,
+  };
+}
+
+/** The queued milestone as the picture shows it: its one task, `f130`, waiting, where the Overview's picture counts nine. */
+function oneTaskQueued(scope: OverviewScope): OverviewScope['milestones'] {
+  const waiting = { merged: 0, running: 0, waiting: 1, total: 1, percent: 0, epics: 0, subtasks: 1 };
+  return scope.milestones.map((pick) =>
+    pick.status === 'proposed' || pick.status === 'queued'
+      ? { ...pick, block: { ...pick.block, tasks: { ...pick.block.tasks, ...waiting } } }
+      : pick,
+  );
 }

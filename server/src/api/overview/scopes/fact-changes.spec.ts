@@ -291,6 +291,23 @@ describe('BacklogFacts.apply', () => {
         );
       }));
 
+    it('drops a milestone that was deleted with its tasks', () =>
+      withWorld(async (world) => {
+        const { app, shop } = world;
+        const backlogs = app.get(BacklogRepository);
+        const queued = (await backlogs.milestones(shop.backlogId)).find(({ number }) => number === 2)!;
+        const own = (await backlogs.tasks(shop.backlogId)).filter((task) => task.milestoneId === queued.id);
+        await expectHeldToEqualFresh(
+          world,
+          async () => {
+            await backlogs.deleteTasks(own.map((task) => task.id as number));
+            await backlogs.deleteMilestone(queued.id as number);
+          },
+          [],
+          [backlog('shop', { milestones: [2], removedTasks: own.map((task) => task.slug) })],
+        );
+      }));
+
     it('reads the rows of a task saved, and of a task moved to another milestone with its parts', () =>
       withWorld(async (world) => {
         const { data, shop } = world;

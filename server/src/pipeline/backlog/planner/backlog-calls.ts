@@ -88,6 +88,8 @@ export class PlannerBacklogCalls {
         return this.actions.proposeMilestone(owner, name, { title: action.title, goal: action.goal }, context);
       case 'acceptMilestone':
         return this.actions.acceptMilestone(owner, name, action.milestone, context);
+      case 'deleteMilestone':
+        return this.actions.deleteMilestone(owner, name, action.milestone, context);
       case 'addRequirements':
         return this.actions.addRequirements(owner, name, action.milestone, { texts: action.texts }, context);
       case 'recordDecision':

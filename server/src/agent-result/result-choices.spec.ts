@@ -10,6 +10,7 @@ const choiceLines = lines.filter((line) => / needs: /.test(line));
 const RECORDED = [
   '- proposeMilestone needs: title (string), goal (string); may also give: reason (string)',
   '- acceptMilestone needs: milestone (number); may also give: reason (string)',
+  '- deleteMilestone needs: milestone (number); may also give: reason (string)',
   '- addRequirements needs: milestone (number), texts (array of string); may also give: reason (string)',
   '- recordDecision needs: text (string); may also give: reason (string)',
   '- addTasks needs: tasks (array of object); may also give: reason (string)',
@@ -31,7 +32,7 @@ const RECORDED = [
   '- skipTask needs: run (string), task (string); may also give: reason (string)',
   '- stop needs: run (string); may also give: reason (string)',
   '- offerRun needs: nothing; may also give: milestone (number), task (string), reason (string)',
-  '- actions[].action (one of "proposeMilestone", "acceptMilestone", "addRequirements", "recordDecision", "addTasks", "changeTask", "deleteTask", "skipBacklogTask", "addItem", "moveItem", "dropItem", "pause", "unpause", "closeRequirement", "answerRun", "passQuestion", "planChat", "resume", "replay", "rebase", "skipTask", "stop", "offerRun", required): The action to take; the fields it needs are listed under it',
+  '- actions[].action (one of "proposeMilestone", "acceptMilestone", "deleteMilestone", "addRequirements", "recordDecision", "addTasks", "changeTask", "deleteTask", "skipBacklogTask", "addItem", "moveItem", "dropItem", "pause", "unpause", "closeRequirement", "answerRun", "passQuestion", "planChat", "resume", "replay", "rebase", "skipTask", "stop", "offerRun", required): The action to take; the fields it needs are listed under it',
   '- actions[].reason (string, optional): One line that says why. For answerRun, passQuestion and recordDecision it is shown to the person as an info line; for answerRun it is also kept as a decision. passQuestion needs it',
   '- actions[].title (string, optional): The title',
   '- actions[].description (string, optional): The brief of the task',
@@ -41,7 +42,7 @@ const RECORDED = [
   '- actions[].files (array of string, optional): The files it changes',
   "- actions[].proof (array of string, optional): The tests or checks that prove it, each one something the task's own run can check (a test, a check command or a CI job of its repository); never git, which a planner turn does not have",
   '- actions[].attachments (array of string, optional): The ids of the files that go on the task, as the chat message or the task shows them; an id may also be a picture of a run, `<run key>:<file>`, as the `pictures:` line of a task shows it; a change gives the whole list the task keeps',
-  '- actions[].milestone (number, optional): The number of the milestone. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
+  '- actions[].milestone (number, optional): The number of the milestone; acceptMilestone, deleteMilestone: the milestone to accept, or to delete with its requirements and its tasks. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
   '- actions[].goal (string, optional): proposeMilestone: the goal of the milestone',
   '- actions[].texts (array of string, optional): addRequirements: one requirement per entry',
   '- actions[].tasks (array of object, optional): addTasks: the tasks to add',
@@ -84,7 +85,7 @@ const actionNames = (): string[] => {
 
 describe('choiceList for the backlog turn', () => {
   it('has one line for each of the actions the definition allows, in order', () => {
-    expect(actionNames()).toHaveLength(23);
+    expect(actionNames()).toHaveLength(24);
     expect(choiceLines.map((line) => line.split(' ')[1])).toEqual(actionNames());
   });
 

@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import type { BacklogItemsPart } from '../../../contract/backlog/chat';
 import type { MoveMilestoneBody } from '../../../contract/commands/backlog-actions';
+import type { BacklogWriters } from '../../../history/backlog/writers';
 import { BacklogActionSupport, outcome, type Milestone } from './action-support';
 import { BacklogQueries } from '../queries';
 import { orderByQueue } from '../scheduling/rules';
@@ -50,11 +51,7 @@ export class MilestoneMoves {
         group.find((other) => other.id === milestone.id) as (typeof group)[number],
         ...others.slice(at),
       ];
-      const first = this.firstLink(milestones, milestone.status);
-      for (const [index, placed] of ordered.entries()) {
-        const link = index === 0 ? first : ordered[index - 1].id;
-        if ((placed.queuedAfterId ?? null) !== link) await writers.saveMilestone({ ...placed, queuedAfterId: link });
-      }
+      await this.relink(writers, milestones, milestone.status, ordered);
       await this.moves.rechain(writers, backlog, who);
       await this.support.record(writers, backlog.id as number, who, 'move milestone', {
         milestone: `M${number}`,
@@ -62,6 +59,28 @@ export class MilestoneMoves {
       });
     });
     return outcome<undefined>(this.queries, change);
+  }
+
+  /**
+   * Links the milestones of one status group in `ordered`, saving only those whose link changes: the first one to the
+   * active milestone for the queued ones and to nothing for the proposed ones, each other one to the one before it.
+   * Gives back `milestones` as they are stored after the links.
+   */
+  async relink(
+    writers: BacklogWriters,
+    milestones: Milestone[],
+    status: Milestone['status'],
+    ordered: Milestone[],
+  ): Promise<Milestone[]> {
+    const first = this.firstLink(milestones, status);
+    const saved = new Map<number, Milestone>();
+    for (const [index, placed] of ordered.entries()) {
+      const link = index === 0 ? first : (ordered[index - 1].id as number);
+      if ((placed.queuedAfterId ?? null) !== link) {
+        saved.set(placed.id as number, await writers.saveMilestone({ ...placed, queuedAfterId: link }));
+      }
+    }
+    return milestones.map((milestone) => saved.get(milestone.id as number) ?? milestone);
   }
 
   /** The milestone it follows: null for the first place, else one of the same status that is not the milestone itself. */

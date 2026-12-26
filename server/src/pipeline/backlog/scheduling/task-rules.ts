@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { ChangeTaskBody } from '../../../contract/commands/backlog-actions';
 import { settled } from '../../../contract/steps/subtask';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
+import type { MilestoneRecord } from '../../../history/backlog/writers';
 import { noFileWords } from '../../../steps/plan/tasks';
 import { findCycle, REQUIREMENT_REF } from './task-graph';
 
@@ -89,6 +90,31 @@ export function checkChangeAllowed(
 /** A delete is refused for a started task; skipping is the way out. */
 export function checkNotStartedForDelete(task: Pick<BacklogTaskRecord, 'slug' | 'runKey'>): void {
   if (isStarted(task)) throw new ConflictException(`${task.slug} has started: skip it instead`);
+}
+
+/**
+ * Why a milestone cannot be deleted, as a sentence; null when it can. Only a proposed or a queued milestone goes, none of
+ * its tasks has started, and no task outside it declares a dependency on one of its tasks or on one of its requirements
+ * (the chain's edges are made again by the delete itself).
+ */
+export function milestoneDeleteRefusal(
+  milestone: Pick<MilestoneRecord, 'number' | 'status'> & { id?: number },
+  tasks: Pick<BacklogTaskRecord, 'slug' | 'runKey' | 'depends' | 'chained' | 'milestoneId'>[],
+): string | null {
+  const label = `M${milestone.number}`;
+  if (milestone.status !== 'proposed' && milestone.status !== 'queued') {
+    return `${label} is ${milestone.status}: only a proposed or a queued milestone can be deleted`;
+  }
+  const own = tasks.filter((task) => task.milestoneId === milestone.id);
+  const started = own.find(isStarted);
+  if (started) return `${label} cannot be deleted: ${started.slug} has started`;
+  const ownRefs = new RegExp(`^M${milestone.number}\\.R\\d+$`);
+  for (const other of tasks.filter((task) => task.milestoneId !== milestone.id)) {
+    const declared = other.depends.filter((slug) => !(other.chained ?? []).includes(slug));
+    const needed = declared.find((id) => ownRefs.test(id) || own.some((task) => task.slug === id));
+    if (needed) return `${label} cannot be deleted: ${other.slug} depends on ${needed}`;
+  }
+  return null;
 }
 
 /** A task that is merged or skipped no longer changes. */

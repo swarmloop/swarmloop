@@ -172,6 +172,16 @@ describe('BacklogActions', () => {
       await expect(harness.actions.runBacklog('ada', 'shop')).rejects.toThrow(ConflictException);
     }));
 
+  it('a new milestone takes the number after the highest one the backlog ever gave', () =>
+    withActions(async (harness) => {
+      await withMilestones(harness, 3);
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Part 4', goal: '' });
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Part 5', goal: '' });
+      expect((await harness.queries.view('shop')).milestones.map((milestone) => milestone.number)).toEqual([
+        1, 2, 3, 4, 5,
+      ]);
+    }));
+
   it('refuses to accept a milestone while work is left, and leaves it active', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 1);

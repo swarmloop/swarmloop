@@ -77,6 +77,19 @@ describe('BacklogLive', () => {
       expect(events[0].items?.lastDecisionId).toBe(events[0].items?.decisions[0].id);
     }));
 
+  it("a deleted milestone leaves the items part's order, and its tasks are removed", () =>
+    withActions(async (harness) => {
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Two', goal: '' });
+      await harness.actions.addTasks('ada', 'shop', [task('keep', { milestone: 1 }), task('gone', { milestone: 2 })]);
+
+      const batch = await heard(harness, () => harness.actions.deleteMilestone('ada', 'shop', 2).then(() => undefined));
+      const [event] = await liveOf(harness).parts(batch);
+
+      expect(event.items?.milestones.order).toEqual(['1']);
+      expect(event.items?.tasks).toMatchObject({ removed: ['gone'], order: ['keep'] });
+    }));
+
   it("sends the decision a planner's turn recorded and the count, with no task row", () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('one')]);

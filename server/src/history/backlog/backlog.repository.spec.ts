@@ -241,7 +241,7 @@ describe('BacklogRepository', () => {
       const [before] = await backlogs.tasks(backlog.id as number);
       expect(before.revision).toBe(0);
 
-      expect(await backlogs.claimTask(before.id as number, 0)).toBe(true);
+      expect(await backlogs.claimTasks([{ id: before.id as number, expectedRevision: 0 }])).toEqual([before.id]);
       await backlogs.saveTask({ ...before, note: 'waits' });
 
       const [after] = await backlogs.tasks(backlog.id as number);
@@ -254,10 +254,10 @@ describe('BacklogRepository', () => {
       await backlogs.saveTask(task(backlog.id as number, 'a'));
       const [{ id }] = await backlogs.tasks(backlog.id as number);
 
-      expect(await backlogs.claimTask(id as number, 0)).toBe(true);
-      expect(await backlogs.claimTask(id as number, 0)).toBe(false);
+      expect(await backlogs.claimTasks([{ id: id as number, expectedRevision: 0 }])).toEqual([id]);
+      expect(await backlogs.claimTasks([{ id: id as number, expectedRevision: 0 }])).toEqual([]);
       expect((await backlogs.tasks(backlog.id as number))[0].revision).toBe(1);
-      expect(await backlogs.claimTask(id as number, 1)).toBe(true);
+      expect(await backlogs.claimTasks([{ id: id as number, expectedRevision: 1 }])).toEqual([id]);
       expect((await backlogs.tasks(backlog.id as number))[0].revision).toBe(2);
     }));
 
@@ -267,16 +267,16 @@ describe('BacklogRepository', () => {
       await backlogs.saveTask(task(backlog.id as number, 'a'));
       const [{ id }] = await backlogs.tasks(backlog.id as number);
 
-      expect(await backlogs.holdTask(id as number, 0)).toBe(true);
+      expect(await backlogs.holdTasks([{ id: id as number, expectedRevision: 0 }])).toEqual([id]);
       expect((await backlogs.tasks(backlog.id as number))[0].revision).toBe(0);
 
-      expect(await backlogs.claimTask(id as number, 0)).toBe(true);
+      expect(await backlogs.claimTasks([{ id: id as number, expectedRevision: 0 }])).toEqual([id]);
       const claimed = await backlogs.tasks(backlog.id as number);
-      expect(await backlogs.holdTask(id as number, 0)).toBe(false);
+      expect(await backlogs.holdTasks([{ id: id as number, expectedRevision: 0 }])).toEqual([]);
       expect(await backlogs.tasks(backlog.id as number)).toEqual(claimed);
       expect(claimed[0].revision).toBe(1);
 
-      expect(await backlogs.holdTask(id as number, 1)).toBe(true);
+      expect(await backlogs.holdTasks([{ id: id as number, expectedRevision: 1 }])).toEqual([id]);
       expect((await backlogs.tasks(backlog.id as number))[0].revision).toBe(1);
     }));
 
@@ -348,7 +348,7 @@ describe('BacklogRepository', () => {
         expect((await backlogs.tasks(backlogId))[0].note).toBe('first');
 
         const second = await read();
-        await backlogs.claimTask(first.task.id as number, 0);
+        await backlogs.claimTasks([{ id: first.task.id as number, expectedRevision: 0 }]);
         expect(await backlogs.writeNote(second.run, 'second', live)).toBe(false);
 
         const claimed = await read();
@@ -464,7 +464,7 @@ describe('BacklogRepository', () => {
 
       await expect(
         backlogs.transaction(async (writers) => {
-          await writers.deleteTask(gone.id as number);
+          await writers.deleteTasks([gone.id as number]);
           throw new Error('stop');
         }),
       ).rejects.toThrow('stop');
@@ -475,6 +475,99 @@ describe('BacklogRepository', () => {
       expect(await query(`SELECT key FROM runs WHERE key = 'gone-1'`)).toEqual([]);
       expect(await query('SELECT COUNT(*) AS n FROM run_dependencies')).toEqual([{ n: 0 }]);
       expect(await query('SELECT COUNT(*) AS n FROM flows')).toEqual([{ n: 1 }]);
+    }));
+
+  it('deleting a milestone removes it and its requirements and names its number in the transaction change', () =>
+    withBacklogs(async (backlogs, db) => {
+      const id = (await seedBacklog(backlogs)).id as number;
+      const milestone = await backlogs.saveMilestone({
+        backlogId: id,
+        number: 2,
+        title: 'Second',
+        goal: '',
+        status: 'proposed',
+        createdAt: NOW,
+      });
+      await backlogs.saveRequirement({
+        milestoneId: milestone.id as number,
+        ref: 'M2.R1',
+        text: 'One',
+        status: 'open',
+      });
+      await backlogs.saveRequirement({
+        milestoneId: milestone.id as number,
+        ref: 'M2.R2',
+        text: 'Two',
+        status: 'open',
+      });
+
+      const { changes } = await backlogs.transactionChanges((writers) =>
+        writers.deleteMilestone(milestone.id as number),
+      );
+
+      expect(await backlogs.milestones(id)).toEqual([]);
+      expect(await db.app.get(DataSource).query('SELECT COUNT(*) AS n FROM backlog_requirements')).toEqual([{ n: 0 }]);
+      expect(changes).toMatchObject([{ backlog: 'swarmloop', milestones: [2], requirements: true }]);
+    }));
+
+  it('gives a milestone number one above the highest the backlog ever gave, and never a deleted one again', () =>
+    withBacklogs(async (backlogs) => {
+      const id = (await seedBacklog(backlogs)).id as number;
+      const add = async (number: number) =>
+        backlogs.saveMilestone({ backlogId: id, number, title: 'M', goal: '', status: 'proposed', createdAt: NOW });
+      await add(1);
+      const third = await add(3);
+
+      expect(await backlogs.claimMilestoneNumber(id)).toBe(4);
+      await backlogs.deleteMilestone(third.id as number);
+      expect(await backlogs.claimMilestoneNumber(id)).toBe(5);
+    }));
+
+  it('claims several tasks in one write, or none when one of them changed since', () =>
+    withBacklogs(async (backlogs) => {
+      const id = (await seedBacklog(backlogs)).id as number;
+      await backlogs.saveTask(task(id, 'a'));
+      await backlogs.saveTask(task(id, 'b'));
+      const [a, b] = await backlogs.tasks(id);
+      await backlogs.claimTasks([{ id: b.id as number, expectedRevision: 0 }]);
+
+      expect(
+        await backlogs.claimTasks([
+          { id: a.id as number, expectedRevision: 0 },
+          { id: b.id as number, expectedRevision: 0 },
+        ]),
+      ).toEqual([]);
+      expect((await backlogs.tasks(id)).map((record) => record.revision)).toEqual([0, 1]);
+
+      const moved = await backlogs.claimTasks([
+        { id: a.id as number, expectedRevision: 0 },
+        { id: b.id as number, expectedRevision: 1 },
+      ]);
+      expect(moved.sort()).toEqual([a.id, b.id].sort());
+      expect((await backlogs.tasks(id)).map((record) => record.revision)).toEqual([1, 2]);
+    }));
+
+  it('holds several tasks in one write and leaves their revisions, or holds none when one of them changed since', () =>
+    withBacklogs(async (backlogs) => {
+      const id = (await seedBacklog(backlogs)).id as number;
+      await backlogs.saveTask(task(id, 'a'));
+      await backlogs.saveTask(task(id, 'b'));
+      const [a, b] = await backlogs.tasks(id);
+      await backlogs.claimTasks([{ id: b.id as number, expectedRevision: 0 }]);
+
+      expect(
+        await backlogs.holdTasks([
+          { id: a.id as number, expectedRevision: 0 },
+          { id: b.id as number, expectedRevision: 0 },
+        ]),
+      ).toEqual([]);
+
+      const held = await backlogs.holdTasks([
+        { id: a.id as number, expectedRevision: 0 },
+        { id: b.id as number, expectedRevision: 1 },
+      ]);
+      expect(held.sort()).toEqual([a.id, b.id].sort());
+      expect((await backlogs.tasks(id)).map((record) => record.revision)).toEqual([0, 1]);
     }));
 
   it('shows the settled status a task keeps over the state of its run', () =>

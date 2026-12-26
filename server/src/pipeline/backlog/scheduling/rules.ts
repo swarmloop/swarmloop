@@ -57,10 +57,6 @@ export function checkWorkDone(
   );
 }
 
-export function nextMilestoneNumber(numbers: number[]): number {
-  return Math.max(0, ...numbers) + 1;
-}
-
 /** The refs of new requirements of a milestone: one past the highest taken, never reused. */
 export function nextRequirementRefs(milestone: number, taken: string[], count: number): string[] {
   const prefix = `M${milestone}.R`;

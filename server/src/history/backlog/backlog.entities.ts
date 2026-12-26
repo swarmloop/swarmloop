@@ -32,6 +32,10 @@ export class BacklogEntity {
   /** When the newest message of the planner chat was written; null while there is none. */
   @Column({ name: 'last_message_at', type: 'text', nullable: true })
   lastMessageAt!: string | null;
+
+  /** The highest milestone number the backlog gave; only `claimMilestoneNumber` writes it, so no save puts an older one back. */
+  @Column({ name: 'last_milestone_number', type: 'bigint', default: 0, insert: false, update: false, select: false })
+  lastMilestoneNumber?: string;
 }
 
 @Entity('backlog_milestones')

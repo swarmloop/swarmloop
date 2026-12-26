@@ -358,4 +358,24 @@ describe('the fixture API', () => {
     expect(status).toBe(404);
     expect(body).toEqual({ message: 'No fixture answer for /projects' });
   });
+
+  it('opens a drop backlog with two milestones, and a delete of the second leaves it and its tasks out of every later read', async () => {
+    const name = 'drop-fixture-api';
+    const before = (await answer(`/backlogs/${name}?milestone=all`)).body as BacklogView;
+    expect(before.milestones.map((item) => item.number)).toEqual([1, 2]);
+    expect(before.tasks.filter((item) => item.milestone === 2)).toHaveLength(2);
+    expect(before.requirements.filter((item) => item.milestone === 2)).toHaveLength(4);
+
+    const part = (await answer(`/backlogs/${name}/milestones/2`, 'DELETE')).body as BacklogItemsPart;
+
+    expect(part.milestones.order).toEqual(['1']);
+    expect(part.tasks.removed).toEqual(['drop-one', 'drop-two']);
+    const after = (await answer(`/backlogs/${name}?milestone=all`)).body as BacklogView;
+    expect(after.milestones.map((item) => item.number)).toEqual([1]);
+    expect(after.tasks.map((item) => item.slug)).toEqual(['steady']);
+    const figures = (await answer('/backlog-figures')).body as BacklogFiguresView;
+    expect(figures.backlogs.find((item) => item.backlog === name)?.scope.milestones.map((item) => item.number)).toEqual(
+      [1],
+    );
+  });
 });
