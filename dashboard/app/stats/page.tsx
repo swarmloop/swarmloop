@@ -1,17 +1,29 @@
 'use client';
 
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
-import { AtAGlance, StatsSection } from '../../features/stats';
+import type { ReactElement } from 'react';
+import { useSelectedBacklog } from '../../features/shell';
+import { AtAGlance, ChecksAndCi, StatsFrame, StatsSection } from '../../features/stats';
+import { useViewUrl } from '../../lib/view-url';
+import { statsTabOf } from '../../lib/view-paths';
 
-export default function StatsPage(): React.ReactElement {
+function ChecksTab(): ReactElement {
+  const { name } = useSelectedBacklog();
+  return <ChecksAndCi backlog={name} />;
+}
+
+/** The Stats page of both tabs: `/stats/checks` serves this page too, so a tab change by the path swaps the tab and not the route. */
+export default function StatsPage(): ReactElement {
+  const { pathname } = useViewUrl();
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, maxWidth: 1480 }}>
-      <Typography variant="h5" component="h1">
-        Stats
-      </Typography>
-      <AtAGlance />
-      <StatsSection />
-    </Box>
+    <StatsFrame>
+      {statsTabOf(pathname) === 'checks' ? (
+        <ChecksTab />
+      ) : (
+        <>
+          <AtAGlance />
+          <StatsSection />
+        </>
+      )}
+    </StatsFrame>
   );
 }
