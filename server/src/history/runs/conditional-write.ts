@@ -8,7 +8,6 @@ import { transaction } from '../database/transaction';
 import { addOutcomeChange, OUTCOME_COLUMNS, type OutcomeColumns } from '../kept-figures/run-outcome';
 import { inStatusChange, OPEN_ITEM_COLUMNS, STATE_READ_COLUMNS, stampEndedAt, stampWaitSince } from '../run-state';
 import { adoptRow, changedColumns, readValue } from './run-read';
-import type { RunOpenItems } from './run-open-items';
 
 /**
  * Writes `changed` and `extra` to the row with this id, on the condition that each changed column still holds the
@@ -79,7 +78,7 @@ interface StoredChange {
 export interface RunChangeDeps {
   dataSource: DataSource;
   clock: Clock;
-  openItems: RunOpenItems;
+  openItems: { hold(manager: EntityManager, ref: { id: number }, row?: RunEntity): Promise<RunEntity | null> };
   notify: (key: string, columns: readonly string[], row: RunEntity) => void;
 }
 
