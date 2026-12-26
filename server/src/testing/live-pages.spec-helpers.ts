@@ -76,9 +76,10 @@ abstract class OpenPage {
     }
   }
 
-  /** Connects the socket again and reads what a reconnect reads. */
-  async reopen(): Promise<void> {
+  /** Connects the socket again; the answer is what resolves once the page holds what a reconnect gives it. */
+  async reopen(): Promise<() => Promise<void>> {
     await connect(this.socket);
+    return async () => undefined;
   }
 
   protected later(work: () => Promise<void>): void {
@@ -244,12 +245,11 @@ class OverviewPage extends OpenPage {
     return shownOverview(new RouteReads(this.app), 'all');
   }
 
-  override async reopen(): Promise<void> {
+  override async reopen(): Promise<() => Promise<void>> {
     const answered = new Promise<void>((resolve) => this.socket.once('overview', () => resolve()));
     this.socket.once('connect', () => this.socket.emit('overview', { range: 'all', tz: TZ }));
     await connect(this.socket);
-    await pass();
-    await answered;
+    return () => answered;
   }
 
   protected override async remount(): Promise<void> {
@@ -277,11 +277,6 @@ class ListPage extends OpenPage {
   shown(): ReturnType<typeof shownRuns> {
     return shownRuns(new RouteReads(this.app), this.list.part);
   }
-
-  override async reopen(): Promise<void> {
-    await connect(this.socket);
-    await pass();
-  }
 }
 
 /** Done lately: the items of the `done` events, each with the merge request link it carries. */
@@ -307,11 +302,6 @@ class DonePage extends OpenPage {
 
   shown(): Promise<ShownDone> {
     return shownDone(new RouteReads(this.app));
-  }
-
-  override async reopen(): Promise<void> {
-    await connect(this.socket);
-    await pass();
   }
 }
 
@@ -348,15 +338,14 @@ class StatsPage extends OpenPage {
     return shownStats(new RouteReads(this.app));
   }
 
-  override async reopen(): Promise<void> {
+  override async reopen(): Promise<() => Promise<void>> {
     const answered = new Promise<void>((resolve) => this.socket.once('stats', () => resolve()));
     this.socket.once('connect', () => {
       this.socket.emit('stats', { days: 0, tz: TZ });
       void this.rows.watch(this.socket);
     });
     await connect(this.socket);
-    await pass();
-    await answered;
+    return () => answered;
   }
 }
 
@@ -374,9 +363,9 @@ class EpicPage extends OpenPage {
   }
 
   /** A reconnect watches the run again: the page holds its flow once the watch is answered. */
-  override async reopen(): Promise<void> {
+  override async reopen(): Promise<() => Promise<void>> {
     await super.reopen();
-    await this.page.watched();
+    return () => this.page.watched();
   }
 
   held(): HeldRunPage['flow'] {
@@ -485,8 +474,10 @@ export class LivePages {
   async awayDuring(work: () => Promise<void>): Promise<void> {
     for (const socket of this.sockets) socket.disconnect();
     await work();
-    for (const [, page] of this.each()) await page.reopen();
+    const answers: Array<() => Promise<void>> = [];
+    for (const [, page] of this.each()) answers.push(await page.reopen());
     await this.settle();
+    for (const answer of answers) await answer();
   }
 
   /** The characters each page received since the last reset: its socket messages plus the reads it made. */
