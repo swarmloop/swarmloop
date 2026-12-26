@@ -1,8 +1,11 @@
 import { CONTRACT_KIND, SUBTASKS_KIND, type Subtask } from '../../contract/steps/subtask';
 import { subtaskAnswer, type SubtaskAnswerResult } from '../../agent-result/definitions/starter/subtask-answer';
-import { starterAnswer, type StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
+import {
+  starterAnswer,
+  type PlannerChange,
+  type StarterAnswerResult,
+} from '../../agent-result/definitions/starter/answer';
 import { resultArtifactCodec } from '../../agent-result/result-codec';
-import type { PlannerChange } from '../implement/asking/planner-changes';
 import { artifact, firstLine, jsonArrayCodec, listSummary, type Artifact } from './artifact';
 
 /** The start of a part that was refused as already running; `key` names the event it is for. */
@@ -56,10 +59,10 @@ export const SPLIT_ARTIFACTS = {
   }),
   /**
    * The changes a turn of the epic's planner made outside the pass, each `{ key, at, source, answer }`, kept until the
-   * pass takes them. Written inside the planner's turn, not by a step.
+   * pass takes them. Written inside the planner's turn; the implement pass lists it as an output to reread it, as it does `starterTaken`.
    */
   plannerChanges: artifact('planner_changes', {
-    writers: ['plan'],
+    writers: ['implement'],
     readers: [],
     external: true,
     codec: jsonArrayCodec<PlannerChange>(),

@@ -42,6 +42,15 @@ export interface StarterAnswerResult extends PartActions {
   waitFor?: Need[];
 }
 
+/** A change a turn of the epic's planner made outside the pass, stored until the pass takes it. `key` names the event. */
+export interface PlannerChange {
+  key: string;
+  at: string;
+  /** Who asked for it, in the words of the plan revision's reason. */
+  source: string;
+  answer: StarterAnswerResult;
+}
+
 const reason = Joi.string().required().description('Why');
 
 const escalate = Joi.string().description(

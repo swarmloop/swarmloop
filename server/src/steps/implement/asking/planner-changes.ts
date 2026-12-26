@@ -1,14 +1,5 @@
-import type { StarterAnswerResult } from '../../../agent-result/definitions/starter/answer';
+import type { PlannerChange } from '../../../agent-result/definitions/starter/answer';
 import { applyStarterAnswer, type AppliedAnswer, type StarterState } from './starter-actions';
-
-/** A change a turn of the epic's planner made outside the pass, stored until the pass takes it. `key` names the event. */
-export interface PlannerChange {
-  key: string;
-  at: string;
-  /** Who asked for it, in the words of the plan revision's reason. */
-  source: string;
-  answer: StarterAnswerResult;
-}
 
 /** What taking one change did: the change, and what its answer did against the tasks its earlier changes left. */
 interface TakenChange {
@@ -55,3 +46,5 @@ export function withPending(
   }
   return { state: current, taken: done };
 }
+
+export type { PlannerChange };
