@@ -6,12 +6,26 @@ import { REVIEW_DIFF_PATH, REVIEW_DIFF_READ } from './code-review/input/review-d
 import { withAttachments } from './shared/prompts/attachments-section';
 import { alsoReadLine, skillFileReads, withLogReads, withOutsideReads } from './shared/requirement-reads/outside-reads';
 import { unallowedReads } from './shared/requirement-reads/outside-reads.spec-helpers';
-import { skillPrompt, workingDirectoryBlock } from './shared/prompts/skill-prompt';
+import { skillInstructions, skillMessage, workingDirectoryBlock } from './shared/prompts/skill-prompt';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 
 const GOLDEN = join(__dirname, '../testing/golden');
 const BASE = '/work/brief/skills/implement/project-base.md';
 const METHOD = '/work/brief/skills/plan/legacy-rewrite.md';
 const MOUNTS = [{ hostPath: '/tmp/prompt-reads-missing', containerPath: '/work/api' }];
+
+/** What an agent is given on a launch: the skill as its instructions, then the visit's message. */
+function agentText(
+  skill: string,
+  requirements: string,
+  names: string[],
+  sections: { heading: string; body: string }[],
+  mounts: SandboxMount[],
+  options: { reads?: (typeof REVIEW_DIFF_READ)[] } = {},
+): string {
+  return `${skillInstructions(skill)}\n\n${skillMessage(skill, requirements, names, sections, mounts, options)}`;
+}
+
 const STEPS = ['research', 'plan', 'plan-improve', 'implement', 'implement-improve', 'code-review'];
 const NAMED = /^(code-review\.|implement.*\.json|plan\.[\w-]*written|plan-improve\.|research\.)/;
 
@@ -57,19 +71,19 @@ describe('every path a prompt asks an agent to read is allowed by its block', ()
   it.each(['research', 'plan-improve', 'implement-improve', 'code-review/report'])(
     'adds no Also read line to the %s prompt',
     (skill) => {
-      expect(skillPrompt(skill, '{}', ['api'], [], MOUNTS)).not.toContain('Also read');
+      expect(agentText(skill, '{}', ['api'], [], MOUNTS)).not.toContain('Also read');
     },
   );
 
   it.each(['plan', 'implement', 'code-review/requirements'])('allows the project base in the %s prompt', (skill) => {
-    const prompt = skillPrompt(skill, '{}', ['api'], [], MOUNTS);
+    const prompt = agentText(skill, '{}', ['api'], [], MOUNTS);
     expect(prompt).toContain(BASE);
     expect(unallowedReads(prompt)).toEqual([]);
   });
 
   it('allows the diff in a reviewer prompt, and in its resumed and continued prompts', () => {
     const sections = [{ heading: 'Diff', body: `The complete diff is ${REVIEW_DIFF_PATH}. Read that file.` }];
-    const first = skillPrompt('code-review/requirements', '{}', ['api'], sections, MOUNTS, {
+    const first = agentText('code-review/requirements', '{}', ['api'], sections, MOUNTS, {
       reads: [REVIEW_DIFF_READ],
     });
     expect(first).toContain(
@@ -83,7 +97,7 @@ describe('every path a prompt asks an agent to read is allowed by its block', ()
 
   it('allows the attachments folder and the log folder where a prompt names them', () => {
     const log = markedTail(['a', 'b', 'c'], 30, 2, 100, '/data/run-logs/k/checks-log.txt');
-    const first = `${skillPrompt('implement', '{}', ['api'], [{ heading: 'Checks', body: log }], MOUNTS)}`;
+    const first = skillMessage('implement', '{}', ['api'], [{ heading: 'Checks', body: log }], MOUNTS);
     const sent = withLogReads(withAttachments(first, ['spec.pdf']));
     expect(sent).toContain('/work/brief/attachments/spec.pdf');
     expect(unallowedReads(first)).toEqual(['/work/logs/checks-log.txt']);

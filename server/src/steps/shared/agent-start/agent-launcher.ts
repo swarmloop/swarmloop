@@ -24,10 +24,10 @@ import type { CallLink } from './agent-call-recorder';
 import type { OpenCall } from './open-call';
 import { ResultInvalid } from '../questions/answer-errors';
 import { assertNotStopped } from '../../../agent/run/step-stopped';
-import { AGENT_FOREGROUND_RULE, agentLanguageRule, readerPrompt } from '../prompts/skill-prompt';
+import { agentLanguageRule, readerPrompt } from '../prompts/skill-prompt';
 import { LaunchLanguage } from '../prompts/launch-language';
-import { withAttachments, type EpicFiles } from '../prompts/attachments-section';
-import { withLogReads } from '../requirement-reads/outside-reads';
+import type { EpicFiles } from '../prompts/attachments-section';
+import { launchInstructions, launchPrompts } from '../prompts/launch-text';
 import { plannerCall } from './call-context';
 import { StartWaits } from './start-waits';
 import { LimitFailover } from '../limits/limit-failover';
@@ -41,10 +41,6 @@ import { answerIsReadable, exchangeResult, resultFollowUpRequest, withAnswerErro
 import type { LaunchResult } from '../visits/result-exchange';
 import { readResult } from '../../../agent-result/read-result';
 import { RESULT_AS_BEFORE } from '../../../agent-result/result-prompt';
-
-function withRules(prompt: string, language: string): string {
-  return `${language}\n${AGENT_FOREGROUND_RULE}\n\n${prompt}`;
-}
 
 /**
  * The helper of the runtime that runs this launch, as the runtime interface takes it. Nothing when there is none, and
@@ -72,8 +68,10 @@ interface LaunchOwn {
   work: (item: AgentWork) => void;
   /** The files of the epics above the run, the nearest first. */
   epics: EpicFiles[];
-  /** The language rule the prompt starts with, for the person the launch is for. */
+  /** The language rule the instructions start with, for the person the launch is for. */
   language: string;
+  /** The role's instructions for the runtime of this launch, rendered once for the log row and the runner. */
+  instructions: string | undefined;
 }
 
 /** Starts one agent process for a step: the session slot, the prompt prefix, and the run's spend counters. */
@@ -225,7 +223,8 @@ export class AgentLauncher {
       resumed: chatId !== null,
     };
     recordStart(request, launch, row !== null, removed);
-    const call = await this.calls?.begin(request, { chatId, ...link });
+    const instructions = request.instructionsFor?.(request.runtime);
+    const call = await this.calls?.begin(request, { chatId, instructions, ...link });
     const feed = new AgentWorkFeed(
       [request.workspace, ...request.mounts.map((mount) => mount.containerPath)],
       runtimeFor(request.runtime).logEvent,
@@ -242,7 +241,18 @@ export class AgentLauncher {
     try {
       const epics = await this.epicFiles(request);
       const language = (await this.launchLanguage?.ruleFor(request)) ?? agentLanguageRule();
-      const input = this.agentInput(request, { sessionFile, chatId, call, loop, ending, feed, work, epics, language });
+      const input = this.agentInput(request, {
+        sessionFile,
+        chatId,
+        call,
+        loop,
+        ending,
+        feed,
+        work,
+        epics,
+        language,
+        instructions,
+      });
       result = await this.ran(request, input, call);
     } catch (error) {
       // A launch that ends before its spawn (an error or a stop) ends its start wait here, through the writer the spawn tells.
@@ -279,7 +289,7 @@ export class AgentLauncher {
 
   /** What the runner is given for one launch of the request: its prompt, its chat, and the spend counters of its owner. */
   private agentInput(request: AgentLaunchRequest, own: LaunchOwn): RunnerInput {
-    const { sessionFile, chatId, call, loop, ending, feed, work, epics, language } = own;
+    const { sessionFile, chatId, call, loop, ending, feed, work, epics, language, instructions } = own;
     const names = this.files?.names(request.key) ?? [];
     const startWaits = this.startWaits;
     startWaits?.register(request.key, request.run.recordStartWait);
@@ -289,11 +299,8 @@ export class AgentLauncher {
       // A launch killed mid-tool leaves a block open that would hold back every later launch's events.
       onLaunchEnd: bindToStepScope(() => feed.finish().forEach(work)),
       onStartWait: startWaits ? () => startWaits.changed(request.key) : undefined,
-      prompt: withRules(withLogReads(withAttachments(request.prompt, names, epics)), language),
-      freshPrompt:
-        request.freshPrompt === undefined
-          ? undefined
-          : withRules(withLogReads(withAttachments(request.freshPrompt, names, epics)), language),
+      ...launchPrompts(request, names, epics),
+      instructions: launchInstructions(language, instructions),
       workspace: request.workspace,
       sessionFile,
       runtime: request.runtime,

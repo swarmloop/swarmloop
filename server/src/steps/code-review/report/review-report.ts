@@ -18,9 +18,9 @@ import { assertRoute } from '../../contract/returns';
 import { routeToEnd } from '../../contract/route';
 import type { Route } from '../../contract/step-contract';
 import { agentFailure } from '../../shared/agent-start/agent-result';
-import { designRulesOf, projectRules } from '../../shared/git-work/project-rules';
+import { designRulesOf, skillInstructionsFor } from '../../shared/git-work/project-rules';
 import { appendImpact, mergeHandoff, textDocument, withImpact } from '../../shared/visits/handoff';
-import { skillPrompt } from '../../shared/prompts/skill-prompt';
+import { skillMessage } from '../../shared/prompts/skill-prompt';
 import { visitKillReason } from '../../shared/prompts/model-visit';
 import { REPORT_CONTINUE, reportFollowUp } from '../code-review.prompts';
 import { reportDocuments, reviewDocuments, summaryNote } from './record';
@@ -103,15 +103,11 @@ export async function writeReport(
     impact,
   );
   // The report never resumes a chat, so every prompt of it gets the full result text.
-  const fullFor = (runtime: string): string =>
-    [
-      skillPrompt('code-review/report', requirements, names, sections, mounts, {
-        rules: projectRules(names, mounts, runtime, false, design),
-      }),
-      resultPromptFor(reviewReport, null),
-    ].join('\n\n');
+  const full = [
+    skillMessage('code-review/report', requirements, names, sections, mounts),
+    resultPromptFor(reviewReport, null),
+  ].join('\n\n');
   const asked = agentFor(env, opened.run, 'code-review-report');
-  const full = fullFor(asked.runtime);
   const prompt = continued
     ? appendImpact(reportFollowUp(brief, implementation, list ? requirementsSection(list) : null), impact)
     : full;
@@ -135,7 +131,8 @@ export async function writeReport(
         prompt,
         failover: true,
         brief: full,
-        briefFor: fullFor,
+        briefFor: () => full,
+        instructionsFor: skillInstructionsFor('code-review/report', names, mounts, design),
         workspace: mounts[0]?.containerPath ?? '/work',
         mounts,
         auto,

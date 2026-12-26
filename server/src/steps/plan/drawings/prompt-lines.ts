@@ -12,7 +12,7 @@ export function pagesToDraw(checkPages: string[], looks: { page: string }[]): st
 
 /**
  * The lines that tell the plan agent how to draw the pages of the run: the design rules, each page to draw with its
- * sizes and schemes, the page as it is now, and how its drawings are kept. None for a project without screens.
+ * sizes and schemes, the page as it is now. None for a project without screens.
  */
 export function drawingPromptLines(input: {
   environment: EnvironmentConfig | undefined;
@@ -26,10 +26,6 @@ export function drawingPromptLines(input: {
     `The design rules of this project are in ${(environment.design ?? DEFAULT_DESIGN).rules}; the drawings follow them.`,
     ...pagesLines(screens, pages),
     ...baselineLines(baseline),
-    'Each state the task builds (an open tab, list, menu, dialog, drawer) is drawn too, as a drawing with its state.',
-    'A drawing is an HTML file of the run beside its renders, never a file of the repository; only its renders are pictures.',
-    'The plan lists the fixture files of each page in the items that build it, so the fixture holds the data the picture shows.',
-    'A canvas or WebGL scene keeps aria-busy="true" until its first frame is drawn, and then clears it.',
   ];
 }
 

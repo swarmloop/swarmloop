@@ -23,9 +23,9 @@ import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS
 import { AgentDoor } from '../shared/agent-start/agent-door';
 import { isSubtask, parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { assumptions, withHandoff } from '../shared/visits/handoff';
-import { skillPrompt } from '../shared/prompts/skill-prompt';
+import { skillMessage } from '../shared/prompts/skill-prompt';
 import { resumableChat } from '../../agent/run/session';
-import { designRulesOf, projectRules } from '../shared/git-work/project-rules';
+import { designRulesOf, skillInstructionsFor } from '../shared/git-work/project-rules';
 import { mountsForStep } from '../../git/repo-names';
 import { renderImpact, renderMechanisms, renderQuestions } from './record';
 import { partMechanismErrors } from './part-mechanisms';
@@ -150,11 +150,9 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     const storedList = await ctx.reread(ARTIFACTS.requirementList);
     const design = await designRulesOf(mounts);
     // Research shares a chat with plan; its session records which definition was actually sent last.
-    const promptFor = (runtime: string, received: string | null, resumed = false): string =>
+    const promptFor = (received: string | null): string =>
       [
-        skillPrompt('research', input.requirements, names, sections, mounts, {
-          rules: projectRules(names, mounts, runtime, resumed, design),
-        }),
+        skillMessage('research', input.requirements, names, sections, mounts),
         ...pageLines(pages),
         resultPromptFor(asked, received),
       ].join('\n\n');
@@ -166,8 +164,9 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     const epic = subtask ? await this.parentMechanisms(ctx.opened.run) : [];
     const parentPages = subtask ? await this.parentPages(ctx.opened.run) : null;
     const agentResult = await ctx.launch({
-      prompt: promptFor(runtime, received, Boolean(chat?.chatId)),
-      briefFor: (other) => promptFor(other, null),
+      prompt: promptFor(received),
+      briefFor: () => promptFor(null),
+      instructionsFor: skillInstructionsFor('research', names, mounts, design),
       mounts,
       continuePrompt: researchContinue(asked),
       briefing: { continued: chat !== null },

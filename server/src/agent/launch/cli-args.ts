@@ -4,7 +4,7 @@ import type { AgentPrintInput, AgentRuntime } from '../../integrations/agent-run
 
 /**
  * The CLI arguments of one launch, composed in one place: the brief directory when the launch has briefs, the run's log
- * directory, the runtime's print arguments, and then the effort when one is given.
+ * directory, the file of the agent's instructions when the launch has one, the runtime's print arguments, and then the effort when one is given.
  */
 export function cliArgs(
   runtime: AgentRuntime,
@@ -14,6 +14,7 @@ export function cliArgs(
   const args = [
     ...(options.briefs ? runtime.briefArgs() : []),
     ...runtime.readDirArgs(RUN_LOGS_PATH),
+    ...(input.instructionsFile ? runtime.instructionsArgs(input.instructionsFile) : []),
     ...runtime.printArgs(input),
   ];
   if (!options.effort) {

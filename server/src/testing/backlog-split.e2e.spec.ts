@@ -19,8 +19,8 @@ const TASKS_FIELD = '- tasks (array of object';
 describe('a backlog task offers the planner a split by the server SPLIT', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  /** Adds one task, whose row the task store makes, and starts it through the backlog's own start; returns the plan prompt. */
-  async function planPrompt(env: Record<string, string>): Promise<string> {
+  /** Adds one task, whose row the task store makes, and starts it through the backlog's own start; returns the plan launch's message and instructions. */
+  async function planPrompt(env: Record<string, string>): Promise<{ prompt: string; instructions: string }> {
     flow = await createFlowHarness(KEY, {
       env: { CHECKOUTS_ROOT: '.', ...FAKE_MODEL_KEY, ...env },
       realImplement: false,
@@ -63,20 +63,22 @@ describe('a backlog task offers the planner a split by the server SPLIT', () => 
     await flow.app.pipeline.step('plan', key);
     const prompts = flow.app.blocks.prompts.filter((item) => item.step === 'plan');
     expect(prompts).toHaveLength(1);
-    return prompts[0].prompt;
+    return prompts[0];
   }
 
   it('gives the plan prompt the parts line, the Split section and the tasks field when SPLIT is auto', async () => {
-    const prompt = await planPrompt({});
+    const { prompt, instructions } = await planPrompt({});
     expect(prompt).toContain(PARTS_LINE);
-    expect(prompt).toContain(SPLIT_SECTION);
     expect(prompt).toContain(TASKS_FIELD);
+    // The Split section is the plan skill's, so it comes as the launch's instructions, not in its message.
+    expect(instructions).toContain(SPLIT_SECTION);
+    expect(prompt).not.toContain(SPLIT_SECTION);
   });
 
   it('gives it none of the three when SPLIT is off', async () => {
-    const prompt = await planPrompt({ SPLIT: 'off' });
+    const { prompt, instructions } = await planPrompt({ SPLIT: 'off' });
     expect(prompt).not.toContain(PARTS_LINE);
-    expect(prompt).not.toContain(SPLIT_SECTION);
+    expect(instructions).not.toContain(SPLIT_SECTION);
     expect(prompt).not.toContain(TASKS_FIELD);
   });
 });

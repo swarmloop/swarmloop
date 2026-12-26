@@ -2,7 +2,6 @@ import type { Subtask } from '../../contract/steps/subtask';
 import { plan } from '../../agent-result/definitions/plan/plan';
 import { starterAnswer } from '../../agent-result/definitions/starter/answer';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { LINKED_CONTEXT, TASK_SCOPE } from '../shared/requirement-reads/requirements-brief';
 import { skillSection } from '../shared/prompts/skill-prompt';
 
 /** The prompt that finishes an interrupted plan in the same chat, which already holds the plan result prompt. */
@@ -14,16 +13,11 @@ export function planContinue(): string {
 }
 
 export function planFollowUp(answers: string, resultText: string, heading = 'Answers:'): string {
-  const lines = [
-    'The requirements in this message are the whole task. Read the working directory when it has source files.',
-    TASK_SCOPE,
-    `${LINKED_CONTEXT} Every item must still be this task. Do not add an item that belongs only to another ticket.`,
-    'Each item is the smallest change that does the work. Keep to the structure and patterns already in the tree, and keep it clean, simple, and straightforward: DRY, KISS, SOLID. Favor clear, well-factored code over clever or cramped code: each function, module, and layer has one clear responsibility. Reach for an abstraction when it makes the code clearer and matches how the tree is already organized; do not add a file, helper, or layer that does not earn its place or that the task does not need. When a change leaves a component, file, export, import, comment, or commented-out code with no remaining use, remove that leftover in the same change. Keep the behavior complete and reliable: the cases the requirement names work, and errors are handled the way the tree already handles them. Cover the change with tests in the style the tree already uses.',
-  ];
+  const lines: string[] = [];
   if (answers.trim()) {
-    lines.push('', heading, answers.trim());
+    lines.push(heading, answers.trim(), '');
   }
-  lines.push('', resultText);
+  lines.push(resultText);
   return lines.join('\n');
 }
 
@@ -49,16 +43,13 @@ export function planChatFollowUp(messages: readonly { text: string }[], resultTe
     '\n\n',
   );
   const words = messages.map((message) => message.text.trim()).join('\n\n');
-  return planFollowUp(words, [guidance, ...(subtask ? [SUBTASK_SCOPE] : []), resultText].join('\n\n'), PERSON_WORDS);
+  return planFollowUp(words, [guidance, ...subtaskScope(subtask), resultText].join('\n\n'), PERSON_WORDS);
 }
 
-/** What a subtask's planner may change when a person writes to it: its own task only. */
-const SUBTASK_SCOPE =
-  'You plan one task of an epic. Change only what this task owns. Send anything about another task or the contract as `decisions`, `question`, `outOfScope` or `escalate`, and do not change it yourself.';
-
-/** What the planner may do when it takes a person's message and no step runs. */
-export const NO_STEP_RUNS =
-  'No step runs now. You may only answer; or resume, and the run takes the change this message asks for before its next step; or replay from a step with an instruction, which is the replay prompt (to plan again, replay from plan). Give resume or replay only when the message asks for work, never both.';
+/** The rule of a subtask's planner, when a person writes to it: it changes its own task only. */
+function subtaskScope(subtask: boolean): string[] {
+  return subtask ? [skillSection('plan', 'Plan one task of an epic')] : [];
+}
 
 /** What the planner is told in its own chat when a person wrote to a run that no step drives: it answers, resumes or replays. */
 export function planChatTakes(messages: readonly { text: string }[], resultText: string, subtask = false): string {
@@ -67,41 +58,26 @@ export function planChatTakes(messages: readonly { text: string }[], resultText:
     skillSection('plan', 'Answer a person'),
     decideWhatYouHold(),
     escalateWhatYouDoNotHold(),
-    ...(subtask ? [SUBTASK_SCOPE] : []),
-    NO_STEP_RUNS,
+    ...subtaskScope(subtask),
+    skillSection('plan', 'No step runs'),
     `${PERSON_WORDS}\n${words}`,
     resultText,
   ].join('\n\n');
 }
 
-/** The rules of an amendment: the run already implemented, so the plan is changed and not made again. */
-const AMEND_RULES =
-  'The run already implemented part of this plan. Items already done stay done. In `plan`, give the whole checklist: keep every done item as it is, and add or change items only for what the message asks. Do not split the run into tasks.';
-
 /** What the planner is told in its own chat when a person wrote to a run that already implemented. */
 export function planChatAmends(messages: readonly { text: string }[], resultText: string, subtask = false): string {
-  return planChatFollowUp(messages, [AMEND_RULES, resultText].join('\n\n'), subtask);
+  return planChatFollowUp(
+    messages,
+    [skillSection('plan', 'Amend an implemented plan'), resultText].join('\n\n'),
+    subtask,
+  );
 }
-
-/** The rules of a split run that already started its tasks: the planner adds tasks and changes none. */
-const ADD_TASKS_RULES =
-  'The tasks of this run already started or merged. Started and merged tasks and the decisions of the contract stay as they are. In `tasks`, give only the tasks to add, with their `contract` entries and `keep` lines, and no `plan`. A task you add may depend on a task that is already there.';
 
 /** What the planner is told in its own chat when a person wrote to a split run whose tasks started. */
 export function planChatAddsTasks(messages: readonly { text: string }[], resultText: string): string {
-  return planChatFollowUp(messages, [ADD_TASKS_RULES, resultText].join('\n\n'));
+  return planChatFollowUp(messages, [skillSection('plan', 'Add tasks to a started split'), resultText].join('\n\n'));
 }
-
-/** What the planner may do besides deciding, when it is asked with the tasks of the run. */
-export const STARTER_ACTIONS = [
-  'Answer each question as a decision the subtask follows, in `decision`. You may also act on the task list, and every change needs its reason:',
-  '- `waitFor`: the tasks the asking task must wait for, when it needs their code before it can go on.',
-  '- `addTask`: a new task, added at the end of the list.',
-  '- `changeTask`: a change to a task that has not started, or to a started task that only gains files. `dropTask`: a task that has not started is dropped, with the reason.',
-  'A started or merged task is never dropped, and changed only to add files.',
-  "When a part's checks or CI fail in a file that no task of the epic lists, give that file to the part with `changeTask` `files` (its files with the new one): the part fixes the cause there, never by loosening an assertion, raising a timeout or adding a retry.",
-  'When the subtask hands a part back, never drop it: assign the part to a sibling that has not started (`changeTask`) or add a task for it (`addTask`), and give `waitFor` when the asking task needs it (the line says so).',
-].join('\n');
 
 /** The tasks of the run with their state, as the planner is shown them when it may act on them. */
 export function taskLines(tasks: Subtask[]): string {
@@ -131,12 +107,9 @@ export function subtaskAsks(
     'The contract now:',
     contract.trim() || '(empty)',
     '',
-    ...(tasks
-      ? ['The tasks now:', taskLines(tasks), '', STARTER_ACTIONS]
-      : [
-          'Answer each question as a decision the subtask follows, in `decision`. Do not change the task list. Send the decision only, or escalate what you cannot settle.',
-        ]),
+    skillSection('plan', 'Answer a subtask'),
     '',
+    ...(tasks ? ['The tasks now:', taskLines(tasks), '', skillSection('plan', 'Act on the task list'), ''] : []),
     decideWhatYouHold(),
     '',
     escalateWhatYouDoNotHold(),
@@ -151,8 +124,7 @@ export function planAnswersStep(step: string, question: string, resultText: stri
     `The ${step} step asks:`,
     question.trim(),
     '',
-    'Answer from the brief, the requirements, the plan and the decisions you already hold, as one decision the step follows. Do not change the plan and do not add requirements.',
-    'When it is a product decision you cannot settle from them, do not invent one: escalate it, and say what whoever started the run must decide.',
+    skillSection('plan', 'Answer a step'),
     '',
     decideWhatYouHold(),
     '',
@@ -180,7 +152,7 @@ export function planReadsAnswer(
     'The answer, headed with who decided it:',
     answer.trim(),
     '',
-    'Give the step the decision of that answer, as one decision it follows. Do not change the plan and do not add requirements.',
+    skillSection('plan', 'Give a decided answer'),
     '',
     resultText,
   ].join('\n');

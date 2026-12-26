@@ -214,7 +214,7 @@ describe('the agents of an epic parent and of its subtasks', () => {
       } as never,
       { submit: async () => undefined } as never,
       launchingDoor(launch, [], steps),
-      { finishVisit: async () => ({ id: 1 }), listStats: async () => [] } as never,
+      { finishVisit: async () => ({ id: 1 }), listStats: async () => [], hasAgentVisit: async () => false } as never,
       new AppConfig(env),
       new FakeClock(),
       {} as never,

@@ -20,7 +20,6 @@ The `services` rule itself is in the planner core's `A repository's environment`
   Where the legacy has none, it comes from a Dockerfile the agent writes with the legacy's own toolchain versions, read from its files.
 - The legacy runs in its own containers from its own container files: nothing of it is merged into the new project's image, and no script is added to it.
 - Its services take the clock file, which starts at `SWARMLOOP_NOW`.
-- A system that cannot run in a Linux container is out of scope, and the environment task says so in plain words.
 
 ## The four milestones
 

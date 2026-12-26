@@ -5,7 +5,6 @@ import type { AgentProfile, StepInput, StepResult } from '../contract/step-contr
 import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
 import { root } from '../../history/files/run-paths';
-import { resumableChat } from '../../agent/run/session';
 import { isSubtask, isEpic } from '../../contract/steps/subtask';
 import { StepOptions } from '../../core/errors/pipeline-result';
 import { StepName } from '../../contract/steps/steps';
@@ -16,7 +15,7 @@ import { BaseTips } from '../shared/prompts/base-tips';
 import { RunNames } from '../shared/reports/run-names';
 import { RunAuthor } from '../shared/reports/run-author';
 import { GitRulesWriter } from '../shared/git-work/git-rules-writer';
-import { isPipelineReturn, withAddedRepos } from '../follow-up';
+import { isPipelineReturn } from '../follow-up';
 import { AgentStep, ModelStepContext } from '../agent-step';
 import { AgentDoor } from '../shared/agent-start/agent-door';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
@@ -24,7 +23,6 @@ import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import {
   pipelineAnswers,
   returnedNotes,
-  appendMechanisms,
   withMechanisms,
   withContract,
   withHandoff,
@@ -41,10 +39,10 @@ import { settleRebase } from './conflicts/rebase';
 import type { RebaseDeps } from './conflicts/rebase-resolved';
 import { assertUncommitted } from '../../git/worktree-git';
 import { unchangedSincePipeline } from '../pipeline/report/report';
-import { implementAsk, implementFollowUp, planAmendment, resultTextFor } from './implement.prompts';
+import { implementAsk, planAmendment } from './implement.prompts';
 import { amendmentOf } from '../shared/planning/amendment';
 import { implementExchange } from './asking/asks';
-import { answerFollowUp, answerSection, readAnswer } from './asking/question';
+import { answerSection, readAnswer } from './asking/question';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { withReturnNotes } from './state/record';
 import { retryUnchangedPipeline } from './returns/pipeline-return';
@@ -52,10 +50,10 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { StepSnapshot } from '../step';
 import type { PipelineResult } from '../../core/errors/pipeline-result';
 import { SplitImplementStep } from './split-implement.step';
-import type { Followed, FirstLaunch, VisitPrompt, VisitStart } from './state/produce-state';
+import type { Followed, FirstLaunch, VisitStart } from './state/produce-state';
 import { splitMarker } from './state/produce-state';
 import { designRulesOf } from '../shared/git-work/project-rules';
-import { fullPromptBuilder, receivedOf } from './visit-prompt';
+import { visitPrompt, type VisitPrompt } from './visit-prompt';
 import { rerunChecks } from './returns/check-reruns';
 import { launchFirst, type VisitLaunchDeps } from './visit-launch';
 import { openWorkplace, type OpenWorkplace } from './state/workplace';
@@ -171,6 +169,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       runtime: start.runtime,
       branch: start.branch,
       basePrompt: prompt.basePrompt,
+      instructionsFor: prompt.instructionsFor,
       documents: this.documents,
     });
     const beside = {
@@ -281,28 +280,15 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     );
     const ask = implementAsk(start.notes, subtask, renders);
     const design = await designRulesOf(start.mounts, pages);
-    const fullFor = fullPromptBuilder(
-      'implement',
-      input.requirements,
-      start.names,
+    return visitPrompt({ agentSteps: this.door.agentSteps, config: this.config, reread: ctx.reread }, start, {
+      requirements: input.requirements,
+      answer,
       sections,
-      start.mounts,
       ask,
       design,
-      renders !== null,
-    );
-    const full = fullFor(start.runtime);
-    const added = await ctx.reread(ARTIFACTS.addedRepos);
-    const continued = await resumableChat(this.door.agentSteps, root(this.config), key, 'implement', start.runtime);
-    const received = receivedOf(continued);
-    const followUp = appendMechanisms(
-      answer
-        ? answerFollowUp(answer, resultTextFor(ask, received))
-        : implementFollowUp(start.plan, start.notes, start.merged, received, subtask, renders),
-      start.mechanisms,
-    );
-    const basePrompt = withAddedRepos(continued?.chatId ? followUp : full, added);
-    return { answer, ask, fullFor, full, added, continued, basePrompt, renders };
+      renders,
+      subtask,
+    });
   }
 
   /** The answers to a pipeline return that left the files unchanged, then the reruns of the failed checks. */

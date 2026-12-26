@@ -1,13 +1,12 @@
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import { skillInstructions } from '../shared/prompts/skill-prompt';
 
-const raw = readFileSync(join(__dirname, '../../../../skills/implement/SKILL.md'), 'utf8');
+const raw = skillInstructions('implement', { screens: true });
 
 describe('the implement skill', () => {
   it('leaves a red outside the task own files alone and lets only a run that is not a subtask send it up as a need that names no task', () => {
     expect(raw).toContain('is not changed. Name it in `cause`.');
     expect(raw).toContain(
-      'Only a run that is not a subtask sends it up as a `needs:` entry that names no task and names the file',
+      "Only a run that is not a subtask sends a failed test or job in a file outside the task's own files up as a `needs:` entry that names no task and names the file",
     );
     expect(raw).not.toContain('in a run that is not a subtask too');
     expect(raw).not.toContain('sends no `needs`');
@@ -20,10 +19,29 @@ describe('the implement skill', () => {
     expect(sentence).not.toMatch(/\d/);
   });
 
-  it('limits changing a test to the own files and fixes a broken outside test in the code or the plan', () => {
-    expect(raw).toContain("Change the code or that test; this holds for the task's own files.");
-    expect(raw).toContain('or the plan is amended to name it');
-    expect(raw).toContain('it is never edited without that');
+  it('fixes a red test in the code unless the task changes that behavior on purpose, and makes a failed job pass only in its own files', () => {
+    expect(raw).toContain(
+      'Existing tests keep their names, and an assertion changes only where the task changes that behavior on purpose (its `Behavior change` or its checklist); any other red test is fixed in the code.',
+    );
+    expect(raw).toContain(
+      "A change that makes a failed job pass is required only within the task's own files and the files of a sibling merged into its epic; outside them it is a return unless a planner's answer allowed it.",
+    );
+    expect(raw).toContain(
+      'When an assertion changes, `summary` says why the old assertion was wrong and what the new one still proves.',
+    );
+    expect(raw).not.toContain('Change a test only when the test is wrong');
+    expect(raw).not.toContain('Change the code or that test');
+    expect(raw).not.toContain('it is never edited without that');
+  });
+
+  it('tells the agent to read a file before editing it, and to run a failed command again after the fix', () => {
+    expect(raw).toContain('Read a file before editing it.');
+    expect(raw).toContain('Rerun each failed command in the sandbox after the change, and end only when it passes.');
+  });
+
+  it('leaves the rule not to run git to the conflict agents, which have no skill', () => {
+    expect(raw).not.toContain('Do not run git.');
+    expect(raw).not.toContain('is not merged by hand');
   });
 
   it('has a change update the architecture file only when it changes a rule or a design', () => {

@@ -59,11 +59,7 @@ export function writeReviewDiff(root: string, key: string, patch: string): strin
 }
 
 function preamble(): string {
-  return [
-    `The complete diff is ${REVIEW_DIFF_PATH}. Read that file. It is the whole change, including tests.`,
-    'Then read the changed files and the code they call in the working directory.',
-    'Do not run git. Do not open .git. Do not run tests, a service, a database, or the application.',
-  ].join(' ');
+  return `The complete diff is ${REVIEW_DIFF_PATH}. Read that file. It is the whole change, including tests.`;
 }
 
 interface Part {

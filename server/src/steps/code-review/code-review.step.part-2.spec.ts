@@ -1,3 +1,4 @@
+import { expectContinuedWithInstructions } from '../../testing/continued-instructions.spec-helpers';
 import { seedSession } from '../../testing/memory-agent-steps';
 import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { handoffText } from '../shared/visits/handoff';
@@ -225,8 +226,8 @@ describe('code-review step', () => {
       expect(reviewers[0]?.prompt).toContain('Why this returned:');
       expect(reviewers[0]?.prompt).toContain('use theme.alpha');
       const code = reviewers.find((call) => call.step === 'code-review-code');
-      expect(code?.prompt).toContain('Check clarity');
-      expect(code?.prompt).toContain(
+      expect(code?.instructions).toContain('Check clarity');
+      expect(code?.instructions).toContain(
         'A component, file, export, import, comment, or commented-out code that this change left with no remaining use is a return.',
       );
       expect(code?.prompt).toContain('kept the parser');
@@ -486,8 +487,14 @@ describe('code-review step', () => {
       const securityCalls = launches(spawn, 'code-review-behavior');
       expect(securityCalls).toHaveLength(3);
       expect(resumeArg(securityCalls[1])).toBe('behavior-chat');
-      expect(launchedPrompt(securityCalls[1])).toBe(reviewContinue('behavior'));
-      expect(launchedPrompt(securityCalls[2])).toBe(reviewContinue('behavior'));
+      // Cursor takes no instructions as an argument, so they head the continue prompts too.
+      for (const call of [securityCalls[1], securityCalls[2]]) {
+        expectContinuedWithInstructions(
+          launchedPrompt(call),
+          launchedPrompt(securityCalls[0]),
+          reviewContinue('behavior'),
+        );
+      }
       expect(launches(spawn, 'code-review-code')).toHaveLength(1);
       const runs = app.get(RunRepository);
       const visits = app.get(VisitRepository);

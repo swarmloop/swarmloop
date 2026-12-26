@@ -133,6 +133,8 @@ describe('PlanConversation.visit', () => {
     });
     expect(request.result.name).toBe('subtask_answer');
     expect(request.mounts).toEqual([{ hostPath: run.targetPath, containerPath: '/work' }]);
+    expect(request.instructionsFor('claude')).toContain('# Plan');
+    expect(request.prompt).not.toContain('# Plan');
     expect(finished).toMatchObject([{ step: 'plan', mode: 'plan', status: 'done', exitCode: 0 }]);
   });
 
@@ -292,6 +294,9 @@ describe('PlanConversation.applyReply', () => {
     );
 
     expect((relaunch.mock.calls[0][0] as { prompt: string }).prompt).toContain('R2 is not covered: two');
+    const instructionsFor = (relaunch.mock.calls[0][0] as { instructionsFor: (runtime: string) => string })
+      .instructionsFor;
+    expect(instructionsFor('claude')).toContain('# Plan');
     const written = Object.fromEntries(applied.outputs.map((output) => [output.artifact.kind, output.value]));
     expect(written[ARTIFACTS.requirementList.kind]).toEqual([
       { id: 'R1', text: 'one' },

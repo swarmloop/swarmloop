@@ -70,6 +70,11 @@ describe('CursorRuntime', () => {
     expect(runtime.readDirArgs('/work/logs')).toEqual(['--add-dir', '/work/logs']);
   });
 
+  it('has no instructions args, so the instructions head the message', () => {
+    expect(runtime.instructionsArgs('/work/brief/instructions/implement.md')).toEqual([]);
+    expect(runtime.keepsFirstInstructions).toBe(false);
+  });
+
   it('cannot see paid use, so it reads none from a line of its stream', () => {
     expect(runtime.readsPaidUse).toBe(false);
     expect(runtime.paidUseLimit(JSON.stringify({ type: 'result', is_error: false, result: 'done' }))).toBeNull();
