@@ -10,6 +10,7 @@ import type { CodeHostRegistry } from '../../../integrations/code-host/code-host
 import { AppConfig } from '../../../config/env/env';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { TaskAttachments } from '../actions/task-attachments';
+import { MilestoneDeletes } from '../actions/milestone-deletes';
 import { MilestoneMoves } from '../actions/milestone-moves';
 import { TaskMoves } from '../actions/task-moves';
 import type { RepositoryDocs } from '../../../steps/shared/subtasks/repository-docs';
@@ -154,15 +155,9 @@ function actionParts(
   const files = new AttachmentStore(config, db.clock);
   const docs = docsFake();
   const moves = new TaskMoves(backlogs, queries, db.clock, support, docs.docs);
-  const taskActions = new BacklogTaskActions(
-    backlogs,
-    queries,
-    taskRun,
-    db.clock,
-    support,
-    new TaskAttachments(files, db.app.get(RunRepository), backlogs),
-    moves,
-  );
+  const attachments = new TaskAttachments(files, db.app.get(RunRepository), backlogs);
+  const taskActions = new BacklogTaskActions(backlogs, queries, taskRun, db.clock, support, attachments, moves);
+  const milestoneMoves = new MilestoneMoves(queries, support, moves);
   const requirementActions = new BacklogRequirementActions(queries, support);
   return {
     hub,
@@ -180,7 +175,8 @@ function actionParts(
       new BacklogScopeActions(backlogs, queries, db.clock, config, support, remote),
       taskActions,
       requirementActions,
-      new MilestoneMoves(queries, support, moves),
+      milestoneMoves,
+      new MilestoneDeletes(queries, support, moves, milestoneMoves, attachments),
     ),
   };
 }

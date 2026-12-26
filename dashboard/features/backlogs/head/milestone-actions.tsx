@@ -11,6 +11,7 @@ import { milestoneWork } from '@contract/steps/milestone-work';
 import { milestoneStatusWords } from '../../../components/ui/milestone/status';
 import { acceptMilestone, pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
 import { ConfirmDialog } from '../../shell';
+import { MilestoneDelete } from './milestone-delete';
 
 interface MilestoneActionsProps {
   view: BacklogView;
@@ -21,10 +22,20 @@ interface MilestoneActionsProps {
   owner: boolean;
   login: string | null;
   onItems: (items: BacklogItemsPart) => void;
+  /** Picks a milestone on the page; only the backlog page gives it, and only there is Delete offered. */
+  onSelect?: (selection: number | 'all' | 'items') => void;
 }
 
-/** Pause or Resume for a signed-in person, Start for the owner of a proposed milestone, Accept for the owner of an active one. */
-export function MilestoneActions({ view, block, pick, owner, login, onItems }: MilestoneActionsProps): ReactElement {
+/** Pause or Resume for a signed-in person, Start for the owner of a proposed milestone, Delete for a proposed or a queued one, Accept for an active one. */
+export function MilestoneActions({
+  view,
+  block,
+  pick,
+  owner,
+  login,
+  onItems,
+  onSelect,
+}: MilestoneActionsProps): ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accepting, setAccepting] = useState(false);
@@ -82,6 +93,9 @@ export function MilestoneActions({ view, block, pick, owner, login, onItems }: M
         >
           Start
         </Button>
+      ) : null}
+      {onSelect ? (
+        <MilestoneDelete view={view} block={block} pick={pick} owner={owner} onItems={onItems} onSelect={onSelect} />
       ) : null}
       {owner && pick?.status === 'active' ? (
         <Button

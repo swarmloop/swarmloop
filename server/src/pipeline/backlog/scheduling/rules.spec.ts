@@ -3,7 +3,6 @@ import type { MilestoneStatus } from '../../../contract/backlog/backlog';
 import {
   checkRepositories,
   checkTransition,
-  nextMilestoneNumber,
   nextRequirementRefs,
   orderByQueue,
   queueMilestones,
@@ -35,9 +34,7 @@ describe('backlog rules', () => {
     }
   });
 
-  it('numbers the next milestone and the next requirements without reuse', () => {
-    expect(nextMilestoneNumber([])).toBe(1);
-    expect(nextMilestoneNumber([1, 3])).toBe(4);
+  it('numbers the next requirements without reuse', () => {
     expect(nextRequirementRefs(2, [], 2)).toEqual(['M2.R1', 'M2.R2']);
     expect(nextRequirementRefs(2, ['M2.R1', 'M2.R4', 'M1.R9', 'M20.R7'], 2)).toEqual(['M2.R5', 'M2.R6']);
   });

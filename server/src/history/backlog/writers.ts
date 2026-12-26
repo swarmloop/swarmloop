@@ -16,10 +16,12 @@ import {
   RequirementEntity,
 } from './backlog.entities';
 import { moveSettledCount } from '../kept-figures/units/settled-counts';
+import { rows } from '../database/raw-query';
 import { messageWritersOn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
 import { touchBacklog } from './rows/change-times';
 import { saveRow } from './rows/save-row';
 import { taskFilesKey } from './task-files-key';
+import { deleteTaskRows } from './rows/task-removal';
 import { dependencies, taskOf, taskRunsOn, tasksOn } from './rows/task-reads';
 import {
   isPlannedRun,
@@ -103,15 +105,22 @@ export interface BacklogWriters {
   saveRequirement(record: RequirementRecord): Promise<RequirementRecord>;
   saveTask(record: BacklogTaskInput): Promise<BacklogTaskRecord>;
   addDecision(record: DecisionRecord): Promise<DecisionRecord>;
-  deleteTask(id: number): Promise<void>;
+  /** Deletes the tasks with their dependency rows, flows and settled counts, in a fixed number of statements. */
+  deleteTasks(ids: readonly number[]): Promise<void>;
+  /** Deletes the milestone and its requirements; the backlog and the number it had, or null when there was none. */
+  deleteMilestone(id: number): Promise<{ backlogId: number; number: number } | null>;
+  /** The next number of a new milestone of the backlog: one above the highest it ever gave, so a deleted number never returns. */
+  claimMilestoneNumber(backlogId: number): Promise<number>;
   /** Moves the task's revision from the one a change read to the next; false when the task changed since. */
   claimTask(id: number, expectedRevision: number): Promise<boolean>;
+  /** Moves every task from the revision a change read to the next in one write, or none of them when one changed since; the ids it moved. */
+  claimTasks(claims: readonly { id: number; expectedRevision: number }[]): Promise<number[]>;
   /**
-   * A remake's check: true when the task still holds the revision read, its row then written to that same revision, so
-   * the revision is left as it is and the row is locked to the end of the transaction; false and nothing written when
-   * it moved.
+   * A check for every task in one write: each task still holds the revision read, its row then written to that same
+   * revision, so the revision is left as it is and the rows are locked to the end of the transaction. The ids it held,
+   * all of them or none (and nothing written) when one changed since.
    */
-  holdTask(id: number, readRevision: number): Promise<boolean>;
+  holdTasks(claims: readonly { id: number; expectedRevision: number }[]): Promise<number[]>;
   /**
    * The scheduler's note for the task whose run row the caller read: one conditional write of the note and nothing else
    * of the task, that holds only while the row is as read (its revision, its status and the columns that carry the
@@ -240,6 +249,36 @@ async function saveTaskRun(
   return taskOf(manager, run!.id);
 }
 
+/**
+ * Writes `next` as the revision of every task in one statement, only while all of them are still at the revision they
+ * were read at, and gives the ids it wrote: all of them, or none when one changed since.
+ */
+async function revisionWrite(
+  manager: EntityManager,
+  claims: readonly { id: number; expectedRevision: number }[],
+  next: string,
+): Promise<number[]> {
+  if (claims.length === 0) return [];
+  const moved = await rows<{ id: number }>(
+    manager,
+    `WITH claim(id, revision) AS (VALUES ${claims.map((_, index) => `(CAST(:id${index} AS integer), CAST(:revision${index} AS integer))`).join(', ')})
+     UPDATE runs SET task_revision = ${next} FROM claim
+     WHERE runs.id = claim.id AND runs.task_revision = claim.revision
+       AND (SELECT COUNT(*) FROM runs held JOIN claim ON held.id = claim.id AND held.task_revision = claim.revision) = :count
+     RETURNING runs.id`,
+    {
+      count: claims.length,
+      ...Object.fromEntries(
+        claims.flatMap((claim, index) => [
+          [`id${index}`, claim.id],
+          [`revision${index}`, claim.expectedRevision],
+        ]),
+      ),
+    },
+  );
+  return moved.map((row) => Number(row.id));
+}
+
 export function writersOn(manager: EntityManager, clock: Clock, plannedRun: PlannedRun): BacklogWriters {
   const milestones = async (backlogId: number) =>
     (await manager.find(MilestoneEntity, { where: { backlogId }, order: { number: 'ASC' } })).map(toMilestone);
@@ -272,11 +311,28 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
     async addDecision(record) {
       return saveRow(manager, DecisionEntity, { ...record, id: record.id as number });
     },
-    async deleteTask(id) {
-      await moveSettledCount(manager, await manager.findOneBy(RunEntity, { id }), null);
-      await dependencies(manager).removeRun(id);
-      await manager.delete(FlowEntity, { runId: id });
-      await manager.delete(RunEntity, id);
+    async deleteTasks(ids) {
+      if (ids.length === 0) return;
+      await deleteTaskRows(manager, await manager.find(RunEntity, { where: { id: In([...ids]) } }));
+    },
+    async deleteMilestone(id) {
+      await manager.delete(RequirementEntity, { milestoneId: id });
+      const [gone] = await rows<{ backlog_id: string; number: string }>(
+        manager,
+        'DELETE FROM backlog_milestones WHERE id = :id RETURNING backlog_id, number',
+        { id },
+      );
+      return gone ? { backlogId: Number(gone.backlog_id), number: Number(gone.number) } : null;
+    },
+    async claimMilestoneNumber(backlogId) {
+      const [claimed] = await rows<{ last_milestone_number: string }>(
+        manager,
+        `UPDATE backlogs SET last_milestone_number = GREATEST(last_milestone_number,
+           (SELECT COALESCE(MAX(number), 0) FROM backlog_milestones WHERE backlog_id = :id)) + 1
+         WHERE id = :id RETURNING last_milestone_number`,
+        { id: backlogId },
+      );
+      return Number(claimed.last_milestone_number);
     },
     claimTask(id, expectedRevision) {
       return conditionalUpdate(
@@ -286,13 +342,11 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
         () => expectedRevision,
       );
     },
-    holdTask(id, readRevision) {
-      return conditionalUpdate(
-        manager.getRepository(RunEntity),
-        id,
-        { taskRevision: readRevision },
-        () => readRevision,
-      );
+    claimTasks(claims) {
+      return revisionWrite(manager, claims, 'runs.task_revision + 1');
+    },
+    holdTasks(claims) {
+      return revisionWrite(manager, claims, 'runs.task_revision');
     },
     writeNote(row, note) {
       if (row.taskStatus === 'skipped' || row.taskStatus === 'merged') return Promise.resolve(false);

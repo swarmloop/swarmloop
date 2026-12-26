@@ -1,8 +1,9 @@
-import { expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { expect, type Page } from '@playwright/test';
 import { settledPage } from '@contract/settled/page';
 import { test } from '../../test/renderer.spec-helpers';
 import { saveLook } from '../../test/state-looks.spec-helpers';
-import { gotoAtSize } from '../../test/worker-start.spec-helpers';
+import { gotoAtSize, openInWindowOfItsOwn } from '../../test/worker-start.spec-helpers';
 
 const SIZES = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -159,3 +160,67 @@ for (const size of SIZES) {
     });
   }
 }
+
+/** The fixture backlog belongs to another person; the look of a queued milestone is the owner's, who has Delete. */
+async function ownTheBacklog(page: Page): Promise<void> {
+  await page.route(/\/swarmloop-api\/backlogs\/swarmloop\?/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), owner: 'fixture' } });
+  });
+}
+
+for (const size of SIZES) {
+  for (const scheme of SCHEMES) {
+    test(`the queued milestone with Delete, saved as a look on a ${size.name} in ${scheme}`, async ({
+      page,
+    }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await ownTheBacklog(page);
+      await gotoAtSize(page, '/backlogs/swarmloop?milestone=2', { width: size.width, height: size.height });
+      await settledPage(page);
+      await expect(page.getByRole('button', { name: 'Delete M2' })).toBeVisible();
+      await saveLook(page, testInfo, { page: 'backlogs', state: 'queued-milestone', scheme, ...size });
+    });
+
+    test(`the confirm of deleting a queued milestone, saved as a look on a ${size.name} in ${scheme}`, async ({
+      page,
+    }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await ownTheBacklog(page);
+      await gotoAtSize(page, '/backlogs/swarmloop?milestone=2', { width: size.width, height: size.height });
+      await settledPage(page);
+      await page.getByRole('button', { name: 'Delete M2' }).click();
+      await expect(page.getByText('Delete M2 · The rewrite?')).toBeVisible();
+      await saveLook(page, testInfo, { page: 'backlogs', state: 'delete-dialog', scheme, ...size });
+    });
+  }
+}
+
+test('deleting a proposed milestone with two tasks drops it on a second open page without a reload', async ({
+  page,
+}) => {
+  const url = `/backlogs/drop-${randomUUID()}?milestone=2`;
+  // The fixture knows the backlog once it was read, before the page asks for its figures.
+  await page.request.get(`/swarmloop-api${url.slice(0, url.indexOf('?'))}`);
+  // Each page has a window of its own; the page that is clicked is the one in front.
+  const second = await openInWindowOfItsOwn(page.context());
+  await second.goto(url);
+  await settledPage(second);
+  const pill = (on: Page) => on.getByRole('group', { name: 'Milestone' }).getByRole('button', { name: /^M2/ });
+  await expect(pill(second)).toBeVisible();
+  await expect(second.getByText('Task drop-one')).toBeVisible();
+  await expect(second.getByText('Task drop-two')).toBeVisible();
+  await page.bringToFront();
+  await page.goto(url);
+  await settledPage(page);
+  await expect(pill(page)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete M2' }).click();
+  await page.getByRole('button', { name: 'Delete milestone' }).click();
+
+  await expect(page).toHaveURL(/milestone=1/);
+  await expect(pill(page)).toHaveCount(0);
+  await expect(pill(second)).toHaveCount(0);
+  await expect(second.getByText('Task drop-one')).toHaveCount(0);
+  await expect(second.getByText('Task drop-two')).toHaveCount(0);
+});
