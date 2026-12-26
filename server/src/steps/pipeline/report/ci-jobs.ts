@@ -1,8 +1,8 @@
 import type { CiJobEntity } from '../../../history/checks-figures/ci-job.entity';
 import type { CiJobRepository } from '../../../history/checks-figures/ci-job.repository';
-import type { PipelineCheck } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
 import { projectRepos, type ChangedDeps } from './changed-files';
+import { ciJobsOf } from './ci-job-list';
 import type { Seen } from './report';
 
 /** What keeping the jobs of a finished CI needs of the run: its id, the time of the read and the repository folder of a project. */
@@ -13,11 +13,17 @@ export interface CiJobsRun {
   repositoryOf(project: string): Promise<string | null>;
 }
 
+/** The run's id, the time of the read and its repository lookup, which reads a project's folder once however often it is asked. */
 export function ciJobsRun(changes: ChangedDeps, ctx: StepContext): CiJobsRun {
+  const folders = new Map<string, Promise<string | null>>();
   return {
     id: ctx.opened.run.id,
     at: ctx.clock.iso(),
-    repositoryOf: async (project) => (await projectRepos(changes, ctx, project))[0] ?? null,
+    repositoryOf: (project) => {
+      const held = folders.get(project) ?? projectRepos(changes, ctx, project).then((names) => names[0] ?? null);
+      folders.set(project, held);
+      return held;
+    },
   };
 }
 
@@ -27,11 +33,6 @@ function attemptOf(item: Seen): number | null {
   return attempts.length > 0 ? Math.max(...attempts) : null;
 }
 
-/** A finished job of a workflow that makes the branch's state. */
-function isCountedJob(check: PipelineCheck): boolean {
-  return check.workflow && check.counts && check.status !== 'running';
-}
-
 /**
  * Keeps each finished job of the CI the step read, once per run, project and job id.
  * A record with no pipeline, or of a project the run has no repository for, keeps nothing.
@@ -39,7 +40,7 @@ function isCountedJob(check: PipelineCheck): boolean {
 export async function keepCiJobs(repo: CiJobRepository, run: CiJobsRun, seen: Seen[]): Promise<void> {
   const rows: Omit<CiJobEntity, 'id'>[] = [];
   for (const item of seen) {
-    const jobs = item.checks.filter(isCountedJob);
+    const jobs = ciJobsOf(item).filter((job) => job.status !== 'running');
     if (item.id === null || jobs.length === 0) {
       continue;
     }
@@ -47,7 +48,7 @@ export async function keepCiJobs(repo: CiJobRepository, run: CiJobsRun, seen: Se
     if (repository === null) {
       continue;
     }
-    for (const check of jobs) {
+    for (const { check, jobId, name, status } of jobs) {
       rows.push({
         runId: run.id,
         repository,
@@ -55,9 +56,9 @@ export async function keepCiJobs(repo: CiJobRepository, run: CiJobsRun, seen: Se
         sha: item.sha,
         pipelineId: item.id,
         attempt: attemptOf(item),
-        jobId: check.jobId ?? check.id,
-        name: check.jobName ?? check.name,
-        result: check.status,
+        jobId,
+        name,
+        result: status,
         durationMs: check.durationMs,
         queuedMs: check.queuedMs ?? null,
         startedAt: check.startedAt ?? null,

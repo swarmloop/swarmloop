@@ -18,6 +18,7 @@ import {
 const FIRST = '2026-12-20T10:00:00.000Z';
 const SECOND = '2026-12-21T10:00:00.000Z';
 const THIRD = '2026-12-22T10:00:00.000Z';
+const STARTED = '2026-12-20T20:00:00.000Z';
 
 /** The runs of backlog 1: each run of a backlog has a task of its own. */
 const OWN = (taskId: string) => ({ backlogId: 1, taskId });
@@ -177,13 +178,18 @@ describe('ChecksReportInputs', () => {
     }
   });
 
-  it('gives the task and the time of the newest merged tuning run of the repository, not a skipped one', async () => {
+  it('gives the task, the start and the end of the newest merged tuning run of the repository, not a skipped one', async () => {
     const db = await repositoryDatabase();
     try {
       const inputs = db.app.get(ChecksReportInputs);
       const tuning = { backlogId: 1, tunesChecks: 'web' };
       await seedDoneRun(db.app, 'tune-old', FIRST, { ...tuning, taskId: 'tune-old', mergeOutcome: MERGED_OUTCOME });
-      await seedDoneRun(db.app, 'tune', SECOND, { ...tuning, taskId: 'tune-web', mergeOutcome: MERGED_OUTCOME });
+      await seedDoneRun(db.app, 'tune', SECOND, {
+        ...tuning,
+        taskId: 'tune-web',
+        mergeOutcome: MERGED_OUTCOME,
+        createdAt: STARTED,
+      });
       await seedDoneRun(db.app, 'tune-skipped', THIRD, { ...tuning, taskId: 'tune-skipped' });
       await seedDoneRun(db.app, 'tune-api', THIRD, {
         backlogId: 1,
@@ -197,9 +203,38 @@ describe('ChecksReportInputs', () => {
         tunesChecks: 'web',
         mergeOutcome: MERGED_OUTCOME,
       });
-      expect(await inputs.lastTuningMerge(1, 'web')).toEqual({ taskId: 'tune-web', doneAt: SECOND });
+      expect(await inputs.lastTuningMerge(1, 'web')).toEqual({
+        taskId: 'tune-web',
+        startedAt: STARTED,
+        doneAt: SECOND,
+      });
       expect(await inputs.lastTuningMerge(1, 'docs')).toBeNull();
       expect(await inputs.lastTuningMerge(3, 'web')).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives the passes after a failure of the repository recorded after a time, outside any window of runs', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const inputs = db.app.get(ChecksReportInputs);
+      const early = await seedFlaky(db.app, 'run-1', 'web', 'early', { createdAt: FIRST });
+      const late = await seedFlaky(db.app, 'run-2', 'web', 'late', { createdAt: THIRD });
+      const again = await seedFlaky(db.app, 'run-3', 'web', 'late', { createdAt: THIRD });
+      await seedFlaky(db.app, 'run-4', 'api', 'late', { createdAt: THIRD });
+      const edge = await seedFlaky(db.app, 'run-5', 'web', 'edge', { createdAt: SECOND });
+      expect(await inputs.flakySince('web', SECOND)).toEqual([
+        { id: late.id, runKey: 'run-2', test: 'late', createdAt: THIRD },
+        { id: again.id, runKey: 'run-3', test: 'late', createdAt: THIRD },
+      ]);
+      expect((await inputs.flakySince('web', null)).map((row) => row.id)).toEqual([
+        early.id,
+        late.id,
+        again.id,
+        edge.id,
+      ]);
+      expect(await inputs.flakySince('docs', null)).toEqual([]);
     } finally {
       await db.close();
     }

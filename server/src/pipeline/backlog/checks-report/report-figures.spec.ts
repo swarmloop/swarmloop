@@ -118,7 +118,7 @@ function twoRuns(): ChecksReportRows {
 }
 
 describe('checksReport', () => {
-  const report = checksReport({ repository: 'web', runs: RUNS, rows: twoRuns() }, null, null);
+  const report = checksReport({ repository: 'web', runs: RUNS, rows: twoRuns(), recorded: [] }, null, null);
 
   it('takes the median minutes a run spent in checks and in CI from its kept figures', () => {
     expect([report.runs, report.checksMedianMs, report.ciMedianMs]).toEqual([2, 20 * MINUTE, 30 * MINUTE]);
@@ -198,21 +198,33 @@ describe('checksReport', () => {
       lastJob: null,
       costliestCheck: null,
     };
-    const after = checksReport({ repository: 'web', runs: RUNS, rows: twoRuns() }, before, 'tune-web');
+    const after = checksReport({ repository: 'web', runs: RUNS, rows: twoRuns(), recorded: [] }, before, 'tune-web');
     expect(after.previous).toBe(before);
     expect(after.tuningBetween).toBe('tune-web');
     expect(report).toMatchObject({ previous: null, tuningBetween: null });
   });
 
+  it('lists the flaky tests recorded for the repository whatever the runs of the report', () => {
+    const recorded = [{ id: 7, runKey: 'run-99', test: 'e2e', createdAt: '2026-12-20T10:00:00.000Z' }];
+    const listed = checksReport({ repository: 'web', runs: RUNS, rows: twoRuns(), recorded }, null, null);
+    expect(listed.flaky).toEqual([{ test: 'e2e', count: 1, runs: ['run-99'], newestId: 7 }]);
+    expect(report.flaky).toEqual([]);
+  });
+
   it('names no last job when no job of a run has an end, and gives zero medians for no runs', () => {
     const unended = checksReport(
-      { repository: 'web', runs: RUNS, rows: rows({ jobs: [job(1, 'test', 5, null), job(2, 'test', 5, null)] }) },
+      {
+        repository: 'web',
+        runs: RUNS,
+        rows: rows({ jobs: [job(1, 'test', 5, null), job(2, 'test', 5, null)] }),
+        recorded: [],
+      },
       null,
       null,
     );
     expect(unended.lastJob).toBeNull();
     expect(unended.jobs[0].endsLastRuns).toBe(0);
-    expect(checksReport({ repository: 'web', runs: [], rows: rows({}) }, null, null)).toMatchObject({
+    expect(checksReport({ repository: 'web', runs: [], rows: rows({}), recorded: [] }, null, null)).toMatchObject({
       runs: 0,
       checksMedianMs: 0,
       ciMedianMs: 0,

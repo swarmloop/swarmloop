@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner';
-import { CI_LAST_JOB_FILE } from '../../../core/files/brief-folders';
+import { CI_LAST_JOB_FILE, flakyLogFile } from '../../../core/files/brief-folders';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { task } from '../../../history/backlog/backlog.repository.spec-helpers';
 import { ChecksBaselineRepository } from '../../../history/checks-figures/checks-baseline.repository';
@@ -13,6 +13,7 @@ import {
   seedCheck,
   seedDelivery,
   seedDoneRun,
+  seedFlaky,
   seedJob,
   seedReturn,
   seedSample,
@@ -22,6 +23,7 @@ import { judge } from '../../../history/database/query-budget';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { attachmentsDir } from '../../../history/files/run-paths';
+import { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
 import { reportOf } from '../../../testing/query-count.spec-helpers';
 import { settleAll } from '../../../testing/settle-wait';
 import { plannerFacts } from '../planner/planner-facts.spec-helpers';
@@ -386,7 +388,7 @@ describe('the count triggers on stored runs', () => {
         h.clock,
       );
       const runs = (await h.app.get(ChecksReportInputs).finishedRuns(id, 'web')).slice(0, 20);
-      await builder.build(id, 'web', key, { runs, before: null, tuningBetween: null });
+      await builder.build(id, 'web', key, { runs, before: null, tuningBetween: null, flakySince: null });
       expect(await reportEvents(h, id)).toEqual([]);
 
       await runPass(h, pass);
@@ -608,8 +610,29 @@ describe('the pairs the pass looks at', () => {
 });
 
 describe('a slower report on stored runs', () => {
-  it('reaches the planner with the renderer cores and the CI job minutes, and the tuning run reads its last job', () =>
+  it('reaches the planner with the renderer cores, the CI job minutes and the flaky tests since the last tuning start, and the tuning run reads its last job and their failed logs', () =>
     withPass(async (h, pass, id) => {
+      const beforeTuning = h.clock.iso();
+      h.clock.advance(HOUR);
+      const tuningStart = h.clock.iso();
+      await seedFlaky(h.app, 'earlier-run', 'web', 'old-e2e', {
+        createdAt: beforeTuning,
+        failedLog: 'the old failure',
+      });
+      h.clock.advance(HOUR);
+      // A flaky test recorded while the tuning task is open: no finished run of the report holds it.
+      await seedFlaky(h.app, 'recorded-run', 'web', 'e2e', {
+        createdAt: h.clock.iso(),
+        failedLog: 'the failed log of e2e, Bearer abc123secret',
+      });
+      h.clock.advance(HOUR);
+      await seedDoneRun(h.app, 'tune-run', h.clock.iso(), {
+        backlogId: id,
+        taskId: 'tune-web',
+        tunesChecks: 'web',
+        mergeOutcome: MERGED_OUTCOME,
+        createdAt: tuningStart,
+      });
       for (let index = 1; index <= 31; index++) {
         const minutes = index <= 20 ? 10 : 30;
         const run = await finish(h, index, minutes);
@@ -635,15 +658,18 @@ describe('a slower report on stored runs', () => {
 
       const given = await h.eventFacts().of('ada', event, 'turn-1');
 
+      expect(report.flaky).toEqual([{ test: 'e2e', count: 1, runs: ['recorded-run'], newestId: expect.any(Number) }]);
       expect(given.head).toContain('The job that ends last, and so sets how long CI takes: test');
       expect(given.file).toBe('/work/brief/attachments/web-checks-report.md');
-      expect(readFileSync(join(attachmentsDir(h.config, 'turn-1'), 'web-checks-report.md'), 'utf8')).toContain(
-        'browser',
-      );
+      const reportFile = readFileSync(join(attachmentsDir(h.config, 'turn-1'), 'web-checks-report.md'), 'utf8');
+      expect(reportFile).toContain('browser');
+      expect(reportFile).toContain('e2e: recorded once, in the runs recorded-run');
+      expect(reportFile).not.toContain('old-e2e');
 
       h.redMain('web', 'the whole log of the last job');
       const logs = new TuningLogs(
         h.app.get(ChecksReportRepository),
+        h.app.get(FlakyTestRepository),
         h.host,
         h.app.get(AttachmentStore),
         h.config,
@@ -654,6 +680,10 @@ describe('a slower report on stored runs', () => {
 
       expect(readFileSync(join(attachmentsDir(h.config, 'tune-1'), CI_LAST_JOB_FILE), 'utf8')).toBe(
         'the whole log of the last job',
+      );
+      const newestId = report.flaky?.[0]?.newestId ?? 0;
+      expect(readFileSync(join(attachmentsDir(h.config, 'tune-1'), flakyLogFile('e2e', newestId)), 'utf8')).toBe(
+        'the failed log of e2e, Bearer ***',
       );
     }));
 });
