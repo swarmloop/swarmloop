@@ -20,6 +20,7 @@ import { PeopleService } from './people/people.service';
 import { PersonalCredentials } from './tokens/personal-credentials.service';
 import { LoginStates } from './sessions/login-states';
 import { codeHostAdapters } from '../integrations/code-host/adapters';
+import { StoredCredentials } from '../integrations/stored-credentials';
 import { HOST_APP_STORE } from '../integrations/code-host/login/provider';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { PersonalTokens } from './tokens/personal-tokens.service';
@@ -43,6 +44,7 @@ import { SignInService } from './sessions/sign-in.service';
     ...codeHostAdapters().flatMap((adapter) => (adapter.appFlow ? [adapter.appFlow] : [])),
     { provide: HOST_APP_STORE, useExisting: HostAppsService },
     PersonalCredentials,
+    { provide: StoredCredentials, useExisting: PersonalCredentials },
     PersonalTokens,
     PeopleService,
     {
@@ -65,6 +67,7 @@ import { SignInService } from './sessions/sign-in.service';
     ConnectionsService,
     HostAppsService,
     PersonalCredentials,
+    StoredCredentials,
     PersonalTokens,
     PeopleService,
   ],

@@ -12,11 +12,23 @@ describe('the project base example', () => {
     expect(fromSwarmloop(block).checks.length).toBeGreaterThan(0);
   });
 
-  it('lists an ARCHITECTURE.md among its files, written as `Proving the work` says', () => {
+  it('takes ARCHITECTURE.md from its map task instead of writing it', () => {
     const files = text.slice(text.indexOf('## (a) Files'), text.indexOf('## (b) Checks'));
     const entry = files.split('\n').find((line) => line.startsWith('- `ARCHITECTURE.md`'));
 
-    expect(entry).toContain('Proving the work');
-    expect(entry).toContain('the one path data takes through them and which part owns which state');
+    expect(entry).toContain('is not written by the base');
+    expect(entry).toContain('takes its map from the map task before the base');
+    expect(entry).not.toContain('Proving the work');
+  });
+
+  it('carries an architecture section with an entry for each rule that always applies', () => {
+    const block = /```json\n([\s\S]*?)\n```/.exec(text)?.[1] ?? '';
+    const section = fromSwarmloop(block).architecture;
+
+    expect(section?.version).toBe(1);
+    expect(section?.has).toEqual([]);
+    expect(Object.keys(section?.rules ?? {}).sort()).toEqual(
+      ['boundaries', 'dangerous-uses', 'errors-and-traces', 'modules', 'shared-once', 'supply-chain'].sort(),
+    );
   });
 });

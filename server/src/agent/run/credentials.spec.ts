@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { PassThrough } from 'stream';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
+import { StoredCredentials } from '../../integrations/stored-credentials';
 import { AppConfig } from '../../config/env/env';
 import { missingCredential } from '../../config/agents/agents';
 import { SystemClock } from '../../core/clock';
@@ -105,6 +106,10 @@ describe('an agent launch uses the credential of the person who started the run'
 
   const connect = (): Promise<void> =>
     app.app.get(PersonalCredentials).store(claude, 'ann', { ANTHROPIC_API_KEY: TOKEN }, 'ann@example.com');
+
+  it('resolves StoredCredentials to the PersonalCredentials instance', () => {
+    expect(app.app.get(StoredCredentials)).toBe(app.app.get(PersonalCredentials));
+  });
 
   it('puts the starter token in the env of that one launch and nowhere else', async () => {
     await connect();

@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { skillInstructions } from '../shared/prompts/skill-prompt';
 
 const raw = skillInstructions('implement', { screens: true });
@@ -98,5 +100,15 @@ describe('the implement skill, a rewrite', () => {
     expect(raw).toContain('A rewrite, a port or an upgrade follows /work/brief/skills/plan/legacy-rewrite.md');
     expect(raw).toContain("you record only on the legacy target through the harness's record mode");
     expect(raw).toContain('a golden is never edited by hand or to make the new code pass');
+  });
+});
+
+describe('the project base, the architecture standard', () => {
+  const base = readFileSync(join(__dirname, '../../../../skills/implement/project-base.md'), 'utf8');
+
+  it('points to the standard by its path, writes each review rule into AGENTS.md and leaves a repository with checks alone', () => {
+    expect(base).toContain('/work/brief/skills/plan/architecture-standard.md');
+    expect(base).toContain('Each rule whose entry is `review` is written here as a rule the reviewer reads by hand.');
+    expect(base).toContain('A repository that already has its checks is not touched by this base.');
   });
 });

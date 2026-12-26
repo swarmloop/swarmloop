@@ -248,7 +248,7 @@
       ".swarmloop": "swarmloop reads the Dockerfile that .swarmloop.json names in this folder",
       "AGENTS.md": "swarmloop reads a project's rules from its root",
       "ARCHITECTURE.md": "swarmloop reads a project's map from its root",
-      "DESIGN.md": "server/src/environment/project/screens-schema.ts reads it at the root",
+      "DESIGN.md": "server/src/environment/project/sections/screens-schema.ts reads it at the root",
       "compose.yml": "Compose reads the stack file from the root",
       "compose.override.yml": "Compose reads the override only beside compose.yml",
       "defaults.env": "docker/server/Dockerfile copies it and compose.yml names it",
