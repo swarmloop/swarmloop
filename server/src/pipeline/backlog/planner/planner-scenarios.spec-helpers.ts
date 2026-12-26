@@ -17,6 +17,7 @@ import { BacklogRequirementActions } from '../actions/requirement-actions';
 import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
 import { TaskAttachments } from '../actions/task-attachments';
+import { MilestoneDeletes } from '../actions/milestone-deletes';
 import { MilestoneMoves } from '../actions/milestone-moves';
 import { TaskMoves } from '../actions/task-moves';
 import { docsFake } from '../main/backlog.spec-helpers';
@@ -62,15 +63,8 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   const taskRun = new TaskRunSkip(runs, app.get(DocumentRepository), app.get(PlanChatStore), commands);
   const docs = docsFake();
   const moves = new TaskMoves(backlogs, queries, clock, support, docs.docs);
-  const taskActions = new BacklogTaskActions(
-    backlogs,
-    queries,
-    taskRun,
-    clock,
-    support,
-    new TaskAttachments(new AttachmentStore(config, clock), runs, backlogs),
-    moves,
-  );
+  const attachments = new TaskAttachments(new AttachmentStore(config, clock), runs, backlogs);
+  const taskActions = new BacklogTaskActions(backlogs, queries, taskRun, clock, support, attachments, moves);
   const remote = {
     clone: async (value: string) => {
       throw new SwarmloopError(`${value} is not a repository of the connected code hosts`);
@@ -78,6 +72,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   } as unknown as RemoteRepositories;
   const scope = new BacklogScopeActions(backlogs, queries, clock, config, support, remote);
   const requirementActions = new BacklogRequirementActions(queries, support);
+  const milestoneMoves = new MilestoneMoves(queries, support, moves);
   const actions = new BacklogActions(
     backlogs,
     queries,
@@ -86,7 +81,8 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
     scope,
     taskActions,
     requirementActions,
-    new MilestoneMoves(queries, support, moves),
+    milestoneMoves,
+    new MilestoneDeletes(queries, support, moves, milestoneMoves, attachments),
   );
   const { holds, passOn } = holdServices(app, clock);
   const rules = new PlannerRules(backlogs, runs, holds, chat);

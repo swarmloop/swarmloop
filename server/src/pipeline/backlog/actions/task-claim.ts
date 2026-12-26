@@ -31,12 +31,6 @@ async function refuseWith(
   throw new ConflictException(await currentText(writers, current));
 }
 
-/** The refusal of a write whose hold missed: reads the task as it is now, or finds it deleted. */
-async function refuse(writers: BacklogWriters, task: BacklogTaskRecord): Promise<never> {
-  const [current] = await writers.tasksById(task.backlogId, [task.id as number]);
-  return refuseWith(writers, task, current);
-}
-
 /** The columns the server's remakes write and keep the revision of: renumbered places, chain edges, grown files. */
 function remadeColumns(task: BacklogTaskRecord): string {
   return JSON.stringify([task.position, task.depends, task.chained ?? [], task.files]);
@@ -61,29 +55,75 @@ async function refuseRemade(writers: BacklogWriters, read: BacklogTaskRecord[]):
   }
 }
 
+/** The refusal for the first of the claims whose task is gone or no longer at the revision expected, from one read of them. */
+async function refuseFirstChanged(
+  writers: BacklogWriters,
+  claims: { task: BacklogTaskRecord; expected: number }[],
+): Promise<never> {
+  const stored = await writers.tasksById(
+    claims[0].task.backlogId,
+    claims.map(({ task }) => task.id as number),
+  );
+  const changed =
+    claims.find(({ task, expected }) => {
+      const current = stored.find(({ id }) => id === task.id);
+      return current === undefined || (current.revision ?? 0) !== expected;
+    }) ?? claims[0];
+  return refuseWith(
+    writers,
+    changed.task,
+    stored.find(({ id }) => id === changed.task.id),
+  );
+}
+
+type Claim = { task: BacklogTaskRecord; expected: number };
+
 /**
- * For a person's or a planner's change of the task itself (changeTask, deleteTask, dropItem, moveItem): moves the task
- * from the revision a change read to the next one, or refuses with the task as it is now, also when a remake wrote it
- * since. It holds the task and checks the remade columns first, under the row lock and before the revision moves, so a
- * refused change writes nothing, in a planner turn's one transaction as in a person's. The one write that moves the
- * revision is `BacklogWriters.claimTask`; a refused change is never applied again on the new record.
+ * The one hold: keeps every task at the revision it was read at, in one write (`BacklogWriters.holdTasks`), or refuses
+ * with the first task that changed since, as it is now. Then it checks the remade columns, under the row lock and before
+ * any revision moves, so a refused write changes nothing.
  */
-export async function claimOrRefuse(writers: BacklogWriters, task: BacklogTaskRecord, expected: number): Promise<void> {
-  if (!Number.isInteger(expected) || expected < 0) {
-    throw new BadRequestException('the revision of a task is a whole number, 0 or more');
+async function holdAllOrRefuse(writers: BacklogWriters, claims: Claim[]): Promise<void> {
+  const held = await writers.holdTasks(
+    claims.map(({ task, expected }) => ({ id: task.id as number, expectedRevision: expected })),
+  );
+  if (held.length < claims.length) await refuseFirstChanged(writers, claims);
+  await refuseRemade(
+    writers,
+    claims.map(({ task }) => task),
+  );
+}
+
+/**
+ * For a person's or a planner's change of the tasks themselves (changeTask, deleteTask, dropItem, moveItem, a deleted
+ * milestone): moves each task from the revision a change read to the next one, or refuses with the first task that
+ * changed since, as it is now, also when a remake wrote it since. It holds the tasks as a remake does, so a refused
+ * change writes nothing, in a planner turn's one transaction as in a person's. The one write that moves the revisions is
+ * `BacklogWriters.claimTasks`; a refused change is never applied again on the new record.
+ */
+export async function claimAllOrRefuse(writers: BacklogWriters, claims: Claim[]): Promise<void> {
+  for (const { expected } of claims) {
+    if (!Number.isInteger(expected) || expected < 0) {
+      throw new BadRequestException('the revision of a task is a whole number, 0 or more');
+    }
   }
-  await holdOrRefuse(writers, [{ ...task, revision: expected }]);
-  // The hold keeps the row locked to the end of the transaction, so the claim cannot miss.
-  await writers.claimTask(task.id as number, expected);
+  await holdAllOrRefuse(writers, claims);
+  // The holds keep the rows locked to the end of the transaction, so the claim cannot miss.
+  await writers.claimTasks(claims.map(({ task, expected }) => ({ id: task.id as number, expectedRevision: expected })));
+}
+
+/** `claimAllOrRefuse` for one task. */
+export function claimOrRefuse(writers: BacklogWriters, task: BacklogTaskRecord, expected: number): Promise<void> {
+  return claimAllOrRefuse(writers, [{ task, expected }]);
 }
 
 /**
  * For the server's remakes (renumbered places, remade chain edges, an epic's grown files): lets the write of the tasks
  * go on only when each is unchanged since `read` it, and keeps its revision, or refuses as `claimOrRefuse` does.
  */
-export async function holdOrRefuse(writers: BacklogWriters, read: BacklogTaskRecord[]): Promise<void> {
-  for (const task of read) {
-    if (!(await writers.holdTask(task.id as number, task.revision ?? 0))) await refuse(writers, task);
-  }
-  await refuseRemade(writers, read);
+export function holdOrRefuse(writers: BacklogWriters, read: BacklogTaskRecord[]): Promise<void> {
+  return holdAllOrRefuse(
+    writers,
+    read.map((task) => ({ task, expected: task.revision ?? 0 })),
+  );
 }

@@ -254,6 +254,7 @@
       "defaults.env": "docker/server/Dockerfile copies it and compose.yml names it",
       ".dockerignore": "Docker reads the ignore list of the build context from its root",
       ".gitignore": "git reads it at the repository root",
+      ".gitleaks.toml": "gitleaks reads its config at the repository root; it allows the published sample Sec-WebSocket-Key of RFC 6455 in dashboard/test/fixture-socket.test.ts and nothing else",
       ".prettierignore": "Prettier reads it at the project root",
       ".github": "GitHub reads its workflows, templates and community files from it",
       "README.md": "GitHub shows it on the repository's front page",

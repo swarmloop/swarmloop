@@ -6,6 +6,7 @@ import { RunDependencyEntity } from '../runs/dependencies/run-dependency.entity'
 import { RunDependencyRepository } from '../runs/dependencies/run-dependency.repository';
 import { BacklogEntity, MilestoneEntity } from './backlog.entities';
 import { toTasks } from './rows/task-reads';
+import { deleteTaskRows } from './rows/task-removal';
 import type { BacklogTaskRecord, BacklogWriters, DecisionRecord } from './writers';
 
 /** What hears a task or a decision once the write that made it has committed. */
@@ -75,12 +76,17 @@ async function storedTask(manager: EntityManager, id: number | undefined): Promi
   return row ? (await toTasks(manager, [row]))[0] : null;
 }
 
-/** The slugs of the tasks that wait for this run now: the deletion of the run takes their dependency away. */
-async function dependentSlugs(manager: EntityManager, id: number): Promise<string[]> {
+/** The run rows that stand in `ids`, as the transaction stores them now. */
+async function storedRuns(manager: EntityManager, ids: readonly number[]): Promise<RunEntity[]> {
+  return ids.length === 0 ? [] : manager.find(RunEntity, { where: { id: In([...ids]) } });
+}
+
+/** The slugs of the tasks outside `ids` that wait for one of them now: the deletion of the runs takes their dependency away. */
+async function dependentSlugs(manager: EntityManager, ids: readonly number[]): Promise<string[]> {
   const repository = new RunDependencyRepository(manager.getRepository(RunDependencyEntity));
-  const ids = [...(await repository.dependentsOf([id])).values()].flat();
-  if (ids.length === 0) return [];
-  const rows = await manager.find(RunEntity, { where: { id: In(ids) } });
+  const waiting = [...(await repository.dependentsOf(ids)).values()].flat().filter((id) => !ids.includes(id));
+  if (waiting.length === 0) return [];
+  const rows = await manager.find(RunEntity, { where: { id: In(waiting) } });
   return rows.flatMap((row) => (row.taskId === null ? [] : [row.taskId]));
 }
 
@@ -154,16 +160,34 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
         change.milestones.push(live.milestone);
       return true;
     },
-    async deleteTask(id) {
-      const before = await storedTask(manager, id);
-      const waiting = await dependentSlugs(manager, id);
-      await base.deleteTask(id);
-      if (!before) return;
-      log.deleted(before);
-      const change = await changeOf(manager, log, before.backlogId);
-      change.removedTasks.push(before.slug);
-      change.tasks.push(...waiting);
-      await noteMilestones(manager, change, [before.milestoneId]);
+    async deleteTasks(ids) {
+      // The rows are read once: the task records, the waiting tasks and the delete all take them from here.
+      const runs = await storedRuns(manager, ids);
+      const before = runs.length === 0 ? [] : await toTasks(manager, runs);
+      const waiting = await dependentSlugs(manager, ids);
+      await deleteTaskRows(manager, runs);
+      for (const task of before) {
+        log.deleted(task);
+        const change = await changeOf(manager, log, task.backlogId);
+        change.removedTasks.push(task.slug);
+        change.tasks.push(...waiting.filter((slug) => !change.tasks.includes(slug)));
+      }
+      const [first] = before;
+      if (first) {
+        await noteMilestones(
+          manager,
+          await changeOf(manager, log, first.backlogId),
+          before.map((task) => task.milestoneId),
+        );
+      }
+    },
+    async deleteMilestone(id) {
+      const gone = await base.deleteMilestone(id);
+      if (gone === null) return gone;
+      const change = await changeOf(manager, log, gone.backlogId);
+      if (!change.milestones.includes(gone.number)) change.milestones.push(gone.number);
+      change.requirements = true;
+      return gone;
     },
     async addDecision(record) {
       const saved = await base.addDecision(record);

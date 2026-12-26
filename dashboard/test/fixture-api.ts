@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import type { MeView } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogFiguresView } from '@contract/backlog/figures';
 import type { BacklogChatView } from '@contract/backlog/chat';
 import type { RepositoryMainView } from '@contract/views/repository-main';
 import type { ReadinessView } from '@contract/views/readiness';
@@ -93,6 +94,53 @@ function overviewAnswer(
   }
 }
 
+/** The backlogs of a test that deletes a milestone, by name, with the numbers deleted from each; a backlog is known once it was read. */
+const droppedFrom = new Map<string, number[]>();
+
+/** The figures of the listed backlogs, the picture's two, and those of the backlogs a test deletes milestones from. */
+async function backlogFiguresNow(): Promise<unknown> {
+  const [backlog, picture, figures, { PICTURE_BACKLOG }] = await Promise.all([
+    import('./fixtures/backlog-fixtures'),
+    import('./fixtures/backlog-picture'),
+    import('./fixtures/backlog-figures-fixtures'),
+    import('./fixtures/overview-picture'),
+  ]);
+  const view = figures.backlogFiguresFor(['swarmloop', ...backlog.LISTED_BACKLOG_NAMES]);
+  const [board, ...rest] = view.backlogs;
+  if (board === undefined) return view;
+  const shown = [PICTURE_BACKLOG, board.backlog].map((name) => picture.pictureFigures(board, name));
+  const dropped = [...droppedFrom].map(([name, gone]) => figures.dropFigures(name, gone));
+  return { ...view, backlogs: [...shown, ...rest, ...dropped] };
+}
+
+const DROP_PATH = /^\/backlogs\/(drop-[\w-]+)(\/messages|\/task-names|\/decisions|\/milestones\/(\d+))?$/;
+
+/**
+ * A backlog named `drop-…` belongs to one test: it opens with two milestones, and the delete of one answers as the
+ * server does, with the part it changed, and tells every open page through the socket.
+ */
+async function dropAnswer(pathname: string, method: string, word: string | null): Promise<Answer | undefined> {
+  const match = DROP_PATH.exec(pathname);
+  if (match === null) return undefined;
+  const [, name, rest, number] = match;
+  const backlog = await import('./fixtures/backlog-fixtures');
+  const gone = droppedFrom.get(name) ?? [];
+  droppedFrom.set(name, gone);
+  if (method === 'DELETE' && number !== undefined) {
+    const part = backlog.droppedMilestonePart(name, Number(number));
+    droppedFrom.set(name, [...gone, Number(number)]);
+    const { broadcast, broadcastFigures } = await import('./fixture-socket.ts');
+    broadcast('backlog', { backlog: name, items: part });
+    broadcastFigures((await backlogFiguresNow()) as BacklogFiguresView);
+    return ok(part);
+  }
+  if (method !== 'GET' || number !== undefined) return undefined;
+  const view = backlog.dropMilestoneBacklog(name, gone);
+  if (rest === '/messages') return ok(backlog.chatOf(view));
+  if (rest === '/task-names') return ok(backlog.taskNamesOf(view));
+  return ok(rest === '/decisions' ? [] : backlog.shownBacklog(view, word));
+}
+
 async function backlogAnswer(pathname: string, searchParams: URLSearchParams): Promise<Answer | undefined> {
   const [backlog, picture, { PICTURE_BACKLOG }] = await Promise.all([
     import('./fixtures/backlog-fixtures'),
@@ -115,16 +163,8 @@ async function backlogAnswer(pathname: string, searchParams: URLSearchParams): P
           ...backlog.LISTED_BACKLOG_NAMES.map((name) => backlog.listedBacklog(name)),
         ].map((view) => ({ ...backlog.summaryOf(view), lastMessageAt: newestMessageAt(backlog.chatOf(view)) })),
       );
-    case '/backlog-figures': {
-      const view = (await import('./fixtures/backlog-figures-fixtures')).backlogFiguresFor([
-        'swarmloop',
-        ...backlog.LISTED_BACKLOG_NAMES,
-      ]);
-      const [board, ...rest] = view.backlogs;
-      if (board === undefined) return ok(view);
-      const shown = [PICTURE_BACKLOG, board.backlog].map((name) => picture.pictureFigures(board, name));
-      return ok({ ...view, backlogs: [...shown, ...rest] });
-    }
+    case '/backlog-figures':
+      return ok(await backlogFiguresNow());
     default:
       return (
         openedAnswer(pathname, {
@@ -253,6 +293,8 @@ async function settingsAnswer(pathname: string): Promise<Answer | undefined> {
  */
 export async function answer(url: string, method = 'GET'): Promise<Answer> {
   const { pathname, searchParams } = new URL(url, 'http://fixture.test');
+  const dropped = await dropAnswer(pathname, method, searchParams.get('milestone'));
+  if (dropped !== undefined) return dropped;
   // A write to a backlog answers with the part it changed, as the server does; the fixtures change nothing.
   if (method !== 'GET' && /^\/backlogs(\/|$)/.test(pathname)) {
     return ok((await import('./fixtures/backlog-fixtures')).itemsPart());

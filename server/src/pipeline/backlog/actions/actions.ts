@@ -31,11 +31,12 @@ import { checkInput } from '../../../core/input/check-input';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogActionSupport, outcome, type Milestone, type Outcome, type PlannerContext } from './action-support';
 import { BacklogQueries } from '../queries';
+import { MilestoneDeletes } from './milestone-deletes';
 import { MilestoneMoves } from './milestone-moves';
 import { BacklogRequirementActions } from './requirement-actions';
 import { BacklogScopeActions } from './scope-actions';
 import { BacklogTaskActions } from './task-actions';
-import { checkTransition, checkWorkDone, nextMilestoneNumber, queueMilestones } from '../scheduling/rules';
+import { checkTransition, checkWorkDone, queueMilestones } from '../scheduling/rules';
 
 /** The only writer of backlogs: it validates, writes in one transaction and records who did it and when. */
 @Injectable()
@@ -49,6 +50,7 @@ export class BacklogActions {
     private readonly taskActions: BacklogTaskActions,
     private readonly requirementActions: BacklogRequirementActions,
     private readonly milestoneMoves: MilestoneMoves,
+    private readonly milestoneDeletes: MilestoneDeletes,
   ) {}
 
   async createBacklog(actor: string | null, body: CreateBacklogBody): Promise<BacklogItemsPart> {
@@ -65,10 +67,8 @@ export class BacklogActions {
     const who = this.support.person(actor);
     const backlog = await this.support.load(name, context);
     const goal = given.trim();
-    const number = nextMilestoneNumber(
-      (await this.support.reads(context).milestones(backlog.id as number)).map((m) => m.number),
-    );
     const change = await this.support.change(context, name, async (writers) => {
+      const number = await writers.claimMilestoneNumber(backlog.id as number);
       await writers.saveMilestone({
         backlogId: backlog.id as number,
         number,
@@ -136,6 +136,15 @@ export class BacklogActions {
       number,
       checkInput<MoveMilestoneBody>(moveMilestoneBody, body),
     );
+  }
+
+  deleteMilestone<Context extends PlannerContext | undefined = undefined>(
+    actor: string | null,
+    name: string,
+    number: number,
+    context?: Context,
+  ): Promise<Outcome<Context>> {
+    return this.milestoneDeletes.deleteMilestone(actor, name, number, context);
   }
 
   /** Starts the milestone when none is active; while one is active it queues behind the end of the queue, by the rule Run backlog uses. */

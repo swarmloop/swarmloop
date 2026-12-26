@@ -1,5 +1,19 @@
+import { EventEmitter } from 'node:events';
+import type { Server } from 'node:http';
 import { describe, expect, it } from 'vitest';
-import { OPEN_PACKET, OPCODE, acceptKey, answerPackets, decodeFrames, encodeFrame } from './fixture-socket';
+import {
+  OPEN_PACKET,
+  OPCODE,
+  acceptKey,
+  answerPackets,
+  attachSocket,
+  broadcast,
+  decodeFrames,
+  encodeFrame,
+} from './fixture-socket';
+
+/** The sample handshake value of RFC 6455, which the server answers with the accept value below. */
+const SAMPLE_HANDSHAKE = 'dGhlIHNhbXBsZSBub25jZQ==';
 
 /** A client frame: masked, as RFC 6455 requires of a client. */
 function clientFrame(opcode: number, text: string, mask = Buffer.from([1, 2, 3, 4])): Buffer {
@@ -9,7 +23,7 @@ function clientFrame(opcode: number, text: string, mask = Buffer.from([1, 2, 3, 
 
 describe('the fixture socket', () => {
   it('answers a handshake key as RFC 6455 does', () => {
-    expect(acceptKey('dGhlIHNhbXBsZSBub25jZQ==')).toBe('s3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
+    expect(acceptKey(SAMPLE_HANDSHAKE)).toBe('s3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
   });
 
   it('decodes a masked text frame of a client', () => {
@@ -93,5 +107,36 @@ describe('the fixture socket', () => {
     expect(answerPackets('2')).toEqual(['3']);
     expect(answerPackets('42["watch","run-1"]')).toEqual([]);
     expect(answerPackets('42["step",{"key":"run-1","step":"plan"}]')).toEqual([]);
+  });
+
+  it('broadcast sends the event to every open connection and none to a closed one', () => {
+    class Connection extends EventEmitter {
+      written: Array<Buffer | string> = [];
+      write(chunk: Buffer | string): boolean {
+        this.written.push(chunk);
+        return true;
+      }
+      destroy(): void {
+        this.emit('close');
+      }
+    }
+    const server = new EventEmitter();
+    attachSocket(server as Server);
+    const open = (): Connection => {
+      const connection = new Connection();
+      server.emit('upgrade', { headers: { 'sec-websocket-key': SAMPLE_HANDSHAKE } }, connection);
+      connection.written = [];
+      return connection;
+    };
+    const [first, second, closed] = [open(), open(), open()];
+    closed.destroy();
+
+    broadcast('backlog', { backlog: 'shop' });
+
+    for (const connection of [first, second]) {
+      const { frames } = decodeFrames(Buffer.concat(connection.written as Buffer[]));
+      expect(frames.map((frame) => frame.payload.toString())).toEqual(['42["backlog",{"backlog":"shop"}]']);
+    }
+    expect(closed.written).toEqual([]);
   });
 });
