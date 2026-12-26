@@ -81,6 +81,30 @@ describe('PlaceKeeper', () => {
     });
   });
 
+  it('counts every place as available before its first hand-out, and the kept count after one', async () => {
+    await withKeeper(2, async (keeper) => {
+      expect(keeper.available('epic:a')).toBe(2);
+
+      await keeper.take([offer('epic:a', 'backlog:1', 2)]);
+      expect(keeper.available('epic:a')).toBe(2);
+      expect(keeper.available('epic:b')).toBe(0);
+    });
+  });
+
+  it('says a source stands in the line while its entries wait, and no more once they are served', async () => {
+    await withKeeper(1, async (keeper, db) => {
+      await holding(db, 'busy');
+      expect(keeper.standing('epic:a')).toBe(false);
+
+      await keeper.take([offer('epic:a', 'backlog:1', 1)]);
+      expect(keeper.standing('epic:a')).toBe(true);
+
+      await toCi(db, 'busy');
+      await keeper.handOut(new Set());
+      expect(keeper.standing('epic:a')).toBe(false);
+    });
+  });
+
   it('gives the place when RUNS_PARALLEL is 1 and nothing is held', async () => {
     await withKeeper(1, async (keeper) => {
       const grant = (await keeper.take([offer('epic:a', 'backlog:1', 2)])).get('epic:a');

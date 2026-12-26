@@ -35,7 +35,7 @@ export class PlaceKeeper implements OnModuleDestroy {
   private readonly listeners = new Set<(kept: KeptPlaces) => void>();
   private lastServed: string | null = null;
   private heldNow = 0;
-  private freeNow = 0;
+  private freeNow: number | null = null;
   private handOuts = 0;
   private wake: (() => void) | null = null;
 
@@ -79,9 +79,17 @@ export class PlaceKeeper implements OnModuleDestroy {
     return this.heldNow + this.keptTotal();
   }
 
-  /** The places kept for `source` and the free places, as of the last hand-out. */
+  /**
+   * The places kept for `source` and the free places, as of the last hand-out. Before any hand-out has run, as after a
+   * restart, every place counts as free, so a caller with ready work asks `take` and gets the real count.
+   */
   available(source: string): number {
-    return (this.kept.get(source) ?? 0) + this.freeNow;
+    return (this.kept.get(source) ?? 0) + (this.freeNow ?? this.config.env.RUNS_PARALLEL);
+  }
+
+  /** True when `source` has entries in the line: a later hand-out serves them and wakes the source. */
+  standing(source: string): boolean {
+    return this.line.has(source);
   }
 
   /** Registers how the backlog scheduler's pass is woken. */

@@ -4,6 +4,7 @@ import { storedState } from '../../history/run-state';
 import type { RunEntity } from '../../history/entities';
 import { readyTasks, runWaitNote, settled, withStatuses, type Subtask } from '../../contract/steps/subtask';
 import type { StepName } from '../../contract/steps/steps';
+import { EpicPlaces } from '../shared/epics/epic-places';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { moveNote, taskStatusOf } from '../shared/subtasks/subtask-status';
 import { PlanConversation } from '../shared/planning/plan-conversation';
@@ -62,6 +63,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
     private readonly subtasks: SubtaskOps,
     merges: SplitMerge,
     docs: RepositoryDocs,
+    private readonly places: EpicPlaces,
     @Optional() conversation?: PlanConversation,
   ) {
     super(kernel);
@@ -84,7 +86,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
       look: this.look,
       docs,
       clock: this.clock,
-      config: this.config,
+      places,
       flows: this.flows,
       visits: this.visits,
     });
@@ -123,7 +125,21 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
       if (await this.subtasks.held(child)) return false;
     }
     if (earliestRetry(children) !== (storedState(parent).reason?.retryAt ?? null)) return false;
-    return readyTasks(tasks, await this.pass.slots(parent, tasks)).length === 0;
+    return this.nothingToStart(parent, tasks);
+  }
+
+  /**
+   * True when no ready part has a place to start in. With no ready part the places kept for this epic are given back;
+   * with ready parts and no kept or free place the pass would only wait, once its parts stand in the line, where a
+   * later hand-out keeps a place for the epic and wakes it. An epic outside the line takes its turn in this pass.
+   */
+  private async nothingToStart(parent: RunEntity, tasks: Subtask[]): Promise<boolean> {
+    const available = this.places.available(parent);
+    if (readyTasks(tasks, Infinity).length === 0) {
+      await this.places.release(parent, available);
+      return true;
+    }
+    return available === 0 && this.places.standing(parent);
   }
 
   /** A task whose run stopped, whose status moved, whose move changed its note, or whose running run waits with another text than the task carries. */
