@@ -80,7 +80,7 @@ export function openItems(
     // A question the planner escalated to the person who started the run waits in the questions at the step the run is at.
     itemsOut.push(...questionItems(documents, 'questions', [], asker, true));
   }
-  if (isEpic(run) && run.currentStep === 'implement') {
+  if (isEpic(run)) {
     // A question of a skipped task is asked of no one.
     const items = questionItems(documents, 'subtask_questions', [], asker);
     const asked = new Set(

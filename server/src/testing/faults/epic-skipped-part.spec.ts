@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { parseSubtasks } from '../../contract/steps/subtask';
-import { NEEDS_ANSWERS, REASON, SKIPPED_NOTE } from '../../contract/states/run-state';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { REASON, SKIPPED_NOTE } from '../../contract/states/run-state';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -23,7 +24,8 @@ const KEY = 'PROJ-917';
 const PART = `${KEY}-b`;
 const ASKED_AT = '2026-01-01T00:00:00.000Z';
 const ASKED = askedQuestion('b', 'Which one?', ASKED_AT);
-const ASKS = { code: NEEDS_ANSWERS, message: 'questions are open' };
+// The part's question holds only the part: its epic waits between passes on its running parts.
+const BETWEEN_PASSES = { code: ERROR_CODES.SUBTASKS_RUNNING, message: 'subtasks are running' };
 const DELIVERED = 'already delivered: src/b.ts';
 
 describe('an epic whose started part is skipped while its question is open', () => {
@@ -54,7 +56,7 @@ describe('an epic whose started part is skipped while its question is open', () 
   const planner = (type: 'skipTask') =>
     flow.app.app.get(PlannerRunPort).send({ type, run: KEY, task: 'b' }, 'ana', 'turn-skip');
 
-  /** Part a merged; part b is started and waits at implement on an escalation, which its epic carries as an open question. The epic waits on it. */
+  /** Part a merged; part b is started and waits at implement on an escalation, which its epic carries as an open question. The epic does not wait on it. */
   async function seedAsking(): Promise<void> {
     await epic.seed(['a', 'b']);
     await epic.deliver('a');
@@ -77,7 +79,7 @@ describe('an epic whose started part is skipped while its question is open', () 
     writeRunState(parent, {
       status: 'waiting',
       currentStep: 'implement',
-      reason: ASKS,
+      reason: BETWEEN_PASSES,
     });
     await storeRun(runs(), parent);
   }

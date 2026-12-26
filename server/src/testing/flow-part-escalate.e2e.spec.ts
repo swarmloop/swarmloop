@@ -163,7 +163,9 @@ describe('the planner of an epic escalates the question of a part', () => {
 
     await epicPass();
 
-    expect((await state()).reason?.code).toBe('ASKS_PLANNER');
+    // The part's question holds only the part; the epic's pass goes on, and the planner is still asked.
+    expect((await state()).reason?.code).toBe('SUBTASKS_RUNNING');
+    expect(storedState((await get(RunRepository).findRun(child))!).reason?.code).toBe('ASKS_PLANNER');
     const [held] = await items();
     expect(held).toMatchObject({ holder: 'planner' });
     expect(held.id).toContain(`Subtask a asks: - ${QUESTION}`);

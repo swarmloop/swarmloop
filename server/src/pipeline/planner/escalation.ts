@@ -1,13 +1,23 @@
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { REASON } from '../../contract/reasons/reason-words';
+import { NEEDS_ANSWERS } from '../../contract/states/run-state';
+import { isSubtask } from '../../contract/steps/subtask';
+import { storedState } from '../../history/run-state';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { renderQuestions } from '../../steps/research/record';
 import { openQuestions, withoutPlannerAnswer } from '../../steps/shared/questions/answers';
-import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
+import type { HoldFacts, QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { askPerson, type PersonAsk } from '../../steps/shared/questions/person-questions';
-import { askedParts, readAnsweredQuestions, readStoredQuestions } from '../../steps/shared/questions/question-parts';
+import {
+  askedParts,
+  askerOf,
+  readAnsweredQuestions,
+  readStoredQuestions,
+} from '../../steps/shared/questions/question-parts';
 import { replyEscalation } from '../../steps/shared/planning/reply-escalation';
 import { normalizedText } from '../../steps/shared/visits/visit-input';
 
@@ -113,21 +123,55 @@ export async function escalateToPerson(
 /**
  * Releases the run that waits for an escalated question. The run waits for the person, except that a question of a
  * backlog's run which the backlog's planner has not passed on keeps the run waiting for the planner, and one of a part
- * keeps it waiting for the epic's planner.
+ * keeps it waiting for the epic's planner, also when its own documents show nothing yet. A part whose question waits in
+ * its epic waits as that question says (`releasePartAsked`).
  */
 export async function releaseAsked(runs: RunRepository, holds: QuestionHolds | undefined, key: string): Promise<void> {
   const fresh = await runs.findRun(key);
   if (fresh?.status !== 'waiting') return;
-  const found = holds ? await holds.facts(fresh) : null;
-  const known = found && (found.needsAnswers || found.asksPlanner);
-  const facts = known
-    ? {
-        needsAnswers: found.needsAnswers,
-        asksPlanner: found.asksPlanner,
-        ...(found.epicPlanner ? { epicPlanner: true } : {}),
-      }
-    : { needsAnswers: true };
-  await runs.release(fresh, { status: 'waiting', facts });
+  const own = holds ? await holds.facts(fresh) : null;
+  const epic = holds && isSubtask(fresh) ? await runs.findById(fresh.parentRunId as number) : null;
+  const asked = epic && holds ? (await holds.partFacts(epic)).get(askerOf(fresh, fresh.currentStep)) : undefined;
+  if (asked && !own?.needsAnswers && !own?.asksPlanner) return releasePartAsked(runs, fresh, asked);
+  const found = own && asked?.needsAnswers ? { ...own, needsAnswers: true } : own;
+  await runs.release(fresh, { status: 'waiting', facts: releaseFacts(found, isSubtask(fresh)) });
+}
+
+function releaseFacts(found: HoldFacts | null, subtask: boolean): Partial<HoldFacts> {
+  if (found && (found.needsAnswers || found.asksPlanner)) {
+    return {
+      needsAnswers: found.needsAnswers,
+      asksPlanner: found.asksPlanner,
+      ...(found.epicPlanner ? { epicPlanner: true } : {}),
+    };
+  }
+  return subtask ? { needsAnswers: false, asksPlanner: true, epicPlanner: true } : { needsAnswers: true };
+}
+
+/**
+ * Writes the wait of a part whose question waits in its epic, only when it differs from the wait the part has. A wait
+ * for a host or a stop of the part stays. It is called when a question of the part changes, never on a pass or a read.
+ */
+async function releasePartAsked(runs: RunRepository, part: RunEntity, asked: HoldFacts): Promise<void> {
+  const held = storedState(part).reason?.code;
+  const code = asked.needsAnswers ? NEEDS_ANSWERS : REASON.asksPlanner;
+  const own = !held || held === ERROR_CODES.SUBTASK_WAITING || held === REASON.asksPlanner || held === NEEDS_ANSWERS;
+  if (held === code || !own) return;
+  await runs.release(part, { status: 'waiting', facts: { ...asked, epicPlanner: true } });
+}
+
+/** Releases each part of an epic whose question changed, with one read of the epic's questions for all of them. */
+export async function releaseAsking(
+  runs: RunRepository,
+  holds: QuestionHolds,
+  epic: RunEntity,
+  parts: RunEntity[],
+): Promise<void> {
+  const asked = await holds.partFacts(epic);
+  for (const part of parts) {
+    const facts = part.status === 'waiting' ? asked.get(askerOf(part, part.currentStep)) : undefined;
+    if (facts) await releasePartAsked(runs, part, facts);
+  }
 }
 
 /** Takes the escalated question out of the open questions once the planner read the person's answer. */
@@ -151,4 +195,20 @@ export async function closeEscalation(
 
 async function openLines(documents: DocumentRepository, run: RunEntity): Promise<string[]> {
   return openQuestions((await documents.latestBody(run.key, ARTIFACTS.questions.kind)) ?? '', []);
+}
+
+/**
+ * Holds the parts whose question the epic's pass has just asked, before the epic stores it: a new question is the epic's
+ * planner's in a backlog and the person's outside one. It is worked out once for all of them, from the event of the ask.
+ */
+export async function releaseNewAsks(
+  runs: RunRepository,
+  holds: QuestionHolds,
+  epic: RunEntity,
+  parts: RunEntity[],
+): Promise<void> {
+  const person = !(await holds.ofBacklog(epic));
+  for (const part of parts) {
+    if (part.status === 'waiting') await releasePartAsked(runs, part, { needsAnswers: person, asksPlanner: !person });
+  }
 }

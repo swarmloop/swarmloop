@@ -23,6 +23,7 @@ import {
   chatEvents,
   filesKey,
   mainKeys,
+  partEvent,
   runEvent,
   type Look,
 } from './observe-reads';
@@ -103,25 +104,52 @@ export class BacklogEvents {
       await this.observeBroken(backlogId, record.slug, run, look.runs, state);
       await this.holdParts(run, look.runs);
       const event = runEvent(run, Boolean(state.bodyOf(run.key, MERGE_REQUEST)));
-      if (event?.kind === 'needs-person') {
-        // A key already told is skipped, and the end is read only for a new one, so a run that keeps waiting makes no git read on later ticks.
-        if (reads.isKnown(backlogId, event.key)) continue;
-        const { state: runState, reason } = storedState(run);
-        const end = await this.stops.of(run);
-        await this.backlogs.recordEvent(backlogId, event.key, 'run-needs-person', {
-          slug: record.slug,
-          runKey: run.key,
-          state: runState,
-          reason: reason?.message ?? '',
-          holds: heldBack(record.slug, tasks).join(', '),
-          ...end,
-        });
-      } else if (event?.kind === 'no-request') {
+      if (event?.kind === 'needs-person') await this.tellPerson(backlogId, record.slug, run, event.key, reads, tasks);
+      else if (event?.kind === 'no-request') {
         await this.record(reads, backlogId, event.key, 'run-done-without-request', {
           slug: record.slug,
           runKey: run.key,
         });
       }
+      await this.tellParts(backlogId, record.slug, run, look.runs, reads, tasks);
+    }
+  }
+
+  /** A key already told is skipped, and the end is read only for a new one, so a run that keeps waiting makes no git read on later ticks. */
+  private async tellPerson(
+    backlogId: number,
+    slug: string,
+    run: PassRun,
+    key: string,
+    reads: ObserveReads,
+    tasks: ReturnType<typeof backlogTasks>,
+  ): Promise<void> {
+    if (reads.isKnown(backlogId, key)) return;
+    const { state, reason } = storedState(run);
+    const end = await this.stops.of(run);
+    await this.backlogs.recordEvent(backlogId, key, 'run-needs-person', {
+      slug,
+      runKey: run.key,
+      state,
+      reason: reason?.message ?? '',
+      holds: heldBack(slug, tasks).join(', '),
+      ...end,
+    });
+  }
+
+  /** A part's question that reached the person holds only the part, so the part that waits for the person tells them. */
+  private async tellParts(
+    backlogId: number,
+    slug: string,
+    run: PassRun,
+    runs: PassRuns,
+    reads: ObserveReads,
+    tasks: ReturnType<typeof backlogTasks>,
+  ): Promise<void> {
+    for (const part of runs.partsOf(run)) {
+      const event = partEvent(part);
+      if (event) await this.tellPerson(backlogId, slug, part, event.key, reads, tasks);
+      await this.tellParts(backlogId, slug, part, runs, reads, tasks);
     }
   }
 

@@ -5,6 +5,8 @@ import { ENVIRONMENT_BUILD } from '../../contract/states/environment-build';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunEntity } from '../../history/entities';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -15,6 +17,8 @@ import { askedQuestion } from '../../steps/implement/split/questions';
 import { readStoredQuestions } from '../../steps/shared/questions/question-parts';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { PlannerChain } from '../planner/chain';
+import { releaseAsked } from '../planner/escalation';
+import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { SubtaskPlannerAnswer } from '../subtasks/planner-answer';
 import { events, withHarness, type Harness } from './events.spec-helpers';
 
@@ -618,8 +622,18 @@ describe('BacklogEvents', () => {
       const stored = readStoredQuestions((await documents.latestBody('a-1', 'question_parts')) ?? '');
       expect(stored.map(({ parts }) => parts.decide)).toEqual(['b needs c: which retry policy wins']);
       expect(stored.map(({ parts }) => parts.sides.map((side) => side.who))).toEqual([['epic planner']]);
-      expect(await events(h, id, 'run-needs-person')).toMatchObject([
-        { facts: { slug: 'a', runKey: 'a-1', state: 'waiting', reason: 'waiting for a person' } },
+      // The part's question holds only the part: the part waits for the person, so it tells them, once.
+      const holds = new QuestionHolds(
+        documents,
+        h.db.app.get(CheckoutRepository),
+        runs,
+        h.db.app.get(BacklogRepository),
+      );
+      await releaseAsked(runs, holds, 'a-1-b');
+      await h.tick();
+      await h.tick();
+      expect((await events(h, id, 'run-needs-person')).map((event) => event.facts)).toMatchObject([
+        { slug: 'a', runKey: 'a-1-b' },
       ]);
     }));
 
