@@ -36,6 +36,8 @@ export interface BrowserEntry {
   artifacts?: string;
   /** The cores of the check's place, which its services run on. */
   cpuSlice?: CpuSlice | null;
+  /** The start of the check's place in the room, which its services are counted under. */
+  start?: string;
 }
 
 /** What a browser check's command is given: its check network, the two variables of its browser and app, and its services. */
@@ -76,6 +78,8 @@ async function inContext(
               prepared: repo.prepared,
               mount: repo.mount,
               cpuSlice: entry.cpuSlice ?? null,
+              start: entry.start,
+              peaks: input.peaks,
             }),
             network,
           },

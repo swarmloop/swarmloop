@@ -1,6 +1,6 @@
 import { CHECK_CPU_SHARES, SANDBOX_CPU_SHARES } from '../../sandbox/launch/launch';
 import type { PreparedEnvironment } from '../project/types';
-import { checkServicesInput } from './check-input';
+import { checkServicesInput, needWithServices } from './check-input';
 
 const services = { compose: 'compose.yaml', use: { db: {} } };
 const prepared = {
@@ -37,5 +37,40 @@ describe('checkServicesInput', () => {
   it('names no services for an environment without them', () => {
     const plain = { ...prepared, services: undefined };
     expect(checkServicesInput({ ...at, prepared: plain, cpuSlice: null }).services).toBeUndefined();
+  });
+});
+
+describe('needWithServices', () => {
+  const key = (name: string, kind: 'agent' | 'service') => ({ repository: 'demo', kind, name });
+  const kept: Record<string, { memoryBytes: number; cpus: number }> = {
+    own: { memoryBytes: 100, cpus: 3 },
+    db: { memoryBytes: 20, cpus: 2 },
+    cache: { memoryBytes: 5, cpus: 1 },
+  };
+  /** An agent that writes code has a larger need than one that reads (`writes`); a service has one need either way. */
+  const needs = {
+    need: (at: { name: string }, writes: boolean) => ({
+      ...kept[at.name],
+      memoryBytes: at.name === 'own' && writes ? 400 : kept[at.name].memoryBytes,
+    }),
+  };
+
+  it("sums the memory of the start and of each service and keeps the start's own cores", () => {
+    const own = key('own', 'agent');
+    expect(needWithServices(needs, own, [key('db', 'service'), key('cache', 'service')], false)).toEqual({
+      memoryBytes: 125,
+      cpus: 3,
+    });
+  });
+
+  it('is the start alone without services', () => {
+    expect(needWithServices(needs, key('own', 'agent'), [], false)).toEqual({ memoryBytes: 100, cpus: 3 });
+  });
+
+  it('takes the need of an agent that writes for the start only, never for a service', () => {
+    expect(needWithServices(needs, key('own', 'agent'), [key('db', 'service')], true)).toEqual({
+      memoryBytes: 420,
+      cpus: 3,
+    });
   });
 });

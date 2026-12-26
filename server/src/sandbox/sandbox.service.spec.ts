@@ -50,8 +50,9 @@ describe('SandboxService memory cap', () => {
   function service(
     info: (args: string[]) => Promise<string> | string = () => `4 ${3 * GB}`,
     spawnFails = false,
+    env: Parameters<typeof testEnv>[0] = {},
   ): SandboxService {
-    const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
+    const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1, ...env })));
     sandbox.useDocker(async (args) => {
       if (args[0] === 'info') {
         return info(args);
@@ -256,6 +257,13 @@ describe('SandboxService memory cap', () => {
       expect(runs.map(cores)).toEqual(['0-3', '4-7']);
     });
 
+    it('gives agents a slice of four cores each when CHECKS_PARALLEL is empty', async () => {
+      const sandbox = service(eight, false, { CHECKS_PARALLEL: null });
+      await sandbox.spawn(launch('plan', { project: { ...projectLaunch, shell: undefined } }));
+      await sandbox.spawn(launch('implement', { project: { ...projectLaunch, shell: undefined } }));
+      expect(runs.map(cores)).toEqual(['0-3', '4-7']);
+    });
+
     it('leaves an agent outside a project image and unknown cores as they are', async () => {
       const sandbox = service(eight);
       await sandbox.spawn(launch('plan'));
@@ -300,6 +308,7 @@ describe('SandboxService memory cap', () => {
     await sandbox.machine();
     const child = await sandbox.spawn(launch('plan'));
     expect(child.memoryCapBytes).toBe(15 * GB);
+    expect(sandbox.room.view()).toEqual({ totalBytes: 15 * GB, freeBytes: 15 * GB, cpus: 8 });
   });
 
   it('shares an unfinished machine reading and retries after an unknown answer', async () => {
@@ -323,7 +332,7 @@ describe('SandboxService memory cap', () => {
     let sampled = '';
     sandbox.useDocker(async (args) => {
       if (args[0] === 'info') {
-        return `4 ${3 * GB}`;
+        return `4 ${16 * GB}`;
       }
       if (args[0] === 'stats') {
         return `${sampled} 50.0% 100MiB / 3GiB`;
@@ -333,8 +342,9 @@ describe('SandboxService memory cap', () => {
     const held = { onPaused: () => undefined };
     const agent = await sandbox.spawn(launch('plan', { attemptId: 'a' }), {
       ...held,
-      agent: { step: 'plan', onWait: () => undefined },
+      agent: { step: 'plan', onWait: () => undefined, need: { memoryBytes: 3 * GB, cpus: 1 } },
     });
+    expect(sandbox.room.view()?.freeBytes).toBe(12 * GB);
     const check = await sandbox.spawn(launch('checks-0', { command: [], project: projectLaunch }), {
       ...held,
       work: 'check',
@@ -352,6 +362,28 @@ describe('SandboxService memory cap', () => {
     check.emit('close');
     setup.emit('error');
     expect(sandbox.work.load()).toMatchObject({ agents: 1, checks: 0, setups: 0 });
+    agent.emit('close');
+    expect(sandbox.room.view()?.freeBytes).toBe(15 * GB);
+  });
+
+  it('counts the renderer once it is found, and its last sample takes room from the starts', async () => {
+    const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
+    sandbox.useDocker(async (args) => {
+      if (args[0] === 'info') return `8 ${16 * GB}`;
+      if (args[0] === 'network') {
+        return JSON.stringify({ rendererid: { Name: 'swarmloop-renderer-1', IPv4Address: '198.19.0.3/24' } });
+      }
+      if (args[0] === 'stats') return 'swarmloop-renderer-1 20.0% 2GiB / 16GiB';
+      throw new Error('no answer');
+    });
+    await sandbox.machine();
+    expect(sandbox.room.view()?.freeBytes).toBe(15 * GB);
+    const name = await sandbox.rendererContainer();
+    expect(await sandbox.rendererContainer()).toBe(name);
+    expect(sandbox.work.containers()).toEqual([{ kind: 'renderer', cpuPercent: 0, rssBytes: 0 }]);
+    expect(sandbox.work.load()).toMatchObject({ agents: 0, checks: 0, setups: 0 });
+    await sandbox.stats(name ?? '');
+    expect(sandbox.room.view()?.freeBytes).toBe(13 * GB);
   });
 
   it('releases nothing and leaves nothing behind when the spawn throws', async () => {

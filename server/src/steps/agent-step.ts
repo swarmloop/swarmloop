@@ -5,6 +5,7 @@ import { resumableChat } from '../agent/run/session';
 import type { RunEntity } from '../history/entities';
 import { effortFields } from '../contract/steps/effort';
 import type { SampleDraft, VisitDraft } from '../history/visits/visit';
+import { WorkPeaks } from '../history/visits/work-peaks';
 import type { AgentRunResult } from '../agent/run/runner';
 import { visitStatus } from '../core/errors/pipeline-result';
 import type { StepOptions } from '../core/errors/pipeline-result';
@@ -71,6 +72,8 @@ interface ModelRun {
   launched: AgentRunResult[];
   /** Samples of containers the step started besides the agent's, such as a project setup. */
   samples: SampleDraft[];
+  /** The peaks of those containers by their kept keys. */
+  peaks: WorkPeaks;
   /** The last refused write in any launch. Plan and ask keep going past it, so a parse error can name it. */
   refusal: string | null;
   /** The error launch threw for a kill or a bad exit. Its message already names the cause, so no refusal is added. */
@@ -152,6 +155,7 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
       agentResult: null,
       launched: [],
       samples: [],
+      peaks: new WorkPeaks(),
       refusal: null,
       launchError: null,
     };
@@ -159,6 +163,7 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
       opened,
       workspace: run.workspace,
       samples: run.samples,
+      peaks: run.peaks,
       reread: (artifact) => stepCtx.reread(artifact),
       write: (artifact, value) => stepCtx.write(artifact, value),
       activity: (title, fn, result) => stepCtx.activity(title, fn, result),
@@ -280,6 +285,7 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
       agent: run.agentResult,
       callIds: run.callIds,
       samples: run.samples,
+      peaks: run.peaks,
       status,
       exitCode,
       documents,
@@ -347,7 +353,7 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
           answerErrors,
           project: launch.project,
           projectFor: launch.projectFor,
-          placeHeld: launch.placeHeld,
+          heldStart: launch.heldStart,
         },
       )
       .catch((error: unknown) => {

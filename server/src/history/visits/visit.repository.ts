@@ -17,6 +17,7 @@ import { releasedColumns, stampWaitSince } from '../run-state';
 import { transaction } from '../database/transaction';
 import type { VisitDraft } from './visit';
 import { touchBacklog } from '../backlog/rows/change-times';
+import { KeptNeedsRepository } from '../stats/kept-needs.repository';
 import { isUniqueViolation } from '../database/driver-errors';
 import { insertVisit, nextAttempt, tablesOf } from './visit-insert';
 import type { StoredVisit } from './visit-insert';
@@ -64,21 +65,32 @@ export class VisitRepository {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly calls: AgentCallRepository,
     private readonly latestDocuments: DocumentRepository,
+    private readonly keptNeeds: KeptNeedsRepository,
     private readonly texts: AgentCallTextRepository,
     private readonly openItems: RunOpenItems,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
   async finishVisit(run: RunEntity, visit: VisitDraft): Promise<StepStatEntity> {
-    const { stat, documents } = await transaction(this.dataSource, async (manager) => {
-      // A visit of a run that is done or failed moves its active time, which what its outcome counted is worked out from.
-      const before = await lockOutcome(manager, run.id);
-      const stored = await insertVisit(tablesOf(manager), this.calls, this.latestDocuments, run, visit, null);
-      if (before) await addOutcomeChange(manager, run.id, before, stored.run);
-      return stored;
+    return inOperation({ kind: 'visit end', name: 'visit end' }, async () => {
+      const { stat, documents } = await transaction(this.dataSource, async (manager) => {
+        // A visit of a run that is done or failed moves its active time, which what its outcome counted is worked out from.
+        const before = await lockOutcome(manager, run.id);
+        const stored = await insertVisit(
+          tablesOf(manager),
+          this.calls,
+          this.latestDocuments,
+          this.keptNeeds,
+          run,
+          visit,
+          null,
+        );
+        if (before) await addOutcomeChange(manager, run.id, before, stored.run);
+        return stored;
+      });
+      this.announce(run, visit, stat, documents);
+      return stat;
     });
-    this.announce(run, visit, stat, documents);
-    return stat;
   }
 
   /**
@@ -179,6 +191,7 @@ export class VisitRepository {
         tablesOf(manager),
         this.calls,
         this.latestDocuments,
+        this.keptNeeds,
         run,
         visit,
         attemptId,

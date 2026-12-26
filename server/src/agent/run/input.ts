@@ -6,6 +6,7 @@ import type { Effort } from '../../contract/steps/effort';
 import type { AgentHelper } from '../../integrations/agent-runtime/agent-runtime';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { ManifestHosts, ProjectLaunch } from '../../sandbox/launch/launch';
+import type { WorkNeed } from '../../sandbox/limits/work-room';
 
 /**
  * Where a launch keeps its chat and the count of its step's launches. The launcher builds it from the step's row; the
@@ -81,6 +82,10 @@ export interface AgentRunInput {
   onStartWait?: () => Promise<void>;
   /** The start takes no agent place: the launcher sets it for a planner call; the server pause still holds it. */
   withoutPlace?: boolean;
+  /** What the start needs of the machine, from the kept need of the agent's key. Without it the start needs nothing. */
+  need?: WorkNeed;
+  /** The id of the start the launch joins when its step already holds one (the agent with its services); it is not counted twice. */
+  heldStart?: string;
   /** `onLaunchEnd` runs when a launch ends, whatever the reason. */
   onLaunchEnd?: () => void;
   /** Called with each model request as it streams, priced at the launch's table. A repeated message id comes again with its latest usage. `launch` names the process of the call that streamed it. */

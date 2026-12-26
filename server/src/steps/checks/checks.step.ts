@@ -12,6 +12,7 @@ import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { captureTree } from '../../git/worktree-tree';
 import { root } from '../../history/files/run-paths';
 import type { SampleDraft } from '../../history/visits/visit';
+import { WorkPeaks } from '../../history/visits/work-peaks';
 import { lateInput } from '../agent-step';
 import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
@@ -79,6 +80,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     }
     const mounts = mountsForStep(root(this.config), key, repos, opened.run.targetPath);
     const samples: SampleDraft[] = [];
+    const peaks = new WorkPeaks();
     const looksDeps = { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents };
     const pages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
     const held = await heldLooks(looksDeps, opened.run, mounts);
@@ -89,6 +91,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       mounts,
       runtime: agentFor(this.config.env, opened.run, 'implement').runtime,
       samples,
+      peaks,
       attempt: await this.visits.nextAttempt(opened.run.id, this.name),
       stateLooks: held.some((look) => look.state !== undefined),
     };
@@ -125,14 +128,17 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
         summary: `${opened.startedAt} checks done\n${checks}`,
         outputs: [],
         facts: implementFacts(checks),
-        visit: { samples, checkedCommits: await checkedTrees(mounts, this.checkouts) },
+        visit: { samples, workPeaks: peaks.list(), checkedCommits: await checkedTrees(mounts, this.checkouts) },
       };
     } catch (error) {
       if (error instanceof RequiredCheckRepeated) {
-        return { ...checkRepeatedBlock(opened.startedAt, this.name, error), visit: { samples } };
+        return {
+          ...checkRepeatedBlock(opened.startedAt, this.name, error),
+          visit: { samples, workPeaks: peaks.list() },
+        };
       }
       if (error instanceof RequiredCheckFailed) {
-        return this.returned(opened, error, samples);
+        return this.returned(opened, error, samples, peaks);
       }
       throw error;
     }
@@ -143,6 +149,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     opened: StepContext['opened'],
     error: RequiredCheckFailed,
     samples: SampleDraft[],
+    peaks: WorkPeaks,
   ): Promise<StepResult> {
     const { run } = opened;
     run.attemptsChecks += 1;
@@ -155,7 +162,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       route: { to: 'return', step: 'implement', issues },
       summary: `${opened.startedAt} checks waiting\n${body}`,
       outputs: [{ artifact: ARTIFACTS.issues, value: issues }],
-      visit: { samples },
+      visit: { samples, workPeaks: peaks.list() },
     };
   }
 }

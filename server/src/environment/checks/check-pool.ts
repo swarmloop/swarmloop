@@ -6,17 +6,14 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { CheckCommandEntity } from '../../history/entities';
-import type { SampleDraft } from '../../history/visits/visit';
 import type { LiveHub } from '../../live/live.hub';
-import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
 import type { CheckNetworks } from '../../sandbox/containers/check-network';
-import type { ProjectLaunch } from '../../sandbox/launch/launch';
-import type { CheckedRepo, CheckOutcome, CheckResult, EnvironmentInput, PreparedEnvironment } from '../project/types';
-import { checkServicesInput } from '../services/check-input';
-import { ServicesFailed } from '../services/failed';
+import type { CheckedRepo, CheckOutcome, CheckResult, EnvironmentInput } from '../project/types';
 import type { ProjectServices } from '../services/with-services';
-import { CheckSlots } from './check-slots';
-import { CheckCapacity } from './check-capacity';
+import { besideServices } from './beside-services';
+import { checkNeed } from './places/check-need';
+import { CheckPlaces, type CheckPlacesDeps } from './places/check-places';
 import type { CpuSlice } from '../../sandbox/launch/types';
 import { checkCores, checkRun } from '../project/config';
 import type { CheckEntry } from '../image/manifest-types';
@@ -28,21 +25,13 @@ import { artifactsPath, keepArtifacts, keptFolderOf } from './browser/keep-artif
 
 const GB = 1024 ** 3;
 
-interface CheckPoolDeps {
+interface CheckPoolDeps extends CheckPlacesDeps {
   /** Where a check's kept folder goes: into the run. */
   config: AppConfig;
-  checksParallel: () => number;
-  /** Reads the cores Docker has, so the cores a command takes are known before it takes a place. */
-  readCores?: () => Promise<{ cpus: number } | undefined>;
-  /** Keeps cores from the agents and setup that start while a browser check's browser uses them, and runs the renderer on them. Gives them back once. */
-  holdCores?: (cores: number[]) => Promise<() => Promise<void>>;
-  /** Samples the renderer into `samples` while a browser check holds cores for its browser. Returns the stop, which is called before the cores are given back. */
-  sampleRenderer?: (samples: SampleDraft[], commandIndex: number) => Promise<() => void>;
   clock: Clock;
   documents: Pick<DocumentRepository, 'putDocument'>;
   commands: Pick<CheckCommandRepository, 'save'>;
   live?: Pick<LiveHub, 'changed' | 'log'>;
-  halted?: (key: string) => boolean;
   shell: () => ShellDeps;
   /** Runs a browser check with the browser and the app it needs. Without it a browser check runs as any check. */
   browser?: BrowserRunner;
@@ -50,12 +39,15 @@ interface CheckPoolDeps {
   services?: Pick<ProjectServices, 'withServices'>;
   /** The check network a command with services joins. */
   networks?: Pick<CheckNetworks, 'withNetwork'>;
+  /** The kept needs of the check commands and their services, which a command's place asks the room for. */
+  needs?: Pick<KeptNeedsRepository, 'need'>;
 }
 
-/** What a command runs beside: the check network its services are on, and the launch of its services. */
-interface BesideServices {
-  network: string;
-  services: NonNullable<ProjectLaunch['services']>;
+/** The place a command runs in: its number, its cores and the id of its start in the room, which its containers join. */
+interface PlaceAt {
+  place: number;
+  cpuSlice: CpuSlice | null | undefined;
+  start: string;
 }
 
 /** The entry of the project's config that a row runs. */
@@ -67,11 +59,6 @@ function entryOf(repo: CheckedRepo, row: CheckCommandEntity): CheckEntry | undef
 function browserEntryOf(repo: CheckedRepo, row: CheckCommandEntity): BrowserEntry | undefined {
   const entry = entryOf(repo, row);
   return typeof entry === 'object' && entry.browser === true ? { row, artifacts: entry.artifacts } : undefined;
-}
-
-/** What a command that waits for a free place shows. */
-export function waitingText(ahead: number): string {
-  return `waiting for a free check slot (${ahead} ahead)`;
 }
 
 /** Gigabytes with at most one decimal and no trailing `.0`. */
@@ -92,7 +79,7 @@ export function outOfMemoryError(repo: string, name: string, killedAt: number): 
  */
 export async function runOnceMore(
   deps: ShellDeps,
-  input: EnvironmentInput,
+  input: EnvironmentInput & Pick<ShellInput, 'start' | 'checkName'>,
   launch: CheckedRepo['prepared']['launch'],
   command: string,
   mount: CheckedRepo['mount'],
@@ -116,14 +103,12 @@ export class ChecksStopped extends SwarmloopError {
 
 /** Runs the check commands of every repository, and runs a command that ran out of memory once more. */
 export class CheckPool {
-  private readonly slots: CheckSlots;
-  private readonly capacity: CheckCapacity;
+  private readonly places: CheckPlaces;
   /** Checks that write to one artifacts folder take turns, so one never keeps or removes the files of another. */
   private readonly turns = new ArtifactTurns();
 
   constructor(private readonly deps: CheckPoolDeps) {
-    this.capacity = new CheckCapacity(deps.readCores);
-    this.slots = new CheckSlots(deps.checksParallel, () => this.capacity.cpus(), deps.halted);
+    this.places = new CheckPlaces(deps);
   }
 
   /** Waits for the folder turns taken; a turn taken after it is refused. */
@@ -131,85 +116,20 @@ export class CheckPool {
     return this.turns.close();
   }
 
-  /** Takes the waiting commands of a run out of the line, so they never start. */
+  /** Takes the waiting commands of a run out of the line, so they never start. See CheckPlaces. */
   stopWaiting(key: string): void {
-    this.slots.drop(key);
+    this.places.stopWaiting(key);
   }
 
-  /**
-   * Runs `fn` in a place of the line, with the cores its command takes as its own. A browser check's place also holds the
-   * cores of its browser until `fn` ends, so no check takes them and no agent or setup that starts meanwhile gets them,
-   * and the renderer's browser runs on them: the hold is made before `fn` starts and given back before the place is. The
-   * renderer is sampled from the hold to its end, when the check command is known by `need.commandIndex`.
-   * Null when a Stop took the command out of the line.
-   */
-  async withPlace<T>(
+  /** Runs `fn` in a place of the line, null when a Stop took the command out of it. See CheckPlaces. */
+  withPlace<T>(
     input: EnvironmentInput,
-    need: { command: number; browser: number; commandIndex?: number },
-    onAhead: (ahead: number) => void,
-    fn: (place: number, cpuSlice?: CpuSlice | null) => Promise<T>,
+    need: Parameters<CheckPlaces['withPlace']>[1],
+    onWait: (text: string) => void,
+    fn: (place: number, cpuSlice: CpuSlice | null | undefined, start: string) => Promise<T>,
     ready?: Promise<unknown>,
   ): Promise<T | null> {
-    try {
-      if (this.deps.readCores) await this.capacity.enter();
-      const taken = await this.slots.take(input.key, need.command + need.browser, onAhead, {
-        age: input.run.createdAt,
-        fixesMain: Boolean(input.run.fixesMain),
-        ready,
-      });
-      if (!taken) return null;
-      const own = taken.cores?.slice(0, need.command);
-      const browserCores = taken.cores?.slice(need.command) ?? [];
-      const releaseBrowser = browserCores.length > 0 ? await this.deps.holdCores?.(browserCores) : undefined;
-      let stopSamples: (() => void) | undefined;
-      try {
-        if (releaseBrowser) stopSamples = await this.sampleRenderer(input, need.commandIndex);
-        return await fn(taken.place, own ? { cores: own } : null);
-      } finally {
-        stopSamples?.();
-        if (releaseBrowser) await releaseBrowser();
-        taken.release();
-      }
-    } finally {
-      if (this.deps.readCores) this.capacity.leave();
-    }
-  }
-
-  private async sampleRenderer(input: EnvironmentInput, commandIndex?: number): Promise<(() => void) | undefined> {
-    if (commandIndex === undefined || !input.samples) return undefined;
-    return this.deps.sampleRenderer?.(input.samples, commandIndex);
-  }
-
-  /**
-   * Runs `run` with the services the check's prepared environment names started on a check network of its own, inside
-   * the place the caller holds: the check and its services are one start and the services take no cores of their own.
-   * Without services it calls `run()` and opens no network. A service that does not start is a failed command with its
-   * message, as a command that exits with a code is.
-   */
-  async besideServices(
-    input: EnvironmentInput,
-    attemptId: string,
-    at: { prepared: PreparedEnvironment; mount: SandboxMount; cpuSlice?: CpuSlice | null },
-    run: (on?: BesideServices) => Promise<CheckOutcome>,
-  ): Promise<CheckOutcome> {
-    const { services, networks } = this.deps;
-    if (!at.prepared.services || !services || !networks) {
-      return run();
-    }
-    const { key, step } = input;
-    try {
-      return await networks.withNetwork(key, input.runtime, (network) =>
-        services.withServices(
-          { ...checkServicesInput({ key, step, attemptId, ...at, cpuSlice: at.cpuSlice ?? null }), network },
-          (scope) => run(scope && { network: network.name, services: scope.launch }),
-        ),
-      );
-    } catch (error) {
-      if (error instanceof ServicesFailed) {
-        return { exitCode: 1, tail: error.message };
-      }
-      throw error;
-    }
+    return this.places.withPlace(input, need, onWait, fn, ready);
   }
 
   /**
@@ -287,14 +207,15 @@ export class CheckPool {
     queued: Promise<void>,
     othersEnded?: Promise<unknown>,
   ): Promise<CheckResult | null> {
+    const memory = checkNeed(this.deps.needs, repo, row.name ?? row.command);
     const inPlace = (ready?: Promise<unknown>) =>
       this.withPlace(
         input,
-        { ...need, commandIndex: row.commandIndex },
-        (ahead) => this.waiting(input, row, ahead),
-        async (place, cpuSlice) => {
+        { ...need, commandIndex: row.commandIndex, memory },
+        (text) => this.waiting(input, row, text),
+        async (place, cpuSlice, start) => {
           await queued;
-          return this.runInPlace(input, attemptId, repo, row, place, cpuSlice);
+          return this.runInPlace(input, attemptId, repo, row, { place, cpuSlice, start });
         },
         ready,
       );
@@ -309,13 +230,8 @@ export class CheckPool {
     }
   }
 
-  private waiting(input: EnvironmentInput, row: CheckCommandEntity, ahead: number): void {
-    this.deps.live?.log({
-      key: input.key,
-      step: input.step,
-      command: row.commandIndex,
-      body: `${waitingText(ahead)}\n`,
-    });
+  private waiting(input: EnvironmentInput, row: CheckCommandEntity, text: string): void {
+    this.deps.live?.log({ key: input.key, step: input.step, command: row.commandIndex, body: `${text}\n` });
   }
 
   private async runInPlace(
@@ -323,15 +239,14 @@ export class CheckPool {
     attemptId: string,
     repo: CheckedRepo,
     row: CheckCommandEntity,
-    place: number,
-    cpuSlice?: CpuSlice | null,
+    at: PlaceAt,
   ): Promise<CheckResult> {
     const { clock } = this.deps;
     await this.mark(input, row, { status: 'running', startedAt: clock.iso() });
     const name = row.name ?? row.command;
     let outcome: CheckOutcome;
     try {
-      outcome = await this.launch(input, attemptId, repo, row, place, cpuSlice);
+      outcome = await this.launch(input, attemptId, repo, row, at);
     } catch (error) {
       await this.mark(input, row, { status: 'failed', endedAt: clock.iso() });
       throw error;
@@ -376,10 +291,10 @@ export class CheckPool {
     attemptId: string,
     repo: CheckedRepo,
     row: CheckCommandEntity,
-    place: number,
-    cpuSlice?: CpuSlice | null,
+    at: PlaceAt,
   ): Promise<CheckOutcome> {
     const { shell, browser } = this.deps;
+    const { place, cpuSlice, start } = at;
     const check = {
       index: row.commandIndex,
       name: row.name ?? row.command,
@@ -391,7 +306,7 @@ export class CheckPool {
     }: Pick<ShellInput, 'network' | 'env'> & Pick<BrowserLaunch, 'services'> = {}) =>
       runOnceMore(
         shell(),
-        { ...input, ...launch },
+        { ...input, ...launch, start },
         services ? { ...repo.prepared.launch, services } : repo.prepared.launch,
         row.command,
         repo.mount,
@@ -414,9 +329,13 @@ export class CheckPool {
     let outcome: CheckOutcome;
     try {
       outcome = await (browser && entry
-        ? browser(input, repo, { ...entry, cpuSlice }, once)
-        : this.besideServices(input, attemptId, { prepared: repo.prepared, mount: repo.mount, cpuSlice }, (on) =>
-            once(on && { network: on.network, services: on.services }),
+        ? browser(input, repo, { ...entry, cpuSlice, start }, once)
+        : besideServices(
+            this.deps,
+            input,
+            attemptId,
+            { prepared: repo.prepared, mount: repo.mount, cpuSlice, start },
+            (on) => once(on && { network: on.network, services: on.services }),
           ));
     } catch (error) {
       await keep().catch(() => undefined);

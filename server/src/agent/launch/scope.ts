@@ -8,7 +8,7 @@ import type { AgentRunInput, SessionSlot } from '../run/input';
  */
 export class LaunchScope {
   constructor(
-    private readonly input: Pick<AgentRunInput, 'sessionFile'>,
+    private readonly input: Pick<AgentRunInput, 'sessionFile' | 'withoutPlace' | 'need' | 'heldStart'>,
     private readonly hub: LiveHub | undefined,
   ) {}
 
@@ -22,9 +22,18 @@ export class LaunchScope {
     return this.input.sessionFile;
   }
 
-  /** What the sandbox holds the start for: the pause and an agent place. */
-  held(onPaused: () => void, agent: AgentHold): { onPaused: () => void; agent: AgentHold } {
-    return { onPaused, agent };
+  /** What the sandbox holds the start for: the pause, the room for its need, and an agent place unless it takes none. */
+  held(onPaused: () => void, agent: Pick<AgentHold, 'step' | 'onWait'>): { onPaused: () => void; agent: AgentHold } {
+    const { withoutPlace, need, heldStart: start } = this.input;
+    return {
+      onPaused,
+      agent: {
+        ...agent,
+        ...(withoutPlace ? { withoutPlace } : {}),
+        ...(need ? { need } : {}),
+        ...(start ? { start } : {}),
+      },
+    };
   }
 
   /** Counts the launch among the step's launches. */

@@ -3,6 +3,7 @@ import { join } from 'path';
 import { Logger } from '@nestjs/common';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { WorkPeaks } from '../../history/visits/work-peaks';
 import { RENDER_PROXY_IP } from '../../sandbox/containers/egress';
 import { RENDER_SERVER_ADDRESS } from '../../sandbox/render/relay/listener';
 import { STEADY_NOW } from '../../sandbox/render/steady-page';
@@ -325,6 +326,52 @@ describe('ProjectServices.withServices', () => {
     });
   });
 
+  describe('the service containers in the running work', () => {
+    const START = 'PROJ-1/implement/services';
+
+    it('counts each under the start it serves, samples it and notes its peak under its service key', async () => {
+      const { services, input, network, work, statsAsked } = world();
+      const peaks = new WorkPeaks();
+      let during: ReturnType<typeof work.containers> = [];
+      let load: ReturnType<typeof work.load> | undefined;
+      await services.withServices({ ...input({ start: START, peaks }), network }, () => {
+        during = work.containers();
+        load = work.load();
+        return Promise.resolve();
+      });
+      expect(during.map((one) => [one.kind, one.start])).toEqual([
+        ['service', START],
+        ['service', START],
+        ['service', START],
+      ]);
+      expect(statsAsked).toEqual(['db', 'app', 'worker'].map(container));
+      expect(peaks.list().map((peak) => peak.key)).toEqual(
+        ['db', 'app', 'worker'].map((name) => ({ repository: 'legacy', kind: 'service', name })),
+      );
+      expect(load).toMatchObject({ agents: 0, checks: 0, setups: 0 });
+    });
+
+    it('counts a service with no start by its own sample', async () => {
+      const { services, input, network, work } = world();
+      let during: ReturnType<typeof work.containers> = [];
+      await services.withServices({ ...input(), network }, () => {
+        during = work.containers();
+        return Promise.resolve();
+      });
+      expect(during.map((one) => one.start)).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('ends them with the work, also when it fails', async () => {
+      const { services, input, network, work } = world();
+      await services.withServices({ ...input({ start: START }), network }, () => Promise.resolve());
+      expect(work.containers()).toEqual([]);
+      await expect(
+        services.withServices({ ...input({ start: START }), network }, () => Promise.reject(new Error('stopped'))),
+      ).rejects.toThrow('stopped');
+      expect(work.containers()).toEqual([]);
+    });
+  });
+
   describe('the end', () => {
     const removed = ['door released', 'handler closed'];
 
@@ -478,6 +525,70 @@ describe('ProjectServices.withAgentServices', () => {
     release();
     await Promise.all([first, second]);
     expect(secondRan).toBe(true);
+  });
+
+  describe('the summed start', () => {
+    const GB = 1024 ** 3;
+    const START = 'PROJ-1/implement/services';
+    const projects = 'legacy\nbilling\n';
+    const room = { totalBytes: 8 * GB, cpus: 8 };
+    const asRun = { ...agent(), projects };
+
+    it('loads the keys of the agent and its services in one call', async () => {
+      const { services, input, loads } = world();
+      await services.withAgentServices({ ...input(), ...asRun }, () => Promise.resolve());
+      expect(loads).toEqual([
+        [
+          { repository: projects, kind: 'agent', name: 'implement' },
+          ...['db', 'app', 'worker'].map((name) => ({ repository: 'legacy', kind: 'service', name })),
+        ],
+      ]);
+    });
+
+    it('is one start of the summed need, and its scope names the start', async () => {
+      const kept = (key: { kind: string }) =>
+        key.kind === 'agent' ? { memoryBytes: 2 * GB, cpus: 2 } : { memoryBytes: GB, cpus: 0.5 };
+      const world1 = world({ parallel: 10, room, needs: kept });
+      let free = 0;
+      let held = false;
+      let launched: ServicesScope | undefined;
+      await world1.services.withAgentServices({ ...world1.input(), ...asRun }, (scope) => {
+        free = world1.room?.view()?.freeBytes ?? 0;
+        held = world1.room?.has(START) ?? false;
+        launched = scope;
+        return Promise.resolve();
+      });
+      expect(free).toBe(3 * GB);
+      expect(held).toBe(true);
+      expect(world1.room?.has(START)).toBe(false);
+      expect(launched?.start).toBe(START);
+    });
+
+    it('waits with nothing made while another start holds the room, and starts whole when it leaves', async () => {
+      const { services, gate, input, events } = world({ parallel: 10, room });
+      const other = await gate.admit(() => undefined, 'OTHER', {
+        step: 'review',
+        onWait: () => undefined,
+        need: { memoryBytes: 3 * GB, cpus: 1 },
+        start: 'other',
+      });
+      const said: string[] = [];
+      let ran = false;
+      const started = services.withAgentServices(
+        { ...input(), ...agent({ onWait: (text) => said.push(text) }), projects },
+        () => Promise.resolve((ran = true)),
+      );
+      for (let turn = 0; turn < 50 && said.length === 0; turn += 1) {
+        await Promise.resolve();
+      }
+      expect(said).toEqual(['waiting for memory: needs 6.0 GB, 5.0 GB free']);
+      expect(events).toEqual([]);
+      expect(ran).toBe(false);
+      other();
+      await started;
+      expect(ran).toBe(true);
+      expect(events).toContain('create swarmloop-services-PROJ-1-implement-1-db');
+    });
   });
 
   it('takes no place and makes no network when there are no services', async () => {

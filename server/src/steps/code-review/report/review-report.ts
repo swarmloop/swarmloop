@@ -21,7 +21,7 @@ import { agentFailure } from '../../shared/agent-start/agent-result';
 import { designRulesOf, skillInstructionsFor } from '../../shared/git-work/project-rules';
 import { appendImpact, mergeHandoff, textDocument, withImpact } from '../../shared/visits/handoff';
 import { skillMessage } from '../../shared/prompts/skill-prompt';
-import { visitKillReason } from '../../shared/prompts/model-visit';
+import { agentPeaks, visitKillReason } from '../../shared/prompts/model-visit';
 import { REPORT_CONTINUE, reportFollowUp } from '../code-review.prompts';
 import { reportDocuments, reviewDocuments, summaryNote } from './record';
 import type { Opinion } from './record';
@@ -197,8 +197,9 @@ export async function recordAngle(deps: ReviewDeps, opened: OpenedStep, item: Fi
           ? 'done'
           : 'failed';
   const broken = item.error !== undefined && !item.outage;
+  const step = `code-review-${item.reviewer.name}`;
   const stat = await deps.visits.finishVisit(opened.run, {
-    step: `code-review-${item.reviewer.name}`,
+    step,
     runtime: item.runtime,
     model: item.model,
     ...effortFields(item),
@@ -213,6 +214,7 @@ export async function recordAngle(deps: ReviewDeps, opened: OpenedStep, item: Fi
     tokensOut: result.tokensOut,
     usd: result.usd,
     samples: result.samples,
+    ...agentPeaks(opened, step, result),
     callIds: result.callIds,
     document: null,
     documents: [

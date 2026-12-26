@@ -12,6 +12,7 @@ import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/pr
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { readLoopDetail, REBASE_COUNTER } from '../../history/visits/loop-detail';
+import { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -66,6 +67,23 @@ describe('checks step', () => {
       expect(run?.status).toBe('waiting');
       expect(run?.attemptsChecks).toBe(0);
       expect(await app.get(VisitRepository).latestChecked(run!.id)).toEqual({});
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('keeps the peak memory of a check command that was sampled, for the next start of the same check', async () => {
+    const { app } = await booted('PROJ-201');
+    try {
+      const key = { repository: 'billing-api', kind: 'check' as const, name: 'npm test' };
+      jest.spyOn(app.get(EnvironmentService), 'check').mockImplementation((place) => {
+        place.peaks?.note(key, { sampledAt: new Date().toISOString(), cpuPercent: 40, rssBytes: 8192, source: '0' });
+        return Promise.resolve({ passed: 1, total: 1, flaky: [] });
+      });
+      await app.get(PipelineService).step('checks', 'PROJ-201');
+      const kept = app.get(KeptNeedsRepository);
+      await kept.load([key]);
+      expect(kept.need(key, false).memoryBytes).toBe(8192);
     } finally {
       await app.close();
     }

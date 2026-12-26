@@ -275,14 +275,14 @@ describe('CheckPool', () => {
     const second = pool.withPlace(
       input,
       need,
-      (ahead) => void events.push(`waits ${ahead} ahead`),
+      (text) => void events.push(text),
       () => Promise.resolve().then(() => void events.push('second ran')),
     );
     await Promise.resolve();
-    expect(events).toEqual(['waits 0 ahead']);
+    expect(events).toEqual(['waiting for a free check slot (0 ahead)']);
     finish();
     await Promise.all([first, second]);
-    expect(events).toEqual(['waits 0 ahead', 'first done', 'second ran']);
+    expect(events).toEqual(['waiting for a free check slot (0 ahead)', 'first done', 'second ran']);
   });
 
   it('tells the live hub on every row change, so a window sees running and then passed', async () => {

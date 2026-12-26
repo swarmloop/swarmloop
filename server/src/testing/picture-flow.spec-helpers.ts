@@ -129,7 +129,7 @@ export async function bootPictureFlow(
   const capture = new LateCapture();
   const review = options.review === true;
   const flow = await createFlowHarness(key, {
-    env: { CHECKOUTS_ROOT: '.', ...FAKE_MODEL_KEY },
+    env: { CHECKOUTS_ROOT: '.', RUNS_PARALLEL: '4', ...FAKE_MODEL_KEY },
     realImplement: review ? 'all' : false,
     realReview: review,
     realSteps: [...(options.git ? ['commit' as const] : []), ...(review ? ['checks' as const] : [])],

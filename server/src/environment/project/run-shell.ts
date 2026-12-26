@@ -9,6 +9,8 @@ import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { startCommandSpan } from '../../core/output/step-event-scope';
 import { LIVE_CHECK_LINES } from '../../contract/views/live-parts';
 import type { LiveHub } from '../../live/live.hub';
+import type { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
+import type { WorkKey } from '../../history/stats/kept-needs';
 import { containerSampler } from '../../sandbox/containers/container-sampler';
 import type { ManifestHosts, ProjectLaunch } from '../../sandbox/launch/launch';
 import { killedByMemoryCap } from '../../sandbox/limits/memory-cap-kill';
@@ -27,9 +29,27 @@ export interface ShellDeps {
   root: string;
   clock: Clock;
   sandbox: Pick<SandboxService, 'spawn' | 'kill' | 'stats'>;
+  /** The kept need of a setup, for its place in the gate's line. Without it a setup counts by its samples. */
+  needs?: Pick<KeptNeedsRepository, 'need'>;
   live?: Pick<LiveHub, 'log'>;
   /** True for a run the user stopped: its containers die by docker stop and kill, not by their memory cap. */
   halted?: (key: string) => boolean;
+}
+
+/** The kept need of a setup: its repository, kind setup and name 'setup'. */
+export function setupWorkKey(repository: string): WorkKey {
+  return { repository, kind: 'setup', name: 'setup' };
+}
+
+/** The key the samples of a setup or a check command are kept under: the phase tells which, and a check is named by its entry or by `name`. */
+export function shellWorkKey(mount: SandboxMount, command: string, phase: 'setup' | 'checks', name?: string): WorkKey {
+  const repository = basename(mount.hostPath);
+  return phase === 'checks' ? { repository, kind: 'check', name: name ?? command } : setupWorkKey(repository);
+}
+
+/** A setup waits in the gate's line with its kept need, and its log says why; a check's own line asks the room. */
+function setupHold(deps: ShellDeps, key: WorkKey, phase: 'setup' | 'checks', add: (text: string) => void) {
+  return phase === 'checks' ? {} : { need: deps.needs?.need(key, false), onWait: (text: string) => add(text) };
 }
 
 /**
@@ -95,9 +115,24 @@ export async function runShell(
     args: [command],
   });
   let timedOut = false;
+  const key = shellWorkKey(mount, command, phase, check?.name ?? input.checkName);
   const child = await startShell(
     sandbox,
-    { input, launch, command, mount, phase, check, place, cpuSlice, manifest, statePath, userId, tmp },
+    {
+      input,
+      launch,
+      command,
+      mount,
+      phase,
+      check,
+      place,
+      cpuSlice,
+      manifest,
+      statePath,
+      userId,
+      tmp,
+      ...setupHold(deps, key, phase, add),
+    },
     () => view.paused(),
     async () => {
       finish({ exitCode: null });
@@ -111,6 +146,7 @@ export async function runShell(
     check ? String(check.index) : 'setup',
     (sample) => {
       input.samples?.push(sample);
+      input.peaks?.note(key, sample);
       if (check) {
         view.sampled(sample);
         view.show(true);

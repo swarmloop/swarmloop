@@ -12,8 +12,10 @@ For how the server keeps itself healthy, see [The server process, health and rea
 
 **What it checks.**
 That swarmloop can talk to Docker, and that Docker Engine is version 26 or newer, which is the first that can mount a part of a volume.
-When Docker answers, the item also shows how many CPUs and how much memory it has, and `CHECKS_PARALLEL`, the most check commands at once.
-Each command takes the cores its check names, so fewer run at once when they name more cores.
+When Docker answers, the item also shows how many CPUs and how much memory it has, and the room for sandbox work, which is Docker's memory less `RESERVE_MEMORY_GB`.
+It says that the agents stay within Docker's CPUs, and names `AGENTS_PARALLEL` or `CHECKS_PARALLEL` when either is set as an upper bound.
+Each check command takes the cores its check names, so fewer run at once when they name more cores.
+Docker's memory is set in Docker itself.
 
 **On fail.**
 
@@ -22,7 +24,7 @@ Each command takes the cores its check names, so fewer run at once when they nam
 - `Docker Engine <version> cannot mount a volume subpath`: update Docker to Engine 26 or newer.
 
 **On warn or a low count.**
-Give Docker more CPUs and memory, or lower `AGENTS_PARALLEL` and `CHECKS_PARALLEL`.
+Give Docker more CPUs and memory in Docker itself, or set a lower `AGENTS_PARALLEL` or `CHECKS_PARALLEL` to bound them.
 See "What swarmloop needs" in [Getting started](getting-started.md).
 
 ## Platform
@@ -130,6 +132,6 @@ Whether the server itself stopped for a moment in the last hour, because it or t
 The item shows only when there was a stall, as a warning: `The server stalled <n> times in the last hour, <n> s in all`, with the kinds of stall.
 
 **On warn.**
-Give Docker more CPUs or memory, or lower `AGENTS_PARALLEL` and `CHECKS_PARALLEL`.
+Give Docker more CPUs or memory in Docker itself, or set a lower `AGENTS_PARALLEL` or `CHECKS_PARALLEL` to bound them.
 The item links to the **Statistics** part of the Stats page, where each stall is shown.
 Slow requests and live updates are also named in the server's log; see "Slow lines" in [Metrics](metrics.md#slow-lines).

@@ -47,7 +47,7 @@ describe('a question the planner cannot settle goes to whoever started the run',
 
   async function start(scripts: Record<string, ScriptedAnswer[]>): Promise<void> {
     blocks = new BlockAgentRunner({ ...scripts, plan: [firstPlan, ...(scripts.plan ?? [])] });
-    flow = await createFlowHarness(KEY, { blocks, realImplement: 'all' });
+    flow = await createFlowHarness(KEY, { blocks, realImplement: 'all', env: { RUNS_PARALLEL: '4' } });
     const documents = flow.app.app.get(DocumentRepository);
     const run = await remember(flow.app.app.get(RunRepository), documents, KEY, 'plan', 'waiting');
     await documents.putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the field"}]\n');
@@ -148,7 +148,13 @@ describe('a review disagreement that implement and the reviewer did not settle',
       implement: [done, keeps],
       'code-review-requirements': reviews,
     });
-    flow = await createFlowHarness(KEY, { blocks, realImplement: 'all', realReview: true, implementCommits: true });
+    flow = await createFlowHarness(KEY, {
+      blocks,
+      realImplement: 'all',
+      realReview: true,
+      implementCommits: true,
+      env: { RUNS_PARALLEL: '4' },
+    });
     const documents = flow.app.app.get(DocumentRepository);
     const run = await remember(flow.app.app.get(RunRepository), documents, KEY, 'plan', 'waiting');
     await documents.putDocument(run, 'requirement_list', JSON.stringify([{ id: 'R1', text: requirement }]) + '\n');

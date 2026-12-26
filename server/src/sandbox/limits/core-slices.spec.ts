@@ -42,7 +42,11 @@ describe('agent slice size', () => {
     [4, 3, 4],
     [2, 3, 2],
     [1, 3, 1],
-  ])('gives %i cores and CHECKS_PARALLEL %i slices of %i cores', (cpus, parallel, size) => {
+    [8, Infinity, 4],
+    [12, Infinity, 4],
+    [16, Infinity, 4],
+    [2, Infinity, 2],
+  ])('gives %i cores and CHECKS_PARALLEL %s slices of %i cores', (cpus, parallel, size) => {
     expect(agentSliceSize(cpus, parallel)).toBe(size);
   });
 });

@@ -3,6 +3,7 @@ import { AppConfig } from '../config/env/env';
 import { CheckNetworks } from './containers/check-network';
 import { ContainerGate } from './containers/container-gate';
 import { RunningWork } from './containers/running-work';
+import { WorkRoom } from './limits/work-room';
 import { RendererClient } from './render/renderer-client';
 import { SandboxService } from './sandbox.service';
 
@@ -10,6 +11,7 @@ import { SandboxService } from './sandbox.service';
   providers: [
     ContainerGate,
     RunningWork,
+    { provide: WorkRoom, useFactory: (work: RunningWork) => new WorkRoom(work), inject: [RunningWork] },
     SandboxService,
     {
       provide: RendererClient,
@@ -28,6 +30,6 @@ import { SandboxService } from './sandbox.service';
       inject: [SandboxService],
     },
   ],
-  exports: [ContainerGate, RunningWork, SandboxService, RendererClient, CheckNetworks],
+  exports: [ContainerGate, RunningWork, WorkRoom, SandboxService, RendererClient, CheckNetworks],
 })
 export class SandboxModule {}
