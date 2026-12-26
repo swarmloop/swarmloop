@@ -1,7 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { testEnv } from '../config/env/env.spec-helpers';
 import { RunReadSubscriber } from './runs/run-read';
 import { TextSubscriber } from './database/text-subscriber';
@@ -47,17 +46,9 @@ describe('historyDatabaseOptions', () => {
       migrationsRun: true,
     });
     expect((options.migrations as { name: string }[]).map((migration) => migration.name)).toEqual(
-      postgresMigrations(root).map((migration) => migration.name),
+      postgresMigrations().map((migration) => migration.name),
     );
     expect(dataFolderOf(options)).toBe(join(root, 'data'));
-    expect(existsSync(join(root, 'data', 'swarmloop.sqlite'))).toBe(false);
-  });
-
-  it('refuses a root whose data volume is empty while host-data holds the database', () => {
-    mkdirSync(join(root, 'host-data'));
-    writeFileSync(join(root, 'host-data', 'swarmloop.sqlite'), '');
-
-    expect(() => historyDatabaseOptions(root, testEnv())).toThrow(SwarmloopError);
     expect(existsSync(join(root, 'data', 'swarmloop.sqlite'))).toBe(false);
   });
 });

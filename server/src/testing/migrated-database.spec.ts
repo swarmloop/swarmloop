@@ -35,7 +35,7 @@ describe('migrated test database', () => {
     const { dataSource, close } = await boot();
     try {
       const rows: unknown[] = await dataSource.query('SELECT * FROM migrations');
-      expect(rows).toHaveLength(postgresMigrations(root).length);
+      expect(rows).toHaveLength(postgresMigrations().length);
       expect(await dataSource.showMigrations()).toBe(false);
     } finally {
       await close();

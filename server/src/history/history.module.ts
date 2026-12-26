@@ -1,4 +1,4 @@
-import { Module, type OnModuleInit } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
@@ -6,8 +6,7 @@ import type { DataSourceOptions } from 'typeorm';
 import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
 import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { resolveRepoRoot } from '../config/env/repo-root';
-import { assertDataMoved } from './database/startup/data-move-guard';
-import { GuardedDataSource } from './database/guarded-data-source';
+import { GuardedDataSource } from './database/startup/guarded-data-source';
 import { installPostgresTypes } from './database/postgres-types';
 import { TextSubscriber } from './database/text-subscriber';
 import { CommandRepository } from './commands/command.repository';
@@ -60,12 +59,6 @@ import { FinalFiguresStore } from './figures/final-figures.store';
 import { RunEtaStore } from './kept-figures/run-eta.store';
 import { FinalFiguresBackfill } from './figures/final-figures.backfill';
 import { KeptFiguresCatchUp } from './kept-figures/recount/catch-up';
-import { LegacyFiles } from './upgrade/legacy-files';
-import { StateImport } from './upgrade/state-import';
-import { OutputImport } from './upgrade/output-import';
-import { LogEventReaderModule } from '../agent/stream/log-event-reader.module';
-import { AttachmentsMove } from './upgrade/attachments-move';
-import { RunFilesUpgrade } from './upgrade/run-files-upgrade';
 
 /** The settings of the database connection, as the server's env carries them. */
 type DatabaseEnv = Pick<
@@ -73,9 +66,8 @@ type DatabaseEnv = Pick<
   'DATABASE_HOST' | 'DATABASE_PORT' | 'DATABASE_NAME' | 'DATABASE_USER' | 'DATABASE_PASSWORD' | 'DATABASE_POOL'
 >;
 
-/** The data folder of `root`, made. The start guard runs first: it stops the server while the host's folder still holds the old database. */
+/** The data folder of `root`, made. */
 function dataFolder(root: string): string {
-  assertDataMoved(root);
   const directory = join(root, 'data');
   mkdirSync(directory, { recursive: true });
   return directory;
@@ -102,7 +94,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     password: env.DATABASE_PASSWORD,
     extra: { max: env.DATABASE_POOL },
     entities,
-    migrations: postgresMigrations(root),
+    migrations: postgresMigrations(),
     subscribers: [RunReadSubscriber, TextSubscriber, QuarterCommitSubscriber],
     synchronize: false,
     migrationsRun: true,
@@ -122,7 +114,6 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
         new GuardedDataSource(options as DataSourceOptions, dataFolderOf(options as object)).initialize(),
     }),
     TypeOrmModule.forFeature(entities),
-    LogEventReaderModule,
   ],
   providers: [
     RunRepository,
@@ -170,11 +161,6 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     ChecksReportInputs,
     ChecksBaselineRepository,
     RunOpenItems,
-    LegacyFiles,
-    StateImport,
-    OutputImport,
-    RunFilesUpgrade,
-    AttachmentsMove,
     { provide: OpenItemRules, useClass: OpenItemFacts },
   ],
   exports: [
@@ -223,15 +209,4 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     TypeOrmModule,
   ],
 })
-export class HistoryModule implements OnModuleInit {
-  constructor(
-    private readonly upgrade: RunFilesUpgrade,
-    private readonly attachmentsMove: AttachmentsMove,
-  ) {}
-
-  /** The one-time move of an old installation's files ends here, before any onApplicationBootstrap starts the pipeline or a backfill. */
-  async onModuleInit(): Promise<void> {
-    await this.upgrade.run();
-    await this.attachmentsMove.run();
-  }
-}
+export class HistoryModule {}

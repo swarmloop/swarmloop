@@ -16,7 +16,7 @@ This page takes you from an empty machine to a first merge request.
 ## Install
 
 ```sh
-mkdir swarmloop && cd swarmloop && curl -fsSLO https://github.com/swarmloop/swarmloop/releases/latest/download/compose.yml && docker compose up -d --wait && echo "swarmloop is ready: $(docker compose exec -T dashboard node -p process.env.SWARMLOOP_PUBLIC_URL)"
+mkdir swarmloop && cd swarmloop && curl -fsSLO https://github.com/swarmloop/swarmloop/releases/latest/download/compose.yml && docker compose pull && docker compose up -d --wait && echo "swarmloop is ready: $(docker compose exec -T dashboard node -p process.env.SWARMLOOP_PUBLIC_URL)"
 ```
 
 The commands print the dashboard's address once the stack is ready: [http://127.0.0.1:3921](http://127.0.0.1:3921) by default.
@@ -25,10 +25,11 @@ To change a setting, copy its line from [`defaults.env`](../defaults.env) into a
 
 ### Update
 
-From a release folder, one command downloads the latest `compose.yml` and pulls the images.
+From a release folder, the install command without `mkdir swarmloop && cd swarmloop && ` updates the stack.
+It downloads the latest `compose.yml`, pulls the images and starts them.
 
 ```sh
-curl -fsSLO https://github.com/swarmloop/swarmloop/releases/latest/download/compose.yml && docker compose pull && { [ ! -d data ] || { curl -fsSLO https://github.com/swarmloop/swarmloop/releases/latest/download/move-to-volumes.sh && docker compose down && bash move-to-volumes.sh; }; } && docker compose up -d --wait && echo "swarmloop is ready: $(docker compose exec -T dashboard node -p process.env.SWARMLOOP_PUBLIC_URL)"
+curl -fsSLO https://github.com/swarmloop/swarmloop/releases/latest/download/compose.yml && docker compose pull && docker compose up -d --wait && echo "swarmloop is ready: $(docker compose exec -T dashboard node -p process.env.SWARMLOOP_PUBLIC_URL)"
 ```
 
 To stay on one release, set `SWARMLOOP_VERSION` in `.env`.

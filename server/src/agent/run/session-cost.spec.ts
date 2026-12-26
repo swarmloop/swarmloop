@@ -1,5 +1,3 @@
-import type { QueryRunner } from 'typeorm';
-import { VisitCostDeltas1797000000001 } from '../../history/migrations/1797000000001-visit-cost-deltas';
 import { AttemptMeter } from './attempt';
 import { NO_USAGE } from '../stream/since-recorded';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
@@ -124,33 +122,4 @@ describe('the cost of a resumed session', () => {
       expect(meter.billed()).toEqual({ tokensIn: own.tokensIn, tokensOut: own.tokensOut, usd: own.usd });
     },
   );
-
-  it('rewrites the old rows, stored as session totals, to the same deltas', async () => {
-    const rows = SESSION.map((row, index) => ({
-      id: index + 1,
-      runId: 1,
-      chatId: 'chat-1',
-      resumed: index === 0 ? 0 : 1,
-      ...stored(row.total),
-    }));
-    const updates: unknown[][] = [];
-    const queryRunner = {
-      query: async (sql: string, params: unknown[] = []): Promise<unknown> => {
-        if (sql.includes('SELECT s.id')) {
-          return rows;
-        }
-        if (sql.includes('UPDATE step_stats')) {
-          updates.push(params);
-        }
-        return undefined;
-      },
-    } as unknown as QueryRunner;
-    await new VisitCostDeltas1797000000001().up(queryRunner);
-    expect(updates).toEqual(
-      [1, 2].map((visit) => {
-        const own = stored(visitOf(visit).own);
-        return [own.usd, own.tokensIn, own.tokensOut, visit + 1];
-      }),
-    );
-  });
 });

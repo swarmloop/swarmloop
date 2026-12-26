@@ -8,7 +8,7 @@ import { DataSource, type MigrationInterface, type QueryRunner } from 'typeorm';
 import { emptyDatabase, type PostgresDatabase } from '../../../testing/postgres-database.spec-helpers';
 import { postgresSettings } from '../../../testing/postgres-server.spec-helpers';
 import { postgresMigrations } from '../../migrations/postgres';
-import { GuardedDataSource } from '../guarded-data-source';
+import { GuardedDataSource } from './guarded-data-source';
 import { dumpDatabase, postgresTool, type Dump } from './postgres-dump';
 
 const run = promisify(execFile);
@@ -60,7 +60,7 @@ describe('the dump before a migration', () => {
       {
         ...options,
         migrationsRun: true,
-        migrations: [...postgresMigrations(directory), ...(later ? [Later1900000000000] : [])],
+        migrations: [...postgresMigrations(), ...(later ? [Later1900000000000] : [])],
       },
       join(directory, 'data'),
       undefined,
