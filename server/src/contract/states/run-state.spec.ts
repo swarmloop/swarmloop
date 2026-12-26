@@ -215,12 +215,16 @@ describe('stateWord', () => {
     expect(WAITS[ERROR_CODES.DISK_LOW]).toEqual({ on: 'outside', end: 'disk' });
   });
 
-  it('reads Retrying at <time> for a host or docker that is down', () => {
-    for (const code of [ERROR_CODES.HOST_UNAVAILABLE, ERROR_CODES.DOCKER_UNAVAILABLE]) {
-      expect(word('waiting', { code, retryAt: '2026-01-01T10:00:00Z' }).word).toBe(
-        'Retrying at T(2026-01-01T10:00:00Z)',
-      );
-    }
+  it('reads Waiting for the host for a host that is down, as the approved picture draws it', () => {
+    expect(word('waiting', { code: ERROR_CODES.HOST_UNAVAILABLE, retryAt: '2026-01-01T10:00:00Z' }).word).toBe(
+      'Waiting for the host',
+    );
+  });
+
+  it('reads Retrying at <time> for docker that is down', () => {
+    expect(word('waiting', { code: ERROR_CODES.DOCKER_UNAVAILABLE, retryAt: '2026-01-01T10:00:00Z' }).word).toBe(
+      'Retrying at T(2026-01-01T10:00:00Z)',
+    );
   });
 
   it('reads Paused until <time> for a runtime limit', () => {

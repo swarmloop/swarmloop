@@ -180,7 +180,8 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
     await seedEpic([task('a')]);
     await ask('a');
     await kit.handUpQuestion();
-    expect((await stateOf(KEY)).reason?.code).toBe('ASKS_PLANNER');
+    expect((await stateOf(KEY)).reason?.code).toBe('SUBTASKS_RUNNING');
+    expect((await stateOf(childKey('a'))).reason?.code).toBe('ASKS_PLANNER');
     const fix = await addFixTask();
 
     await flow.app.app

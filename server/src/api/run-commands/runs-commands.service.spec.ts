@@ -48,7 +48,7 @@ describe('runs api', () => {
       const flow = await app.get(RunQueriesService).flow('beta');
       expect(flow.phases.flatMap((phase) => phase.steps).find((step) => step.current)?.name).toBe('implement');
       expect(flow.phases.flatMap((phase) => phase.steps).find((step) => step.name === 'prepare')?.status).toBe('done');
-      expect(flow.sentence).toBe('The next continuation returns to implementation.');
+      expect(flow.sentence).toBe('It waits for you: the run was returned, and it goes on when you press Resume.');
       expect(flow.returns).toEqual([{ counter: 'review', count: 2, from: 'code-review', to: 'implement' }]);
       expect(second.attemptsReview).toBe(2);
     } finally {

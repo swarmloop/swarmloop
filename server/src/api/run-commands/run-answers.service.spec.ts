@@ -5,7 +5,6 @@ import { join } from 'path';
 import type { RunEntity } from '../../history/entities';
 import { answered } from '../../steps/shared/questions/answers';
 import { readAnsweredQuestions } from '../../steps/shared/questions/question-parts';
-import { refusedAsBusy } from '../../history/commands/run-busy';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { save } from '../../testing/runs.spec-helpers';
@@ -35,14 +34,13 @@ describe('RunAnswersService on a run that is busy', () => {
   it.each([
     ['answers', (answering: RunAnswersService) => answering.answers('proj-1', ANSWERS, 'person')],
     ['fromMessage', (answering: RunAnswersService) => answering.fromMessage('proj-1', 'three', 'person')],
-  ])('%s refuses a run in flight before anything is written', async (_name, answer) => {
+  ])('%s stores the answer of a run in flight and does not start it', async (_name, answer) => {
     const { app, pipeline, documents, answering } = await waiting(true);
     try {
-      const refused = await answer(answering).catch((error: unknown) => error);
+      await answer(answering);
 
-      expect(refusedAsBusy(refused)).toBe(true);
-      expect(await documents.latestBody('proj-1', 'answers')).toBeNull();
-      expect(await documents.latestBody('proj-1', 'answered_questions')).toBeNull();
+      expect(await documents.latestBody('proj-1', 'answers')).toContain('answer: The person answered: three');
+      expect(await documents.latestBody('proj-1', 'answered_questions')).toContain('three');
       expect(pipeline.startDetached).not.toHaveBeenCalled();
     } finally {
       await app.close();
@@ -59,6 +57,24 @@ describe('RunAnswersService on a run that is busy', () => {
 
       expect(await documents.latestBody('proj-1', 'answers')).toContain('answer: The person answered: three');
       expect(pipeline.startDetached).toHaveBeenCalledWith('proj-1');
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('RunAnswersService with several open questions', () => {
+  it('closes only the question the answer names and leaves the other open (R49)', async () => {
+    const { app, documents, answering } = await waiting(false);
+    try {
+      const run = (await app.get(RunRepository).findRun('proj-1')) as RunEntity;
+      await documents.putDocument(run, 'questions', '- which limit\n- which name\n');
+
+      await answering.answers('proj-1', ANSWERS, 'person');
+
+      const stored = answered((await documents.latestBody('proj-1', 'answers')) ?? '');
+      expect(stored.get('which limit')).toBe('The person answered: three');
+      expect(stored.has('which name')).toBe(false);
     } finally {
       await app.close();
     }

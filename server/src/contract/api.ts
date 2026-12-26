@@ -212,6 +212,8 @@ export interface FlowView {
     at?: string;
     /** The return in plain words, such as `Code review sent it back: requirements, quality`. */
     words?: string;
+    /** A later attempt of the step the run went to started after this return. */
+    workedOn?: boolean;
   }[];
   /** Relaunches after a rebase, oldest first. */
   relaunches?: RelaunchView[];

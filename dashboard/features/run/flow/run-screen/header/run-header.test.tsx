@@ -102,6 +102,16 @@ describe('RunHeader', () => {
     expect(screen.queryByText('Ready to merge')).not.toBeInTheDocument();
   });
 
+  it('marks a waiting run with a dot in its tone color and a working run with its icon', () => {
+    header('waiting', { flow: flowView({ status: 'waiting', state: 'waiting', stateReason: READY_TO_MERGE }) });
+    const dot = screen.getByRole('img', { name: /Ready to merge/ });
+    expect(dot).toHaveStyle({ borderRadius: '50%' });
+    cleanup();
+
+    header('running', { flow: flowView({ status: 'running', state: 'working', stateReason: null }) });
+    expect(screen.getByLabelText('Working')).not.toHaveStyle({ borderRadius: '50%' });
+  });
+
   const reasons: (StateReason | null)[] = [
     null,
     {

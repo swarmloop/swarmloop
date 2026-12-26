@@ -171,6 +171,8 @@ describe('putting the questions of the reviewers to the person', () => {
     const documents = {
       latestBody: async (_key: string, kind: string) => bodies.get(kind) ?? null,
       putDocument: async (_run: unknown, kind: string, body: string) => void bodies.set(kind, body),
+      appendLatest: async (_run: unknown, kind: string, change: (latest: string) => string) =>
+        void bodies.set(kind, change(bodies.get(kind) ?? '')),
     } as unknown as DocumentRepository;
     return { documents, bodies };
   }

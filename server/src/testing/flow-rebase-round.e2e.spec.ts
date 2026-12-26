@@ -20,11 +20,12 @@ import {
   task,
   world,
 } from '../steps/implement/split-implement.spec-helpers';
+import { HELD_ACTION } from '../steps/contract/route';
 import { assertInvariants } from './flow-invariants';
 
 const TASK = `${KEY}-a`;
 const MAX_RETURNS = 3;
-const STOPPED_SENTENCE = `Its planner holds this run and acts on it. Automatic retries stopped after ${MAX_RETURNS} attempts. Resume starts another.`;
+const STOPPED_SENTENCE = `checks ran ${MAX_RETURNS + 1} times (MAX_RETURNS). ${HELD_ACTION} Automatic retries stopped after ${MAX_RETURNS} attempts. Resume starts another.`;
 const PASSED_ON_SENTENCE =
   'The planner passed this run on to you. Its reason is below; once the cause is fixed, Resume tries the step again.';
 

@@ -67,8 +67,9 @@ The word on the run list and on the run page says what it waits on:
 - **Waiting for subtasks**: an epic waits for its tasks.
 - **Waiting to start**: a planned task waits for its turn, for a free place or for a task it depends on.
 - **Ready to merge**: the checks, the reviewers and CI passed and the merge request waits for the merge.
-- **Retrying at** a time: something outside swarmloop did not answer (a code host, CI, a model provider, Docker).
+- **Retrying at** a time: something outside swarmloop did not answer (CI, a model provider, Docker).
   The run tries again by itself at that time.
+- **Waiting for the host**: the code host did not answer, and the run tries again by itself.
 - **Paused until** a time: a model provider's usage limit stopped the runtime until its window resets.
 - **Stopped**: a person or the backlog planner stopped the run, and the run says which.
   A person's Resume starts it again, and so does a planner's resume: the backlog planner's, or the run's own planner on a person's word.
