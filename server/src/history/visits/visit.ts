@@ -1,4 +1,5 @@
 import type { Effort } from '../../contract/steps/effort';
+import type { WorkPeak } from '../stats/kept-needs';
 
 export interface SampleDraft {
   sampledAt: string;
@@ -62,6 +63,8 @@ export interface VisitDraft {
   tokensOut: number;
   usd: number;
   samples: SampleDraft[];
+  /** The peak of each kind of work the visit ran (the agent, a setup, a check command, a service), kept for the starts after it. */
+  workPeaks?: WorkPeak[];
   /** The rows of the call log this visit links: every call its launches wrote. */
   callIds?: number[];
   document: DocumentDraft | null;

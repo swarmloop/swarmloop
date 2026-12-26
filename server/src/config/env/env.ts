@@ -25,8 +25,8 @@ export interface SwarmloopEnv extends CodeHostServerEnv, CodeHostLoginEnv, Runti
   MAX_RETURNS: number;
   MAX_PIPELINE_RETURNS: number;
   MAX_LAUNCHES: number;
-  CHECKS_PARALLEL: number;
-  AGENTS_PARALLEL: number;
+  CHECKS_PARALLEL: number | null;
+  AGENTS_PARALLEL: number | null;
   RESERVE_MEMORY_GB: number;
   LIMIT_COOLDOWN_MIN: number;
   STOP_GRACE_S: number;
@@ -68,7 +68,7 @@ export interface SwarmloopEnv extends CodeHostServerEnv, CodeHostLoginEnv, Runti
   EPIC_REPLAN_EVERY_MERGE: boolean;
   SPLIT: 'auto' | 'off';
   SPLIT_MAX_TASKS: number;
-  RUNS_PARALLEL: number;
+  RUNS_PARALLEL: number | null;
   SWARMLOOP_ROOT: string | undefined;
   CHECKOUTS_ROOT: string | undefined;
   SWARMLOOP_API_PORT: number;
@@ -190,8 +190,8 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys, adapterKey
     MAX_RETURNS: config.getOrThrow<number>('MAX_RETURNS'),
     MAX_PIPELINE_RETURNS: config.getOrThrow<number>('MAX_PIPELINE_RETURNS'),
     MAX_LAUNCHES: config.getOrThrow<number>('MAX_LAUNCHES'),
-    CHECKS_PARALLEL: config.getOrThrow<number>('CHECKS_PARALLEL'),
-    AGENTS_PARALLEL: config.getOrThrow<number>('AGENTS_PARALLEL'),
+    CHECKS_PARALLEL: optionalLimit(config.get('CHECKS_PARALLEL')),
+    AGENTS_PARALLEL: optionalLimit(config.get('AGENTS_PARALLEL')),
     RESERVE_MEMORY_GB: config.getOrThrow<number>('RESERVE_MEMORY_GB'),
     LIMIT_COOLDOWN_MIN: config.getOrThrow<number>('LIMIT_COOLDOWN_MIN'),
     STOP_GRACE_S: config.getOrThrow<number>('STOP_GRACE_S'),
@@ -232,7 +232,7 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys, adapterKey
     EPIC_REPLAN_EVERY_MERGE: config.getOrThrow<boolean>('EPIC_REPLAN_EVERY_MERGE'),
     SPLIT: config.getOrThrow<'auto' | 'off'>('SPLIT'),
     SPLIT_MAX_TASKS: config.getOrThrow<number>('SPLIT_MAX_TASKS'),
-    RUNS_PARALLEL: config.getOrThrow<number>('RUNS_PARALLEL'),
+    RUNS_PARALLEL: optionalLimit(config.get('RUNS_PARALLEL')),
     SWARMLOOP_ROOT: root ? root : undefined,
     CHECKOUTS_ROOT: checkoutsRoot ? checkoutsRoot : undefined,
     SWARMLOOP_API_PORT: config.getOrThrow<number>('SWARMLOOP_API_PORT'),

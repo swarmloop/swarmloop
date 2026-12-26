@@ -7,8 +7,11 @@ import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { CheckCommandEntity, RunEntity } from '../../history/entities';
+import { workKeyId, type WorkKey } from '../../history/stats/kept-needs';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import { RunningWork } from '../../sandbox/containers/running-work';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
+import { WorkRoom } from '../../sandbox/limits/work-room';
 import { copiedRepo, sharedRepo } from './repo.spec-helpers';
 import type { BrowserRunner } from '../checks/browser/check-run';
 import type { servicesFakes } from '../checks/check-pool.spec-helpers';
@@ -22,6 +25,28 @@ export const manifest = {
   checks: ['npm test'],
   cache: ['/home/sandbox/.npm'],
 };
+
+/**
+ * Kept needs that answer from `needs` by key id and record each key a load reads for the first time, as the repository
+ * reads the keys it does not hold. A key not named answers 1 GB and 1 CPU.
+ */
+export function keptNeedsFake(needs: Record<string, { memoryBytes: number; cpus: number }> = {}) {
+  const held = new Set<string>();
+  const loaded: WorkKey[] = [];
+  return {
+    loaded,
+    load: (keys: readonly WorkKey[]) => {
+      for (const key of keys) {
+        if (!held.has(workKeyId(key))) {
+          held.add(workKeyId(key));
+          loaded.push(key);
+        }
+      }
+      return Promise.resolve();
+    },
+    need: (key: WorkKey) => needs[workKeyId(key)] ?? { memoryBytes: 1024 ** 3, cpus: 1 },
+  };
+}
 
 export function setup(
   options: {
@@ -55,6 +80,8 @@ export function setup(
     browser?: BrowserRunner;
     /** The network and the services the checks start beside a command, as fakes. */
     beside?: Pick<ReturnType<typeof servicesFakes>, 'services' | 'networks'>;
+    /** The kept needs the setups ask for. None by default. */
+    keptNeeds?: ConstructorParameters<typeof ProjectEnvironments>[0]['keptNeeds'];
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-env-root-'));
@@ -130,6 +157,8 @@ export function setup(
     run,
     machine: jest.fn(() => Promise.resolve(options.machine)),
     knownMachine: jest.fn(() => options.machine),
+    /** The room of a machine that is unknown: it admits every start. */
+    room: new WorkRoom(new RunningWork()),
     stats: jest.fn().mockResolvedValue({ cpuPercent: 5, rssBytes: 1024 }),
     withDaemonPaths: jest.fn((mounts: SandboxMount[]) => Promise.resolve(mounts)),
     kill: jest.fn().mockResolvedValue(undefined),
@@ -199,6 +228,7 @@ export function setup(
     browser: options.browser,
     services: options.beside?.services,
     networks: options.beside?.networks,
+    keptNeeds: options.keptNeeds,
   });
   const input = {
     run: {} as RunEntity,

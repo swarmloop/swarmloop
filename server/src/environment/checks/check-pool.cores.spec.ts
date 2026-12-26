@@ -2,7 +2,12 @@ import type { BrowserRunner } from './browser/check-run';
 import { coreListText } from '../../sandbox/limits/core-slices';
 import { rendererSamples } from './browser/renderer-samples';
 import { CHECK_CPU_SHARES } from '../../sandbox/launch/launch';
+import { RunningWork } from '../../sandbox/containers/running-work';
+import { WorkRoom } from '../../sandbox/limits/work-room';
+import { WorkPeaks } from '../../history/visits/work-peaks';
 import { rendererSandbox, servicesFakes, setup } from './check-pool.spec-helpers';
+
+const GB = 1024 ** 3;
 
 // The folder work is real file I/O, which these specs' counted turns of the event loop do not wait for.
 jest.mock('../../sandbox/mounts/run-tmp', () => ({
@@ -69,6 +74,60 @@ describe('CheckPool', () => {
       await pool.runAll(input, 'a1', [repoOf(['npm test'], undefined, services)]);
       expect(fakes.started[0]?.served).toEqual({ cpuSlice: { cores: [0, 1, 2, 3] }, cpuShares: CHECK_CPU_SHARES });
       expect(spawned[0]?.cpuSlice).toEqual(fakes.started[0]?.served.cpuSlice);
+    });
+
+    describe('with the memory of the room', () => {
+      const services = { compose: 'compose.yaml', use: { db: {} } };
+      /** A room of 4 GB, and the kept needs of a check of 2 GB and a service of 1 GB. */
+      const roomed = () => {
+        const work = new RunningWork();
+        const room = new WorkRoom(work);
+        room.useSize(() => ({ totalBytes: 4 * GB, cpus: 8 }));
+        const needs = {
+          need: (key: { kind: string }) => ({ memoryBytes: (key.kind === 'service' ? 1 : 2) * GB, cpus: 1 }),
+        };
+        return { work, room, needs };
+      };
+
+      it('waits for memory with none of its services started, then starts them all under its place’s start', async () => {
+        const fakes = servicesFakes();
+        const { work, room, needs } = roomed();
+        room.enter('agent', { memoryBytes: 3 * GB, cpus: 1 }, 'agent');
+        const { pool, input, repoOf, helds, logs } = setup({ exits: () => 0, room, needs, work, ...fakes });
+        const peaks = new WorkPeaks();
+        const running = pool.runAll({ ...input, peaks }, 'a1', [repoOf(['npm test'], undefined, services)]);
+        expect(fakes.started).toEqual([]);
+        expect(logs.map((log) => log.body)).toEqual(['waiting for memory: needs 3.0 GB, 1.0 GB free\n']);
+        room.leave('agent');
+        await running;
+        expect(fakes.started).toHaveLength(1);
+        expect(fakes.started[0]?.start).toBeDefined();
+        expect(fakes.started[0]?.start).toBe(helds[0]?.start);
+        expect(fakes.started[0]?.peaks).toBe(peaks);
+      });
+
+      it('gives the runner of a browser check, and its command, the start of the place that holds its browser cores', async () => {
+        const { work, room, needs } = roomed();
+        const sandbox = holds();
+        let entryStart: string | undefined;
+        const browser: BrowserRunner = (_input, _repo, entry, run) => {
+          entryStart = entry.start;
+          return run({ network: 'swarmloop-check-r1-1', env: [] });
+        };
+        const { pool, input, repoOf, helds } = setup({
+          exits: () => 0,
+          readCores: eight,
+          holdCores: sandbox.holdCores,
+          room,
+          needs,
+          work,
+          browser,
+        });
+        await pool.runAll(input, 'a1', [repoOf(['npx e2e run'], [e2e])]);
+        expect(entryStart).toBeDefined();
+        expect(helds[0]?.start).toBe(entryStart);
+        expect(sandbox.events).toEqual(['hold 2,3', 'release 2,3']);
+      });
     });
 
     it('holds the browser cores of a browser check until it ends and gives its command the others', async () => {

@@ -329,7 +329,7 @@ describe('settings', () => {
       expect(view.server.find((entry) => entry.name === 'AGENTS_PARALLEL')).toMatchObject({
         group: 'Pipeline limits and maintenance.',
         description:
-          "Agent containers of the steps, reviewers and conflict agents that run at once on the whole server; the planner's run on top.",
+          "Upper bound on agent containers of the steps, reviewers and conflict agents at once on the whole server; empty means the machine decides by Docker's CPUs and memory; the planner's run on top.",
       });
       expect(named.MAX_RUN_USD).toBe(String(testEnv().MAX_RUN_USD));
       expect(JSON.stringify(view)).not.toMatch(/sk-secret-anthropic|top-secret-value/);

@@ -7,13 +7,15 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { CheckCommandEntity, RunEntity } from '../../history/entities';
 import type { SampleDraft } from '../../history/visits/visit';
 import type { ContainerGate } from '../../sandbox/containers/container-gate';
+import type { RunningWork } from '../../sandbox/containers/running-work';
 import { heldSpawn } from '../../sandbox/containers/container-gate.spec-helpers';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { CheckPool } from './check-pool';
 import type { CheckNetwork } from '../../sandbox/containers/check-network';
 import type { CheckedRepo, EnvironmentInput } from '../project/types';
 import type { CheckEntry, ServicesConfig } from '../image/manifest-types';
-import type { ServicesInput, ServicesScope } from '../services/with-services';
+import type { ServicesInput } from '../services/check-input';
+import type { ServicesScope } from '../services/with-services';
 import type { BrowserRunner } from './browser/check-run';
 import type { LiveHub } from '../../live/live.hub';
 import { AppConfig } from '../../config/env/env';
@@ -32,6 +34,12 @@ export const SERVICES_SCOPE: ServicesScope = {
 };
 
 type PoolDeps = ConstructorParameters<typeof CheckPool>[0];
+
+/** What a check container's spawn was held with: the kind of its work and the start it joined. */
+interface RecordedHold {
+  work?: string;
+  start?: string;
+}
 
 /**
  * The network and the services of a check, as fakes that record what they were asked for and the order of their
@@ -69,16 +77,16 @@ export function servicesFakes(failure?: Error) {
 
 /**
  * The real sandbox hold code on a docker fake: 8 CPUs, and a renderer at its address on the render network that starts on
- * all of them. `written` lists every cpuset the renderer was given, `current()` is the one it runs on, and `changed()`
+ * all of them, and `memoryGb` of memory, of which the room is all but 1 GB. `written` lists every cpuset the renderer was given, `current()` is the one it runs on, and `changed()`
  * resolves at the next write. `docker stats` lists the renderer at 150% CPU, and `statsAnswered` resolves at its first answer.
  */
-export async function rendererSandbox() {
+export async function rendererSandbox(memoryGb = 3) {
   const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
   const written: string[] = [];
   const waiting: (() => void)[] = [];
   let statsAnswered: () => void = () => undefined;
   sandbox.useDocker(async (args) => {
-    if (args[0] === 'info') return `8 ${3 * GB}`;
+    if (args[0] === 'info') return `8 ${memoryGb * GB}`;
     if (args[0] === 'stats') {
       statsAnswered();
       return 'swarmloop-renderer-1 150.00% 300MiB / 2GiB';
@@ -125,17 +133,25 @@ export function setup(options: {
   browser?: BrowserRunner;
   services?: PoolDeps['services'];
   networks?: PoolDeps['networks'];
+  /** The room a command's place asks for memory, and the kept needs its memory is read from. */
+  room?: PoolDeps['room'];
+  needs?: PoolDeps['needs'];
+  /** Where each check container is counted while it runs, under the start it joined, as the sandbox counts it. */
+  work?: RunningWork;
 }) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-pool-'));
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: root }));
   const spawned: SandboxLaunch[] = [];
+  const helds: (RecordedHold | undefined)[] = [];
+  const names: string[] = [];
   const attempts = new Map<string, number>();
   const alive = { now: 0, max: 0 };
   const sandbox = {
     stats: jest.fn().mockResolvedValue({ cpuPercent: 5, rssBytes: 1024 }),
     kill: jest.fn().mockResolvedValue(undefined),
-    spawn: jest.fn((launch: SandboxLaunch) => {
+    spawn: jest.fn((launch: SandboxLaunch, held?: RecordedHold) => {
       spawned.push(launch);
+      helds.push(held);
       const command = launch.project?.shell ?? '';
       const attempt = (attempts.get(command) ?? 0) + 1;
       attempts.set(command, attempt);
@@ -144,9 +160,14 @@ export function setup(options: {
       const child = Object.assign(new EventEmitter(), {
         stdout: new PassThrough(),
         stderr: new PassThrough(),
-        containerName: 'swarmloop-pool',
+        containerName: `swarmloop-pool-${spawned.length}`,
         memoryCapBytes: options.cap ?? 4 * GB,
       });
+      names.push(child.containerName);
+      if (held?.start) {
+        options.work?.start(child.containerName, 'check', { start: held.start });
+        child.once('close', () => options.work?.end(child.containerName));
+      }
       setImmediate(() => {
         child.stdout.write(`output of ${command} #${attempt}\n`);
         setImmediate(() => {
@@ -195,6 +216,8 @@ export function setup(options: {
     browser: options.browser,
     services: options.services,
     networks: options.networks,
+    room: options.room,
+    needs: options.needs,
     shell: () => ({
       root,
       clock,
@@ -228,5 +251,5 @@ export function setup(options: {
     } as unknown as CheckedRepo;
   };
   const checkDocuments = () => stored.filter((item) => item.kind === 'checks').map((item) => JSON.parse(item.body));
-  return { pool, input, inputOf, repoOf, spawned, checkDocuments, alive, logs, root, config };
+  return { pool, input, inputOf, repoOf, spawned, helds, names, checkDocuments, alive, logs, root, config };
 }

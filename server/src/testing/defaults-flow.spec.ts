@@ -41,7 +41,7 @@ describe('the defaults the server ships, in a whole flow that sets nothing', () 
       REQUIREMENTS_VIA: 'agent',
       SPLIT: 'auto',
       EPIC_EFFORT: 'high',
-      CHECKS_PARALLEL: 3,
+      CHECKS_PARALLEL: null,
       MIN_FREE_GB: 10,
     });
   });
