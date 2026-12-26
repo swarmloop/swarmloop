@@ -73,6 +73,31 @@ describe('PlannerRules', () => {
       ).toBeNull();
     }));
 
+  it('refuses a delete of an active milestone and of one with a started task, and allows a proposed one', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      const second = await harness.backlogs.saveMilestone({
+        backlogId,
+        number: 2,
+        title: 'Second',
+        goal: '',
+        status: 'proposed',
+        createdAt: harness.clock.iso(),
+      });
+      await harness.task(backlogId, second.id as number, 'going', { runKey: 'going-1', status: 'running' });
+      await harness.task(backlogId, second.id as number, 'later');
+
+      expect(await refusal(harness, { action: 'deleteMilestone', milestone: 1 })).toBe(
+        'M1 is active: only a proposed or a queued milestone can be deleted',
+      );
+      expect(await refusal(harness, { action: 'deleteMilestone', milestone: 2 })).toBe(
+        'M2 cannot be deleted: going has started',
+      );
+      expect(await refusal(harness, { action: 'deleteMilestone', milestone: 7 })).toBe('no milestone M7');
+      await harness.backlogs.deleteTask((await harness.tasks(backlogId)).find((t) => t.slug === 'going')!.id as number);
+      expect(await refusal(harness, { action: 'deleteMilestone', milestone: 2 })).toBeNull();
+    }));
+
   it('allows a started task a dependency added alone, and refuses it any other change', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();

@@ -66,6 +66,23 @@ describe('the settled counts of the tasks', () => {
       expect(await kept(db, `items:${backlogId}`)).toEqual([0, 0]);
     }));
 
+  it('moveSettledCounts takes several deleted tasks off their counts in one statement', () =>
+    withBacklogs(async (backlogs, db) => {
+      const backlogId = (await seedBacklog(backlogs)).id as number;
+      const first = await milestone(backlogs, backlogId, 1);
+      const second = await milestone(backlogs, backlogId, 2);
+      const merged = await backlogs.saveTask({ ...task(backlogId, 'a', { milestoneId: first }), status: 'merged' });
+      const skipped = await backlogs.saveTask({ ...task(backlogId, 'b', { milestoneId: first }), status: 'skipped' });
+      const other = await backlogs.saveTask({ ...task(backlogId, 'c', { milestoneId: second }), status: 'merged' });
+      expect(await kept(db, `milestone:${first}`)).toEqual([1, 1]);
+
+      await backlogs.deleteTasks([merged.id as number, skipped.id as number]);
+
+      expect(await kept(db, `milestone:${first}`)).toEqual([0, 0]);
+      expect(await kept(db, `milestone:${second}`)).toEqual([1, 0]);
+      expect((await backlogs.tasks(backlogId)).map((record) => record.id)).toEqual([other.id]);
+    }));
+
   it('keeps a count with the status write in one transaction: a write that fails leaves both', () =>
     withBacklogs(async (backlogs, db) => {
       const backlog = await seedBacklog(backlogs);

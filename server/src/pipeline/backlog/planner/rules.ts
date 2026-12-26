@@ -8,7 +8,7 @@ import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { QuestionHolds } from '../../../steps/shared/questions/question-holds';
-import { addsDependsOnly } from '../scheduling/task-rules';
+import { addsDependsOnly, milestoneDeleteRefusal } from '../scheduling/task-rules';
 import { isTaskRunOrBelow, taskRunKeys } from '../task-runs';
 import { REPEAT_LIMIT, repeatedEnd, sameWayEnds } from '../../planner/stops/repeat-ends';
 
@@ -115,6 +115,8 @@ export class PlannerRules {
       case 'moveItem':
       case 'dropItem':
         return this.verdict(action, this.startedRefusal(tasks, action.task));
+      case 'deleteMilestone':
+        return this.verdict(action, await this.deleteRefusal(reads, backlog, tasks, action.milestone));
       case 'offerRun':
         return this.verdict(action, await this.offerRefusal(reads, backlog, tasks, action));
       case 'proposeMilestone':
@@ -128,6 +130,17 @@ export class PlannerRules {
       case 'closeRequirement':
         return { action };
     }
+  }
+
+  /** A milestone goes only when it is proposed or queued, none of its tasks has started and no task outside it depends on one of them. */
+  private async deleteRefusal(
+    reads: BacklogWriters,
+    backlog: BacklogRecord,
+    tasks: BacklogTaskRecord[],
+    number: number,
+  ): Promise<string | null> {
+    const found = (await reads.milestones(backlog.id as number)).find((milestone) => milestone.number === number);
+    return found === undefined ? `no milestone M${number}` : milestoneDeleteRefusal(found, tasks);
   }
 
   /** An offer names one start that only the owner takes and that the owner could take now: a proposed milestone, or an idle task, whatever its milestone. */

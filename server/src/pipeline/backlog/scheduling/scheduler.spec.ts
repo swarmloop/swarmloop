@@ -373,7 +373,7 @@ describe('BacklogScheduler', () => {
   /** What a person's change of the task's files does: it claims the task's revision, then saves the change. */
   async function change(h: BacklogHarness, id: number, patch: { files?: string[] }) {
     const current = await h.task(id, 'a');
-    await h.backlogs.claimTask(current.id as number, current.revision as number);
+    await h.backlogs.claimTasks([{ id: current.id as number, expectedRevision: current.revision as number }]);
     await h.backlogs.saveTask({ ...current, ...patch });
   }
 

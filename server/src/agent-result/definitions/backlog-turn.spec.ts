@@ -21,6 +21,7 @@ const TASK_CHANGE = [
 const ACTIONS: Record<string, { needs: string[]; takes: string[] }> = {
   proposeMilestone: { needs: ['title', 'goal'], takes: ['reason'] },
   acceptMilestone: { needs: ['milestone'], takes: ['reason'] },
+  deleteMilestone: { needs: ['milestone'], takes: ['reason'] },
   addRequirements: { needs: ['milestone', 'texts'], takes: ['reason'] },
   recordDecision: { needs: ['text'], takes: ['reason'] },
   addTasks: { needs: ['tasks'], takes: ['reason'] },
@@ -248,6 +249,13 @@ describe('backlog turn result', () => {
     expect(errorsOf({ say: '', actions: [{ action: 'offerRun', milestone: 1, nothing: 'r' }] })).toEqual([
       expect.stringContaining('nothing'),
     ]);
+  });
+
+  it('deleteMilestone needs milestone', () => {
+    expect(errorsOf({ say: '', actions: [{ action: 'deleteMilestone' }] })).toEqual([
+      'actions.0: deleteMilestone needs milestone',
+    ]);
+    expect(errorsOf({ say: '', actions: [{ action: 'deleteMilestone', milestone: 2 }] })).toEqual([]);
   });
 
   it('refuses a milestone that is not a whole number from 1, and none where the action needs one', () => {
