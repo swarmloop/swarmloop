@@ -126,7 +126,15 @@ describe('the backlog-plan skill', () => {
     expect(skill).toContain(
       "add it to the started task's `depends` with a `changeTask` that gives `depends` alone; never answer the run to wait",
     );
-    expect(skill).toContain('`changeTask` that gives `depends` alone, with all its current `depends` and the new one');
+    for (const sentence of [
+      'A started task takes one change from you: its `depends`, given alone with `changeTask` as the whole list it keeps, with its revision.',
+      'Take a dependency off when its run does not need what the other task makes; when a run says that a dependency holds it for nothing, decide it yourself and do not pass it to the person.',
+      'Never make a started task wait for one that has not started unless its run needs what that task makes.',
+      'A place in the list is no dependency: a new task put before a started one ties nothing.',
+    ]) {
+      expect(skill).toContain(sentence);
+    }
+    expect(skill).not.toContain('with all its current `depends` and the new one');
     expect(skill).not.toContain('A started task is never changed');
   });
 

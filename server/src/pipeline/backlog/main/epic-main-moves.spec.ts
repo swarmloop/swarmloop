@@ -208,6 +208,33 @@ describe('EpicMainMoves', () => {
       }),
   );
 
+  it('resumes the recorded blocked parts of a held epic once its dependency is taken off', () =>
+    withHarness(async (h) => {
+      const { key, backlogId } = await epicBetweenPasses(h);
+      await h.seedTask(backlogId, 'fix');
+      await h.backlogs.saveTask({ ...(await h.task(backlogId, 'a')), depends: ['fix'] });
+      await h.seedPart(key, 'a-part', {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: 'REBASE_CONFLICT', message: 'conflict' },
+      });
+      await h.moveRun(key, {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: REASON.waitsForMain, message: 'waiting for fix' },
+      });
+      const epic = (await h.runs.findRun(key))!;
+      const since = storedState(epic).reason?.since as string;
+      await h.blockedParts.record(epic, since, await h.runs.childRuns(epic));
+      h.epics.held.add(`web@${h.fake.headOf('acme/web')}`);
+      await h.tick();
+      expect(rebases(h)).toEqual([]);
+
+      await h.backlogs.saveTask({ ...(await h.task(backlogId, 'a')), depends: [] });
+      await h.tick();
+      expect(h.accepts.filter((sent) => sent.type === 'resume').map((sent) => sent.key)).toEqual(['a-part']);
+    }));
+
   it('moves a held epic on the next pass when the Resume of a recorded part is refused', () =>
     withHarness(async (h) => {
       const { key, backlogId } = await epicBetweenPasses(h);

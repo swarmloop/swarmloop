@@ -114,7 +114,14 @@ describe('PlannerRules', () => {
           depends: ['later'],
           description: 'new',
         }),
-      ).toContain('has started: skipBacklogTask skips it');
+      ).toContain('changeTask with depends alone adds or removes a dependency of it');
+    }));
+
+  it('allows a started task a dependency taken off, and keeps the other', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.task(backlogId, null, 'going', { runKey: 'going-1', status: 'running', depends: ['a', 'b'] });
+      expect(await refusal(harness, { action: 'changeTask', task: 'going', revision: 0, depends: ['b'] })).toBeNull();
     }));
 
   it('refuses a command to a run that is not one of the backlog', () =>

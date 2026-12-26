@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
-  addsDependsOnly,
+  givesDependsOnly,
   checkNewSlugs,
   checkNotSettled,
   checkNotStartedForChange,
@@ -32,15 +32,16 @@ function task(overrides: Partial<CheckedTask> = {}): CheckedTask {
 }
 
 describe('task rules', () => {
-  it('knows a change that only adds to the depends of a task', () => {
-    const held = { depends: ['base'] };
-    expect(addsDependsOnly(held, { depends: ['base', 'fix'] })).toBe(true);
-    expect(addsDependsOnly(held, { depends: ['base', 'fix'], expectedRevision: 2 })).toBe(true);
-    expect(addsDependsOnly(held, { depends: ['fix'] })).toBe(false);
-    expect(addsDependsOnly(held, { title: 'New' })).toBe(false);
-    expect(addsDependsOnly(held, { depends: ['base', 'fix'], files: ['a.ts'] })).toBe(false);
-    expect(addsDependsOnly(held, { depends: ['base', 'fix'], position: 0 })).toBe(false);
-    expect(addsDependsOnly(held, { depends: ['base', 'fix'], milestone: 1 })).toBe(false);
+  it('knows a change that gives the depends of a task alone', () => {
+    expect(givesDependsOnly({ depends: ['base', 'fix'] })).toBe(true);
+    expect(givesDependsOnly({ depends: ['fix'] })).toBe(true);
+    expect(givesDependsOnly({ depends: [] })).toBe(true);
+    expect(givesDependsOnly({ depends: ['fix'], expectedRevision: 2 })).toBe(true);
+    expect(givesDependsOnly({ title: 'New' })).toBe(false);
+    expect(givesDependsOnly({ depends: ['fix'], title: 'New' })).toBe(false);
+    expect(givesDependsOnly({ depends: ['fix'], files: ['a.ts'] })).toBe(false);
+    expect(givesDependsOnly({ depends: ['fix'], position: 0 })).toBe(false);
+    expect(givesDependsOnly({ depends: ['fix'], milestone: 1 })).toBe(false);
   });
 
   it('takes a lowercase slug and refuses any other', () => {
