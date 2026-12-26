@@ -97,7 +97,7 @@ function present(values: Array<number | null>): number[] {
   return values.filter((value): value is number => value !== null);
 }
 
-function groupBy<T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> {
+export function groupBy<T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const item of items) {
     const key = keyOf(item);
@@ -110,9 +110,11 @@ function msBetween(from: string | null, to: string | null): number | null {
   return from === null || to === null ? null : Date.parse(to) - Date.parse(from);
 }
 
-export const checkName = (row: CheckRow): string => row.name ?? row.command;
-export const checkRanMs = (row: CheckRow): number | null => msBetween(row.startedAt, row.endedAt);
-export const checkWaitMs = (row: CheckRow): number | null => msBetween(row.queuedAt, row.startedAt);
+export const checkName = (row: Pick<CheckRow, 'name' | 'command'>): string => row.name ?? row.command;
+export const checkRanMs = (row: Pick<CheckRow, 'startedAt' | 'endedAt'>): number | null =>
+  msBetween(row.startedAt, row.endedAt);
+export const checkWaitMs = (row: Pick<CheckRow, 'queuedAt' | 'startedAt'>): number | null =>
+  msBetween(row.queuedAt, row.startedAt);
 
 function endedMs(row: { endedAt: string | null }): number {
   return row.endedAt === null ? -Infinity : Date.parse(row.endedAt);

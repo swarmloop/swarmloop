@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import type { TestApp } from './test-app';
 import { BACKLOG, DONE_RUN, EPIC, FAILED_RUN, RUNNING_RUN, SUBTASK } from './live-pages-scenario.spec-helpers';
 import { WAITING_RUN } from './recorded-routes.spec-helpers';
 
@@ -66,6 +68,7 @@ export function watchQueriesOf(transcript: { attempt: string }): Record<string, 
     signIn: { id: 'none', session: 'none' },
     readiness: {},
     figures: { tz: TZ },
+    checks: { backlog: BACKLOG, tz: TZ },
     step: { key: FAILED_RUN, step: 'implement' },
     conversation: EPIC,
     brief: SUBTASK,
@@ -77,3 +80,44 @@ export function watchQueriesOf(transcript: { attempt: string }): Record<string, 
 /** The run whose stop is the status change the spec counts. */
 export const STOPPED_RUN = WAITING_RUN;
 export const OVERVIEW_TZ = TZ;
+
+const HOUR = 60 * 60 * 1000;
+
+/**
+ * What the Checks and CI page reads over the last week of the scenario's backlog, the same on both sizes: two runs done
+ * lately with a check command and a CI job each, and a merged task that tunes checks, between them. Their commands and jobs are of a repository the backlog does not
+ * publish, so no checks report pass has anything to read.
+ */
+export async function seedChecksHistory(app: TestApp): Promise<void> {
+  const data = app.app.get(DataSource);
+  const [{ id }] = await data.query<{ id: number }[]>('SELECT id FROM backlogs WHERE name = $1', [BACKLOG]);
+  const now = app.clock.now();
+  const at = (hoursAgo: number) => new Date(now - hoursAgo * HOUR).toISOString();
+  const merged = JSON.stringify({ merged: { demo: { sha: 'abc', by: null, at: at(2), url: null } } });
+  const insert = async (key: string, doneAt: string, tuning: boolean): Promise<number> => {
+    const [row] = await data.query<{ id: number }[]>(
+      `INSERT INTO runs (key, status, state, done_at, current_step, runtime, code_host, created_at, updated_at, backlog_id,
+                         checks_ms, ci_ms, task_status, tunes_checks, merge_outcome)
+       VALUES ($1, 'done', 'done', $2::text, 'pipeline', 'claude', '', $2::text, $2::text, $3, 120000, 300000, $4, $5, $6) RETURNING id`,
+      [key, doneAt, id, 'merged', tuning ? 'demo' : null, merged],
+    );
+    return row.id;
+  };
+  const runIds = [await insert('CHECKS-BEFORE', at(3), false), await insert('CHECKS-AFTER', at(1), false)];
+  await insert('CHECKS-TUNING', at(2), true);
+  for (const runId of runIds) {
+    await data.query(
+      `INSERT INTO check_commands (run_id, attempt_id, repo, command, name, command_index, status, skipped, exit_code,
+                                   queued_at, started_at, ended_at)
+       VALUES ($1, 'budget', 'web', 'npm test', 'test', 0, 'passed', 0, 0, $2, $3, $4)`,
+      [runId, at(5), at(5 - 1 / 120), at(5 - 1 / 40)],
+    );
+    await data.query(
+      `INSERT INTO ci_jobs (run_id, repository, project, sha, pipeline_id, job_id, name, result, duration_ms, created_at)
+       VALUES ($1, 'web', 'org/web', 'abc', 7, $1, 'test', 'success', 120000, $2)`,
+      [runId, at(5)],
+    );
+  }
+  // The rows are there before the statistics the plans are made with, as the budget seed's own are.
+  await data.query('VACUUM (ANALYZE)');
+}

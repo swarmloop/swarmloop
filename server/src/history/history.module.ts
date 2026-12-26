@@ -51,6 +51,7 @@ import { AgentCallRepository } from './agent-calls/agent-call.repository';
 import { AgentCallTextRepository } from './agent-calls/agent-call-text.repository';
 import { CiJobRepository } from './checks-figures/ci-job.repository';
 import { ChecksReportRepository } from './checks-figures/checks-report.repository';
+import { ChecksPeriodReads } from './checks-figures/period-reads';
 import { ChecksReportInputs } from './checks-figures/report-inputs';
 import { ChecksBaselineRepository } from './checks-figures/checks-baseline.repository';
 import { OpenItemRules } from './runs/open-item-rules';
@@ -162,6 +163,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     CiJobRepository,
     ChecksReportRepository,
     ChecksReportInputs,
+    ChecksPeriodReads,
     ChecksBaselineRepository,
     RunOpenItems,
     { provide: OpenItemRules, useClass: OpenItemFacts },
@@ -208,6 +210,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     CiJobRepository,
     ChecksReportRepository,
     ChecksReportInputs,
+    ChecksPeriodReads,
     ChecksBaselineRepository,
     RunOpenItems,
     TypeOrmModule,

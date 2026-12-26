@@ -121,7 +121,7 @@ function readSteps(text: string | null): CiStepRow[] | null {
 }
 
 /** The SQL condition on `runs` for a run of the backlog: the run of one of its tasks, or a part of such a run. */
-function backlogRunSql(backlogExpr: string): string {
+export function backlogRunSql(backlogExpr: string): string {
   return `(runs.backlog_id = ${backlogExpr}
            OR runs.parent_run_id IN (SELECT task.id FROM runs task WHERE task.backlog_id = ${backlogExpr}))`;
 }
