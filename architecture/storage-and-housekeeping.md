@@ -3,9 +3,8 @@
 Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 apply.
 
 **Target.**
-- **Where it lives:** the database and every other file of `data/` live in the `swarmloop-data` volume.
-  The one-time move of an old host data folder is `scripts/move-to-volumes.sh`.
-  The server opens no database while the volume is empty and the old host folder, mounted read-only at `/app/host-data`, still holds one (`assertDataMoved`).
+- **Where it lives:** every file of `data/` lives in the `swarmloop-data` volume, the worktrees and checkouts in volumes of their own, and the database in `swarmloop-postgres`.
+  The server holds no move of a host data folder, no start guard on one and no one-time pass over an old install's files or database: an install is updated by pulling the new images.
 - **The database** is PostgreSQL, a service of its own with its data in the `swarmloop-postgres` volume.
   The server reaches it through a pool (`DATABASE_POOL`), so no statement runs on the main thread.
   Its password is `DATABASE_PASSWORD` when set, otherwise one that the compose service `database-password` makes once at the first start into the volume `swarmloop-database-password`; PostgreSQL reads it as `POSTGRES_PASSWORD_FILE` and the server as `DATABASE_PASSWORD_FILE` (`databasePassword`).
@@ -15,9 +14,6 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   It keeps the newest 3 of the dumps and the old `.sqlite.gz` backups together, and removes an old backup's `.sessions` folder with it.
   A failed dump stops the start with what failed and that nothing was migrated.
   There is no WAL checkpoint and no VACUUM step.
-- **The one-time move:** the first start that finds `data/swarmloop.sqlite` and an empty PostgreSQL database copies every table row for row, in the migration transaction, from a work copy brought to the last SQLite schema by the frozen list in `history/migrations/`.
-  The SQLite file is never changed.
-  The move runs before the run-files pass, which then stores an old install's session and output files in the database.
 - **What is written once:** documents, events and stalls are appended and never rewritten.
   A newer document of a kind supersedes the older one.
   The number of messages of a backlog's chat is kept in `backlog_message_totals`, changed only by `changeMessageTotal`, in the transaction of the write that adds or removes a message, so the chat page says how many older messages it leaves out without counting them.
@@ -71,12 +67,3 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   At startup and on every `MERGE_WATCH_MIN` pass, git's own loose-objects maintenance packs a checkout that gathered loose objects (it writes the pack on one run and removes the loose copies on the next), so no read walks thousands of loose files; a checkout that fails is logged and the next goes on.
   No sweep looks for left Git metadata: a crash leaves it inside its run's folder, which the retention removal takes.
   The only disk it measures is for the `DISK_LOW` message, which names the sizes of `data/runs`, the worktrees and docker.
-- **The one-time upgrade** (`RunFilesUpgrade`, `history/upgrade/`) moves an installation from before a run kept its files in its own folder.
-  It runs in `HistoryModule.onModuleInit`, which ends before any `onApplicationBootstrap` starts the pipeline or a backfill, and is marked done by the server setting `runFilesUpgrade`, set last and only when every removal it tried succeeded; until then every step is safe to run again.
-  It reads the retention days first (`RetentionSetting.days()`, which also takes over the old `RETAIN_DONE_DAYS` once), lists `data/` once and its `run-logs/` and `agent-state/` folders (the only listing of `data/` in the server, `LegacyFiles`, which classifies each name with `core/files/legacy-output-name.ts` against the run keys and planner chat keys of the database), and then: (1) `StateImport` reads every `*-session.json` and `*-launches.txt` of a run with a row (past retention too) and of a planner chat into its `agent_steps` row, a session already stored staying and a launch count never going down; a file that is not a session stays and is logged; (2) `OutputImport` parses each agent output file of a run within retention (with never, every run) through the same `AgentWorkFeed` a running step uses, with launch markers dropped so a resumed chat counts once, and replaces that attempt's `agent.message`, `agent.tool` and `agent.block` events and their tool outputs in one transaction (`StepEventLog.replaceAgentEvents`); a file whose step does not resolve stays and is logged; (3) it renames `run-logs/<key>` and `agent-state/<key>` (a planner chat's home too) into `runFolder(key)`, each shell step output (`<key>-setup-output.txt`, `<key>-checks-output.txt`) to `logs/<phase>-output-log.txt` and each flat check log to its name in `logs/`, skipping a rename whose target exists; (4) it removes the files whose content is now stored, the reviewers' "starting" placeholders, every planner turn transcript, and every file and folder of a run past the retention or with no row.
-  A file is removed only after its rows are committed, so nothing of a run within retention is lost.
-  A run's own rows stay; the daily retention pass later removes the detail rows of a past-retention run.
-  Named differences from the old behavior: a log is paged by byte offset where it was paged by line, the live log of an agent shows no text (its blocks are events), and an old run past the retention loses its resource chart and its full transcripts.
-- **The one-time move of files** (`AttachmentsMove`, `history/upgrade/`) runs after `RunFilesUpgrade` at the start, and its server setting `attachmentsMove` marks it done, set only when nothing failed.
-  For every run key, task owner and backlog chat key the database names (and no listing of `data/`) it moves the `attachments` and `images` folders out of the agent state into `data/runs/<key>/`, renaming only what the new place lacks.
-  A task whose files are still held under its run's key gets its own owner (`backlog.<id>.task.<uuid>`) with a copy of them, written before `attachments_owner` is set, and a task that has not started loses the copy in its run; a task that has not started gets an owner even with no file, and a started task whose files are gone keeps none.
