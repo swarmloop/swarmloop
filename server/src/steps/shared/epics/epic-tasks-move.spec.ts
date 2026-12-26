@@ -3,7 +3,7 @@ import type { Subtask } from '../../../contract/steps/subtask';
 import type { CommandRepository } from '../../../history/commands/command.repository';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import { mainMovedNote } from '../../implement/split/rebase';
+import { epicMovedNote, mainMovedNote } from '../../implement/split/rebase';
 import type { RunRebase } from '../../run-rebase';
 import { EpicTasksMove } from './epic-tasks-move';
 import type { RebaseEvent, SubtaskOps } from '../subtasks/subtask-ops';
@@ -59,15 +59,15 @@ describe('EpicTasksMove', () => {
     ]);
   });
 
-  it("sends a person's Rebase the plain move, with no note", async () => {
+  it("sends a person's Rebase the move with the epic's note, as any other rebase", async () => {
     const { moved, move } = mover(tasks, JSON.stringify({}));
 
     await move.move(parent);
 
     expect(moved).toEqual([
-      { id: 'b', event: undefined },
-      { id: 'c', event: undefined },
-      { id: 'd', event: undefined },
+      { id: 'b', event: { tip: TIP, note: epicMovedNote() } },
+      { id: 'c', event: { tip: TIP, note: epicMovedNote() } },
+      { id: 'd', event: { tip: TIP, note: epicMovedNote() } },
     ]);
   });
 

@@ -1,5 +1,7 @@
 import { ConflictException } from '@nestjs/common';
-import { RunRebase, subtasksIdle } from './run-rebase';
+import { RunRebase } from './run-rebase';
+import { RunMoves } from './shared/base-moves/run-moves';
+import { refusedAsBusy } from '../history/commands/run-busy';
 import { REASON, type RunState } from '../contract/states/run-state';
 import { actionsFor } from '../contract/commands/run-actions';
 import { storedState, writeRunState } from '../history/run-state';
@@ -50,7 +52,11 @@ const ROWS: {
   { state: 'done', status: 'done', merge: { closed: { repo: 'demo', by: null, at: '2026-11-11' } } },
 ];
 
-function rebaseOf(run: RunEntity, backToDraft: () => Promise<void> = async () => undefined): RunRebase {
+function rebaseOf(
+  run: RunEntity,
+  backToDraft: () => Promise<void> = async () => undefined,
+  moves = new RunMoves(),
+): RunRebase {
   const runs = {
     findRun: async () => run,
     childRuns: async () => [],
@@ -73,6 +79,7 @@ function rebaseOf(run: RunEntity, backToDraft: () => Promise<void> = async () =>
     {} as never,
     {} as never,
     {} as never,
+    moves,
   );
 }
 
@@ -96,7 +103,7 @@ function runOf(row: (typeof ROWS)[number]): RunEntity {
 describe('run rebase', () => {
   it.each([
     ['a subtask waiting on a person the parent moves', { parentRunId: 7 }, true, PAST_GUARD],
-    ['a working subtask the parent moves', { parentRunId: 7 }, true, PAST_GUARD],
+    ['a working subtask the parent moves', { parentRunId: 7 }, true, 'f36-1 is working'],
     ['a subtask waiting on a person a person moves', { parentRunId: 7 }, false, PAST_GUARD],
     ['a run waiting on a person that is no subtask', { parentRunId: null }, true, PAST_GUARD],
   ])('takes %s only as the parent sends it', async (name, link, byParent, outcome) => {
@@ -104,6 +111,21 @@ describe('run rebase', () => {
     if (name.includes('working')) writeRunState(run, { status: 'running', currentStep: 'implement' });
 
     await expect(rebaseOf(run).rebase('f36-1', false, byParent)).rejects.toThrow(outcome);
+  });
+
+  it('refuses its parent a move of a waiting subtask whose step began, as a running one is', async () => {
+    const run = { ...runOf({ state: 'waiting', status: 'waiting', code: SUBTASK_BLOCKED }), parentRunId: 7 };
+    const moves = new RunMoves();
+    await moves.beginStep('f36-1');
+
+    const refused = await rebaseOf(run, undefined, moves)
+      .rebase('f36-1', false, true)
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+    expect(refusedAsBusy(refused)).toBe(true);
   });
 
   it.each(ROWS)('follows what actionsFor offers for $status run in state $state', async (row) => {
@@ -164,7 +186,14 @@ function movingRun(
     publisher = {},
     parentRunId = null,
     reason,
-  }: { epicAt?: string | null; publisher?: object; parentRunId?: number | null; reason?: string } = {},
+    backToDraft = async () => undefined,
+  }: {
+    epicAt?: string | null;
+    publisher?: object;
+    parentRunId?: number | null;
+    reason?: string;
+    backToDraft?: () => Promise<void>;
+  } = {},
 ) {
   const run = {
     key: 'f36-1',
@@ -190,7 +219,8 @@ function movingRun(
     );
   const runs = {
     findRun: async () => run,
-    childRuns: async () => [],
+    // A part of the epic runs: no rebase of an epic waits for its parts.
+    childRuns: async () => [{ status: 'running' }],
     held: () => false,
     bumpGeneration: async () => void (run.generation += 1),
     change: async (_key: string, change: (fresh: RunEntity) => void) => change(run),
@@ -204,6 +234,7 @@ function movingRun(
     activePhases: async () => ['checks'],
     noteFlow: async (...args: unknown[]) => void seen.flow.push(args),
   };
+  const moves = new RunMoves();
   const rebase = new RunRebase(
     runs as never,
     documents as never,
@@ -211,14 +242,15 @@ function movingRun(
     { env: {} } as never,
     {} as never,
     { refreshAfterRebase: async () => undefined },
-    { backToDraft: async () => undefined } as never,
+    { backToDraft } as never,
     { gitAccessFor: async () => ({ readerFor: () => null }) } as never,
     { branchOf: async () => 'feature/x', commitMessageOf: async () => 'msg' } as never,
     { of: async () => ({}) } as never,
     publisher as never,
     { originOf: async () => null } as never,
+    moves,
   );
-  return { rebase, run, seen };
+  return { rebase, run, seen, moves };
 }
 
 describe('run rebase outcomes', () => {
@@ -230,6 +262,39 @@ describe('run rebase outcomes', () => {
     expect(seen.stamps).toEqual([[ARTIFACTS.reviewReport.kind, { generation: 2, fingerprint: 'moved-tree' }]]);
     expect(run.currentStep).toBe('checks');
     expect(seen.flow).toEqual([['f36-1', ['checks', 'ci'], 'checks', 'rebase']]);
+  });
+
+  it('rebases an epic while a part of it runs', async () => {
+    const published: string[] = [];
+    const publisher = { publishRebased: async (key: string) => void published.push(key) };
+    const { rebase } = movingRun('implement', 'waiting', 'clean', {
+      epicAt: EPIC_AT,
+      publisher,
+      reason: ERROR_CODES.SUBTASKS_RUNNING,
+    });
+
+    expect(await rebase.rebase('f36-1')).toBe('start');
+
+    expect(published).toEqual(['f36-1']);
+  });
+
+  it('keeps a move of the run in flight until it ends, whether it ends clean or fails', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { rebase, moves } = movingRun('pipeline', 'waiting', 'clean', {
+      backToDraft: () => held.then(() => Promise.reject(new SwarmloopError('draft refused'))),
+    });
+    let ended = false;
+
+    const move = rebase.rebase('f36-1');
+    const settled = moves.whenNoMove('f36-1').then(() => (ended = true));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(ended).toBe(false);
+    release();
+
+    await expect(move).rejects.toThrow('draft refused');
+    await settled;
+    expect(ended).toBe(true);
   });
 
   it('publishes the rebased branch of a run whose plan split, so its subtasks move onto it', async () => {
@@ -401,13 +466,5 @@ describe('run rebase outcomes', () => {
 
     expect(seen.documents).toContainEqual([ARTIFACTS.rebaseConflict.kind, `pending\nhost-conflict\n${said}\n`]);
     expect(run.currentStep).toBe('implement');
-  });
-});
-
-describe('subtasksIdle', () => {
-  it('is true for no part and for parts that do not run, and false while one runs', () => {
-    expect(subtasksIdle([])).toBe(true);
-    expect(subtasksIdle([{ status: 'waiting' }, { status: 'done' }, { status: 'failed' }])).toBe(true);
-    expect(subtasksIdle([{ status: 'waiting' }, { status: 'running' }])).toBe(false);
   });
 });

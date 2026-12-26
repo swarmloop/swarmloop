@@ -141,6 +141,7 @@ import { AuthModule } from '../auth/auth.module';
 import { RunRebase, RunRebaseEnvironment } from '../steps/run-rebase';
 import { TargetMerge } from '../steps/shared/base-moves/target-merge';
 import { BeforeChecksMove } from '../steps/shared/base-moves/before-checks';
+import { RunMoves } from '../steps/shared/base-moves/run-moves';
 import { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import { MergeRequestDrafts } from '../steps/merge-request/draft';
 
@@ -275,6 +276,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     RunSettler,
     AttemptStream,
     RunRebase,
+    RunMoves,
     TargetMerge,
     BeforeChecksMove,
     MergeRequestDrafts,
@@ -314,6 +316,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     WorkspaceGuard,
     DiskGuard,
     RunRebase,
+    RunMoves,
     PrepareStep,
     ProjectAppendService,
     RemoteRepositories,

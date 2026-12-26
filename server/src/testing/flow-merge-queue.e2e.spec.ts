@@ -199,7 +199,14 @@ describe('a green part lands as its gates judged it; only a conflict moves it', 
     await pass();
     // The first command died; the next pass sent the rebase again, once.
     expect(sent).toHaveLength(2);
-    expect(sent.at(-1)).toEqual([`${KEY}-b`, true, undefined, false, null]);
+    expect(sent.at(-1)).toEqual([
+      `${KEY}-b`,
+      true,
+      undefined,
+      false,
+      null,
+      'rebased onto the epic: the feature branch moved on',
+    ]);
 
     await pass();
     expect(sent).toHaveLength(2);
