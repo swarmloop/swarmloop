@@ -33,6 +33,9 @@ export const KEPT_RUN_FIELDS = [
 @Index('IDX_runs_last_merge', ['backlogId', 'doneAt'], {
   where: "task_status = 'merged' AND parent_run_id IS NULL AND done_at IS NOT NULL",
 })
+@Index('IDX_runs_tuning_merge', ['backlogId', 'doneAt'], {
+  where: `"tunes_checks" IS NOT NULL AND "task_status" = 'merged' AND "parent_run_id" IS NULL AND "done_at" IS NOT NULL`,
+})
 @Index('IDX_runs_settled_loose', ['backlogId', 'taskStatus', 'createdAt'], {
   where: "milestone_id IS NULL AND task_status IN ('merged', 'skipped')",
 })

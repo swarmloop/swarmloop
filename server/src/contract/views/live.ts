@@ -4,6 +4,7 @@ import type { FlowView, RemoteEntry, RemoteListView, RepositoryOwner, RunSummary
 import type { CommandView } from '../commands/command';
 import type { LiveBacklog } from '../backlog/chat';
 import type { BacklogFiguresView } from '../backlog/figures';
+import type { ChecksView } from './stats';
 import type { StepEvent } from '../steps/step-events';
 import type { SignInView } from '../people/connections';
 import type { RawLogEvent } from '../readable-log/raw-page';
@@ -132,6 +133,8 @@ export type ServerToClientEvents = {
   brief: (entry: { key: string; part: ViewPart<RunBriefView> }) => void;
   readiness: (entry: { part: ReadinessPart }) => void;
   figures: (entry: { tz: number; part: ViewPart<BacklogFiguresView> }) => void;
+  /** A backlog's Checks and CI page: the whole view first, then its changed parts. */
+  checks: (entry: { backlog: string; tz: number; part: ViewPart<ChecksView> }) => void;
   signIn: (entry: { id: string; session: string; part: ViewPart<SignInView> }) => void;
   remote: (entry: { part: RemoteListPart }) => void;
   /** A message the input door refused, answered to its sender only. */
@@ -153,6 +156,8 @@ export type ClientToServerEvents = {
   brief: (key: string | null, ack?: WatchAcknowledge) => void;
   readiness: (query: Record<string, never> | null, ack?: WatchAcknowledge) => void;
   figures: (query: { tz: number } | null, ack?: WatchAcknowledge) => void;
+  /** The backlog (its name) and time zone offset of the Checks and CI page the client shows; null when it shows none any more. */
+  checks: (query: { backlog: string; tz: number } | null, ack?: WatchAcknowledge) => void;
   signIn: (query: { id: string; session: string } | null, ack?: WatchAcknowledge) => void;
   remote: (query: Record<string, never> | null, ack?: WatchAcknowledge) => void;
   /** Every runs view the client shows; an empty list stops them. */
