@@ -310,7 +310,7 @@ async function flowPhases(reads: PageReads): Promise<Partial<FlowView>> {
       ),
       run,
     ),
-    returns: returns(shown, loops, checkCommands),
+    returns: returns(shown, loops, checkCommands, await reads.stats()),
     ...(relaunches.length > 0 ? { relaunches } : {}),
     ...(checkCommands.length > 0 ? { checkCommands } : {}),
   };

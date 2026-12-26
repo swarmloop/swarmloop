@@ -7,6 +7,8 @@ import type { BacklogFiguresView } from '@contract/backlog/figures';
 import type { BacklogChatView } from '@contract/backlog/chat';
 import type { RepositoryMainView } from '@contract/views/repository-main';
 import type { ReadinessView } from '@contract/views/readiness';
+import type * as RunFixtures from './fixtures/run-fixtures';
+import type * as RunSteps from './fixtures/run-steps';
 
 const DEFAULT_PORT = 3922;
 const LOCALHOST = '127.0.0.1';
@@ -263,8 +265,8 @@ async function runAnswer(pathname: string, search: URLSearchParams): Promise<Ans
   const steps = await import('./fixtures/run-steps');
   const epic = await import('./fixtures/epic-fixtures');
   const report = await import('./fixtures/report-fixture');
-  const key = [run.RUN_KEY, epic.EPIC_KEY, ...run.LISTED_RUN_KEYS, ...run.ACTIVE_RUN_KEYS].find((one) =>
-    [`/runs/${one}`, `/files/${one}`].some((base) => pathname === base || pathname.startsWith(`${base}/`)),
+  const key = [run.RUN_KEY, epic.EPIC_KEY, ...run.LISTED_RUN_KEYS, ...run.ACTIVE_RUN_KEYS, ...run.STATE_RUN_KEYS].find(
+    (one) => [`/runs/${one}`, `/files/${one}`].some((base) => pathname === base || pathname.startsWith(`${base}/`)),
   );
   if (key === undefined) return undefined;
   const prefix = `/runs/${key}`;
@@ -281,10 +283,21 @@ async function runAnswer(pathname: string, search: URLSearchParams): Promise<Ans
     const document = run.runDocument(decodeURIComponent(stored[1]));
     return document === undefined ? undefined : ok(document);
   }
+  return stepAnswer(key, pathname, run, steps);
+}
+
+/** The answer of a step route of a run: its view, its log or its transcript. */
+function stepAnswer(
+  key: string,
+  pathname: string,
+  run: typeof RunFixtures,
+  steps: typeof RunSteps,
+): Answer | undefined {
   const step = new RegExp(`^/runs/${key}/steps/([^/]+)(/log|/transcript)?$`).exec(pathname);
   if (step === null) return undefined;
   const name = decodeURIComponent(step[1]);
-  const view = steps.runStep(name);
+  const holds = run.STATE_RUN_KEYS.includes(key) && run.runFlow(key).currentStep === name;
+  const view = holds ? steps.waitingStep(name) : steps.runStep(name);
   if (view === undefined) return undefined;
   if (step[2] === '/transcript') return ok({ events: [], before: null });
   return ok(step[2] === undefined ? view : steps.runLog(name));

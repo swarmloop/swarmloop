@@ -50,7 +50,7 @@ export const STATE_RUNS: { word: string; run: RunSummary }[] = [
     }),
   },
   {
-    word: 'Retrying at',
+    word: 'Waiting for the host',
     run: listRun({
       key: 's-retry',
       name: 'Retry run',

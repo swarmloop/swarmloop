@@ -1,10 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
-import { theme } from '../../../../lib/appearance/theme';
+import { theme } from '../../../../../lib/appearance/theme';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { stepView, visitView } from '../../../../test/fixtures/fixtures';
+import { stepView, visitView } from '../../../../../test/fixtures/fixtures';
 import { StepHeader } from './step-header';
 
 function header(overrides: Partial<ComponentProps<typeof StepHeader>> = {}, themed = false) {

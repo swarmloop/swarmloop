@@ -5,6 +5,7 @@ import {
   WAITS,
   blockedOnPerson,
   heldByPlanner,
+  movesOnlyByPerson,
   nextTryAt,
   outsideWaitOf,
   outsideWaitOfRun,
@@ -239,5 +240,20 @@ describe('stepRuns', () => {
   it('lists the place rows of WAITS except queued', () => {
     const placeCodes = Object.keys(WAITS).filter((code) => WAITS[code].on === 'place' && code !== REASON.queued);
     expect([...STEP_PLACE_WAITS].sort()).toEqual(placeCodes.sort());
+  });
+});
+
+describe('movesOnlyByPerson', () => {
+  it('is true exactly for the rows of WAITS on a person that only a person ends', () => {
+    const only = Object.keys(WAITS).filter((code) => WAITS[code].on === 'person' && WAITS[code].end === 'person');
+    expect(only.length).toBeGreaterThan(0);
+    for (const code of Object.keys(WAITS)) expect(movesOnlyByPerson(code)).toBe(only.includes(code));
+  });
+
+  it('is false for a wait that ends by spend, a held wait and an unknown code', () => {
+    expect(movesOnlyByPerson(ERROR_CODES.SPEND_LIMIT)).toBe(false);
+    expect(movesOnlyByPerson(ERROR_CODES.GIT_RULES)).toBe(false);
+    expect(movesOnlyByPerson('NOPE')).toBe(false);
+    expect(movesOnlyByPerson(undefined)).toBe(false);
   });
 });
