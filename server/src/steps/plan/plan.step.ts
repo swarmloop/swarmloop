@@ -57,7 +57,6 @@ const INPUTS = {
   checkPages: lateInput(ARTIFACTS.checkPages),
   repos: { ...lateInput(ARTIFACTS.repos), need: 'start' },
   addedRepos: lateInput(ARTIFACTS.addedRepos),
-  starterTaken: lateInput(ARTIFACTS.starterTaken),
   instructions: instructionsInput('plan'),
 } as const satisfies InputSpec;
 
