@@ -111,8 +111,6 @@ export interface BacklogWriters {
   deleteMilestone(id: number): Promise<{ backlogId: number; number: number } | null>;
   /** The next number of a new milestone of the backlog: one above the highest it ever gave, so a deleted number never returns. */
   claimMilestoneNumber(backlogId: number): Promise<number>;
-  /** Moves the task's revision from the one a change read to the next; false when the task changed since. */
-  claimTask(id: number, expectedRevision: number): Promise<boolean>;
   /** Moves every task from the revision a change read to the next in one write, or none of them when one changed since; the ids it moved. */
   claimTasks(claims: readonly { id: number; expectedRevision: number }[]): Promise<number[]>;
   /**
@@ -333,14 +331,6 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
         { id: backlogId },
       );
       return Number(claimed.last_milestone_number);
-    },
-    claimTask(id, expectedRevision) {
-      return conditionalUpdate(
-        manager.getRepository(RunEntity),
-        id,
-        { taskRevision: expectedRevision + 1 },
-        () => expectedRevision,
-      );
     },
     claimTasks(claims) {
       return revisionWrite(manager, claims, 'runs.task_revision + 1');

@@ -108,7 +108,7 @@ describe('task claim', () => {
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('a'), task('b'), task('c')]);
       const [readA, readB, readC] = await tasksOf(harness);
-      await harness.backlogs.claimTask(readC.id as number, 0);
+      await harness.backlogs.claimTasks([{ id: readC.id as number, expectedRevision: 0 }]);
 
       await expect(
         harness.backlogs.transaction((writers) =>
