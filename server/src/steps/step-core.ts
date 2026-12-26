@@ -19,7 +19,7 @@ import type { OpenedStep } from '../steps/step-run';
 import { closeStep, openStep, preparedMs } from '../steps/step-run';
 import { reportFailure } from './shared/visits/step-failure';
 import { errorEnd } from './step-error-end';
-import { recordHandoff } from './shared/visits/handoff';
+import { recordHandoff, returnDocuments } from './shared/visits/handoff';
 import { recordEnd, stepEventSink, stepEventsSink } from './shared/visits/step-event-recording';
 import type { Artifact } from './contract/artifact';
 import { InputReader } from './contract/input-reader';
@@ -259,6 +259,9 @@ export abstract class StepCore implements Step {
     if (input.handoff !== undefined) {
       const handoff = await recordHandoff(this.documents, opened.run.key, this.name, input.handoff);
       visit.documents = [...(visit.documents ?? []), handoff];
+    }
+    if (input.issues && input.issues.length > 0) {
+      visit.documents = returnDocuments(visit.documents ?? [], input.issues);
     }
     const result = await closeStep({
       runs: this.runs,

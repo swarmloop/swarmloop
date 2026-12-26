@@ -1,6 +1,7 @@
 import { join } from 'path';
 import { writeFileSync } from 'fs';
 import { checkOutputPath } from '../../../core/output/check-output';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import { CheckCommandRepository } from '../../../history/commands/check-command.repository';
 import { repositoryVisit } from '../../../history/repository.spec-helpers';
 import { VisitRepository } from '../../../history/visits/visit.repository';
@@ -99,6 +100,40 @@ describe('StopFacts', () => {
 
       expect((await facts.of(run)).endLog).toBe('');
     }));
+
+  describe('a stop whose step left no text', () => {
+    const notes = '## checks\nlooks: the browser test saves no screenshot of menu-open\n';
+
+    async function stoppedWith(h: Harness, code: string) {
+      await h.addRun('run-1');
+      await h.endRun('run-1', 'waiting', 'implement', 'waiting', { code, message: 'implement ran 9 times' });
+      const run = await runOf(h, 'run-1');
+      await h.app.get(DocumentRepository).putDocument(run, 'return', notes);
+      return run;
+    }
+
+    it('carries the notes of the last return as the log at the loop limit', () =>
+      withFacts(async (h, facts) => {
+        const run = await stoppedWith(h, REASON.loopLimit);
+
+        expect((await facts.of(run)).endLog).toBe(notes.trimEnd());
+      }));
+
+    it('stays empty for another reason', () =>
+      withFacts(async (h, facts) => {
+        const run = await stoppedWith(h, REASON.stopped);
+
+        expect((await facts.of(run)).endLog).toBe('');
+      }));
+
+    it('keeps the text the step left, without the notes', () =>
+      withFacts(async (h, facts) => {
+        const run = await stoppedWith(h, REASON.loopLimit);
+        await errorOf(h, 'run-1', 'implement', 'the agent failed');
+
+        expect((await facts.of(run)).endLog).toBe('the agent failed');
+      }));
+  });
 
   it('gives no heads for a run with no work tree', () =>
     withFacts(async (h, facts) => {

@@ -5,6 +5,8 @@ import type { RunEntity } from '../../../history/entities';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { root } from '../../../history/files/run-paths';
 import { storedState, type StoredRow } from '../../../history/run-state';
+import { REASON } from '../../../contract/states/run-state';
+import { latestReturnedNotes } from '../../../steps/shared/visits/handoff';
 import { headsOf } from '../../../steps/shared/visits/visit-input';
 import { RunFacts } from '../../backlog/planner/facts/run-facts';
 import { LOG_LINES, tail } from '../../backlog/planner/facts/log-tail';
@@ -38,7 +40,7 @@ export interface StopFactsOf {
 }
 
 /** The columns of a run its stop facts read. */
-type StopFactsRun = StoredRow & Pick<RunEntity, 'key' | 'currentStep' | 'targetPath'>;
+type StopFactsRun = StoredRow & Pick<RunEntity, 'id' | 'key' | 'currentStep' | 'targetPath'>;
 
 @Injectable()
 export class StopFacts {
@@ -61,7 +63,7 @@ export class StopFacts {
       endStep: run.currentStep,
       endCode: reason?.code ?? '',
       endReason: reason?.message ?? '',
-      endLog: await this.endLog(run),
+      endLog: await this.endLog(run, reason?.code),
       endHeads: heads
         .map(({ repo, commit }) => `${repo}=${commit}`)
         .sort()
@@ -69,12 +71,17 @@ export class StopFacts {
     };
   }
 
-  /** The end of the run's failed step's log: its error, then each failed check command and each failed CI job, cut to its last lines. Empty when the step left no text. */
-  private async endLog(run: Pick<RunEntity, 'key' | 'currentStep'>): Promise<string> {
+  /**
+   * The end of the run's failed step's log: its error, then each failed check command and each failed CI job, cut to its last
+   * lines. A stop at the loop limit whose step left no text carries the notes of the last return. Empty when there is none.
+   */
+  private async endLog(run: Pick<RunEntity, 'id' | 'key' | 'currentStep'>, code: string | undefined): Promise<string> {
     const texts = await this.runFacts.of(run.key);
-    if (!texts) return '';
-    const blocks = [texts.error ?? '', ...[...texts.checks, ...texts.ci].map(({ label, text }) => `${label}\n${text}`)];
-    const text = blocks.filter(Boolean).join('\n\n');
+    const blocks = texts
+      ? [texts.error ?? '', ...[...texts.checks, ...texts.ci].map(({ label, text }) => `${label}\n${text}`)]
+      : [];
+    const left = blocks.filter(Boolean).join('\n\n');
+    const text = left || (code === REASON.loopLimit ? ((await latestReturnedNotes(this.documents, run.id)) ?? '') : '');
     return text ? tail(text, LOG_LINES, `on the run page /runs/${run.key}/${run.currentStep}`) : '';
   }
 }

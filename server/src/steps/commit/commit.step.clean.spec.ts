@@ -12,6 +12,7 @@ import { CodeHostRegistry } from '../../integrations/code-host/code-host.registr
 import { HostUnavailable } from '../../core/errors/swarmloop-error';
 import { CI_SKIPPED } from './commit.step';
 import { NOT_DELIVERED } from './delivered';
+import { latestReturnedNotes } from '../shared/visits/handoff';
 import { boot, featureTree, git, hostPush, seed } from './commit.step.spec-helpers';
 
 describe('commit step on a clean tree', () => {
@@ -293,6 +294,23 @@ describe('commit step on a clean tree', () => {
       await app.get(PipelineService).step('commit', 'PROJ-137');
       expect((await app.get(RunRepository).findRun('PROJ-137'))?.currentStep).toBe('implement');
       expect(await app.get(DocumentRepository).latestBody('PROJ-137', 'issues')).toContain(NOT_DELIVERED);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('replaces the notes of an earlier return with its own when the task is not delivered', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-commit-undelivered-notes-'));
+    featureTree(root, 'PROJ-139');
+    const app = await boot(root);
+    try {
+      await seed(app, 'PROJ-139');
+      const run = (await app.get(RunRepository).findRun('PROJ-139'))!;
+      await app.get(DocumentRepository).putDocument(run, 'return', '## checks\nold failure\n');
+      await app.get(PipelineService).step('commit', 'PROJ-139');
+      const notes = await latestReturnedNotes(app.get(DocumentRepository), run.id);
+      expect(notes).toContain(NOT_DELIVERED);
+      expect(notes).not.toContain('old failure');
     } finally {
       await app.close();
     }

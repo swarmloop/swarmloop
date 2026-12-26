@@ -303,7 +303,6 @@ describe('ProjectEnvironments architecture section', () => {
     const error = await made.service.check(made.input).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(RequiredCheckFailed);
     expect((error as Error).message).toContain('no `architecture` section');
-    expect(made.stored.find((document) => document.kind === 'return')?.body).toContain('architecture');
   });
 
   it('passes a repository that already had checks and has no section', async () => {

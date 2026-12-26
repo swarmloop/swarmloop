@@ -307,12 +307,13 @@ describe('a new page waits for the OK of its picture through the one question pa
     };
     await documents.putDocument(await world.run(run), 'requirements', withPlan(requirements, plan));
 
-    // The implement agent changes the file of its task, as an agent does, before its pass is taken.
+    // The implement agent changes the file of its task on every pass, as an agent does, before its pass is taken.
     const delegate = world.blocks.run.bind(world.blocks);
+    let passes = 0;
     jest.spyOn(world.blocks, 'run').mockImplementation((input) => {
       if (input.step === 'implement') {
         mkdirSync(dirname(join(world.tree(run), 'web/a/page.tsx')), { recursive: true });
-        writeFileSync(join(world.tree(run), 'web/a/page.tsx'), 'export const page = 1;\n');
+        writeFileSync(join(world.tree(run), 'web/a/page.tsx'), `export const page = ${(passes += 1)};\n`);
       }
       return delegate(input);
     });
