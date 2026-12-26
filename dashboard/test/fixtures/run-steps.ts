@@ -9,6 +9,14 @@ const CHECK_COMMANDS: CheckCommandView[] = [
   { name: 'typecheck', command: 'npm run typecheck', exitCode: 0, status: 'passed' as const },
   { name: 'lint', command: 'npx eslint .', exitCode: 0, status: 'passed' as const },
   { name: 'browser', command: 'npm run test:browser', exitCode: 0, status: 'passed' as const },
+  {
+    name: 'script tests',
+    command: 'node --test scripts/ci-tools.test.mjs',
+    exitCode: null,
+    status: 'skipped' as const,
+    startedAt: null,
+    endedAt: null,
+  },
 ].map((check, index) => ({
   attempt: 'attempt-1',
   index,
@@ -17,6 +25,10 @@ const CHECK_COMMANDS: CheckCommandView[] = [
   endedAt: '2026-01-01T00:00:02.000Z',
   ...check,
 }));
+
+/** Lists every path of `script tests`, as the server words a skip. */
+const SKIP_REASON =
+  'no change under scripts/, docker/egress/, eslint.config.mjs, eslint/, package.json, package-lock.json, dashboard/app, server/src/pipeline/subtasks/worktree-lock.spec.ts, server/src/integrations/agent-runtime/claude/hook.spec.ts, server/src/sandbox/launch/stdin.spec.ts, server/src/testing/faults/concurrent-run-change.spec.ts';
 
 /** The model of the working run's agent. */
 const MODEL = 'claude-sonnet-5-5';
@@ -59,6 +71,23 @@ function implementVisits(): StepView['visits'] {
   return [...earlier, running];
 }
 
+/** The skip record of `script tests` in the fourth attempt of checks. */
+function skipRecord(): StepView['visits'][number]['documents'][number] {
+  return {
+    kind: 'checks',
+    attempt: 4,
+    createdAt: '2026-01-01T00:00:02.000Z',
+    body: JSON.stringify({
+      repo: 'swarmloop',
+      command: 'node --test scripts/ci-tools.test.mjs',
+      name: 'script tests',
+      skipped: true,
+      exitCode: 0,
+      tail: SKIP_REASON,
+    }),
+  };
+}
+
 /** The four attempts of checks: three earlier ones, and the fourth, whose commands the fixture lists. */
 function checksVisits(): StepView['visits'] {
   return [1, 2, 3, 4].map((attempt) =>
@@ -67,6 +96,7 @@ function checksVisits(): StepView['visits'] {
       attempt,
       preparedMs: 4_000,
       attemptId: attempt === 4 ? 'attempt-1' : `attempt-earlier-${attempt}`,
+      documents: attempt === 4 ? [skipRecord()] : [],
     }),
   );
 }

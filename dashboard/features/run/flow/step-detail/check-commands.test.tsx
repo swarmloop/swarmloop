@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createTheme } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import type { CheckCommandView } from '@contract/api';
 import { getRunLogPage } from '../../../../lib/endpoints/endpoints';
 import { receive } from '../../../../test/environment/fake-socket';
 import { runFilesView, visitView } from '../../../../test/fixtures/fixtures';
+import { mediaWidth } from '../../../../test/environment/viewport';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
@@ -214,6 +215,76 @@ describe('CheckCommands', () => {
       list([skipped(0, 'lint')]);
 
       expect(screen.getByText('skipped')).toBeInTheDocument();
+    });
+
+    const LONG_REASON = `no change under ${Array.from({ length: 11 }, (_, index) => `path-${index}/`).join(', ')}`;
+    const listLong = () =>
+      render(
+        <LiveBridgeProvider>
+          <Watching />
+          <CheckCommands
+            runKey="run-1"
+            files={runFilesView()}
+            commands={[skipped(0, 'script tests')]}
+            visit={visitView({
+              attemptId: 'att-1',
+              status: 'running',
+              documents: [skipRecord('cmd 0', LONG_REASON)],
+            })}
+            now={0}
+          />
+        </LiveBridgeProvider>,
+        { wrapper: QueryWrapper },
+      );
+
+    it('keeps the name whole on one line and cuts a long reason at the end with an ellipsis', () => {
+      listLong();
+
+      expect(screen.getByText('script tests')).toHaveStyle({ whiteSpace: 'nowrap', flexShrink: '0' });
+      const reason = screen.getByText(`skipped · ${LONG_REASON}`);
+      expect(reason).toHaveStyle({
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+        textAlign: 'right',
+      });
+    });
+
+    it('shows a cut reason whole in a tooltip on hover, on keyboard focus and on a tap', async () => {
+      const user = userEvent.setup({ delay: null });
+      listLong();
+      const reason = screen.getByText(`skipped · ${LONG_REASON}`);
+
+      await user.hover(reason);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(`skipped · ${LONG_REASON}`);
+      await user.unhover(reason);
+      await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+
+      await user.tab();
+      expect(reason).toHaveFocus();
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(`skipped · ${LONG_REASON}`);
+      await user.tab();
+      await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+
+      fireEvent.touchStart(reason);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(`skipped · ${LONG_REASON}`);
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.queryByLabelText(/Output of/)).toBeNull();
+    });
+
+    describe('on a phone', () => {
+      mediaWidth(390);
+
+      it('puts the reason on its own line under the name, cut the same way', () => {
+        listLong();
+
+        expect(screen.getByText(`skipped · ${LONG_REASON}`)).toHaveStyle({
+          flexBasis: '100%',
+          textAlign: 'left',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        });
+      });
     });
   });
 
