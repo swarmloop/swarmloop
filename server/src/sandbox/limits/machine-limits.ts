@@ -1,4 +1,5 @@
 import type { AppConfig } from '../../config/env/env';
+import type { Clock } from '../../core/clock';
 import { readDefaultSettings } from '../../config/env/load-env';
 import type { CpuSlice } from '../launch/types';
 import type { SandboxLaunch } from '../launch/launch';
@@ -21,9 +22,13 @@ export class MachineLimits {
   constructor(
     private readonly docker: () => DockerRunner,
     private readonly config?: AppConfig,
+    clock?: Clock,
   ) {
     const cdpUrl = config?.env.RENDERER_CDP_URL;
-    this.rendererCores = new RendererCores(docker, cdpUrl ? new URL(cdpUrl).hostname : undefined);
+    this.rendererCores = new RendererCores(docker, cdpUrl ? new URL(cdpUrl).hostname : undefined, {
+      clock,
+      everyMs: config?.env.RECONCILE_MS,
+    });
   }
 
   /** Drops the kept reading, so the next `machine()` asks Docker again. */
@@ -77,10 +82,17 @@ export class MachineLimits {
     return this.coreTurns.sliceFor(machine, size, this.heldCores, given);
   }
 
-  /** Runs the renderer's browser on the held cores, or on all of Docker's cores when none is held. Never rejects. */
-  async pinRenderer(): Promise<void> {
-    await this.machine();
-    await this.rendererCores.pin(this.heldCores, this.knownMachine()?.cpus);
+  /**
+   * Runs the renderer's browser on the held cores, or on all of Docker's cores when none is held. Never rejects. A
+   * write docker cannot apply is tried again at the next try of the docker outage, with the holds as they are then.
+   */
+  pinRenderer(): Promise<void> {
+    return this.rendererCores.pin(this.heldCores, async () => (await this.machine())?.cpus);
+  }
+
+  /** Waits for a renderer write in progress and refuses later ones. */
+  close(): Promise<void> {
+    return this.rendererCores.close();
   }
 
   /** The name of the renderer container, or undefined outside compose. Never rejects. */
