@@ -20,7 +20,7 @@ import { BudgetIndexes1802000000000 } from './1802000000000-budget-indexes';
 import { KeptMedians1802100000000 } from './1802100000000-kept-medians';
 import { OpenReads1802200000000 } from './1802200000000-open-reads';
 import { RangeIndexes1802300000000 } from './1802300000000-range-indexes';
-import { RunRunner1802400000000 } from './1802400000000-run-runner';
+import { RunRunner1802500000000 } from './1802500000000-run-runner';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -48,6 +48,6 @@ export function postgresMigrations(root: string): MigrationClass[] {
     KeptMedians1802100000000,
     OpenReads1802200000000,
     RangeIndexes1802300000000,
-    RunRunner1802400000000,
+    RunRunner1802500000000,
   ];
 }
