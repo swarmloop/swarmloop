@@ -1,12 +1,11 @@
 name: swarmloop
 
 # Install: no .env is needed.
-# A release folder holds this file and move-to-volumes.sh: `docker compose up -d` pulls the published images.
+# A release folder holds this file: `docker compose up -d` pulls the published images.
 # A clone of the repository builds from source: Compose reads compose.override.yml next to this file by itself.
 # To change a setting, copy its line from defaults.env into .env next to this file, or set it in the shell. The shell wins.
-# Compose control variables keep their Compose meaning:
-#   SWARMLOOP_HOME is where an old data/ folder is looked for (default: next to this file).
 # The data, the worktrees and the checkouts live in the Docker volumes swarmloop-data, swarmloop-worktrees and swarmloop-checkouts; the database lives in the volume swarmloop-postgres and its password in the volume swarmloop-database-password.
+# Compose control variables keep their Compose meaning:
 #   SWARMLOOP_VERSION pins a release (default: latest) and SWARMLOOP_REGISTRY names the registry of the images.
 #   UID is the sandbox user. COMPOSE_FILE, if set, selects the files Compose reads.
 # An old `COMPOSE_FILE=compose.yml:compose.build.yml` line in .env names a file that is gone: delete it.
@@ -211,8 +210,6 @@ services:
       - DATABASE_POOL
     volumes:
       - data:/app/data
-      # The old data folder of the host. Only the start guard reads it, to refuse an empty volume before the move.
-      - ${SWARMLOOP_HOME:-.}/data:/app/host-data:ro
       - worktrees:/app/worktrees
       - .:/app/stack:ro
       - checkouts:/checkouts

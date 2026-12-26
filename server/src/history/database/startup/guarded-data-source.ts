@@ -1,10 +1,10 @@
 import type { DataSourceOptions, Migration } from 'typeorm';
-import { SystemClock } from '../../core/clock';
-import type { Clock } from '../../core/clock';
+import { SystemClock } from '../../../core/clock';
+import type { Clock } from '../../../core/clock';
 import { DataSource } from 'typeorm';
-import { installQueryCount } from './query-count';
-import { guardMigration } from './startup/migration-guard';
-import type { Dump } from './startup/postgres-dump';
+import { installQueryCount } from '../query-count';
+import { guardMigration } from './migration-guard';
+import type { Dump } from './postgres-dump';
 
 /** The only way the history database migrates, for the server and the TypeORM CLI: `runMigrations` is the one door. `data` is the data folder, where the dumps go. */
 export class GuardedDataSource extends DataSource {

@@ -89,7 +89,7 @@ test('a folder below an adapter folder is a grouping folder', () => {
 });
 
 test('history/migrations holds any number of files', () => {
-  assert.deepEqual(folderViolations(filesIn('server/src/history/migrations', 66), rule), []);
+  assert.deepEqual(folderViolations(filesIn('server/src/history/migrations', 47), rule), []);
 });
 
 test('a file name that starts with its folder name and a hyphen fails', () => {

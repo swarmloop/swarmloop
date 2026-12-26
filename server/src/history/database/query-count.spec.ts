@@ -6,7 +6,7 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { currentOperations, inOperation, onOperationEnd, type OperationReport } from '../../core/runtime/operation';
 import { migratedDatabase, type PostgresDatabase } from '../../testing/postgres-database.spec-helpers';
 import { countQueries } from '../../testing/query-count.spec-helpers';
-import { GuardedDataSource } from './guarded-data-source';
+import { GuardedDataSource } from './startup/guarded-data-source';
 import { installQueryCount } from './query-count';
 import { rows } from './raw-query';
 
