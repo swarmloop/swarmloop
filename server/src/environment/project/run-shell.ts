@@ -41,15 +41,15 @@ export function setupWorkKey(repository: string): WorkKey {
   return { repository, kind: 'setup', name: 'setup' };
 }
 
-/** The key the samples of a setup or a check command are kept under. */
-export function shellWorkKey(mount: SandboxMount, command: string, check?: { name?: string }): WorkKey {
+/** The key the samples of a setup or a check command are kept under: the phase tells which, and a check is named by its entry or by `name`. */
+export function shellWorkKey(mount: SandboxMount, command: string, phase: 'setup' | 'checks', name?: string): WorkKey {
   const repository = basename(mount.hostPath);
-  return check ? { repository, kind: 'check', name: check.name ?? command } : setupWorkKey(repository);
+  return phase === 'checks' ? { repository, kind: 'check', name: name ?? command } : setupWorkKey(repository);
 }
 
 /** A setup waits in the gate's line with its kept need, and its log says why; a check's own line asks the room. */
-function setupHold(deps: ShellDeps, key: WorkKey, check: { index: number } | undefined, add: (text: string) => void) {
-  return check ? {} : { need: deps.needs?.need(key, false), onWait: (text: string) => add(text) };
+function setupHold(deps: ShellDeps, key: WorkKey, phase: 'setup' | 'checks', add: (text: string) => void) {
+  return phase === 'checks' ? {} : { need: deps.needs?.need(key, false), onWait: (text: string) => add(text) };
 }
 
 /**
@@ -115,7 +115,7 @@ export async function runShell(
     args: [command],
   });
   let timedOut = false;
-  const key = shellWorkKey(mount, command, check);
+  const key = shellWorkKey(mount, command, phase, check?.name ?? input.checkName);
   const child = await startShell(
     sandbox,
     {
@@ -131,7 +131,7 @@ export async function runShell(
       statePath,
       userId,
       tmp,
-      ...setupHold(deps, key, check, add),
+      ...setupHold(deps, key, phase, add),
     },
     () => view.paused(),
     async () => {

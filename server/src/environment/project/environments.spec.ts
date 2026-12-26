@@ -648,6 +648,27 @@ describe('ProjectEnvironments checks', () => {
       expect(beside.started[0].start).toEqual(expect.any(String));
     });
 
+    it('runs a command again inside the start its step holds, though it does not fit beside it, and leaves that start', async () => {
+      const GB = 1024 ** 3;
+      const beside = servicesFakes();
+      const { service, input, sandbox, spawned } = setup({
+        writes: true,
+        beside,
+        keptNeeds: keptNeedsFake(),
+        config: { ...manifest, services: { compose: 'compose.yaml', use: { db: {}, cache: {} } } },
+      });
+      const repository = basename(input.mounts[0].hostPath);
+      await service.prepare(input);
+      const known = spawned.length;
+      // The step's agent and services hold 3 of the 4 GB; the check and its two services need 3 GB more.
+      sandbox.room.useSize(() => ({ totalBytes: 4 * GB, cpus: 8 }));
+      sandbox.room.enter('step', { memoryBytes: 3 * GB, cpus: 0 }, 'agent');
+      await service.rerun({ ...input, heldStart: 'step' }, [{ repo: repository, command: 'npm test', tail: '' }]);
+      expect(spawned.slice(known)).toHaveLength(1);
+      expect(beside.started[0].start).toBe('step');
+      expect(sandbox.room.has('step')).toBe(true);
+    });
+
     it('runs a command that failed again beside the services of the changed files', async () => {
       const beside = servicesFakes();
       const { service, input, spawned } = setup({ writes: true, beside, config: { ...manifest, services } });

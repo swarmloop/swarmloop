@@ -25,10 +25,12 @@ export async function rerunChecks(
   pipelineReturn: boolean,
 ): Promise<Followed> {
   const { workplace } = first;
+  // A rerun inside the step's start joins it: it must not wait for memory that start holds until the step ends.
+  const place = ctx.heldStart ? { ...workplace.place, heldStart: ctx.heldStart } : workplace.place;
   let { value, corrected } = state;
   let red =
     isChecksReturn(start.notes) || pipelineReturn
-      ? await rerunFailed(environments, await ctx.reread(ARTIFACTS.issues), workplace.place)
+      ? await rerunFailed(environments, await ctx.reread(ARTIFACTS.issues), place)
       : [];
   for (let sent = 0; red.length > 0 && sent < MAX_CHECK_FOLLOW_UPS; sent++) {
     const again = await ctx.launch({
@@ -40,7 +42,7 @@ export async function rerunChecks(
     await assertUncommitted(start.mounts, start.branch, workplace.heads);
     value = again.resultValue as ImplementationResult;
     corrected = value.plan?.length ? value.plan : corrected;
-    red = await environments.rerun(workplace.place, red);
+    red = await environments.rerun(place, red);
   }
   return { value, corrected };
 }

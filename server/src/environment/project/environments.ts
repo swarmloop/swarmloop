@@ -298,7 +298,7 @@ export class ProjectEnvironments extends ProjectPreparation {
         besideServices(this.deps, input, attemptId, { prepared, mount, cpuSlice, start }, (on) =>
           runOnceMore(
             this.shellDeps(),
-            { ...input, start, ...(on ? { network: on.network } : {}) },
+            { ...input, start, checkName: name, ...(on ? { network: on.network } : {}) },
             on ? { ...prepared.launch, services: on.services } : prepared.launch,
             command,
             mount,

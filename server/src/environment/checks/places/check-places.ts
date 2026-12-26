@@ -39,7 +39,8 @@ export class CheckPlaces {
    * and the renderer's browser runs on them: the hold is made before `fn` starts and given back before the place is. The
    * renderer is sampled from the hold to its end, when the check command is known by `need.commandIndex`.
    * `need.memory` is what the command and its services need of the room: the place is one start in it, whose id `fn`
-   * gets as the start its containers join. `onWait` gets the words of what the command waits for.
+   * gets as the start its containers join. A command whose input holds a start already (`heldStart`) joins that start instead:
+   * it asks the room nothing, so it never waits for memory its own step holds. `onWait` gets the words of what the command waits for.
    * Null when a Stop took the command out of the line.
    */
   async withPlace<T>(
@@ -56,6 +57,7 @@ export class CheckPlaces {
         fixesMain: Boolean(input.run.fixesMain),
         ready,
         need: need.memory,
+        joins: input.heldStart,
       });
       if (!taken) return null;
       const own = taken.cores?.slice(0, need.command);

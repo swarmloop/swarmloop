@@ -71,7 +71,9 @@ export async function withStepServices<T>(
       },
       async (scope) => {
         await startWaits?.changed(key);
-        return use(scope ? { ...ctx, launch: (launch) => ctx.launch(held(launch, scope)) } : ctx);
+        return use(
+          scope ? { ...ctx, heldStart: scope.start, launch: (launch) => ctx.launch(held(launch, scope)) } : ctx,
+        );
       },
     );
   } finally {

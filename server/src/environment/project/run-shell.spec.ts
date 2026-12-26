@@ -263,5 +263,19 @@ describe('runShell', () => {
       ]);
       expect(input.samples).toHaveLength(3);
     });
+
+    it('notes the samples of a check run again with no entry of its own under the check key, by its name', async () => {
+      const w = world(1);
+      const peaks = new WorkPeaks();
+      const input = { ...w.input, peaks, samples: [] };
+
+      await runShell(w.deps, { ...input, checkName: 'unit' }, w.launch, COMMAND, w.mount, 'checks');
+      await runShell(w.deps, input, w.launch, COMMAND, w.mount, 'checks');
+
+      expect(peaks.list().map((peak) => peak.key)).toEqual([
+        { repository: 'repo', kind: 'check', name: 'unit' },
+        { repository: 'repo', kind: 'check', name: COMMAND },
+      ]);
+    });
   });
 });

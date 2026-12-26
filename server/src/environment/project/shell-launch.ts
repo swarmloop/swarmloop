@@ -22,6 +22,8 @@ export interface ShellInput {
   peaks?: WorkPeaks;
   /** The check network the container joins instead of having none. */
   network?: string;
+  /** The name a check command without an entry of its own (a rerun) is kept under, as its need was read. */
+  checkName?: string;
   /** The id of the check place's start in the room, which a check's container joins. */
   start?: string;
   /** Extra environment of the container: only the names the sandbox guard lets through. */
