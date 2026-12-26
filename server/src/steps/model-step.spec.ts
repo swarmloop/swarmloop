@@ -22,7 +22,8 @@ import {
   AGENT_FOREGROUND_RULE,
   agentLanguageRule,
   readerPrompt,
-  skillPrompt,
+  skillInstructions,
+  skillMessage,
   workingDirectoryBlock,
 } from './shared/prompts/skill-prompt';
 import { HOST_VISIT, ModelHostUnavailable } from './shared/limits/model-host-unavailable';
@@ -97,8 +98,8 @@ describe('working directory block', () => {
     expect(text).toContain('nowhere else');
   });
 
-  it('puts the working directory before the skill text', () => {
-    const prompt = skillPrompt(
+  it('puts the working directory first in the message, which holds no skill text', () => {
+    const prompt = skillMessage(
       'research',
       '{"prompt":"hello"}',
       ['run-example'],
@@ -109,19 +110,21 @@ describe('working directory block', () => {
     const ruleAt = prompt.indexOf(
       'Do not start a service, a database, or the application. Do not run tests on this machine.',
     );
-    const skillAt = prompt.indexOf('# Research');
     expect(pathAt).toBe(0);
     expect(ruleAt).toBeGreaterThan(pathAt);
-    expect(skillAt).toBeGreaterThan(ruleAt);
+    expect(prompt).not.toContain('# Research');
+    expect(skillInstructions('research')).toContain('# Research');
   });
 
-  it('puts English first on every agent prompt', async () => {
+  it('puts English first in the instructions of every agent launch and leaves its prompt alone', async () => {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-lang-'));
     const prompts: string[] = [];
+    const instructions: (string | undefined)[] = [];
     await new AgentLauncher(
       {
         run: async (input: AgentRunInput) => {
           prompts.push(input.prompt);
+          instructions.push(input.instructions);
           return emptyAgent();
         },
       } as never,
@@ -141,18 +144,51 @@ describe('working directory block', () => {
       workspace: root,
       mounts: [],
     });
-    expect(prompts[0]).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}\n\nЗроби поле`);
+    expect(prompts[0]).toBe('Зроби поле');
+    expect(instructions[0]).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}`);
   });
 
-  it('passes a continue prompt through without the English rule', async () => {
+  it("puts the role's instructions for the launch's runtime after the language and foreground lines", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'swarmloop-role-'));
+    const instructions: (string | undefined)[] = [];
+    await new AgentLauncher(
+      {
+        run: async (input: AgentRunInput) => {
+          instructions.push(input.instructions);
+          return emptyAgent();
+        },
+      } as never,
+      new RunStop(),
+      memoryAgentSteps(),
+    ).launch({
+      root,
+      run: { agentCalls: 0, spentUsd: 0 } as never,
+      key: 'k',
+      step: 'plan',
+      mode: 'plan',
+      tools: 'write',
+      runtime: 'cursor',
+      model: 'm',
+      timeLimitMs: 1,
+      prompt: 'the visit',
+      workspace: root,
+      mounts: [],
+      instructionsFor: (runtime) => `the plan skill for ${runtime}`,
+    });
+    expect(instructions[0]).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}\n\nthe plan skill for cursor`);
+  });
+
+  it('passes a continue prompt through, with the instructions beside it', async () => {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-continue-'));
     const prompts: string[] = [];
     const continues: (string | null | undefined)[] = [];
+    const instructions: (string | undefined)[] = [];
     await new AgentLauncher(
       {
         run: async (input: AgentRunInput) => {
           prompts.push(input.prompt);
           continues.push(input.continuePrompt);
+          instructions.push(input.instructions);
           return emptyAgent();
         },
       } as never,
@@ -173,7 +209,8 @@ describe('working directory block', () => {
       workspace: root,
       mounts: [],
     });
-    expect(prompts[0]).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}\n\nЗроби поле`);
+    expect(prompts[0]).toBe('Зроби поле');
+    expect(instructions[0]).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}`);
     expect(continues[0]).toBe('Finish the checklist.');
   });
 });

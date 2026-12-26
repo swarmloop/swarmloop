@@ -4,10 +4,10 @@ import { join } from 'path';
 import { BACKLOG_ACTIONS_MARK, backlogActionsText } from '../../steps/shared/prompts/backlog-actions-text';
 import { plannerCore } from '../../steps/shared/planning/planner-core';
 import { READING_WITH_A_READER_MARK } from '../../steps/shared/requirement-reads/reader-asking';
-import { skillPrompt } from '../../steps/shared/prompts/skill-prompt';
+import { skillInstructions } from '../../steps/shared/prompts/skill-prompt';
 
 const skill = readFileSync(join(__dirname, '../../../../skills/backlog-plan/SKILL.md'), 'utf8');
-const prompt = skillPrompt('backlog-plan', '{}', ['api']);
+const prompt = skillInstructions('backlog-plan');
 const core = plannerCore();
 
 const CASES = [

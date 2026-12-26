@@ -5,10 +5,6 @@ import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-na
 import type { PlanFields } from '../../../integrations/requirements-source/requirements-record';
 import type { StarterExchange } from '../../shared/starters/starter-exchange';
 import type { openWorkplace } from './workplace';
-import type { resumableChat } from '../../../agent/run/session';
-import type { readAnswer } from '../asking/question';
-import type { Ask } from '../visit-prompt';
-import type { RenderOffer } from '../screen-renders';
 
 type Section = { heading: string; body: string };
 
@@ -26,19 +22,6 @@ export interface VisitStart {
   handoff: string | null;
   branch: PerRepo<string>;
   runtime: RuntimeName;
-}
-
-/** The prompt of the first launch, for a fresh chat and for a resumed one. */
-export interface VisitPrompt {
-  answer: Awaited<ReturnType<typeof readAnswer>>;
-  ask: Ask;
-  fullFor: (target: string) => string;
-  full: string;
-  added: string | null;
-  continued: Awaited<ReturnType<typeof resumableChat>>;
-  basePrompt: string;
-  /** The screens the plan touches that the agent may ask to render, or null. */
-  renders: RenderOffer | null;
 }
 
 /** The first launch of the visit and what its answer needs afterwards. */

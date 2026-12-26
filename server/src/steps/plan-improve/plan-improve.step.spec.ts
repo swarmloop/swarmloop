@@ -44,7 +44,7 @@ describe('plan-improve step', () => {
       expect(input.timeLimitMs).toBe(20 * 60 * 1000);
       expect(input.mounts.map((mount) => mount.containerPath)).toEqual(['/work/billing-api']);
       expect(input.prompt).toContain('add the field');
-      expect(input.prompt).toContain('logical gaps');
+      expect(input.instructions).toContain('logical gaps');
       const documents = app.get<Repository<DocumentEntity>>(getRepositoryToken(DocumentEntity));
       const stored = await documents.find({ where: { kind: 'requirements' }, order: { id: 'DESC' } });
       expect(JSON.parse(stored[0]?.body ?? '{}').plan.decision).toBe('approve');

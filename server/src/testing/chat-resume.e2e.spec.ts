@@ -1,6 +1,13 @@
 import 'reflect-metadata';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import type { SandboxLaunch } from '../sandbox/launch/launch';
 import { start } from '../agent/run/runner.spec-helpers';
+import { implementAsk, implementFollowUp } from '../steps/implement/implement.prompts';
+import { fullPromptBuilder } from '../steps/implement/visit-prompt';
+import { launchInstructions } from '../steps/shared/prompts/launch-text';
+import { agentLanguageRule } from '../steps/shared/prompts/skill-prompt';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { createFlowHarness } from './flow-harness';
@@ -56,5 +63,64 @@ describe('a chat is resumed, not started again', () => {
     expect(resumeOf(launches[0])).toBeNull();
     expect(resumeOf(launches[1])).toBe('chat-9');
     expect(result.chatId).toBe('chat-9');
+  });
+
+  describe('a resumed implement chat', () => {
+    const finished = `${JSON.stringify({ type: 'result', result: 'summary:\n- done\n' })}\n`;
+    const REPO_RULES = 'Rules of the second repository.';
+
+    /** The implement builder's instructions for a runtime, as the launcher wraps them, and the launch of a follow-up that resumes chat-1. */
+    async function resumed(runtime: 'claude' | 'codex') {
+      const root = mkdtempSync(join(tmpdir(), 'swarmloop-instructions-e2e-'));
+      const mounts = ['api', 'web'].map((name) => {
+        const hostPath = join(root, name);
+        mkdirSync(hostPath);
+        if (name === 'web') writeFileSync(join(hostPath, 'AGENTS.md'), REPO_RULES);
+        return { hostPath, containerPath: `/work/${name}` };
+      });
+      const { instructionsFor } = fullPromptBuilder(
+        'implement',
+        '{}',
+        ['api', 'web'],
+        [],
+        mounts,
+        implementAsk(null),
+        [],
+      );
+      const instructions = launchInstructions(agentLanguageRule(), instructionsFor(runtime));
+      const followUp = implementFollowUp('- item', null, [], null);
+      const env = { [`AGENTS_IMPLEMENT`]: `${runtime}:m`, CODEX_API_KEY: 'test-key' };
+      const run = await start(
+        `instructions-${runtime}`,
+        [{ chunks: [finished] }],
+        { runtime, resumeChatId: 'chat-1', prompt: followUp, instructions, mounts, step: 'implement' },
+        env,
+      );
+      return { launch: run.launches[0], instructions, followUp };
+    }
+
+    it('gets the implement skill and the project rules as its instructions file on Claude', async () => {
+      const { launch, instructions, followUp } = await resumed('claude');
+      const at = launch.command.indexOf('--append-system-prompt-file');
+      expect(resumeOf(launch)).toBe('chat-1');
+      expect(launch.command[at + 1]).toBe('/work/brief/instructions/implement.md');
+      expect(at).toBeLessThan(launch.command.length - 1);
+      expect(launch.command.at(-1)).toBe(followUp);
+      const brief = launch.mounts.find((mount) => mount.containerPath === '/work/brief');
+      const text = readFileSync(join(brief?.hostPath ?? '', 'instructions', 'implement.md'), 'utf8');
+      expect(text).toBe(instructions);
+      expect(text).toContain('# Implement');
+      expect(text).toContain(`Project rules (web):\n${REPO_RULES}`);
+      expect(launch.command.at(-1)).not.toContain(REPO_RULES);
+    });
+
+    it('gets the same text at the head of its message on Codex', async () => {
+      const { launch, instructions, followUp } = await resumed('codex');
+      expect(launch.command).toEqual(expect.arrayContaining(['resume', 'chat-1']));
+      expect(launch.command.at(-1)).toBe(`${instructions}\n\n${followUp}`);
+      expect(instructions).toContain('# Implement');
+      expect(instructions).toContain(`Project rules (web):\n${REPO_RULES}`);
+      expect(launch.command.join(' ')).not.toContain('--append-system-prompt-file');
+    });
   });
 });

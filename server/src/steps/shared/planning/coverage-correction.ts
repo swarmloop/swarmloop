@@ -1,5 +1,6 @@
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
+import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
 import type { ResultDefinition } from '../../../agent-result/result-definition';
 import { resultFollowUp } from '../../../agent-result/result-follow-up';
 import type { ModelStepContext } from '../../model-step-context';
@@ -11,6 +12,8 @@ interface CoverageRequest<T> {
   result: ResultDefinition;
   check: (value: unknown) => string[] | Promise<string[]>;
   continuePrompt?: string;
+  /** The role's instructions of the chat the correction goes on in, so the relaunch carries them as the launch it corrects. */
+  instructionsFor: (runtime: RuntimeName) => string;
   /** Reads the validated object of a launch into the step's own result. */
   read: (value: unknown) => T;
   /** The run's requirement list as this result leaves it. */
@@ -48,6 +51,7 @@ export async function correctCoverage<T>(
   const again = await ctx.launch({
     prompt: resultFollowUp(before.problems, request.result),
     mounts: request.mounts,
+    instructionsFor: request.instructionsFor,
     continuePrompt: request.continuePrompt,
     result: request.result,
     check: request.check,

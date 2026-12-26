@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
-import { briefMounts, epicBriefMounts, imagesMount, readOnlyTree } from './args';
+import { briefMounts, deliverInstructions, epicBriefMounts, imagesMount, readOnlyTree } from './args';
 import { buildAgentArgs, reviewBriefMount, spillPrompt } from '../run/runner';
 
 describe('buildAgentArgs', () => {
@@ -136,6 +136,49 @@ describe('spillPrompt', () => {
     const shared = mkdtempSync(join(tmpdir(), 'swarmloop-review-brief-'));
     reviewBriefMount(shared, 'code-review-quality');
     expect(existsSync(join(shared, 'briefs', 'attachments'))).toBe(true);
+  });
+});
+
+describe('deliverInstructions', () => {
+  const brief = (root: string) => ({ hostPath: join(root, 'briefs'), containerPath: '/work/brief', readonly: true });
+
+  it('writes the instructions of a Claude launch to a file in the brief folder, which one read-only mount holds', () => {
+    const root = mkdtempSync(join(tmpdir(), 'swarmloop-instructions-'));
+    const delivered = deliverInstructions(
+      'the skill',
+      'the message',
+      runtimeFor('claude'),
+      root,
+      'code-review/quality',
+    );
+    expect(delivered).toEqual({
+      prompt: 'the message',
+      instructionsFile: '/work/brief/instructions/code-review-quality.md',
+      mounts: [brief(root)],
+    });
+    expect(readFileSync(join(root, 'briefs', 'instructions', 'code-review-quality.md'), 'utf8')).toBe('the skill');
+  });
+
+  it('keeps one brief mount when the message spilled to a file too', () => {
+    const root = mkdtempSync(join(tmpdir(), 'swarmloop-instructions-'));
+    const instructed = deliverInstructions('the skill', 'a'.repeat(100_001), runtimeFor('claude'), root, 'implement');
+    const spilled = spillPrompt(instructed.prompt, root, 'implement');
+    expect(briefMounts(root, 'implement', [...instructed.mounts, ...spilled.mounts])).toEqual([brief(root)]);
+  });
+
+  it('puts the instructions of a Codex launch at the head of the message and writes no file', () => {
+    const root = mkdtempSync(join(tmpdir(), 'swarmloop-instructions-'));
+    const delivered = deliverInstructions('the skill', 'the message', runtimeFor('codex'), root, 'implement');
+    expect(delivered).toEqual({ prompt: 'the skill\n\nthe message', mounts: [] });
+    expect(existsSync(join(root, 'briefs', 'instructions'))).toBe(false);
+  });
+
+  it('changes nothing for a launch with no instructions', () => {
+    const root = mkdtempSync(join(tmpdir(), 'swarmloop-instructions-'));
+    expect(deliverInstructions(undefined, 'the message', runtimeFor('claude'), root, 'implement')).toEqual({
+      prompt: 'the message',
+      mounts: [],
+    });
   });
 });
 

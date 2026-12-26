@@ -200,6 +200,8 @@ The tables of allowed returns and jumps are the only place a route is decided.
     A person holds only `SPEND_LIMIT`, a picture OK that the person approves, and what a planner passed on with its reason.
     A run reads *needs you* only after a pass-on.
     A part's questions, hand-backs and `PIPELINE_UNFIXED` stay with the question chain (rule 8).
+25. **A rule for an agent has one copy.**
+    Every rule for an agent has one copy, in its role's skill, which the agent gets as its system instructions on every launch; the messages of a chat carry the visit's data and its ask.
 
 ---
 

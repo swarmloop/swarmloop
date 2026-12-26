@@ -21,7 +21,7 @@ import {
 } from '../../shared/visits/handoff';
 import { reviewAnswerDefinition, reviewDefinition } from '../../../agent-result/definitions/review';
 import { resultPromptFor } from '../../../agent-result/result-prompt';
-import { skillPrompt } from '../../shared/prompts/skill-prompt';
+import { skillMessage } from '../../shared/prompts/skill-prompt';
 import { REVIEW_DIFF_READ } from '../input/review-diff';
 import { IMAGE_READS } from '../input/review-images';
 import type { Requirement } from '../../../contract/documents/requirement-list';
@@ -40,7 +40,7 @@ import { requirementsCheck } from '../input/requirements-check';
 import { readContract } from '../../shared/planning/contract-items';
 import { closeReview, recordAngle, type ReportCall } from '../report/review-report';
 import type { Finished, Reviewer, ReviewDeps, Usage } from '../report/reviewer';
-import { designRulesOf, projectRules, type DesignRules } from '../../shared/git-work/project-rules';
+import { designRulesOf, skillInstructionsFor, type DesignRules } from '../../shared/git-work/project-rules';
 import { REVIEWERS, runJob } from '../report/reviewer';
 import { mayAsk } from '../../implement/asking/question';
 import { ARTIFACTS, REVIEWS } from '../../contract/artifacts';
@@ -267,12 +267,13 @@ function reviewJob(
   const answered = exchange ? exchangeSection(exchange.finding, exchange.answer) : null;
   const exchanged = answered ? [...kept, answered] : kept;
   // The first prompt of a reviewer's chat carries the whole result text; a resumed chat gets one line in `runJob`.
-  const promptFor = (runtime: string): string =>
+  const skill = `code-review/${reviewer.name}`;
+  const render = { screens: looks !== null };
+  const promptFor = (): string =>
     [
-      skillPrompt(`code-review/${reviewer.name}`, input.requirements, names, exchanged, input.mounts, {
-        rules: projectRules(names, input.mounts, runtime, false, design),
+      skillMessage(skill, input.requirements, names, exchanged, input.mounts, {
+        ...render,
         reads: looks ? [REVIEW_DIFF_READ, ...IMAGE_READS] : [REVIEW_DIFF_READ],
-        screens: looks !== null,
       }),
       resultPromptFor(answered ? reviewAnswerDefinition(reviewer.name) : reviewDefinition(reviewer.name), null),
     ].join('\n\n');
@@ -286,8 +287,9 @@ function reviewJob(
   return {
     reviewer,
     ...agent,
-    prompt: promptFor(agent.runtime),
+    prompt: promptFor(),
     promptFor,
+    instructionsFor: skillInstructionsFor(skill, names, input.mounts, design, render),
     mounts: input.mounts,
     exchange: answered,
     check,

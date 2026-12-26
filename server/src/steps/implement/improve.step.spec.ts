@@ -265,7 +265,7 @@ describe('implement-improve step', () => {
     expect(done.exitCode).toBe(0);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.resumeChatId).toBeNull();
-    expect(input.prompt).toContain('# Implement improve');
+    expect(input.instructions).toContain('# Implement improve');
     expect(input.prompt).toContain('Ship the field');
   });
 
@@ -384,7 +384,7 @@ describe('implement-improve step', () => {
     expect(done.exitCode).toBe(0);
     expect(await agentCalls(app, 'PROJ-741')).toBe(1);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
-    expect(input.prompt).toContain('logical and technical gaps');
+    expect(input.instructions).toContain('logical and technical gaps');
     expect(input.prompt).not.toContain('A rebase is in progress');
     expect((await documents.latestBody('PROJ-741', REBASE_CONFLICT))?.trim()).toBe('pending');
     expect((await runs.findRun('PROJ-741'))?.currentStep).toBe('checks');
@@ -416,7 +416,7 @@ describe('implement-improve step', () => {
     expect(done.exitCode).toBe(0);
     expect(await agentCalls(app, 'PROJ-75')).toBe(1);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
-    expect(input.prompt).toContain('logical and technical gaps');
+    expect(input.instructions).toContain('logical and technical gaps');
     expect(input.prompt).not.toContain('finish the checklist in this visit');
     const fresh = await runs.findRun('PROJ-75');
     expect(fresh?.currentStep).toBe('checks');

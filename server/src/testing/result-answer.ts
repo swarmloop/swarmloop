@@ -157,7 +157,13 @@ function textOf(answer: ScriptedAnswer, script: string): string {
  */
 export class BlockAgentRunner {
   readonly steps: string[] = [];
-  readonly prompts: { step: string; prompt: string; freshPrompt?: string; epicKeys?: string[] }[] = [];
+  readonly prompts: {
+    step: string;
+    prompt: string;
+    instructions: string;
+    freshPrompt?: string;
+    epicKeys?: string[];
+  }[] = [];
   private readonly scripts: Map<string, ScriptedAnswer[]>;
   private readonly defaults: Record<string, unknown>;
 
@@ -169,6 +175,7 @@ export class BlockAgentRunner {
   async run(input: {
     step: string;
     prompt?: string;
+    instructions?: string;
     freshPrompt?: string;
     sessionFile?: SessionSlot;
     root?: string;
@@ -182,6 +189,7 @@ export class BlockAgentRunner {
     this.prompts.push({
       step: script,
       prompt: input.prompt ?? '',
+      instructions: input.instructions ?? '',
       freshPrompt: input.freshPrompt,
       epicKeys: input.epicKeys,
     });

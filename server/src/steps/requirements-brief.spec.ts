@@ -1,4 +1,4 @@
-import { skillPrompt } from './shared/prompts/skill-prompt';
+import { skillInstructions, skillMessage } from './shared/prompts/skill-prompt';
 import { LINKED_CONTEXT, requirementsBrief, TASK_SCOPE } from './shared/requirement-reads/requirements-brief';
 
 describe('requirements brief', () => {
@@ -102,7 +102,7 @@ describe('requirements brief', () => {
   });
 
   it('puts the brief in the agent prompt', () => {
-    const prompt = skillPrompt(
+    const prompt = skillMessage(
       'research',
       JSON.stringify(record),
       ['api'],
@@ -112,6 +112,6 @@ describe('requirements brief', () => {
     expect(prompt).toContain('Work, and only this work: PROJ-1, PROJ-8.');
     expect(prompt).toContain('Linked body');
     expect(prompt).toContain('Ada: Linked note');
-    expect(prompt).toContain('Do not treat another ticket as work to do');
+    expect(skillInstructions('research')).toContain('Do not treat another ticket as work to do');
   });
 });

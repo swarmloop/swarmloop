@@ -60,6 +60,7 @@ describe('a backlog of two repositories is planned, run and accepted through the
   /** What each planner turn was launched with: its prompt, and the files mount its sandbox gets. */
   let launches: {
     prompt: string;
+    instructions: string;
     mount: ReturnType<typeof attachmentsMount>;
     chatKey?: string;
     /** The session its chat held when the turn started. */
@@ -80,6 +81,7 @@ describe('a backlog of two repositories is planned, run and accepted through the
         const config = flow.app.app.get(AppConfig);
         launches.push({
           prompt: input.prompt ?? '',
+          instructions: input.instructions ?? '',
           mount: attachmentsMount(attachmentsDir(config, input.runKey ?? '')),
           chatKey: input.chatKey,
           stored: (await input.sessionFile?.read()) ?? null,
@@ -249,7 +251,9 @@ describe('a backlog of two repositories is planned, run and accepted through the
     expect([first.chatKey, second.chatKey]).toEqual([plannerChatKey(id), plannerChatKey(id)]);
     expect(first.stored).toBeNull();
     expect(second.stored?.chatId).toBe('chat-backlog-plan');
-    expect(first.prompt).toContain('You keep one chat for this backlog');
+    expect(first.instructions).toContain('You keep one chat for this backlog');
+    expect(second.instructions).toBe(first.instructions);
+    expect(first.prompt).not.toContain('You keep one chat for this backlog');
     expect(second.prompt).toContain('Thanks, carry on.');
     expect(second.prompt).not.toContain('You keep one chat for this backlog');
     const [mount] = briefMounts(

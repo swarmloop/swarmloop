@@ -12,7 +12,8 @@ import type { ExchangeFacts } from '../shared/starters/exchange-facts';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { implementErrors } from './asking/asks';
 import { mayAsk, takeAnswer } from './asking/question';
-import type { FirstLaunch, VisitPrompt, VisitStart } from './state/produce-state';
+import type { FirstLaunch, VisitStart } from './state/produce-state';
+import type { VisitPrompt } from './visit-prompt';
 import { answerRenders } from './screen-renders';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import { unchangedSinceChecks } from './returns/unchanged-tree';
@@ -40,7 +41,7 @@ export async function launchFirst(
   workplace: OpenWorkplace,
 ): Promise<FirstLaunch> {
   const { key, mounts, branch } = start;
-  const { answer, ask, fullFor, full, added, continued } = prompt;
+  const { answer, ask, instructionsFor, full, added, continued } = prompt;
   const { executionRules } = workplace;
   // A visit that carries the planner's answer to its own question decides the rest itself: a new choice is an assumption.
   const mayQuestion =
@@ -63,7 +64,8 @@ export async function launchFirst(
     manifestHosts: workplace.manifestHosts,
     project: workplace.project,
     projectFor: workplace.reproject,
-    briefFor: (other) => withEnvironment(withAddedRepos(fullFor(other), added), executionRules),
+    briefFor: () => withEnvironment(withAddedRepos(full, added), executionRules),
+    instructionsFor,
     result: ask.definition,
     check: asked,
     briefing: { continued: continued !== null },

@@ -84,10 +84,11 @@ interface TurnSend {
   agent?: Agent;
 }
 
-/** The chat a turn's launches share: its key and the brief that starts it anew. */
+/** The chat a turn's launches share: its key, the brief that starts it anew and the instructions every launch gets. */
 interface TurnChat {
   chatKey: string;
   fresh: string;
+  instructionsFor: (runtime: string) => string;
 }
 
 /** The stop of a call the turn's own time limit killed, or null. */
@@ -149,6 +150,7 @@ export class BacklogTurnRunner {
       const send = await this.sender(backlog, turnKey, by, space, agents, {
         chatKey: planner.chatKey,
         fresh: built.fresh,
+        instructionsFor: built.instructionsFor,
       });
       let answer = await send({ prompt: planner.resume ? built.prompt : built.fresh, resume: planner.resume });
       const added = await this.cameWhileWorking(backlog, turnKey, held);
@@ -261,6 +263,7 @@ export class BacklogTurnRunner {
           freshPrompt: brief,
           brief,
           briefFor: () => brief,
+          instructionsFor: planner.instructionsFor,
           workspace: space.workspace,
           mounts: space.mounts,
           failover: true,

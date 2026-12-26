@@ -230,7 +230,7 @@ describe('implement step', () => {
     expect(done.exitCode).toBe(0);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.resumeChatId).toBeNull();
-    expect(input.prompt).toContain('# Implement');
+    expect(input.instructions).toContain('# Implement');
     expect(input.prompt).toContain('Ship the field');
   });
 
@@ -305,9 +305,10 @@ describe('implement step', () => {
     expect(done.exitCode).toBe(0);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.resumeChatId ?? null).toBeNull();
-    expect(input.prompt).toContain('# Implement');
+    expect(input.instructions).toContain('# Implement');
+    expect(input.prompt).not.toContain('# Implement');
     expect(input.prompt).toContain('Ship the field');
-    expect(input.prompt).toContain('Package registries');
+    expect(input.instructions).toContain('Package registries');
   });
 
   it('fails when the agent commits', async () => {

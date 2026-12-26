@@ -1,4 +1,4 @@
-import { agentLanguageRule } from '../shared/prompts/skill-prompt';
+import { expectContinuedWithInstructions } from '../../testing/continued-instructions.spec-helpers';
 import 'reflect-metadata';
 import { EventEmitter } from 'events';
 import { Test } from '@nestjs/testing';
@@ -286,7 +286,13 @@ describe('research step', () => {
       const done = await app.get(PipelineService).step('research', 'PROJ-30');
       expect(done.exitCode).toBe(0);
       expect(launchedPrompt(spawn.mock.calls[1])).toContain('You were interrupted before the summary');
-      expect(launchedPrompt(spawn.mock.calls[1])).not.toContain(agentLanguageRule());
+      // Cursor takes no instructions as an argument, so they head the continue prompt too.
+      const continued = launchedPrompt(spawn.mock.calls[1]);
+      expectContinuedWithInstructions(
+        continued,
+        launchedPrompt(spawn.mock.calls[0]),
+        continued.slice(continued.indexOf('You were interrupted before the summary')),
+      );
       expect(launchedPrompt(spawn.mock.calls[2])).toContain('You were interrupted before the summary');
       expect(resumeArg(spawn.mock.calls[1])).toBe('research-chat');
       expect(resumeArg(spawn.mock.calls[2])).toBe('research-chat');

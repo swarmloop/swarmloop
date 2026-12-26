@@ -49,16 +49,24 @@ afterEach(() => {
 
 /** The agent's chat: each launch gets the next result, and records the prompt and the images mount a launch would build. */
 function chat(results: Partial<ImplementationResult>[]) {
-  const launches: { prompt: string; images: ReturnType<typeof imagesMount>; freshPrompt?: string }[] = [];
+  const launches: {
+    prompt: string;
+    images: ReturnType<typeof imagesMount>;
+    freshPrompt?: string;
+    instructionsFor?: (runtime: string) => string;
+  }[] = [];
   const ctx = {
-    launch: jest.fn((launch: { prompt: string; freshPrompt?: string }) => {
-      launches.push({
-        prompt: launch.prompt,
-        freshPrompt: launch.freshPrompt,
-        images: imagesMount(imagesDir(config, KEY)),
-      });
-      return Promise.resolve({ resultValue: results[launches.length - 1] });
-    }),
+    launch: jest.fn(
+      (launch: { prompt: string; freshPrompt?: string; instructionsFor?: (runtime: string) => string }) => {
+        launches.push({
+          prompt: launch.prompt,
+          instructionsFor: launch.instructionsFor,
+          freshPrompt: launch.freshPrompt,
+          images: imagesMount(imagesDir(config, KEY)),
+        });
+        return Promise.resolve({ resultValue: results[launches.length - 1] });
+      },
+    ),
   } as unknown as ModelStepContext;
   return { ctx, launches };
 }
@@ -69,7 +77,8 @@ async function run(
   offered: RenderOffer = offer,
 ) {
   const { ctx, launches } = chat(requests);
-  const workplace = { sameWorkplace: { mounts: [] }, executionRules: [] } as never;
+  const instructionsFor = (runtime: string): string => `the implement skill for ${runtime}`;
+  const workplace = { sameWorkplace: { mounts: [], instructionsFor }, executionRules: [] } as never;
   const prompt = {
     ask: { definition: implementationFor({ subtask: false, review: false, render: true }) },
     full: 'FULL',
@@ -95,6 +104,11 @@ describe('answerRenders', () => {
     expect(launches[0]?.freshPrompt).toContain('FULL');
     expect(launches[0]?.images).toMatchObject({ containerPath: '/work/brief/images', readonly: true });
     expect(value.summary).toEqual(['done']);
+  });
+
+  it('keeps the visit instructions on the relaunch that carries the renders', async () => {
+    const { launches } = await run([{ summary: ['done'] }], { render: ['overview'] });
+    expect(launches[0]?.instructionsFor?.('claude')).toBe('the implement skill for claude');
   });
 
   it('names the approved picture of a scheme beside the image of that scheme only', async () => {

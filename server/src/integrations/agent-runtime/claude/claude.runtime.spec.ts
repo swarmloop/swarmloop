@@ -92,6 +92,14 @@ describe('ClaudeRuntime', () => {
     expect(runtime.readDirArgs('/work/logs')).toEqual(['--add-dir', '/work/logs']);
   });
 
+  it('gives the instructions file as appended system instructions and keeps the default snapshot', () => {
+    expect(runtime.instructionsArgs('/work/brief/instructions/implement.md')).toEqual([
+      '--append-system-prompt-file',
+      '/work/brief/instructions/implement.md',
+    ]);
+    expect(runtime.instructionsArgs('/work/brief/instructions/implement.md').join(' ')).not.toContain('snapshot');
+  });
+
   it('prints plan mode and agent mode with resume and mcp approval', () => {
     expect(
       runtime.printArgs({
