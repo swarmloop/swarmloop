@@ -6,6 +6,7 @@ import type { DockerRunner } from '../containers/run-containers';
 import { readDockerMachine } from '../containers/docker-machine';
 import type { DockerMachine } from '../containers/docker-machine';
 import { memoryCapOf } from './memory-cap';
+import type { RoomSize } from './work-room';
 import { agentSliceSize, CoreTurns } from './core-slices';
 import { RendererCores } from './renderer-cores';
 
@@ -54,10 +55,18 @@ export class MachineLimits {
 
   /** Docker's memory less the reserve, the same for every container. */
   async containerCap(): Promise<number | undefined> {
-    return memoryCapOf(
-      await this.machine(),
-      (this.config?.env.RESERVE_MEMORY_GB ?? Number(readDefaultSettings().RESERVE_MEMORY_GB)) * 1024 ** 3,
-    );
+    return memoryCapOf(await this.machine(), this.reserveBytes());
+  }
+
+  /** What the room holds of Docker's machine, from the kept reading: the same memory as `containerCap` and the CPUs. Undefined while the machine is unknown. */
+  knownRoom(): RoomSize | undefined {
+    const machine = this.knownMachine();
+    const totalBytes = memoryCapOf(machine, this.reserveBytes());
+    return machine && totalBytes !== undefined ? { totalBytes, cpus: machine.cpus } : undefined;
+  }
+
+  private reserveBytes(): number {
+    return (this.config?.env.RESERVE_MEMORY_GB ?? Number(readDefaultSettings().RESERVE_MEMORY_GB)) * 1024 ** 3;
   }
 
   /** The cores an agent or setup container may use: its share in turns, without the cores a browser check holds. A check's cores come from the check line. */
