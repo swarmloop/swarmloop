@@ -13,6 +13,11 @@ import { HeldTurn } from './stops/held-turn';
 import type { QuestionPassOn } from './question-pass-on';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
 import type { StartGate } from '../commands/start-gate';
+import type { Subtask } from '../../contract/steps/subtask';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import { ARTIFACTS } from '../../steps/contract/artifacts';
+import type { RepositoryDocs } from '../../steps/shared/subtasks/repository-docs';
+import { EpicChanges } from './epic-changes';
 
 const AT = '2026-01-01T00:00:00.000Z';
 
@@ -59,7 +64,41 @@ const outage = (): ModelHostUnavailable =>
     finishedAt: AT,
   } as unknown as AgentRunResult);
 
+const part = (id: string, status: Subtask['status'], depends: string[] = []): Subtask => ({
+  id,
+  title: `Task ${id}`,
+  description: `Does ${id}`,
+  depends,
+  files: [`${id}.ts`],
+  proof: `${id}.spec.ts`,
+  status,
+});
+
+/** An epic with a part running and a part that waits for it. */
+const EPIC_PARTS = [part('a', 'running'), part('b', 'waiting', ['a'])];
+
+/** The epic changes over a list of stored documents: the parts of the epic and what it stores. */
+function fakeEpicChanges(gate: Pick<StartGate, 'resume'>, tasks: Subtask[]) {
+  const bodies = new Map<string, string>([
+    [ARTIFACTS.subtasks.kind, ARTIFACTS.subtasks.format(tasks)],
+    [ARTIFACTS.contract.kind, '- api (owner a): the api\n'],
+  ]);
+  const changes = new EpicChanges(
+    {
+      latestBody: async (_key: string, kind: string) => bodies.get(kind) ?? null,
+      putDocument: async (_run: RunEntity, kind: string, body: string) => {
+        bodies.set(kind, body);
+      },
+    } as unknown as DocumentRepository,
+    { ofRun: async () => [] } as unknown as RepositoryDocs,
+    gate as StartGate,
+  );
+  const stored = () => ARTIFACTS.plannerChanges.parse(bodies.get(ARTIFACTS.plannerChanges.kind) ?? '[]');
+  return { changes, stored };
+}
+
 function setup(options: {
+  parts?: Subtask[];
   messages?: PlanChatEntry[];
   reply?: unknown;
   visit?: 'none' | 'refused' | 'outage';
@@ -89,6 +128,9 @@ function setup(options: {
   const run = { key: 'run-1', status: 'waiting', stateReason: null, ...options.run } as unknown as RunEntity;
   const release = jest.fn(async () => run);
   const clock = { iso: () => AT, now: () => new Date(AT) } as unknown as Clock;
+  const resume = jest.fn(async () => (options.stopped ? ('stopped' as const) : ('accepted' as const)));
+  const gate = { stopped: async () => options.stopped ?? false, resume };
+  const { changes, stored } = fakeEpicChanges(gate, options.parts ?? EPIC_PARTS);
   const own = new PlannerOwnTurn(
     turns,
     { visit } as unknown as PlanConversation,
@@ -96,9 +138,10 @@ function setup(options: {
     { findRun: async () => run, release } as unknown as RunRepository,
     { submit } as unknown as CommandService,
     clock,
-    { stopped: async () => options.stopped ?? false } as unknown as StartGate,
+    gate as unknown as StartGate,
+    changes,
   );
-  return { own, chat, turns, visit, submit, escalated, free, release, options };
+  return { own, chat, turns, visit, submit, escalated, free, release, options, resume, stored };
 }
 
 describe('PlannerOwnTurn', () => {
@@ -122,6 +165,58 @@ describe('PlannerOwnTurn', () => {
     const args = visit.mock.calls[0] as unknown[];
     expect(args[4]).toEqual(['a', 'b']);
     expect(args.slice(5)).toEqual([{ by: 'person' }, true, 'answer-person']);
+  });
+
+  describe('an epic whose parts started', () => {
+    const epic = { epicAt: AT, parentRunId: null };
+    const unlink = { id: 'b', reason: 'It needs nothing of a', depends: [] };
+
+    it('stores the change of the reply once, in one visit, and wakes the epic with the key of the message', async () => {
+      const { own, chat, visit, submit, resume, stored } = setup({
+        run: epic,
+        reply: { reply: 'Done.', changeTask: [unlink] },
+      });
+      await own.take('run-1', idle);
+      expect(visit).toHaveBeenCalledTimes(1);
+      expect(stored()).toHaveLength(1);
+      expect(stored()[0]).toMatchObject({ key: 'message-1', source: 'The planner answered the person' });
+      expect(resume).toHaveBeenCalledWith({ key: 'run-1' }, { by: 'machine', event: 'planner-change-run-1-message-1' });
+      expect(submit).not.toHaveBeenCalled();
+      expect(chat.entries[0].state).toBe('taken');
+    });
+
+    it('stores the change of a stopped epic, starts nothing and says it stays stopped', async () => {
+      const { own, chat, submit, stored } = setup({
+        run: epic,
+        stopped: true,
+        reply: { reply: 'Done.', changeTask: [unlink] },
+      });
+      await own.take('run-1', idle);
+      expect(stored()).toHaveLength(1);
+      expect(submit).not.toHaveBeenCalled();
+      expect(chat.entries.at(-1)?.text).toBe('Done.\n\nThe run stays stopped. Resume starts it.');
+    });
+
+    it("sends no machine resume when the reply's own resume starts the run", async () => {
+      const { own, resume, submit, stored } = setup({
+        run: epic,
+        reply: { reply: 'Going on.', resume: true, changeTask: [unlink] },
+      });
+      await own.take('run-1', idle);
+      expect(stored()).toHaveLength(1);
+      expect(submit).toHaveBeenCalledWith('resume', 'run-1', { by: 'person' }, expect.anything());
+      expect(resume).not.toHaveBeenCalled();
+    });
+
+    it('asks again, in the same visit, for an action the one apply refuses, and stores nothing for a reply with none', async () => {
+      const { own, visit, resume, stored } = setup({ run: epic });
+      await own.take('run-1', idle);
+      const check = (visit.mock.calls[0] as unknown as [unknown, unknown, unknown, (value: unknown) => string[]])[3];
+      expect(check({ reply: 'x', dropTask: [{ id: 'a', reason: 'Gone' }] })[0]).toContain('a has started');
+      expect(check({ reply: 'x', changeTask: [unlink] })).toEqual([]);
+      expect(stored()).toEqual([]);
+      expect(resume).not.toHaveBeenCalled();
+    });
   });
 
   it('says in the reply that a stopped run stays stopped', async () => {
@@ -353,6 +448,7 @@ describe('PlannerOwnTurn', () => {
         {
           passStop: jest.fn(),
         } as unknown as QuestionPassOn,
+        {} as unknown as EpicChanges,
       );
       const turns = new PlannerTurns(
         chat as unknown as PlanChatStore,
@@ -371,6 +467,7 @@ describe('PlannerOwnTurn', () => {
         { submit } as unknown as CommandService,
         clock,
         { stopped: async () => false } as unknown as StartGate,
+        {} as unknown as EpicChanges,
       );
       return { own, stop, submit };
     }
