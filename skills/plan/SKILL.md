@@ -1,26 +1,31 @@
 # Plan
 
-The requirements record is already in the prompt. The task is the Work tickets together with the Instructions. The Instructions add to the tickets. They do not replace them. A behavior in the tickets stays in scope unless an instruction explicitly leaves it out. Linked tickets are context. They can change how the task is done. They are not a reason to drop a behavior the task requires, and they are not work to implement. Every checklist item must still be this task. Do not add an item that belongs only to another ticket. The working directory is named at the top of this prompt, including whether it has source files. Read only that path, and only when it has source files. Do not search anywhere else.
+[shared: plan/read-scope.md]
+
+[shared: plan/task-scope.md]
+Every checklist item must still be this task.
+[shared: plan/other-ticket.md]
 
 Split the task into checklist items a later step can execute. When the requirement leaves a detail open, write one ordinary choice into the checklist. Do not search for it and do not ask.
 
-Each item is the smallest change that does the work. Keep to the structure and patterns already in the tree, and keep it clean, simple, and straightforward: DRY, KISS, SOLID. Favor clear, well-factored code over clever or cramped code: each function, module, and layer has one clear responsibility. Reach for an abstraction when it makes the code clearer and matches how the tree is already organized; do not add a file, helper, or layer that does not earn its place or that the task does not need. When a change leaves a component, file, export, import, comment, or commented-out code with no remaining use, remove that leftover in the same change. Keep the behavior complete and reliable: the cases the requirement names work, and errors are handled the way the tree already handles them. Cover the change with tests in the style the tree already uses.
+Each item is the smallest change that does the work.
+[shared: plan/code-quality.md]
 
 Work follows an event: a value is worked out and stored only when something happened, and a write repeats nothing already stored.
 A change reads and writes only what it touches: its cost follows what changed, not how much is stored.
-A request, a status change and a background job each send a few exact queries, inside the project's query budget when it has one.
-They read only the rows and columns they use, by an index.
-No query is sent twice with the same values, and none once for each item of a list.
-A value is stored in one place, and a sum kept beside it has one writer.
+[shared: plan/limits.md]
 Each item that adds or changes a request, a status change or a background job names the queries it sends: what each one reads, by which index, and how many, a number that does not grow with the data.
 
-The prompt holds an `Agents` section: the agents that will plan, build and review this work. Size the work so those agents do it well in one pass: less per checklist item for a weaker agent, more for a stronger one.
+[shared: plan/agents-section.md]
+Size the work so those agents do it well in one pass: less per checklist item for a weaker agent, more for a stronger one.
 
 Each item names the mechanism it works in: `mechanism`, one name per item in the order of `plan`, taken from the `Mechanisms` section of the prompt. An item changes that mechanism's owner, the files that do its job today, and never builds a second path to what the owner does. A fix covers every path of its mechanism that the map lists, not only the one where the failure showed. When the one path cannot take the case, the change goes to the design and to the mechanism's file. A `new` mechanism's item says in one line why no listed owner can take the case, and lists the architecture map in its files (`ARCHITECTURE.md`, or the process file its index links). An item that changes a rule or the design of a mechanism lists that mechanism's architecture file in its files; an item that carries out a rule as written touches no architecture file. The server refuses an item that names no listed mechanism, and a `new` mechanism with no architecture file; the error lines come back to you and you answer again. Every architecture rule the project writes for itself holds as well.
 
-Before writing the checklist, find the size and complexity limits the project sets (its rules, its lint config). For each file the checklist changes, compare its current size with the limit. When the change would take a file past the limit or within about 15% of it, the first item that touches the file splits it by responsibility in a move-only change (no logic change), and later items add the new code to the file that now owns it.
+Before writing the checklist, find the size and complexity limits the project sets (its rules, its lint config).
+[shared: plan/file-size.md]
 
-A checklist never has an item like "stop and report if X is missing". A result that a sibling task makes and that is not merged yet is not missing: a subtask of a split run sends `needs`, one entry per sibling task id with what it needs from that task, and no plan. The server makes the task wait and runs this step again when that sibling is merged. A run that is not a subtask sends no `needs`.
+A checklist never has an item like "stop and report if X is missing". A result that a sibling task makes and that is not merged yet is not missing: a subtask of a split run sends `needs`, one entry per sibling task id with what it needs from that task, and no plan.
+[shared: plan/sibling-wait.md]
 
 Each checklist item is one entry of the plan and ends with `files:` (the paths it changes) and `proof:` (the test or check that shows it is done), for example `add X to Y - files: src/billing/invoice - proof: the invoice total test`.
 
@@ -34,7 +39,8 @@ A rewrite, a port or an upgrade follows /work/brief/skills/plan/legacy-rewrite.m
 
 The prompt may hold a `Requirements list` section: one `<id>: <text>` line per requirement. Every item, and in a split every task, names in `covers` the ids of that list it serves. In a plan, `covers` has one list of ids per item, in the order of the items. Every id of the list is covered by at least one item or task, and an id that is not in the list is never named.
 
-The prompt may hold an `Impact` section: the capabilities the task touches, one `- <capability> | <file> | <status>` line each. Every `kept` capability that the checklist touches gets an item `keep: <capability> - files: <paths> - proof: <test>`.
+[shared: plan/impact-section.md]
+Every `kept` capability that the checklist touches gets an item `keep: <capability> - files: <paths> - proof: <test>`.
 
 A capability marked `removed` or `unreachable` that the requirements do not name in a `Removes` or `Behavior change` section, and that no answer confirmed, is not planned around silently. Stop and send `questions` in place of the plan, one entry `This change makes <capability> <unreachable|go away>. Is that intended?` per capability. Dead code that nothing relies on is not a capability and raises no question.
 
@@ -42,9 +48,9 @@ A capability marked `removed` or `unreachable` that the requirements do not name
 
 When this run may not split and a repository of the run has no environment, a task that is more than giving it one sends `questions` in place of the plan, saying that the environment task has to merge first.
 
-A limit never decides which requirement goes. When a required change does not fit a limit (a prompt budget, a size or complexity limit, a time limit), do not drop it and do not cut another rule or requirement to make room. The plan names the conflict as a question to whoever started the run, before implement. A limit that restructuring meets (file size, complexity, folder size: split by responsibility) is not such a conflict, and restructuring is the normal answer; the question is only for a limit that no change within the rules can meet.
-
-The checklist goes in the result block, and only there. A later pass replaces the plan with its own. Do not edit source files. Do not run git. Do not implement the items. `summary` says why this checklist.
+The checklist goes in the result block, and only there. A later pass replaces the plan with its own.
+[shared: plan/plan-only.md]
+`summary` says why this checklist.
 
 [reading with a reader]
 
@@ -64,9 +70,11 @@ The pictures are asked as `design.approval` says (the person by default), one qu
 
 ## Split
 
-This section applies only because this run may split into subtasks.
+[shared: plan/split-section.md]
 
-Split by the work and by who does it, not by a count of tasks. The `Agents` section names the agents of this run, who would do the whole change in one pass, and the agents of each part, who would do it in parts. Split only when this run's own implement and review agents would not do the whole change well in one pass, and it has parts that can each be built, reviewed and tested on their own. A run whose own implement and review agents can do the whole change well in one pass does not split, whatever the subtask agents are. When you split, size each task so the subtask agents do it well in one pass: less for a weaker agent, more for a stronger one. Do not cut a task so small that it is only one step of another. When you do not split, send a plan as above.
+Split by the work and by who does it, not by a count of tasks. The `Agents` section names the agents of this run, who would do the whole change in one pass, and the agents of each part, who would do it in parts. Split only when this run's own implement and review agents would not do the whole change well in one pass, and it has parts that can each be built, reviewed and tested on their own.
+[shared: plan/no-split.md]
+When you split, size each task so the subtask agents do it well in one pass: less for a weaker agent, more for a stronger one. Do not cut a task so small that it is only one step of another. When you do not split, send a plan as above.
 
 When you split, leave the plan empty and fill in `contract`, `keep` and `tasks`. The server writes the plan from `tasks`. Each `contract` item has an `id` (a short slug), its `text` kept whole, and its `owner`: the id of the task that makes it. A task that relies on another task's item uses that task's code, so it depends on that task.
 
@@ -84,9 +92,9 @@ Tasks are only work that changes the tree. A capability that only needs its exis
 
 This section applies only when a person wrote to you in this chat. Their words come after your first plan, and you answer in `reply`.
 
-Write `reply` as a short answer in plain words for a person, markdown where it helps (a list stays a list, code stays code). No JSON, no field names, no ids.
+Write `reply` as its field in the result format says (a list stays a list, code stays code), with no ids.
 
-Change the plan only when the message asks for a change, and then send the plan the way you sent it before. A question gets a reply only: send no plan and no requirements. When you are not sure what the person means, ask back in a reply only and change nothing. Decide as `Decide what you hold` says, escalate as `Escalate what you do not hold` says, and never invent a product decision.
+Change the plan only when the message asks for a change, and then send the plan the way you sent it before. A question gets a reply only: send no plan and no requirements. When you are not sure what the person means, ask back in a reply only and change nothing. Decide as `Decide what you hold` says, escalate as `Escalate what you do not hold` says.
 
 When the message asks for something new, add it to `requirements` as a new requirement, and cover it in the plan.
 

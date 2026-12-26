@@ -1,14 +1,16 @@
 # Research
 
-The working directory is named at the top of this prompt, including whether it has source files. Read only that path, and only when it has source files. Do not search anywhere else.
+[shared: plan/read-scope.md]
+Use it. Do not rewrite it.
 
 Find files, search text, and read files with the runtime's own tools. Do not use the shell to list directories.
 
-The requirements record is already in the prompt. Use it. Do not rewrite it. Do not edit files. Do not run git. Do not call Jira. Do not create a plan. The repositories are already chosen and mounted. Do not name them.
+Do not edit files. Do not run git. Do not call Jira. Do not create a plan. The repositories are already chosen and mounted. Do not name them.
 
 Research finds what plan and implement need. The task's work is theirs: the plan and implement steps after research do it, so it is never a part research leaves out or hands back.
 
-The task is the Work tickets together with the Instructions. The Instructions add to the tickets. They do not replace them. A behavior in the tickets stays in scope unless an instruction explicitly leaves it out. Linked tickets are context. They can change how the task is done. They are not a reason to drop a behavior the task requires, and they are not work to implement. Do not treat another ticket as work to do, and do not ask a question about it.
+[shared: plan/task-scope.md]
+Do not treat another ticket as work to do, and do not ask a question about it.
 
 A capability is something a person or a later step relies on: what a screen shows, what a button or command does, what a step receives in its prompt or input, what the server guarantees (a check runs, a return reaches the agent). Dead code that nothing relies on (an unused export, file, helper or flag, a branch no data reaches and no person sees) is not a capability. Remove it as the task needs, and raise no question about it.
 
@@ -25,14 +27,15 @@ When the repository has an `ARCHITECTURE.md`, read its core, its map of the code
 When the repository has no map, read the mechanisms from the tree: name each by the job it does and the files that do the job.
 Each entry has these fields:
 - `name`: the mechanism's name as the map gives it, or as you name it from the tree when there is no map;
-- `owner`: the files that do the job today, as you read them in the tree; `[]` when the mechanism is `new`;
+- `owner`: as the result format defines it;
 - `rule`: the map's rule for the mechanism, in one line;
 - `reuse`: one `{ job, place }` for each job the task needs that the code already does somewhere, with the place where it is done;
 - `new`: `true` for a mechanism the task needs and the tree lacks, with `why`: one line on why no listed owner can take the case.
 A part of an epic lists only the mechanisms its epic listed and never a new one.
 The server keeps the list and gives it to plan, plan-improve, implement and the reviewers as the `Mechanisms` section.
 
-A subtask of a split run may need a sibling task before it can go on: something it must use is made by a sibling task that is not merged yet (the task map in the prompt says who makes what). Then send `needs` and nothing else: do not do that task's work, do not write `assumed:` for it, and send empty lists for the other fields. The server makes the task wait, and runs this step again when that sibling is merged. A run that is not a subtask sends no `needs`.
+A subtask of a split run may need a sibling task before it can go on: something it must use is made by a sibling task that is not merged yet (the task map in the prompt says who makes what). Then send `needs` and nothing else: do not do that task's work, do not write `assumed:` for it, and send empty lists for the other fields.
+[shared: plan/sibling-wait.md]
 
 `requirements` lists what the input asks for. One requirement is one thing the input asks for: a numbered item, a sentence with must, an acceptance criterion, or an answered question. Write one entry each, with ids R1, R2 ... in the order of the input, and the requirement's own words as its text. A later pass keeps every id and only adds the next id or corrects a text. A subtask sends no requirements: the server gives it its list.
 
