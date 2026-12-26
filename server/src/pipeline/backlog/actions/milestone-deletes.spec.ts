@@ -121,6 +121,24 @@ describe('MilestoneDeletes', () => {
       expect((await slugs(harness)).sort()).toEqual(['base', 'later']);
     }));
 
+  it('deletes nothing and names the task and the requirement when a task of another milestone depends on a requirement of it', () =>
+    withActions(async (harness) => {
+      await withMilestones(harness, 2);
+      await harness.actions.addRequirements('ada', 'shop', 2, { texts: ['A'] });
+      await harness.actions.addTasks('ada', 'shop', [
+        task('base', { milestone: 2, covers: ['M2.R1'] }),
+        task('later', { milestone: 1, depends: ['M2.R1'] }),
+      ]);
+
+      await expect(harness.actions.deleteMilestone('ada', 'shop', 2)).rejects.toThrow(
+        'M2 cannot be deleted: later depends on M2.R1',
+      );
+
+      expect(await numbers(harness)).toEqual([1, 2]);
+      expect((await slugs(harness)).sort()).toEqual(['base', 'later']);
+      expect((await harness.queries.view('shop')).requirements).toHaveLength(1);
+    }));
+
   it('refuses as a task delete does when a task changed since it was read, and deletes nothing', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 1);
@@ -134,7 +152,7 @@ describe('MilestoneDeletes', () => {
             ...writers,
             tasks: async (backlogId) => {
               const read = await writers.tasks(backlogId);
-              await writers.claimTask(b.id as number, 0);
+              await writers.claimTasks([{ id: b.id as number, expectedRevision: 0 }]);
               return read;
             },
           }),

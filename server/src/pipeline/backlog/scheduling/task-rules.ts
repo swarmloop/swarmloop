@@ -94,8 +94,8 @@ export function checkNotStartedForDelete(task: Pick<BacklogTaskRecord, 'slug' | 
 
 /**
  * Why a milestone cannot be deleted, as a sentence; null when it can. Only a proposed or a queued milestone goes, none of
- * its tasks has started, and no task outside it declares a dependency on one of its tasks (the chain's edges are made
- * again by the delete itself).
+ * its tasks has started, and no task outside it declares a dependency on one of its tasks or on one of its requirements
+ * (the chain's edges are made again by the delete itself).
  */
 export function milestoneDeleteRefusal(
   milestone: Pick<MilestoneRecord, 'number' | 'status'> & { id?: number },
@@ -108,10 +108,11 @@ export function milestoneDeleteRefusal(
   const own = tasks.filter((task) => task.milestoneId === milestone.id);
   const started = own.find(isStarted);
   if (started) return `${label} cannot be deleted: ${started.slug} has started`;
+  const ownRefs = new RegExp(`^M${milestone.number}\\.R\\d+$`);
   for (const other of tasks.filter((task) => task.milestoneId !== milestone.id)) {
     const declared = other.depends.filter((slug) => !(other.chained ?? []).includes(slug));
-    const needed = own.find((task) => declared.includes(task.slug));
-    if (needed) return `${label} cannot be deleted: ${other.slug} depends on ${needed.slug}`;
+    const needed = declared.find((id) => ownRefs.test(id) || own.some((task) => task.slug === id));
+    if (needed) return `${label} cannot be deleted: ${other.slug} depends on ${needed}`;
   }
   return null;
 }

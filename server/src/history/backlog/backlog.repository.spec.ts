@@ -241,7 +241,7 @@ describe('BacklogRepository', () => {
       const [before] = await backlogs.tasks(backlog.id as number);
       expect(before.revision).toBe(0);
 
-      expect(await backlogs.claimTask(before.id as number, 0)).toBe(true);
+      expect(await backlogs.claimTasks([{ id: before.id as number, expectedRevision: 0 }])).toEqual([before.id]);
       await backlogs.saveTask({ ...before, note: 'waits' });
 
       const [after] = await backlogs.tasks(backlog.id as number);
@@ -254,10 +254,10 @@ describe('BacklogRepository', () => {
       await backlogs.saveTask(task(backlog.id as number, 'a'));
       const [{ id }] = await backlogs.tasks(backlog.id as number);
 
-      expect(await backlogs.claimTask(id as number, 0)).toBe(true);
-      expect(await backlogs.claimTask(id as number, 0)).toBe(false);
+      expect(await backlogs.claimTasks([{ id: id as number, expectedRevision: 0 }])).toEqual([id]);
+      expect(await backlogs.claimTasks([{ id: id as number, expectedRevision: 0 }])).toEqual([]);
       expect((await backlogs.tasks(backlog.id as number))[0].revision).toBe(1);
-      expect(await backlogs.claimTask(id as number, 1)).toBe(true);
+      expect(await backlogs.claimTasks([{ id: id as number, expectedRevision: 1 }])).toEqual([id]);
       expect((await backlogs.tasks(backlog.id as number))[0].revision).toBe(2);
     }));
 
@@ -270,7 +270,7 @@ describe('BacklogRepository', () => {
       expect(await backlogs.holdTasks([{ id: id as number, expectedRevision: 0 }])).toEqual([id]);
       expect((await backlogs.tasks(backlog.id as number))[0].revision).toBe(0);
 
-      expect(await backlogs.claimTask(id as number, 0)).toBe(true);
+      expect(await backlogs.claimTasks([{ id: id as number, expectedRevision: 0 }])).toEqual([id]);
       const claimed = await backlogs.tasks(backlog.id as number);
       expect(await backlogs.holdTasks([{ id: id as number, expectedRevision: 0 }])).toEqual([]);
       expect(await backlogs.tasks(backlog.id as number)).toEqual(claimed);
@@ -348,7 +348,7 @@ describe('BacklogRepository', () => {
         expect((await backlogs.tasks(backlogId))[0].note).toBe('first');
 
         const second = await read();
-        await backlogs.claimTask(first.task.id as number, 0);
+        await backlogs.claimTasks([{ id: first.task.id as number, expectedRevision: 0 }]);
         expect(await backlogs.writeNote(second.run, 'second', live)).toBe(false);
 
         const claimed = await read();
@@ -529,7 +529,7 @@ describe('BacklogRepository', () => {
       await backlogs.saveTask(task(id, 'a'));
       await backlogs.saveTask(task(id, 'b'));
       const [a, b] = await backlogs.tasks(id);
-      await backlogs.claimTask(b.id as number, 0);
+      await backlogs.claimTasks([{ id: b.id as number, expectedRevision: 0 }]);
 
       expect(
         await backlogs.claimTasks([
@@ -553,7 +553,7 @@ describe('BacklogRepository', () => {
       await backlogs.saveTask(task(id, 'a'));
       await backlogs.saveTask(task(id, 'b'));
       const [a, b] = await backlogs.tasks(id);
-      await backlogs.claimTask(b.id as number, 0);
+      await backlogs.claimTasks([{ id: b.id as number, expectedRevision: 0 }]);
 
       expect(
         await backlogs.holdTasks([

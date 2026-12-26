@@ -163,6 +163,19 @@ describe('milestoneDeleteRefusal', () => {
     );
   });
 
+  it('names a task outside the milestone that depends on a requirement of the milestone, covered or not', () => {
+    const covering = row('mine', 3, { covers: ['M3.R1'] });
+    expect(milestoneDeleteRefusal(queued, [covering, row('later', 4, { depends: ['M3.R1'] })])).toBe(
+      'M3 cannot be deleted: later depends on M3.R1',
+    );
+    expect(milestoneDeleteRefusal(queued, [row('mine', 3), row('loose', null, { depends: ['M3.R2'] })])).toBe(
+      'M3 cannot be deleted: loose depends on M3.R2',
+    );
+    expect(
+      milestoneDeleteRefusal(queued, [row('mine', 3), row('later', 4, { depends: ['M4.R1', 'M30.R1'] })]),
+    ).toBeNull();
+  });
+
   it('lets a milestone go when only a chained edge or a task of its own depends on its tasks', () => {
     const chained = row('later', 4, { depends: ['mine'], chained: ['mine'] });
     expect(milestoneDeleteRefusal(queued, [row('mine', 3), chained])).toBeNull();
