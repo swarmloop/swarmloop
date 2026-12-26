@@ -28,7 +28,12 @@ import type { Requirement } from '../../../contract/documents/requirement-list';
 import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { Issue } from '../../contract/step-contract';
 import type { KeepLine } from '../../shared/prompts/keep-lines';
-import { SUBTASK_PROOF_CHECK, conflictResolutionSection, exchangeSection } from '../code-review.prompts';
+import {
+  SUBTASK_PROOF_CHECK,
+  conflictResolutionSection,
+  exchangeSection,
+  outsideSection,
+} from '../code-review.prompts';
 import { requirementsSection } from '../../shared/planning/coverage-correction';
 import { opinionSummary } from './result';
 import { reviewDocuments } from '../report/record';
@@ -224,8 +229,6 @@ function reviewJob(
   const names = input.mounts.map((mount) => basename(mount.hostPath));
   const notesSection = input.notes?.trim() ? [{ heading: 'Implementation', body: input.notes }] : [];
   const listSection = input.list ? [requirementsSection(input.list)] : [];
-  const outsideSection =
-    input.outside.length > 0 ? [{ heading: 'Files outside the plan', body: input.outside.join('\n') }] : [];
   const planSection = input.coveredPlan.trim() ? [{ heading: 'Plan', body: input.coveredPlan }] : [];
   const starterSection = input.starter.trim() ? [{ heading: 'Parent run', body: input.starter.trim() }] : [];
   const listed = withSubtasks(
@@ -240,7 +243,7 @@ function reviewJob(
                 ...listSection,
                 ...planSection,
                 ...(changes ? [changes] : []),
-                ...outsideSection,
+                ...outsideSection(input.outside),
                 ...starterSection,
               ],
               input.returned,
@@ -292,6 +295,7 @@ function reviewJob(
     instructionsFor: skillInstructionsFor(skill, names, input.mounts, design, render),
     mounts: input.mounts,
     exchange: answered,
+    outside: input.outside,
     check,
     mayAsk: asks,
   };

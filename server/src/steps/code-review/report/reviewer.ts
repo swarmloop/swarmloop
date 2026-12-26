@@ -105,6 +105,8 @@ export const REVIEWERS: Reviewer[] = [...CODE_REVIEWERS.map((name) => ({ name, k
 type RoundJob = Omit<ReviewLaunch, 'briefFor' | 'answering'> & {
   promptFor: (runtime: RuntimeName) => string;
   exchange: { heading: string; body: string } | null;
+  /** The files the change touches outside the plan, which a later round shows as the first one does. */
+  outside: string[];
 };
 
 /** What a resumed reviewer chat is sent: a continue after an interruption, or the new round. */
@@ -123,7 +125,16 @@ function resumedPrompt(
   const { fix, plan, returned, retry, received, completed } = round;
   const name = job.reviewer.name;
   if (retry && !completed) return reviewContinue(name, received);
-  return reviewResume(name, fix.implement, fix.reviewed, plan, returned, received, job.exchange ?? undefined);
+  return reviewResume(
+    name,
+    fix.implement,
+    fix.reviewed,
+    plan,
+    returned,
+    received,
+    job.exchange ?? undefined,
+    job.outside,
+  );
 }
 
 export async function runJob(

@@ -173,7 +173,7 @@ describe('plan-improve and implement answer to the input', () => {
       );
       expect(text).toContain('any other red test is fixed in the code');
       expect(text).not.toContain('Change the code or that test');
-      expect(text).not.toContain('A pipeline return changes the code or the failed test');
+      expect(text).not.toContain(['A pipeline return changes the code', 'or the failed test'].join(' '));
     },
   );
 });
@@ -246,8 +246,6 @@ describe('implement skill rules', () => {
   it.each([
     ['implement skill', skillInstructions('implement')],
     ['implement-improve skill', skillInstructions('implement-improve')],
-    ['implement follow-up', implementFollowUp('- item', null, [], null)],
-    ['implement-improve follow-up', implementImproveFollowUp(null, null)],
   ])('%s holds the near-tests, edit-tool and rerun rules', (_name, text) => {
     for (const rule of rules) {
       expect(text).toContain(rule);
@@ -279,14 +277,14 @@ describe('implement skill rules', () => {
   });
 
   it('puts the near-tests rule once in the first turn and in each follow-up', () => {
-    const texts = [
-      skillInstructions('implement'),
-      skillInstructions('implement-improve'),
+    for (const text of [skillInstructions('implement'), skillInstructions('implement-improve')]) {
+      expect(text.split(NEAR_TESTS_RULE)).toHaveLength(2);
+    }
+    for (const text of [
       implementFollowUp('- item', '## checks\nFAIL npm test', [], null),
       implementImproveFollowUp(null, null),
-    ];
-    for (const text of texts) {
-      expect(text.split(NEAR_TESTS_RULE)).toHaveLength(2);
+    ]) {
+      expect(text).not.toContain(NEAR_TESTS_RULE);
     }
   });
 

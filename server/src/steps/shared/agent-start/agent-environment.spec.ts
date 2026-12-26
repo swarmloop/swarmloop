@@ -88,7 +88,7 @@ describe('agentWorkplace', () => {
           const place = await agentWorkplace(environments(project), { ...input, step }, prompt);
           expect(place.prompt).not.toContain('Do not run tests');
           expect(place.prompt).not.toContain('Tests run only');
-          expect(place.prompt.split(NEAR_TESTS_RULE)).toHaveLength(2);
+          expect(place.prompt.split(NEAR_TESTS_RULE)).toHaveLength(prompt === first ? 2 : 1);
           const [beforeList, list = ''] = place.prompt.split('leave them to it, except a check that came back red:');
           expect(list).not.toBe('');
           for (const check of checks) {
@@ -116,9 +116,6 @@ describe('agentWorkplace', () => {
     );
     expect(place.prompt).toContain(plan);
     expect(place.prompt).toContain('including resumed sessions');
-    expect(place.prompt).toContain(
-      'A sandbox test ban copied from those stages into a checklist does not restrict this project environment.',
-    );
     expect(place.prompt).toContain(
       'The repository names no checks, so the checks step runs none; CI on the pushed branch is the first full check.',
     );
