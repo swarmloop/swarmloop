@@ -158,6 +158,7 @@ export class LiveGateway
     this.flows.clear();
     this.eventWindow.close();
     await this.work.settled();
+    await this.flows.close();
   }
 
   handleConnection(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
@@ -194,15 +195,18 @@ export class LiveGateway
 
   /**
    * Runs the read of a watch and acknowledges it: answered when the read sent a part. A read that throws is logged and
-   * acknowledged as not answered, so the client's acknowledgement always comes.
+   * acknowledged as not answered, so the client's acknowledgement always comes. The read is the gateway's work on the
+   * register, so the module waits for it when it closes.
    */
-  private async acknowledge(name: string, read: () => Promise<boolean>): Promise<WatchAck> {
-    try {
-      return { answered: await inOperation({ kind: 'live', name: `live ${name}` }, read) };
-    } catch (error) {
-      this.logger.error(error instanceof Error ? error.message : `${name} failed`);
-      return { answered: false };
-    }
+  private acknowledge(name: string, read: () => Promise<boolean>): Promise<WatchAck> {
+    return this.work.run(async () => {
+      try {
+        return { answered: await inOperation({ kind: 'live', name: `live ${name}` }, read) };
+      } catch (error) {
+        this.logger.error(error instanceof Error ? error.message : `${name} failed`);
+        return { answered: false };
+      }
+    });
   }
 
   @SubscribeMessage('watch')

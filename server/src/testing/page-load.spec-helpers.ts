@@ -206,10 +206,12 @@ export async function hourOfChanges(
   for (let minute = 1; minute <= 60; minute++) {
     await jest.advanceTimersByTimeAsync(MINUTE);
     await pass();
-    for (const [at, name, change] of changes) {
-      if (at === minute) await change(async () => updates.push(await times.update(name)));
+    const scheduled = changes.filter(([at]) => at === minute);
+    for (const [, name, change] of scheduled) {
+      await change(async () => updates.push(await times.update(name)));
     }
-    await pages.settle();
+    if (scheduled.length > 0) await pages.settle();
   }
+  await pages.settle();
   return { bytes: pages.bytes(), updates, block: await block.stop() };
 }
