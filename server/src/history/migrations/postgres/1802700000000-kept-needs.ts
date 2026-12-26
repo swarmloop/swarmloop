@@ -1,7 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 /** The kept need of each kind of work: its last peaks and CPU averages, one row for each repository, kind and name. */
-export class KeptNeeds1802600000000 implements MigrationInterface {
+export class KeptNeeds1802700000000 implements MigrationInterface {
   async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`CREATE TABLE IF NOT EXISTS "kept_needs" (
       "id" serial PRIMARY KEY,
