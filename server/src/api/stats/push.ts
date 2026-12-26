@@ -33,6 +33,11 @@ interface Watching {
 /** What a watcher is told when its report could not be worked out; it asks again by watching again. */
 const NOT_WORKED_OUT = 'the report could not be worked out';
 
+/** A run write that sets or clears the end time: the run entered or left done. */
+export function endsRun(change: LiveChange): boolean {
+  return change.kind === 'run' && change.columns.includes('endedAt');
+}
+
 function queryKey({ days, tz }: StatsQuery): string {
   return `${days}|${tz}`;
 }
@@ -109,13 +114,8 @@ export class StatsPush implements OnModuleDestroy {
   private movesMedians(changes: LiveChange[], backlogChanges: BacklogChange[]): boolean {
     return (
       movesUnits(changes, backlogChanges) ||
-      changes.some((change) => this.endsRun(change) || (this.addsFigures(change) && this.shownDone(change.key)))
+      changes.some((change) => endsRun(change) || (this.addsFigures(change) && this.shownDone(change.key)))
     );
-  }
-
-  /** A run write that sets or clears the end time: the run entered or left done. */
-  private endsRun(change: LiveChange): boolean {
-    return change.kind === 'run' && change.columns.includes('endedAt');
   }
 
   /** A change that adds to the figures of a run: a visit end, or a spend write. */

@@ -146,3 +146,74 @@ export interface StatsView {
   /** The subtasks that count as tasks (not the skipped ones), newest first, with their own figures. */
   subtasks: StatsRun[];
 }
+
+/** The median minutes, in ms, a finished run spent in checks and in CI; null without a run. */
+export interface PeriodTime {
+  runs: number;
+  checksMs: number | null;
+  ciMs: number | null;
+}
+
+/** The medians of the checks and CI time of a day's, or a tuning's window's, finished runs. */
+export interface ChecksCiMedians {
+  checksMs: number | null;
+  ciMs: number | null;
+}
+
+/** One local day of the chart: `day` is `YYYY-MM-DD` in the viewer's time zone. */
+export interface ChecksDay extends ChecksCiMedians {
+  day: string;
+}
+
+/** A merged task that tunes checks, with the medians of the runs that finished in the 24 hours before and after it. */
+export interface ChecksTuning {
+  key: string;
+  title: string;
+  mergedAt: string;
+  before: ChecksCiMedians;
+  after: ChecksCiMedians;
+  runsAfter: number;
+}
+
+/** What one check measured over a period: its runs, median running time and wait before it starts, and the share that failed. */
+export interface CheckFigures {
+  runs: number;
+  runningMs: number | null;
+  waitingMs: number | null;
+  failedPct: number | null;
+}
+
+/** Which of a check's 24-hour figures is at least 1.5 times its 7-day figure by enough to mark. */
+export interface CheckWarn {
+  running: boolean;
+  waiting: boolean;
+  failures: boolean;
+}
+
+export interface CheckLine {
+  name: string;
+  day: CheckFigures;
+  week: CheckFigures;
+  warn: CheckWarn;
+}
+
+/** One CI job's median time in each period. */
+export interface CiJobLine {
+  name: string;
+  dayMs: number | null;
+  weekMs: number | null;
+}
+
+/** The Checks and CI page of Stats for one backlog: the last 24 hours and the last 7 days, counted back from the read. */
+export interface ChecksView {
+  time: { day: PeriodTime; week: PeriodTime };
+  /** Always 7 days, oldest first, the last being today. */
+  days: ChecksDay[];
+  /** The newest 10 merged tuning runs, newest first. */
+  tunings: ChecksTuning[];
+  /** The merged tunings not in `tunings`. */
+  olderTunings: number;
+  checks: CheckLine[];
+  /** The jobs of 1 minute or more, longest first; the jobs under a minute are only counted. */
+  ciJobs: { listed: CiJobLine[]; underMinute: number };
+}
