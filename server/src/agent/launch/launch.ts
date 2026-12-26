@@ -1,7 +1,7 @@
 import type { Logger } from '@nestjs/common';
 import type { AppConfig } from '../../config/env/env';
 import { credentialFor, missingCredential } from '../../config/agents/agents';
-import type { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
+import type { StoredCredentials } from '../../integrations/stored-credentials';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { starterOf } from '../../history/runs/run-starter';
@@ -63,7 +63,7 @@ export class AgentLaunch {
     private readonly launchEnv: AgentLaunchEnv,
     private readonly stored: StoredModels,
     private readonly live?: LiveHub,
-    private readonly credentials?: PersonalCredentials,
+    private readonly credentials?: StoredCredentials,
     private readonly runs?: RunRepository,
     private readonly settings?: UserSettingRepository,
   ) {}

@@ -130,6 +130,9 @@ A change to the environment files (`.swarmloop.json`, `.swarmloop/`, the devcont
   A base with no environment has none to keep: the head's image, setup and caches are the source, with no hosts, no network and no checks, and the setup's result is stored nowhere, so the agent still reads the base;
 - the checks of a run that changes the compose file or `services` start the services from its head, so such a change is proven by its own run and never merges unproven;
 - a build or a setup that fails in the head image is a failed check: the run returns to implement with the output, as any failed check returns it.
+- the checks step reads the head's `architecture` section itself, with no command of the project, from the config it already read and one git listing of the proof files, and returns the problems as a failed check of the repository beside its commands;
+  the problems are a first set of checks with no section, an applying rule with no entry, a named check that does not exist or that two checks share, and a proof that is absolute, leaves the repository or is not a file of the head;
+  a repository that had checks and has no section, and a head that was not read, are left as they were.
 
 When the environment of the base does not build, the one path of the agent's start decides, where the base image is built (`ProjectPreparation.prepare`):
 - a run whose plan names an environment file of that repository works without the base's image, as a run on a repository with no environment does, and keeps the base's setup, hosts and network; its checks are the proof above;

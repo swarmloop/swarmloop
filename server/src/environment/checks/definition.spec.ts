@@ -45,6 +45,9 @@ describe('checksDefinition', () => {
       hosts: { setup: ['pub.dev'] },
     });
     expect(source.ref).not.toBe('base-ref');
+    expect(source.head?.config.image).toBe('node:24');
+    expect(source.head?.config.checks).toEqual(['true']);
+    expect(source.head?.tree).toBe(source.ref);
   });
 
   describe('services', () => {
@@ -158,6 +161,7 @@ describe('checksDefinition of a base with no environment', () => {
       checks: [],
     });
     expect(source?.ref).toMatch(/^[0-9a-f]{40}/);
+    expect(source?.head).toEqual({ config: expect.objectContaining({ checks: ['npm test'] }), tree: source?.ref });
   });
 
   it('takes the services the head names', async () => {

@@ -2,8 +2,9 @@ import { posix } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { shellQuote } from '../../core/input/shell-quote';
 import { isCachePath } from './cache-path';
-import type { AgentNetwork, EnvironmentConfig, ProjectHosts } from './manifest-types';
+import type { AgentNetwork, ArchitectureSection, EnvironmentConfig, ProjectHosts } from './manifest-types';
 import { NETWORKS, hostsSchema, projectHosts } from '../project/hosts';
+import { architectureSchema } from '../project/sections/architecture-schema';
 
 type Fail = (message: string) => never;
 
@@ -52,6 +53,18 @@ function customHosts(
   return projectHosts(checkedHosts?.value as ProjectHosts | undefined, network, fail);
 }
 
+/** The `architecture` section of the swarmloop customizations, checked against the schema. */
+function customArchitecture(own: Record<string, unknown>, fail: Fail): ArchitectureSection | undefined {
+  if (own.architecture === undefined) {
+    return undefined;
+  }
+  const checked = architectureSchema.validate(own.architecture);
+  if (checked.error) {
+    fail(`architecture: ${checked.error.details.map((detail) => detail.message).join('; ')}`);
+  }
+  return checked.value as ArchitectureSection;
+}
+
 /** The part of devcontainer.json swarmloop understands: image or build, the create commands, and its own customizations. */
 export function fromDevcontainer(text: string, file: string): EnvironmentConfig {
   let raw: Record<string, unknown>;
@@ -68,6 +81,7 @@ export function fromDevcontainer(text: string, file: string): EnvironmentConfig 
   const own = ((raw.customizations as Record<string, unknown> | undefined)?.swarmloop ?? {}) as Record<string, unknown>;
   const network = NETWORKS.find((item) => item === own.network);
   const hosts = customHosts(own, network, fail);
+  const architecture = customArchitecture(own, fail);
   const setup = [raw.onCreateCommand, raw.updateContentCommand, raw.postCreateCommand]
     .map(lifecycleCommand)
     .filter((command) => command !== '')
@@ -81,6 +95,7 @@ export function fromDevcontainer(text: string, file: string): EnvironmentConfig 
     checks: strings(own.checks),
     ...(NETWORKS.includes(own.network as AgentNetwork) ? { network: own.network as AgentNetwork } : {}),
     ...(hosts ? { hosts } : {}),
+    ...(architecture ? { architecture } : {}),
   };
 }
 
