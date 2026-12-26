@@ -46,7 +46,9 @@ Rule 10.
   Going back to the planned wait gives the place back.
   Its change of the wait reason reaches the hand-out, which counts the places again.
   A drive that ends without a claim and without a failure, and a start the restart lost, wake the backlog scheduler's pass at once, which offers the task in the line again, with no timer.
-  A start that failed is tried again on the next tick of the backlog pass, with its reason.
+  A start command that failed is tried again on the next tick of the backlog pass, with its reason as the wait note that pass writes.
+  A drive that rejected or ended in a failed result, or a start that returned without a drive, goes back with no reason of its own and waits for the next tick of the backlog pass.
+  A rejected drive shows its failure as the run's failed pass, not as its wait reason.
   Epic parts keep their own queued handling.
   A place is not held by a run in its `pipeline` step, which waits for CI, or by an epic whose implement is the server's split pass over its parts, also while that pass runs.
   An epic holds one like any run when its own agent works (a conflict, a fix, its review, its merge request).
