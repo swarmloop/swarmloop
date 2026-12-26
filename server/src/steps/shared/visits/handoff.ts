@@ -34,6 +34,21 @@ export function returnNotes(parts: Pick<Issue, 'source' | 'body'>[]): DocumentDr
   );
 }
 
+/** The return notes of the issues a step sends back: the ones that are in the code. Null when none is left. */
+function issueReturnNotes(issues: Issue[]): DocumentDraft | null {
+  const sent = issues.filter((issue) => issue.source !== CI_INFRA_SOURCE);
+  return sent.length > 0 ? returnNotes(sent) : null;
+}
+
+/** The documents of a step that returns to implement, with the notes of its issues unless it brings its own. */
+export function returnDocuments(documents: DocumentDraft[], issues: Issue[]): DocumentDraft[] {
+  if (documents.some((document) => document.kind === ARTIFACTS.return.kind)) {
+    return documents;
+  }
+  const notes = issueReturnNotes(issues);
+  return notes ? [...documents, notes] : documents;
+}
+
 function isEntry(item: unknown): item is HandoffEntry {
   const { step, body } = (item ?? {}) as Partial<Record<keyof HandoffEntry, unknown>>;
   return typeof step === 'string' && typeof body === 'string';
@@ -209,11 +224,9 @@ export function composedReturn(stored: { id?: number; kind: string; body: string
   if (returned?.trim()) {
     return returned;
   }
-  const issues = ARTIFACTS.issues
-    .parse(latest(ARTIFACTS.issues.kind) ?? '[]')
-    .filter((issue) => issue.source !== CI_INFRA_SOURCE);
-  if (issues.length > 0) {
-    return returnNotes(issues).body;
+  const issued = issueReturnNotes(ARTIFACTS.issues.parse(latest(ARTIFACTS.issues.kind) ?? '[]'));
+  if (issued) {
+    return issued.body;
   }
   const parts: { source: string; body: string }[] = [];
   for (const source of storedReviewers(documents)) {

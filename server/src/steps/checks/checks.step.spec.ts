@@ -1,11 +1,7 @@
 import 'reflect-metadata';
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
-import { mkdtemp } from 'fs/promises';
-import { tmpdir } from 'os';
+import { writeFileSync } from 'fs';
 import { join } from 'path';
 import { returns } from '../../api/run-view/flow/flow';
-import { ARTIFACTS } from '../contract/artifacts';
-import { attachmentsDir, checkFilesDir, imagesDir } from '../../history/files/run-paths';
 import { ChecksStopped } from '../../environment/checks/check-pool';
 import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project/environments';
@@ -15,45 +11,23 @@ import { readLoopDetail, REBASE_COUNTER } from '../../history/visits/loop-detail
 import { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import type { RunEntity } from '../../history/entities';
-import { RunRepository } from '../../history/runs/run.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { RunRebase } from '../run-rebase';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { issueOf } from '../shared/visits/handoff';
-import { boot, featureTree, reply, result, seed, writeEnv } from '../implement/implement.step.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { AppConfig } from '../../config/env/env';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
-import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
-import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
-import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { FlakyTestEntity } from '../../history/stats/flaky-test.entity';
 import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
 import { git } from '../implement/implement.step.spec-helpers';
+import { booted, failure } from './checks.step.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { seedBacklogTask } from '../shared/questions/question-holds.spec-helpers';
-
-const failure =
-  'billing-api: required check failed (exit 1):\n$ npm run lint\nerror: no-unused-vars\n\n' +
-  'billing-api: required check failed (exit 2):\n$ npm run typecheck\nCannot find module ../shared/repo-names';
-
-async function booted(key: string) {
-  const root = await mkdtemp(join(tmpdir(), 'swarmloop-checks-'));
-  await writeEnv(root);
-  featureTree(root, key, 'billing-api');
-  const agent = jest.fn().mockResolvedValue(result(reply));
-  const app = await boot(root, agent);
-  await seed(app, key, 'approve');
-  const runs = app.get(RunRepository);
-  const run = (await runs.findRun(key))!;
-  run.currentStep = 'checks';
-  await storeRun(runs, run);
-  return { app, runs, agent, root };
-}
 
 describe('checks step', () => {
   it('moves on with the checks line when every command passes', async () => {
@@ -165,12 +139,13 @@ describe('checks step', () => {
   it('returns to implement with every failed command and counts the return', async () => {
     const { app, runs } = await booted('PROJ-201');
     try {
-      jest.spyOn(app.get(EnvironmentService), 'check').mockImplementation(async (input) => {
-        await app.get(DocumentRepository).putDocument(input.run, 'return', `## checks\n${failure}\n`);
-        throw new RequiredCheckFailed(failure, [
-          { repo: 'billing-api', command: 'npm run lint', tail: '$ npm run lint\nerror: no-unused-vars' },
-        ]);
-      });
+      jest
+        .spyOn(app.get(EnvironmentService), 'check')
+        .mockRejectedValue(
+          new RequiredCheckFailed(failure, [
+            { repo: 'billing-api', command: 'npm run lint', tail: '$ npm run lint\nerror: no-unused-vars' },
+          ]),
+        );
       const done = await app.get(PipelineService).step('checks', 'PROJ-201');
       expect(done.exitCode).toBe(0);
       const run = (await runs.findRun('PROJ-201'))!;
@@ -188,6 +163,8 @@ describe('checks step', () => {
       expect(issues[0].failed).toEqual([
         { repo: 'billing-api', command: 'npm run lint', tail: '$ npm run lint\nerror: no-unused-vars' },
       ]);
+      expect(await app.get(DocumentRepository).latestBody('PROJ-201', 'return')).toBe(`## checks\n${failure}\n`);
+      expect(await app.get(DocumentRepository).latestBody('PROJ-201', 'checks_tree')).not.toBeNull();
     } finally {
       await app.close();
     }
@@ -196,10 +173,7 @@ describe('checks step', () => {
   it('returns the same way as a review does: implement continues with the failures in its prompt', async () => {
     const { app, agent } = await booted('PROJ-202');
     try {
-      jest.spyOn(app.get(EnvironmentService), 'check').mockImplementation(async (input) => {
-        await app.get(DocumentRepository).putDocument(input.run, 'return', `## checks\n${failure}\n`);
-        throw new RequiredCheckFailed(failure);
-      });
+      jest.spyOn(app.get(EnvironmentService), 'check').mockRejectedValue(new RequiredCheckFailed(failure));
       await app.get(PipelineService).step('checks', 'PROJ-202');
       await app.get(PipelineService).step('implement', 'PROJ-202');
       const prompt = (agent.mock.calls[0]?.[0] as { prompt: string }).prompt;
@@ -214,12 +188,14 @@ describe('checks step', () => {
     const { app, runs } = await booted('PROJ-96');
     try {
       const reason = 'billing-api: npm test failed again on unchanged files after a relaunch';
-      jest.spyOn(app.get(EnvironmentService), 'check').mockRejectedValue(new RequiredCheckRepeated(reason));
+      jest.spyOn(app.get(EnvironmentService), 'check').mockRejectedValue(new RequiredCheckRepeated(reason, failure));
       await app.get(PipelineService).step('checks', 'PROJ-96');
       const run = await runs.findRun('PROJ-96');
       expect(run?.status).toBe('failed');
       expect(run?.currentStep).toBe('checks');
       expect(run?.attemptsChecks).toBe(0);
+      expect(await app.get(DocumentRepository).latestBody('PROJ-96', 'return')).toBe(`## checks\n${failure}\n`);
+      expect(await app.get(DocumentRepository).latestBody('PROJ-96', 'checks_tree')).not.toBeNull();
     } finally {
       await app.close();
     }
@@ -284,241 +260,6 @@ describe('checks step', () => {
     } finally {
       await app.close();
     }
-  });
-
-  describe('screens', () => {
-    const manifest = {
-      version: 1,
-      image: 'node:22',
-      screens: {
-        serve: 'npm start',
-        url: 'http://localhost:3000',
-        pages: [
-          { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] },
-          { name: 'run', path: '/runs/a', sizes: [{ width: 20, height: 10 }] },
-        ],
-      },
-    };
-
-    type Look = { page: string; picture: string; state?: string; width?: number; height?: number };
-
-    /**
-     * A booted run whose branch names screens and changes `changed`, whose brief asked to check `pages`, with the checks
-     * passing. A run given `looks` has a plan result that approves them, with their picture in the run's attachments.
-     */
-    async function screensRun(key: string, changed: string, pages: string[] = ['overview'], looks: Look[] = []) {
-      const booting = await booted(key);
-      const run = (await booting.runs.findRun(key))!;
-      await booting.app.get(DocumentRepository).putDocument(run, 'check_pages', JSON.stringify(pages));
-      if (looks.length > 0) {
-        const config = booting.app.get(AppConfig);
-        mkdirSync(attachmentsDir(config, key), { recursive: true });
-        writeFileSync(join(attachmentsDir(config, key), 'look.png'), 'png');
-        const planResult = ARTIFACTS.planResult.format({
-          summary: [],
-          plan: ['Do it'],
-          questions: [],
-          contract: [],
-          tasks: [],
-          keep: [],
-          approvedLooks: looks,
-        });
-        await booting.app.get(DocumentRepository).putDocument(run, ARTIFACTS.planResult.kind, planResult);
-      }
-      const tree = join(booting.root, 'worktrees', key, 'billing-api');
-      writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify(manifest));
-      mkdirSync(join(tree, changed, '..'), { recursive: true });
-      writeFileSync(join(tree, changed), 'export const page = 1;\n');
-      git(tree, ['add', '.']);
-      git(tree, ['-c', 'user.email=a@b.c', '-c', 'user.name=A', 'commit', '-m', 'page']);
-      const check = jest
-        .spyOn(booting.app.get(EnvironmentService), 'check')
-        .mockResolvedValue({ passed: 1, total: 1, flaky: [] });
-      const capture = jest.spyOn(booting.app.get<ScreenCapture>(SCREEN_CAPTURE), 'capturePages');
-      const fake = new FakeScreenCapture(booting.app.get(AppConfig));
-      capture.mockImplementation((input) => fake.capturePages(input));
-      return { ...booting, check, capture, fake };
-    }
-
-    it('captures the pages the brief named after the checks passed, as round of the attempt', async () => {
-      const { app, runs, check, capture } = await screensRun('PROJ-210', 'src/overview/page.ts');
-      try {
-        await app.get(PipelineService).step('checks', 'PROJ-210');
-        expect(capture).toHaveBeenCalledTimes(1);
-        expect(capture.mock.calls[0]?.[0]).toMatchObject({
-          key: 'PROJ-210',
-          step: 'checks',
-          round: '1',
-          pages: ['overview'],
-        });
-        expect(check.mock.invocationCallOrder[0]).toBeLessThan(capture.mock.invocationCallOrder[0] ?? 0);
-        expect((await runs.findRun('PROJ-210'))?.currentStep).toBe('code-review');
-      } finally {
-        await app.close();
-      }
-    });
-
-    it('captures nothing when the brief names no page although the change touches dashboard files', async () => {
-      const { app, capture } = await screensRun('PROJ-211', 'src/overview/page.ts', []);
-      try {
-        await app.get(PipelineService).step('checks', 'PROJ-211');
-        expect(capture).not.toHaveBeenCalled();
-      } finally {
-        await app.close();
-      }
-    });
-
-    it('captures only the run page when the brief names it', async () => {
-      const { app, capture } = await screensRun('PROJ-215', 'src/billing/invoice.ts', ['run']);
-      try {
-        await app.get(PipelineService).step('checks', 'PROJ-215');
-        expect(capture).toHaveBeenCalledTimes(1);
-        expect(capture.mock.calls[0]?.[0]).toMatchObject({ pages: ['run'] });
-      } finally {
-        await app.close();
-      }
-    });
-
-    it('makes no capture call for a project without screens', async () => {
-      const { app } = await booted('PROJ-212');
-      try {
-        jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 1, total: 1, flaky: [] });
-        const capture = jest.spyOn(app.get<ScreenCapture>(SCREEN_CAPTURE), 'capturePages');
-        await app.get(PipelineService).step('checks', 'PROJ-212');
-        expect(capture).not.toHaveBeenCalled();
-      } finally {
-        await app.close();
-      }
-    });
-
-    it('returns to implement with the capture log as a failed check named screens', async () => {
-      const { app, runs, fake } = await screensRun('PROJ-213', 'src/overview/page.ts');
-      try {
-        fake.failWith = 'font "Plex Sans" did not load';
-        await app.get(PipelineService).step('checks', 'PROJ-213');
-        const run = (await runs.findRun('PROJ-213'))!;
-        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
-        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-213', 'issues')) ?? '[]');
-        expect(issues[0].body).toContain('font "Plex Sans" did not load');
-        expect(issues[0].failed).toEqual([
-          { repo: 'billing-api', command: 'screens', tail: 'font "Plex Sans" did not load' },
-        ]);
-      } finally {
-        await app.close();
-      }
-    });
-
-    it('does not return a change in the former mockups folder: the server checks run and the step goes on', async () => {
-      const { app, runs, check } = await screensRun('PROJ-216', 'design/mockups/overview.html', []);
-      try {
-        await app.get(PipelineService).step('checks', 'PROJ-216');
-        const run = (await runs.findRun('PROJ-216'))!;
-        expect([run.currentStep, run.attemptsChecks]).toEqual(['code-review', 0]);
-        expect(await app.get(DocumentRepository).latestBody('PROJ-216', 'issues')).toBeFalsy();
-        expect(check).toHaveBeenCalled();
-      } finally {
-        await app.close();
-      }
-    });
-
-    it('returns to implement with a failed check named looks when a state look has no screenshot of the browser test', async () => {
-      const look = {
-        page: 'overview',
-        picture: '/work/brief/attachments/look.png',
-        state: 'menu-open',
-        width: 20,
-        height: 10,
-      };
-      const { app, runs } = await screensRun('PROJ-217', 'src/overview/page.ts', ['overview'], [look]);
-      try {
-        await app.get(PipelineService).step('checks', 'PROJ-217');
-        const run = (await runs.findRun('PROJ-217'))!;
-        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
-        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-217', 'issues')) ?? '[]');
-        expect(issues[0].body).toContain('looks/overview/menu-open-20x10-light.png');
-        expect(issues[0].body).toContain("browser test saves a state's screenshot in its check's artifacts folder");
-        expect(issues[0].failed).toEqual([
-          {
-            repo: 'billing-api',
-            command: 'looks',
-            tail: expect.stringContaining('looks/overview/menu-open-20x10-light.png'),
-          },
-        ]);
-        const capturedPage = join(imagesDir(app.get(AppConfig), 'PROJ-217'), 'checks', '1', 'overview-20x10-light.png');
-        expect(existsSync(capturedPage)).toBe(true);
-      } finally {
-        await app.close();
-      }
-    });
-
-    it('goes on to code-review when a page look has its page screenshot in this round', async () => {
-      const look = { page: 'overview', picture: '/work/brief/attachments/look.png' };
-      const { app, runs } = await screensRun('PROJ-218', 'src/overview/page.ts', ['overview'], [look]);
-      try {
-        await app.get(PipelineService).step('checks', 'PROJ-218');
-        expect((await runs.findRun('PROJ-218'))?.currentStep).toBe('code-review');
-      } finally {
-        await app.close();
-      }
-    });
-
-    it('asks the checks to run the browser checks on every visit while the run has a state look', async () => {
-      const look = {
-        page: 'overview',
-        picture: '/work/brief/attachments/look.png',
-        state: 'menu-open',
-        width: 20,
-        height: 10,
-      };
-      const { app, check } = await screensRun('PROJ-220', 'src/overview/page.ts', ['overview'], [look]);
-      try {
-        await app.get(PipelineService).step('checks', 'PROJ-220');
-        expect(check.mock.calls[0]?.[0]).toMatchObject({ stateLooks: true });
-      } finally {
-        await app.close();
-      }
-    });
-
-    it("goes on to code-review when a state look's screenshot is in the browser test's attempt", async () => {
-      const look = {
-        page: 'overview',
-        picture: '/work/brief/attachments/look.png',
-        state: 'menu-open',
-        width: 20,
-        height: 10,
-      };
-      const { app, runs } = await screensRun('PROJ-219', 'src/overview/page.ts', ['overview'], [look]);
-      try {
-        const shot = join(
-          checkFilesDir(app.get(AppConfig), 'PROJ-219'),
-          '1',
-          'billing-api',
-          '1',
-          'looks/overview/menu-open-20x10-light.png',
-        );
-        mkdirSync(join(shot, '..'), { recursive: true });
-        writeFileSync(shot, 'png');
-        await app.get(PipelineService).step('checks', 'PROJ-219');
-        expect((await runs.findRun('PROJ-219'))?.currentStep).toBe('code-review');
-      } finally {
-        await app.close();
-      }
-    });
-
-    it('does not catch an unreachable renderer: the run waits for docker with its next try', async () => {
-      const { app, runs, capture } = await screensRun('PROJ-214', 'src/overview/page.ts');
-      try {
-        capture.mockRejectedValue(new SwarmloopError('renderer is down', { code: ERROR_CODES.DOCKER_UNAVAILABLE }));
-        await app.get(PipelineService).step('checks', 'PROJ-214');
-        const run = (await runs.findRun('PROJ-214'))!;
-        expect(run.status).toBe('waiting');
-        expect(run.currentStep).toBe('checks');
-        expect(run.attemptsChecks).toBe(0);
-        expect(JSON.parse(run.stateReason ?? '{}')).toMatchObject({ code: 'DOCKER_UNAVAILABLE' });
-      } finally {
-        await app.close();
-      }
-    });
   });
 
   describe('a run whose work no longer merges into its target', () => {

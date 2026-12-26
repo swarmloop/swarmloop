@@ -74,19 +74,18 @@ describe('ProjectEnvironments checks on the toolchain the run changed', () => {
   });
 
   it('returns a head manifest it cannot use to implement and runs nothing', async () => {
-    const { service, input, spawned, stored } = setup({ writes: true });
+    const { service, input, spawned } = setup({ writes: true });
     writeFiles(input.mounts[0].hostPath, { '.swarmloop.json': '{}\n' });
     const failure = await service.check(input).catch((error: unknown) => error);
     const reason = 'the environment definition in the changed files cannot be used';
     expect(failure).toBeInstanceOf(RequiredCheckFailed);
     expect((failure as RequiredCheckFailed).message).toContain(`${basename(input.mounts[0].hostPath)}: ${reason}`);
     expect((failure as RequiredCheckFailed).failed).toEqual([]);
-    expect(stored.filter((item) => item.kind === 'return').at(-1)?.body).toContain(reason);
     expect(spawned).toHaveLength(0);
   });
 
   it('returns a head image that does not build to implement with the build error', async () => {
-    const { service, input, spawned, stored } = setup({
+    const { service, input, spawned } = setup({
       writes: true,
       config: dockerfileManifest,
       files: dockerfile(''),
@@ -95,7 +94,6 @@ describe('ProjectEnvironments checks on the toolchain the run changed', () => {
     });
     writeFiles(input.mounts[0].hostPath, dockerfile('RUN false'));
     await expect(service.check(input)).rejects.toThrow('image build from .swarmloop/Dockerfile failed: step 2 failed');
-    expect(stored.filter((item) => item.kind === 'return').at(-1)?.body).toContain('step 2 failed');
     expect(spawned).toHaveLength(0);
   });
 

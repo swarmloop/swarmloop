@@ -23,6 +23,7 @@ import { ARTIFACTS } from './contract/artifacts';
 import type { InputSpec, Route, StepInput, StepResult } from './contract/step-contract';
 import { BaseStep } from './base-step';
 import { StepContext } from './step-core';
+import { issueOf, latestReturnedNotes } from './shared/visits/handoff';
 import { StepKernel } from './step-kernel';
 import { git } from '../git/git';
 import { Clock } from '../core/clock';
@@ -85,6 +86,26 @@ class TemplateStub extends BaseStep<typeof INPUTS> {
       ],
       handoff: '- stubbed\n',
     };
+  }
+}
+
+/** A checks step that returns to implement with one issue, and brings its own `return` notes when the test gives them. */
+class ReturningStub extends BaseStep<typeof INPUTS> {
+  readonly name: StepName = 'checks';
+  readonly inputs = INPUTS;
+  readonly outputs = [ARTIFACTS.issues, ARTIFACTS.return];
+  own: string | null = null;
+
+  protected work(): Promise<StepResult> {
+    const issues = [issueOf('looks', 'looks failed', 'looks/overview/menu-open.png is missing')];
+    return Promise.resolve({
+      route: { to: 'return', step: 'implement', issues },
+      summary: 'stub returned',
+      outputs: [
+        { artifact: ARTIFACTS.issues, value: issues },
+        ...(this.own === null ? [] : [{ artifact: ARTIFACTS.return, value: this.own }]),
+      ],
+    });
   }
 }
 
@@ -320,6 +341,42 @@ describe('base step', () => {
         const events = (await app.get(StepEventLog).page(run?.id ?? 0, { limit: 500 })).events;
         const commands = events.filter((event) => event.kind === 'command.started' && event.args.includes('--version'));
         expect(commands).toHaveLength(2);
+      } finally {
+        await app.close();
+      }
+    });
+  });
+
+  describe('return notes', () => {
+    async function returned(key: string, own: string | null) {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-base-return-'));
+      const app = await boot(root);
+      const runs = app.get(RunRepository);
+      const seeded = await runs.begin(key, 'checks');
+      seeded.status = 'waiting';
+      await storeRun(runs, seeded);
+      const documents = app.get(DocumentRepository);
+      await documents.putDocument(seeded, 'repos', 'demo\n');
+      await documents.putDocument(seeded, 'return', '## checks\nold failure\n');
+      const step = new ReturningStub(app.get(StepKernel));
+      step.own = own;
+      await step.execute(key);
+      return { app, notes: await latestReturnedNotes(documents, seeded.id) };
+    }
+
+    it('replaces the notes of an earlier return with the notes of its own issues', async () => {
+      const { app, notes } = await returned('BASE-40', null);
+      try {
+        expect(notes).toBe('## looks\nlooks/overview/menu-open.png is missing\n');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('keeps the words of a step that brings its own notes', async () => {
+      const { app, notes } = await returned('BASE-41', '## review\nrename the file\n');
+      try {
+        expect(notes).toBe('## review\nrename the file\n');
       } finally {
         await app.close();
       }
