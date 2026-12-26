@@ -1,14 +1,16 @@
 import { waitsOnMerge } from '../contract/states/waits';
 import 'reflect-metadata';
-import { writeFileSync } from 'fs';
+import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { checkRun, fromSwarmloop } from '../environment/project/config';
 import { EnvironmentService } from '../environment/environment.service';
+import { ENVIRONMENT } from '../environment/project/environments';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { storedState } from '../history/run-state';
 import { RunRepository } from '../history/runs/run.repository';
 import { PLAN_CHANGE, BlockAgentRunner } from './result-answer';
+import { checkDocker } from './check-docker.spec-helpers';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { git, remember } from './runs.spec-helpers';
@@ -38,7 +40,12 @@ describe('a new repository gets its base, CI runs, and a later run gets the mani
         },
       ],
     });
-    flow = await createFlowHarness(KEY, { realHost: true, blocks });
+    flow = await createFlowHarness(KEY, {
+      realHost: true,
+      realSteps: ['checks'],
+      blocks,
+      sandboxCalls: checkDocker(() => 0).calls,
+    });
     flow.fastWaits();
     flow.host.runsWithWorkflow();
     git(flow.tree, ['rm', '-r', '-q', 'src']);
@@ -53,6 +60,7 @@ describe('a new repository gets its base, CI runs, and a later run gets the mani
     jest.restoreAllMocks();
   });
 
+  const runs = () => flow.app.app.get(RunRepository);
   const documents = () => flow.app.app.get(DocumentRepository);
   const show = (file: string) => git(flow.tree, ['show', `HEAD:${file}`]);
 
@@ -83,6 +91,8 @@ describe('a new repository gets its base, CI runs, and a later run gets the mani
     expect(plan.indexOf('base: the project base')).toBeGreaterThanOrEqual(0);
     expect(plan.indexOf('base: the project base')).toBeLessThan(plan.indexOf('ship the field'));
 
+    // The run started on a base with no environment: its record is none, as it was when the run began.
+    await documents().putDocument((await runs().findRun(KEY))!, `${ENVIRONMENT}:demo`, 'null');
     const manifest = { version: 1, image: 'node:22', setup: 'npm ci', cache: ['/home/sandbox/.npm'], checks: CHECKS };
     writeFileSync(join(flow.tree, '.swarmloop.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     writeFileSync(
@@ -92,6 +102,33 @@ describe('a new repository gets its base, CI runs, and a later run gets the mani
     writeFileSync(join(flow.tree, 'AGENTS.md'), '# rules\n\n- the smallest change that does the task\n');
     git(flow.tree, ['add', '.swarmloop.json', '.gitlab-ci.yml', 'AGENTS.md']);
     git(flow.tree, ['commit', '-m', 'chore: project base']);
+
+    await remember(runs(), documents(), KEY, 'checks', 'waiting');
+    await flow.app.pipeline.step('checks', KEY);
+    await flow.app.settled();
+    const returned = (await runs().findRun(KEY))!;
+    expect(returned.currentStep).toBe('implement');
+    expect(await documents().latestBody(KEY, 'return')).toContain('no `architecture` section');
+
+    const always = ['modules', 'boundaries', 'shared-once', 'dangerous-uses', 'supply-chain', 'errors-and-traces'];
+    const review = { review: 'no tool of the stack holds it' };
+    const architecture = {
+      version: 1,
+      has: [],
+      rules: {
+        ...Object.fromEntries(always.map((rule) => [rule, review])),
+        modules: { check: 'npm run lint', proof: 'scripts/modules.proof.test.js' },
+      },
+    };
+    mkdirSync(join(flow.tree, 'scripts'), { recursive: true });
+    writeFileSync(join(flow.tree, 'scripts/modules.proof.test.js'), '// gives the check a bad module\n');
+    writeFileSync(join(flow.tree, '.swarmloop.json'), `${JSON.stringify({ ...manifest, architecture }, null, 2)}\n`);
+    git(flow.tree, ['add', '.swarmloop.json', 'scripts/modules.proof.test.js']);
+    git(flow.tree, ['commit', '-m', 'chore: architecture section']);
+    await remember(runs(), documents(), KEY, 'checks', 'waiting');
+    await flow.app.pipeline.step('checks', KEY);
+    await flow.app.settled();
+    expect((await runs().findRun(KEY))!.currentStep).toBe('code-review');
     git(flow.tree, ['push', 'origin', FEATURE]);
     for (const file of ['.swarmloop.json', '.gitlab-ci.yml', 'AGENTS.md']) expect(show(file)).not.toBe('');
     const script = show('.gitlab-ci.yml')

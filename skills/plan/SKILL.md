@@ -16,6 +16,8 @@ A change reads and writes only what it touches: its cost follows what changed, n
 [shared: plan/limits.md]
 Each item that adds or changes a request, a status change or a background job names the queries it sends: what each one reads, by which index, and how many, a number that does not grow with the data.
 
+An item that adds a route, a table, a job or a page names the rules of /work/brief/skills/plan/architecture-standard.md it meets and the data it gives their tests. When two rules pull apart, the plan names the case and the rule that won.
+
 [shared: plan/agents-section.md]
 Size the work so those agents do it well in one pass: less per checklist item for a weaker agent, more for a stronger one.
 

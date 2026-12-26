@@ -52,7 +52,16 @@ const BRIEF_RULES = [
   "Every check, test or lint rule the brief adds goes into the project's CI in the same change.",
 ];
 
-const BRIEF_SECTIONS = ['Carries out', 'Do', 'Must keep', 'Out of scope', 'Behavior change', 'Pipeline', 'Check'];
+const BRIEF_SECTIONS = [
+  'Carries out',
+  'Do',
+  'Must keep',
+  'Out of scope',
+  'Behavior change',
+  'Pipeline',
+  'Check',
+  'Cost',
+];
 
 const REVISION_SENTENCE =
   "Every `changeTask` and `deleteTask` names the task's revision as your brief shows it. Change a task once per answer, with all the fields you change. A task that changed since your brief is refused, and the refusal shows the task as it is now: decide again on that.";
@@ -118,10 +127,25 @@ describe('the backlog-plan skill', () => {
     expect(skill).not.toContain(line);
   });
 
-  it('has no Rules part in the brief format and numbers the other eight parts', () => {
+  it('has no Rules part in the brief format and numbers the other nine parts', () => {
     expect(skill).not.toContain('`Rules`');
     expect(skill).toContain('1. A first line that says what the task gives.\n2. `Carries out`');
-    expect(skill).toContain('8. `Check`: what is verified and how.\n\n');
+    expect(skill).toContain(
+      '8. `Check`: what is verified and how.\n9. `Cost`: what opening and changing the thing costs and what that grows with, where none is an answer.\n\n',
+    );
+  });
+
+  it('holds the rules of a project rule and its check, and the order of a new project', () => {
+    for (const sentence of [
+      'A new rule of a project comes with its failing check in the same task, or the task says it is a reviewer-only rule.',
+      'When a rule lands, reread the tasks that have not started and change those it makes wrong.',
+      'A rule broken a second time gets first a check task that lists every place it finds, and the fix covers them all.',
+      'The first proposal for a new project follows the order of the planner core',
+      'For an existing repository the map task is written from the code as it stands',
+      "Every other task of that repository depends on it, except the repository's environment task, which the map task of a new repository depends on.",
+    ]) {
+      expect(skill).toContain(sentence);
+    }
   });
 
   it.each(['implement', 'implement-improve'])('%s holds the brief rules once, for every task', (name) => {

@@ -28,12 +28,25 @@ When the requirements name no stack, the plan picks one and says why.
     "<type check command>",
     "<test command>",
     { "name": "<suite> <area>", "run": "<command for one area>", "paths": ["<suite>/<area>/", "<suite>/<shared>/"] }
-  ]
+  ],
+  "architecture": {
+    "version": 1,
+    "has": [],
+    "rules": {
+      "modules": { "check": "<name of a check>", "proof": "<file>" },
+      "boundaries": { "check": "<name of a check>", "proof": "<file>" },
+      "shared-once": { "check": "<name of a check>", "proof": "<file>" },
+      "dangerous-uses": { "check": "<name of a check>", "proof": "<file>" },
+      "supply-chain": { "check": "<name of a check>", "proof": "<file>" },
+      "errors-and-traces": { "review": "<why no check can hold it>" }
+    }
+  }
 }
 ```
 
 - One CI workflow for the repository's code host. It runs on every push to every branch, with no path filter and no branch filter, and it runs every command of the checks and may run more: a command that does not pay for itself in a run's checks runs in CI only, as the checks rule of `architecture/checks-and-the-project-environment.md` decides, and CI keeps every job it has.
-- `ARCHITECTURE.md`, written from the requirements as `Proving the work` in your prompt says: its parts, the one path data takes through them and which part owns which state. The same base serves every repository; an existing repository gets its map from the map task its backlog planner adds first, not from this base.
+- `ARCHITECTURE.md` is not written by the base. A new repository takes its map from the map task before the base, and an existing repository gets its map from the map task its backlog planner adds first.
+- The shared parts of the standard in /work/brief/skills/plan/architecture-standard.md that the project has a use for now, each made when the first module needs it and never as an empty shell.
 - `AGENTS.md` (part c), with the one-path rule: every project keeps one path per mechanism, and a change that adds a second way to do a job the map does once is returned.
 
 ## (b) Checks
@@ -55,6 +68,7 @@ A task that adds or grows a heavy suite splits it this way in the same change.
 - When the project has more than one layer, the rule of which layer may import which.
 - The build, when the project builds.
 - When the project ships a runnable service, a smoke check that starts it the way a user will and checks that it answers.
+- The checks of the standard in /work/brief/skills/plan/architecture-standard.md, one check for each rule that applies, each with its proof, a test that gives the check a small piece of bad code or data and passes only when the check refuses it, and the `architecture` section of the environment's own file, which names for each rule that applies its check and proof, or `review`, or `changed`, as the standard says.
 - When the project has pages, `screens` in `.swarmloop.json` with every page, its fixture data, the sizes 1440x900 and 390x844 and each colour scheme the app draws, and a check with `"browser": true` that runs the project's browser tests on swarmloop's renderer (`SWARMLOOP_CDP_URL` and `SWARMLOOP_APP_URL`), never a browser of its own.
   A task that adds a page adds it to `screens`; the person's words change the widths or the schemes.
   The project's screenshot compare reads `design.tolerance` and `design.compare` from `.swarmloop.json`.
@@ -68,6 +82,7 @@ Rules for every change. Each is checked by a check or by a reviewer reading the 
 - Changes: the smallest change that does the task. Fix the cause, not the symptom. One general rule, no special case for one input or one name. A capability goes away only when the task says so. No new dependency unless the task needs it.
 - Architecture: every project keeps one path per mechanism. A change that adds a second way to do a job the map does once, a second copy of shared state, or a second read of data the flow already holds is returned, and a mechanism change that leaves the map untrue is returned with it.
 - Code: an external service sits behind an interface of its kind. Time, configuration and logs each go through one place. No value that belongs in the settings is written in the code. A secret is never logged, put in a URL or sent to a client.
+- Each rule whose entry is `review` is written here as a rule the reviewer reads by hand. `AGENTS.md` names the sample module as the example of the shape of a module.
 - Database changes are migrations, and a migration never edits an older one.
 - Code, comments and commit messages are in one language, English unless the requirements say otherwise.
 
@@ -81,5 +96,7 @@ Rules for every change. Each is checked by a check or by a reviewer reading the 
 - In the repository's own CI, where there is no server, the same compose file is started with `docker compose up --wait`, and that function uses `docker compose exec` and `docker compose restart`.
 - A test changes a service's code by editing `/swarmloop/services/<name>` and restarting the service.
 - A test moves the clock by writing `/swarmloop/clock/now` in libfaketime's form `@YYYY-MM-DD HH:MM:SS`.
+
+A repository that already has its checks is not touched by this base. The order of a new project (the map, the base, the sample module) and whose words win are those of the planner core.
 
 Every task after the base adds its own tests on top of it.

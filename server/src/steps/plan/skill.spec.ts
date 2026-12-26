@@ -152,6 +152,7 @@ describe('the proving rule', () => {
       'Its recorded tests pass unchanged on the new code, and a difference is a bug or one the requirements name',
       '`ARCHITECTURE.md`, written from the requirements: its parts, the one path data takes through them and which part owns which state',
       'The requirements reviewer returns work whose combinable features have no scenario test',
+      'The map task of a new project gives it an `ARCHITECTURE.md`',
     ]) {
       expect(proving).toContain(phrase);
     }
@@ -466,5 +467,32 @@ describe('the rewrite method', () => {
     expect(method).toContain(
       "The closing task of milestones 3 and 4 lists in its account, for its merge request, the behaviors recorded, those that hold and each named difference, with the numbers of the parity report's verdict.",
     );
+  });
+});
+
+describe('the architecture standard in the plan', () => {
+  const standard = '/work/brief/skills/plan/architecture-standard.md';
+
+  it('has the core give the order of a new project, the small project and whose words win', () => {
+    for (const phrase of [
+      standard,
+      'Then the map task, with its own review, before any product code',
+      'Then one whole sample module, with rights, a list, a writing form and a background effect where the project has them',
+      'each gap its review names has become a check',
+      'its access test and its growth test by hand',
+      'A small project (one module, a library, a command line tool) does the map, the base and the sample in one task.',
+      'With only "build it" or "rewrite it" said, all of it applies and nobody is asked.',
+      'No step waits for a person because of this.',
+      'taking a check out or adding an exception to one is such a weakening',
+    ]) {
+      expect(core).toContain(phrase);
+    }
+  });
+
+  it('has an item that adds a route, a table, a job or a page name its rules and their test data', () => {
+    expect(raw).toContain(
+      `An item that adds a route, a table, a job or a page names the rules of ${standard} it meets and the data it gives their tests.`,
+    );
+    expect(raw).toContain('When two rules pull apart, the plan names the case and the rule that won.');
   });
 });
