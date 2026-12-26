@@ -9,6 +9,24 @@ describe('withAttachments', () => {
     expect(withAttachments(PROMPT, [], [{ key: 'EPIC-1', names: [], images: false }])).toBe(PROMPT);
   });
 
+  it('says where the files the checks kept are, read only, and allows reading them', () => {
+    const prompt = withAttachments(PROMPT, [], [], true);
+    expect(prompt).toContain('Attachments:');
+    expect(prompt).toContain('- /work/brief/images/check-files/');
+    expect(unallowedReads(prompt)).toEqual([]);
+  });
+
+  it('lists the check files beside the run own files', () => {
+    const prompt = withAttachments(PROMPT, ['a.md'], [], true);
+    expect(prompt).toContain('- /work/brief/attachments/a.md');
+    expect(prompt).toContain('- /work/brief/images/check-files/');
+    expect(unallowedReads(prompt)).toEqual([]);
+  });
+
+  it('gives the prompt as it is when the checks kept no files', () => {
+    expect(withAttachments(PROMPT, [], [], false)).toBe(PROMPT);
+  });
+
   it('lists the files of the run alone as before, whatever the epics argument', () => {
     const own = withAttachments(PROMPT, ['a.md']);
     expect(own).toContain(
