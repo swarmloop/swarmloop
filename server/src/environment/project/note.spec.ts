@@ -113,8 +113,8 @@ describe('withEnvironment', () => {
     const prompt = 'Task: update docs. Do not run tests. Do not change CI configuration.';
     const text = withEnvironment(prompt, environmentNote(record));
     expect(text.startsWith(prompt)).toBe(true);
-    expect(text).toContain('Preserve explicit restrictions from the original task');
-    expect(text).toContain('A sandbox test ban copied from those stages into a checklist');
+    expect(text).not.toContain('Preserve explicit restrictions');
+    expect(text).not.toContain('A sandbox test ban');
   });
 
   it('names the hosts of the manifest besides the registries, and only for an agent that has registries', () => {

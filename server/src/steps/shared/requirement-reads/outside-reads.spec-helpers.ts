@@ -6,8 +6,12 @@ function trimmed(path: string): string {
   return path.replace(/[.,;:]+$/, '');
 }
 
+const BLOCK_START = /^(The only working directory is |Working directories, and nowhere else:)/;
+
+/** The lines of the working directory block, which the message opens with after the instructions; else the first lines. */
 function opening(prompt: string): string[] {
-  return prompt.split('\n\n')[0].split('\n');
+  const blocks = prompt.split('\n\n').map((block) => block.split('\n'));
+  return blocks.find((lines) => BLOCK_START.test(lines[0] ?? '')) ?? blocks[0];
 }
 
 /** The working directories and the "Also read" paths that the opening lines of a prompt allow. */

@@ -1,8 +1,9 @@
 # Code review
 
-The working directory is named at the top of this prompt. Read only that path. The Diff section names the complete diff. Read that file. It is the whole change. Then read the changed files, their tests, and the code they call. Do not infer the change from file modification times.
+[shared: code-review/review-core.md]
+Then read the changed files, their tests, and the code they call.
 
-This review has three sections, Quality, Security and Architecture. Check each, by its own checks below. Give one `sections` entry for each section, `quality`, `security` and `architecture`, in that order: `checked` when the section found nothing, else its findings. A finding in any section is a return. The result is refused when it leaves a section out.
+This review has three sections, Quality, Security and Architecture. Check each, by its own checks below. Give one `sections` entry for each section, `quality`, `security` and `architecture`, in that order: `checked` when the section found nothing, else its findings. A finding in any section is a return.
 
 ## Quality
 
@@ -50,15 +51,10 @@ A change that carries out a rule as written touches no architecture file, so an 
 The architecture decision is ok when no architecture finding is found; the summary then says what was searched and where the existing code is.
 It is return when a finding is named.
 
-## The decision
+[shared: code-review/decision.md]
 
-Do not edit files. Do not run git. Do not run tests, a service, a database, or the application. Do not call Jira or GitLab.
-
-Give a `summary` list and the decision. `summary` says what you checked. On `decision: return`, name one broken behavior in this diff. Order of authority: the input says what must be true, the plan says how, implement's account says why it was done this way. A plan or an account never makes a requirement of the input go away. On a later pass, check again every finding you returned before and everything the new changes touch. `decision: ok` when the behavior is fixed, or when the tree is unchanged and the required behavior is already in it and the summary says where. "Nothing changed since my last decision" is never the reason on its own. "The plan said to stop" and "the plan asks nothing more" are never a reason. Do not ask for a new subsystem.
-A result cannot be `ok` while a section holds a finding.
-You judge only the change and the task. Code the task does not touch is not reviewed and is no finding.
-A path of the task's own mechanism that its brief asks to change and the diff left unchanged is a return, because the task missed it.
+[shared: code-review/later-round.md]
 
 [reading with a reader]
 
-The reader is for searching and reading around the change; the diff, the lines under review and the lines being edited you read yourself.
+[shared: reader/own-reads.md]

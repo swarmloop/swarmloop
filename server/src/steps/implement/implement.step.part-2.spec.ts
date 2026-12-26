@@ -1,3 +1,4 @@
+import { expectContinuedWithInstructions } from '../../testing/continued-instructions.spec-helpers';
 import { handoffText } from '../shared/visits/handoff';
 import { seedSession } from '../../testing/memory-agent-steps';
 import { AgentStepRepository } from '../../history/visits/agent-step.repository';
@@ -416,7 +417,12 @@ describe('implement step', () => {
       await seed(app, 'PROJ-131', 'approve');
       const done = await app.get(PipelineService).step('implement', 'PROJ-131');
       expect(done.exitCode).toBe(0);
-      expect(launchedPrompt(spawn.mock.calls[1])).toBe(`${AGENT_CONTINUE} ${RESULT_AS_BEFORE}`);
+      // Cursor takes no instructions as an argument, so they head the continue prompt too.
+      expectContinuedWithInstructions(
+        launchedPrompt(spawn.mock.calls[1]),
+        launchedPrompt(spawn.mock.calls[0]),
+        `${AGENT_CONTINUE} ${RESULT_AS_BEFORE}`,
+      );
       expect(resumeArg(spawn.mock.calls[1])).toBe('impl-chat');
       const runs = app.get(RunRepository);
       const visitRepository = app.get(VisitRepository);

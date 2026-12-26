@@ -36,6 +36,8 @@ interface FailoverTarget extends EffortFields {
   brief?: string;
   /** The full prompt for a new chat on the given runtime. A prompt built for another runtime may miss rule files it loads by itself. */
   briefFor?: (runtime: RuntimeName) => string;
+  /** The role's skill and project rules for a runtime. The request keeps it, so the agent it moves to gets that runtime's text. */
+  instructionsFor?: (runtime: RuntimeName) => string;
   freshPrompt?: string;
   resume?: boolean;
   auto?: boolean;

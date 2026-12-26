@@ -29,8 +29,11 @@ const manifest = (screens: object | undefined) => ({
   '.swarmloop.json': JSON.stringify({ version: 1, image: 'node:22-bookworm', checks: ['npm test'], screens }),
   'DESIGN.md': '# Design rules\n\nOne meaning per color.\n',
 });
-const reviewerPrompt = (blocks: BlockAgentRunner, name: string) =>
-  blocks.prompts.find((launch) => launch.step === `code-review-${name}`)?.prompt ?? '';
+/** What a reviewer was given: its instructions, then its message. */
+const reviewerPrompt = (blocks: BlockAgentRunner, name: string) => {
+  const launch = blocks.prompts.find((found) => found.step === `code-review-${name}`);
+  return `${launch?.instructions ?? ''}\n\n${launch?.prompt ?? ''}`;
+};
 
 describe('a change to a named screen is captured for the implementer and in the checks, and the requirements reviewer looks', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;

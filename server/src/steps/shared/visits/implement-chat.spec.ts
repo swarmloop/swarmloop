@@ -74,6 +74,8 @@ describe('implement chat', () => {
     expect(await chat().ask(RUN, ['demo'], 'fill it', mergeRequestText)).toEqual({ value: { text: 'filled' } });
     expect(requests[0]).toMatchObject({ step: 'implement', tools: 'none', mode: 'plan', prompt: 'fill it' });
     expect(requests[0]?.result).toBe(mergeRequestText);
+    // The question is a launch of the implement role: its skill comes as instructions, not in the message.
+    expect(requests[0]?.instructionsFor?.('claude')).toContain('# Implement');
   });
 
   it('throws HostUnavailable when the model host did not answer', async () => {

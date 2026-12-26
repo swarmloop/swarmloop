@@ -31,6 +31,8 @@ export interface ModelStepContext {
     project?: ProjectLaunch;
     /** The full prompt for a new chat on the given runtime, when the launch moves to another agent after a provider limit. */
     briefFor?: (runtime: RuntimeName) => string;
+    /** The role's skill and the project's rules for the runtime that runs the launch: the agent's instructions, which the prompts do not repeat. */
+    instructionsFor?: (runtime: RuntimeName) => string;
     /** The project launch for the runtime of another agent, when the launch moves to one after a provider limit. */
     projectFor?: (runtime: RuntimeName) => Promise<ProjectLaunch | undefined>;
     /** The step took the agent place for this call and its services: every launch of the call, relaunches and failover included, runs without taking another. */

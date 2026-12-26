@@ -210,6 +210,26 @@
     {
       "file": "compose.override.yml",
       "pattern": "data[^\\n]*:/app/dashboard"
+    },
+    {
+      "file": "server/src",
+      "pattern": "A behavior it removes is not a missing requirement"
+    },
+    {
+      "file": "server/src",
+      "pattern": "is required and is never returned"
+    },
+    {
+      "file": "server/src",
+      "pattern": "A pipeline return changes the code or the failed test"
+    },
+    {
+      "file": "server/src",
+      "pattern": "The limit is a safety limit against a runaway plan"
+    },
+    {
+      "file": "server/src",
+      "pattern": "Check the checklist in this message for correctness"
     }
   ],
   "folders": {

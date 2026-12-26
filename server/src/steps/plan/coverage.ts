@@ -30,6 +30,7 @@ export function checkedCoverage(
       mounts: visit.mounts,
       result: visit.asked,
       check: launch.check,
+      instructionsFor: launch.instructionsFor,
       continuePrompt: planContinue(),
       read: (value) => completePlan(value as Partial<PlanResult>),
       listOf: () => list,

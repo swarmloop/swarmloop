@@ -63,17 +63,6 @@ describe('drawingPromptLines', () => {
     });
     expect(failed).toContain('The page as it is now could not be captured.');
   });
-
-  it('say the drawing is a file of the run and never of the repository, and name the fixture and the scene marker', () => {
-    const text = drawingPromptLines({
-      environment: DRAWINGS_ENVIRONMENT,
-      pages: ['overview'],
-      baseline: BASELINE,
-    }).join('\n');
-    expect(text).toContain('never a file of the repository');
-    expect(text).toContain('fixture');
-    expect(text).toContain('aria-busy="true"');
-  });
 });
 
 describe('the plan prompt line of the pages a run checks', () => {

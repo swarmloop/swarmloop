@@ -12,15 +12,28 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
    Every agent start passes it, a backlog planner turn's included.
    For a turn the fingerprint is its brief, compared with the backlog's last finished turn, and a relaunch of the same turn (after a wait, a crash or a failure) is not a new start; the money limit is `MAX_RUN_USD` on the turn's own spend; the start is recorded on the turn; and a person's Resume goes past the input and money checks.
 2. **The launch** resolves the role's agent, from the person's saved agents or else the env lists.
-   It builds the prompt from:
+   It gives the agent system instructions, built at the launch for the runtime that runs it, from:
    - the step's skill;
-   - the `AGENTS.md` of each mounted repository;
+   - the `AGENTS.md` of each mounted repository, and the design rules of one that names screens;
+   - one language rule and the foreground rule.
+
+   Every launch has them, a new chat, a resumed one, a continue and a restart of a lost chat.
+   A runtime passes them through its `instructionsArgs`: Claude reads a file in the run's brief folder (`/work/brief/instructions/<step>.md`) and keeps its default snapshot, so a chat keeps one text and a compaction renders it again from the launch.
+   A runtime without such args (Codex, Cursor) gets the same text at the head of every message.
+   A chat that several roles share (research, plan and plan-improve) keeps the instructions of its first request on Claude, whatever file a later launch passes.
+   The launch notes, in the chat's state folder, the instructions a new chat is opened with; a launch that resumes the chat with other instructions passes its file and also puts the same text at the head of its message.
+   A launch that resumes a chat opened with its own instructions does not head its message.
+   A launch moved to another runtime by a limit gets the instructions of that runtime.
+   A launch with no skill (a conflict agent) has only the language and foreground rules.
+   The call log shows the instructions followed by the message as the request.
+
+   The message holds only the visit's data and its ask:
    - the requirements brief and the step's declared documents;
    - the run's attachments;
    - for a part of an epic, where the attachments and images of each epic above it are;
    - for a child run, its parent's tasks, results and contract, but only what changed since its last prompt.
 
-   The prompt starts with one language rule, built from the `language` in the settings of the person the launch is for: the run's starter (for a part of an epic, the starter of its parent), or the backlog's owner for a planner turn.
+   The language rule is built from the `language` in the settings of the person the launch is for: the run's starter (for a part of an epic, the starter of its parent), or the backlog's owner for a planner turn.
    Its first sentence is `Write in <language>, even when the request is in another language.`
    For any language but English a second sentence follows: ``Code, comments, documentation and every other file in a repository, commit messages, and the `change` of a result are in English, unless the project's own rules name another language.``
    With no person, a machine token or no saved language the rule is English, and it is read at every launch, so a change of the setting holds from the next one.
