@@ -81,7 +81,7 @@ describe('a backlog planner turn sends its commands to a run that waits on a que
       plan: [adds],
       'plan-improve': [improved],
     });
-    flow = await createFlowHarness(KEY, { blocks, realImplement: 'all' });
+    flow = await createFlowHarness(KEY, { blocks, realImplement: 'all', env: { RUNS_PARALLEL: '4' } });
   });
 
   afterEach(() => {

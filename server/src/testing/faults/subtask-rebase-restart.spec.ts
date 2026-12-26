@@ -18,7 +18,7 @@ describe('a server restart during a rebase in an epic', () => {
   const runs = () => flow.app.app.get(RunRepository);
 
   beforeEach(async () => {
-    flow = await createFlowHarness(KEY, { realHost: true, taskWorktrees: true });
+    flow = await createFlowHarness(KEY, { realHost: true, taskWorktrees: true, env: { RUNS_PARALLEL: '4' } });
   });
   afterEach(() => {
     jest.restoreAllMocks();
