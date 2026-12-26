@@ -4,7 +4,7 @@ import { agentFor } from '../../config/agents/agents';
 import { resolveRepoRoot } from '../../config/env/repo-root';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import type { InterruptionNote } from '../../contract/states/interruption';
-import { REASON, type StateReason } from '../../contract/states/run-state';
+import type { StateReason } from '../../contract/states/run-state';
 import type { StepName } from '../../contract/steps/steps';
 import { barrier } from '../../core/runtime/barrier';
 import { Clock } from '../../core/clock';
@@ -18,7 +18,7 @@ import { CommandRepository } from '../../history/commands/command.repository';
 import { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
-import { recoveringSince, writeRunState } from '../../history/run-state';
+import { writeRunState } from '../../history/run-state';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import type { VisitDraft } from '../../history/visits/visit';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -134,64 +134,31 @@ export class RunSettler {
   }
 
   /**
-   * `slept` holds the host suspensions the reconciler's timer saw, taken off the wait for a container. `decide` is
-   * called once, after everything that takes time (the probes, the kill, the charge) and right before the visit is
-   * written, so a Stop that came while the attempt was settled is seen. Its answer is applied in the same
+   * The one rule for every attempt a stopped server left: the containers of the attempt are ended first, then the cut
+   * visit is stored, whether or not a result was stored before the restart. A docker that does not answer, or a
+   * container that cannot be ended, blocks the run with its attempt, so no container is left beside a new one.
+   * `decide` is called once, after everything that takes time (the probes, the kill, the charge) and right before the
+   * visit is written, so a Stop that came while the attempt was settled is seen. Its answer is applied in the same
    * transaction: a relaunch leaves the run `waiting` with the `resume` command stored, anything else leaves it
    * `failed`. Returns the decision it applied, or null when it stored no visit.
-   *
-   * The one place that decides whether to wait for a container a dead process left: the run waits `RECOVER_WAIT_MS`
-   * only while a running container of the attempt can still give its result after the restart. A container whose
-   * result is lost is stopped at once and the attempt is settled with no wait.
    */
-  async settleAttempt(
-    run: RunEntity,
-    slept: readonly { at: number; ms: number }[],
-    decide: () => Promise<RelaunchDecision>,
-  ): Promise<RelaunchDecision | null> {
-    if (run.activeAttempt !== null && (await this.events.hasResult(run.id, run.currentStep, run.activeAttempt))) {
-      await this.recordInterrupted(run);
-      return this.interrupted(run, decide);
-    }
+  async settleAttempt(run: RunEntity, decide: () => Promise<RelaunchDecision>): Promise<RelaunchDecision | null> {
     const attemptId = run.activeAttempt;
-    const container = attemptId === null ? false : await this.probe(attemptId);
-    if (container === null) {
+    if (attemptId !== null && !(await this.endContainers(attemptId))) {
       await this.blocked(run);
       return null;
     }
-    const awaited = container ? await this.sandbox.attemptAwaited(attemptId!) : false;
-    if (awaited === null) {
-      await this.blocked(run);
-      return null;
-    }
-    if (container && !awaited) {
-      if (!(await this.sandbox.killAttempt(attemptId!))) {
-        await this.blocked(run);
-        return null;
-      }
-    } else if (container) {
-      const since = recoveringSince(run);
-      if (since === null) {
-        await this.runs.change(run.key, (row) => {
-          writeRunState(row, {
-            status: 'running',
-            ownerPid: null,
-            reason: { code: REASON.recovering, message: this.clock.iso() },
-            facts: { recovering: true },
-          });
-        });
-        return null;
-      }
-      const asleep = slept.filter((gap) => gap.at > since).reduce((sum, gap) => sum + gap.ms, 0);
-      if (this.clock.now() - since - asleep < this.config.env.RECOVER_WAIT_MS) return null;
-      if (!(await this.sandbox.killAttempt(attemptId!))) {
-        await this.blocked(run);
-        return null;
-      }
-    }
-    if (run.currentStep === 'merge-request') await this.confirmMergeRequest(run);
+    const stored = attemptId !== null && (await this.events.hasResult(run.id, run.currentStep, attemptId));
+    if (!stored && run.currentStep === 'merge-request') await this.confirmMergeRequest(run);
     await this.recordInterrupted(run);
     return this.interrupted(run, decide);
+  }
+
+  /** Ends the containers of the attempt. False when docker stays silent or a container could not be ended. */
+  private async endContainers(attemptId: string): Promise<boolean> {
+    const running = await this.probe(attemptId);
+    if (running === null) return false;
+    return !running || (await this.sandbox.killAttempt(attemptId));
   }
 
   /**
@@ -301,7 +268,7 @@ export class RunSettler {
       startedAt: run.stepStartedAt ?? run.updatedAt,
       finishedAt: now,
       durationMs: elapsed(run.stepStartedAt, this.clock.now()),
-      status: 'failed',
+      status: run.leftAt ? 'interrupted' : 'failed',
       exitCode: 1,
       killReason: 'process died',
       tokensIn: charge.tokensIn,

@@ -229,7 +229,7 @@ describe('reconciler waits and automatic tries', () => {
       expect(visit).toMatchObject({ status: 'failed', killReason: 'process died' });
     });
 
-    it('waits for a container that still runs once docker answers', async () => {
+    it('ends a container that still runs once docker answers, and settles the run', async () => {
       const attemptRunning = jest.fn().mockResolvedValue(null);
       const world = await boot({ attemptRunning });
       const run = await world.app.get(RunRepository).begin(KEY, 'implement');
@@ -238,7 +238,10 @@ describe('reconciler waits and automatic tries', () => {
 
       await world.app.get(Reconciler).resumeWaits();
 
-      expect(await world.app.get(RunRepository).findRun(KEY)).toMatchObject({ status: 'running', state: 'working' });
+      const stored = (await world.app.get(RunRepository).findRun(KEY))!;
+      expect(stored.status).toBe('waiting');
+      const [visit] = await world.app.get(VisitRepository).listStats(stored.id);
+      expect(visit).toMatchObject({ status: 'failed', killReason: 'process died' });
     });
 
     it('resumes a run with no attempt once docker answers', async () => {

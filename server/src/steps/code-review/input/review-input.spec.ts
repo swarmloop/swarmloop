@@ -32,6 +32,12 @@ describe('retrying a code review', () => {
     expect(retrying(opened('waiting', failed))).toBe(true);
     expect(retrying(opened('waiting', [...failed, { step: 'code-review', status: 'done' }]))).toBe(false);
   });
+
+  it('retries after a code-review visit that a planned restart cut and stored interrupted', () => {
+    const cut = [{ step: 'code-review', status: 'interrupted', killReason: 'process died' }];
+    expect(retrying(opened('waiting', cut))).toBe(true);
+    expect(retrying(opened('waiting', [{ step: 'code-review', status: 'interrupted', killReason: null }]))).toBe(false);
+  });
 });
 
 describe('the interrupted code review attempt', () => {

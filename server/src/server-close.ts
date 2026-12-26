@@ -16,14 +16,24 @@ interface SignalTarget {
   exit(code: number): void;
 }
 
+/**
+ * A stop signal is a planned restart. The first thing the closing server does is `leave`, which stores on the runs it
+ * owns that it leaves them, before anything closes; a leave that fails is logged and the close goes on.
+ */
 export function closeOnStop(
   app: Closable,
+  leave: () => Promise<void>,
   logger: Pick<LoggerService, 'log' | 'error'> = new Logger('ServerClose'),
   target: SignalTarget = process,
 ): void {
   let closing = false;
   const close = async (signal: NodeJS.Signals): Promise<void> => {
     logger.log(`Closing: ${signal}`);
+    try {
+      await leave();
+    } catch (error) {
+      logger.error(`Leave mark failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
     try {
       await app.close();
       await backgroundWork.closeProcessOwners();
