@@ -12,6 +12,8 @@ import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { AttachmentStore } from '../../history/files/attachment-store';
+import { REASON } from '../../contract/states/run-state';
+import { storedState } from '../../history/run-state';
 import { isPlannedRun } from '../../history/backlog/task-rows';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../history/entities';
@@ -137,6 +139,13 @@ describe('BacklogStart', () => {
     await started(test).start(request());
 
     expect(test.stored).toMatchObject({ startedBy: 'ada', agents, title: 'Ship the field' });
+  });
+
+  it('stores the claimed run as queued for its turn, so it holds its place until its first step is claimed', async () => {
+    const test = doubles();
+    await started(test).start(request());
+
+    expect(storedState(test.stored)).toMatchObject({ state: 'waiting', reason: { code: REASON.queued } });
   });
 
   it('records the state of main the task started on', async () => {

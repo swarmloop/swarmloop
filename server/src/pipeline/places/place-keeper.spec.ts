@@ -151,6 +151,55 @@ describe('PlaceKeeper', () => {
     });
   });
 
+  it('follows the runs that start and end with an empty line: the hand-out of a run change reads the count', async () => {
+    await withKeeper(4, async (keeper, db) => {
+      await holding(db, 'a');
+      await holding(db, 'b');
+      expect(keeper.held()).toBe(0);
+
+      await keeper.handOut(new Set(['a', 'b']));
+      expect(keeper.held()).toBe(2);
+
+      await toCi(db, 'a');
+      await keeper.handOut(new Set(['a']));
+      expect(keeper.held()).toBe(1);
+    });
+  });
+
+  it('holds the count of the places held now through a take, the starts, the release and the end of the runs', async () => {
+    await withKeeper(4, async (keeper, db) => {
+      const grant = (await keeper.take([offer('epic:a', 'backlog:1', 2)])).get('epic:a');
+      expect(grant?.places).toBe(2);
+
+      // The source starts its two runs and gives the places back; nothing waits in the line any more.
+      await holding(db, 'x');
+      await holding(db, 'y');
+      await keeper.release('epic:a', 2);
+      await keeper.handOut(new Set(['x', 'y']));
+      expect(keeper.held()).toBe(2);
+
+      await db.app.get(DataSource).getRepository(RunEntity).update({ key: 'x' }, { state: 'done' });
+      await keeper.handOut(new Set(['x']));
+      expect(keeper.held()).toBe(1);
+
+      await toCi(db, 'y');
+      await keeper.handOut(new Set(['y']));
+      expect(keeper.held()).toBe(0);
+    });
+  });
+
+  it('counts a kept place only while it fits the limit, as a source that started its run has not released it yet', async () => {
+    await withKeeper(2, async (keeper, db) => {
+      await holding(db, 'busy');
+      expect((await keeper.take([offer('epic:a', 'backlog:1', 1)])).get('epic:a')).toEqual({ places: 1, held: 2 });
+
+      await holding(db, 'started');
+      const grant = (await keeper.take([offer('epic:b', 'backlog:2', 1)])).get('epic:b');
+
+      expect(grant).toEqual({ places: 0, held: 2 });
+    });
+  });
+
   it('sends no query for a hand-out with an empty line and nothing kept', async () => {
     await withKeeper(4, async (keeper) => {
       const counts: number[] = [];

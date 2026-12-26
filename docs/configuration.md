@@ -82,9 +82,7 @@ An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `cla
 | `EPIC_REPLAN_EVERY_MERGE` | `true` | `true`: after every merged task the epic's planner looks at it before the tasks that depend on it start. `false`: only when the task differs from its plan. |
 | `SPLIT` | `auto` | `auto`: the planner may split a big task into tasks of an epic. `off`: it never does. It is set per server, not per run. |
 | `SPLIT_MAX_TASKS` | `48` | The most tasks a split plan may have. |
-| `RUNS_PARALLEL` | `4` | How many runs work at once on the whole server: a backlog task, a part of an epic and a run started by hand alike. |
-| `SUBTASKS_PARALLEL` | `3` | How many tasks of one epic run at once. |
-| `BACKLOG_PARALLEL` | `3` | How many backlog tasks hold a place at once on the whole server: a task holds one while its run or a subtask of it works or waits for a free agent place or the server's pause. |
+| `RUNS_PARALLEL` | `4` | How many runs work at once on the whole server: a backlog task, a part of an epic and a run started by hand alike. A run holds a place while a step of it is going or while its start is accepted and not taken up yet. A run in its pipeline step (waiting for CI), an epic while the server's pass over its parts runs, and every other wait hold none. |
 | **Paths and server addresses** | | |
 | `SWARMLOOP_ROOT` | empty: found automatically | Where the server's own files are, when it cannot find them. |
 | `SWARMLOOP_REPOS` | empty: every repository in the checkouts volume | A comma-separated list of repository folder names. The server only works in these; a run that names another repository is refused. |

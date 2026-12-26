@@ -7,6 +7,7 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { RunRepository } from '../../history/runs/run.repository';
+import { REASON } from '../../contract/states/run-state';
 import { plannedReason } from '../../history/backlog/task-rows';
 import { ownerColumns, writeRunState } from '../../history/run-state';
 import { TuningLogs } from '../../pipeline/backlog/checks-report/tuning-logs';
@@ -54,7 +55,8 @@ export class BacklogStart implements OnModuleInit {
             Object.assign(run, ownerColumns(owner, agents, run.createdAt));
             run.title ||= title;
             run.mainAtStart = mains;
-            writeRunState(run, { status: 'waiting' });
+            // Queued for its turn from the claim until its first step is claimed: the run holds its place in between.
+            writeRunState(run, { status: 'waiting', reason: { code: REASON.queued, message: 'queued for its turn' } });
           },
           revision,
         ),

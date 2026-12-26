@@ -20,6 +20,7 @@ import { storedState } from '../history/run-state';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { epicTaskInputs } from './epic-task-inputs';
 import { EtaSummary } from './eta-summary';
+import { PlaceKeeper } from './places/place-keeper';
 import { relaunchSteps } from './relaunch';
 
 /**
@@ -80,6 +81,7 @@ export class RunEtaKeeper implements OnModuleDestroy {
     private readonly clock: Clock,
     private readonly documents: DocumentRepository,
     private readonly config: AppConfig,
+    private readonly places: PlaceKeeper,
   ) {
     this.stops = [figures.onRunSeen((run) => this.hear(run)), summary.onChanged(() => this.workAll())];
   }
@@ -168,11 +170,15 @@ export class RunEtaKeeper implements OnModuleDestroy {
     await this.keep(run, estimate ?? null);
   }
 
-  /** The estimate of an epic: the longest chain of its tasks' stored estimates, plus its own next steps; its own once no task is left. */
+  /**
+   * The estimate of an epic: the longest chain of its tasks' stored estimates, plus its own next steps; its own once no task is left.
+   * The tasks share `RUNS_PARALLEL` among the runs that hold a place now, at least 1, read from the place keeper's memory.
+   */
   private async epicEstimate(run: EtaRun, own: RunEta, table: EtaTable, now: string): Promise<RunEta> {
     const plan = parseSubtasks(await this.documents.latestBody(run.key, SUBTASKS_KIND));
     const tasks = epicTaskInputs(plan, await this.store.tasksOf(run.id), Date.parse(now));
-    return epicEta(run.currentStep, own, tasks, table, this.config.env.SUBTASKS_PARALLEL, now) ?? own;
+    const parallel = Math.max(1, this.config.env.RUNS_PARALLEL / Math.max(1, this.places.held()));
+    return epicEta(run.currentStep, own, tasks, table, parallel, now) ?? own;
   }
 
   /** Stores the estimate of a run. A subtask whose estimate changed moves its epic's, so the epic is worked out again. */

@@ -195,8 +195,6 @@ services:
       - SPLIT
       - SPLIT_MAX_TASKS
       - RUNS_PARALLEL
-      - SUBTASKS_PARALLEL
-      - BACKLOG_PARALLEL
       - SWARMLOOP_REPOS
       - GIT_AUTHOR_NAME
       - GIT_AUTHOR_EMAIL
