@@ -102,9 +102,10 @@ export class CommandHandlers implements OnModuleInit, OnApplicationBootstrap {
     );
   }
 
-  /** The commands a server that stopped left behind: the reconciler settles them. */
+  /** The commands a server that stopped left behind: the reconciler settles them, then hands back the starts nothing owns. */
   async onApplicationBootstrap(): Promise<void> {
     await this.reconciler.reconcileCommands();
-    await this.reconciler.resumeSubtaskParents();
+    await this.reconciler.handBackUnclaimedStarts();
+    await this.reconciler.resumeSubtaskParents(true);
   }
 }

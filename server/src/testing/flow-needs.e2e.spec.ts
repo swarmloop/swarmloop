@@ -329,10 +329,12 @@ describe('a task that needs a sibling waits for it', () => {
 
   it('lets a task that waits for a sibling free its slot, so the sibling can start', async () => {
     await flow.close();
-    flow = await createFlowHarness(KEY, { env: { SUBTASKS_PARALLEL: '1' } });
+    flow = await createFlowHarness(KEY, { env: { RUNS_PARALLEL: '1' } });
     await seedEpic([task('a'), task('b')]);
     expect(await statuses()).toEqual({ a: 'running', b: 'waiting' });
     await needs('a', 'implement', '- b: the retry policy');
+    // The place a freed is kept for the epic and its pass is woken by that event: a direct pass would race it.
+    await flow.app.settled();
 
     await pass();
 

@@ -85,13 +85,16 @@ Its implement step is the **split pass**, which runs on every change and in this
    A need outside `depends` on an open sibling gets its new edge from this pass and then waits, and is held like the others.
    A need on a sibling that depends on the part, or on a task that does not exist or that merged before the need was written, is not held and keeps its own path: a refusal or a question.
 5. Follow each task's state from its run.
-   A task marked running whose run never started (waiting at requirements, with no attempt), such as the new run `open` makes after a replay removed the old one, has its run launched through the one part delivery, and stays running.
+   A task marked running whose run never started (waiting at requirements, with no attempt), such as the new run `open` makes after a replay removed the old one, is a new start: it waits for a place like a ready part, and the keeper's grant launches its run through the one part delivery.
 6. Merge the green tasks into the epic's branch (rule 7).
    After each merge, the planner looks at what merged (*merge look*): it is told which files the task changed outside its plan, and it may change the open tasks.
    After a merge only the tasks whose merge request conflicts, or that wait on a person or a sibling, move onto the new tip (rule 6).
    A green task that does not conflict lands as it is.
-7. Start the tasks whose dependencies are merged or skipped, up to `SUBTASKS_PARALLEL`.
-   A task that waits for a sibling takes no place.
+7. Start the tasks whose dependencies are merged or skipped, in plan order, that the place keeper grants.
+   The pass gives back the places it did not use.
+   A task that waits for a sibling holds no place.
+   A part's run is stored queued from its start until its claim, so the count holds it.
+   The epic's own pass holds no place; its own agent (a conflict, a fix, its review, its merge request) holds one like any run.
 8. Then wait on the open tasks, or go on when all are settled.
    The epic then runs its own checks, review, merge request and CI on the whole branch like any run.
 

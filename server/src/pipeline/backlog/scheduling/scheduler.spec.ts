@@ -1,6 +1,6 @@
 import { DataSource } from 'typeorm';
 import { meterDatabase } from '../../../api/database-meter.spec-helpers';
-import { REASON, SKIPPED_NOTE } from '../../../contract/states/run-state';
+import { SKIPPED_NOTE } from '../../../contract/states/run-state';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { isPlannedRun } from '../../../history/backlog/task-rows';
@@ -10,32 +10,12 @@ import { BacklogChatRepository } from '../../../history/backlog/chat.repository'
 import { backgroundWork } from '../../../core/runtime/background-work';
 import { ChecksBaselineRepository } from '../../../history/checks-figures/checks-baseline.repository';
 import { seedCheck, seedDoneRun } from '../../../history/checks-figures/report-inputs.spec-helpers';
-import { backlogHarness } from '../main/backlog.spec-helpers';
-import { placeWait } from './task-readiness';
-
-type Harness = Awaited<ReturnType<typeof backlogHarness>>;
-
-async function withHarness(body: (harness: Harness) => Promise<void>, parallel = 3): Promise<void> {
-  const harness = await backlogHarness(parallel);
-  try {
-    await body(harness);
-  } finally {
-    await harness.scheduler().onModuleDestroy();
-    await harness.db.close();
-  }
-}
-
-/** A backlog with one active milestone and a green web. */
-async function activeBacklog(harness: Harness, name = 'one', owner = 'ada') {
-  harness.setMain('web');
-  const backlog = await harness.seedBacklog(name, { owner });
-  const milestone = await harness.seedMilestone(backlog.id as number, 1);
-  return { id: backlog.id as number, milestoneId: milestone.id as number };
-}
+import { placeWaitNote } from '../../../contract/steps/subtask';
+import { activeBacklog, withBacklogHarness, type BacklogHarness } from '../main/backlog.spec-helpers';
 
 describe('BacklogScheduler', () => {
   it('sends the checks report of a repository whose checks and CI became twice as slow', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id } = await activeBacklog(h);
       for (let index = 1; index <= 20; index++) {
         const run = await seedDoneRun(
@@ -69,7 +49,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('a tick ends as skipped the waiting run of a task saved skipped before, and closes its question', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'old', { milestoneId, status: 'skipped', runKey: 'old-1' });
       const run = await h.runs.change('old-1', (row) => {
@@ -91,7 +71,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts the ready tasks in plan order and holds a task until its dependency is merged', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId });
       await h.seedTask(id, 'b', { milestoneId, depends: ['a'] });
@@ -105,7 +85,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts a waiting task whose dependency is merged, with no run state read for the merged task', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId, status: 'merged', runKey: 'a-1' });
       await h.seedTask(id, 'b', { milestoneId, depends: ['a'] });
@@ -116,7 +96,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('does not start a task with no files, and starts it on the next pass once its files are saved', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'bare', { milestoneId, files: [] });
       await h.seedTask(id, 'named', { milestoneId });
@@ -130,7 +110,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('keeps one active milestone before it starts anything: a task of the later of two active milestones does not start', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       const later = (await h.seedMilestone(id, 2)).id as number;
       await h.seedTask(id, 'a', { milestoneId });
@@ -141,7 +121,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts the ready tasks by position within the start rules, whatever order they were added in', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h, 'one', 'ada');
       await h.seedTask(id, 'last', { milestoneId, position: 30 });
       await h.seedTask(id, 'dependent', { milestoneId, position: 1, depends: ['first'] });
@@ -156,7 +136,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('does not start a task of a later milestone before the active one, whatever its position', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       const later = (await h.seedMilestone(id, 2)).id as number;
       await h.seedTask(id, 'early', { milestoneId: later, position: 1 });
@@ -166,7 +146,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts nothing behind a blocked task', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId });
       await h.seedTask(id, 'b', { milestoneId, depends: ['a'] });
@@ -178,72 +158,8 @@ describe('BacklogScheduler', () => {
       expect((await h.task(id, 'b')).note).toBe('waiting for a, which is blocked');
     }));
 
-  it('starts a new task when a started run failed', () =>
-    withHarness(async (h) => {
-      const { id, milestoneId } = await activeBacklog(h);
-      for (const slug of ['a', 'b', 'c']) await h.seedTask(id, slug, { milestoneId });
-      await h.tick();
-      for (const { key } of h.starts) await h.moveRun(key, { status: 'running', currentStep: 'implement' });
-      await h.seedTask(id, 'd', { milestoneId });
-      await h.tick();
-      expect(h.started()).toEqual(['a', 'b', 'c']);
-      expect((await h.task(id, 'd')).note).toBe('waits for a free place: 3 of BACKLOG_PARALLEL');
-      await h.moveRun(h.starts[0].key, { status: 'failed', currentStep: 'implement' });
-      await h.tick();
-      expect(h.started()).toEqual(['a', 'b', 'c', 'd']);
-    }));
-
-  it('a waiting run holds no place', () =>
-    withHarness(async (h) => {
-      const { id, milestoneId } = await activeBacklog(h);
-      for (const slug of ['a', 'b', 'c']) await h.seedTask(id, slug, { milestoneId });
-      await h.tick();
-      for (const { key } of h.starts) await h.moveRun(key, { status: 'running', currentStep: 'implement' });
-      await h.moveRun(h.starts[0].key, { status: 'waiting', currentStep: 'implement' });
-      await h.seedTask(id, 'd', { milestoneId });
-      await h.tick();
-      expect(h.started()).toEqual(['a', 'b', 'c', 'd']);
-    }));
-
-  it('a run whose agent waits for a free place keeps its place', () =>
-    withHarness(async (h) => {
-      const { id, milestoneId } = await activeBacklog(h);
-      for (const slug of ['a', 'b', 'c']) await h.seedTask(id, slug, { milestoneId });
-      await h.tick();
-      for (const { key } of h.starts) await h.moveRun(key, { status: 'running', currentStep: 'implement' });
-      await h.moveRun(h.starts[0].key, {
-        status: 'running',
-        currentStep: 'implement',
-        facts: { startWait: { code: REASON.agentPlace, message: 'Waiting for a free agent place' } },
-      });
-      await h.seedTask(id, 'd', { milestoneId });
-      await h.tick();
-      expect(h.started()).toEqual(['a', 'b', 'c']);
-      expect((await h.task(id, 'd')).note).toBe('waits for a free place: 3 of BACKLOG_PARALLEL');
-      await h.moveRun(h.starts[0].key, { status: 'running', currentStep: 'implement' });
-      await h.moveRun(h.starts[1].key, { status: 'done', currentStep: 'done', merge: { merged: {} } });
-      await h.tick();
-      expect(h.started()).toEqual(['a', 'b', 'c', 'd']);
-    }));
-
-  it('shares the places of the server between two backlogs in turns', () =>
-    withHarness(async (h) => {
-      const one = await activeBacklog(h, 'one');
-      const two = await h.seedBacklog('two', { owner: 'bob' });
-      const milestone = await h.seedMilestone(two.id as number, 1);
-      for (const slug of ['a1', 'a2', 'a3']) await h.seedTask(one.id, slug, { milestoneId: one.milestoneId });
-      for (const slug of ['b1', 'b2', 'b3']) await h.seedTask(two.id as number, slug, { milestoneId: milestone.id });
-      await h.tick();
-      expect(h.started()).toEqual(['a1', 'a2', 'b1']);
-      expect(h.starts.map((start) => start.owner)).toEqual(['ada', 'ada', 'bob']);
-      for (const start of h.starts)
-        await h.moveRun(start.key, { status: 'done', currentStep: 'done', merge: { merged: {} } });
-      await h.tick();
-      expect(h.started().slice(3)).toEqual(['a3', 'b2', 'b3']);
-    }));
-
   it('starts the tasks of a red repository as those of a green one', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       h.setMain('server');
       h.setMain('web', 'red');
@@ -255,7 +171,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts a task on a main whose new head has no pipeline yet', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId });
       h.setMain('web', 'no-pipeline');
@@ -265,7 +181,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('reads the CI of an ended main once over two passes while its head stays', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId });
       h.setMain('web', 'green');
@@ -280,7 +196,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts a task while its main cannot be read, and records the main as unreadable on the start', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId });
       h.fake.hostDown('2026-11-12T10:05:00Z');
@@ -290,7 +206,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts a run now task whose depends are merged on a red main and on a pending main', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       h.setMain('web', 'red');
       await h.seedTask(id, 'dep', { milestoneId, status: 'merged' });
@@ -305,7 +221,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts a run now task of an active milestone on a red main, and the same task without run now', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       h.setMain('web', 'red');
       await h.seedTask(id, 'now', { milestoneId, runNow: true });
@@ -315,7 +231,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('hands the start the state of main it read in each repository of the task', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       h.setMain('web', 'red');
       await h.seedTask(id, 'now', { milestoneId, runNow: true });
@@ -324,7 +240,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts a fixes_main task on its red main while every other task of that repository waits', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       h.setMain('web', 'red');
       await h.seedTask(id, 'other', { milestoneId });
@@ -335,7 +251,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts a run now task behind its dependencies and follows its status while the milestone is proposed', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       h.setMain('web');
       const backlog = await h.seedBacklog('one');
       const id = backlog.id as number;
@@ -353,7 +269,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('does not start a started task again when its milestone becomes active', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       h.setMain('web');
       const backlog = await h.seedBacklog('one');
       const id = backlog.id as number;
@@ -366,7 +282,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('does not start a task twice when its start timed out, also after a restart', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId });
       h.startMode('timeout');
@@ -381,7 +297,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts a stored key that the server does not know once again, with the same key, on a red main', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       const saved = await h.seedTask(id, 'a', { milestoneId });
       h.startMode('lost');
@@ -401,7 +317,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('starts the row the task already is with its title, its key and its files owner', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       const saved = await h.seedTask(id, 'a', { milestoneId, title: 'The title' });
       const rows = async () => (await h.runs.listRuns()).length;
@@ -424,21 +340,8 @@ describe('BacklogScheduler', () => {
       expect(await h.task(id, 'a')).toMatchObject({ runKey: saved.key, attachmentsOwner: saved.attachmentsOwner });
     }));
 
-  it('counts a planned run in neither the started tasks nor the places', () =>
-    withHarness(async (h) => {
-      const { id, milestoneId } = await activeBacklog(h);
-      await h.seedTask(id, 'a', { milestoneId });
-      await h.seedTask(id, 'b', { milestoneId, depends: ['a'] });
-      await h.seedTask(id, 'c', { milestoneId });
-      await h.tick();
-      expect(h.started()).toEqual(['a', 'c']);
-      for (const { key } of h.starts) await h.moveRun(key, { status: 'running', currentStep: 'implement' });
-      expect(await h.backlogs.heldPlaces()).toBe(2);
-      expect(await h.task(id, 'b')).toMatchObject({ runKey: null, note: 'waiting for a' });
-    }, 2));
-
   it('starts nothing for a paused backlog', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       h.setMain('web');
       const backlog = await h.seedBacklog('one', { paused: true });
       const milestone = await h.seedMilestone(backlog.id as number, 1);
@@ -449,7 +352,7 @@ describe('BacklogScheduler', () => {
     }));
 
   it('reads the pause flag of a backlog only when it has a note to write or a task to start', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId, runKey: 'a-1' });
       await h.tick();
@@ -468,7 +371,7 @@ describe('BacklogScheduler', () => {
     }));
 
   /** What a person's change of the task's files does: it claims the task's revision, then saves the change. */
-  async function change(h: Harness, id: number, patch: { files?: string[] }) {
+  async function change(h: BacklogHarness, id: number, patch: { files?: string[] }) {
     const current = await h.task(id, 'a');
     await h.backlogs.claimTask(current.id as number, current.revision as number);
     await h.backlogs.saveTask({ ...current, ...patch });
@@ -476,7 +379,7 @@ describe('BacklogScheduler', () => {
 
   describe('a task changed after the pass read it', () => {
     it('starts no task that a person skipped after the pass read it, and keeps the skip', () =>
-      withHarness(async (h) => {
+      withBacklogHarness(async (h) => {
         const { id, milestoneId } = await activeBacklog(h);
         await h.seedTask(id, 'a', { milestoneId });
         const stop = h.scheduler().afterEvents(async () => void (await h.actions.skipTask('ada', 'one', 'a')));
@@ -488,7 +391,7 @@ describe('BacklogScheduler', () => {
       }));
 
     it("starts no task that the planner's turn skipped after the pass read it, and keeps the skip", () =>
-      withHarness(async (h) => {
+      withBacklogHarness(async (h) => {
         const { id, milestoneId } = await activeBacklog(h);
         await h.seedTask(id, 'a', { milestoneId });
         // A turn skips inside its own transaction; the run stays planned until a later pass ends it.
@@ -505,7 +408,7 @@ describe('BacklogScheduler', () => {
       }, 0));
 
     it('writes no note over a skip a person saved after the pass read the task', () =>
-      withHarness(async (h) => {
+      withBacklogHarness(async (h) => {
         const { id, milestoneId } = await activeBacklog(h);
         await h.seedTask(id, 'a', { milestoneId });
         const stop = h.scheduler().afterEvents(async () => void (await h.actions.skipTask('ada', 'one', 'a')));
@@ -518,7 +421,7 @@ describe('BacklogScheduler', () => {
       }, 0));
 
     it('writes no note over the files a person saved after the pass read the task', () =>
-      withHarness(async (h) => {
+      withBacklogHarness(async (h) => {
         const { id, milestoneId } = await activeBacklog(h);
         await h.seedTask(id, 'a', { milestoneId });
         const stop = h.scheduler().afterEvents(() => change(h, id, { files: ['edited.ts'] }));
@@ -534,7 +437,7 @@ describe('BacklogScheduler', () => {
     /** The statements of one pass over `count` ready tasks: with no free place each gets a note, else each starts. */
     async function statementsOf(count: number, places: number): Promise<string[]> {
       let sources: string[] = [];
-      await withHarness(async (h) => {
+      await withBacklogHarness(async (h) => {
         const { id, milestoneId } = await activeBacklog(h);
         for (let index = 0; index < count; index++) await h.seedTask(id, `task-${index}`, { milestoneId });
         await backgroundWork.settled();
@@ -544,7 +447,7 @@ describe('BacklogScheduler', () => {
         };
         sources = (await meterDatabase(h.db.app.get(DataSource)).measure(pass)).sources;
         const last = await h.task(id, `task-${count - 1}`);
-        if (places === 0) expect(last.note).toBe(placeWait(0));
+        if (places === 0) expect(last.note).toBe(placeWaitNote(0));
         else expect(last.runKey).not.toBeNull();
       }, places);
       return sources;
@@ -565,7 +468,7 @@ describe('BacklogScheduler', () => {
     });
 
     it('start only while they hold the revision the pass read', () =>
-      withHarness(async (h) => {
+      withBacklogHarness(async (h) => {
         const { id, milestoneId } = await activeBacklog(h);
         await h.seedTask(id, 'a', { milestoneId });
         const stop = h.scheduler().afterEvents(() => change(h, id, { files: ['edited.ts'] }));
@@ -579,7 +482,7 @@ describe('BacklogScheduler', () => {
 
   describe('a backlog paused after the pass read the backlogs', () => {
     it('starts nothing for a backlog that a listener pauses after the pass read it, and leaves the task planned with no note', () =>
-      withHarness(async (h) => {
+      withBacklogHarness(async (h) => {
         const { id, milestoneId } = await activeBacklog(h);
         await h.seedTask(id, 'a', { milestoneId });
         const stop = h.scheduler().afterEvents(() => h.setPaused('one', true));
@@ -594,7 +497,7 @@ describe('BacklogScheduler', () => {
       }));
 
     it('leaves the task planned, with no failure note and its files where they are, when the pause lands inside the start', () =>
-      withHarness(async (h) => {
+      withBacklogHarness(async (h) => {
         const { id, milestoneId } = await activeBacklog(h);
         const saved = await h.seedTask(id, 'a', { milestoneId, attachmentsOwner: 'draft-owner' });
         h.startMode('pause');
@@ -609,36 +512,17 @@ describe('BacklogScheduler', () => {
         expect(h.started()).toEqual(['a']);
         expect(await h.task(id, 'a')).toMatchObject({ runKey: saved.key, attachmentsOwner: 'draft-owner' });
       }));
-
-    it('starts the other backlog, keeps its place counting, and starts the paused one once it is open again', () =>
-      withHarness(async (h) => {
-        const first = await activeBacklog(h, 'one');
-        const second = await activeBacklog(h, 'two');
-        await h.seedTask(first.id, 'a', { milestoneId: first.milestoneId });
-        await h.seedTask(second.id, 'b', { milestoneId: second.milestoneId });
-        const stop = h.scheduler().afterEvents(() => h.setPaused('one', true));
-        await h.tick();
-        expect(h.started()).toEqual(['b']);
-        expect(await h.task(first.id, 'a')).toMatchObject({ runKey: null, note: '' });
-        await h.moveRun(h.starts[0].key, { status: 'running', currentStep: 'implement' });
-        expect(await h.backlogs.heldPlaces()).toBe(1);
-
-        stop();
-        await h.setPaused('one', false);
-        await h.tick();
-        expect(h.started()).toEqual(['b', 'a']);
-      }, 2));
   });
 
   it('makes no host call when there is no backlog', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       h.setMain('web');
       await h.tick();
       expect(h.fake.calls).toEqual([]);
     }));
 
   it('reads each main once per tick, however many tasks touch it', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       for (const slug of ['a', 'b']) await h.seedTask(id, slug, { milestoneId });
       await h.tick();
@@ -655,7 +539,7 @@ describe('BacklogScheduler', () => {
     afterEach(() => jest.useRealTimers());
 
     it('runs a pass every RECONCILE_MS until the module is destroyed', () =>
-      withHarness(async (h) => {
+      withBacklogHarness(async (h) => {
         const { id, milestoneId } = await activeBacklog(h);
         const scheduler = h.scheduler();
         scheduler.schedule();
@@ -674,7 +558,7 @@ describe('BacklogScheduler', () => {
 
 describe('BacklogScheduler run keys and requirement cycles', () => {
   it('gives each of two backlogs that start the same slug at the same time its own run', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const first = await activeBacklog(h, 'one');
       const second = await activeBacklog(h, 'two');
       await h.seedTask(first.id, 'setup', { milestoneId: first.milestoneId });
@@ -690,7 +574,7 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
     }));
 
   it('shows a stored cycle through requirements on its tasks and starts none of them', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId, covers: ['M1.R1'], depends: ['M1.R2'] });
       await h.seedTask(id, 'b', { milestoneId, covers: ['M1.R2'], depends: ['M1.R1'] });
@@ -708,7 +592,7 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
     }));
 
   it('starts a task that depends on a requirement it covers itself', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId, covers: ['M1.R1'], depends: ['M1.R1'] });
       await h.tick();
@@ -716,7 +600,7 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
     }));
 
   it('holds the dependents of a merged task until a finished turn has read its merge, then starts them', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId, status: 'merged' });
       await h.seedTask(id, 'b', { milestoneId, depends: ['a'] });
@@ -738,7 +622,7 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
     }));
 
   it("starts a dependent of a merged task while main's CI still runs, and holds the next merge for a green main", () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId, runKey: 'a-1' });
       await h.seedTask(id, 'c', { milestoneId, runKey: 'c-1' });
@@ -765,7 +649,7 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
     }));
 
   it('calls a listener at the end of each events pass until it is removed', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       await activeBacklog(h);
       const calls: string[] = [];
       const stop = h.scheduler().afterEvents(async () => {
@@ -783,7 +667,7 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
     afterEach(() => jest.useRealTimers());
 
     it('sets the failure, keeps the first since, rejects with the error and is cleared by a pass that works', () =>
-      withHarness(async (h) => {
+      withBacklogHarness(async (h) => {
         const { id, milestoneId } = await activeBacklog(h);
         await h.seedTask(id, 'a', { milestoneId });
         const broken = jest
@@ -810,7 +694,7 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
   });
 
   it('goes on with the pass when a listener fails', () =>
-    withHarness(async (h) => {
+    withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId });
       h.scheduler().afterEvents(() => Promise.reject(new Error('listener broke')));

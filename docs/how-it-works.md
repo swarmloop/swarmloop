@@ -90,7 +90,7 @@ No conflict waits for a person ([Base moves and conflicts](../architecture/base-
 When a plan is too big for one run, the planner may split it (`SPLIT`, at most `SPLIT_MAX_TASKS` tasks).
 The run is then an **epic**: still one kind of run, but its implement step starts child runs instead of an agent.
 Each child run is a task with its own branch, based on the epic's branch, and merges into it through the same merge rule as a task merges into `main`.
-Tasks that change the same file go one after another, never side by side, and `SUBTASKS_PARALLEL` bounds how many run at once.
+Tasks that change the same file go one after another, never side by side, and `RUNS_PARALLEL` bounds how many runs work at once on the whole server, the tasks of an epic included.
 
 - The epic is planned wide, not long: changes several tasks need go into one first task, and a dependency exists only when a task needs another's result.
 - When a task's result differs from its plan, or after every merged task (`EPIC_REPLAN_EVERY_MERGE`), the epic's planner looks at what is left, and may add a **gap task** for work the plan missed.
@@ -113,7 +113,9 @@ There are three levels, and they read one core text of the rules they share ([Pl
   Its turns hand heavy reading to cheaper read-only helper agents (`AGENTS_READ`, `READ_ROLES`), and their cost counts in the run's.
 
 A **backlog** is a project's ordered work: repositories, milestones, requirements (`M1.R1`), tasks with their dependencies, decisions and a merge mode.
-Each task is a run from the start: a task that has not started is a **planned run** that waits for its turn and holds no place. `BACKLOG_PARALLEL` bounds how many tasks hold a place on the whole server: a task holds one while its run or a subtask of it works or waits for a free agent place or the server's pause.
+Each task is a run from the start: a task that has not started is a **planned run** that waits for its turn and holds no place.
+`RUNS_PARALLEL` bounds how many runs work at once on the whole server.
+A run holds a place while a step of it is going or while its start is accepted and not taken up yet; a run in its pipeline step (waiting for CI), an epic while the server's pass over its parts runs, and every other wait hold none.
 See [Backlog](../architecture/backlog.md).
 
 ## Screens judged by looking

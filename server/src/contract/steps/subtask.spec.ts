@@ -8,6 +8,7 @@ import {
   splitLine,
   runWaitNote,
   statusLine,
+  placeWaitNote,
   waitNote,
   type Subtask,
   type TaskRunState,
@@ -97,25 +98,31 @@ describe('a blocked task', () => {
   it('does not loop on a dependency cycle', () => {
     const tasks = [task('a', 'waiting', ['b']), task('b', 'waiting', ['a'])];
     expect(readyTasks(tasks, 3)).toEqual([]);
-    expect(waitNote(tasks[0], tasks)).toBe('waiting for b');
+    expect(waitNote(tasks[0], tasks, 0)).toBe('waiting for b');
   });
 });
 
 describe('waitNote', () => {
   it('names the blocked task behind a chain', () => {
     const tasks = [task('a', 'blocked'), task('b', 'waiting', ['a']), task('c', 'waiting', ['b'])];
-    expect(waitNote(tasks[1], tasks)).toBe('waiting for a, which is blocked');
-    expect(waitNote(tasks[2], tasks)).toBe('waiting for a, which is blocked');
+    expect(waitNote(tasks[1], tasks, 0)).toBe('waiting for a, which is blocked');
+    expect(waitNote(tasks[2], tasks, 0)).toBe('waiting for a, which is blocked');
   });
 
   it('names the tasks that are not settled and never a merged one', () => {
     const tasks = [task('a', 'merged'), task('b', 'running'), task('c', 'waiting', ['a', 'b'])];
-    expect(waitNote(tasks[2], tasks)).toBe('waiting for b');
+    expect(waitNote(tasks[2], tasks, 0)).toBe('waiting for b');
   });
 
-  it('says a task that waits only for a slot is waiting for a free slot', () => {
+  it('says a task that waits only for a place is waiting for a free place', () => {
     const tasks = [task('a', 'running'), task('b', 'running'), task('c', 'waiting', ['d']), task('d', 'merged')];
-    expect(waitNote(tasks[2], tasks)).toBe('waiting for a free slot: 2 of SUBTASKS_PARALLEL running');
+    expect(waitNote(tasks[2], tasks, 2)).toBe('waits for a free place: 2 of RUNS_PARALLEL');
+  });
+});
+
+describe('placeWaitNote', () => {
+  it('words the wait for a free place with the held places', () => {
+    expect(placeWaitNote(2)).toBe('waits for a free place: 2 of RUNS_PARALLEL');
   });
 });
 
