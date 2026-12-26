@@ -6,6 +6,7 @@ import { testEnv } from '../config/env/env.spec-helpers';
 import { RunReadSubscriber } from './runs/run-read';
 import { TextSubscriber } from './database/text-subscriber';
 import { QuarterCommitSubscriber } from './kept-figures/quarter-commits';
+import { KeptNeedsCommitSubscriber } from './stats/held-needs';
 import { entities } from './entities';
 import { dataFolderOf, historyDatabaseOptions } from './history.module';
 import { postgresMigrations } from './migrations/postgres';
@@ -21,7 +22,7 @@ describe('historyDatabaseOptions', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('connects through the postgres driver with the pool, the entities, the migrations and the three subscribers', () => {
+  it('connects through the postgres driver with the pool, the entities, the migrations and the four subscribers', () => {
     const env = testEnv({
       DATABASE_HOST: 'db.example',
       DATABASE_PORT: 5433,
@@ -42,7 +43,7 @@ describe('historyDatabaseOptions', () => {
       password: 'secret',
       extra: { max: 7 },
       entities,
-      subscribers: [RunReadSubscriber, TextSubscriber, QuarterCommitSubscriber],
+      subscribers: [RunReadSubscriber, TextSubscriber, QuarterCommitSubscriber, KeptNeedsCommitSubscriber],
       synchronize: false,
       migrationsRun: true,
     });
