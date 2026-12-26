@@ -23,6 +23,15 @@ export async function markDone(
 
 /** Spend, returns, a merge request, two visits and a wait of the run `key`, and the run marked done. */
 export async function seedFinishedRun(db: FiguresDatabase, key: string, usd: number): Promise<RunEntity> {
+  await seedUnfinishedRun(db, key, usd);
+  return markDone(db, key);
+}
+
+/**
+ * The same seeding, with the run not yet done. Its writes queue background work that reads the run later, so a caller
+ * that needs that work over before the run is done awaits `backgroundWork.settled()` and then calls `markDone`.
+ */
+export async function seedUnfinishedRun(db: FiguresDatabase, key: string, usd: number): Promise<RunEntity> {
   const run = await db.app.get(RunRepository).openWaiting(key, '/t');
   await seedCall(db.app.get(AgentCallRepository), { runKey: key, usd });
   await db.app.get(EventRepository).recordLoop(run, 'review', 1, 'a finding');
@@ -55,5 +64,5 @@ export async function seedFinishedRun(db: FiguresDatabase, key: string, usd: num
     startedAt: '2026-01-01T02:11:00.000Z',
     endedAt: '2026-01-01T02:12:00.000Z',
   });
-  return markDone(db, key);
+  return run;
 }

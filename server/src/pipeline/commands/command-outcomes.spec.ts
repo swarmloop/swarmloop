@@ -14,8 +14,9 @@ const busyRefusal = JSON.stringify({ error: { message: 'proj-1 is already runnin
 function outcomesOf(
   find: (id: string) => Promise<CommandEntity | null>,
   keyOf: (command: CommandEntity) => Promise<string | null> = () => Promise.resolve(null),
+  runsHere: (id: string) => boolean = () => false,
 ): CommandOutcomes {
-  return new CommandOutcomes({ find, keyOf } as unknown as CommandRepository);
+  return new CommandOutcomes({ find, keyOf } as unknown as CommandRepository, runsHere);
 }
 
 describe('CommandOutcomes', () => {
@@ -141,5 +142,41 @@ describe('CommandOutcomes', () => {
 
     expect(await waiting).toEqual({ ok: true, value: 'done' });
     expect(outcomes.pending()).toBe(0);
+  });
+
+  describe('a command this process runs', () => {
+    const failedStore = () =>
+      Promise.resolve(stored({ state: 'failed', result: JSON.stringify({ error: { message: 'host is down' } }) }));
+
+    it('settles its waiter only with the error the executor gives, never with the stored row it wrote first', async () => {
+      const outcomes = outcomesOf(
+        failedStore,
+        () => Promise.resolve(null),
+        () => true,
+      );
+      const error = new Error('host is down: retry at 12:00');
+
+      const waiting = outcomes.outcome(stored({}));
+      await Promise.resolve();
+      outcomes.settle('c1', { ok: false, error });
+
+      const outcome = await waiting;
+      expect(outcome.ok === false && outcome.error).toBe(error);
+    });
+
+    it('settles from the stored end when the executor refuses its start for a replayed call', async () => {
+      const outcomes = outcomesOf(
+        failedStore,
+        () => Promise.resolve(null),
+        () => true,
+      );
+
+      const waiting = outcomes.outcome(stored({}));
+      await outcomes.settleStored(
+        stored({ state: 'failed', result: JSON.stringify({ error: { message: 'host is down' } }) }),
+      );
+
+      expect(await waiting).toEqual({ ok: false, error: new ConflictException('host is down') });
+    });
   });
 });

@@ -191,6 +191,15 @@ describe('runBrowserCheck', () => {
     expect(result).toEqual(passed);
   });
 
+  it("serves the app in the check's place on its cores, and in no place without one", async () => {
+    const { deps, repo, input, entryOf } = setup();
+    const cpuSlice = { cores: [2, 3] };
+    await runBrowserCheck(deps, input, repo(), { ...entryOf(), place: 2, cpuSlice }, async () => passed);
+    expect(served[0]?.checkPlace).toEqual({ place: 2, cpuSlice });
+    await runBrowserCheck(deps, input, repo(), entryOf(), async () => passed);
+    expect(served[1]?.checkPlace).toBeUndefined();
+  });
+
   describe("with the project's services", () => {
     const services = { addresses: ['10.1.1.5'] };
 

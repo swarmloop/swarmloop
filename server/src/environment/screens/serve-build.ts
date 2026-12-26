@@ -3,6 +3,7 @@ import { dockerFailure } from '../../sandbox/containers/check-network';
 import type { Clock } from '../../core/clock';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
+import type { CpuSlice } from '../../sandbox/launch/types';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { ScreensConfig } from '../image/manifest-types';
 import { runShell } from '../project/run-shell';
@@ -26,6 +27,8 @@ export interface ServeBuildDeps {
   index?: number;
   /** True for a run a person stopped, so a build that ends by that stop is not taken for a memory-cap kill. */
   halted: (key: string) => boolean;
+  /** Set by a check that serves its own app: the number and cores of its place, which the build and the serve containers run on. A capture holds none. */
+  checkPlace?: { place: number; cpuSlice: CpuSlice | null };
 }
 
 /**
@@ -52,6 +55,9 @@ export async function buildBeforeServe(
     deps.mount,
     'checks',
     { index: deps.index ?? 0, name: 'screens build', unit, file },
+    undefined,
+    deps.checkPlace?.place,
+    deps.checkPlace?.cpuSlice,
   ).catch(async (error: unknown) => {
     throw await dockerFailure(() => sandbox.assertReady(input.runtime), `docker run ${deps.launch.image}`, error);
   });

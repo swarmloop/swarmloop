@@ -20,7 +20,7 @@ const READINESS: ReadinessView = {
 
 const ME: MeView = { user: 'fixture', provider: 'fixture', avatarUrl: null, version: 'ae0a069', sourceUrl: null };
 
-async function fixtures() {
+async function buildFixtures() {
   const [overview, picture, runs, base, { listedRuns }] = await Promise.all([
     import('./fixtures/overview-fixtures'),
     import('./fixtures/overview-picture'),
@@ -34,6 +34,14 @@ async function fixtures() {
     overview.mergedRun('run-merged'),
   ];
   return { overview, picture, runs, base, rows, listed: listedRuns() };
+}
+
+let built: ReturnType<typeof buildFixtures> | undefined;
+
+/** The fixtures of the overview and runs pages, built once per process: no answer changes them. */
+function fixtures(): ReturnType<typeof buildFixtures> {
+  built ??= buildFixtures();
+  return built;
 }
 
 export interface Answer {
