@@ -25,9 +25,9 @@ export function seeRenders<V extends { drawn: DrawnPicture[] }>(input: {
     wants: (value) => value.drawn.length > 0,
     message: (value) =>
       [
-        'These are the renders of your drawings. Look at each one against the brief and the design rules:',
+        'These are the renders of your drawings:',
         ...value.drawn.map((picture) => pictureLine(input.key, picture)),
-        'Send `drawings` again with the drawings to change when one does not follow them. Send the final result without `drawings` when all of them follow them.',
+        'Answer as the Screens section of your skill says.',
       ].join('\n'),
     again: input.redraw,
   });

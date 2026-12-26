@@ -138,7 +138,8 @@ describe('code-review step', () => {
       'A component, file, export, import, comment, or commented-out code that this change left with no remaining use is a return.',
     );
     expect(calls.find((call) => call.step === 'code-review-code')?.prompt).toContain('/work/brief/diff.md');
-    expect(calls.find((call) => call.step === 'code-review-code')?.prompt).toContain('Do not run tests');
+    expect(calls.find((call) => call.step === 'code-review-code')?.prompt).not.toContain('Do not run tests');
+    expect(calls.find((call) => call.step === 'code-review-code')?.instructions).toContain('Do not run tests');
     expect(calls.find((call) => call.step === 'code-review-code')?.mode).toBe('ask');
     expect(calls.every((call) => call.liveStep === undefined)).toBe(true);
     expect(calls.every((call) => call.timeLimitMs === 15 * 60 * 1000)).toBe(true);

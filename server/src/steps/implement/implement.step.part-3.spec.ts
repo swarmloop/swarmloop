@@ -275,7 +275,7 @@ describe('implement step', () => {
     const calls = agent.mock.calls.map((call) => call[0]);
     expect(calls[1]?.prompt).toContain('The pipeline failure still stands and the files are unchanged.');
     expect(calls[1]?.prompt).toContain('FAIL nest npm test');
-    expect(calls[1]?.prompt).toContain('Do not run tests on this machine.');
+    expect(calls[1]?.prompt).toContain('This container is the agent image, with no project environment');
     expect(calls[1]?.resumeChatId).toBe('impl-chat');
     expect((await runs.findRun('PROJ-142'))?.currentStep).toBe('commit');
   });
@@ -292,7 +292,8 @@ describe('implement step', () => {
     expect(input.tools).toBe('write');
     const args = buildAgentArgs('claude', input);
     expect(args[args.indexOf('--disallowedTools') + 1]).not.toMatch(/\b(Edit|Write)\b/);
-    expect(input.prompt).not.toContain('# Project environment');
+    expect(input.prompt).toContain('This container is the agent image, with no project environment');
+    expect(input.prompt).not.toContain('This container runs in');
     expect(input.prompt).not.toContain('swarmloop-verify');
   });
 

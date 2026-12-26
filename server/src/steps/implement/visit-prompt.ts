@@ -31,7 +31,7 @@ export function fullPromptBuilder(
   return {
     instructionsFor: skillInstructionsFor(skill, names, mounts, design, { screens }),
     full: [
-      skillMessage(skill, requirements, names, sections, mounts, { deferExecutionRules: true, screens }),
+      skillMessage(skill, requirements, names, sections, mounts, { screens }),
       ...ask.lines,
       resultPromptFor(ask.definition, null),
     ].join('\n\n'),

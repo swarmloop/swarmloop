@@ -98,7 +98,7 @@ describe('working directory block', () => {
     expect(text).toContain('nowhere else');
   });
 
-  it('puts the working directory first in the message, which holds no skill text', () => {
+  it('puts the working directory first in the message, which holds no skill text and no rule', () => {
     const prompt = skillMessage(
       'research',
       '{"prompt":"hello"}',
@@ -107,13 +107,11 @@ describe('working directory block', () => {
       [{ hostPath: '/tmp/run-example', containerPath: '/work' }],
     );
     const pathAt = prompt.indexOf('The only working directory is /work (run-example).');
-    const ruleAt = prompt.indexOf(
-      'Do not start a service, a database, or the application. Do not run tests on this machine.',
-    );
     expect(pathAt).toBe(0);
-    expect(ruleAt).toBeGreaterThan(pathAt);
+    expect(prompt).not.toContain('Do not run tests');
     expect(prompt).not.toContain('# Research');
     expect(skillInstructions('research')).toContain('# Research');
+    expect(skillInstructions('research')).toContain('Do not run tests, a service, a database, or the application.');
   });
 
   it('puts English first in the instructions of every agent launch and leaves its prompt alone', async () => {

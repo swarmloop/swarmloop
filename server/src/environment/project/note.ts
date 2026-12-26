@@ -46,6 +46,14 @@ export function environmentNote(record: EnvironmentRecord): string {
   return lines.join('\n');
 }
 
+/** What an implement agent is told of its container when the repository has no project image to run it in. */
+export function agentImageNote(): string {
+  return [
+    '# Project environment',
+    "This container is the agent image, with no project environment: the project's toolchain is not installed here, and the checks step is the first full check.",
+  ].join('\n');
+}
+
 /** Append the current environment policy without rewriting task requirements or saved checklists. */
 export function withEnvironment(prompt: string, note: string): string {
   return `${prompt.trimEnd()}\n\n${note}\n`;

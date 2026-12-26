@@ -22,7 +22,7 @@ import { seeRenders } from './drawings/see-renders';
 import { checkedPageLines, drawingPromptLines } from './drawings/prompt-lines';
 import { drawingRender, type DrawingDeps } from './drawings/visit-pictures';
 import { planContinue, planFollowUp } from './plan.prompts';
-import { finished } from './messages';
+import { withAddedRepos } from '../follow-up';
 import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
 
 /** What the plan step lends to the launch of a visit. */
@@ -87,8 +87,8 @@ function promptsOf(
       )
     : fullFor(session.received, Boolean(session.chat?.chatId));
   return {
-    first: finished(chosen, added),
-    briefFor: () => finished(fullFor(null), added),
+    first: withAddedRepos(chosen, added),
+    briefFor: () => withAddedRepos(fullFor(null), added),
     instructionsFor: skillInstructionsFor('plan', names, mounts, design, render),
   };
 }

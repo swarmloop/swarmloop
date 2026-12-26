@@ -2,6 +2,7 @@ import type { PlanRevision } from '../../contract/backlog/plan-chat';
 import { isChecksReturn, isPipelineReturn } from '../follow-up';
 import { handoffText, reviewReturn } from '../shared/visits/handoff';
 import type { FailedCommand } from '../../environment/project/types';
+import { sharedSkillText } from '../shared/prompts/shared-skill-text';
 import { skillSection } from '../shared/prompts/skill-prompt';
 import { implementation, implementationFor } from '../../agent-result/definitions/implementation/implementation';
 import { implementationImproveFor } from '../../agent-result/definitions/implementation/improve';
@@ -22,6 +23,11 @@ function answerLines(answer: PlanChatEntry | null | undefined): string[] {
   return [`${heading}:`, body];
 }
 
+/** The conflict agents get no skill, so the skill's rule for an agent image comes in from its shared file. */
+function agentImageRule(): string {
+  return sharedSkillText('implement/agent-image.md');
+}
+
 export function rebaseConflictPrompt(input: {
   repo: string;
   files: string[];
@@ -40,6 +46,7 @@ export function rebaseConflictPrompt(input: {
     'Requirements:',
     input.requirements.trim(),
     "A conflict in a lockfile or another file the package manager writes is not merged by hand: keep the new base's version of it, then run the package manager again for this branch's changes to its manifest.",
+    agentImageRule(),
     'Do not run git.',
     'Do not push. Do not create a branch.',
     ...answerLines(input.answer),
@@ -70,6 +77,7 @@ export function ownConflictPrompt(input: {
     input.requirements.trim(),
     'Handoff:',
     handoffText(input.handoff).trim(),
+    agentImageRule(),
     'Do not run git.',
     'Do not push. Do not create a branch.',
     ...answerLines(input.answer),
@@ -92,6 +100,7 @@ export function hostConflictPrompt(input: {
     "Change only this branch's files so that the merge request merges cleanly into its base.",
     'Requirements:',
     input.requirements.trim(),
+    agentImageRule(),
     'Do not run git.',
     'Do not push. Do not create a branch.',
     ...answerLines(input.answer),
@@ -140,7 +149,7 @@ function lookLines(looks: RenderOffer['looks']): string[] {
   return [
     'This change builds these pages from approved pictures, so their look is judged against them:',
     ...renders,
-    'Compare each render with the approved picture of the same size and scheme by look, as the Screens section of your skill says, and correct every visible difference.',
+    'Compare each render with the approved picture of the same size and scheme by look, as the Screens section of your skill says.',
   ];
 }
 

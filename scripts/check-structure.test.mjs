@@ -79,9 +79,9 @@ test('skips files under docs/refactor', () => {
 test('forbidInFile reports the old sentence in that file only and not in another file', () => {
   const { file, pattern } = rules.forbidInFile[0];
   const sentence = `${pattern}.\n`;
-  const root = makeRoot({ [file]: sentence, 'skills/other/SKILL.md': sentence });
+  const root = makeRoot({ [file]: sentence, 'docs/other.md': sentence });
 
-  const violations = findViolations({ root, rules, files: [file, 'skills/other/SKILL.md'] });
+  const violations = findViolations({ root, rules, files: [file, 'docs/other.md'] });
 
   assert.equal(violations.length, 1);
   assert.match(violations[0], new RegExp(`^${file}:1:`));
@@ -115,6 +115,8 @@ test('the removed rule sentences are also banned in server/src', () => {
     ['A behavior it removes is', 'not a missing requirement'].join(' '),
     ['is required and is', 'never returned'].join(' '),
     ['A pipeline return changes the code', 'or the failed test'].join(' '),
+    ['The limit is a safety limit', 'against a runaway plan'].join(' '),
+    ['Check the checklist in this message', 'for correctness'].join(' '),
   ]);
 });
 

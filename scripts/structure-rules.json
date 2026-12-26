@@ -222,6 +222,14 @@
     {
       "file": "server/src",
       "pattern": "A pipeline return changes the code or the failed test"
+    },
+    {
+      "file": "server/src",
+      "pattern": "The limit is a safety limit against a runaway plan"
+    },
+    {
+      "file": "server/src",
+      "pattern": "Check the checklist in this message for correctness"
     }
   ],
   "folders": {

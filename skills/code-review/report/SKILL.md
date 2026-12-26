@@ -3,6 +3,7 @@
 Write the prose of the merge request report. The Implementation section is what was done. The Reviews section is the evidence. The Requirements list, when given, is what the change had to do. Do not open the checkout. Do not run commands.
 The decisions in the Reviews section are the only reviews; an earlier draft in this chat does not count.
 [shared: code-review/no-hosts.md]
+[shared: plan/no-runs.md]
 Do not review the code again.
 
 The server writes the verdict, the numbers, CI, returns, time and the decisions. You write only these parts, one field of the result each. Write plain words. Do not write a verdict, numbers, CI or returns. Do not write step ids, document kinds or field names.

@@ -6,11 +6,9 @@ import { NEAR_TESTS_MARK, NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
 import { PLANNER_CORE_MARK, plannerCore, plannerCoreSection } from '../planning/planner-core';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { READING_WITH_A_READER_MARK, readingWithAReader } from '../requirement-reads/reader-asking';
-import { LINKED_CONTEXT, TASK_SCOPE } from '../requirement-reads/requirements-brief';
 import { SHARED_SKILL_MARK, sharedSkillText } from './shared-skill-text';
 import {
   agentLanguageRule,
-  LOCAL_RUN_RULE,
   readerPrompt,
   skillInstructions,
   skillMessage,
@@ -537,8 +535,7 @@ describe('shared skill files', () => {
   it.each(['research', 'plan', 'plan-improve', 'implement', 'implement-improve', 'code-review/requirements'])(
     'gives the %s skill the task scope and the linked context once',
     (name) => {
-      expect(skillInstructions(name).split(TASK_SCOPE)).toHaveLength(2);
-      expect(skillInstructions(name)).toContain(LINKED_CONTEXT);
+      expect(skillInstructions(name).split(sharedSkillText('plan/task-scope.md').trim())).toHaveLength(2);
     },
   );
 });
@@ -571,19 +568,13 @@ describe('skillMessage', () => {
   const mounts = [{ hostPath: '/nonexistent', containerPath: '/work/api' }];
   const sections = [{ heading: 'Plan', body: 'one\n' }];
 
-  it('holds the working directory, the execution rule, the requirements and the sections, and no skill text', () => {
+  it('holds the working directory, the requirements and the sections, and no skill text and no rule', () => {
     const message = skillMessage('plan', '{"prompt":"Update the field"}', ['api'], sections, mounts);
     expect(message).toContain('The only working directory is /work/api (api).');
-    expect(message).toContain(LOCAL_RUN_RULE);
+    expect(message).not.toContain('Do not run tests');
     expect(message).toContain('Requirements:');
     expect(message.endsWith('\n\nPlan:\none')).toBe(true);
     expect(message).not.toContain(skillInstructions('plan').split('\n')[0]);
-  });
-
-  it('leaves the execution rule out when the visit defers it', () => {
-    expect(skillMessage('plan', '{}', ['api'], [], mounts, { deferExecutionRules: true })).not.toContain(
-      LOCAL_RUN_RULE,
-    );
   });
 
   it('lists the worktrees when it has no mounts', () => {
