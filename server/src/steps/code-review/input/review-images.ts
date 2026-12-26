@@ -48,13 +48,9 @@ async function rulesPath(mounts: SandboxMount[]): Promise<string | null> {
   return null;
 }
 
-/** The line that tells a reviewer how strictly a page with approved pictures is judged, by its place in the epic. */
-function pictureRule(part: boolean): string {
-  return `A page with approved pictures is judged strictly by each of them, the whole page and its pieces, and every state: every visible difference is a return, listed region by region. ${
-    part
-      ? 'You review a part of an epic: judge only the piece of the page your task builds, as your task names it.'
-      : 'You review the run at the top: judge the whole page.'
-  }`;
+/** The line that tells a reviewer whether the run it reviews is a part of an epic or the run at the top. */
+function placeLine(part: boolean): string {
+  return part ? 'You review a part of an epic.' : 'You review the run at the top.';
 }
 
 /** The pages judged by look: each render beside the screenshot it is held against and the approved picture it is judged by. */
@@ -72,7 +68,7 @@ function lookLines(looks: PairedLook[], part: boolean): string[] {
     'These pages have approved pictures: a picture of the person or one the plan drew. Open each pair.',
     ...pairs,
     'Judge these by look as your skill says.',
-    pictureRule(part),
+    placeLine(part),
   ];
 }
 

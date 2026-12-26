@@ -16,6 +16,7 @@ import { type TestApp } from '../../../testing/test-app';
 import { skillSection } from '../../shared/prompts/skill-prompt';
 import { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import { PlanConversation } from '../../shared/planning/plan-conversation';
 import { AgentDoor } from '../../shared/agent-start/agent-door';
 import { StartRefused } from '../../shared/agent-start/start-refused';
 import { storedState } from '../../../history/run-state';
@@ -204,6 +205,18 @@ describe('merge look', () => {
     await pass(app);
 
     expect(prompts).toHaveLength(1);
+  });
+
+  it('reads the limits of the parent once for every task it looks at in a pass', async () => {
+    const { prompts } = await lookWorld({ decision: 'Nothing changes.' });
+    const limits = jest.spyOn(app.app.get(PlanConversation), 'limits');
+    await merge('a');
+    await merge('c');
+
+    await pass(app);
+
+    expect(prompts).toHaveLength(2);
+    expect(limits).toHaveBeenCalledTimes(1);
   });
 
   describe('with the real door', () => {

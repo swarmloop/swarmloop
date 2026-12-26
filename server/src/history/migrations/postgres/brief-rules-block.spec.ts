@@ -1,6 +1,6 @@
 import { DataSource } from 'typeorm';
 import { seedBacklog, startRun, task, withBacklogs } from '../../backlog/backlog.repository.spec-helpers';
-import { BriefRulesBlock1802500000000 } from './1802500000000-brief-rules-block';
+import { BriefRulesBlock1802600000000 } from './1802600000000-brief-rules-block';
 
 const NEW_TEST_LINE =
   "- Run the tests of the changed files before handing over; CI on the branch is the judge; every check, test or lint rule the brief adds goes into the project's CI in the same change.";
@@ -25,7 +25,7 @@ function rules(testLine: string): string {
 
 const brief = (first: string, block: string) => `${first}\n\n${block}## Carries out\n\nThe rule.\n`;
 
-describe('BriefRulesBlock1802500000000', () => {
+describe('BriefRulesBlock1802600000000', () => {
   it('removes the general Rules block from the brief of a run not started, in either wording, and does so again on a second run', () =>
     withBacklogs(async (backlogs, db) => {
       const backlog = (await seedBacklog(backlogs)).id as number;
@@ -54,7 +54,7 @@ describe('BriefRulesBlock1802500000000', () => {
 
       for (let round = 0; round < 2; round++) {
         const runner = data.createQueryRunner();
-        await new BriefRulesBlock1802500000000().up(runner);
+        await new BriefRulesBlock1802600000000().up(runner);
         await runner.release();
         expect(await read()).toEqual([
           { key: 'new-1', prompt: brief('Give the new thing.', '') },

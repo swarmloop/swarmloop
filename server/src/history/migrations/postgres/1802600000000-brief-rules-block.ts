@@ -29,7 +29,7 @@ function rulesBlock(testLine: string): string {
  * Briefs carry no general rules, which hold for every task through the skills, so the `Rules` block the backlog planner
  * copied into every brief goes from the briefs of tasks not started. A started run keeps the brief it was given.
  */
-export class BriefRulesBlock1802500000000 implements MigrationInterface {
+export class BriefRulesBlock1802600000000 implements MigrationInterface {
   async up(queryRunner: QueryRunner): Promise<void> {
     for (const testLine of [TEST_LINE, OLDER_TEST_LINE]) {
       await queryRunner.query(
