@@ -329,7 +329,7 @@ export class CheckPool {
     let outcome: CheckOutcome;
     try {
       outcome = await (browser && entry
-        ? browser(input, repo, { ...entry, cpuSlice, start }, once)
+        ? browser(input, repo, { ...entry, place, cpuSlice, start }, once)
         : besideServices(
             this.deps,
             input,

@@ -41,8 +41,8 @@ const started = { key: 'proj-1', status: 'started' };
 
 /**
  * Makes the next submit read its command as accepted, as a replayed call does with a copy from before the run ended.
- * Its schedule is refused by start(), and its first read waits for that refusal, so the refusal lands while the call's
- * waiter is registered and its read is still pending. `refusalRead` makes the refusal's own read fail.
+ * Its schedule is refused by start(), and the executor's read of that refusal is the first read of the command: it
+ * waits for the refusal to land. `refusalRead` makes that read fail.
  */
 function replayFromBeforeTheRun(repository: CommandRepository, refusalRead?: Error): void {
   const accept = repository.accept.bind(repository);
@@ -59,11 +59,11 @@ function replayFromBeforeTheRun(repository: CommandRepository, refusalRead?: Err
     return taken;
   });
   const find = repository.find.bind(repository);
-  const firstRead = jest.spyOn(repository, 'find').mockImplementationOnce(async (id) => {
+  jest.spyOn(repository, 'find').mockImplementationOnce(async (id) => {
     await refusedDone;
+    if (refusalRead) throw refusalRead;
     return find(id);
   });
-  if (refusalRead) firstRead.mockRejectedValueOnce(refusalRead);
 }
 
 describe('CommandService', () => {
