@@ -28,7 +28,7 @@ describe('one backlog pass sends the same queries whatever the number of open ta
 
   beforeAll(async () => {
     // One place for the whole server: the planned tasks wait for it, so no counted pass starts a task.
-    app = await createTestApp({ env: { BACKLOG_PARALLEL: '1' } });
+    app = await createTestApp({ env: { RUNS_PARALLEL: '1' } });
     // Main reads green at one head, so a run held on the main wait is one the wake reaches.
     jest.spyOn(app.app.get(RepositoryHost), 'main').mockResolvedValue({
       repository: 'demo',
@@ -143,7 +143,7 @@ describe('one backlog pass that looks at a repository or sends a checks report',
 
   /** An app with one open backlog, its active milestone and a merged task of an accepted one, and nothing else. */
   async function boot(): Promise<void> {
-    app = await createTestApp({ env: { BACKLOG_PARALLEL: '1' } });
+    app = await createTestApp({ env: { RUNS_PARALLEL: '1' } });
     mockGreenMain(app);
     const repository = app.app.get(BacklogRepository);
     const backlog = await repository.saveBacklog({

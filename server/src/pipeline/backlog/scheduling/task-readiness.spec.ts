@@ -7,7 +7,6 @@ import {
   mainReadWait,
   mainWait,
   mayStart,
-  placeWait,
   repositoriesOf,
   startWait,
   taskWait,
@@ -253,11 +252,7 @@ describe('mayStart and filesWait', () => {
   });
 });
 
-describe('placeWait and repositoriesOf', () => {
-  it('words the wait for a free place with the count of started tasks', () => {
-    expect(placeWait(3)).toBe('waits for a free place: 3 of BACKLOG_PARALLEL');
-  });
-
+describe('repositoriesOf', () => {
   it('lists each repository of the tasks once', () => {
     const list = tasksOf([record('a'), record('b', { repositories: ['web', 'server'] })]);
     expect(repositoriesOf(list)).toEqual(['web', 'server']);

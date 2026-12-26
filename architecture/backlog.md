@@ -13,7 +13,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   - events.
 - **Each tick, the scheduler:**
   1. merges the done tasks ([merge](merge.md)), then observes the events for the planner, then sends the checks reports (below);
-  2. starts the ready ones: their dependencies have merged, their files are named, and a place is free under `BACKLOG_PARALLEL`.
+  2. starts the ready ones: their dependencies have merged, their files are named, and the place keeper gives them a place.
+     A ready task gets it in one line with the parts of its backlog's epics, as [waits, places and timers](waits-places-and-timers.md) says.
      A task starts whatever the CI of the `main` of the repositories it touches reads (green, running, red or unreadable): the start never waits for main's CI.
      While a fixes-main task of a repository is not merged, every other task of that repository waits for it (a red main or a broken environment), and the fix task itself starts on its red main.
   When the fix task's run starts, the server writes the whole log of main's failed job into the run's files as `main-failed-job.txt`, beside the task's own files, so the run reads it under `/work/brief/attachments`; a main with no failed workflow job, or one whose read fails, gives no file, and the start never waits for that read.
@@ -23,16 +24,18 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   `costliest-check.txt` holds the whole output of the check that costs most, read from the run log of the run that owns it.
   Both are written redacted, and a read that fails or finds nothing is logged, gives no file and never holds the start.
      A task the owner runs now starts once its dependencies have merged and a place is free, also with a fix task unmerged.
+     It stands first in that line.
      The start still reads each main, to record its state on the run (`main_at_start`); the code host reports no CI for a project, or its CI never ran on its default branch, as a main with no CI, which a merge accepts as green (that reading is logged once per repository and state change, never an error of the call; a host that cannot say whether the project has CI is the outage wait that names the repository and the access the token lacks).
      A repository whose environment does not build on main is told once to the planner as an `environment-broken` event (per repository and content id, from a run that waits on it, with the file and the build's output); the planner adds the fixes-main task first, which starts as on a red main and works without the base's image, and every other task of the repository waits on the same main wait.
      A task that started before the fix task exists waits at its first agent start.
-     Places go to the backlogs in turn;
+     Places go to the backlogs in turn, through the keeper.
+     The keeper wakes the scheduler's pass when it kept a place for its backlog, and a wake that comes while a pass runs makes one more pass after it;
   3. says what every waiting task waits for.
 - **A task is one run, from its add.**
   Adding a task inserts its run in the same transaction as the add: a row of `runs` with the task's fields (`backlog_id`, `milestone_id`, `position`, `covers`, `files`, `proof`, the slug as `task_id`, the title as `title`, the description as `prompt`), its flow noted as a New run notes it, and the key `<slug>-<base 36 of now>` (`--2` and on when a run holds it).
   A backlog holds one task of each id: a unique index on `backlog_id` and `task_id` of the runs that are tasks refuses a second add of one id, however the two adds race.
   There is no second row when the task starts and no second key.
-  Until it starts the run is planned: `waiting`, step `requirements`, reason `NOT_STARTED` on `backlog`, with no step, worktree, container or spend, and it holds no agent place and no backlog place (`BACKLOG_PARALLEL` counts the places held, see [waits, places and timers](waits-places-and-timers.md)).
+  Until it starts the run is planned: `waiting`, step `requirements`, reason `NOT_STARTED` on `backlog`, with no step, worktree, container or spend, and it holds no agent place and no run place (`RUNS_PARALLEL` counts the places held, see [waits, places and timers](waits-places-and-timers.md)).
   The scheduler's third step writes what the task waits for (its files, its dependencies, the fix of main, a free place) as the message of that reason. `BacklogTaskRecord` (`history/backlog/task-rows.ts`) is the one mapping between a run row and a task: its status is the settled one the run keeps in `task_status` (`merged` or `skipped`), else `waiting` while planned, else the status its run's state gives; its note is the planned reason's message while planned, else `task_note`; its revision is `task_revision`, which only a person's or the planner's change moves.
   What a task depends on is rows of `run_dependencies` (through `dependencyLinks`); a requirement it depends on is no run and is kept in `depends_refs`.
 - **Starting a task** starts that same run: the scheduler gives the port the task's key, its title and the owner of its files, and the API starts the row through the same start command a New run uses, without opening a session or a row.
