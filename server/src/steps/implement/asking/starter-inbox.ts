@@ -1,6 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
 import { settled, type Subtask } from '../../../contract/steps/subtask';
-import type { Requirement } from '../../../contract/documents/requirement-list';
 import type { StarterAnswerResult } from '../../../agent-result/definitions/starter/answer';
 import type { OutOfScope, StarterDecision } from '../../../agent-result/definitions/starter/fields';
 import { withDecision } from '../../shared/visits/handoff';
@@ -11,7 +10,10 @@ import type { StepContext } from '../../step-core';
 import type { InputReader } from '../../contract/input-reader';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { RepositoryDocs } from '../../shared/subtasks/repository-docs';
-import { applyStarterAnswer } from './starter-actions';
+import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import { applyStarterAnswer, type StarterState } from './starter-actions';
+import { readEpicPlan, readPlannerChanges, type EpicPlan } from './epic-plan';
+import { untaken, withPending } from './planner-changes';
 import { askedQuestion } from '../split/questions';
 
 /** One attempt's report of a subtask, as `starter_report` stores it. */
@@ -21,27 +23,29 @@ interface Report {
   outOfScope: OutOfScope[];
 }
 
-/** What the inbox leaves of a pass: the contract and tasks as they are now, the asks for the person, and the reports taken. */
-export interface InboxPass {
+/**
+ * What the inbox leaves of a pass: the contract, tasks, requirements and kept capabilities as they are now, the asks for
+ * the person, and the reports and planner changes taken. `stored` is the plan documents as the pass read them.
+ */
+export interface InboxPass extends EpicPlan {
   contract: string;
   tasks: Subtask[];
   asks: StoredQuestion[];
-  /** The reports taken so far, or null when this pass took none. */
+  /** The reports and changes taken so far, or null when this pass took none. */
   taken: string[] | null;
+  stored: EpicPlan;
 }
 
-/** What the answers of the planner act on: the contract, the task list and the requirements. */
-interface InboxState {
-  tasks: Subtask[];
-  contract: string;
-  requirements: Requirement[];
-}
+/** What the answers of the planner act on: the contract, the task list and the plan documents. */
+type InboxState = Omit<InboxPass, 'asks' | 'taken' | 'stored'>;
 
 /** What one pass over the subtasks reads from them. */
 interface StarterInboxDeps {
   subtasks: SubtaskOps;
   reader: InputReader;
   docs: RepositoryDocs;
+  /** The epic's planner chat, where a change that was not made says so. */
+  chat?: Pick<PlanChatStore, 'appendEntry'>;
 }
 
 /**
@@ -56,14 +60,52 @@ export class StarterInbox {
   async take(ctx: StepContext, tasks: Subtask[], contract: string, waiting: string[]): Promise<InboxPass> {
     const { run, startedAt } = ctx.opened;
     const reported = await this.reports(run, tasks, contract, startedAt);
-    const requirements = (await this.deps.reader.reread(run.key, ARTIFACTS.requirementList)) ?? [];
-    const answered = await this.answer(ctx, { tasks, contract: reported.contract, requirements }, waiting);
-    return { ...answered, taken: reported.taken };
+    const stored = await readEpicPlan(this.deps.reader, run.key);
+    const changed = await this.changes(ctx, { tasks, contract: reported.contract, ...stored }, reported.stored);
+    const answered = await this.answer(ctx, changed.state, waiting);
+    const keys = [...(reported.taken ?? reported.stored), ...changed.keys];
+    return { ...answered, stored, taken: keys.length === reported.stored.length ? null : keys };
   }
 
-  /** True when an open subtask reported something that no pass took yet, so a pass has to run. */
+  /** True when an open subtask reported something, or the planner stored a change, that no pass took yet, so a pass has to run. */
   async pending(parent: RunEntity, tasks: Subtask[]): Promise<boolean> {
-    return (await this.reports(parent, tasks, '', '')).taken !== null;
+    const reported = await this.reports(parent, tasks, '', '');
+    if (reported.taken !== null) return true;
+    return untaken(await readPlannerChanges(this.deps.reader, parent.key), reported.stored).length > 0;
+  }
+
+  /**
+   * The changes the planner stored outside the pass, taken in order before any question is answered: each is checked
+   * against the tasks its earlier changes left, recorded as a plan revision with its source, and its key joins the
+   * taken list. A change that is refused says so in one line of the planner's chat, and only its decision is applied.
+   */
+  private async changes(
+    ctx: StepContext,
+    state: InboxState,
+    taken: string[],
+  ): Promise<{ state: InboxState; keys: string[] }> {
+    const { run, startedAt } = ctx.opened;
+    const pending = untaken(await readPlannerChanges(this.deps.reader, run.key), taken);
+    if (pending.length === 0) return { state, keys: [] };
+    const start = { ...state, asker: 'planner', docs: await this.deps.docs.ofRun(run.key) };
+    const folded = withPending(start, pending, taken, startedAt);
+    for (const { change, applied } of folded.taken) {
+      await this.deps.subtasks.recordRevisions(run, applied.changes, startedAt);
+      if (applied.errors.length === 0) continue;
+      await this.deps.chat?.appendEntry(run.key, {
+        key: `planner-change-refused-${change.key}`,
+        role: 'planner',
+        kind: 'info',
+        state: 'taken',
+        at: startedAt,
+        text: `${change.source}: the change was not made: ${applied.errors.join('; ')}`,
+      });
+    }
+    const { contract, tasks, requirements, keep, mechanisms } = folded.state;
+    return {
+      state: { contract, tasks, requirements, keep, mechanisms },
+      keys: folded.taken.map((item) => item.change.key),
+    };
   }
 
   /** The decisions the open subtasks reported, written to the contract with the time of the pass, each report once. */
@@ -72,7 +114,7 @@ export class StarterInbox {
     tasks: Subtask[],
     contract: string,
     at: string,
-  ): Promise<{ contract: string; taken: string[] | null }> {
+  ): Promise<{ contract: string; taken: string[] | null; stored: string[] }> {
     const stored = JSON.parse((await this.deps.reader.reread(parent.key, ARTIFACTS.starterTaken)) || '[]') as string[];
     const taken = [...stored];
     let current = contract;
@@ -90,7 +132,7 @@ export class StarterInbox {
         );
       }
     }
-    return { contract: current, taken: taken.length === stored.length ? null : taken };
+    return { contract: current, taken: taken.length === stored.length ? null : taken, stored };
   }
 
   /**
@@ -98,10 +140,14 @@ export class StarterInbox {
    * implement escalated, one subtask per pass: the next one is asked by the pass its answered run starts. A task that
    * waits for a sibling, or has a question open for the person, is left alone.
    */
-  private async answer(ctx: StepContext, state: InboxState, waiting: string[]): Promise<Omit<InboxPass, 'taken'>> {
+  private async answer(
+    ctx: StepContext,
+    state: InboxState,
+    waiting: string[],
+  ): Promise<Omit<InboxPass, 'taken' | 'stored'>> {
     const { run, startedAt } = ctx.opened;
-    const { tasks, contract, requirements } = state;
-    const idle = { contract, tasks, asks: [] };
+    const { tasks } = state;
+    const idle = { ...state, asks: [] };
     for (const task of tasks.filter((item) => !settled(item) && !waiting.includes(item.id))) {
       const child = await this.deps.subtasks.find(run, task.id);
       if (!child || (await this.deps.subtasks.needsOf(child)).length > 0) continue;
@@ -111,13 +157,11 @@ export class StarterInbox {
       if (answer === null || isEscalated(answer)) {
         return { ...idle, asks: [await this.held(child, task, startedAt, answer?.escalate)] };
       }
-      const applied = applyStarterAnswer(
-        { contract, tasks, requirements, asker: task.id, docs: await this.deps.docs.ofRun(run.key) },
-        answer,
-        startedAt,
-      );
+      const given: StarterState = { ...state, asker: task.id, docs: await this.deps.docs.ofRun(run.key) };
+      const applied = applyStarterAnswer(given, answer, startedAt);
       await this.deps.subtasks.recordRevisions(run, applied.changes, startedAt);
-      return { contract: applied.contract, tasks: applied.tasks, asks: [] };
+      const { contract, requirements, keep } = applied;
+      return { ...state, contract, tasks: applied.tasks, requirements, keep, asks: [] };
     }
     return idle;
   }
@@ -141,7 +185,7 @@ export class StarterInbox {
   ): Promise<StarterAnswerResult | Escalated | 'held' | null> {
     const { subtasks } = this.deps;
     if (await subtasks.held(child)) return 'held';
-    const { contract, tasks, requirements } = state;
-    return subtasks.answer(ctx.opened, child, task, contract, { tasks, requirements }, implementStart(ctx.options));
+    const { contract, ...plan } = state;
+    return subtasks.answer(ctx.opened, child, task, contract, plan, implementStart(ctx.options));
   }
 }

@@ -191,7 +191,7 @@ export const ARTIFACTS = {
   ...QUESTION_ARTIFACTS,
   ...SPLIT_ARTIFACTS,
   requirementList: artifact('requirement_list', {
-    writers: ['research', 'plan', 'plan-improve'],
+    writers: ['research', 'plan', 'plan-improve', 'implement'],
     readers: ['research', 'plan', 'plan-improve', 'code-review'],
     codec: jsonArrayCodec<Requirement>(),
     summarize: (list) => listSummary(list.length, 'requirements', list[0]?.text),

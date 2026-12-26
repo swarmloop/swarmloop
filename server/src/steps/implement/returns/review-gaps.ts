@@ -1,6 +1,7 @@
 import type { RunEntity } from '../../../history/entities';
 import type { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import type { Requirement } from '../../../contract/documents/requirement-list';
+import type { KeepLine } from '../../shared/prompts/keep-lines';
 import type { Subtask } from '../../../contract/steps/subtask';
 import type { RequirementMark } from '../../../agent-result/definitions/review';
 import type { SplitTask } from '../../../agent-result/definitions/plan/split-fields';
@@ -28,6 +29,7 @@ interface GapState {
   contract: string;
   tasks: Subtask[];
   requirements: Requirement[];
+  keep: KeepLine[];
   docs: readonly string[];
 }
 
@@ -179,7 +181,8 @@ export function takeGap(state: GapState, gap: Gap, taken: string[], at: string):
   const task = gapTask(gap, state);
   const ids = idsOf(gap.marks).join(', ');
   const decision = `The final requirements review marked ${ids} partial or missing: task ${task.id} delivers them.`;
-  const applied = applyStarterAnswer({ ...state, asker: task.id }, { decision, addTask: [task] }, at);
+  // The gap task is the server's own: it names no mechanism, so the mechanism check does not apply to it.
+  const applied = applyStarterAnswer({ ...state, mechanisms: [], asker: task.id }, { decision, addTask: [task] }, at);
   if (applied.errors.length > 0) {
     return ask(task.id, `${ids} is not delivered and its gap task was refused: ${applied.errors.join('; ')}`);
   }

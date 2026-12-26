@@ -26,6 +26,8 @@ const state = (more: Partial<StarterState> = {}): StarterState => ({
     { id: 'R1', text: 'one' },
     { id: 'R2', text: 'two' },
   ],
+  keep: [],
+  mechanisms: [],
   asker: 'a',
   docs: [],
   ...more,
@@ -145,6 +147,56 @@ describe('applyStarterAnswer', () => {
       const both = { ...added('c', ['R2']), files: ['docs/x.md', 'a.ts'] };
       const tied = applyStarterAnswer(state({ docs, tasks }), answer({ addTask: [both] }), AT);
       expect(tied.tasks.find((item) => item.id === 'c')?.depends).toEqual(['a']);
+    });
+  });
+
+  describe('what an added task carries', () => {
+    const listed = [{ name: 'the mechanism' }];
+    const carried = { ...added('c', ['R2']), mechanisms: ['the mechanism'] };
+    const entry = { id: 'rule', text: 'Every id is a number.', owner: 'c' };
+
+    it('puts its contract entry and its keep line into the contract and the keep', () => {
+      const line = { capability: 'the old flow', proof: 'old.spec.ts', tasks: ['c'] };
+      const applied = applyStarterAnswer(
+        state({ mechanisms: listed, keep: [{ capability: 'kept', proof: 'k.spec.ts', tasks: ['a'] }] }),
+        answer({ addTask: [carried], contract: [entry], keep: [line] }),
+        AT,
+      );
+
+      expect(applied.errors).toEqual([]);
+      expect(readContract(applied.contract).items).toEqual([
+        expect.anything(),
+        expect.objectContaining({ id: 'rule', owner: 'c' }),
+      ]);
+      expect(applied.keep.map((item) => item.capability)).toEqual(['kept', 'the old flow']);
+    });
+
+    it('refuses a keep line that names an unknown task and a task that names a mechanism the run does not list', () => {
+      const bad = { capability: 'x', proof: 'x.spec.ts', tasks: ['zz'] };
+      const lines = applyStarterAnswer(state(), answer({ addTask: [carried], keep: [bad] }), AT);
+      expect(lines.errors).toEqual(['keep line names unknown task zz: x']);
+
+      const unlisted = applyStarterAnswer(
+        state({ mechanisms: listed }),
+        answer({ addTask: [{ ...carried, mechanisms: ['other'] }] }),
+        AT,
+      );
+      expect(unlisted.errors).toEqual([expect.stringContaining('task c names "other"')]);
+      expect(unlisted.tasks).toEqual(state().tasks);
+    });
+
+    it('adds a new requirement, and refuses it while no task covers it', () => {
+      const alone = applyStarterAnswer(state(), answer({ requirements: ['three'] }), AT);
+      expect(alone.errors).toEqual([expect.stringContaining('R3')]);
+      expect(alone.requirements).toEqual(state().requirements);
+
+      const covered = applyStarterAnswer(
+        state(),
+        answer({ requirements: ['three'], addTask: [added('c', ['R3'])] }),
+        AT,
+      );
+      expect(covered.errors).toEqual([]);
+      expect(covered.requirements.map((item) => item.id)).toEqual(['R1', 'R2', 'R3']);
     });
   });
 

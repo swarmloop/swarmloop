@@ -66,6 +66,24 @@ describe('starter answer', () => {
     expect(readResult(starterAnswerWithoutEscalate, block({ decision: 'x', finding: 'holds' })).ok).toBe(false);
   });
 
+  it('gives both results the shared action keys, and only the question the escalation and the finding', () => {
+    const shared = ['decision', 'addTask', 'changeTask', 'dropTask', 'requirements', 'contract', 'keep', 'waitFor'];
+    const keys = (result: typeof starterAnswer): string[] =>
+      Object.keys((result.schema as Joi.Schema).describe().keys as object);
+
+    expect(keys(starterAnswer)).toEqual(expect.arrayContaining([...shared, 'escalate', 'finding']));
+    expect(keys(starterAnswerWithoutEscalate)).toEqual(expect.arrayContaining(shared));
+    expect(keys(starterAnswerWithoutEscalate)).not.toEqual(expect.arrayContaining(['escalate']));
+    const given = {
+      decision: 'x',
+      requirements: ['new one'],
+      contract: [{ id: 'api', text: 'rule', owner: 'docs' }],
+      keep: [{ capability: 'old', proof: 'old.spec.ts', tasks: ['docs'] }],
+    };
+    expect(readResult(starterAnswerWithoutEscalate, block(given))).toMatchObject({ ok: true, value: given });
+    expect(readResult(starterAnswer, block({ decision: 'x', keep: [{ capability: 'old' }] })).ok).toBe(false);
+  });
+
   it('still reads the words-only subtask_answer body', () => {
     expect(readResult(subtaskAnswer, block({ answer: 'use UTC' }))).toEqual({ ok: true, value: { answer: 'use UTC' } });
   });
