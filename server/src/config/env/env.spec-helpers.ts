@@ -64,6 +64,7 @@ export function testEnv(overrides: Partial<SwarmloopEnv> = {}): SwarmloopEnv {
     EPIC_REPLAN_EVERY_MERGE: true,
     SPLIT: 'off',
     SPLIT_MAX_TASKS: 12,
+    RUNS_PARALLEL: 4,
     SUBTASKS_PARALLEL: 3,
     BACKLOG_PARALLEL: 3,
     SWARMLOOP_ROOT: undefined,

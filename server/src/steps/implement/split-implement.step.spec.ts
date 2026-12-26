@@ -91,6 +91,16 @@ describe('split implement', () => {
     expect((await parentState(app)).reason).toMatchObject({ code: ERROR_CODES.SUBTASKS_RUNNING });
   });
 
+  it('the split pass claims its implement with runner split', async () => {
+    const built = await world();
+    app = built.app;
+    await seedParent(app, [task('a')]);
+
+    await pass(app);
+
+    expect((await app.app.get(RunRepository).findRun(KEY))?.runner).toBe('split');
+  });
+
   it('names each waiting subtask and what it waits on in the reason of the parent and in its note', async () => {
     const built = await world();
     app = built.app;

@@ -116,14 +116,18 @@ export function readyTasks<T extends Subtask>(tasks: T[], parallel: number): T[]
     .slice(0, free);
 }
 
-/** What a waiting task waits for: a blocked task, the tasks it depends on, or a free slot. Never a settled task. */
-export function waitNote<T extends Subtask>(task: T, tasks: T[]): string {
+/** The words of a task or part that waits for a place; `held` is the places held on the whole server. */
+export function placeWaitNote(held: number): string {
+  return `waits for a free place: ${held} of RUNS_PARALLEL`;
+}
+
+/** What a waiting task waits for: a blocked task, the tasks it depends on, or a free place (the words take `held`). Never a settled task. */
+export function waitNote<T extends Subtask>(task: T, tasks: T[], held: number): string {
   const blocked = blockedAncestors(task, tasks);
   if (blocked.length > 0) return `waiting for ${blocked.join(', ')}, which is blocked`;
   const unmet = unmetDepends(task, tasks);
   if (unmet.length > 0) return `waiting for ${unmet.join(', ')}`;
-  const running = tasks.filter((item) => item.status === 'running').length;
-  return `waiting for a free slot: ${running} of SUBTASKS_PARALLEL running`;
+  return placeWaitNote(held);
 }
 
 /** The task's own run, as far as its shown state needs it. */

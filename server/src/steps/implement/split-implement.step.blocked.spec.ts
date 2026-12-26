@@ -153,7 +153,7 @@ describe('split implement, a blocked task', () => {
     await pass(app);
 
     const tasks = await tasksOf(app);
-    expect(tasks[1].note).toBe('waiting for a free slot: 1 of SUBTASKS_PARALLEL running');
+    expect(tasks[1].note).toBe('waits for a free place: 1 of RUNS_PARALLEL');
   });
 
   it('skips a pass while the blocked task is as it was, and runs one after a Resume of it', async () => {

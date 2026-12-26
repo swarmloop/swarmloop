@@ -145,7 +145,7 @@ export function dependencyWait(task: BacklogTask, tasks: BacklogTask[]): string 
   if (task.unreadMerge !== undefined) return `waits for the planner to read the merge of ${task.unreadMerge}`;
   if (unmetDepends(task, tasks).length === 0) return null;
   if (task.cycle !== null) return `waits in a cycle: ${task.cycle}`;
-  const note = waitNote(task, tasks);
+  const note = waitNote(task, tasks, tasks.filter((other) => other.status === 'running').length);
   const refs = waitedRefs(task, tasks);
   if (refs.length === 0 || note.endsWith(', which is blocked')) return note;
   const tasksOfRefs = new Set(tasks.filter((other) => other.covers.some((ref) => refs.includes(ref))).map((t) => t.id));

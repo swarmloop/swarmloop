@@ -38,9 +38,13 @@ Rule 10.
 - **The scheduler tick** runs the timed wakes.
   A wait that runs out is handed once to the planner that holds the run, with what was tried, and a person is asked only after a pass-on.
 - **A place** is held only while there is work in flight (decision 4 of Part 4).
-  A backlog place (`BACKLOG_PARALLEL`) is held by a task whose run, or a subtask of its run, has a step going (`stepRuns`: `working`, or its agent start waits for a free place or the server's pause).
+  Runs working at once on the whole server are bounded by one limit, `RUNS_PARALLEL`.
+  A place is held by a run with a step going (`stepRuns`: `working`, or its agent start waits for a free place or the server's pause), a backlog task, a part of an epic and a run started by hand alike, and by a run whose start is accepted and not claimed yet.
+  A place is not held by a run in its `pipeline` step, which waits for CI, or by an epic whose implement is the server's split pass over its parts, also while that pass runs.
+  An epic holds one like any run when its own agent works (a conflict, a fix, its review, its merge request).
   Every other wait, `failed` and `stopped` hold none.
-  A new task starts while fewer than `BACKLOG_PARALLEL` tasks hold a place, and a run that goes on from a wait is never held back by the count.
+  Every claim stores which runner works the claimed step (`agent` or `split`), so the count of held places is one query.
+  A run that goes on from a wait is never held back by the count.
 - **An agent place** (`AGENTS_PARALLEL`) is taken by every agent container except the planner's.
   A step that runs its agent beside the project's services takes it once, for the services and for every launch of the step's agent work.
   The planner's calls are a backlog planner turn and a reply or merge look of the run planner.
