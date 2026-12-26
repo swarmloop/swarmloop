@@ -52,7 +52,7 @@ export interface SubmitOptions {
 const TAKEOVER_TYPES: readonly CommandType[] = ['resume', 'replay', 'rebase'];
 
 /** A command that is accepted while a writer holds the run is refused. */
-const BUSY_TYPES: readonly CommandType[] = ['start', 'resume', 'rebase', 'answer'];
+const BUSY_TYPES: readonly CommandType[] = ['start', 'resume', 'rebase'];
 
 /**
  * The one door to a run. `accept` checks the transition and stores the command in one short transaction.

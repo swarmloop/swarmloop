@@ -1,4 +1,5 @@
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import type { Subtask } from '../../../contract/steps/subtask';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Need } from '../../../agent-result/definitions/plan/research';
@@ -11,14 +12,15 @@ export function renderNeeds(needs: Need[]): string {
   return needs.length === 0 ? '' : `needs:\n${needs.map((need) => `- ${need.id}: ${need.what}`).join('\n')}\n`;
 }
 
-/** What `needsWait` and the parent's pass say a task waits for. */
-export function needsReason(needs: Need[]): string {
-  return needs.map((need) => `waiting for ${need.id}: ${need.what}`).join('; ');
+/** What `needsWait` and the parent's pass say a task waits for: each sibling by its title, or by its id when the list has none. */
+export function needsReason(needs: Need[], tasks: Pick<Subtask, 'id' | 'title'>[]): string {
+  const nameOf = (id: string): string => tasks.find((task) => task.id === id)?.title || id;
+  return needs.map((need) => `waiting for ${nameOf(need.id)} (${need.what})`).join('; ');
 }
 
 /** The result of the step that asked: the subtask waits, nothing is committed and nothing fails. The parent's pass acts on the stored needs. */
-export function needsWait(startedAt: string, needs: Need[]): StepResult {
-  const reason = needsReason(needs);
+export function needsWait(startedAt: string, needs: Need[], tasks: Pick<Subtask, 'id' | 'title'>[]): StepResult {
+  const reason = needsReason(needs, tasks);
   return {
     route: { to: 'wait', code: ERROR_CODES.SUBTASK_WAITING, reason },
     summary: `${startedAt} ${reason}`,

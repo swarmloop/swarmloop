@@ -249,6 +249,10 @@ function asked(
   const documents = {
     latestBody: (_key: string, kind: string) => Promise.resolve(stored[kind] ?? null),
     latestDocuments: () => Promise.resolve([]),
+    appendLatest: (_run: unknown, kind: string, change: (latest: string) => string) => {
+      stored[kind] = change(stored[kind] ?? '');
+      return Promise.resolve();
+    },
     putDocument: (_run: unknown, kind: string, body: string) => {
       stored[kind] = body;
       return Promise.resolve();

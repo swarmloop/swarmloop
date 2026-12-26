@@ -84,6 +84,12 @@ export function waitOf(code: unknown): Wait | null {
   return typeof code === 'string' && Object.hasOwn(WAITS, code) ? WAITS[code] : null;
 }
 
+/** Whether nothing but a person ends the wait of a code: its row is on a person and a person ends it. */
+export function movesOnlyByPerson(code: unknown): boolean {
+  const wait = waitOf(code);
+  return wait?.on === 'person' && wait.end === 'person';
+}
+
 /** The one choice of a run or step that cannot go on for `code`: a wait when the table has a row for it, a failure otherwise. */
 export function waitOrFail(code: string): { status: 'waiting'; wait: Wait } | { status: 'failed'; wait: null } {
   const wait = waitOf(code);

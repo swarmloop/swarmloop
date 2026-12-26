@@ -44,11 +44,13 @@ export function asSentence(text: string): string {
 
 /**
  * The reason text of a run that waits on `code`: the message, then the sentence of who acts on it. A held code names its
- * planner, a person's code says what a person does, and any other code keeps the message as it is.
+ * planner, a person's code says what a person does, and any other code keeps the message as it is. A message that already ends
+ * with the sentence is returned as it is, so the sentence is never said twice.
  */
 export function reasonText(code: string, message: string): string {
-  if (heldCode(code)) return `${asSentence(message)} ${HELD_ACTION}`;
-  return waitsOnPerson(code) ? `${asSentence(message)} ${PERSON_ACTION}` : message;
+  const action = heldCode(code) ? HELD_ACTION : waitsOnPerson(code) ? PERSON_ACTION : null;
+  if (!action || message.endsWith(action)) return message;
+  return `${asSentence(message)} ${action}`;
 }
 
 /** The route of a step that cannot go on: a wait when the code has a row in WAITS, a failure with the code otherwise. */

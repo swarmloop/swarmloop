@@ -19,9 +19,14 @@ function boardStatusOf(flow: FlowView, step: string): string | undefined {
 
 type ReturnEdge = FlowView['returns'][number];
 
+/** The returns that no later attempt has worked on; a worked-on return stays in the history of its attempt. */
+function openReturns(flow: FlowView): ReturnEdge[] {
+  return flow.returns.filter((edge) => !edge.workedOn);
+}
+
 /** The return the step sent, only while its chip reads `returned`: a step that went on is not shown as returned. */
 function sentReturnOf(flow: FlowView, step: string, boardStatus: string | undefined): ReturnEdge | undefined {
-  return boardStatus === 'returned' ? newestFrom(flow.returns, pipelineStepOf(step)) : undefined;
+  return boardStatus === 'returned' ? newestFrom(openReturns(flow), pipelineStepOf(step)) : undefined;
 }
 
 /**
@@ -32,7 +37,7 @@ function incomingReturnOf(flow: FlowView, step: string): ReturnEdge | undefined 
   if (step !== 'implement' || flow.currentStep !== step) {
     return undefined;
   }
-  return flow.returns
+  return openReturns(flow)
     .filter((edge) => edge.words && edge.to === step)
     .sort((left, right) => (right.at ?? '').localeCompare(left.at ?? ''))[0];
 }

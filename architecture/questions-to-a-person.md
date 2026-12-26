@@ -16,11 +16,18 @@ Rule 8.
    A question that names no approver is as above.
    The same words over other images are a new question; the run waits on its open question as any run that asks does, with no state or wait of its own.
    A picture's OK is such a question.
+   A plan's pictures are asked in one question that names each picture by its page and state, and one OK approves them all.
+   Only the pictures drawn again are asked again.
 6. A question its planner may not be asked again (the door refuses the planner's turn on the same input) goes up as itself, as the planner's own escalation.
    Its answer comes back to the step that asked, never to `plan`.
    The escalation of a run that is not a part carries the planner's earlier answer to the same question as the planner's line next to it, for the person to read.
    A part's escalation shows that earlier answer to the epic's planner next to the question, which it reads before it answers or passes the question on.
    It is matched on its question, not on the planner's answer added to it, so a person who answered that question is not asked again.
+7. An answer is taken at any time, whether the run works or stands still, by one path for the three doors: the answers API, a person's message to a run with an open question, and a planner's `answerRun`.
+   All three go through `RunAnswersService` into `recordAnswers`, which reads the latest `answers` document and inserts the next one in one transaction, so two answers given at the same moment both stay.
+   `answer` is not a busy command: only start, resume and rebase are refused while a run works.
+   A run that stands still goes on as before, and a run that works reads the answer at its next pass or step.
+   An answer closes only the questions it names; the others stay open.
 
 A person is asked only for spending, a picture OK that the person approves, and what a planner passed on with its reason.
 A run that cannot go on is held by the nearest planner, and a person holds it only after a pass-on (rule 24 of ARCHITECTURE.md).

@@ -35,6 +35,8 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
       latestBody: async (_key: string, kind: string) => written[kind] ?? stored[kind] ?? null,
       latestDocument: async (_key: string, kind: string) => (kind in stored ? { id: 7, body: stored[kind] } : null),
       putDocument: async (_run: RunEntity, kind: string, body: string) => void (written[kind] = body),
+      appendLatest: async (_run: RunEntity, kind: string, change: (latest: string) => string) =>
+        void (written[kind] = change(written[kind] ?? stored[kind] ?? '')),
     };
     const submit = jest.fn().mockResolvedValue(undefined);
     const planner = new SubtaskPlannerAnswer(

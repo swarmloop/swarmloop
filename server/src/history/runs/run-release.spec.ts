@@ -1,6 +1,6 @@
 import { DataSource } from 'typeorm';
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
-import { writeRunState } from '../run-state';
+import { storedState, writeRunState } from '../run-state';
 import { VisitRepository } from '../visits/visit.repository';
 import { RunEntity } from './run.entity';
 import { RunRepository } from './run.repository';
@@ -239,6 +239,20 @@ describe('the outcome figures of a run write', () => {
       await runs.release(run, { status: 'waiting' });
       expect(await quarters()).toEqual([]);
       expect(await totals()).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('dates a part that waits for its epic planner by the time its wait changed, so a second question is a new stop', async () => {
+    const { db, runs } = await open();
+    try {
+      const part = await runs.begin('part-asks', 'implement');
+      await runs.release(part, { status: 'waiting', facts: { asksPlanner: true, epicPlanner: true } });
+      expect(storedState(part).reason?.since).toBeTruthy();
+
+      await runs.release(part, { status: 'waiting', facts: { needsAnswers: true, epicPlanner: true } });
+      expect(storedState(part).reason).toEqual(expect.objectContaining({ code: 'NEEDS_ANSWERS', since: expect.any(String) }));
     } finally {
       await db.close();
     }

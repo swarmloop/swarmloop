@@ -25,7 +25,7 @@ export function RunStateLine({ flow }: { flow: FlowView }): ReactElement {
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <Box sx={{ display: 'flex', color: toneColor(word.tone) }}>
-            <RunStateIcon view={word} />
+            <RunStateIcon view={word} dot={flow.state === 'waiting'} />
           </Box>
           <Typography variant="body2" sx={{ fontWeight: 500 }}>
             {word.word}

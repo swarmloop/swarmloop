@@ -314,6 +314,23 @@ describe('PlannerChain', () => {
     }
   });
 
+  it('releases the part that asked when its question goes up', async () => {
+    const h = await setup();
+    try {
+      await storeRun(h.runs, { ...h.epic, epicAt: '2026-01-01T00:00:00.000Z', currentStep: 'implement' });
+      h.epicAnswers.push(null);
+
+      await h.chain.askUp(h.task, question, 1);
+
+      expect(storedState((await h.runs.findRun('EPIC-1-a'))!)).toMatchObject({
+        state: 'waiting',
+        reason: { code: 'ASKS_PLANNER' },
+      });
+    } finally {
+      await h.db.close();
+    }
+  });
+
   it('leaves the question a subtask hands up to a backlog epic with the backlog planner', async () => {
     const h = await setup();
     try {
