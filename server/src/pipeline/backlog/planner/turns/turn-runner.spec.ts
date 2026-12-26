@@ -431,6 +431,7 @@ describe('BacklogTurnRunner', () => {
         await h.db.app.get(FlakyTestRepository).record({
           runId: 'a-1',
           project: 'web',
+          repository: 'web',
           test: 'e2e',
           ref: 'feature/a',
           seed: '',

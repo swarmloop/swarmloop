@@ -5,6 +5,8 @@ import { changedFiles, namedChanged, projectRepos, type ChangedDeps } from './ch
 import type { StepContext } from '../../step-core';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { knownFlaky, type FlakyFinding, type FlakyRecorder } from '../../shared/reports/flaky-recorder';
+import { ciJobsOf, type CiJob } from './ci-job-list';
+import type { CiJobsRun } from './ci-jobs';
 import { failedJobs, type FailedJob } from './failed-jobs';
 import { parsePipelineRefs, type Seen } from './report';
 
@@ -42,6 +44,20 @@ function isSameRun(seen: Seen[], item: FailedJob): boolean {
   );
 }
 
+/** The run's latest pipeline log when it is a failed one, with its document id; null when there is none or it is not a failure. */
+async function latestFailedLog(deps: FlakyDeps, ctx: StepContext): Promise<{ id: number; body: string } | null> {
+  const { run } = ctx.opened;
+  const id = (await deps.documents.latestIds(run.id, [ARTIFACTS.pipelineLog.kind])).get(ARTIFACTS.pipelineLog.kind);
+  const body = id === undefined ? null : await deps.documents.bodyBefore(run.key, ARTIFACTS.pipelineLog.kind, id + 1);
+  return id !== undefined && body?.split('\n').some((line) => line.trim() === 'result: fail') ? { id, body } : null;
+}
+
+/** The job of the project's CI that has the failed job's name and passed. */
+function passingJob(seen: Seen[], item: FailedJob): CiJob | undefined {
+  const entry = seen.find((candidate) => candidate.project === item.project);
+  return (entry ? ciJobsOf(entry) : []).find((job) => job.name === item.job && job.status === 'success');
+}
+
 /**
  * A pass after a failed log: a job that failed there and passes now on the same code is flaky.
  * It is handed to the one flaky recorder, and the run goes on.
@@ -52,27 +68,19 @@ export async function flakyOnPass(
   records: PipelineRef[],
   seen: Seen[],
   host: CodeHost,
+  jobsRun: CiJobsRun,
 ): Promise<void> {
   const { opened } = ctx;
-  const failedId = (await deps.documents.latestIds(opened.run.id, [ARTIFACTS.pipelineLog.kind])).get(
-    ARTIFACTS.pipelineLog.kind,
-  );
-  const failedBody =
-    failedId === undefined
-      ? null
-      : await deps.documents.bodyBefore(opened.run.key, ARTIFACTS.pipelineLog.kind, failedId + 1);
-  if (failedId === undefined || !failedBody?.split('\n').some((line) => line.trim() === 'result: fail')) {
+  const failed = await latestFailedLog(deps, ctx);
+  if (!failed) {
     return;
   }
-  const failed = { id: failedId, body: failedBody };
   const refBody = await deps.documents.bodyBefore(opened.run.key, ARTIFACTS.pipelineRef.kind, failed.id);
   const earlier = parsePipelineRefs(refBody ?? '');
   const known = await knownFlaky(ctx);
   const found: FlakyFinding[] = [];
   for (const item of failedJobs(failed.body)) {
-    const passing = seen
-      .find((entry) => entry.project === item.project)
-      ?.jobs.find((entry) => entry.name === item.job && entry.status === 'success');
+    const passing = passingJob(seen, item);
     const current = records.find((ref) => ref.project === item.project);
     // A re-run of the run's own pipeline is on the commit that pipeline ran, so the sha of the earlier ref is not read.
     const failedSha = isSameRun(seen, item) ? current?.sha : earlier.find((ref) => ref.project === item.project)?.sha;
@@ -82,9 +90,10 @@ export async function flakyOnPass(
     if (!(await sameCode(deps, ctx, item, failedSha, current.sha))) {
       continue;
     }
-    const passed = await host.readJobTrace(item.project, passing.id);
+    const passed = await host.readJobTrace(item.project, passing.jobId);
     found.push({
       project: item.project,
+      repository: await jobsRun.repositoryOf(item.project),
       test: item.job,
       ref: current.ref,
       seed: /seed[=: ]+(\d+)/i.exec(item.text)?.[1] ?? '',

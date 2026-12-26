@@ -117,7 +117,7 @@ describe('pipeline step keeps the jobs of a finished CI', () => {
   it('keeps the failed jobs of the CI before the re-run, whose own read shows only the newest jobs', async () => {
     const { app } = await stepOf((asked) =>
       asked
-        ? shot('success', [job(17, 'unit', false, 'success')], [workflowCheck({ id: 17, jobId: 17 })])
+        ? shot('success', [], [workflowCheck({ id: 17, jobId: 17 })])
         : shot('failed', [job(7, 'unit', false)], [workflowCheck({ id: 7, jobId: 7, status: 'failed' })]),
     );
     try {
@@ -179,7 +179,12 @@ describe('the checks report of runs the pipeline step read', () => {
         }),
       );
       const report = checksReport(
-        { repository: 'demo', runs: finished, rows: await app.get(ChecksReportInputs).rowsOf(finished, 'demo') },
+        {
+          repository: 'demo',
+          runs: finished,
+          rows: await app.get(ChecksReportInputs).rowsOf(finished, 'demo'),
+          recorded: [],
+        },
         null,
         null,
       );

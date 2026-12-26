@@ -4,9 +4,11 @@ import type {
   CiJobRow,
   ChecksReportRows,
   FinishedReportRun,
+  FlakyRecorded,
   VisitRow,
 } from '../../../history/checks-figures/report-inputs';
 import { rendererSampleSource } from '../../../history/visits/visit';
+import { flakyLines, type FlakyLine } from './flaky-list';
 
 /** The figures of one check command over the runs of the report. Times are in milliseconds. */
 export interface CheckLine {
@@ -63,15 +65,22 @@ export interface ChecksReport {
   previous: ReportFigures | null;
   /** The slug of the tuning task merged between the two reports. */
   tuningBetween: string | null;
+  /**
+   * The flaky tests and jobs of the repository recorded since the newest merged tuning task started, whatever runs the
+   * report covers. Absent in a report stored before the list existed.
+   */
+  flaky?: FlakyLine[];
 }
 
 /** The figures of a report without its own history. */
-export type ReportFigures = Omit<ChecksReport, 'previous' | 'tuningBetween'>;
+export type ReportFigures = Omit<ChecksReport, 'previous' | 'tuningBetween' | 'flaky'>;
 
 interface ReportInputs {
   repository: string;
   runs: FinishedReportRun[];
   rows: ChecksReportRows;
+  /** The passes after a failure recorded since the newest merged tuning task started, oldest first. */
+  recorded: FlakyRecorded[];
 }
 
 const HEALTHY_STEP_RESULTS = ['success', 'skipped', ''];
@@ -286,5 +295,6 @@ export function checksReport(
     costliestCheck: costliestCheckOf(checks, inputs),
     previous,
     tuningBetween,
+    flaky: flakyLines(inputs.recorded),
   };
 }

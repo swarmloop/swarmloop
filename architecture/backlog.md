@@ -18,10 +18,11 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
      While a fixes-main task of a repository is not merged, every other task of that repository waits for it (a red main or a broken environment), and the fix task itself starts on its red main.
   When the fix task's run starts, the server writes the whole log of main's failed job into the run's files as `main-failed-job.txt`, beside the task's own files, so the run reads it under `/work/brief/attachments`; a main with no failed workflow job, or one whose read fails, gives no file, and the start never waits for that read.
   The check commands of a run that fixes main go first in the check line.
-  When the run of a task that tunes the checks starts, the server writes two more files of its own into the run's files, from the newest stored checks report of its repository.
+  When the run of a task that tunes the checks starts, the server writes more files of its own into the run's files, from the newest stored checks report of its repository.
   `ci-last-job.txt` holds the whole log of the CI job that ends last, a green one included, read through the code host.
   `costliest-check.txt` holds the whole output of the check that costs most, read from the run log of the run that owns it.
-  Both are written redacted, and a read that fails or finds nothing is logged, gives no file and never holds the start.
+  `flaky-<record id>-<test>.txt` holds the newest failed log of each flaky test the report lists, one file for each.
+  All are written redacted, and a read that fails or finds nothing is logged, gives no file and never holds the start.
      A task the owner runs now starts once its dependencies have merged and a place is free, also with a fix task unmerged.
      The start still reads each main, to record its state on the run (`main_at_start`); the code host reports no CI for a project, or its CI never ran on its default branch, as a main with no CI, which a merge accepts as green (that reading is logged once per repository and state change, never an error of the call; a host that cannot say whether the project has CI is the outage wait that names the repository and the access the token lacks).
      A repository whose environment does not build on main is told once to the planner as an `environment-broken` event (per repository and content id, from a run that waits on it, with the file and the build's output); the planner adds the fixes-main task first, which starts as on a red main and works without the base's image, and every other task of the repository waits on the same main wait.
@@ -100,8 +101,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **A flaky check** never stops a run.
   A finding comes from two places: a local check that failed and then passed on the same code, and a CI job that failed and then passed on its one re-run on the same commit.
   The flaky recorder records each finding in the `flaky_tests` of the run, shows it on the run and in its merge request, and sends no event.
-  A finding reaches the planner only in the checks report of its repository.
-  A flaky check whose run went on adds no task.
+  Each finding stores the repository folder it is for (`flaky_tests.repository`, indexed with its time), which the checks step and the CI pass both fill.
+  A finding reaches the planner only in the checks report of its repository, as a flaky line.
+  A flaky check whose run went on adds no task of its own: every flaky test the report lists is fixed by the one tuning task.
   A check that stops a run is a run that cannot go on.
   A task added with `tunesChecks` names one of its repositories and, with no milestone, goes first in the active milestone as a `fixesMain` task does, so it starts by the scheduler's rules and not when its owner starts it.
   A task with `tunesChecks` holds no other task, since the main wait reads `fixesMain` alone.
@@ -116,6 +118,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A check line holds how often it ran, its median and longest minutes, the minutes it waited for a place, the cores it held and used (a browser check's browser too), the returns it caused and its passes after a failure on the same files.
   A job line holds its median and longest minutes, how much of them its set-up steps took and how much its own commands, its wait for a runner, the returns it caused with the step that failed and its passes on a re-run of the same commit.
   The report names the job that ends last, because that job alone sets how long CI takes, and the check that costs most.
+  It lists each flaky test or job of its repository recorded since the newest merged tuning task was started (every one while none merged), with how often it was recorded and in which runs, and no such line when there is none.
+  These lines come from one indexed read of `flaky_tests` by repository and time and do not depend on the last 20 runs, so a test recorded while a tuning task is open is listed by the first report after that task merges, and one recorded before the task started is not.
+  A report stored before the lines existed reads as having none.
   It carries the same figures of the report before it and the tuning task merged between the two.
   The scheduler's tick sends it as one `checks-report` event, after it observes the events (`ChecksReportPass`).
   A run that finishes is added to the pass's list of runs it has not looked at (`checks_pending_runs`) in the same write that records its end.
@@ -128,7 +133,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   When fewer than 40 of the newest 100 publish the repository, the report covers the runs found and says how many it covers.
   The pair's newest stored report and its last merged tuning task are read once each.
   A look reads its kinds of facts once each: the delivery lists, the baseline, the open tuning task and the finished runs.
-  A report also reads the last report, the last tuning merge and six kinds of rows.
+  A report also reads the last report, the last tuning merge, six kinds of rows of the runs of the report and the flaky tests recorded since the last tuning start.
   That is more than the 2 a change adds, so the budget of the backlog pass adds 8 for each repository looked at and 30 for each report sent.
   The count triggers start from 5 finished runs: while a repository has 20 or fewer, a report comes after every 5 finished runs.
   Once it has more than 20, a report comes after every 20 finished runs.
@@ -142,6 +147,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The event is recorded before the baseline is saved, so a pass that fails tries again under the same key and repeats nothing.
   No report is sent while a task with `tunesChecks` for the repository is open, for a repository with fewer than 5 finished runs, for a repository the backlog only reads (a run that does not publish it, and a run of another backlog, is no finished run of it for this backlog) or while the backlog is paused.
   The planner gets the head of the report in the event's facts, with how many lines are left out, and the whole report as `<repository>-checks-report.md` in the turn's files.
+  A report with a flaky line always gives one tuning task, which names every flaky test of the report whatever time it costs, and no task for each flaky test.
 - **Files.**
   A task names every file it changes and the backlog chains it by them, except a doc file, which ties no tasks (rule 19): the chain reads the docs lists of the backlog's repositories at each run, so edges that doc files alone made go at the next run; every add, change and move of a task, every move of a milestone and every growth of an epic's files runs `chainBacklog` (`pipeline/backlog/scheduling/file-chain.ts`) over every task that is not settled, through the epic's `sharedFileEdges`.
   A task that fixes main gains no chain edge and counts as started in the chain, so it starts on its red main beside the started tasks it shares files with, which rebase onto it after it merges; a dependency a person or the planner wrote stays.

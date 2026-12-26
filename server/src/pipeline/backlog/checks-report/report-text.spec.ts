@@ -69,6 +69,27 @@ describe('reportText', () => {
     ]);
   });
 
+  it('names each flaky test with how often it was recorded and in which runs, under one heading, in plain words', () => {
+    const lines = reportText(
+      report({
+        flaky: [
+          { test: 'e2e', count: 3, runs: ['run-1', 'run-4'], newestId: 9 },
+          { test: 'unit (2)', count: 1, runs: ['run-5'], newestId: 11 },
+        ],
+      }),
+    ).split('\n');
+    expect(lines.slice(1, 4)).toEqual([
+      'Flaky tests and jobs recorded since the last tuning task started, each to be fixed:',
+      'e2e: recorded 3 times, in the runs run-1, run-4',
+      'unit (2): recorded once, in the runs run-5',
+    ]);
+  });
+
+  it('writes no flaky line and no heading for none, and reads a report stored without the field as having none', () => {
+    expect(reportText(report({ flaky: [] }))).not.toContain('Flaky');
+    expect(reportText(report({ flaky: undefined }))).not.toContain('Flaky');
+  });
+
   it('says over how many finished runs a report with fewer than 20 runs was computed', () => {
     expect(reportText(report({ runs: 7 })).split('\n')[0]).toMatch(
       /^Checks and CI of web over the last 7 finished runs:/,

@@ -1,3 +1,4 @@
+import type { FlakyLine } from './flaky-list';
 import type { CheckLine, ChecksReport, JobLine, ReportFigures } from './report-figures';
 
 const NOT_MEASURED = 'not measured';
@@ -51,6 +52,19 @@ function jobText(line: JobLine, before: JobLine | undefined): string {
   ].join(', ');
 }
 
+function flakyText(line: FlakyLine): string {
+  const times = line.count === 1 ? 'once' : `${line.count} times`;
+  return `${line.test}: recorded ${times}, in the runs ${line.runs.join(', ')}`;
+}
+
+/** The heading and the lines of the flaky tests recorded since the last tuning task started; nothing when there are none. */
+function flakySection(report: ChecksReport): string[] {
+  const lines = report.flaky ?? [];
+  return lines.length === 0
+    ? []
+    : ['Flaky tests and jobs recorded since the last tuning task started, each to be fixed:', ...lines.map(flakyText)];
+}
+
 function closingText(report: ChecksReport): string {
   if (report.previous === null) return 'No report before this one';
   return report.tuningBetween === null
@@ -66,6 +80,8 @@ export function reportText(report: ChecksReport): string {
   const previousJob = (name: string) => before?.jobs.find((line) => line.name === name);
   return [
     `Checks and CI of ${report.repository} over the last ${report.runs} finished runs: a run spends a median of ${median((r) => r.checksMedianMs)} in checks and ${median((r) => r.ciMedianMs)} in CI`,
+    // Right after the head, so the first lines the planner is given always hold them.
+    ...flakySection(report),
     ...report.checks.map((line) => checkText(line, previousCheck(line.name))),
     ...report.jobs.map((line) => jobText(line, previousJob(line.name))),
     report.lastJob === null

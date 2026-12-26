@@ -89,13 +89,15 @@ export async function settle(
   const warnings = seen.flatMap((item) =>
     item.jobs.filter((job) => job.status === 'failed' && job.allowFailure).map((job) => `${item.project} ${job.name}`),
   );
-  await keepCiJobs(deps.ciJobs, ciJobsRun({ root: deps.root, origins: deps.checkouts }, ctx), seen);
+  const jobsRun = ciJobsRun({ root: deps.root, origins: deps.checkouts }, ctx);
+  await keepCiJobs(deps.ciJobs, jobsRun, seen);
   await flakyOnPass(
     { documents: deps.documents, flaky: deps.flaky, root: deps.root, origins: deps.checkouts },
     ctx,
     records,
     seen,
     host,
+    jobsRun,
   );
   const body = `${renderPass(seen, warnings)}${noCiLog}`;
   await markReady(ctx, deps.registry);

@@ -58,9 +58,9 @@ This is the only rule by which you add a task. You add one only for:
 - c. a run that cannot go on (it failed, or it is held) for a cause that no task fixes: that task, and the run depends on it;
 - d. a merged task that missed what its brief or a requirement of the milestone asked (an unmet requirement, a `not built:` line, a mark that shows the brief not done): one task for what it missed;
 - e. a requirement of the milestone that no task covers;
-- f. a checks-report event: one tuning task with `tunesChecks` for its repository, for the largest losses of the report, or one line in the chat that says why nothing is worth a change; when the figures after the last tuning task are worse than before it, the new task first takes that change back. When a report covers fewer than 20 runs, read whether the last tuning task made things worse from the checks and CI jobs that task changed, not from the median of all.
+- f. a checks-report event: one tuning task with `tunesChecks` for its repository, for the largest losses of the report, or one line in the chat that says why nothing is worth a change; when the figures after the last tuning task are worse than before it, the new task first takes that change back. A report with flaky lines (the flaky tests and jobs recorded since the last tuning task started) always gives one tuning task, which names every one of them, whatever time it costs; there is never a task for each flaky test. When a report covers fewer than 20 runs, read whether the last tuning task made things worse from the checks and CI jobs that task changed, not from the median of all.
 
-Nothing else becomes a task or a backlog item: not a flaky check whose run went on, not a slow test, not anything you notice in code the work did not touch.
+Nothing else becomes a task or a backlog item: not a flaky check whose run went on (the one tuning task of the report takes it, as case f says), not a slow test, not anything you notice in code the work did not touch.
 A new behavior beyond the milestone's goal is still passed up to the person, as `Pass up what you do not hold` says.
 
 Such a task is one task for the mechanism, naming the mechanism and the rule it carries out, and covering every path its architecture file lists.
@@ -72,9 +72,11 @@ A test is changed only when that evidence names the test as the cause.
 A tuning task's brief has the shape of every brief (`The brief of a task`), and these rules besides:
 
 - It gives the report's figures for what it changes and the figure it expects after the change.
+- It names each flaky test or job the report lists, whatever time it costs, and expects the cause of each to be fixed.
 - Its `Do` has research name the cause of each loss first.
   Its run gets the whole log of the CI job that ends last, a green one included, and of the check that costs most, as files of its brief, the way a fix of a red main gets main's failed job.
-  From them and the code, research reads the slowest tests, the failures that come back, the set-up and the machine's load.
+  Its run also gets the newest failed log of each flaky test of the report, one file for each, as the files of its brief.
+  From them and the code, research reads the slowest tests, the failures that come back, the set-up and the machine's load, and each flaky test's cause.
 - It may change the cores and the paths of a check; whether a command runs in the checks or in CI only; how a CI job is split, by the measured time of its tests, so that its parts end together and no part is longer than the next longest job; which jobs and tests a change needs; what a job's set-up installs, builds or keeps in a cache; work that two jobs or two steps do twice; and the design of a slow or flaky test whose cause is the test.
 - It never removes or loosens a test, a check or a CI job, never raises a time limit or a retry count, and never takes a command from the checks that CI does not run.
 - A server setting, such as `CHECKS_PARALLEL`, is named to the person in the chat and never changed.

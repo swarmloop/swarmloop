@@ -28,6 +28,9 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
 import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import type { Repository } from 'typeorm';
+import { FlakyTestEntity } from '../../history/stats/flaky-test.entity';
 import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
 import { git } from '../implement/implement.step.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
@@ -80,6 +83,10 @@ describe('checks step', () => {
           .mockResolvedValue({ passed: 1, total: 1, flaky });
         await app.get(PipelineService).step('checks', 'PROJ-210');
         expect(await app.get(DocumentRepository).latestBody('PROJ-210', 'flaky')).toBe('flaky: e2e');
+        const stored = await app.get<Repository<FlakyTestEntity>>(getRepositoryToken(FlakyTestEntity)).find();
+        expect(stored).toMatchObject([
+          { runId: 'PROJ-210', project: 'billing-api', repository: 'billing-api', test: 'e2e' },
+        ]);
         expect(await app.get(BacklogRepository).events(backlogId, 10)).toEqual([]);
         expect((await runs.findRun('PROJ-210'))?.currentStep).toBe('code-review');
         expect((await runs.findRun('PROJ-210'))?.attemptsChecks).toBe(0);
@@ -93,7 +100,15 @@ describe('checks step', () => {
       const { app, runs } = await booted('PROJ-211');
       try {
         jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 1, total: 1, flaky });
-        const earlier = { project: 'billing-api', test: 'e2e', ref: 'main', seed: '', failedLog: '', passedLog: '' };
+        const earlier = {
+          project: 'billing-api',
+          repository: 'billing-api',
+          test: 'e2e',
+          ref: 'main',
+          seed: '',
+          failedLog: '',
+          passedLog: '',
+        };
         for (const runId of ['OTHER-1', 'OTHER-2']) {
           await app.get(FlakyTestRepository).record({ ...earlier, runId, createdAt: '2026-01-01T00:00:00.000Z' });
         }

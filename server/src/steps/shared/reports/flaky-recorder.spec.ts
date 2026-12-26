@@ -6,6 +6,7 @@ import { FlakyRecorder, type FlakyFinding } from './flaky-recorder';
 
 const FINDING: FlakyFinding = {
   project: 'group/demo',
+  repository: 'demo',
   test: 'unit',
   ref: 'feature/x',
   seed: '7',

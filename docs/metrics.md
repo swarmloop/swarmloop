@@ -97,9 +97,11 @@ No report is sent for a repository with fewer than 5 finished runs, or while a t
 The report holds the median minutes a run spends in checks and in CI, then each check and each CI job, ordered by the hours it costs.
 A check shows how often it ran, its median and longest minutes, its wait for a place, the cores it holds and uses, the returns it caused and its passes after a failure.
 A CI job shows its median and longest minutes, its set-up and its own minutes, its wait for a runner, the returns it caused and its passes on a re-run, and the report names the job that ends last.
+It lists each flaky test or job recorded since the last tuning task started, with how often it was recorded and in which runs, whatever runs the report covers.
 It also gives the same figures of the report before it, and the tuning task merged between the two.
 The planner reads the first lines of the report in the event, with how many lines are left out, and the whole report as `<repository>-checks-report.md` in the turn's files.
 The run of a tuning task gets the whole log of the CI job that ends last as `ci-last-job.txt`, and the whole output of the check that costs most as `costliest-check.txt`.
+It also gets the newest failed log of each flaky test of the report, one file for each.
 It starts without a file whose read fails.
 
 ## Slow lines

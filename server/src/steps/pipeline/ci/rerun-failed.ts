@@ -4,6 +4,7 @@ import type { StepContext } from '../../step-core';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { rerunJobs, type StartedAttempt } from '../../shared/ci-outage/rerun-jobs';
 import { namedChanged } from '../report/changed-files';
+import { ciJobsOf } from '../report/ci-job-list';
 import { failedJobs } from '../report/failed-jobs';
 import { renderFail } from '../report/failure-report';
 import { saveFailureTraces } from '../report/job-trace-log';
@@ -24,12 +25,18 @@ function matrixName(name: string): string {
   return name.replace(/\s*(\([^)]*\)|\[[^\]]*\])/g, '').trim();
 }
 
-/** A different job of the same project's pipeline that passed, with the same matrix name as the failed one. */
-function hasPassedSibling(seen: Seen[], failure: Failure): boolean {
+/**
+ * What the failed job's matrix says: the jobs of its project's CI with its matrix name. `passed` when another job of it
+ * passed (a canceled, skipped, manual or running one is no pass), `alone` when it is the only job of its name, or is
+ * missing from the job list.
+ */
+function matrixOf(seen: Seen[], failure: Failure): { passed: boolean; alone: boolean } {
   const entry = seen.find((item) => item.project === failure.project);
-  return (entry?.jobs ?? []).some(
-    (job) => job.status === 'success' && job.name !== failure.name && matrixName(job.name) === matrixName(failure.name),
-  );
+  const same = (entry ? ciJobsOf(entry) : []).filter((job) => matrixName(job.name) === matrixName(failure.name));
+  return {
+    passed: same.some((job) => job.status === 'success' && job.name !== failure.name),
+    alone: same.length <= 1,
+  };
 }
 
 /** The changed files of each project of the failed jobs, read once per project; null for a project whose list is not known. */
@@ -76,9 +83,11 @@ async function alreadyRerun(ctx: StepContext, jobs: Failure[]): Promise<boolean>
 
 /**
  * Why the failed jobs run once more, or null when they do not. A run a person or a planner resumed always does. Any other
- * visit, a machine wake included, runs them once per commit and failed jobs: it does not when the latest failed log already names them. Otherwise it does when a failed job
- * has a passed sibling of its matrix, or when its log names no file the run changed. An unknown list of changed files never
- * counts as outside the change.
+ * visit, a machine wake included, runs them once per commit and failed jobs: it does not when the latest failed log already
+ * names them. Otherwise it does only when every failed job looks flaky: a job of its matrix passed, or it is the only job
+ * of its matrix name and its log names no file the run changed. A failed job whose matrix has other jobs and none that
+ * passed does not look flaky, and it returns the run anyway. An unknown list of changed files never counts as outside the
+ * change.
  */
 export async function rerunReason(
   deps: RerunDeps,
@@ -96,11 +105,13 @@ export async function rerunReason(
   if (await alreadyRerun(ctx, jobs)) {
     return null;
   }
-  if (jobs.some((job) => hasPassedSibling(seen, job))) {
-    return 'flaky-suspect';
+  const matrices = jobs.map((job) => matrixOf(seen, job));
+  if (matrices.some((matrix) => !matrix.passed && !matrix.alone)) {
+    return null;
   }
-  const changed = await changedByProject(deps, ctx, seen, jobs);
-  return jobs.some((job) => namesOutsideChange(changed.get(job.project) ?? null, job)) ? 'flaky-suspect' : null;
+  const undecided = jobs.filter((_, index) => !matrices[index].passed);
+  const changed = await changedByProject(deps, ctx, seen, undecided);
+  return undecided.every((job) => namesOutsideChange(changed.get(job.project) ?? null, job)) ? 'flaky-suspect' : null;
 }
 
 /**

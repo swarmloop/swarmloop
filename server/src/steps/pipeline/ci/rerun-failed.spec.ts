@@ -2,7 +2,7 @@ import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { HostUnavailable } from '../../../core/errors/swarmloop-error';
-import type { CodeHost, PipelineJob } from '../../../integrations/code-host/code-host';
+import type { CodeHost, PipelineCheck, PipelineJob } from '../../../integrations/code-host/code-host';
 import type { StepOptions } from '../../../core/errors/pipeline-result';
 import type { StepContext } from '../../step-core';
 import type { Failure, Seen } from '../report/report';
@@ -12,13 +12,30 @@ const KEY = 'PROJ-410';
 const SHA = 'a'.repeat(40);
 const root = mkdtempSync(join(tmpdir(), 'swarmloop-rerun-'));
 
-function job(name: string, status: string): PipelineJob {
-  return { id: name.length, name, stage: 'test', status, allowFailure: false };
-}
+type JobStatus = PipelineCheck['status'];
 
-/** One pipeline of the project, failed (run 9), with the given jobs. */
-function seenWith(jobs: PipelineJob[]): Seen[] {
+/**
+ * One pipeline of the project (run 9) in the shape the adapters give: a failed job is in `jobs` and in `checks`, any other
+ * job only in `checks`.
+ */
+function seenWith(entries: [string, JobStatus][]): Seen[] {
   const url = 'https://gitlab.example/group/demo/-/pipelines/9';
+  const checks: PipelineCheck[] = entries.map(([name, status], index) => ({
+    id: index + 1,
+    name,
+    app: 'GitLab CI',
+    status,
+    durationMs: 1000,
+    url: '',
+    summary: '',
+    annotations: [],
+    workflow: true,
+    counts: true,
+    jobId: index + 1,
+  }));
+  const jobs: PipelineJob[] = checks
+    .filter((check) => check.status === 'failed')
+    .map((check) => ({ id: check.id, name: check.name, stage: 'test', status: 'failed', allowFailure: false }));
   return [
     {
       project: 'group/demo',
@@ -28,7 +45,7 @@ function seenWith(jobs: PipelineJob[]): Seen[] {
       status: 'failed',
       jobs,
       runs: [{ id: 9, status: 'failed', url, jobs }],
-      checks: [],
+      checks,
     },
   ];
 }
@@ -76,8 +93,11 @@ function hostWith(error?: Error) {
 /** The attempt the host's re-run of run 9 started, as `hostWith` answers it. */
 const STARTED = [{ project: 'group/demo', id: 9, attempt: 2 }];
 
-const matrix = seenWith([job('unit (1)', 'failed'), job('unit (2)', 'success')]);
-const single = seenWith([job('unit', 'failed')]);
+const matrix = seenWith([
+  ['unit (1)', 'failed'],
+  ['unit (2)', 'success'],
+]);
+const single = seenWith([['unit', 'failed']]);
 
 describe('rerunReason', () => {
   it('names a flaky suspect for an automatic visit when a matrix sibling passed', async () => {
@@ -130,7 +150,11 @@ describe('rerunReason', () => {
 
   it('names a flaky suspect for an automatic visit when the latest log lacks one of two failed jobs', async () => {
     const { ctx } = contextOf({ auto: true }, LOG_UNIT_1);
-    const withLint = seenWith([job('unit (1)', 'failed'), job('unit (2)', 'success'), job('lint', 'failed')]);
+    const withLint = seenWith([
+      ['unit (1)', 'failed'],
+      ['unit (2)', 'success'],
+      ['lint', 'failed'],
+    ]);
     const failures = [failureOf('unit (1)', 'unit.test.ts failed'), failureOf('lint', 'src/code.ts failed')];
     expect(await rerunReason(depsWith(['unit.test.ts']), ctx, withLint, failures)).toBe('flaky-suspect');
   });
@@ -165,6 +189,110 @@ describe('rerunReason', () => {
     const { ctx } = contextOf({ startBy: 'planner', level: 0 }, LOG_UNIT_1);
     const failures = [failureOf('unit (1)', 'unit.test.ts failed')];
     expect(await rerunReason(depsWith(['unit.test.ts']), ctx, matrix, failures)).toBe('resume');
+  });
+
+  it('names a flaky suspect when one seed of three failed', async () => {
+    const { ctx } = contextOf({ auto: true });
+    const seen = seenWith([
+      ['seeds part 1 (seed 1)', 'failed'],
+      ['seeds part 1 (seed 2)', 'success'],
+      ['seeds part 1 (seed 3)', 'success'],
+    ]);
+    const failures = [failureOf('seeds part 1 (seed 1)', 'seeds.spec.ts failed')];
+    expect(await rerunReason(depsWith(['seeds.spec.ts']), ctx, seen, failures)).toBe('flaky-suspect');
+  });
+
+  it('names a flaky suspect when two seeds of three failed, since one passed', async () => {
+    const { ctx } = contextOf({ auto: true });
+    const seen = seenWith([
+      ['seeds part 1 (seed 1)', 'failed'],
+      ['seeds part 1 (seed 2)', 'failed'],
+      ['seeds part 1 (seed 3)', 'success'],
+    ]);
+    const failures = [
+      failureOf('seeds part 1 (seed 1)', 'seeds.spec.ts failed'),
+      failureOf('seeds part 1 (seed 2)', 'seeds.spec.ts failed'),
+    ];
+    expect(await rerunReason(depsWith(['seeds.spec.ts']), ctx, seen, failures)).toBe('flaky-suspect');
+  });
+
+  it('names no reason when every seed of a half failed and server-test of the same half with them', async () => {
+    const { ctx } = contextOf({ auto: true });
+    const seen = seenWith([
+      ['server-test part 1', 'failed'],
+      ['seeds part 1 (seed 1)', 'failed'],
+      ['seeds part 1 (seed 2)', 'failed'],
+      ['seeds part 1 (seed 3)', 'failed'],
+    ]);
+    const failures = seen[0].jobs.map((entry) => failureOf(entry.name, 'src/other.spec.ts failed'));
+    expect(await rerunReason(depsWith(['code.ts']), ctx, seen, failures)).toBeNull();
+  });
+
+  it('names a flaky suspect when server-test of one half failed alone and its log names no changed file', async () => {
+    const { ctx } = contextOf({ auto: true });
+    const seen = seenWith([
+      ['server-test part 1', 'failed'],
+      ['server-test part 2', 'success'],
+      ['seeds part 1 (seed 1)', 'success'],
+    ]);
+    const failures = [failureOf('server-test part 1', 'src/other.spec.ts failed')];
+    expect(await rerunReason(depsWith(['code.ts']), ctx, seen, failures)).toBe('flaky-suspect');
+  });
+
+  it('names no reason when one seed failed and lint failed on a changed file', async () => {
+    const { ctx } = contextOf({ auto: true });
+    const seen = seenWith([
+      ['seeds part 1 (seed 1)', 'failed'],
+      ['seeds part 1 (seed 2)', 'success'],
+      ['lint', 'failed'],
+    ]);
+    const failures = [
+      failureOf('seeds part 1 (seed 1)', 'seeds.spec.ts failed'),
+      failureOf('lint', 'src/code.ts:3:1 error: unused variable'),
+    ];
+    expect(await rerunReason(depsWith(['src/code.ts']), ctx, seen, failures)).toBeNull();
+  });
+
+  it('names a flaky suspect when one seed failed and a job with no matrix failed with a log that names no changed file', async () => {
+    const { ctx } = contextOf({ auto: true });
+    const seen = seenWith([
+      ['seeds part 1 (seed 1)', 'failed'],
+      ['seeds part 1 (seed 2)', 'success'],
+      ['lint', 'failed'],
+    ]);
+    const failures = [
+      failureOf('seeds part 1 (seed 1)', 'seeds.spec.ts failed'),
+      failureOf('lint', 'src/other.ts:3:1 error: unused variable'),
+    ];
+    expect(await rerunReason(depsWith(['src/code.ts']), ctx, seen, failures)).toBe('flaky-suspect');
+  });
+
+  it.each(['canceled', 'skipped', 'manual', 'running'] as const)(
+    'does not take a %s job of the matrix for a pass',
+    async (status) => {
+      const { ctx } = contextOf({ auto: true });
+      const seen = seenWith([
+        ['seeds part 1 (seed 1)', 'failed'],
+        ['seeds part 1 (seed 2)', status],
+        ['seeds part 1 (seed 3)', status],
+      ]);
+      const failures = [failureOf('seeds part 1 (seed 1)', 'src/other.spec.ts failed')];
+      expect(await rerunReason(depsWith(['code.ts']), ctx, seen, failures)).toBeNull();
+    },
+  );
+
+  it('names no reason for an automatic visit or a machine start when every job of a matrix failed, and resumes a person or planner', async () => {
+    const seen = seenWith([
+      ['seeds part 1 (seed 1)', 'failed'],
+      ['seeds part 1 (seed 2)', 'failed'],
+      ['seeds part 1 (seed 3)', 'failed'],
+    ]);
+    const failures = seen[0].jobs.map((entry) => failureOf(entry.name, 'src/other.spec.ts failed'));
+    const deps = depsWith(['code.ts']);
+    expect(await rerunReason(deps, contextOf({ auto: true }).ctx, seen, failures)).toBeNull();
+    expect(await rerunReason(deps, contextOf({ startBy: 'machine' }).ctx, seen, failures)).toBeNull();
+    expect(await rerunReason(deps, contextOf({ auto: false }).ctx, seen, failures)).toBe('resume');
+    expect(await rerunReason(deps, contextOf({ startBy: 'planner', level: 0 }).ctx, seen, failures)).toBe('resume');
   });
 
   it('names no reason when only app checks failed', async () => {

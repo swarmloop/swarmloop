@@ -68,6 +68,21 @@ export interface FlakyRow {
   test: string;
 }
 
+/** One pass after a failure recorded for a repository: its id, the run that recorded it, the test or job and the time. */
+export interface FlakyRecorded {
+  id: number;
+  runKey: string;
+  test: string;
+  createdAt: string;
+}
+
+/** The newest merged task that tunes a repository's checks: its slug, when its run started and when it was done. */
+interface TuningMerge {
+  taskId: string;
+  startedAt: string;
+  doneAt: string;
+}
+
 export interface CiStepRow {
   name: string;
   ms: number;
@@ -200,17 +215,35 @@ export class ChecksReportInputs {
     return { checks, samples, visits, loops, flaky, jobs };
   }
 
-  /** The task and the time of the newest merged run of the backlog that tunes the repository's checks; null when none merged. */
-  async lastTuningMerge(backlogId: number, repository: string): Promise<{ taskId: string; doneAt: string } | null> {
-    const [run] = await rows<{ taskId: string; doneAt: string }>(
+  /**
+   * The task, the start and the end of the newest merged run of the backlog that tunes the repository's checks; null when
+   * none merged.
+   */
+  async lastTuningMerge(backlogId: number, repository: string): Promise<TuningMerge | null> {
+    const [run] = await rows<TuningMerge>(
       this.dataSource,
-      `SELECT task_id AS "taskId", done_at AS "doneAt" FROM runs
+      `SELECT task_id AS "taskId", created_at AS "startedAt", done_at AS "doneAt" FROM runs
        WHERE backlog_id = :backlogId AND tunes_checks = :repository AND ${mergedRunSql('runs')}
        ORDER BY done_at DESC, id DESC
        LIMIT 1`,
       { backlogId, repository },
     );
     return run ?? null;
+  }
+
+  /**
+   * Every pass after a failure recorded for the repository after `since` (every one when null), oldest first, whatever
+   * run recorded it: one read by the repository's index, which does not depend on the runs of a report. An empty time
+   * is before every record, so the statement is the same for both.
+   */
+  flakySince(repository: string, since: string | null): Promise<FlakyRecorded[]> {
+    return rows<FlakyRecorded>(
+      this.dataSource,
+      `SELECT id, run_id AS "runKey", test, created_at AS "createdAt" FROM flaky_tests
+       WHERE repository = :repository AND created_at > :since
+       ORDER BY id`,
+      { repository, since: since ?? '' },
+    );
   }
 
   private checkRows(ids: number[], repository: string): Promise<CheckRow[]> {
