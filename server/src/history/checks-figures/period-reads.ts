@@ -128,7 +128,11 @@ export class ChecksPeriodReads {
     return { tunings, olderTunings: found.length > 0 ? Number(found[0].total) - found.length : 0 };
   }
 
-  /** The finished runs whose done time is within 24 hours before or after a merge; the windows go as two lists. */
+  /**
+   * The finished runs whose done time is within 24 hours before or after a merge, in one statement. The windows go as two
+   * lists, and each is one range seek of IDX_runs_done_at, so the rows read are those of the windows and never those
+   * between them; `id IN` counts a run that two windows hold once.
+   */
   private windowRuns(backlogId: number, tunings: TuningMerge[]): Promise<WindowRun[]> {
     const merged = tunings.map(({ doneAt }) => Date.parse(doneAt));
     const froms = merged.map((at) => new Date(at - WINDOW_MS).toISOString());
@@ -136,11 +140,15 @@ export class ChecksPeriodReads {
     return rows<WindowRun>(
       this.dataSource,
       `SELECT done_at AS "doneAt", checks_ms AS "checksMs", ci_ms AS "ciMs" FROM runs
-       WHERE ${doneRunSql('runs')} AND ${backlogRunSql(':backlogId')}
-         AND done_at >= :first AND done_at <= :last
-         AND EXISTS (SELECT 1 FROM unnest(ARRAY[:...froms]::text[], ARRAY[:...tos]::text[]) AS w(from_at, to_at)
-                     WHERE runs.done_at >= w.from_at AND runs.done_at <= w.to_at)`,
-      { backlogId, first: froms[froms.length - 1], last: tos[0], froms, tos },
+       WHERE runs.id IN (
+         SELECT windowed.id
+         FROM unnest(ARRAY[:...froms]::text[], ARRAY[:...tos]::text[]) AS w(from_at, to_at)
+         CROSS JOIN LATERAL (
+           SELECT runs.id FROM runs
+           WHERE runs.done_at >= w.from_at AND runs.done_at <= w.to_at
+             AND ${doneRunSql('runs')} AND ${backlogRunSql(':backlogId')}
+         ) windowed)`,
+      { backlogId, froms, tos },
     );
   }
 }

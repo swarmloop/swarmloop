@@ -82,10 +82,11 @@ export const STOPPED_RUN = WAITING_RUN;
 export const OVERVIEW_TZ = TZ;
 
 const HOUR = 60 * 60 * 1000;
+const TUNING_HOURS_AGO = 20 * 24;
 
 /**
  * What the Checks and CI page reads over the last week of the scenario's backlog, the same on both sizes: two runs done
- * lately with a check command and a CI job each, and a merged task that tunes checks, between them. Their commands and jobs are of a repository the backlog does not
+ * lately with a check command and a CI job each, and a merged task that tunes checks twenty days ago with a run after it. Their commands and jobs are of a repository the backlog does not
  * publish, so no checks report pass has anything to read.
  */
 export async function seedChecksHistory(app: TestApp): Promise<void> {
@@ -104,7 +105,9 @@ export async function seedChecksHistory(app: TestApp): Promise<void> {
     return row.id;
   };
   const runIds = [await insert('CHECKS-BEFORE', at(3), false), await insert('CHECKS-AFTER', at(1), false)];
-  await insert('CHECKS-TUNING', at(2), true);
+  // The tuning merged weeks ago, among the runs of its own day: a window is read by its time and not by the history between.
+  await insert('CHECKS-TUNING', at(TUNING_HOURS_AGO), true);
+  await insert('CHECKS-TUNED', at(TUNING_HOURS_AGO - 1), false);
   for (const runId of runIds) {
     await data.query(
       `INSERT INTO check_commands (run_id, attempt_id, repo, command, name, command_index, status, skipped, exit_code,

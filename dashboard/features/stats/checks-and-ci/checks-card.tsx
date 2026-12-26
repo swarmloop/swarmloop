@@ -1,10 +1,8 @@
 import type { ReactElement } from 'react';
-import Box from '@mui/material/Box';
-import type { CheckFigures, ChecksView } from '@contract/views/stats';
+import type { ChecksView } from '@contract/views/stats';
 import { FigureCard } from '../../../components/ui/cards/figure-card';
-import { Segments } from '../../../components/ui/progress/segments';
 import { minutesTenths } from '../../../lib/format/format';
-import { CardHead, MONO, ScrollTable, Td, Th } from './card-table';
+import { BarFigure, CardHead, MONO, ScrollTable, Td, Th } from './card-table';
 
 type Line = ChecksView['checks'][number];
 
@@ -13,13 +11,11 @@ const PERIODS = [
   { key: 'week', note: 'last 7 days' },
 ] as const;
 
+/** The width in pixels of the longest bar. */
+const BAR_WIDTH = 72;
+
 function minutes(ms: number | null): string {
   return ms === null ? '–' : minutesTenths(ms);
-}
-
-/** The width of a bar as a percent of the longest value. */
-function share(ms: number | null, longest: number): number {
-  return ms === null ? 0 : Math.max(0, Math.min(100, (ms / longest) * 100));
 }
 
 function percent(value: number | null): string {
@@ -28,47 +24,11 @@ function percent(value: number | null): string {
 
 /** A figure in mono: the 24-hour one in full, the 7-day one quieter, and in warning colour when flagged. */
 function figureSx(period: 'day' | 'week', warn: boolean) {
-  return { fontFamily: MONO, color: warn ? 'warning.main' : period === 'day' ? 'text.primary' : 'text.secondary' };
-}
-
-function RanCell({
-  figures,
-  period,
-  warn,
-  longest,
-}: {
-  figures: CheckFigures;
-  period: 'day' | 'week';
-  warn: boolean;
-  longest: number;
-}): ReactElement {
-  const ms = figures.runningMs;
-  return (
-    <Td>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-        <Box sx={{ width: 72, flexShrink: 0 }}>
-          <Box sx={{ width: `${share(ms, longest)}%`, minWidth: 2 }}>
-            <Segments
-              shape="bar"
-              size="thin"
-              segments={[
-                {
-                  key: 'ran',
-                  value: 1,
-                  color: warn ? 'warning.main' : 'text.secondary',
-                  label: 'Ran',
-                  text: minutes(ms),
-                },
-              ]}
-            />
-          </Box>
-        </Box>
-        <Box component="span" sx={figureSx(period, warn)}>
-          {minutes(ms)}
-        </Box>
-      </Box>
-    </Td>
-  );
+  return {
+    fontFamily: MONO,
+    fontWeight: period === 'day' ? 500 : 400,
+    color: warn ? 'warning.main' : period === 'day' ? 'text.primary' : 'text.secondary',
+  };
 }
 
 /** Each local check: how long it ran, waited before it started and failed, over 24 hours and 7 days. */
@@ -100,13 +60,16 @@ export function ChecksCard({ view }: { view: ChecksView }): ReactElement {
             <tr key={check.name}>
               <Td sx={{ fontWeight: 600 }}>{check.name}</Td>
               {PERIODS.map((period) => (
-                <RanCell
-                  key={period.key}
-                  figures={check[period.key]}
-                  period={period.key}
-                  warn={period.key === 'day' && check.warn.running}
-                  longest={longest}
-                />
+                <Td key={period.key}>
+                  <BarFigure
+                    ms={check[period.key].runningMs}
+                    longest={longest}
+                    maxWidth={BAR_WIDTH}
+                    words={minutes(check[period.key].runningMs)}
+                    strong={period.key === 'day'}
+                    color={period.key === 'day' && check.warn.running ? 'warning.main' : undefined}
+                  />
+                </Td>
               ))}
               {PERIODS.map((period) => (
                 <Td key={period.key} sx={figureSx(period.key, period.key === 'day' && check.warn.waiting)}>

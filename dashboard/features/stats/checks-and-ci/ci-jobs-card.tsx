@@ -1,32 +1,20 @@
 import type { ReactElement } from 'react';
-import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { ChecksView } from '@contract/views/stats';
 import { FigureCard } from '../../../components/ui/cards/figure-card';
-import { Segments } from '../../../components/ui/progress/segments';
 import { minutesTenths, plural } from '../../../lib/format/format';
-import { CardHead, MONO, ScrollTable, Td, Th } from './card-table';
+import { BarFigure, CardHead, ScrollTable, Td, Th } from './card-table';
 
-function BarCell({ ms, longest, strong }: { ms: number | null; longest: number; strong: boolean }): ReactElement {
-  const words = ms === null ? '–' : minutesTenths(ms);
-  return (
-    <Td>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-        <Box sx={{ flex: 1, minWidth: 80 }}>
-          <Box sx={{ width: `${ms === null ? 0 : (ms / longest) * 100}%`, minWidth: 2 }}>
-            <Segments
-              shape="bar"
-              size="thin"
-              segments={[{ key: 'ran', value: 1, color: 'text.secondary', label: 'Ran', text: words }]}
-            />
-          </Box>
-        </Box>
-        <Box component="span" sx={{ fontFamily: MONO, width: 72, color: strong ? 'text.primary' : 'text.secondary' }}>
-          {words}
-        </Box>
-      </Box>
-    </Td>
-  );
+/** The width in pixels of the longest bar. */
+const BAR_WIDTH = 168;
+
+const PERIODS = [
+  { key: 'day', field: 'dayMs' },
+  { key: 'week', field: 'weekMs' },
+] as const;
+
+function minutes(ms: number | null): string {
+  return ms === null ? '–' : minutesTenths(ms);
 }
 
 /** Each CI job's median time over 24 hours and 7 days; the first listed one ends last and so sets the time of CI. */
@@ -60,8 +48,17 @@ export function CiJobsCard({ view }: { view: ChecksView }): ReactElement {
                   </Typography>
                 ) : null}
               </Td>
-              <BarCell ms={job.dayMs} longest={longest} strong />
-              <BarCell ms={job.weekMs} longest={longest} strong={false} />
+              {PERIODS.map((period) => (
+                <Td key={period.key}>
+                  <BarFigure
+                    ms={job[period.field]}
+                    longest={longest}
+                    maxWidth={BAR_WIDTH}
+                    words={minutes(job[period.field])}
+                    strong={period.field === 'dayMs'}
+                  />
+                </Td>
+              ))}
             </tr>
           ))}
         </tbody>
