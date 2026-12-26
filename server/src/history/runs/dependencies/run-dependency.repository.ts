@@ -11,17 +11,6 @@ type DependencyMap = Map<number, number[]>;
 export class RunDependencyRepository {
   constructor(@InjectRepository(RunDependencyEntity) private readonly rows: Repository<RunDependencyEntity>) {}
 
-  /** The runs each of `runIds` depends on. A run with none is absent. */
-  async dependenciesOf(runIds: readonly number[]): Promise<DependencyMap> {
-    if (runIds.length === 0) return new Map();
-    const rows = await this.rows.find({ where: { runId: In([...runIds]) }, order: { dependsOnRunId: 'ASC' } });
-    return group(
-      rows,
-      (row) => row.runId,
-      (row) => row.dependsOnRunId,
-    );
-  }
-
   /** The runs that depend on each of `runIds`. A run nothing waits for is absent. */
   async dependentsOf(runIds: readonly number[]): Promise<DependencyMap> {
     if (runIds.length === 0) return new Map();
@@ -33,18 +22,14 @@ export class RunDependencyRepository {
     );
   }
 
-  /** The runs each of `runIds` depends on through an edge the file chain made. A run with none is absent. */
-  async chainedOf(runIds: readonly number[]): Promise<DependencyMap> {
-    if (runIds.length === 0) return new Map();
-    const rows = await this.rows.find({
-      where: { runId: In([...runIds]), chained: true },
-      order: { dependsOnRunId: 'ASC' },
-    });
-    return group(
-      rows,
-      (row) => row.runId,
-      (row) => row.dependsOnRunId,
-    );
+  /** The runs `runId` depends on and the runs that depend on it, in run id order, read in one statement. */
+  async linksOf(runId: number): Promise<{ dependsOn: number[]; neededBy: number[] }> {
+    const rows = await this.rows.find({ where: [{ runId }, { dependsOnRunId: runId }] });
+    const ascending = (a: number, b: number): number => a - b;
+    return {
+      dependsOn: rows.filter((row) => row.runId === runId).map((row) => row.dependsOnRunId).sort(ascending),
+      neededBy: rows.filter((row) => row.dependsOnRunId === runId).map((row) => row.runId).sort(ascending),
+    };
   }
 
   /**

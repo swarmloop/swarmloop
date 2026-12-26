@@ -36,6 +36,14 @@ export const TASK_LINE_DOCUMENT_KINDS = [
   ARTIFACTS.commit.kind,
 ];
 
+/** The latest documents read once for the subtasks' runs, answering as the read of their lines asks for them. */
+export function heldDocuments(held: readonly DocumentEntity[]): Pick<DocumentRepository, 'latestDocuments'> {
+  return {
+    latestDocuments: (runIds, kinds) =>
+      Promise.resolve(held.filter((document) => runIds.includes(document.runId) && kinds.includes(document.kind))),
+  };
+}
+
 /** The own run of each task of a split run, with its state, step, spend and time. The state is read as the run list reads it. */
 export async function taskRuns(
   visits: Pick<VisitRepository, 'latestVisits'>,

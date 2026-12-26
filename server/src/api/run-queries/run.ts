@@ -92,7 +92,7 @@ export async function stepMeta(
 
 /** The resume answer, the honest state and what the server allows in it, with the revision they were read at. */
 export async function runState(
-  commands: CommandRepository,
+  commands: Pick<CommandRepository, 'pending'>,
   run: RunRow,
   open: FlowItem[],
   parkedConflict: boolean,

@@ -83,7 +83,7 @@ export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
     tasks,
     shown: 'all',
     taskCount: tasks.length,
-    decisionCount: 0,
+    lastDecisionId: null,
     ...overrides,
   };
 }
@@ -205,7 +205,7 @@ export function boardBacklog(): BacklogView {
     }),
   );
   return backlogView({
-    decisionCount: boardDecisions().length,
+    lastDecisionId: boardDecisions().at(-1)?.id ?? null,
     milestones: [
       milestone({
         number: 1,
@@ -311,7 +311,7 @@ export function boardTaskDetail(slug: string): BacklogTaskDetail {
 
 /** The decisions of the board's backlog, as its folded section reads them when it opens. */
 export function boardDecisions(): BacklogDecisionView[] {
-  return [{ text: 'Keep the field optional.', who: 'ada', at: '2026-01-01T10:00:00.000Z' }];
+  return [{ id: 1, text: 'Keep the field optional.', who: 'ada', at: '2026-01-01T10:00:00.000Z' }];
 }
 
 /** The names of the backlogs the list shows besides the board's: enough items for the list to scroll. */
@@ -350,7 +350,7 @@ export function itemsPart(overrides: Partial<BacklogItemsPart> = {}): BacklogIte
     milestones: { changed: [], removed: [], order: [] },
     subtasks: {},
     decisions: [],
-    decisionCount: 0,
+    lastDecisionId: null,
     events: [],
     descriptions: [],
     briefs: {},

@@ -50,7 +50,7 @@ describe('runs api', () => {
       expect(await runs.findRun('PROJ-30')).toBeNull();
       expect(existsSync(taskFiles)).toBe(false);
       expect(existsSync(runFolder(root, 'backlog.1.task.owner'))).toBe(false);
-      expect(await dependencies.dependenciesOf([second])).toEqual(new Map());
+      expect((await dependencies.linksOf(second)).dependsOn).toEqual([]);
       expect(await dependencies.dependentsOf([second])).toEqual(new Map());
     } finally {
       await app.close();
@@ -110,7 +110,7 @@ describe('runs api', () => {
       const off = hub.onChanged((change) => seen.push(change));
       await runs.remove(run);
       off();
-      expect(seen).toEqual([{ kind: 'removed', key: 'PROJ-20' }]);
+      expect(seen).toEqual([{ kind: 'removed', key: 'PROJ-20', scope: [{ backlogId: null, milestoneId: null }] }]);
       expect(hub.spendOf('PROJ-20')).toBeUndefined();
       expect(await runs.findRun('PROJ-20')).toBeNull();
       expect(await documents.listDocuments(run.id)).toEqual([]);

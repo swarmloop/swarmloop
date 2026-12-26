@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
+import { DocumentRepository } from '../documents/document.repository';
 import { EventRepository } from '../documents/event.repository';
 import { RunEntity } from '../entities';
 import { repositoryDatabase, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
@@ -42,6 +43,7 @@ async function work(db: Database, run: RunEntity, usd: number): Promise<void> {
       insertVisit(
         tablesOf(manager),
         db.app.get(AgentCallRepository),
+        db.app.get(DocumentRepository),
         run,
         { ...repositoryVisit(), document: null, step, durationMs, callIds: [...callIds] },
         null,

@@ -5,6 +5,9 @@ import { viewPartOf } from '../../contract/views/live-parts';
 import { backgroundWork } from '../../core/runtime/background-work';
 import type { BacklogChange, LiveChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
+import type { StatsMedians } from '../../history/stats/range-medians';
+import { HeldRange } from '../overview/held-range';
+import { movesUnits } from '../overview/scopes/fact-changes';
 import { figureKeysOf } from '../overview/shown-changes';
 import { StatsReport } from './report';
 
@@ -38,7 +41,8 @@ function queryKey({ days, tz }: StatsQuery): string {
  * Each socket's Stats query and the answer last sent it. A change that touches what Stats shows works each distinct
  * query out once and sends each socket the parts that differ from what it last got; any other change reads nothing.
  * A person's message to a planner is counted by Stats and reaches the hub only as a `backlog` event, so the push
- * listens for it, as LivePush listens for the figures it keeps.
+ * listens for it, as LivePush listens for the figures it keeps. The medians of a range are held between changes and
+ * read again only when a run that counts ended, moved or was taken back, as LivePush holds its units (`HeldRange`).
  */
 @Injectable()
 export class StatsPush implements OnModuleDestroy {
@@ -49,6 +53,10 @@ export class StatsPush implements OnModuleDestroy {
   private pass: Promise<void> = Promise.resolve();
   /** The pass that works the queries out again and has not started: a change that comes before it starts shares it. */
   private waiting: Promise<void> | null = null;
+  /** The medians of each query and range start, held until a change moves the runs that count. */
+  private readonly medians = new HeldRange<StatsMedians>((changes, backlogChanges) =>
+    this.movesMedians(changes, backlogChanges),
+  );
 
   private readonly stopListening: () => void;
 
@@ -79,6 +87,7 @@ export class StatsPush implements OnModuleDestroy {
   /** The socket shows no Stats any more: it is no longer answered. */
   forget(socketId: string): void {
     this.watching.delete(socketId);
+    if (this.watching.size === 0) this.medians.clear();
   }
 
   /**
@@ -86,8 +95,39 @@ export class StatsPush implements OnModuleDestroy {
    * backlog change that names milestones (a planner turn's cost).
    */
   refresh(changes: LiveChange[], backlogChanges: BacklogChange[]): Promise<void> {
+    this.medians.observe(changes, backlogChanges);
     const touched = figureKeysOf(changes).length > 0 || backlogChanges.some((change) => change.milestones.length > 0);
     return touched ? this.answer() : this.pass;
+  }
+
+  /**
+   * Whether the batch moves the runs the medians count: what `movesUnits` names, a run that entered or left done (its end
+   * time is written then, whether or not its done time is), and a figure of a run the views show done. A visit end adds
+   * the active time and returns of a run and announces itself as a visit change, and a spend as a change of the spend
+   * column. The spend, the estimate, the state or a visit of a running run moves none.
+   */
+  private movesMedians(changes: LiveChange[], backlogChanges: BacklogChange[]): boolean {
+    return (
+      movesUnits(changes, backlogChanges) ||
+      changes.some((change) => this.endsRun(change) || (this.addsFigures(change) && this.shownDone(change.key)))
+    );
+  }
+
+  /** A run write that sets or clears the end time: the run entered or left done. */
+  private endsRun(change: LiveChange): boolean {
+    return change.kind === 'run' && change.columns.includes('endedAt');
+  }
+
+  /** A change that adds to the figures of a run: a visit end, or a spend write. */
+  private addsFigures(change: LiveChange): boolean {
+    return change.kind === 'visit' || (change.kind === 'run' && change.columns.includes('spentUsd'));
+  }
+
+  /** Whether a watched view lists the run as done: its figures then count in the medians. */
+  private shownDone(key: string): boolean {
+    return [...this.watching.values()].some(({ last }) =>
+      [...(last?.runs ?? []), ...(last?.subtasks ?? [])].some((run) => run.key === key && run.status === 'done'),
+    );
   }
 
   /**
@@ -124,13 +164,15 @@ export class StatsPush implements OnModuleDestroy {
     for (const group of groups.values()) {
       await this.answerGroup(group);
     }
+    this.medians.endPass();
   }
 
   /** Works one query out and sends it to the sockets that watch it, or tells them it could not be worked out. */
   private async answerGroup(group: Watching[]): Promise<void> {
     let view: StatsView;
     try {
-      view = await this.report.report(group[0].query);
+      const query = group[0].query;
+      view = await this.report.report(query, (since, read) => this.medians.of(`${queryKey(query)}|${since}`, read));
     } catch (error) {
       this.logger.warn(`the stats were not answered: ${error instanceof Error ? error.message : String(error)}`);
       for (const watching of this.stillWatching(group)) {

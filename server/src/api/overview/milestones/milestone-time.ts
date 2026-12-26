@@ -2,6 +2,7 @@ import type { OverviewTime } from '../../../contract/api';
 import type { MilestoneStatus } from '../../../contract/backlog/backlog';
 import type { RunEta } from '../../../contract/views/eta';
 import { statusOf } from '../../../history/backlog/task-rows';
+import type { SettledTasks } from '../../../history/kept-figures/units/unit-reads';
 import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
 
 const NOT_STARTED: OverviewTime = {
@@ -40,27 +41,36 @@ function noEstimateWhy(rows: StatsTaskRow[], eta: RunEta | null): string {
 }
 
 /**
- * The time of one milestone from its task rows: not started before a task run that is not planned exists; finished with
- * its final figures once accepted; else running to the expected end, `eta` being the one milestone estimate.
+ * The time of one milestone from its task rows and the groups of its settled tasks that are not read as rows: not started
+ * before a task run that is not planned exists; finished with its final figures once accepted; else running to the
+ * expected end, `eta` being the one milestone estimate.
  */
 export function timeOf({
   rows,
+  settled,
   status,
   now,
   eta,
 }: {
   rows: StatsTaskRow[];
+  settled: readonly SettledTasks[];
   status: MilestoneStatus;
   now: number;
   eta: RunEta | null;
 }): OverviewTime {
-  const started = rows.filter(({ planned }) => planned === 0).map(({ createdAt }) => createdAt);
+  const started = [
+    ...rows.filter(({ planned }) => planned === 0).map(({ createdAt }) => createdAt),
+    ...settled.flatMap(({ startedAt }) => (startedAt === null ? [] : [startedAt])),
+  ];
   if (started.length === 0) return NOT_STARTED;
   const startedAt = started.reduce((first, at) => (at < first ? at : first));
   if (status === 'accepted') {
-    const ends = rows
-      .filter(({ taskState }) => statusOf(taskState) === 'merged')
-      .flatMap(({ doneAt }) => (doneAt === null ? [] : [doneAt]));
+    const ends = [
+      ...rows
+        .filter(({ taskState }) => statusOf(taskState) === 'merged')
+        .flatMap(({ doneAt }) => (doneAt === null ? [] : [doneAt])),
+      ...settled.flatMap(({ mergedAt }) => (mergedAt === null ? [] : [mergedAt])),
+    ];
     return finishedTime(startedAt, ends.length === 0 ? null : ends.reduce((last, at) => (at > last ? at : last)));
   }
   const endAt = eta?.doneAt ?? null;

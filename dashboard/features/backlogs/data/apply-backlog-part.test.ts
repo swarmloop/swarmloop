@@ -12,7 +12,7 @@ import {
   task,
   taskName,
 } from '../../../test/fixtures/backlog-fixtures';
-import { applyToList } from './apply-backlog-part';
+import { appendDecisions, applyToList } from './apply-backlog-part';
 
 const bySlug = (row: { slug: string }): string => row.slug;
 const byNumber = (row: { number: number }): string => String(row.number);
@@ -25,7 +25,7 @@ const before = {
       task({ slug: 'two', position: 1 }),
       task({ slug: 'three', position: 2 }),
     ],
-    decisionCount: 1,
+    lastDecisionId: 1,
   }),
   chat: backlogChatView({
     events: [{ kind: 'action', facts: { action: 'pause' }, at: '2026-01-01T10:00:00.000Z' }],
@@ -36,7 +36,6 @@ const before = {
 describe('applyItems', () => {
   it('gives the reloaded view for a task row that changed, one that came and one that went', () => {
     const items = itemsPart({
-      decisionCount: 1,
       tasks: rowChanges(
         [task({ slug: 'two', position: 1, step: 'implement', usd: 2 }), task({ slug: 'four', position: 3 })],
         bySlug,
@@ -88,8 +87,8 @@ describe('applyItems', () => {
         order: ['3', '4'],
       }),
       requirements: [],
-      decisionCount: 2,
-      decisions: [{ text: 'Cards only', who: 'ada', at: '2026-01-02T10:00:00.000Z' }],
+      lastDecisionId: 2,
+      decisions: [{ id: 2, text: 'Cards only', who: 'ada', at: '2026-01-02T10:00:00.000Z' }],
     });
 
     const reloaded = backlogView({
@@ -99,11 +98,37 @@ describe('applyItems', () => {
       paused: true,
       milestones: [milestone(), milestone({ number: 4, title: 'Shipping', status: 'active', etaMs: 5 })],
       requirements: [],
-      decisionCount: 2,
+      lastDecisionId: 2,
     });
 
     expect(applyItems(before.view, items)).toEqual(reloaded);
     expect(applyItems(applyItems(before.view, items), items)).toEqual(reloaded);
+  });
+});
+
+describe('appendDecisions', () => {
+  const first = { id: 4, text: 'One', who: 'ada', at: '2026-01-01T10:00:00.000Z' };
+  const second = { id: 7, text: 'Two', who: 'ada', at: '2026-01-02T10:00:00.000Z' };
+
+  it('an event applied twice adds its decisions once', () => {
+    const items = itemsPart({ decisions: [second], lastDecisionId: 7 });
+
+    const once = appendDecisions([first], items);
+
+    expect(once).toEqual([first, second]);
+    expect(appendDecisions(once, items)).toEqual([first, second]);
+  });
+
+  it('adds nothing of a decision the list was read with after it was written, and adds the newer ones', () => {
+    const items = itemsPart({ decisions: [first, second], lastDecisionId: 7 });
+
+    expect(appendDecisions([first, second], items)).toEqual([first, second]);
+    expect(appendDecisions([first], items)).toEqual([first, second]);
+    expect(appendDecisions([], items)).toEqual([first, second]);
+  });
+
+  it('keeps the held decisions for a part that carries none', () => {
+    expect(appendDecisions([first], itemsPart())).toEqual([first]);
   });
 });
 

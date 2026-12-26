@@ -23,8 +23,8 @@ export class ConnectionCatalog {
 
   /** The cards for a person. Without a person there is no stored status, only the server's own defaults. */
   async list(actor: string | null): Promise<IntegrationCardsView> {
-    const login = actor;
-    return { cards: await Promise.all(this.connections.map((connection) => this.card(connection, login))) };
+    const stored = await this.credentials.cards(this.connections, actor ?? '', this.config.env);
+    return { cards: await Promise.all(stored.map(([connection, card]) => this.shown(connection, actor, card))) };
   }
 
   /** Stores the fields only after the provider accepted them. */
@@ -76,7 +76,11 @@ export class ConnectionCatalog {
   }
 
   private async card(connection: Connection, login: string | null): Promise<ConnectionCard> {
-    const card = await this.credentials.card(connection, login ?? '', this.config.env);
+    return this.shown(connection, login, await this.credentials.card(connection, login ?? '', this.config.env));
+  }
+
+  /** The stored card with the status the integration's own store gives it, and the mark of an unseen paid use. */
+  private async shown(connection: Connection, login: string | null, card: ConnectionCard): Promise<ConnectionCard> {
     const shown =
       login !== null && connection.ownStore ? { ...card, ...(await connection.ownStore.status(login)) } : card;
     return paidUseUnseenConnections().some((unseen) => unseen.id === connection.id)

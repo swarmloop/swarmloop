@@ -53,7 +53,7 @@ async function asked(
   mkdirSync(agentStateDir(dir, 'parent', sessionHome('plan')), { recursive: true });
   const steps = memoryAgentSteps();
   const receive = (resultName: string): Promise<void> =>
-    seedSession(steps, 'parent', 'plan', { runtime: 'claude', chatId: 'chat-1', usd: 0, resultName });
+    seedSession(steps, 'parent', 'plan', { runtime: 'claude', chatId: 'chat-1', resultName });
   await receive('plan');
   const parent = {
     key: 'parent',

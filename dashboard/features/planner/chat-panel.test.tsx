@@ -98,7 +98,7 @@ describe('PlannerPanel', () => {
 
   it('shows what the planner decided among the messages', async () => {
     vi.mocked(getBacklogDecisions).mockResolvedValue([
-      { text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' },
+      { id: 1, text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' },
     ]);
     window.history.pushState(null, '', '/backlogs/swarmloop');
     show(<Page />);

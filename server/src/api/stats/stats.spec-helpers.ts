@@ -7,6 +7,7 @@ import {
   quarterOf,
   returnFigures,
 } from '../../history/kept-figures/figure-writes';
+import type { StatsMedians } from '../../history/stats/range-medians';
 import type { StatsRunRow } from '../../history/stats/range-runs';
 import type { StatsStallRow } from '../../history/stats/stats.repository';
 import { isReturn } from '../../history/visits/loop-detail';
@@ -168,11 +169,25 @@ function runRows(fixture: StatsFixture, durations: Map<number, number>): StatsRu
   });
 }
 
+/** The medians of a range with no finished run: none worked out. */
+export const NO_MEDIANS: StatsMedians = {
+  range: { doneMs: null, toMergeMs: null },
+  days: new Map(),
+  tasks: { medianUsd: null, medianMs: null, medianReturns: null },
+  epics: { medianUsd: null, medianMs: null, medianReturns: null },
+};
+
 /**
  * The kept inputs of the report for a fixture of readable rows: the quarter rows the writers of each step, loop, turn and
  * merge keep for a viewer at `tzOffset`, and the runs' own rows with their figures. `durations` is each run's active time.
+ * The `medians` are what the database worked out, which the statistics only place.
  */
-export function inputsFor(fixture: StatsFixture, durations: Map<number, number>, tzOffset: number): StatsInputs {
+export function inputsFor(
+  fixture: StatsFixture,
+  durations: Map<number, number>,
+  tzOffset: number,
+  medians: StatsMedians = NO_MEDIANS,
+): StatsInputs {
   const merges = fixture.runs.filter(
     (run) =>
       (run.parentRunId ?? null) === null &&
@@ -195,5 +210,6 @@ export function inputsFor(fixture: StatsFixture, durations: Map<number, number>,
     quarters,
     runs: runRows(fixture, durations),
     stalls: fixture.stalls,
+    medians,
   };
 }

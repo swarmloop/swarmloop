@@ -9,8 +9,8 @@ export const ALL_PARTS: readonly RowPart[] = ['row', 'state', 'duration', 'figur
 /** The run columns each part is worked out from. */
 const COLUMN_PARTS: ReadonlyArray<[RowPart, readonly string[]]> = [
   ['state', ['status', 'currentStep', 'state', 'stateReason', 'mergeOutcome']],
-  ['duration', ['status', 'doneAt', 'endedAt', 'activeMs', 'finalFigures']],
-  ['figures', ['status', 'doneAt', 'endedAt', 'spentUsd', 'finalFigures']],
+  ['duration', ['status', 'doneAt', 'endedAt', 'activeMs']],
+  ['figures', ['status', 'doneAt', 'endedAt', 'spentUsd']],
   ['requirements', ['title']],
   ['label', ['backlogId', 'taskId']],
 ];

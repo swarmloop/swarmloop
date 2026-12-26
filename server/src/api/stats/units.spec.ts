@@ -1,6 +1,7 @@
+import type { StatsMedians } from '../../history/stats/range-medians';
 import { buildStats } from './stats';
-import { inputsFor, type FixtureRun, type FixtureStep } from './stats.spec-helpers';
-import { average, epicMs, medianMs, taskMs } from './units';
+import { inputsFor, NO_MEDIANS, type FixtureRun, type FixtureStep } from './stats.spec-helpers';
+import { average, epicMs, taskMs } from './units';
 
 const NOW = Date.parse('2026-11-10T12:00:00.000Z');
 const START = '2026-11-10T08:00:00.000Z';
@@ -35,7 +36,12 @@ function spend(runId: number, usd: number): FixtureStep {
   };
 }
 
-function view(runs: FixtureRun[], costs: [number, number][], times: [number, number][] = []) {
+function view(
+  runs: FixtureRun[],
+  costs: [number, number][],
+  times: [number, number][] = [],
+  medians: StatsMedians = NO_MEDIANS,
+) {
   const fixture = {
     firstRunAt: START,
     runs,
@@ -44,7 +50,7 @@ function view(runs: FixtureRun[], costs: [number, number][], times: [number, num
     loops: [],
     stalls: [],
   };
-  return buildStats(inputsFor(fixture, new Map(times), 0), NOW, { days: 7, tzOffset: 0 });
+  return buildStats(inputsFor(fixture, new Map(times), 0, medians), NOW, { days: 7, tzOffset: 0 });
 }
 
 describe('epics and tasks', () => {
@@ -79,8 +85,14 @@ describe('epics and tasks', () => {
     [6, 120_000],
   ];
 
-  it('counts a run with subtasks as one epic: its cost is the runs together, its time runs from start to done', () => {
-    const { epics } = view(runs, costs, times);
+  const medians: StatsMedians = {
+    ...NO_MEDIANS,
+    tasks: { medianUsd: 4, medianMs: 360_000, medianReturns: 1 },
+    epics: { medianUsd: 10, medianMs: 7_200_000, medianReturns: 0 },
+  };
+
+  it('counts a run with subtasks as one epic, and places the medians the database worked out for epics', () => {
+    const { epics } = view(runs, costs, times, medians);
 
     expect(epics).toEqual({
       finished: 1,
@@ -93,10 +105,22 @@ describe('epics and tasks', () => {
     });
   });
 
-  it('counts a run without subtasks as a task, alone or a subtask, by its outcome with its own cost and time', () => {
-    const { tasks } = view(runs, costs, times);
+  it('counts a run without subtasks as a task, alone or a subtask, by its outcome, with the medians for tasks', () => {
+    const { tasks } = view(runs, costs, times, medians);
 
-    expect(tasks).toMatchObject({ finished: 4, active: 1, failed: 1, medianUsd: 4, medianMs: 360_000 });
+    expect(tasks).toEqual({
+      finished: 4,
+      active: 1,
+      failed: 1,
+      medianUsd: 4,
+      medianMs: 360_000,
+      back: 0,
+      medianReturns: 1,
+    });
+  });
+
+  it('shows a median spend of 0 for a kind of unit with no median', () => {
+    expect(view(runs, costs, times).tasks).toMatchObject({ medianUsd: 0, medianMs: null, medianReturns: null });
   });
 
   it('lists the subtasks as task rows with their own figures, and marks each run as an epic or a task', () => {
@@ -172,7 +196,7 @@ describe('epics and tasks', () => {
       [21, 4],
     ];
 
-    it('is in no task count and no task median', () => {
+    it('is in no task count', () => {
       const { tasks } = view(epicRuns, epicCosts, [
         [11, 500],
         [21, 500],
@@ -193,7 +217,7 @@ describe('epics and tasks', () => {
       const stats = view(epicRuns, epicCosts);
 
       expect(stats.subtasks).toEqual([]);
-      expect(stats.epics).toMatchObject({ finished: 2, medianUsd: 4 });
+      expect(stats.epics).toMatchObject({ finished: 2 });
       expect(stats.totals.usd).toBe(8);
     });
   });
@@ -208,12 +232,6 @@ describe('the time of a task and of an epic', () => {
     expect(epicMs({ createdAt: START, doneAt: '2026-11-10T10:00:00.000Z' })).toBe(7_200_000);
     expect(epicMs({ createdAt: START, doneAt: null })).toBeNull();
     expect(epicMs({ createdAt: START, doneAt: '2026-11-10T07:00:00.000Z' })).toBeNull();
-  });
-
-  it('has a median that leaves out times of 0 and none', () => {
-    expect(medianMs([null, 0, 10, 20, 40])).toBe(20);
-    expect(medianMs([null, 0])).toBeNull();
-    expect(medianMs([])).toBeNull();
   });
 });
 

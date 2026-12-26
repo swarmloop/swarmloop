@@ -37,7 +37,6 @@ async function round(key: string, scripts: Record<string, string[]> = {}, chat =
       await seedSession(app.get(AgentStepRepository), key, 'code-review-code', {
         runtime: 'cursor',
         chatId: 'code-chat',
-        usd: 3,
         resultName: 'review_code',
       });
     }

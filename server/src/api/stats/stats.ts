@@ -1,9 +1,9 @@
 import type { StatsDay, StatsRun, StatsView } from '../../contract/api';
 import type { QuarterRow } from '../../history/kept-figures/figure-reads';
+import type { StatsMedians } from '../../history/stats/range-medians';
 import type { StatsRunRow } from '../../history/stats/range-runs';
 import type { StatsStallRow } from '../../history/stats/stats.repository';
 import { round } from './groups';
-import { readOutcome } from '../../history/run-state';
 import { runName } from '../run-view/flow/flow';
 import { viewTitle } from '../run-view/run-title';
 import { localDay, MINUTE_MS } from '../done-lately/local-day';
@@ -11,7 +11,7 @@ import { keptBucketsOf, shiftDay, totalOf } from './counting';
 import { stallsOf } from './stalls';
 import { spendOf } from './spend';
 import { returnsOf } from './returns';
-import { countedRunsOf, endedBy, median, outcomeOf, subtaskTasksOf, sumOver, unitsOf } from './units';
+import { countedRunsOf, endedBy, outcomeOf, subtaskTasksOf, sumOver, unitsOf } from './units';
 
 export { localDay, outcomeOf };
 
@@ -58,28 +58,18 @@ function emptyDays(from: string, to: string): Map<string, StatsDay> {
   return days;
 }
 
-/** Time from a run's done to the last of its merges. Null for a run that was not merged, or whose done time is unknown. */
-function toMergeMs(run: StatsRunRow): number | null {
-  const outcome = readOutcome(run.mergeOutcome);
-  const doneAt = Date.parse(run.doneAt ?? '');
-  if (!outcome || !('merged' in outcome) || !Number.isFinite(doneAt)) {
-    return null;
-  }
-  const at = Math.max(...Object.values(outcome.merged).map((fact) => Date.parse(fact.at)));
-  return Number.isFinite(at) ? Math.max(0, at - doneAt) : null;
-}
-
 function newestFirst(a: StatsRun, b: StatsRun): number {
   return b.createdAt.localeCompare(a.createdAt) || a.key.localeCompare(b.key);
 }
 
-/** What the statistics are built from: the kept quarter rows of the range, the runs' own rows and the server stalls. */
+/** What the statistics are built from: the kept quarter rows of the range, the runs' own rows, the server stalls and the medians the database worked out. */
 export interface StatsInputs {
   /** When the first run was created and the first backlog planner turn ended; null before any. */
   first: { firstRunAt: string | null; plannerAt: string | null };
   quarters: QuarterRow[];
   runs: StatsRunRow[];
   stalls: StatsStallRow[];
+  medians: StatsMedians;
 }
 
 /**
@@ -123,9 +113,6 @@ export function buildStats(
   const workMsOf = own((run) => run.activeMs);
   const buckets = RETURN_BUCKETS.map(() => 0);
   const counts = { done: 0, active: 0, failed: 0 };
-  const doneDurations: number[] = [];
-  const toMerge: number[] = [];
-  const toMergeByDay = new Map<string, number[]>();
   let closed = 0;
   let caughtAndFixed = 0;
   let firstPass = 0;
@@ -149,7 +136,7 @@ export function buildStats(
   });
   const runs: StatsRun[] = countedRuns.map(({ run, ids }) => {
     const row = rowOf(run, ids);
-    const { outcome, returns: backs, durationMs } = row;
+    const { outcome, returns: backs } = row;
     counts[outcome] += 1;
     const ending = endedBy(run);
     if (ending === 'merged') {
@@ -159,32 +146,20 @@ export function buildStats(
     if (outcome === 'done' && backs === 0) {
       firstPass += 1;
     }
-    if (outcome === 'done' && durationMs > 0) {
-      doneDurations.push(durationMs);
-    }
     const day = days.get(localDay(run.createdAt, range.tzOffset));
     if (day) {
       day[outcome] += 1;
     }
-    if (outcome === 'done' && (ending === 'merged' || ending === 'closed')) {
-      if (ending === 'closed') {
-        closed += 1;
-        if (day) {
-          day.closed += 1;
-        }
-      }
-      const ms = toMergeMs(run);
-      if (ms !== null) {
-        toMerge.push(ms);
-        if (day) {
-          toMergeByDay.set(day.day, [...(toMergeByDay.get(day.day) ?? []), ms]);
-        }
+    if (outcome === 'done' && ending === 'closed') {
+      closed += 1;
+      if (day) {
+        day.closed += 1;
       }
     }
     return row;
   });
 
-  const units = unitsOf(rows, { usdOf, returnsOf: returnsOfRun, workMsOf, days, tzOffset: range.tzOffset });
+  const units = unitsOf(rows, { usdOf, returnsOf: returnsOfRun, days, tzOffset: range.tzOffset }, inputs.medians);
   return {
     from,
     to,
@@ -202,10 +177,10 @@ export function buildStats(
       firstPass,
       limits: spend.limits,
       agentMs: spend.totals.agentMs,
-      medianDoneMs: median(doneDurations),
+      medianDoneMs: inputs.medians.range.doneMs,
       merged: inRange.merged,
       closed,
-      medianToMergeMs: median(toMerge),
+      medianToMergeMs: inputs.medians.range.toMergeMs,
       requirementsMet: sumOf(quarters, 'requirementsMet'),
       requirementsTotal: sumOf(quarters, 'requirementsTotal'),
       caughtAndFixed,
@@ -215,7 +190,7 @@ export function buildStats(
     days: [...days.values()].map((day) => ({
       ...day,
       usd: round(day.usd),
-      medianToMergeMs: median(toMergeByDay.get(day.day) ?? []),
+      medianToMergeMs: inputs.medians.days.get(day.day) ?? null,
     })),
     steps: spend.steps,
     models: spend.models,

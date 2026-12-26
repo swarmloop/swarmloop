@@ -531,7 +531,6 @@ describe('code-review step', () => {
       resumed: false,
       completed: false,
       killReason: 'time',
-      usd: 1,
     });
     await seed(app, 'PROJ-94');
     const runs = app.get(RunRepository);

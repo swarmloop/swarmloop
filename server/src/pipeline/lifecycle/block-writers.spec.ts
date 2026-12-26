@@ -10,7 +10,7 @@ import { RunGuards } from './run-guards';
 import { RunLifecycle } from './run-lifecycle';
 import { RunSettler } from './run-settler';
 import { SubtaskEnd } from '../subtasks/end';
-import { RunDriver } from './run-driver';
+import { RunDriver } from './driving/run-driver';
 import { RunSubtaskCommandsService } from '../../api/run-commands/run-subtask-commands.service';
 import { RunCommandsService } from '../../api/run-commands/run-commands.service';
 import { SUBTASK_WAIT_CODES } from '../../contract/reasons/error-codes';

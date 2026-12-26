@@ -1,5 +1,6 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
+import type { CurrentTokenView } from '../../contract/people/people';
 import { registerSecretSource } from '../../core/files/secret-sources';
 import { isLoopback } from '../guard/bind-check';
 import type { SessionEntity } from '../../history/accounts/session.entity';
@@ -14,7 +15,7 @@ export const OAUTH_PROVIDERS = 'OAUTH_PROVIDERS';
 export type Via = 'session' | 'token';
 
 /** The token of an `Authorization: Bearer` header, or undefined. */
-export function bearerOf(authorization: string | undefined): string | undefined {
+function bearerOf(authorization: string | undefined): string | undefined {
   return /^Bearer (.+)$/i.exec(authorization ?? '')?.[1];
 }
 
@@ -22,6 +23,8 @@ interface Resolved {
   actor: string | null;
   via: Via | null;
   session: SessionEntity | null;
+  /** The personal token the request came in by, so a route that shows it reads it no more. */
+  token: CurrentTokenView | null;
 }
 
 export interface Credentials {
@@ -85,11 +88,13 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     if (session) {
       // A session that outlived an upgrade makes its person known, so the first one becomes the admin.
       await this.people.seen(session.user);
-      return { actor: session.user, via: 'session', session };
+      return { actor: session.user, via: 'session', session, token: null };
     }
     const bearer = bearerOf(credentials.authorization);
-    const person = bearer ? await this.tokens.personOf(bearer) : null;
-    return person ? { actor: person, via: 'token', session: null } : { actor: null, via: null, session: null };
+    const token = bearer ? await this.tokens.tokenOf(bearer) : null;
+    return token
+      ? { actor: token.login, via: 'token', session: null, token }
+      : { actor: null, via: null, session: null, token: null };
   }
 
   /** The first-run routes answer while no login exists, and only to this machine. Once a login exists nobody can replace the app. */

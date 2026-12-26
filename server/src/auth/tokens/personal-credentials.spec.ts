@@ -75,9 +75,20 @@ describe('PersonalCredentials', () => {
         owner: null,
       });
       expect(await credentials.runtimeCredential('claude', null)).toMatchObject({ owner: null });
-      expect(await credentials.credentialKey('claude', 'ann')).toBe('ann');
-      expect(await credentials.credentialKey('claude', 'bob')).toBe('env');
-      expect(await credentials.credentialKey('claude', null)).toBe('env');
+      const keyOf = await credentials.credentialKeysOf(['claude'], ['ann', 'bob']);
+      expect(keyOf('claude', 'ann')).toBe('ann');
+      expect(keyOf('claude', 'bob')).toBe('env');
+      expect(keyOf('claude', null)).toBe('env');
+    }));
+
+  it('gives the keys of many logins and runtimes in one read', () =>
+    withCredentials({ ANTHROPIC_API_KEY: ENV_KEY }, async (credentials) => {
+      await credentials.store(claude, 'ann', { ANTHROPIC_API_KEY: OWN_KEY }, null);
+      const keyOf = await credentials.credentialKeysOf(['claude', 'codex'], ['ann', 'bob']);
+      expect(keyOf('claude', 'ann')).toBe('ann');
+      expect(keyOf('codex', 'ann')).toBe('env');
+      expect(keyOf('claude', 'bob')).toBe('env');
+      expect(keyOf('codex', null)).toBe('env');
     }));
 
   it('gives no credential when neither the person nor the env has one', () =>
@@ -125,7 +136,7 @@ describe('PersonalCredentials', () => {
       );
       const otherKey = new PersonalCredentials(rows, new SecretBox('another key'), db.clock, config);
       expect(await otherKey.runtimeCredential('claude', 'ann')).toMatchObject({ value: ENV_KEY, owner: null });
-      expect(await otherKey.credentialKey('claude', 'ann')).toBe('env');
+      expect((await otherKey.credentialKeysOf(['claude'], ['ann']))('claude', 'ann')).toBe('env');
     } finally {
       await db.close();
     }
@@ -143,7 +154,10 @@ describe('PersonalCredentials', () => {
       }
       for (const { runtime, name, value } of stored) {
         expect(await credentials.runtimeCredential(runtime, 'ann')).toEqual({ name, value, owner: 'ann' });
-        expect(await credentials.credentialKey(runtime, 'ann')).toBe('ann');
+      }
+      const keyOf = await credentials.credentialKeysOf(['claude', 'codex', 'cursor'], ['ann']);
+      for (const { runtime } of stored) {
+        expect(keyOf(runtime, 'ann')).toBe('ann');
       }
     }));
 });

@@ -292,7 +292,7 @@ export class ReviewSettle {
   /** The report is an exchange of the code-review visit, so its start is linked to that visit once it is closed. */
   private async linkReport(deps: ReviewDeps, opened: OpenedStep, startId: string | undefined): Promise<void> {
     if (!startId) return;
-    const stat = (await deps.visits.listStats(opened.run.id)).find((item) => item.attemptId === opened.attemptId);
+    const stat = opened.stats.find((item) => item.attemptId === opened.attemptId);
     if (stat) await deps.door.linkVisit(startId, stat.id);
   }
 

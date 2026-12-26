@@ -117,10 +117,7 @@ export class FinalFiguresStore implements OnModuleDestroy {
       runs.map((run) => [
         run.key,
         {
-          usd: run.spentUsd,
           elapsedMs: Math.max(0, Date.parse(run.doneAt ?? run.updatedAt) - Date.parse(run.createdAt)),
-          durationMs: run.activeMs,
-          returns: run.returns,
           mergeRequests: mergeRequestUrls(bodies.get(run.id)),
           steps: steps.get(run.id) ?? [],
           waits: (waits.get(run.id) ?? []).map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),

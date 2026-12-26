@@ -232,7 +232,6 @@ describe('plan-improve step', () => {
       await seedSession(app.get(AgentStepRepository), 'PROJ-53', 'plan', {
         runtime: 'cursor',
         chatId: 'chat-1',
-        usd: 1,
       });
       const done = await app.get(PipelineService).step('plan-improve', 'PROJ-53');
       expect(done.exitCode).toBe(0);
@@ -531,7 +530,7 @@ describe('plan-improve step agents', () => {
     try {
       await seed(app, key);
       if (options.chat) {
-        await seedSession(app.get(AgentStepRepository), key, 'plan', { runtime: 'cursor', chatId: 'chat-1', usd: 0 });
+        await seedSession(app.get(AgentStepRepository), key, 'plan', { runtime: 'cursor', chatId: 'chat-1' });
       }
       const runs = app.get(RunRepository);
       const run = (await runs.findRun(key))!;

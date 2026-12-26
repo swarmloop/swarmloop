@@ -57,23 +57,14 @@ export class PersonalTokens {
     return viewOf(await this.store(login, name, value, expiresInDays));
   }
 
-  /** The login a live token acts for, or null for an unknown or expired one. */
-  async personOf(value: string): Promise<string | null> {
+  /** The id, login and name of a live token, or null for an unknown or expired one. It marks the token used, at most once in a while. */
+  async tokenOf(value: string): Promise<CurrentTokenView | null> {
     const token = await this.tokens.findOneBy({ tokenHash: hashOf(value) });
     if (!token || (token.expiresAt !== null && token.expiresAt <= this.clock.iso())) {
       return null;
     }
     if (!token.lastUsedAt || Date.parse(token.lastUsedAt) + LAST_USED_EVERY_MS <= this.clock.now()) {
       await this.tokens.update({ id: token.id }, { lastUsedAt: this.clock.iso() });
-    }
-    return token.login;
-  }
-
-  /** The id, person and name of a live token, or null for an unknown or expired one. Does not touch last used. */
-  async currentOf(value: string): Promise<CurrentTokenView | null> {
-    const token = await this.tokens.findOneBy({ tokenHash: hashOf(value) });
-    if (!token || (token.expiresAt !== null && token.expiresAt <= this.clock.iso())) {
-      return null;
     }
     return { id: token.id, login: token.login, name: token.name };
   }

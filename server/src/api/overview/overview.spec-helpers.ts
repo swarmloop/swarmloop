@@ -10,6 +10,7 @@ import { EventRepository } from '../../history/documents/event.repository';
 import { BacklogTurnEntity } from '../../history/backlog/planner.entities';
 import { LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entities';
 import { FigureReads } from '../../history/kept-figures/figure-reads';
+import { UnitReads } from '../../history/kept-figures/units/unit-reads';
 import { addToQuarter, NO_SPLIT, PLANNER_STEP } from '../../history/kept-figures/figure-writes';
 import { addOutcomeChange } from '../../history/kept-figures/run-outcome';
 import { keepVisitFigures } from '../../history/kept-figures/visit-sums';
@@ -20,6 +21,9 @@ import type { ReadinessService } from '../../readiness/readiness.service';
 import { AllTimeFactsService } from './all-time-facts';
 import { OverviewService } from './overview.service';
 import { BacklogFacts, type BacklogFactsRead } from './scopes/backlog-facts';
+
+/** What the seeds need of an app: a booted testing module or a test app's application. */
+export type SeedApp = Pick<TestingModule, 'get'>;
 
 /** 12:30 on 2026-11-10 in Warsaw in winter (tz -60). */
 export const NOW = Date.parse('2026-11-10T11:30:00.000Z');
@@ -54,19 +58,21 @@ const OPEN_RUN = {
 
 /** Stores a run as the server leaves it: finished and merged, working, or planned; a merge is kept as its writer keeps it. */
 export async function seedRun(data: DataSource, seed: Seed): Promise<RunEntity> {
+  // A merge kept later is stored when it is kept: until then the run is open, and what it spends counts as an open run's.
+  const merged = seed.mergedAt && !seed.keepLater ? seed.mergedAt : undefined;
   const run = await data.getRepository(RunEntity).save({
     key: seed.key,
     title: `Title of ${seed.key}`,
-    status: seed.mergedAt ? 'done' : 'running',
-    currentStep: seed.mergedAt ? 'done' : 'implement',
+    status: merged ? 'done' : 'running',
+    currentStep: merged ? 'done' : 'implement',
     runtime: 'claude',
     codeHost: '',
     createdAt: seed.createdAt,
-    updatedAt: seed.mergedAt ?? seed.createdAt,
-    doneAt: seed.mergedAt ?? null,
-    state: seed.state ?? (seed.mergedAt ? 'done' : 'working'),
+    updatedAt: merged ?? seed.createdAt,
+    doneAt: merged ?? null,
+    state: seed.state ?? (merged ? 'done' : 'working'),
     stateReason: seed.stateReason ?? null,
-    mergeOutcome: seed.mergedAt ? MERGED_AT(seed.mergedAt) : null,
+    mergeOutcome: merged ? MERGED_AT(merged) : null,
     parentRunId: seed.parent ?? null,
     ...(seed.task && {
       backlogId: seed.task.backlogId,
@@ -76,13 +82,31 @@ export async function seedRun(data: DataSource, seed: Seed): Promise<RunEntity> 
       dependsRefs: JSON.stringify(seed.task.depends ?? []),
     }),
   } as Partial<RunEntity>);
-  if (seed.mergedAt && !seed.keepLater) await keepMerge(data, run);
+  if (seed.mergedAt && seed.keepLater) later.set(run.id, seed.mergedAt);
+  if (merged) await keepMerge(data, run);
   return run;
 }
 
-/** Keeps what the merge of a stored run adds to the figures, as the writer of its ending keeps it. */
+/** The merge times of the runs seeded with `keepLater`, by run id. */
+const later = new Map<number, string>();
+
+/** Merges a run seeded with `keepLater`, and keeps what the merge of a stored run adds to the figures, as the writer of its ending keeps it. */
 export function keepMerge(data: DataSource, run: RunEntity): Promise<void> {
-  return data.transaction((manager) => addOutcomeChange(manager, run.id, OPEN_RUN));
+  return data.transaction(async (manager) => {
+    const mergedAt = later.get(run.id);
+    if (mergedAt) {
+      await manager.getRepository(RunEntity).update(run.id, {
+        status: 'done',
+        currentStep: 'done',
+        updatedAt: mergedAt,
+        doneAt: mergedAt,
+        state: 'done',
+        mergeOutcome: MERGED_AT(mergedAt),
+      });
+      later.delete(run.id);
+    }
+    await addOutcomeChange(manager, run.id, OPEN_RUN);
+  });
 }
 
 /** A planned run: a backlog task that has not started. */
@@ -92,7 +116,7 @@ export function plannedSeed(seed: Pick<Seed, 'key' | 'createdAt' | 'task'>): See
 
 /** One finished step of a run that cost `usd`, with the call of the log that holds it; the visit writer keeps its figures. */
 export async function spend(
-  app: TestingModule,
+  app: SeedApp,
   run: RunEntity,
   usd: number,
   finishedAt: string,
@@ -116,7 +140,7 @@ export async function spend(
 
 /** A return the run recorded at a time, written by the loop writer, which keeps its figures. */
 export async function sendBack(
-  app: TestingModule,
+  app: SeedApp,
   run: RunEntity,
   counter: string,
   at: string,
@@ -129,7 +153,7 @@ export async function sendBack(
 
 /** A backlog planner turn of a milestone that ended at `finishedAt`; its `usd` is paid through the call writer, and kept in its quarter as the end of a launch keeps it. */
 export async function seedTurn(
-  app: TestingModule,
+  app: SeedApp,
   turn: { backlogId: number; milestoneId: number; usd: number; finishedAt: string },
 ): Promise<void> {
   await app
@@ -161,7 +185,7 @@ export async function seedTurn(
 
 /** A backlog with one active milestone, number 1. */
 export async function seedMilestone(
-  app: TestingModule,
+  app: SeedApp,
   { name = 'shop', repositories = ['repo'] }: { name?: string; repositories?: string[] } = {},
 ): Promise<{ backlogId: number; milestoneId: number }> {
   const backlog = await app.get(BacklogRepository).saveBacklog({
@@ -178,7 +202,7 @@ export async function seedMilestone(
 
 /** Another milestone of a backlog; the first one's title is Checkout and the others' are by number. */
 export async function seedMilestoneOf(
-  app: TestingModule,
+  app: SeedApp,
   backlogId: number,
   number: number,
   status: MilestoneStatus,
@@ -215,6 +239,7 @@ export function backlogFactsOn(app: TestingModule, clock: Clock, readiness: Read
     taskFiguresOn(app, clock),
     report,
     app.get(FigureReads),
+    app.get(UnitReads),
   );
 }
 
@@ -222,5 +247,11 @@ export function backlogFactsOn(app: TestingModule, clock: Clock, readiness: Read
 export function overviewOn(app: TestingModule, readiness: ReadinessItem[] = []): OverviewService {
   const clock: Clock = new FakeClock(NOW);
   const facts = backlogFactsOn(app, clock, readiness);
-  return new OverviewService(clock, app.get(FigureReads), new AllTimeFactsService(app.get(FigureReads)), facts);
+  return new OverviewService(
+    clock,
+    app.get(FigureReads),
+    app.get(UnitReads),
+    new AllTimeFactsService(app.get(FigureReads)),
+    facts,
+  );
 }

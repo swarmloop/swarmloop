@@ -2,11 +2,11 @@ import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { parseSubtasks, settled, SUBTASKS_KIND } from '../../../contract/steps/subtask';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import type { BacklogRecord } from '../../../history/backlog/writers';
-import { DocumentRepository } from '../../../history/documents/document.repository';
 import { BacklogActionSupport } from '../actions/action-support';
 import { holdOrRefuse } from '../actions/task-claim';
 import { TaskMoves } from '../actions/task-moves';
 import { isStarted } from './task-rules';
+import type { PassState } from './tick/pass-state';
 
 /** The name the decisions of the chain carry when no person made the change. */
 const ACTOR = 'swarmloop';
@@ -22,38 +22,39 @@ export class EpicFiles {
 
   constructor(
     private readonly backlogs: BacklogRepository,
-    private readonly documents: DocumentRepository,
     private readonly support: BacklogActionSupport,
     private readonly moves: TaskMoves,
   ) {}
 
-  async run(backlogs: BacklogRecord[]): Promise<void> {
-    for (const backlog of backlogs) {
+  async run(state: PassState): Promise<void> {
+    for (const backlog of state.backlogs()) {
       let grown = false;
-      for (const task of await this.backlogs.tasks(backlog.id as number)) {
+      for (const task of state.tasksOf(backlog.id as number)) {
         if (!isStarted(task) || settled(task)) continue;
-        grown = (await this.grow(backlog, task)) || grown;
+        grown = (await this.grow(backlog, task, state)) || grown;
       }
-      if (grown) await this.attempt(backlog, null, () => this.rechain(backlog));
+      if (grown && (await this.attempt(backlog, null, () => this.rechain(backlog))))
+        state.changed(backlog.id as number);
     }
   }
 
-  /** Adds the files the parts of the task's run name and the task lacks; true when the task was saved with more. */
-  private async grow(backlog: BacklogRecord, task: BacklogTaskRecord): Promise<boolean> {
-    const parts = parseSubtasks(await this.documents.latestBody(task.runKey as string, SUBTASKS_KIND));
+  /** Adds the files the parts of the task's run name and the task lacks, the parts as the pass read them; true when the task was saved with more. */
+  private async grow(backlog: BacklogRecord, task: BacklogTaskRecord, state: PassState): Promise<boolean> {
+    const parts = parseSubtasks(state.bodyOf(task.runKey as string, SUBTASKS_KIND));
     const missing = [...new Set(parts.flatMap((part) => part.files ?? []))].filter(
       (file) => !task.files.includes(file),
     );
     if (missing.length === 0) return false;
-    return this.attempt(backlog, task.slug, () =>
-      this.support.write(undefined, async (writers) => {
+    return this.attempt(backlog, task.slug, async () => {
+      const saved = await this.support.write(undefined, async (writers) => {
         // The task is read again in the write: a skip or a merge OK that landed since the pass read it is kept.
         const current = (await writers.tasks(task.backlogId)).find(({ id }) => id === task.id) ?? task;
         await holdOrRefuse(writers, [current]);
         const added = missing.filter((file) => !current.files.includes(file));
-        await writers.saveTask({ ...current, files: [...current.files, ...added] });
-      }),
-    );
+        return writers.saveTask({ ...current, files: [...current.files, ...added] });
+      });
+      state.saved(saved);
+    });
   }
 
   private rechain(backlog: BacklogRecord): Promise<void> {

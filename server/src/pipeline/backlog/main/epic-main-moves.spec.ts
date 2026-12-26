@@ -1,6 +1,10 @@
 import { REASON } from '../../../contract/reasons/reason-words';
 import { storedState } from '../../../history/run-state';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
+import { inOperation, onOperationEnd } from '../../../core/runtime/operation';
+import { DataSource } from 'typeorm';
+import type { RunEntity } from '../../../history/entities';
+import { measureStatements } from '../../../testing/query-count.spec-helpers';
 import { backlogHarness } from './backlog.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;
@@ -115,6 +119,23 @@ describe('EpicMainMoves', () => {
       expect(rebases(h)).toHaveLength(1);
     }));
 
+  it('notes the repository it moves an epic onto once the command is sent, and none for a head it already sent', () =>
+    withHarness(async (h) => {
+      await epicBetweenPasses(h);
+      const changed: string[][] = [];
+      const stop = onOperationEnd((report) => {
+        if (report.name === 'backlog pass') changed.push(report.changed);
+      });
+      try {
+        await inOperation({ kind: 'pass', name: 'backlog pass' }, () => h.tick());
+        await inOperation({ kind: 'pass', name: 'backlog pass' }, () => h.tick());
+      } finally {
+        stop();
+      }
+      expect(changed[0]).toContain('web');
+      expect(changed[1]).not.toContain('web');
+    }));
+
   it.each([
     ['wakes it', true],
     ['moves it onto a new head', false],
@@ -148,11 +169,11 @@ describe('EpicMainMoves', () => {
         expect(h.accepts).toEqual([
           { type: 'resume', key: 'a-part', idempotencyKey: `epic-held-${key}-${since}-a-part` },
         ]);
-        h.epics.idle = false;
+        await h.seedPart(key, 'b-part', { status: 'running', currentStep: 'implement' });
         await h.tick();
         expect(rebases(h)).toEqual([]);
 
-        h.epics.idle = true;
+        await h.moveRun('b-part', { status: 'waiting' });
         await h.tick();
         expect(rebases(h)).toEqual([
           {
@@ -280,7 +301,7 @@ describe('EpicMainMoves', () => {
       h.setMain('web', 'no-pipeline');
       const head = h.fake.headOf('acme/web');
       h.epics.held.add(`web@${head}`);
-      await h.epicMoves.run(await h.backlogs.listBacklogs(), new Map([['web', { state: 'pending' }]]));
+      await h.epicMoves.run(await h.passState(), new Map([['web', { state: 'pending' }]]));
       const since = storedState((await h.runs.findRun(key))!).reason?.since;
       expect(rebases(h)).toEqual([
         { type: 'rebase', key, idempotencyKey: `epic-main-${key}-wait-${since}-web@${head}` },
@@ -289,11 +310,11 @@ describe('EpicMainMoves', () => {
 
   it('waits while a subtask runs or is held, and moves the epic once none does', () =>
     withHarness(async (h) => {
-      await epicBetweenPasses(h);
-      h.epics.idle = false;
+      const { key } = await epicBetweenPasses(h);
+      await h.seedPart(key, 'a-part', { status: 'running', currentStep: 'implement' });
       await h.tick();
       expect(rebases(h)).toEqual([]);
-      h.epics.idle = true;
+      await h.moveRun('a-part', { status: 'waiting' });
       await h.tick();
       expect(rebases(h)).toHaveLength(1);
     }));
@@ -323,6 +344,28 @@ describe('EpicMainMoves', () => {
       expect(rebases(h)).toEqual([{ type: 'rebase', key, idempotencyKey: `epic-main-${key}-web@${head}` }]);
     }));
 
+  it('decides two idle epics with one documents statement, and moves only the one it takes', () =>
+    withHarness(async (h) => {
+      const { key, backlogId } = await epicBetweenPasses(h);
+      const asking = {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: 'ASKS_PLANNER', message: 'asks' },
+      } as const;
+      await h.moveRun(key, asking);
+      await storeRun(h.runs, h.runs.newWaitingRun('b-run', null, 'ada'));
+      await h.seedTask(backlogId, 'b', { runKey: 'b-run' });
+      await h.markSplit('b-run');
+      await h.moveRun('b-run', asking);
+      const own = (await h.runs.findRun('b-run')) as RunEntity;
+      await h.documents.putDocument(own, 'return', 'fix it');
+      await h.documents.putDocument(own, 'epic_round', 'open\n');
+      const read = await h.passState();
+      const { counted } = await measureStatements(h.db.app.get(DataSource), () => h.epicMoves.run(read, new Map()));
+      expect(counted.filter(({ text }) => text.includes('"documents"'))).toHaveLength(1);
+      expect(rebases(h).map((sent) => sent.key)).toEqual([key]);
+    }));
+
   it('leaves a running epic alone', () =>
     withHarness(async (h) => {
       const { key } = await epicBetweenPasses(h);
@@ -341,7 +384,7 @@ describe('EpicMainMoves', () => {
   it('moves no epic of a backlog paused after the pass read it', () =>
     withHarness(async (h) => {
       await epicBetweenPasses(h);
-      const read = await h.backlogs.listBacklogs();
+      const read = await h.passState();
       await h.setPaused('one', true);
       await h.epicMoves.run(read, new Map());
       expect(rebases(h)).toEqual([]);

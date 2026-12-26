@@ -10,8 +10,10 @@ import type {
 import { needsPerson } from '../../../contract/states/state-words';
 import type { ReadinessItem } from '../../../contract/views/readiness';
 import type { BacklogRecord } from '../../../history/backlog/writers';
+import type { SettledTasks } from '../../../history/kept-figures/units/unit-reads';
 import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
-import { countStatuses, type StatusCounts } from '../../../contract/steps/status-counts';
+import type { StatusCounts } from '../../../contract/steps/status-counts';
+import { countsWithSettled } from '../milestones/settled-counts';
 import { statusOf } from '../../../history/backlog/task-rows';
 import { inMilestone } from '../../../history/stats/milestone-tasks';
 import { sumBlocks } from '../milestones/block';
@@ -33,6 +35,7 @@ interface ScopeInput {
   view: RunsView;
   blocks: ReadonlyMap<number, OverviewBlock>;
   rows: StatsTaskRow[];
+  settled: readonly SettledTasks[];
   now: number;
   sentBackOf: (runKey: string) => number;
 }
@@ -44,6 +47,8 @@ interface ScopeParts {
   picks: OverviewMilestonePick[];
   repositories: BacklogRepositoryName[];
   rows: StatsTaskRow[];
+  /** The settled tasks of the scope's backlogs outside an active milestone, which the database counted. */
+  settled: readonly SettledTasks[];
   runs: RunSummary[];
 }
 
@@ -71,14 +76,20 @@ function scopeOf(parts: ScopeParts, input: ScopeInput, active: OverviewMilestone
       parts.repositories.length,
       now,
     ),
-    items: itemsOf(parts.rows),
+    items: itemsOf(parts.rows, parts.settled),
   };
 }
 
 /** The counts of the tasks with no milestone, as a milestone's tasks are counted; null with none. */
-function itemsOf(rows: StatsTaskRow[]): StatusCounts | null {
+function itemsOf(rows: StatsTaskRow[], settled: readonly SettledTasks[]): StatusCounts | null {
   const loose = rows.filter((row) => !inMilestone(row));
-  return loose.length === 0 ? null : countStatuses(loose.map(({ taskState }) => statusOf(taskState)));
+  const looseSettled = settled.filter(({ milestoneId }) => milestoneId === null);
+  return loose.length + looseSettled.length === 0
+    ? null
+    : countsWithSettled(
+        loose.map(({ taskState }) => statusOf(taskState)),
+        looseSettled,
+      );
 }
 
 /** The picks of every backlog: each milestone but the proposed, with its block. */
@@ -159,7 +170,7 @@ export function allBacklogsOf(scopes: OverviewScope[], input: AllBacklogsInput):
  * milestones; All backlogs is `allBacklogsOf` them.
  */
 export function scopesOf(input: ScopeInput): OverviewScope[] {
-  const { facts, view, rows, now, sentBackOf } = input;
+  const { facts, view, rows, settled, now, sentBackOf } = input;
   const picks = picksOf(input);
   const scopes = facts.backlogs.map((backlog) => {
     const own = picks.get(backlog.id as number) ?? [];
@@ -169,6 +180,7 @@ export function scopesOf(input: ScopeInput): OverviewScope[] {
       picks: own,
       repositories: repositoriesOf(backlog),
       rows: rows.filter(({ backlogId }) => backlogId === backlog.id),
+      settled: settled.filter(({ backlogId }) => backlogId === backlog.id),
       runs: view.runs.filter((run) => run.backlog?.name === backlog.name),
     };
     return scopeOf(

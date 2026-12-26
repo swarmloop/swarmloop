@@ -17,7 +17,7 @@ function eventsOf(
   return {
     launchState: async () => state,
     openCommand: async () => reads.open ?? null,
-    slowestBefore: async () => reads.slowest ?? null,
+    slowestBefore: async () => [reads.slowest ?? null],
     startedAt: async () => reads.first ?? null,
   };
 }

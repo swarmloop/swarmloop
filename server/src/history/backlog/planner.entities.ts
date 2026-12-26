@@ -1,8 +1,9 @@
-import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
 
 /** A message of the conversation with a backlog's planner, written once per key. The turn is empty while it waits. */
 @Entity('backlog_messages')
 @Index('IDX_backlog_messages_backlog_key', ['backlogId', 'messageKey'], { unique: true })
+@Index('IDX_backlog_messages_waiting', ['backlogId'], { where: `"turn" IS NULL AND "author" = 'person'` })
 export class BacklogMessageEntity {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -38,10 +39,21 @@ export class BacklogMessageEntity {
   createdAt!: string;
 }
 
+/** How many messages a backlog's planner chat holds, kept so the chat answer never counts them. Only `changeMessageTotal` writes it. */
+@Entity('backlog_message_totals')
+export class BacklogMessageTotalEntity {
+  @PrimaryColumn({ name: 'backlog_id', type: 'integer' })
+  backlogId!: number;
+
+  @Column({ type: 'integer', default: 0 })
+  total!: number;
+}
+
 /** A turn of a backlog's planner, found by its key. */
 @Entity('backlog_turns')
 @Index('IDX_backlog_turns_turn_key', ['turnKey'], { unique: true })
 @Index('IDX_backlog_turns_backlog_milestone_usd', ['backlogId', 'milestoneId', 'usd'])
+@Index('IDX_backlog_turns_open', ['backlogId', 'turnKey'], { where: `"status" <> 'done'` })
 export class BacklogTurnEntity {
   @PrimaryGeneratedColumn()
   id!: number;

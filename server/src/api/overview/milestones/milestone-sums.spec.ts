@@ -1,27 +1,23 @@
-import type { UnitValues } from '../period/units';
+import type { MilestoneRunFigures } from '../../../history/kept-figures/units/unit-reads';
 import { emptySum, kindsOfQuarters, kindsOfTotals, MICRO, MilestoneSums } from './milestone-sums';
 
 const quarter = (milestoneId: number | null, reasons: Record<string, number>) => ({ milestoneId, reasons });
-const run = (id: number, parentRunId: number | null, milestoneId: number | null) => ({ id, parentRunId, milestoneId });
 
-const UNITS: UnitValues = {
-  epics: [{ usd: 2, tasksInside: 2, epicMs: 60_000, milestoneId: 1 }],
-  tasks: [
-    { usd: 1, workMs: 30_000, returns: 0, milestoneId: 1, ofEpic: true },
-    { usd: 0.5, workMs: 0, returns: 1, milestoneId: 1, ofEpic: true },
-    { usd: 4, workMs: 10_000, returns: 0, milestoneId: 1, ofEpic: false },
-  ],
+const FIGURES: MilestoneRunFigures = {
+  milestoneId: 1,
+  epics: { count: 1, micro: 2 * MICRO, ms: 60_000, timed: 1, inside: 2 },
+  subtasks: { count: 2, micro: 1.5 * MICRO, ms: 30_000, timed: 1, inside: 0 },
+  shape: { epics: 1, subtasks: 2 },
 };
 
 describe('MilestoneSums', () => {
-  it('sums the returns by kind it is given, the merged units and the shape of its runs, for its milestone only', () => {
+  it('sums the returns by kind it is given and what the database counted of the runs, for their milestone only', () => {
     const sums = MilestoneSums.from({
       kinds: new Map([
         [1, { review: 2, checks: 2, pipeline: 0 }],
         [2, { review: 0, checks: 0, pipeline: 4 }],
       ]),
-      units: UNITS,
-      runs: [run(1, null, 1), run(2, 1, 1), run(3, 1, 1), run(4, null, 1), run(5, null, 2)],
+      milestones: [FIGURES],
     });
 
     expect(sums.of(1)).toEqual({
@@ -30,19 +26,15 @@ describe('MilestoneSums', () => {
       subtasks: { count: 2, usd: 1.5 * MICRO, ms: 30_000, timed: 1 },
       shape: { epics: 1, subtasks: 2 },
     });
-    expect(sums.of(2).kinds).toEqual({ review: 0, checks: 0, pipeline: 4 });
+    expect(sums.of(2)).toEqual({ ...emptySum(), kinds: { review: 0, checks: 0, pipeline: 4 } });
     expect(sums.of(3)).toEqual(emptySum());
   });
 
-  it('adds a unit of no milestone to none, and a run with no subtask is no epic', () => {
-    const sums = MilestoneSums.from({
-      kinds: new Map(),
-      units: { epics: [{ usd: 1, tasksInside: 1, epicMs: 1, milestoneId: null }], tasks: [] },
-      runs: [run(1, null, null), run(2, null, 3)],
-    });
+  it('gives a milestone with figures and no returns zero returns', () => {
+    const sums = MilestoneSums.from({ kinds: new Map(), milestones: [FIGURES] });
 
-    expect(sums.of(3).shape).toEqual({ epics: 0, subtasks: 0 });
-    expect(sums.of(3).epics.count).toBe(0);
+    expect(sums.of(1).kinds).toEqual({ review: 0, checks: 0, pipeline: 0 });
+    expect(sums.of(1).shape).toEqual({ epics: 1, subtasks: 2 });
   });
 
   it('gives the same returns by kind from the reasons of quarter rows as from the kept totals of the milestones', () => {

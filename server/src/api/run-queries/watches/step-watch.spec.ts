@@ -81,7 +81,13 @@ function setup(over: { step?: string; running?: boolean } = {}) {
         return db.run;
       },
     },
-    documents: recordedDocuments(stored, asked),
+    documents: {
+      ...recordedDocuments(stored, asked),
+      listDocuments: async () => {
+        asked.push('every document');
+        return stored;
+      },
+    },
     visits: {
       listStats: async () => {
         asked.push('stats');
@@ -129,7 +135,7 @@ function setup(over: { step?: string; running?: boolean } = {}) {
           return 'none';
         },
         openCommand: async () => db.open,
-        slowestBefore: async () => null,
+        slowestBefore: async () => [],
         startedAt: async () => null,
       },
       clock: { now: () => Date.parse('2026-01-01T00:01:00.000Z') } as Clock,

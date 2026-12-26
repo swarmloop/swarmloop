@@ -33,7 +33,7 @@
   },
   "loopEvents": [],
   "reads": {
-    "branch": ["requirements"]
+    "branch": ["requirements", "repos", "pipeline_ref"]
   },
   "result": {
     "exitCode": 1,

@@ -1,5 +1,5 @@
 import type { LimitState, StateReason } from '../contract/states/run-state';
-import type { RunEntity } from '../history/entities';
+import type { RunEntity, StepStatEntity } from '../history/entities';
 import type { FlowRepository } from '../history/documents/flow.repository';
 import { storedState, writeRunState } from '../history/run-state';
 import type { RunRepository } from '../history/runs/run.repository';
@@ -22,6 +22,8 @@ export interface OpenedStep {
   previousStatus: string;
   started: number;
   startedAt: string;
+  /** The visits of the run, read once when the step opened; closing the step adds its own visit. */
+  stats: StepStatEntity[];
 }
 
 function failureText(line: string): string {
@@ -32,7 +34,13 @@ function failureText(line: string): string {
     .trim();
 }
 
-export async function openStep(runs: RunRepository, clock: Clock, key: string, step: StepName): Promise<OpenedStep> {
+export async function openStep(
+  runs: RunRepository,
+  visits: VisitRepository,
+  clock: Clock,
+  key: string,
+  step: StepName,
+): Promise<OpenedStep> {
   const started = clock.now();
   const prior = await runs.findRun(key);
   const run = await runs.begin(key, step);
@@ -44,12 +52,13 @@ export async function openStep(runs: RunRepository, clock: Clock, key: string, s
     previousStatus: prior?.status ?? 'waiting',
     started,
     startedAt: new Date(started).toISOString(),
+    stats: await visits.listStats(run.id),
   };
 }
 
 /** The wait before a visit's first event: from the end of the visit before it. Null for the first visit of a run. */
-export async function preparedMs(visits: VisitRepository, runId: number, startedAt: string): Promise<number | null> {
-  const previous = (await visits.listStats(runId)).at(-1);
+export function preparedMs(stats: StepStatEntity[], startedAt: string): number | null {
+  const previous = stats.at(-1);
   return previous ? Math.max(0, Date.parse(startedAt) - Date.parse(previous.finishedAt)) : null;
 }
 
@@ -85,6 +94,8 @@ export async function closeStep(input: {
   root: string;
   clock: Clock;
   run: RunEntity;
+  /** The run's visits, read when the step opened: the visit that closes is added to them. */
+  stats: StepStatEntity[];
   attemptId: string;
   previousStep: string;
   previousStatus: string;
@@ -120,7 +131,8 @@ export async function closeStep(input: {
     at: input.clock.iso(),
   });
   await barrier('before-finalize');
-  await input.visits.finalize(input.attemptId, input.run, input.visit);
+  const stat = await input.visits.finalize(input.attemptId, input.run, input.visit);
+  if (stat && !input.stats.some((item) => item.id === stat.id)) input.stats.push(stat);
   await barrier('after-finalize');
   input.runs.notify(input.run.key);
 

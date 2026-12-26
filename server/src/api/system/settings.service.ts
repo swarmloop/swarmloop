@@ -189,28 +189,22 @@ export class SettingsService {
     const env = this.config.env;
     const named = knownModels(env);
     let limited = false;
-    const runtimes = await Promise.all(
-      (await this.connected(login)).map(async (runtime) => {
-        const priced = Object.keys(await this.storedModels.prices(runtime)).map((name) =>
-          runtimeFor(runtime).modelId(name),
-        );
-        limited ||= priced.length === 0;
-        const models = [...new Set([...(named[runtime] ?? []), ...priced])];
-        const levels = models.map((model): [string, string[]] => [model, [...runtimeFor(runtime).efforts(model)]]);
-        return { runtime, models, efforts: Object.fromEntries(levels.filter(([, found]) => found.length > 0)) };
-      }),
-    );
+    const connected = await this.connected(login);
+    const prices = await this.storedModels.pricesOf(connected);
+    const runtimes = connected.map((runtime) => {
+      const priced = Object.keys(prices.get(runtime) ?? {}).map((name) => runtimeFor(runtime).modelId(name));
+      limited ||= priced.length === 0;
+      const models = [...new Set([...(named[runtime] ?? []), ...priced])];
+      const levels = models.map((model): [string, string[]] => [model, [...runtimeFor(runtime).efforts(model)]]);
+      return { runtime, models, efforts: Object.fromEntries(levels.filter(([, found]) => found.length > 0)) };
+    });
     return { runtimes, limited };
   }
 
   /** The runtimes the person has a credential for: their own connection, else the server's env. */
   private async connected(login: string | null): Promise<RuntimeName[]> {
-    const found = await Promise.all(
-      RUNTIME_NAMES.map(async (runtime) =>
-        (await this.credentials.runtimeCredential(runtime, login)) ? runtime : null,
-      ),
-    );
-    return found.filter((runtime) => runtime !== null);
+    const found = await this.credentials.runtimeCredentials(RUNTIME_NAMES, login);
+    return RUNTIME_NAMES.filter((runtime) => found.get(runtime));
   }
 
   private async validate(given: SettingsBody, login: string): Promise<SettingsBody> {

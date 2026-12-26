@@ -1,9 +1,18 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { ESLint } from 'eslint';
+import { STRICT_CONFIG } from './lint-batch.mjs';
 
-const STRICT_CONFIG = 'eslint/eslint.strict.config.mjs';
+const run = promisify(execFile);
+const LINT_BATCH = resolve(dirname(fileURLToPath(import.meta.url)), 'lint-batch.mjs');
+
+/**
+ * Files linted in one process. Measured on the server and dashboard programs: a process that lints 20 files peaks near
+ * 1.4 GB, where one process for 457 files passed 2 GB and ran out of heap.
+ */
+export const BATCH_SIZE = 20;
 
 const git = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
 
@@ -30,14 +39,23 @@ function addedRanges(root, base, files) {
   return ranges;
 }
 
+/** The results of linting `files` with the strict config, each batch of them in a process of its own. */
+async function lintInBatches(root, files, fix) {
+  const results = [];
+  for (let start = 0; start < files.length; start += BATCH_SIZE) {
+    const args = [LINT_BATCH, root, ...(fix ? ['--fix'] : []), ...files.slice(start, start + BATCH_SIZE)];
+    const { stdout } = await run(process.execPath, args, { cwd: root, maxBuffer: 1 << 28 });
+    results.push(...JSON.parse(stdout));
+  }
+  return results;
+}
+
 /**
  * Lints `files` with the strict config. An error in a changed file always fails; a warning fails only on a line
  * the change added or modified since `base`. Returns the kept results and the formatted report.
  */
 export async function lintAddedLines({ root, base, files, fix = false }) {
-  const eslint = new ESLint({ cwd: root, overrideConfigFile: resolve(root, STRICT_CONFIG), fix });
-  const results = await eslint.lintFiles(files);
-  if (fix) await ESLint.outputFixes(results);
+  const results = await lintInBatches(root, files, fix);
   const ranges = addedRanges(root, base, files);
   const kept = [];
   for (const result of results) {
@@ -48,6 +66,7 @@ export async function lintAddedLines({ root, base, files, fix = false }) {
     );
     if (messages.length) kept.push({ ...result, messages });
   }
+  const eslint = new ESLint({ cwd: root, overrideConfigFile: resolve(root, STRICT_CONFIG) });
   const formatter = await eslint.loadFormatter('stylish');
   return { kept, report: await formatter.format(kept) };
 }

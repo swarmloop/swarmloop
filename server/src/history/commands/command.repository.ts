@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, IsNull, LessThanOrEqual, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, LessThanOrEqual, Not, Repository, SelectQueryBuilder } from 'typeorm';
 import { Clock } from '../../core/clock';
 import type { CommandState, CommandType } from '../../contract/commands/command';
 import { insertAcceptedCommand } from './accepted-command';
@@ -8,6 +8,7 @@ import { CommandEntity, RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
 import { isPersonAnswer, isPersonPrompt, keepPersonMessage } from '../kept-figures/person-messages';
 import { isPlannedRun } from '../backlog/task-rows';
+import { rows as readRows } from '../database/raw-query';
 import { likeAnyCase } from '../database/sql-dialect';
 import { transaction } from '../database/transaction';
 import type { StoredAgents } from '../../contract/api';
@@ -38,6 +39,9 @@ interface AcceptScopedInput {
   idempotencyKey?: string;
   actor?: string | null;
 }
+
+/** The states of a command that is queued: asked of the run and not yet ended. */
+const QUEUED_STATES = ['accepted', 'executing'] as const satisfies readonly CommandState[];
 
 const ENDED_COMMAND_STATES = ['succeeded', 'failed', 'superseded'] as const satisfies readonly CommandState[];
 
@@ -186,14 +190,29 @@ export class CommandRepository {
 
   /** The newest command of a run whose idempotency key starts with `prefix`; null when none. */
   async latestByKeyPrefix(runId: number, prefix: string): Promise<CommandEntity | null> {
-    const escaped = prefix.replace(/[\\%_]/g, (char) => `\\${char}`);
-    const found = await this.commands
-      .createQueryBuilder('command')
-      .where('command.runId = :runId', { runId })
-      .andWhere(likeAnyCase('command.idempotencyKey', ":pattern ESCAPE '\\'"), { pattern: `${escaped}%` })
-      .orderBy('command.createdAt', 'DESC')
-      .getMany();
+    const found = await this.keyPrefixQuery(prefix).andWhere('command.runId = :runId', { runId }).getMany();
     return found.find((command) => command.idempotencyKey?.startsWith(prefix)) ?? null;
+  }
+
+  /** The commands of each of the runs whose idempotency key starts with `prefix`, newest first, by run id, in one query. A run with none has an empty list. */
+  async latestByKeyPrefixOf(runIds: readonly number[], prefix: string): Promise<Map<number, CommandEntity[]>> {
+    const found =
+      runIds.length === 0
+        ? []
+        : await this.keyPrefixQuery(prefix).andWhere('command.runId IN (:...runIds)', { runIds }).getMany();
+    return groupedByRun(
+      runIds,
+      found.filter((command) => command.idempotencyKey?.startsWith(prefix)),
+    );
+  }
+
+  /** The commands whose idempotency key starts with `prefix` in any case, newest first. The caller narrows it to runs. */
+  private keyPrefixQuery(prefix: string): SelectQueryBuilder<CommandEntity> {
+    const escaped = prefix.replace(/[\\%_]/g, (char) => `\\${char}`);
+    return this.commands
+      .createQueryBuilder('command')
+      .where(likeAnyCase('command.idempotencyKey', ":pattern ESCAPE '\\'"), { pattern: `${escaped}%` })
+      .orderBy('command.createdAt', 'DESC');
   }
 
   /** The newest command of a run with that type; null when none. */
@@ -226,10 +245,18 @@ export class CommandRepository {
     await this.commands.update({ id, state: 'executing' }, { state: 'accepted', updatedAt: this.clock.iso() });
   }
 
-  /** The keys of the runs with a Stop that is accepted or executing: the stored intent. */
+  /**
+   * The keys of the runs with a Stop that is accepted or executing: the stored intent. The key of a stop of no run is
+   * its scope, and a stop of a run that is gone has none. One statement, by the index of the stops that are open.
+   */
   async stoppingKeys(): Promise<string[]> {
-    const stops = await this.commands.find({ where: { type: 'stop', state: In(['accepted', 'executing']) } });
-    const keys = await Promise.all(stops.map((command) => this.keyOf(command)));
+    const stops = await readRows<{ scope: string | null; runId: number | null; key: string | null }>(
+      this.dataSource,
+      `SELECT command.scope AS "scope", command.run_id AS "runId", run.key AS "key"
+         FROM commands command LEFT JOIN runs run ON run.id = command.run_id
+         WHERE command.type = 'stop' AND command.state IN ('accepted', 'executing')`,
+    );
+    const keys = stops.map((stop) => (stop.runId === null ? stop.scope : stop.key));
     return keys.filter((key): key is string => key !== null);
   }
 
@@ -241,6 +268,20 @@ export class CommandRepository {
       .orderBy('command.createdAt', 'ASC')
       .addOrderBy('command.seq', 'ASC')
       .getMany();
+  }
+
+  /** Every command of each of the runs in the order of `listForRun`, by run id, in one query. A run with none has an empty list. */
+  async listForRuns(runIds: readonly number[]): Promise<Map<number, CommandEntity[]>> {
+    const found =
+      runIds.length === 0
+        ? []
+        : await this.commands
+            .createQueryBuilder('command')
+            .where('command.runId IN (:...runIds)', { runIds })
+            .orderBy('command.createdAt', 'ASC')
+            .addOrderBy('command.seq', 'ASC')
+            .getMany();
+    return groupedByRun(runIds, found);
   }
 
   /** The ids among `runIds` that have a command other than a stop that is accepted or executing. One query. */
@@ -255,8 +296,24 @@ export class CommandRepository {
 
   /** The commands of a run that are accepted or executing. */
   pending(runId: number): Promise<CommandEntity[]> {
-    return this.commands.find({ where: { runId, state: In(['accepted', 'executing']) } });
+    return this.commands.find({ where: { runId, state: In(QUEUED_STATES) } });
   }
+
+  /** The commands of each of the runs that are accepted or executing, by run id, in one query. A run with none has an empty list. */
+  async pendingOf(runIds: readonly number[]): Promise<Map<number, CommandEntity[]>> {
+    const found =
+      runIds.length === 0 ? [] : await this.commands.find({ where: { runId: In(runIds), state: In(QUEUED_STATES) } });
+    return groupedByRun(runIds, found);
+  }
+}
+
+/** The commands by the run they are asked of, with an entry for every run asked for. */
+function groupedByRun(runIds: readonly number[], commands: CommandEntity[]): Map<number, CommandEntity[]> {
+  const byRun = new Map<number, CommandEntity[]>(runIds.map((runId) => [runId, []]));
+  for (const command of commands) {
+    if (command.runId !== null) byRun.get(command.runId)?.push(command);
+  }
+  return byRun;
 }
 
 /** A 409 that names its cause and the current state. */

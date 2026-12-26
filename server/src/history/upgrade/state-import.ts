@@ -28,7 +28,6 @@ function sessionOf(text: string): StoredSession | null {
     resumed: file.resumed === true,
     completed: file.completed === true,
     killReason: typeof file.killReason === 'string' ? file.killReason : null,
-    usd: typeof file.usd === 'number' ? file.usd : null,
     resultName: typeof file.resultName === 'string' ? file.resultName : null,
   };
 }

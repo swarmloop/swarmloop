@@ -47,6 +47,7 @@ async function closeEnd(
     root: '/tmp',
     clock: new FakeClock(),
     run,
+    stats: [],
     attemptId: 'attempt-1',
     previousStep: step,
     previousStatus: 'running',

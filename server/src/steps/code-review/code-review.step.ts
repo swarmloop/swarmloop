@@ -27,11 +27,11 @@ import { StarterBriefing } from '../shared/starters/starter-briefing';
 import { RunReport } from '../shared/reports/run-report';
 import { OpenReviewRounds } from '../shared/review-rounds/open-review-rounds';
 import { CheckoutService } from '../shared/git-work/checkout.service';
-import { requiredDocument } from '../step';
 import { MergeMarks } from '../shared/publishing/merge-marks';
 import { writeReviewDiff } from './input/review-diff';
 import { reviewImages } from './input/review-images';
 import { judgedLooks } from '../shared/screens/look-judgement';
+import type { HeldInputs } from '../contract/input-reader';
 import { approvedPlan, foreignReviewOf, storedCheckout } from './input/review-input';
 import { closeReview } from './report/review-report';
 import { reportDue, runRound } from './round/review-round';
@@ -117,7 +117,6 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       runs: this.runs,
       flows: this.flows,
       documents: this.documents,
-      visits: this.visits,
       worktrees: this.worktrees,
       events: this.kernel.stepEvents,
       config: this.config,
@@ -148,15 +147,15 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     };
   }
 
-  override async missingInput(key: string, options: StepOptions): Promise<string | null> {
-    if (
-      options.path ||
-      (await storedCheckout(this.runs, this.documents, key)) ||
-      (await foreignReviewOf(this.runs, this.flows, key))
-    ) {
+  protected override checkedKinds(): string[] {
+    return [ARTIFACTS.implementation.kind];
+  }
+
+  protected override async missingIn(held: HeldInputs, options: StepOptions): Promise<string | null> {
+    if (options.path || storedCheckout(held) || (await foreignReviewOf(this.flows, held))) {
       return null;
     }
-    return requiredDocument(this.documents, key, ARTIFACTS.implementation.kind);
+    return held.has(ARTIFACTS.implementation.kind) ? null : ARTIFACTS.implementation.kind;
   }
 
   protected override failureVisit(): Partial<VisitDraft> {

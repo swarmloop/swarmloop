@@ -194,7 +194,7 @@ describe('LiveHub', () => {
       descriptions: [],
       removedTasks: [],
       milestones: [1],
-      decisions: 1,
+      firstDecisionId: 1,
       requirements: false,
       events: 2,
     };

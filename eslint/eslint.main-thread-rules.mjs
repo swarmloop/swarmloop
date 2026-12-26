@@ -72,7 +72,7 @@ export const SYNC_DIRECTORY_ALLOWLIST = {
   'server/src/git/repo-names.ts': 'reads the repository folder names at start-up',
   'server/src/git/worktree-tree.ts': 'copies and lists a worktree in a sync function',
   'server/src/history/files/attachment-store.ts': 'removes a small attachment folder in a sync function',
-  'server/src/history/database/migration-guard.ts': 'lists the migration folder at start-up',
+  'server/src/history/database/startup/migration-guard.ts': 'lists the migration folder at start-up',
   'server/src/history/files/run-paths.ts': 'removes a run folder in a sync function',
   'server/src/history/files/stored-files.ts': 'lists the stored files of one run in a sync function',
   'server/src/integrations/agent-runtime/cursor/chat-mode.ts':

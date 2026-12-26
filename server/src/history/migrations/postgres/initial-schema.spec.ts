@@ -191,6 +191,7 @@ const KEPT_TABLES = [
   'checks_reports',
   'checks_baselines',
   'checks_pending_runs',
+  'backlog_message_totals',
 ];
 
 function withoutKeptTables(schema: Schema): Schema {
@@ -203,6 +204,34 @@ function withoutKeptTables(schema: Schema): Schema {
     indexes: schema.indexes.filter((index) => !KEPT_TABLES.some((table) => index.includes(` ${table}(`))),
   };
 }
+
+/** The indexes later PostgreSQL migrations add, in the form `postgresIndex` writes: no SQLite index of them exists. */
+const LATER_INDEXES = [
+  'IDX_backlog_decisions_backlog_id backlog_decisions(backlog_id,id) unique=false where=',
+  'IDX_commands_run_state commands(run_id,state) unique=false where=',
+  'IDX_runs_status runs(status) unique=false where=',
+  'IDX_runs_state runs(state) unique=false where=',
+  'IDX_runs_milestone_id runs(milestone_id) unique=false where=',
+  'IDX_runs_created_at runs(created_at) unique=false where=',
+  'IDX_runs_done_at runs(done_at) unique=false where=',
+  'IDX_runs_top_created_at runs(created_at) unique=false where=parent_run_id IS NULL',
+  "IDX_runs_last_merge runs(backlog_id,done_at) unique=false where=task_status = 'merged' AND parent_run_id IS NULL AND done_at IS NOT NULL",
+  "IDX_runs_settled_loose runs(backlog_id,task_status,created_at) unique=false where=milestone_id IS NULL AND task_status = ANY ARRAY['merged', 'skipped']",
+  'IDX_runs_settled_created runs(backlog_id,milestone_id,task_status,created_at) unique=false where=',
+  'IDX_runs_settled_done runs(backlog_id,milestone_id,task_status,done_at) unique=false where=',
+  "IDX_runs_open_tasks runs(backlog_id) unique=false where=task_status IS NULL OR task_status <> ALL ARRAY['merged', 'skipped']",
+  "IDX_backlog_events_waiting backlog_events(backlog_id) unique=false where=turn IS NULL AND kind <> 'action'",
+  "IDX_backlog_events_main backlog_events(backlog_id,id) unique=false where=kind = ANY ARRAY['main-red', 'main-green']",
+  "IDX_backlog_messages_waiting backlog_messages(backlog_id) unique=false where=turn IS NULL AND author = 'person'",
+  "IDX_backlog_turns_open backlog_turns(backlog_id,turn_key) unique=false where=status <> 'done'",
+  "IDX_commands_accepted commands(created_at) unique=false where=state= 'accepted'",
+  "IDX_commands_executing commands(created_at) unique=false where=state= 'executing'",
+  "IDX_commands_stops commands(run_id) unique=false where=type= 'stop' AND state= ANY ARRAY['accepted', 'executing'][]",
+  'IDX_runs_workspace_kept runs(created_at,id) unique=false where=workspace IS NULL',
+  'IDX_runs_files_kept runs(created_at,id) unique=false where=files_removed_at IS NULL',
+  "IDX_runs_wakeable runs(created_at,id) unique=false where=status= 'waiting' OR status<> 'running' AND state IS NULL OR status<> 'running' AND state <> 'done'",
+  "IDX_documents_stop_cleanup documents(run_id,id) unique=false where=kind= 'stop_cleanup'",
+];
 
 describe('the PostgreSQL initial schema', () => {
   let directory: string;
@@ -273,7 +302,7 @@ describe('the PostgreSQL initial schema', () => {
 
   it('has the same primary keys and indexes', () => {
     expect([...postgres.primaryKeys].sort()).toEqual([...sqlite.primaryKeys].sort());
-    expect([...postgres.indexes].sort()).toEqual([...sqlite.indexes].sort());
+    expect([...postgres.indexes].sort()).toEqual([...sqlite.indexes, ...LATER_INDEXES].sort());
   });
 
   it('has the foreign keys of the SQLite schema as NOT VALID, with their ON DELETE', () => {
