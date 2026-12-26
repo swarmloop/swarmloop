@@ -3,7 +3,7 @@ import { Clock } from '../../core/clock';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import type { RunEntity } from '../../history/entities';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
-import { isSubtask } from '../../contract/steps/subtask';
+import { hasStarted, isEpic, isSubtask } from '../../contract/steps/subtask';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../history/runs/run.repository';
 import { planReplyFor, type PlanReplyResult } from '../../agent-result/definitions/plan/reply';
@@ -17,12 +17,18 @@ import { CommandService } from '../commands/command.service';
 import { PlannerTurns } from './turns';
 import { StartGate } from '../commands/start-gate';
 import { hasReply, openedFor } from './question';
+import { EpicChanges } from './epic-changes';
 import { PERSON_RESUME } from '../commands/resume-sender';
 import { sendAct, type Act } from './act-sender';
 import { pendingStops } from './stops/held-turn';
 
-/** What the reply asked the run to do once the turn ended, with the keys of the messages the turn takes. */
-interface TurnAct extends Act {
+/**
+ * What the turn leaves to do once it ended: the act the reply asked of the run, the key of the change it stored for the
+ * epic's pass (woken unless the act starts the run), and the keys of the messages the turn takes.
+ */
+interface TurnAct {
+  act: Act | null;
+  stored: string | null;
   messages: string[];
 }
 
@@ -49,6 +55,7 @@ export class PlannerOwnTurn {
     private readonly commands: CommandService,
     private readonly clock: Clock,
     private readonly gate: StartGate,
+    private readonly changes: EpicChanges,
   ) {}
 
   /** The queued takes end before the server stops, and a later take is refused. */
@@ -115,11 +122,11 @@ export class PlannerOwnTurn {
   private async takeNow(key: string): Promise<void> {
     const first = (await this.chat.pending(key))[0];
     if (!first) return;
-    const act = await this.turns.exclusive(key, { id: first.key, at: first.at, text: first.text }, () =>
+    const left = await this.turns.exclusive(key, { id: first.key, at: first.at, text: first.text }, () =>
       this.turn(key),
     );
     // The turn ended before the command, so the resumed run's own planner pass can begin its turn.
-    if (act) await this.send(key, act);
+    if (left) await this.send(key, left);
   }
 
   /** One visit of the planner for the pending messages and what the reply leaves: the chat lines, and the act to send. */
@@ -129,7 +136,10 @@ export class PlannerOwnTurn {
     if (messages.length === 0 || !run) return null;
     const keys = messages.map((message) => message.key);
     const subtask = isSubtask(run);
-    const shape = planReplyFor({ split: false, subtask, answerOnly: true, acts: true });
+    const now = this.clock.iso();
+    const author = messages[0].author ?? 'the person';
+    const source = `The planner answered ${author}`;
+    const { epic, shape, check } = await this.replyShape(run, subtask, now, source);
     const opened = openedFor(run, this.clock);
     let visit: Awaited<ReturnType<PlanConversation['visit']>>;
     try {
@@ -137,7 +147,7 @@ export class PlannerOwnTurn {
         opened,
         (received) => planChatTakes(messages, resultPromptFor(shape, received), subtask),
         shape,
-        hasReply,
+        check,
         messages.map((message) => message.text),
         { by: 'person' },
         true,
@@ -159,6 +169,9 @@ export class PlannerOwnTurn {
     }
     const reply = visit.value as PlanReplyResult;
     const act = this.actOf(reply, keys);
+    const escalation = replyEscalation(reply.escalate, { key: keys[0] }, this.clock.iso());
+    const change = escalation || !epic ? null : this.changes.actionsOf(reply);
+    if (change) await this.changes.store(run, keys[0], source, change, now, epic ?? undefined);
     await this.chat.appendEntry(key, {
       key: `reply-${opened.startedAt}`,
       role: 'planner',
@@ -166,7 +179,6 @@ export class PlannerOwnTurn {
       at: this.clock.iso(),
       state: 'taken',
     });
-    const escalation = replyEscalation(reply.escalate, { key: keys[0] }, this.clock.iso());
     if (escalation) {
       await this.escalate(run, escalation, keys);
       return null;
@@ -174,7 +186,27 @@ export class PlannerOwnTurn {
     // A resume leaves the messages for the resumed run, with no wait of the outage that came before; any other turn takes them.
     if (act?.command !== 'resume') await this.chat.markTaken(key, keys);
     else await this.chat.wait(key, keys, null);
-    return act;
+    const stored = change ? keys[0] : null;
+    return act || stored ? { act, stored, messages: keys } : null;
+  }
+
+  /**
+   * The reply's shape and the visit's check. An epic whose parts started is changed with the part actions, and the check
+   * refuses what the one apply refuses against the epic as read; any other run keeps the answer-only shape.
+   */
+  private async replyShape(run: RunEntity, subtask: boolean, now: string, source: string) {
+    const read = isEpic(run) ? await this.changes.stateOf(run, now) : null;
+    const epic = read?.state.tasks.some(hasStarted) ? read : null;
+    const shape = planReplyFor(
+      epic
+        ? { split: true, subtask, answerOnly: true, acts: true, partActions: true }
+        : { split: false, subtask, answerOnly: true, acts: true },
+    );
+    const check = (value: unknown): string[] => [
+      ...hasReply(value),
+      ...(epic ? this.changes.errorsOf(epic, value as PlanReplyResult, now, source) : []),
+    ];
+    return { epic, shape, check };
   }
 
   /**
@@ -202,12 +234,12 @@ export class PlannerOwnTurn {
     });
   }
 
-  private actOf(reply: PlanReplyResult, messages: string[]): TurnAct | null {
+  private actOf(reply: PlanReplyResult, messages: string[]): Act | null {
     const first = messages[0];
-    if (reply.resume) return { command: 'resume', payload: { ...PERSON_RESUME }, messages, first };
+    if (reply.resume) return { command: 'resume', payload: { ...PERSON_RESUME }, first };
     if (!reply.replay) return null;
     const { step, instruction } = reply.replay;
-    return { command: 'replay', payload: { step, prompt: instruction, ...PERSON_RESUME }, messages, first };
+    return { command: 'replay', payload: { step, prompt: instruction, ...PERSON_RESUME }, first };
   }
 
   /** The reply of a turn that changes nothing: on a run a person stopped it says that the run stays stopped. */
@@ -231,17 +263,24 @@ export class PlannerOwnTurn {
     await this.turns.escalate(run, escalation);
   }
 
-  /** Sends the reply's command for the person. A refused command is written in the chat; its messages are taken. */
-  private async send(key: string, act: TurnAct): Promise<void> {
-    const why = await sendAct(this.commands, this.logger, key, act);
-    if (why === null) return;
-    await this.chat.markTaken(key, act.messages);
-    await this.chat.appendEntry(key, {
-      key: `refused-${act.command}-${act.first}`,
-      role: 'planner',
-      text: `The ${act.command} was refused: ${why}`,
-      at: this.clock.iso(),
-      state: 'taken',
-    });
+  /**
+   * Sends the reply's command for the person, and wakes the epic for the change the turn stored when no command starts the
+   * run. A refused command is written in the chat, its messages are taken, and the stored change is woken instead. A stopped
+   * epic refuses the wake and keeps the change for the person's Resume.
+   */
+  private async send(key: string, left: TurnAct): Promise<void> {
+    const { act, stored } = left;
+    const why = act ? await sendAct(this.commands, this.logger, key, act) : null;
+    if (act && why !== null) {
+      await this.chat.markTaken(key, left.messages);
+      await this.chat.appendEntry(key, {
+        key: `refused-${act.command}-${act.first}`,
+        role: 'planner',
+        text: `The ${act.command} was refused: ${why}`,
+        at: this.clock.iso(),
+        state: 'taken',
+      });
+    }
+    if (stored && (!act || why !== null)) await this.changes.wake({ key }, stored);
   }
 }
