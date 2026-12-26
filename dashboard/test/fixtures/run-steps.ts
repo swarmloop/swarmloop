@@ -131,6 +131,19 @@ export function runStep(name: string): StepView | undefined {
   });
 }
 
+/** The view of the step a waiting run holds: its one attempt waits, so the step reads as waiting. */
+export function waitingStep(name: string): StepView {
+  const visit = visitView({
+    status: 'waiting',
+    model: MODEL,
+    durationMs: 12 * 60_000,
+    tokensIn: 900_000,
+    tokensOut: 2_100,
+    usd: 0.64,
+  });
+  return stepView({ step: name, descriptor: descriptorOf(name), visits: [visit] });
+}
+
 const EVENTS: Record<string, StepEvent[]> = {
   implement: [
     stepEvent(1, { kind: 'agent.message', text: 'Starting on the plan.', chars: 21 }),

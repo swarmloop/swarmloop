@@ -57,6 +57,11 @@ Its screens:
   The sentence comes from one table, `wait-sentences.ts`, with one entry for each code of `WAITS`, built from the run's stored reason; a code with no entry fails a test, so no wait reads as a general sentence.
   The holder of a held stop is said once, by the stored reason: `reasonText` adds the holder sentence once, the step close writes it for every held code, and the page adds no holder sentence of its own and matches no text.
   A part that waits for another part names it by its title in its stored reason.
+- **Resume and the top card of a step:** Resume is the main button of the step only when the person alone moves the run on: a wait on a person that nothing else ends, and a stop or failure that has no wait of its own.
+  On every other wait it is an item of the step menu, with a sentence under it (`resumeEffect`) that says what pressing it does.
+  The command and the actions the API allows do not change; the item shows only when the actions hold resume.
+  The top card of a step is what holds the run now: the newest return that no later attempt worked on, else the card of the wait with its sentence.
+  A return edge is `workedOn` when an attempt of the step it went to started after it, which the server marks from the step stats it already reads; a worked-on return stays in the history of its attempt.
 - **Live messages of every page:** one rule holds for every page.
   A page reads over HTTP only when it opens, when a person opens a folded part (that part's own read), and after a reconnect.
   The socket keeps what a read gave current only with parts of that read's own answer: a `ViewPart` or `ListPart` of the same type, made by `live-parts.ts`.

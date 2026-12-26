@@ -3,6 +3,7 @@ import type { ConversationView, PlanRevision } from '@contract/backlog/plan-chat
 import { requirementsView } from '@contract/documents/requirements-view';
 import type { RunBriefView } from '@contract/views/run-brief';
 import type { RunFilesView } from '@contract/documents/run-files';
+import { actionsFor } from '@contract/commands/run-actions';
 import { PHASE_STEPS, PHASES, STEPS } from '@contract/steps/steps';
 import { flowView, runFilesView } from './fixtures';
 import { mergedRun, workingRun } from './overview-fixtures';
@@ -28,6 +29,92 @@ export const ACTIVE_RUN_KEYS = Array.from(
   { length: 18 },
   (_, index) => `run-active-${String(index + 1).padStart(2, '0')}`,
 );
+
+/** One state of the run page: its title, the step the run waits at, its stored reason and the sentence the page reads. */
+interface StateRun {
+  title: string;
+  step: string;
+  code: string;
+  on: 'planner' | 'outside' | 'person';
+  message: string;
+  sentence: string;
+  retryAt?: string;
+}
+
+/** The runs the browser check opens for the states of the run page, by key. */
+const STATE_RUNS: Record<string, StateRun> = {
+  'run-waits-for-planner': {
+    title: 'Prove the query budget of the run page',
+    step: 'implement',
+    code: 'ASKS_PLANNER',
+    on: 'planner',
+    message: 'Waiting for the epic planner to answer its question.',
+    sentence: "Waiting for the epic's planner to answer its question. It goes on by itself once the planner answers.",
+  },
+  'run-host-retry': {
+    title: 'Record the legacy API access matrix: every role against every route',
+    step: 'pipeline',
+    code: 'HOST_UNAVAILABLE',
+    on: 'outside',
+    message: 'A host did not answer.',
+    sentence: 'A host did not answer. The step is tried again by itself at 15:45. Resume tries now.',
+    retryAt: '2026-01-01T15:45:00.000Z',
+  },
+  'run-question-for-you': {
+    title: 'Split the legacy admin into one page per role',
+    step: 'plan',
+    code: 'NEEDS_ANSWERS',
+    on: 'person',
+    message: 'Waiting for your answers',
+    sentence: 'Answer the open questions before the run continues.',
+  },
+  'run-stop-needs-resume': {
+    title: 'Record the legacy API: authentication, sessions and tokens',
+    step: 'pipeline',
+    code: 'PASSED_ON',
+    on: 'person',
+    message:
+      "The CI runner cannot reach the package registry, so every job fails before its tests start. Check the runner's network settings, then press Resume.",
+    sentence:
+      'The planner passed this run on to you. Its reason is below; once the cause is fixed, Resume tries the step again.',
+  },
+};
+
+/** The keys of the runs of the states of the run page. */
+export const STATE_RUN_KEYS = Object.keys(STATE_RUNS);
+
+/** The run of a state: the same flow with the step it waits at current and its reason stored. */
+function stateRunFlow(key: string, run: StateRun): FlowView {
+  const flow = runFlow(RUN_KEY);
+  const state = 'waiting';
+  const stateReason = {
+    code: run.code,
+    message: run.message,
+    on: run.on,
+    ...(run.retryAt ? { retryAt: run.retryAt } : {}),
+  };
+  return {
+    ...flow,
+    key,
+    name: run.title,
+    title: run.title,
+    status: 'waiting',
+    state,
+    stateReason,
+    actions: actionsFor(state, run.code, {}),
+    currentStep: run.step,
+    sentence: run.sentence,
+    returns: [],
+    phases: flow.phases.map((phase) => ({
+      ...phase,
+      steps: phase.steps.map((step) => ({
+        ...step,
+        current: step.name === run.step,
+        status: step.name === run.step ? 'waiting' : step.status === 'running' ? 'done' : step.status,
+      })),
+    })),
+  };
+}
 
 /** The conversation of the run: the plan chat the page and the conversation read both answer. */
 export function runConversation(): ConversationView {
@@ -67,6 +154,8 @@ const BOARD: Record<string, { status: string; attempts: number }> = {
 
 /** The run of the Overview's working row, with every step of the flow: those before implement are done. */
 export function runFlow(key: string = RUN_KEY): FlowView {
+  const stateRun = STATE_RUNS[key];
+  if (stateRun) return stateRunFlow(key, stateRun);
   const summary = workingRun(key);
   const current = STEPS.indexOf('implement');
   const statusOf = (name: string): string => {

@@ -233,6 +233,21 @@ describe('steps of an open relaunch', () => {
     ]);
   });
 
+  it('marks a return worked on when a later attempt of its receiving step started after it', () => {
+    const loops = [
+      { counter: 'review', reason: 'r', detail: null, createdAt: '2026-11-22T01:50:00.000Z' },
+    ] as LoopEventEntity[];
+    const stat = (step: string, stepStartedAt: string | null) => ({ step, stepStartedAt }) as StepStatEntity;
+    const review = (stats: StepStatEntity[]) =>
+      returns(run, loops, [], stats).find((edge) => edge.counter === 'review');
+
+    expect(review([stat('implement', '2026-11-22T02:00:00.000Z')])?.workedOn).toBe(true);
+    expect(review([stat('implement', '2026-11-22T01:00:00.000Z')])?.workedOn).toBeUndefined();
+    expect(review([stat('implement', null)])?.workedOn).toBeUndefined();
+    expect(review([stat('checks', '2026-11-22T02:00:00.000Z')])?.workedOn).toBeUndefined();
+    expect(returns(run, [], [], [stat('implement', '2026-11-22T02:00:00.000Z')])[0].workedOn).toBeUndefined();
+  });
+
   it('shows an automatic rebase as a rebase line and no CI line when it is the only history line', () => {
     const loops = [
       {

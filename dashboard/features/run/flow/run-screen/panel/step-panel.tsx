@@ -3,13 +3,15 @@ import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import type { FlowView, StepView } from '@contract/api';
+import { resumeEffect } from '@contract/states/state-words';
+import { movesOnlyByPerson, waitOf } from '@contract/states/waits';
 import { isReviewStep, pipelineStepOf } from '@contract/steps/steps';
 import { resumeLabel, resumeTip } from '../../../../../lib/ci-infra';
 import { runViewOf, type RunTab } from '../../../../../lib/view-paths';
 import { useViewUrl } from '../../../../../lib/view-url';
 import { stepLabel } from '../../../status/phases';
 import { useStep } from '../../../use-step';
-import { StepHeader } from '../../step-detail/step-header';
+import { StepHeader } from '../../step-detail/heading/step-header';
 import { BriefTab } from './brief-tab';
 import { OutputTab } from './output-tab';
 import { openingTab } from './opening';
@@ -54,6 +56,9 @@ function PanelHeader({ flow, scope, chip, onReplay, onResume }: Frame): ReactEle
     return <Typography>{stepLabel(step)}</Typography>;
   }
   const status = scope.run.current ? flow.status : undefined;
+  const code = flow.stateReason?.code;
+  // Resume is the main button only when nothing but the person moves the run: a wait on a person, or a stop or failure that has no wait of its own.
+  const resumeMain = waitOf(code) === null || movesOnlyByPerson(code);
   const replayable =
     step !== 'code-review' && !isReviewStep(step) && flow.status !== 'running' && flow.actions.includes('replay');
   return (
@@ -62,8 +67,10 @@ function PanelHeader({ flow, scope, chip, onReplay, onResume }: Frame): ReactEle
       runStatus={status}
       onReplay={replayable ? () => onReplay(pipelineStepOf(step)) : undefined}
       onResume={scope.run.current && flow.actions.includes('resume') ? onResume : undefined}
-      resumeLabel={resumeLabel(flow.stateReason?.code)}
-      resumeTip={resumeTip(flow.stateReason?.code)}
+      resumeLabel={resumeLabel(code)}
+      resumeTip={resumeTip(code)}
+      resumeMain={resumeMain}
+      resumeEffect={resumeEffect(code)}
       view={loaded.view}
       attempt={loaded.attempt}
       runKey={flow.key}
