@@ -2,7 +2,7 @@ import { applySettings, assertSettings, readSettings } from '../config/env/load-
 import { databasePassword } from '../config/env/database-password';
 import { rawEnv } from '../config/env/process-env';
 import { resolveRepoRoot } from '../config/env/repo-root';
-import { GuardedDataSource } from './database/guarded-data-source';
+import { GuardedDataSource } from './database/startup/guarded-data-source';
 import { dataFolderOf, historyDatabaseOptions } from './history.module';
 
 // Load before migration options read raw settings, just as the server does.

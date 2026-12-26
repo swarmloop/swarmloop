@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 import { randomBytes } from 'crypto';
-import { tmpdir } from 'os';
 import { Client } from 'pg';
 import { DataSource } from 'typeorm';
 import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
@@ -57,7 +56,7 @@ export async function buildPostgresTemplate(settings: PostgresSettings): Promise
   });
   const dataSource = new DataSource({
     ...connectionOptions(settings, name),
-    migrations: postgresMigrations(tmpdir()),
+    migrations: postgresMigrations(),
     migrationsRun: true,
   });
   await dataSource.initialize();

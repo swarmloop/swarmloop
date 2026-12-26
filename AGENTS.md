@@ -73,7 +73,8 @@ The lint config, `scripts/structure-rules.json` and `.github/workflows/ci.yml` e
   Three kinds of folder are units, checked by their own rules (the 12 stay, the 3 do not): a page folder anywhere under `dashboard/app`, a step folder directly under `server/src/steps`, and an adapter folder directly under an integrations kind folder.
   A file name does not repeat its folder.
   No folder is named `utils`, `helpers`, `misc` or `common`.
-  A spec stays next to the file it tests. `server/src/history/migrations` and its `postgres` folder are the one exception: their files are ordered lists, and the SQLite list is frozen for the one-time move.
+  A spec stays next to the file it tests.
+  The `postgres` folder of `server/src/history/migrations` is the one exception: its files are an ordered list.
   The entry files of a layer stay at its root, by kind and not by a list of names: its Nest module, its barrel file, a door that the project's rules name by path, and a file a tool loads by its path.
   The structure check (`scripts/check-structure.mjs`) enforces this.
   Complexity 20 has no listed exceptions: no function is exempt.
@@ -127,6 +128,7 @@ One approach for every test, whoever writes it:
    Product code never imports a test library.
 9. The golden traces in `server/src/testing/golden/` change only when the task names that behavior change.
 10. Database changes are additive migrations in `server/src/history/migrations/postgres/`.
+    The one other kind is a drop of what no code reads anymore, made once the release a rollback goes back to no longer needs it.
 
 ## Checks and CI
 
