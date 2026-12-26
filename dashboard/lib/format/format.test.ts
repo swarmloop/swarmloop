@@ -7,6 +7,7 @@ import {
   hoursMinutes,
   localDay,
   memory,
+  minutesTenths,
   plural,
   relative,
   spanWords,
@@ -20,6 +21,15 @@ describe('hoursMinutes', () => {
     assert.equal(hoursMinutes(120 * 3_600_000), '120 h 0 min');
     assert.equal(hoursMinutes(27 * 60_000), '27 min');
     assert.equal(hoursMinutes(59_000), 'under 1 min');
+  });
+});
+
+describe('minutesTenths', () => {
+  it('reads minutes with one decimal', () => {
+    assert.equal(minutesTenths(378_000), '6.3 min');
+    assert.equal(minutesTenths(12_000), '0.2 min');
+    assert.equal(minutesTenths(1_278_000), '21.3 min');
+    assert.equal(minutesTenths(0), '0.0 min');
   });
 });
 
