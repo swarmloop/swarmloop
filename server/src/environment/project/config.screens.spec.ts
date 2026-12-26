@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fromSwarmloop } from './config';
-import { screenSchemes } from './screens-schema';
+import { screenSchemes } from './sections/screens-schema';
 
 describe('screens and design of the manifest', () => {
   const page = { name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] };

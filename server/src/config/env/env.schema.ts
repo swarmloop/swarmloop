@@ -1,5 +1,5 @@
 import Joi from 'joi';
-import { parseAllow } from '../../auth/guard/allow-list';
+import { parseAllow } from './allow-list';
 import { EFFORTS } from '../../contract/steps/effort';
 import { issueTrackerAdapters } from '../../integrations/issue-tracker/issue-tracker.registry';
 import { names } from '../../integrations/requirements-source/requirements-source.registry';

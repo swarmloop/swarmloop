@@ -1,4 +1,4 @@
-import { checkNames } from './check-names';
+import { checkLabel, checkNames } from './check-names';
 
 describe('checkNames', () => {
   it('labels a command by its tool and first arguments', () => {
@@ -37,5 +37,11 @@ describe('checkNames', () => {
 
   it('may repeat a name across two lists', () => {
     expect(checkNames(['npm test'])).toEqual(checkNames(['npm test']));
+  });
+
+  it('gives the label of a string, a named entry and an object entry without a suffix', () => {
+    expect(checkLabel('npm test server')).toBe('npm test server');
+    expect(checkLabel({ run: 'npm test', name: 'server tests' })).toBe('server tests');
+    expect(checkLabel({ run: 'eslint --max-warnings 0 .' })).toBe('eslint');
   });
 });

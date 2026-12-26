@@ -8,21 +8,15 @@ import type { IntegrationSecretEntity } from '../../history/accounts/connection-
 import { IntegrationSecretRepository } from '../../history/accounts/integration-secret.repository';
 import type { Connection } from '../../integrations/connection';
 import type { RuntimeKeys, RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
+import { StoredCredentials, type RuntimeCredential } from '../../integrations/stored-credentials';
 import { SecretBox } from './secret-box';
 
 const LAST_CHARACTERS = 4;
 export const NO_KEYS: RuntimeKeys = {};
 
-interface RuntimeCredential {
-  name: string;
-  value: string;
-  /** The login whose credential this is, or null for the server's env. */
-  owner: string | null;
-}
-
 /** The secrets a person stored on the Connections page: sealed at rest, opened only to run that person's work. */
 @Injectable()
-export class PersonalCredentials {
+export class PersonalCredentials implements StoredCredentials {
   constructor(
     private readonly rows: IntegrationSecretRepository,
     private readonly box: SecretBox,

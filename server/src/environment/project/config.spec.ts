@@ -99,6 +99,36 @@ describe('fromSwarmloop', () => {
     expect(fromSwarmloop(JSON.stringify(base))).not.toHaveProperty('services');
   });
 
+  describe('architecture', () => {
+    const base = { version: 1, image: 'a', checks: ['npm test'] };
+    const section = {
+      version: 1,
+      has: ['database'],
+      rules: {
+        modules: { check: ['lint', 'tests'], proof: 'proofs/modules.spec.ts' },
+        boundaries: { review: 'the stack has no tool' },
+        schema: { changed: 'no foreign keys here' },
+      },
+    };
+
+    it('reads the section as given, and has no key without it', () => {
+      expect(fromSwarmloop(JSON.stringify({ ...base, architecture: section })).architecture).toEqual(section);
+      expect(fromSwarmloop(JSON.stringify(base))).not.toHaveProperty('architecture');
+    });
+
+    it.each([
+      ['an unknown version', { ...section, version: 2 }, 'architecture.version'],
+      ['an unknown rule id', { ...section, rules: { nonsense: { review: 'x' } } }, 'architecture.rules'],
+      [
+        'an entry of another form',
+        { ...section, rules: { modules: { check: 'lint', review: 'x' } } },
+        'architecture.rules.modules',
+      ],
+    ])('refuses %s, naming the path', (_name, architecture, path) => {
+      expect(() => fromSwarmloop(JSON.stringify({ ...base, architecture }))).toThrow(path);
+    });
+  });
+
   it('refuses services with an empty use', () => {
     const services = { compose: 'compose.yaml', use: {} };
     expect(() => fromSwarmloop(JSON.stringify({ version: 1, image: 'a', services }))).toThrow(
@@ -250,6 +280,20 @@ describe('a value that git or docker would read as an option', () => {
 });
 
 describe('fromDevcontainer', () => {
+  const architecture = { version: 1, has: [], rules: { modules: { review: 'no tool' } } };
+
+  it('carries customizations.swarmloop.architecture through', () => {
+    const text = JSON.stringify({ image: 'a', customizations: { swarmloop: { architecture } } });
+    expect(fromDevcontainer(text, 'x.json').architecture).toEqual(architecture);
+    expect(fromDevcontainer(JSON.stringify({ image: 'a' }), 'x.json')).not.toHaveProperty('architecture');
+  });
+
+  it('refuses an invalid architecture section, naming the file and the path', () => {
+    const bad = { ...architecture, version: 9 };
+    const text = JSON.stringify({ image: 'a', customizations: { swarmloop: { architecture: bad } } });
+    expect(() => fromDevcontainer(text, 'x.json')).toThrow(/^x\.json: architecture: .*version/);
+  });
+
   const file = '.devcontainer/devcontainer.json';
 
   it('reads an image, the create commands and the swarmloop customizations', () => {

@@ -1,5 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
+import { StoredCredentials } from '../stored-credentials';
 import { atlassianSite } from '../atlassian-site';
 import type { Connection } from '../connection';
 import { IssueBundle, IssueLink } from '../issue-tracker/issue-bundle';
@@ -16,7 +16,7 @@ export class LinkedPagesService {
 
   constructor(
     private readonly pastePages: PastePageReader,
-    @Optional() private readonly personal?: PersonalCredentials,
+    @Optional() private readonly personal?: StoredCredentials,
   ) {}
 
   /** How a person connects the readers that offer a connection. */

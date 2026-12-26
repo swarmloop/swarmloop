@@ -1,7 +1,7 @@
 import { posix } from 'path';
 import Joi from 'joi';
-import type { ColorScheme } from '../../contract/documents/run-files';
-import type { DesignConfig, ScreensConfig } from '../image/manifest-types';
+import type { ColorScheme } from '../../../contract/documents/run-files';
+import type { DesignConfig, ScreensConfig } from '../../image/manifest-types';
 
 export const DEFAULT_DESIGN: DesignConfig = { rules: 'DESIGN.md', approval: 'person', tolerance: 0.1 };
 
@@ -11,14 +11,15 @@ export const DEFAULT_SIZES = [
   { width: 390, height: 844 },
 ];
 
+/** Whether a path is relative and never leaves the repository. */
+export const insideRepository = (path: string): boolean => !posix.isAbsolute(path) && !path.split('/').includes('..');
+
 /** A path inside the repository: relative, normalised and never leaving it. */
 export const repoPath = (key: string): Joi.StringSchema =>
   Joi.string()
     .min(1)
     .custom((value: string, helpers) =>
-      !posix.isAbsolute(value) && !value.split('/').includes('..')
-        ? value
-        : helpers.message({ custom: `"${key}" must be a path inside the repository` }),
+      insideRepository(value) ? value : helpers.message({ custom: `"${key}" must be a path inside the repository` }),
     );
 
 const size = Joi.object({

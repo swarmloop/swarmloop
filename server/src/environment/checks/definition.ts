@@ -9,6 +9,8 @@ import type { EnvironmentRecord } from '../project/types';
 export interface ImageSource {
   config: EnvironmentConfig;
   ref?: string;
+  /** The config the head (the changed files) names and the content tree it was read at. Absent when the head was not read. */
+  head?: { config: EnvironmentConfig; tree: string };
 }
 
 /** The environment definition of the changed files cannot be read, or the project refuses it. */
@@ -52,9 +54,14 @@ export async function checksDefinition(
   if (!head) {
     return record && { config: record.config, ref: record.ref };
   }
+  const read = { config: head, tree: captured.tree };
   if (!record) {
     const { source, image, dockerfile, context, setup, cache, services } = head;
-    return { config: { source, image, dockerfile, context, setup, cache, services, checks: [] }, ref: captured.tree };
+    return {
+      config: { source, image, dockerfile, context, setup, cache, services, checks: [] },
+      ref: captured.tree,
+      head: read,
+    };
   }
   return {
     config: {
@@ -65,5 +72,6 @@ export async function checksDefinition(
       services: head.services,
     },
     ref: captured.tree,
+    head: read,
   };
 }

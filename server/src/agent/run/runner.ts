@@ -1,6 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
-import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
+import { StoredCredentials } from '../../integrations/stored-credentials';
 import { RunRepository } from '../../history/runs/run.repository';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { LiveHub } from '../../live/live.hub';
@@ -82,7 +82,7 @@ export class AgentProcessRunner {
     private readonly runStop: RunStop,
     private readonly stored: StoredModels,
     @Optional() private readonly live?: LiveHub,
-    @Optional() private readonly credentials?: PersonalCredentials,
+    @Optional() private readonly credentials?: StoredCredentials,
     @Optional() private readonly runs?: RunRepository,
     @Optional() private readonly settings?: UserSettingRepository,
   ) {

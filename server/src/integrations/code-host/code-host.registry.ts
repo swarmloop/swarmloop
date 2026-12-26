@@ -1,4 +1,4 @@
-import type { ConnectionsService } from '../../auth/connections/connections.service';
+import type { ConnectionStore } from './connection';
 import { RunHosts, type RunHostEntry } from './run-hosts';
 import { GitAuthError, SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { CodeHost, SelectedHost } from './code-host';
@@ -20,7 +20,7 @@ export class CodeHostRegistry implements OnModuleInit, OnModuleDestroy {
 
   private constructor(
     private readonly entries: readonly RunHostEntry[],
-    private readonly connectionStore?: ConnectionsService,
+    private readonly connectionStore?: ConnectionStore,
   ) {
     this.envHosts = new RunHosts(entries);
   }
@@ -78,7 +78,7 @@ export class CodeHostRegistry implements OnModuleInit, OnModuleDestroy {
     return { ...scoped.tokens(), readerFor: (origin) => scoped.readerFor(origin) };
   }
 
-  static create(env: CodeHostEnv, clock: Clock, connectionStore?: ConnectionsService): CodeHostRegistry {
+  static create(env: CodeHostEnv, clock: Clock, connectionStore?: ConnectionStore): CodeHostRegistry {
     return new CodeHostRegistry(
       codeHostAdapters().map((adapter) => ({ adapter, host: adapter.create(env, clock) })),
       connectionStore,

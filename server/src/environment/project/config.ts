@@ -5,6 +5,7 @@ import { committedFile } from '../image/committed-file';
 import { hostRefusal, remoteHost } from '../../sandbox/launch/hosts';
 import type {
   AgentNetwork,
+  ArchitectureSection,
   CheckEntry,
   DesignConfig,
   EnvironmentConfig,
@@ -16,8 +17,9 @@ import { CACHE_ROOT, isCachePath } from '../image/cache-path';
 import { fromDevcontainer } from '../image/devcontainer-config';
 import { BROWSER_CORES, CHECK_CORES } from '../../sandbox/limits/core-slices';
 import { NETWORKS, hostsSchema, projectHosts } from './hosts';
-import { designSchema, repoPath, resolvedDesign, screensSchema } from './screens-schema';
-import { servicesSchema } from './services-schema';
+import { designSchema, repoPath, resolvedDesign, screensSchema } from './sections/screens-schema';
+import { architectureSchema } from './sections/architecture-schema';
+import { servicesSchema } from './sections/services-schema';
 import type { ServicesConfig } from './types';
 
 export const SWARMLOOP_FILE = '.swarmloop.json';
@@ -115,6 +117,7 @@ const swarmloopKeys = {
   screens: screensSchema,
   design: designSchema,
   services: servicesSchema,
+  architecture: architectureSchema,
 };
 
 const swarmloopSchema = Joi.object(swarmloopKeys).xor('image', 'dockerfile').unknown(true);
@@ -206,6 +209,7 @@ export function fromSwarmloop(text: string): EnvironmentConfig {
     screens?: ScreensConfig;
     design?: Partial<DesignConfig>;
     services?: ServicesConfig;
+    architecture?: ArchitectureSection;
   };
   const hosts = projectHosts(value.hosts, value.network, (message) => {
     throw new SwarmloopError(`${SWARMLOOP_FILE}: ${message}`);
@@ -229,5 +233,6 @@ export function fromSwarmloop(text: string): EnvironmentConfig {
     ...(value.screens ? { screens: value.screens } : {}),
     ...(design ? { design } : {}),
     ...(value.services ? { services: value.services } : {}),
+    ...(value.architecture ? { architecture: value.architecture } : {}),
   };
 }

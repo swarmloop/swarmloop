@@ -1,5 +1,5 @@
 import { Injectable, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
+import { StoredCredentials } from '../stored-credentials';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { registerSecretSource } from '../../core/files/secret-sources';
@@ -47,7 +47,7 @@ export class IssueTrackerRegistry implements OnModuleInit, OnModuleDestroy {
     config: AppConfig,
     linkedPages: LinkedPagesService,
     clock: Clock,
-    @Optional() personal?: PersonalCredentials,
+    @Optional() personal?: StoredCredentials,
   ) {
     this.built = new Map(
       issueTrackerAdapters().map((adapter) => [adapter.name, adapter.create({ config, linkedPages, clock, personal })]),
