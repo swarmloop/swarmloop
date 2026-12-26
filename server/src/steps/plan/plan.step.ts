@@ -209,7 +209,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       environment,
       checkPages,
       drawing,
-      instructionsFor: await planInstructions(names, mounts, limits.maySplit),
+      instructionsFor: await planInstructions(names, mounts, limits.maySplit, { screens: Boolean(environment) }),
       round,
     };
   }

@@ -9,6 +9,7 @@ import {
 import { implementStart } from '../../shared/prompts/look-start';
 import type { MergeMarks } from '../../shared/publishing/merge-marks';
 import type { PlanConversation } from '../../shared/planning/plan-conversation';
+import type { TaskLimits } from '../../plan/tasks';
 import { StartRefused } from '../../shared/agent-start/start-refused';
 import { mergedOf } from '../../shared/subtasks/subtask-status';
 import type { SubtaskOps } from '../../shared/subtasks/subtask-ops';
@@ -74,12 +75,14 @@ export class MergeLook {
     const looks = [...stored];
     const docs = await this.deps.docs.ofRun(run.key);
     let current = { contract, tasks };
+    let limits: TaskLimits | undefined;
     for (const task of due) {
       const child = await this.deps.subtasks.find(run, task.id);
       const marks = child ? await this.deps.marks.subtaskMarks(child.key, task) : [];
       if (marks.length > 0 || this.deps.config.env.EPIC_REPLAN_EVERY_MERGE) {
         const state = { ...current, requirements, asker: task.id, docs };
-        const visited = await this.visit(ctx, { task, child, marks }, state);
+        limits ??= await this.deps.conversation?.limits(run);
+        const visited = await this.visit(ctx, { task, child, marks, limits }, state);
         if (visited instanceof StartRefused) {
           return { ...current, looks: looks.length > stored.length ? JSON.stringify(looks) : null, refused: visited };
         }
@@ -101,12 +104,12 @@ export class MergeLook {
   /** One visit of the parent's planner for a merged task. Null, with nothing changed, when it gave no usable answer; the refusal when the door did not start it. */
   private async visit(
     ctx: StepContext,
-    merged: { task: Subtask; child: RunEntity | null; marks: string[] },
+    merged: { task: Subtask; child: RunEntity | null; marks: string[]; limits?: TaskLimits },
     state: StarterState,
   ): Promise<{ contract: string; tasks: Subtask[] } | StartRefused | null> {
     const { conversation, subtasks } = this.deps;
     const { run, startedAt } = ctx.opened;
-    const { task, child, marks } = merged;
+    const { task, child, marks, limits } = merged;
     if (!conversation) return null;
     const source = `Task ${task.id} merged`;
     const summary = child ? await subtasks.mergeSummary(child) : '';
@@ -125,6 +128,7 @@ export class MergeLook {
         implementStart(ctx.options),
         false,
         'merge-look',
+        limits,
       ),
     );
     if (!visit) return null;

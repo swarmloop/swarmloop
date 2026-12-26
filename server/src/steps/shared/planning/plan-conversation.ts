@@ -135,7 +135,8 @@ export class PlanConversation {
    * plan step's mounts, recorded like any visit of that step. Null when the run has no plan chat yet (unless
    * `startSession` starts one, as the plan step's first visit does, with the requirements brief ahead of the prompt)
    * or the planner gave no usable answer. `prompt` gets the name of the result the chat last received. `purpose` is
-   * what the log records the call for.
+   * what the log records the call for. `limits` are the run's limits when the caller already has them, so a loop of
+   * visits reads them once.
    */
   async visit(
     opened: OpenedStep,
@@ -146,6 +147,7 @@ export class PlanConversation {
     start?: LookStart,
     startSession = false,
     purpose?: string,
+    limits?: TaskLimits,
   ): Promise<{ value: unknown } | { refused: StartRefused } | null> {
     const run = opened.run;
     const env = this.config.env;
@@ -192,7 +194,7 @@ export class PlanConversation {
           call: { purpose },
           workspace: join(dir, 'worktrees', run.key),
           mounts,
-          instructionsFor: await planInstructions(names, mounts, (await this.limits(run)).maySplit),
+          instructionsFor: await planInstructions(names, mounts, (limits ?? (await this.limits(run))).maySplit),
         },
       );
       failure = agentFailure(result, 'plan', 'plan');

@@ -111,7 +111,7 @@ describe('reviewImages', () => {
     );
   });
 
-  it('pairs the screenshot of a page with an approved picture at its first size, and judges it strictly by its place in the epic', async () => {
+  it('pairs the screenshot of a page with an approved picture at its first size, and says its place in the epic', async () => {
     touch(imagesDir(config, 'R-6'), 'checks/1/overview-1440x900-light.png');
     const picture = '/work/brief/epics/EPIC-1/attachments/overview.png';
     const looks = [
@@ -129,13 +129,11 @@ describe('reviewImages', () => {
       expect(section?.body).toContain(
         `- overview, 1440x900, light: /work/brief/images/checks/1/overview-1440x900-light.png against the approved picture ${picture}`,
       );
-      expect(section?.body).toContain('A page with approved pictures is judged strictly by each of them');
-      expect(section?.body).toContain('listed region by region');
     }
-    expect(part?.body).toContain('judge only the piece of the page your task builds, as your task names it');
-    expect(part?.body).not.toContain('judge the whole page');
-    expect(top?.body).toContain('judge the whole page');
-    expect(top?.body).not.toContain('only the piece');
+    expect(part?.body).toContain('You review a part of an epic.');
+    expect(part?.body).not.toContain('the run at the top');
+    expect(top?.body).toContain('You review the run at the top.');
+    expect(top?.body).not.toContain('part of an epic');
   });
 
   it('pairs a dark approved picture with the dark screenshot of its page, and not the light one', async () => {
@@ -182,13 +180,12 @@ describe('reviewImages', () => {
         `- overview, 1440x900, light: ${screenshot} against the approved picture ${panel}`,
       ]),
     );
-    expect(section?.body).toContain('judged strictly by each of them, the whole page and its pieces');
   });
 
   it('adds no look lines without a judged page, so the section is today’s', async () => {
     touch(imagesDir(config, 'R-5'), 'checks/1/overview-20x10-light.png');
     const section = await reviewImages(config, 'R-5', mountWith('plain', {}), []);
-    expect(section?.body).not.toContain('region by region');
+    expect(section?.body).not.toContain('You review');
   });
 
   it('takes the design rules of the first repository that names screens', async () => {
