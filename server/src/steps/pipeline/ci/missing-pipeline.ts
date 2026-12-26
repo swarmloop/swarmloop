@@ -34,7 +34,7 @@ export async function missingPipeline(input: {
   ctx: StepContext;
   runs: RunRepository;
   events: EventRepository;
-  rebase: Pick<RunRebase, 'rebase' | 'subtasksIdle'>;
+  rebase: Pick<RunRebase, 'rebase'>;
   halted: () => boolean;
   root: string;
   origins: StoredOrigins;

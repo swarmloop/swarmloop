@@ -9,6 +9,8 @@ import type { RebaseEvent, SubtaskMergeRequest } from '../../steps/shared/subtas
 import type { RunRebase } from '../../steps/run-rebase';
 import { handoffText } from '../../steps/shared/visits/handoff';
 import type { CommandService } from '../commands/command.service';
+import { epicMovedNote } from '../../steps/implement/split/rebase';
+import { runBusy } from '../../history/commands/run-busy';
 import { SubtaskRebases } from './rebases';
 
 const EVENT: RebaseEvent = { tip: 'web@abc', note: 'rebased onto the epic' };
@@ -44,6 +46,8 @@ function setup(
     stored?: StoredCommand[];
     rebaser?: boolean;
     outage?: boolean;
+    /** The move is refused as the run's step is under way. */
+    stepping?: boolean;
   } = {},
 ): Setup {
   const {
@@ -55,7 +59,7 @@ function setup(
     newest = null,
     stored,
   } = options;
-  const { rebaser = false, outage = false } = options;
+  const { rebaser = false, outage = false, stepping = false } = options;
   const commands: StoredCommand[] = stored ? [...stored] : newest ? [newest] : [];
   const moves: unknown[][] = [];
   const documents = new Map<string, string>(worktrees ? [[ARTIFACTS.repos.kind, 'web']] : []);
@@ -85,6 +89,7 @@ function setup(
       ? ({
           rebase: (...args: unknown[]) => {
             moves.push(args);
+            if (stepping) return Promise.reject(runBusy('f1-a'));
             return outage ? Promise.reject(new Error('host is down')) : Promise.resolve('stay');
           },
         } as unknown as RunRebase)
@@ -118,7 +123,9 @@ describe('SubtaskRebases', () => {
     for (const event of [EVENT, undefined]) {
       const { accepted, rebases, documents } = setup({ asking });
       expect(await rebases.rebase(run, event)).toBe(false);
-      expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true, keepsWait: true }]);
+      expect(accepted.map((sent) => sent.payload)).toEqual([
+        { byParent: true, keepsWait: true, note: event?.note ?? epicMovedNote() },
+      ]);
       expect(documents.has(ARTIFACTS.handoff.kind)).toBe(event !== undefined);
     }
   });
@@ -135,7 +142,7 @@ describe('SubtaskRebases', () => {
     for (const run of waits) {
       const { accepted, rebases } = setup();
       expect(await rebases.rebase(run)).toBe(true);
-      expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true }]);
+      expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true, note: epicMovedNote() }]);
     }
     const queued = setup();
     expect(
@@ -146,6 +153,17 @@ describe('SubtaskRebases', () => {
     expect(queued.accepted).toEqual([]);
   });
 
+  it('moves a part that waits for its merge now, with the epic note in the command', async () => {
+    const ready = part({
+      status: 'waiting',
+      currentStep: 'merge-request',
+      reason: { code: 'READY_TO_MERGE', message: 'ready' },
+    });
+    const { accepted, rebases } = setup();
+    expect(await rebases.rebase(ready, EVENT)).toBe(true);
+    expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true, note: EVENT.note }]);
+  });
+
   it('moves a part that waits on a limit and keeps its wait', async () => {
     const limit = part({
       status: 'waiting',
@@ -154,7 +172,7 @@ describe('SubtaskRebases', () => {
     });
     const { accepted, rebases } = setup();
     expect(await rebases.rebase(limit, EVENT)).toBe(false);
-    expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true, keepsWait: true }]);
+    expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true, keepsWait: true, note: EVENT.note }]);
   });
 
   it("gives an idle part with a merge request the event's note in its handoff", async () => {
@@ -186,13 +204,13 @@ describe('SubtaskRebases', () => {
     expect(await rebases.rebase(blocked)).toBe(false);
     expect(accepted).toEqual([]);
     expect(await rebases.rebase(blocked, EVENT)).toBe(true);
-    expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true }]);
+    expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true, note: EVENT.note }]);
   });
 
-  it('sends an idle part with a merge request the plain payload and says it goes on', async () => {
+  it("sends an idle part with a merge request the epic's note and says it goes on", async () => {
     const { accepted, rebases } = setup({ requests: [REQUEST] });
     expect(await rebases.rebase(part({ status: 'done', currentStep: 'pipeline' }))).toBe(true);
-    expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true }]);
+    expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true, note: epicMovedNote() }]);
   });
 
   it('queues the move of a running part for its next step and sends it nothing', async () => {
@@ -247,6 +265,12 @@ describe('SubtaskRebases', () => {
     await expect(failing.rebases.catchUp(part({ status: 'waiting', currentStep: 'research' }))).rejects.toThrow(
       'host is down',
     );
+  });
+
+  it("queues the catch-up of a child whose step is under way as its pending rebase, with the epic's note", async () => {
+    const { rebases, documents } = setup({ rebaser: true, stepping: true });
+    await rebases.catchUp(part({ status: 'waiting', currentStep: 'research' }));
+    expect(documents.get(ARTIFACTS.pendingRebase.kind)).toBe(epicMovedNote());
   });
 
   describe('the move of a part', () => {

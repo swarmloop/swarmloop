@@ -181,7 +181,7 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
     await ask('a');
     await kit.handUpQuestion();
     expect((await stateOf(KEY)).reason?.code).toBe('ASKS_PLANNER');
-    await addFixTask();
+    const fix = await addFixTask();
 
     await flow.app.app
       .get(PlannerRunPort)
@@ -198,6 +198,7 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
 
     const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
     flow.host.defaultBranchPasses();
+    await mergeFix(fix);
     await backlogPass();
     await settleAll();
 
