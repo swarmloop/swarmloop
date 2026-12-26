@@ -16,7 +16,7 @@ import { SandboxService } from '../../sandbox/sandbox.service';
 import type { CapturePagesInput, CaptureResult, RenderDrawingInput, ScreenCapture } from './capture-types';
 import { EnvironmentService } from '../environment.service';
 import type { PreparedEnvironment } from '../project/types';
-import { DEFAULT_SIZES, screenSchemes } from '../project/screens-schema';
+import { DEFAULT_SIZES, screenSchemes } from '../project/sections/screens-schema';
 import type { ShellInput } from '../project/shell-launch';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { SandboxMount } from '../../core/files/sandbox-mount';

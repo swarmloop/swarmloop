@@ -1,6 +1,6 @@
 import { stat } from 'fs/promises';
 import { join } from 'path';
-import { screenSchemes } from '../../../environment/project/screens-schema';
+import { screenSchemes } from '../../../environment/project/sections/screens-schema';
 import { imagesDir } from '../../../history/files/run-paths';
 import { checkedPages } from '../../shared/screens/checked-pages';
 import { pageScreenshotName } from '../../shared/screens/look-files';

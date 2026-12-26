@@ -1,5 +1,5 @@
 import { basename } from 'path';
-import type { PersonalCredentials } from '../../../auth/tokens/personal-credentials.service';
+import type { StoredCredentials } from '../../stored-credentials';
 import type { AppConfig } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import { request } from '../../http';
@@ -33,7 +33,7 @@ export class JiraIssueTracker extends AbstractIssueTracker {
     private readonly config: AppConfig,
     private readonly linkedPages: LinkedPagesService,
     private readonly clock: Clock,
-    private readonly personal?: PersonalCredentials,
+    private readonly personal?: StoredCredentials,
   ) {
     super();
     this.keys = new JiraTicketKeys(config, clock, (login) => this.resolve(login));

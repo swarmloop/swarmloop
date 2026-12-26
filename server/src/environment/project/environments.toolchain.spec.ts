@@ -120,7 +120,21 @@ describe('ProjectEnvironments checks on the toolchain the run changed', () => {
 
 describe('ProjectEnvironments checks on a repository with no environment', () => {
   const none = { version: 1, git: { target: 'main' } };
-  const head = { version: 1, dockerfile: '.swarmloop/Dockerfile', setup: 'npm ci', checks: ['npm test'], cache: [] };
+  const held = Object.fromEntries(
+    ['modules', 'boundaries', 'shared-once', 'dangerous-uses', 'supply-chain', 'errors-and-traces'].map((rule) => [
+      rule,
+      { review: 'no tool of the stack holds it' },
+    ]),
+  );
+  // A first set of checks shows how each rule is held, so the head names its architecture section.
+  const head = {
+    version: 1,
+    dockerfile: '.swarmloop/Dockerfile',
+    setup: 'npm ci',
+    checks: ['npm test'],
+    cache: [],
+    architecture: { version: 1, has: [], rules: held },
+  };
   const withEnvironment = (options: Parameters<typeof setup>[0] = {}) => {
     const made = setup({ writes: true, config: none, fresh: true, ...options });
     writeFiles(made.input.mounts[0].hostPath, {

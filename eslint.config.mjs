@@ -29,11 +29,15 @@ const serverLayers = [
   'pipeline',
   'eta',
   'api',
+  'auth',
+  'readiness',
 ];
 const layerImports = {
   core: [],
   contract: [],
   eta: [],
+  auth: ['core', 'config', 'contract', 'history', 'live', 'integrations', 'sandbox', 'agent'],
+  readiness: ['core', 'config', 'contract', 'history', 'live', 'integrations', 'sandbox', 'pipeline', 'auth'],
   config: ['core', 'integrations'],
   live: ['core'],
   history: ['core', 'config', 'live'],
@@ -57,8 +61,22 @@ const layerImports = {
     'agent-result',
     'environment',
     'live',
+    'auth',
   ],
-  pipeline: ['core', 'eta', 'config', 'git', 'naming', 'history', 'sandbox', 'agent', 'agent-result', 'steps', 'live'],
+  pipeline: [
+    'core',
+    'eta',
+    'config',
+    'git',
+    'naming',
+    'history',
+    'sandbox',
+    'agent',
+    'agent-result',
+    'steps',
+    'live',
+    'auth',
+  ],
   api: [
     'core',
     'contract',
@@ -75,6 +93,8 @@ const layerImports = {
     'steps',
     'pipeline',
     'eta',
+    'auth',
+    'readiness',
   ],
 };
 
@@ -173,9 +193,12 @@ export default tseslint.config(
         '**/*.spec-helpers.ts',
         'server/src/api-main.ts',
         'server/src/**/*.module.ts',
+        'server/src/server-close.ts',
+        'server/src/testing/**',
       ],
     },
     rules: {
+      'boundaries/no-unknown-files': 'error',
       'boundaries/element-types': [
         'error',
         {

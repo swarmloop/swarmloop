@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { skillInstructions } from '../shared/prompts/skill-prompt';
 
 /** A reviewer skill as the agent reads it, its shared files in place. */
@@ -162,5 +164,57 @@ describe('the requirements reviewer, a rewrite and the way a look is compared', 
     expect(screens).toContain('With `design.compare` set to `eye`, every look is judged by eye.');
     expect(screens).toContain("The person's words set the way and the tolerance for one task.");
     expect(screens.indexOf('pixel compare')).toBeLessThan(screens.indexOf('region by region'));
+  });
+});
+
+describe('the review skills and the architecture standard', () => {
+  const standard = '/work/brief/skills/plan/architecture-standard.md';
+
+  it('has the requirements reviewer check each entry of the architecture section and a base task against the standard', () => {
+    const text = skill('requirements');
+    expect(text).toContain(`/work/brief/skills/implement/project-base.md and ${standard}`);
+    expect(text).toContain('Check each entry of the `architecture` section');
+    expect(text).toContain('return a proof that passes while the rule is broken');
+    expect(text).toContain('A `review` entry: return it when a check could hold the rule.');
+    expect(text).toContain(
+      "its words must stand in the task or in the project's `AGENTS.md`, otherwise return the entry",
+    );
+    expect(text).toContain(
+      '`has` is true of the code in every task that brings a first table, route, account, page, job or outside service',
+    );
+    expect(text).toContain('every coverage-list entry has one new module as owner in the map');
+    expect(text).toContain('a difference of kind `security` has a new-code test that shows the refusal');
+  });
+
+  it('has the code review check access against closed-by-default and access-matrix, not the neighbours', () => {
+    const text = skill('code');
+    expect(text).toContain(`against the rules \`closed-by-default\` and \`access-matrix\` of ${standard}`);
+    expect(text).toContain('each new route, live channel, command and file link');
+    expect(text).not.toContain('neighbours');
+  });
+
+  it('has the code review check the shape of a module against the sample module of AGENTS.md', () => {
+    const text = skill('code');
+    expect(text).toContain("against the sample module that the project's `AGENTS.md` names");
+    expect(text).toContain('names no sample module has no such check');
+  });
+
+  it('has the rewrite method point to the standard, with four steps for milestone 3 and the rewrite rules', () => {
+    const text = readFileSync(join(__dirname, '../../../../skills/plan/legacy-rewrite.md'), 'utf8');
+    expect(text).toContain(standard);
+    expect(text).toContain(
+      'The map from old to new: every table, route, page, command, job and mail of the coverage list has one new module as its owner.',
+    );
+    expect(text).toContain("An entry with no owner fails the list's check.");
+    expect(text).toContain('One sample area, with its parity shown.');
+    expect(text).toContain('The other areas side by side, then the closing task that makes the parity report.');
+    expect(text).toContain('What it breaks of `schema` is a list that only shrinks.');
+    expect(text).toContain("Milestone 4's migration empties that list, and the same parity suite passes again.");
+    expect(text).toContain('a named difference of kind `security`');
+    expect(text).toContain('a test of the new code shows the refusal');
+    expect(text).toContain('Old password hashes keep working and are rehashed at the next sign-in.');
+    expect(text).toContain('keeps its form as a budget exception with its reason, until milestone 4');
+    expect(text).toContain('the structure rules only when the person asks');
+    expect(text).toContain('is of kind `security`');
   });
 });

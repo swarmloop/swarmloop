@@ -45,6 +45,19 @@ export interface EnvironmentConfig {
   design?: DesignConfig;
   /** The project's own containers (a database, a cache, a legacy) that run beside its checks and its agent. */
   services?: ServicesConfig;
+  /** Which check holds each rule of the architecture standard, as the manifest names it. */
+  architecture?: ArchitectureSection;
+}
+
+export type ArchitectureKind = 'database' | 'api' | 'accounts' | 'pages' | 'jobs' | 'outside-services';
+
+/** One rule's entry: a check with its proof, a reason for review by hand, or the person's own words. */
+export type ArchitectureEntry = { check: string | string[]; proof: string } | { review: string } | { changed: string };
+
+export interface ArchitectureSection {
+  version: number;
+  has: ArchitectureKind[];
+  rules: Record<string, ArchitectureEntry>;
 }
 
 export interface ScreenSize {

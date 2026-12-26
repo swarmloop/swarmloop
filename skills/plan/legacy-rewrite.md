@@ -27,10 +27,29 @@ The backlog planner proposes four milestones without being asked, each after the
 
 1. **The legacy runs.** The new repository's environment with its `services`, its base, the harness's targets, clock and snapshot, and a smoke check that every part of the legacy answers (its API, its pages, its commands). No recording starts before it is done.
 2. **Record what the legacy system does.** The coverage list, one recording task per area, and a closing task.
-3. **The rewrite.** One task per area that builds it in the new code, and a closing task that makes the parity report.
+3. **The rewrite.** The new code is built by the rules of /work/brief/skills/plan/architecture-standard.md, in four steps, each after the one before.
+   1. The map from old to new: every table, route, page, command, job and mail of the coverage list has one new module as its owner.
+      An entry with no owner fails the list's check.
+   2. The base, as the planner core orders it.
+   3. One sample area, with its parity shown.
+   4. The other areas side by side, then the closing task that makes the parity report.
 4. **Improvements.** What the person asks beyond parity (a new design, faster code, cleanup), each change a difference the requirements name, and a closing task that makes the parity report again.
 
 Each milestone ends with its closing task, as the planner core's `Proving the work` says.
+
+## What the standard changes in a rewrite
+
+- The old schema stays until parity is proven.
+  What it breaks of `schema` is a list that only shrinks.
+  Milestone 4's migration empties that list, and the same parity suite passes again.
+  A database that other systems also use keeps what they use, and the map names them.
+- A clear hole of the legacy is closed in the new code and is a named difference of kind `security`: another tenant's record readable by anyone, a route with no sign-in among closed ones, an injection, a secret in an answer.
+  Its recording stays as it was made, its row expects the difference, and a test of the new code shows the refusal.
+  Any other question of who may do what stays as the legacy does it and is listed in the report for the person.
+- Old password hashes keep working and are rehashed at the next sign-in.
+- An answer that has no pages in the legacy keeps its form as a budget exception with its reason, until milestone 4.
+- A new language or framework keeps the method.
+  An upgrade of the same framework keeps its structure and gets the security and cost rules, and the structure rules only when the person asks.
 
 ## The harness
 
@@ -80,7 +99,7 @@ Its check fails when the legacy has an entry with no row, or a golden names no r
 - What a scenario sends comes from the legacy first: its fixtures, its own tests, and a copy of its data or its request log when the person gives one. The agent makes up a value only where these have none.
 - Every condition in the legacy's code and every validation rule gets a scenario on each side of it (a link that lives 24 hours is tried at 23 and at 25 hours).
   The scenario shifts its data or writes the record it needs, and moves the clock only where the calendar matters.
-- A row's status is one of: holds, differs, named difference, unsteady (it held on only one of the two runs), absent (the legacy has it in name only, with the reason), not provable (the method cannot prove it for this legacy, with the reason) or pending.
+- A row's status is one of: holds, differs, named difference (a hole of the legacy that the new code closes is of kind `security`), unsteady (it held on only one of the two runs), absent (the legacy has it in name only, with the reason), not provable (the method cannot prove it for this legacy, with the reason) or pending.
 - What cannot be proven for one legacy is such a line, never silence.
   A row that is not provable first gets a scenario that tries it; only when that cannot work does it get a reason, which says what was tried.
 
@@ -135,7 +154,7 @@ It holds three things.
 
 - **The verdict.**
   - Its first line is in numbers (for example: 107 broken, 103 noticed, 4 not proven).
-  - What holds, what differs, and the named differences with their requirement.
+  - What holds, what differs, and the named differences with their requirement and kind; each of kind `security` shows the new-code test that shows the refusal.
   - The breaks per kind.
   - The rows that are absent or not provable with their reasons, shown apart and never counted as holding.
   - The commit and the time of each target.
