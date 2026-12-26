@@ -453,6 +453,28 @@ describe('CheckSlots', () => {
       expect(await later.taken).toMatchObject({ place: 1 });
     });
 
+    it("joins the start its step holds, so a command that does not fit beside it starts, and the step's start stays", async () => {
+      const { room, slots } = roomed();
+      // The step's agent and services hold 4 GB of the 8 GB; the command and its services need 5 GB, which never fits beside them.
+      room.enter('step', need(4), 'agent');
+      const joined = await slots.take('run', 1, () => undefined, { ...same, need: need(5), joins: 'step' });
+      expect(joined).toMatchObject({ place: 0, start: 'step' });
+      expect(room.has('step')).toBe(true);
+      joined?.release();
+      expect(room.has('step')).toBe(true);
+    });
+
+    it("leaves the step's start in the room when a command that joined it is dropped", async () => {
+      const { room, slots } = roomed(1);
+      room.enter('step', need(4), 'agent');
+      const first = await takeNeeding(slots, 'first', 1).taken;
+      const waiting = slots.take('run', 1, () => undefined, { ...same, joins: 'step' });
+      slots.drop('run');
+      expect(await waiting).toBeNull();
+      expect(room.has('step')).toBe(true);
+      first?.release();
+    });
+
     it('holds a set CHECKS_PARALLEL as before, telling the number ahead while memory is free', async () => {
       const { slots } = roomed(1);
       const first = await takeNeeding(slots, 'first', 1).taken;

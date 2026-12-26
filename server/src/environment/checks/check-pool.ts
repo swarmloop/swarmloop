@@ -79,7 +79,7 @@ export function outOfMemoryError(repo: string, name: string, killedAt: number): 
  */
 export async function runOnceMore(
   deps: ShellDeps,
-  input: EnvironmentInput & Pick<ShellInput, 'start'>,
+  input: EnvironmentInput & Pick<ShellInput, 'start' | 'checkName'>,
   launch: CheckedRepo['prepared']['launch'],
   command: string,
   mount: CheckedRepo['mount'],

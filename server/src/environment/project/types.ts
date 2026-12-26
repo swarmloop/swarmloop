@@ -26,6 +26,8 @@ export interface EnvironmentInput {
   samples?: SampleDraft[];
   /** Where the samples of those containers are noted under the key of their work, for the kept needs of the visit that asked. */
   peaks?: WorkPeaks;
+  /** The start the step that asked already holds in the room (its agent and services): a check run again for it joins that start and asks nothing. */
+  heldStart?: string;
   /** The number of the visit of the step that asked, as the run page shows it: where a check's kept files are listed. */
   attempt?: number;
   /** The files the run's plan names: a run that changes the environment's files works without an image that does not build. */

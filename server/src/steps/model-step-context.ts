@@ -14,6 +14,8 @@ export interface ModelStepContext {
   workspace: string;
   /** Where the samples of other containers of the step go: the visit shows them next to the agent's. */
   samples: SampleDraft[];
+  /** The start the step already holds in the room for its agent and services, which what runs inside it joins. */
+  heldStart?: string;
   /** Where the peaks of those containers go by their kept keys, beside the agent's own. */
   peaks: WorkPeaks;
   reread: StepContext['reread'];

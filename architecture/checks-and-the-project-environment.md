@@ -159,6 +159,7 @@ Such a command starts once those have ended and its artifacts folder's turn is i
 A command starts ahead of an older waiting command only on the cores, places and memory that command does not need.
 What the older command still lacks is kept for it, counting as its own what its run's running checks will give back.
 A check and its services are one need in the room: the kept memory of the check and of each service it uses, asked as one start that the check container and its services join.
+A failed command that implement runs again inside its own step joins the start the step already holds for its agent and services (`heldStart`), so it asks the room nothing and never waits for memory that its own step holds until the step ends.
 The room asks no CPU of a check, so checks keep their cores and their weight, and go before agents by it.
 A command that waits for memory shows the room's words in its log (`waiting for memory: needs 2.7 GB, 1.9 GB free`) in place of `waiting for a free check slot (<n> ahead)`, and a command held by a set `CHECKS_PARALLEL` or by cores keeps the slot words.
 Checks and agents share one arrival order in the room: each command takes its arrival number from the room's one sequence, as an agent or a setup does, so what an older start lacks is kept against every later start of either line and small work does not pass a large start for ever.

@@ -47,11 +47,11 @@ describe('needWithServices', () => {
     db: { memoryBytes: 20, cpus: 2 },
     cache: { memoryBytes: 5, cpus: 1 },
   };
-  /** An agent's kept need counts the peaks of the visit to come (`writes`), which adds 1000 bytes; a service's never does. */
+  /** An agent that writes code has a larger need than one that reads (`writes`); a service has one need either way. */
   const needs = {
     need: (at: { name: string }, writes: boolean) => ({
       ...kept[at.name],
-      memoryBytes: kept[at.name].memoryBytes + (writes ? 1000 : 0),
+      memoryBytes: at.name === 'own' && writes ? 400 : kept[at.name].memoryBytes,
     }),
   };
 
@@ -67,9 +67,9 @@ describe('needWithServices', () => {
     expect(needWithServices(needs, key('own', 'agent'), [], false)).toEqual({ memoryBytes: 100, cpus: 3 });
   });
 
-  it("counts the visit's peaks to come for the start only, never for a service", () => {
+  it('takes the need of an agent that writes for the start only, never for a service', () => {
     expect(needWithServices(needs, key('own', 'agent'), [key('db', 'service')], true)).toEqual({
-      memoryBytes: 1120,
+      memoryBytes: 420,
       cpus: 3,
     });
   });

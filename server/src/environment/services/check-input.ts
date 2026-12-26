@@ -57,7 +57,7 @@ export function checkServicesInput(at: {
 
 /**
  * The need of a start and of the services beside it, summed: the services take memory and no cores of their own. The
- * keys are loaded before, so it sends no query. `writes` tells that the start's own need counts the visit's peaks to come.
+ * keys are loaded before, so it sends no query. `writes` tells that the start's own work writes code, which picks the starting value of an agent that has no kept visit yet.
  */
 export function needWithServices(
   needs: Pick<KeptNeedsRepository, 'need'>,

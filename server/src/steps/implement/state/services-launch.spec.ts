@@ -91,6 +91,16 @@ describe('withStepServices', () => {
     expect(started[0].peaks).toBe(ctx.peaks);
   });
 
+  it('gives the work inside the services the start they hold, so a rerun of the checks joins it', async () => {
+    const { ctx, services, sandbox, at } = setup();
+    expect(ctx.heldStart).toBeUndefined();
+    let inside: string | undefined;
+    await withStepServices({ services, sandbox }, ctx, at, async (inner) => {
+      inside = inner.heldStart;
+    });
+    expect(inside).toBe('k/implement/services');
+  });
+
   it('keeps one start of the services for every launch of the visit, a follow-up too', async () => {
     const { ctx, services, sandbox, at, launch, launches, started } = setup();
     await withStepServices({ services, sandbox }, ctx, at, async (inner) => {

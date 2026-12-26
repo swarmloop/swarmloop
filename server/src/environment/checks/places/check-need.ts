@@ -12,7 +12,7 @@ type CheckAt = Pick<CheckedRepo, 'mount' | 'prepared'>;
 export function checkKeys(repo: CheckAt, names: string[]): WorkKey[] {
   const at = { path: repo.mount.hostPath, commit: repo.prepared.services?.commit ?? '' };
   return [
-    ...names.map((name) => shellWorkKey(repo.mount, name, { name })),
+    ...names.map((name) => shellWorkKey(repo.mount, name, 'checks', name)),
     ...serviceNames(repo.prepared).map((name) => serviceKey(at, name)),
   ];
 }

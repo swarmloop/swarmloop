@@ -21,8 +21,10 @@ interface Waiting {
   /** Whether the command's run fixes main: its commands go before every other run's. */
   fixesMain: boolean;
   arrival: number;
-  /** The id of the command's start in the room. */
+  /** The id of the command's start in the room: its own, or the one of its step that it joins. */
   start: string;
+  /** Whether `start` is the step's, which the command joins: the room is not asked and the start stays when the command ends. */
+  joined: boolean;
   /** What the command and its services need of the room's memory. */
   need: WorkNeed;
   /** False while the command waits for `ready`; it keeps its place in the line but cannot start. */
@@ -96,7 +98,7 @@ export class CheckSlots {
   /**
    * Waits for a place of `count` cores (all of Docker's when it has fewer). `order.age` is the createdAt of the command's run; `order.fixesMain` tells that the run fixes main, which goes before every other run.
    * A command with `order.ready` keeps its place in the line but starts only once that promise has settled.
-   * `order.need` is what the command and its services need of the room's memory.
+   * `order.need` is what the command and its services need of the room's memory. `order.joins` is a start of its step that the command runs inside: it takes that start, asks the room nothing and leaves it in place.
    * `onWait` gets the words of what the command waits for, each time they change: the room's while its memory refuses
    * the command, else the number of commands before it in the line.
    * Resolves with the place and the function that gives it back, or with null when the run is halted or `drop` took the command out of the line.
@@ -105,7 +107,7 @@ export class CheckSlots {
     key: string,
     count: number,
     onWait: (text: string) => void,
-    order: { age: string; fixesMain?: boolean; ready?: Promise<unknown>; need?: WorkNeed },
+    order: { age: string; fixesMain?: boolean; ready?: Promise<unknown>; need?: WorkNeed; joins?: string },
   ): Promise<TakenPlace | null> {
     if (this.halted(key)) {
       return Promise.resolve(null);
@@ -117,7 +119,8 @@ export class CheckSlots {
         age: order.age,
         fixesMain: order.fixesMain ?? false,
         arrival: this.room?.arrival() ?? (this.arrivals += 1),
-        start: randomUUID(),
+        start: order.joins ?? randomUUID(),
+        joined: order.joins !== undefined,
         need: order.need ?? NO_NEED,
         ready: order.ready === undefined,
         refused: false,
@@ -140,7 +143,7 @@ export class CheckSlots {
     const dropped = this.line.filter((waiting) => waiting.key === key);
     this.line = this.line.filter((waiting) => waiting.key !== key);
     for (const waiting of dropped) {
-      this.room?.forget(waiting.start);
+      if (!waiting.joined) this.room?.forget(waiting.start);
       waiting.resolve(null);
     }
     this.advance();
@@ -152,7 +155,7 @@ export class CheckSlots {
       const cores = this.coresFor(next.count);
       const place = this.lowestFree();
       this.held.set(place, { key: next.key, cores });
-      next.resolve({ place, cores, start: next.start, release: this.releaser(place, next.start) });
+      next.resolve({ place, cores, start: next.start, release: this.releaser(place, next) });
     }
     this.tell();
   }
@@ -208,6 +211,7 @@ export class CheckSlots {
 
   /** Asks the room for the start of a command that fits the places and cores; a refusal leaves its words on the command. */
   private admits(waiting: Waiting): boolean {
+    if (waiting.joined) return true;
     const answer = this.room?.ask(waiting.start, waiting.need, 'check', waiting.arrival);
     if (answer && !answer.fits) {
       waiting.roomText = answer.text;
@@ -259,13 +263,13 @@ export class CheckSlots {
     return place;
   }
 
-  private releaser(place: number, start: string): () => void {
+  private releaser(place: number, { start, joined }: Waiting): () => void {
     let given = false;
     return () => {
       if (!given) {
         given = true;
         this.held.delete(place);
-        this.room?.leave(start);
+        if (!joined) this.room?.leave(start);
         this.advance();
       }
     };
