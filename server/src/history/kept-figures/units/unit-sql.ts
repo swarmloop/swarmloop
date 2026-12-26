@@ -1,7 +1,7 @@
 import { mergedRunSql, plannedRunSql, skippedRunSql } from '../../run-state';
 
 /** Milliseconds from a run's start to its done time, 0 when that is below 0; the one definition of an epic's time (`epicMs`). */
-const EPIC_MS = `GREATEST(0, ROUND(EXTRACT(EPOCH FROM (r.done_at::timestamptz - r.created_at::timestamptz)) * 1000))`;
+export const EPIC_MS = `GREATEST(0, ROUND(EXTRACT(EPOCH FROM (r.done_at::timestamptz - r.created_at::timestamptz)) * 1000))`;
 
 /** A unit's spend in whole cents, rounded half up: what the median spend is of. */
 export const CENTS = 'FLOOR(usd * 100 + 0.5)';
@@ -46,12 +46,17 @@ export function unitValuesSql({ ranged, except = false, scoped = false }: UnitSc
     )`;
 }
 
+/** The exact median of `expression` over the rows of an aggregate; null with none. The one definition of a median in SQL. */
+export function exactMedianSql(expression: string): string {
+  return `PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ${expression})`;
+}
+
 /**
- * The median of `expression` over one kind of `unit_values`, rounded to a whole number as `median` rounds; null with none.
- * With `timed` only the values above 0 count, as only times above 0 do (`medianMs`).
+ * The median of `expression` over one kind of `unit_values`, rounded to a whole number half up; null with none.
+ * With `timed` only the values above 0 count, as only times above 0 do.
  */
 export function medianSql(kind: 'task' | 'epic', expression: string, timed = false): string {
-  return `(SELECT FLOOR(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ${expression}) + 0.5)
+  return `(SELECT FLOOR(${exactMedianSql(expression)} + 0.5)
      FROM unit_values WHERE kind = '${kind}'${timed ? ' AND ms > 0' : ''})`;
 }
 

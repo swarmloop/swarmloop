@@ -333,4 +333,87 @@ describe('StatsPush over the kept numbers', () => {
       await db.close();
     }
   });
+
+  /** A watched week of Stats over one running run, with the median statements each refresh sends. */
+  async function watchedWeek() {
+    const db = await repositoryDatabase();
+    const data = db.app.get(DataSource);
+    await db.app.get(RunRepository).begin('run-1', 'code-review');
+    const push = new StatsPush(
+      new StatsReport(db.app.get(FigureReads), db.app.get(StatsRepository), db.clock),
+      new LiveHub(),
+    );
+    const sent: Sent[] = [];
+    await push.watch(
+      {
+        id: 'a',
+        emit: (_event: 'stats', entry: LiveStats) =>
+          void ('failed' in entry ? undefined : sent.push({ socket: 'a', ...entry })),
+      },
+      { days: 7, tz: 0 },
+    );
+    return {
+      db,
+      push,
+      write: (sql: string) => data.query(sql),
+      /** The statements that work out a median while the push answers `changes`. */
+      medianReads: async (changes: LiveChange[]) =>
+        (await meterDatabase(data).measure(() => push.refresh(changes, []))).sources.filter((source) =>
+          source.includes('PERCENTILE_CONT'),
+        ),
+      view: () => sent.reduce<StatsView | null>((last, { part }) => applyViewPart(last, part), null),
+    };
+  }
+
+  it('reads no median for the spend of a running run, and re-sends its changed table row', async () => {
+    const week = await watchedWeek();
+    try {
+      await week.write(`UPDATE runs SET spent_usd = 3 WHERE key = 'run-1'`);
+
+      const reads = await week.medianReads([{ kind: 'run', key: 'run-1', columns: ['spentUsd'] }]);
+
+      expect(reads).toEqual([]);
+      expect(week.view()?.runs.map(({ usd }) => usd)).toEqual([3]);
+      await week.push.onModuleDestroy();
+    } finally {
+      await week.db.close();
+    }
+  });
+
+  it('reads the medians once for a run that finished as the pipeline stores it, with no done time', async () => {
+    const week = await watchedWeek();
+    try {
+      expect(week.view()?.totals.medianDoneMs).toBeNull();
+      await week.write(`UPDATE runs SET status = 'done', state = 'done', active_ms = 90000 WHERE key = 'run-1'`);
+
+      const reads = await week.medianReads([
+        { kind: 'run', key: 'run-1', columns: ['status', 'state', 'currentStep', 'endedAt'] },
+      ]);
+
+      expect(reads).toHaveLength(1);
+      expect(week.view()?.totals.medianDoneMs).toBe(90_000);
+      await week.push.onModuleDestroy();
+    } finally {
+      await week.db.close();
+    }
+  });
+
+  it('reads the medians again for the time a stopped step adds to a run already done, and not for a running one', async () => {
+    const week = await watchedWeek();
+    try {
+      await week.write(`UPDATE runs SET active_ms = 40000 WHERE key = 'run-1'`);
+      expect(await week.medianReads([{ kind: 'visit', key: 'run-1', step: 'implement' }])).toEqual([]);
+      await week.write(`UPDATE runs SET status = 'done', state = 'done' WHERE key = 'run-1'`);
+      await week.medianReads([{ kind: 'run', key: 'run-1', columns: ['status', 'state', 'endedAt'] }]);
+      await week.write(`UPDATE runs SET active_ms = 120000 WHERE key = 'run-1'`);
+
+      const reads = await week.medianReads([{ kind: 'visit', key: 'run-1', step: 'implement' }]);
+
+      expect(reads).toHaveLength(1);
+      expect(week.view()?.totals.medianDoneMs).toBe(120_000);
+      await week.push.onModuleDestroy();
+    } finally {
+      await week.db.close();
+    }
+  });
 });

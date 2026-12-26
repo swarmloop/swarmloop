@@ -1,7 +1,9 @@
 import { buildStats, localDay, outcomeOf, rangeStart, type StatsRange } from './stats';
 import { StatsReport } from './report';
+import type { StatsMedians } from '../../history/stats/range-medians';
 import {
   inputsFor,
+  NO_MEDIANS,
   type FixtureLoop,
   type FixtureRun,
   type FixtureStep,
@@ -12,8 +14,13 @@ const NOW = Date.parse('2026-11-10T12:00:00.000Z');
 const WARSAW = -60;
 
 /** The statistics of a fixture of readable rows, built from the kept rows the writers of those rows keep. */
-function statsOf(data: StatsFixture, durations: Map<number, number>, range: StatsRange) {
-  return buildStats(inputsFor(data, durations, range.tzOffset), NOW, range);
+function statsOf(
+  data: StatsFixture,
+  durations: Map<number, number>,
+  range: StatsRange,
+  medians: StatsMedians = NO_MEDIANS,
+) {
+  return buildStats(inputsFor(data, durations, range.tzOffset, medians), NOW, range);
 }
 
 /** The runtime of each run of the fixtures: what a step row carries when it recorded none of its own. */
@@ -116,8 +123,17 @@ describe('buildStats', () => {
     [4, 600_000],
   ]);
 
-  it('counts runs, spend, tokens, returns and first-pass runs', () => {
-    const stats = statsOf(rows(), durations, { days: 7, tzOffset: WARSAW });
+  it('counts runs, spend, tokens, returns and first-pass runs, and places the medians it is given', () => {
+    const stats = statsOf(
+      rows(),
+      durations,
+      { days: 7, tzOffset: WARSAW },
+      {
+        ...NO_MEDIANS,
+        range: { doneMs: 2_100_000, toMergeMs: null },
+        tasks: { medianUsd: 1.63, medianMs: 2_100_000, medianReturns: 1 },
+      },
+    );
 
     expect(stats.totals).toEqual({
       runs: 4,
@@ -320,7 +336,7 @@ describe('buildStats', () => {
     ]);
   });
 
-  it('counts merged and closed runs apart, still in the done bar, with the median time to merge', () => {
+  it('counts merged and closed runs apart, still in the done bar, and places the median time to merge of the range and of each day', () => {
     const data = rows();
     const merge = (at: string) => JSON.stringify({ merged: { 'acme/demo': { sha: 'abc', by: 'ada', at } } });
     Object.assign(data.runs[0], {
@@ -345,10 +361,19 @@ describe('buildStats', () => {
       doneAt: '2026-11-08T16:00:00.000Z',
       mergeOutcome: JSON.stringify({ closed: { repo: 'acme/demo', by: 'grace', at: '2026-11-09T08:00:00.000Z' } }),
     });
-    const stats = statsOf(data, durations, {
-      days: 7,
-      tzOffset: WARSAW,
-    });
+    const stats = statsOf(
+      data,
+      durations,
+      { days: 7, tzOffset: WARSAW },
+      {
+        ...NO_MEDIANS,
+        range: { doneMs: null, toMergeMs: 4_500_000 },
+        days: new Map([
+          ['2026-11-08', 7_200_000],
+          ['2026-11-10', 1_800_000],
+        ]),
+      },
+    );
 
     expect(stats.totals).toMatchObject({ done: 3, merged: 2, closed: 1, medianToMergeMs: 4_500_000 });
     const byDay = Object.fromEntries(stats.days.map((day) => [day.day, day]));
@@ -438,7 +463,12 @@ describe('stats range', () => {
       quarters: async () => [],
       runRows: async () => [],
     };
-    const stats = { runNames: async () => [], stallsSince: async () => [], requirementsOf: async () => new Map() };
+    const stats = {
+      runNames: async () => [],
+      mediansOf: async () => NO_MEDIANS,
+      stallsSince: async () => [],
+      requirementsOf: async () => new Map(),
+    };
     const controller = new StatsReport(figures as never, stats as never, {
       now: () => NOW,
       iso: () => new Date(NOW).toISOString(),
@@ -571,15 +601,6 @@ describe('stats range', () => {
       });
     });
 
-    it('takes the mean and the median spend of a task in cents', () => {
-      const runs = [run(1), run(2), run(3)];
-      const steps = [step(1, 'implement', 2, at), step(2, 'implement', 4, at), step(3, 'implement', 30, at)];
-
-      const { tasks } = view([], runs, steps);
-
-      expect([tasks.finished, tasks.medianUsd]).toEqual([3, 4]);
-    });
-
     it('counts a split run with its subtasks as one task', () => {
       const runs = [run(1), run(2, { parentRunId: 1 }), run(3, { parentRunId: 1, status: 'failed' })];
       const steps = [step(1, 'plan', 1, at), step(2, 'implement', 3, at), step(3, 'implement', 3, at)];
@@ -587,7 +608,7 @@ describe('stats range', () => {
 
       const { epics, tasks } = view(loops, runs, steps);
 
-      expect([epics.finished, epics.medianUsd, epics.back, epics.medianReturns]).toEqual([1, 7, 1, 1]);
+      expect([epics.finished, epics.back]).toEqual([1, 1]);
       expect([tasks.finished, tasks.failed, tasks.back]).toEqual([1, 1, 1]);
     });
 
