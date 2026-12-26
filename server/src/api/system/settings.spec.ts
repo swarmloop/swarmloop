@@ -22,6 +22,8 @@ import { RetentionSetting } from '../../history/accounts/retention-setting';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { fakeConnection } from '../../testing/fakes/fake-connection';
 import { seededBoot } from '../runs-boot.spec-helpers';
+import { inOperation } from '../../core/runtime/operation';
+import { countQueries } from '../../testing/query-count.spec-helpers';
 import { SettingsController } from './settings.controller';
 import { PROCESS_ENV_NAMES, SERVER_NAMES, SettingsService } from './settings.service';
 
@@ -162,6 +164,26 @@ describe('settings', () => {
         /codex has no credential for you.*\/connections#codex/,
       );
       expect(await repo.read('bob')).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('reads each fact once with three runtimes connected: no finding and at most 6 statements', async () => {
+    const { app, controller, credentials } = await world();
+    try {
+      const codex = fakeConnection({ id: 'codex', fields: ['CODEX_API_KEY'] });
+      await credentials.store(codex, 'alice', { CODEX_API_KEY: 'sk-codex-alice-1234' }, null);
+      for (const runtime of ['claude', 'cursor', 'codex']) await storePrices(app, runtime, ['opus']);
+      await controller.read('alice');
+
+      const read = await countQueries(app, () =>
+        inOperation({ kind: 'request', name: 'GET /settings' }, () => controller.read('alice')),
+      );
+
+      expect(read.result.runtimes.map((entry) => entry.runtime)).toEqual(['cursor', 'claude', 'codex']);
+      expect(read.statements).toBeLessThanOrEqual(6);
+      expect(read.findings).toEqual([]);
     } finally {
       await app.close();
     }

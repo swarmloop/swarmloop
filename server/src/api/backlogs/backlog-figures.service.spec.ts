@@ -10,6 +10,7 @@ import { meterDatabase } from '../database-meter.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { FigureReads } from '../../history/kept-figures/figure-reads';
+import { UnitReads } from '../../history/kept-figures/units/unit-reads';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import type { ViewPart } from '../../contract/views/live';
 import { applyViewPart } from '../../contract/views/live-parts';
@@ -21,6 +22,8 @@ import { noWatches, backlogWritten, runChanged } from '../live.gateway.spec-help
 import type { LiveWatches } from '../../live/watch-registry';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
+import { countQueries, operationEnded } from '../../testing/query-count.spec-helpers';
+import { createTestApp } from '../../testing/test-app';
 import { MAX_TZ_OFFSET } from '../stats/stats';
 import {
   NOW,
@@ -109,11 +112,13 @@ function serviceOn(app: App, watches?: LiveWatches) {
     taskFiguresOn(app, clock),
     report,
     app.get(FigureReads),
+    app.get(UnitReads),
   );
   const service = new BacklogFiguresService(
     clock,
     app.get(RunListRows),
     overview,
+    app.get(FigureReads),
     facts,
     app.get(BacklogRepository),
     watches,
@@ -416,4 +421,48 @@ describe('BacklogFiguresService', () => {
         rows.onModuleDestroy();
       }
     }));
+});
+
+describe('GET /backlog-figures', () => {
+  it('answers inside the read budget in its own request operation, with no finding', async () => {
+    const app = await createTestApp();
+    try {
+      const data = app.app.get(DataSource);
+      const shop = await seedMilestone(app.app, { name: 'shop' });
+      const task = (slug: string, position: number, depends: string[] = []) => ({
+        backlogId: shop.backlogId,
+        milestoneId: shop.milestoneId,
+        slug,
+        position,
+        depends,
+      });
+      const at = '2026-11-08T09:00:00.000Z';
+      await seedRun(data, {
+        key: 'first',
+        createdAt: at,
+        mergedAt: '2026-11-10T08:00:00.000Z',
+        task: task('first', 1),
+      });
+      await seedRun(data, { key: 'second', createdAt: at, task: task('second', 2, ['first']) });
+      await seedRun(data, { ...plannedSeed({ key: 'third', createdAt: at }), task: task('third', 3, ['second']) });
+      const { cookie } = await app.sessionCookie('test-admin');
+      const get = () => fetch(`${app.url}/backlog-figures?tz=0`, { headers: { cookie } });
+      await get();
+
+      const ended = operationEnded('GET /backlog-figures');
+      const counted = await countQueries(app.app, async () => {
+        const answer = await get();
+        return { answer, report: await ended };
+      });
+
+      const shown = (await counted.result.answer.json()) as BacklogFiguresView;
+      expect(shown.backlogs.map(({ backlog, active }) => [backlog, active?.total])).toEqual([['shop', 3]]);
+      // The two open tasks wait on each other, so the estimate is worked out over their chain of dependencies.
+      expect(shown.backlogs[0].scope.milestones[0].block.time).toMatchObject({ leftMs: 9_600_000, noEstimate: null });
+      expect(counted.result.report.statements.length).toBeLessThanOrEqual(8);
+      expect(counted.findings).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
 });

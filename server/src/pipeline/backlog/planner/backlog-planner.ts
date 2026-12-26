@@ -3,6 +3,7 @@ import { HttpException, Injectable, Logger, Optional } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { Clock } from '../../../core/clock';
 import { backgroundWork } from '../../../core/runtime/background-work';
+import { inOperation } from '../../../core/runtime/operation';
 import type { StartBy } from '../../../core/errors/pipeline-result';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
@@ -127,7 +128,8 @@ export class BacklogPlanner implements OnModuleDestroy {
 
   /** Starts the work of a backlog, then the turns that were asked for meanwhile, one after the other. */
   private begin(backlogId: number, first: () => Promise<void>): void {
-    const work = (async () => {
+    // Its own operation: what the planner sends is judged apart from the pass or request that woke it.
+    const work = inOperation({ kind: 'planner turn', name: 'planner turn' }, async () => {
       try {
         await this.guarded(first);
         await this.runDue(backlogId);
@@ -138,7 +140,7 @@ export class BacklogPlanner implements OnModuleDestroy {
       } finally {
         this.running.delete(backlogId);
       }
-    })();
+    });
     this.running.set(backlogId, this.work.track(work));
   }
 

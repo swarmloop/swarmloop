@@ -37,10 +37,11 @@ export class CheckoutRepos {
       codeHostBaseUrl(adapter, env).hostname,
     ]);
     const names = listGitProjects(root(this.config), env.CHECKOUTS_ROOT, env.SWARMLOOP_REPOS);
+    const origins = await this.checkouts.originsOf(names).catch(() => new Map<string, string | null>());
     const refs: RepoRef[] = [];
     for (const name of names) {
       try {
-        const origin = await this.checkouts.originOf(name);
+        const origin = origins.get(name);
         if (!origin) {
           continue;
         }

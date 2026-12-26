@@ -6,7 +6,7 @@ import type { DataSourceOptions } from 'typeorm';
 import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
 import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { resolveRepoRoot } from '../config/env/repo-root';
-import { assertDataMoved } from './database/data-move-guard';
+import { assertDataMoved } from './database/startup/data-move-guard';
 import { GuardedDataSource } from './database/guarded-data-source';
 import { installPostgresTypes } from './database/postgres-types';
 import { TextSubscriber } from './database/text-subscriber';
@@ -28,6 +28,7 @@ import { RuntimeModelsRepository } from './catalogs/runtime-models.repository';
 import { CheckoutRepository } from './accounts/checkout.repository';
 import { StatsRepository } from './stats/stats.repository';
 import { FigureReads } from './kept-figures/figure-reads';
+import { UnitReads } from './kept-figures/units/unit-reads';
 import { QuarterCommitSubscriber } from './kept-figures/quarter-commits';
 import { AgentStepRepository } from './visits/agent-step.repository';
 import { ServerSettingRepository } from './accounts/server-setting.repository';
@@ -58,7 +59,7 @@ import { EtaHistoryRepository } from './stats/eta-history.repository';
 import { FinalFiguresStore } from './figures/final-figures.store';
 import { RunEtaStore } from './kept-figures/run-eta.store';
 import { FinalFiguresBackfill } from './figures/final-figures.backfill';
-import { KeptFiguresCatchUp } from './kept-figures/catch-up';
+import { KeptFiguresCatchUp } from './kept-figures/recount/catch-up';
 import { LegacyFiles } from './upgrade/legacy-files';
 import { StateImport } from './upgrade/state-import';
 import { OutputImport } from './upgrade/output-import';
@@ -140,6 +141,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     CheckCommandRepository,
     StatsRepository,
     FigureReads,
+    UnitReads,
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,
@@ -191,6 +193,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     CheckCommandRepository,
     StatsRepository,
     FigureReads,
+    UnitReads,
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,

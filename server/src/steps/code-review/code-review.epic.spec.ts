@@ -136,7 +136,6 @@ describe('a resumed reviewer chat of a subtask', () => {
       await seedSession(app.get(AgentStepRepository), key, 'code-review-code', {
         runtime: 'claude',
         chatId: CHAT,
-        usd: 3,
       });
       await seed(app, key);
       const runs = app.get(RunRepository);

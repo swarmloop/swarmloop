@@ -101,7 +101,7 @@ describe('PeopleService', () => {
     withPeople({ SWARMLOOP_TOKEN: 'short' }, async (people, tokens) => {
       await people.seen('ann');
       await people.seen('bob');
-      expect(await tokens.personOf('short')).toBe('ann');
+      expect((await tokens.tokenOf('short'))?.login).toBe('ann');
       expect(await tokens.list('ann')).toMatchObject([{ name: 'from SWARMLOOP_TOKEN', expiresAt: null }]);
       expect(await tokens.list('bob')).toEqual([]);
     }));
@@ -112,13 +112,13 @@ describe('PeopleService', () => {
       const [imported] = await tokens.list('ann');
       await tokens.revoke('ann', imported.id);
       await people.onModuleInit();
-      expect(await tokens.personOf('short')).toBeNull();
+      expect(await tokens.tokenOf('short')).toBeNull();
     }));
 
   it('imports SWARMLOOP_TOKEN on start when an admin exists and does nothing when none does', () =>
     withPeople({ SWARMLOOP_TOKEN: 'short' }, async (people, tokens, db) => {
       await people.onModuleInit();
-      expect(await tokens.personOf('short')).toBeNull();
+      expect(await tokens.tokenOf('short')).toBeNull();
       await db.app.get<Repository<PersonEntity>>(getRepositoryToken(PersonEntity)).save({
         login: 'ann',
         role: 'admin',
@@ -126,6 +126,6 @@ describe('PeopleService', () => {
         envTokenImportedAt: null,
       });
       await people.onModuleInit();
-      expect(await tokens.personOf('short')).toBe('ann');
+      expect((await tokens.tokenOf('short'))?.login).toBe('ann');
     }));
 });

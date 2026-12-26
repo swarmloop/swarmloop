@@ -4,6 +4,7 @@ import type { RunsView, RunSummary } from '../contract/api';
 import type { ClientToServerEvents, ServerToClientEvents } from '../contract/views/live';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { Clock } from '../core/clock';
+import { inOperation } from '../core/runtime/operation';
 import { PhaseTimes, SLOW_MS } from '../core/output/phase-times';
 import type { LiveBatch } from '../live/batches';
 import type { LiveChange } from '../live/change';
@@ -89,14 +90,18 @@ export class LivePublisher {
         await phases.time('backlogs', () => this.publishBacklogs(batch));
       }
       if (changes.length > 0 || backlogChanges.length > 0) {
-        await this.statsPush.refresh(changes, backlogChanges);
+        await inOperation({ kind: 'live', name: 'live stats' }, () => this.statsPush.refresh(changes, backlogChanges));
       }
       if (this.doneChanges.hasBaseline() && this.changes.hasBaseline()) {
         const accepted = await this.doneChanges.acceptanceMoved(backlogChanges, (backlog, numbers) =>
           this.doneLately.acceptedAmong(backlog, numbers),
         );
         if (doneTouched || accepted) {
-          await phases.time('done lately', () => this.publishDone(this.changes.view(), phases));
+          await phases.time('done lately', () =>
+            inOperation({ kind: 'live', name: 'live done lately' }, () =>
+              this.publishDone(this.changes.view(), phases),
+            ),
+          );
         }
         if (keys.length > 0 || backlogChanges.length > 0) {
           await phases.time('overview', () => this.overviewPush.refresh(this.changes.view(), changes, backlogChanges));
@@ -155,23 +160,25 @@ export class LivePublisher {
   ): Promise<boolean> {
     const touchesDone = this.changes.touchesDone(update.rows, update.removed);
     this.changes.apply(update.rows, update.removed);
-    await phases.time('send', async () => {
-      this.flows.prune();
-      const keys = [...new Set(changes.map((change) => change.key))];
-      for (const key of keys) {
-        if (this.watched(key)) {
-          await this.flows.publish(key, ofKey(changes, key));
+    await phases.time('send', () =>
+      inOperation({ kind: 'live', name: 'live flow' }, async () => {
+        this.flows.prune();
+        const keys = [...new Set(changes.map((change) => change.key))];
+        for (const key of keys) {
+          if (this.watched(key)) {
+            await this.flows.publish(key, ofKey(changes, key));
+          }
         }
-      }
-      // A subtask's step, cost and time show on its parent's page as its task section and figures.
-      for (const [parent, subtasks] of this.parentsToRefresh(keys, changes, update.rows)) {
-        if (this.flows.has(parent)) {
-          await this.refreshTasks(parent, subtasks, update.rows);
-        } else {
-          await this.flows.publish(parent, subtasks);
+        // A subtask's step, cost and time show on its parent's page as its task section and figures.
+        for (const [parent, subtasks] of this.parentsToRefresh(keys, changes, update.rows)) {
+          if (this.flows.has(parent)) {
+            await this.refreshTasks(parent, subtasks, update.rows);
+          } else {
+            await this.flows.publish(parent, subtasks);
+          }
         }
-      }
-    });
+      }),
+    );
     return touchesDone;
   }
 

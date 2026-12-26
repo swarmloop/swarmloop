@@ -303,7 +303,7 @@ describe('AgentProcessRunner limit continuation', () => {
     const { result } = await start(
       'unreported',
       [{ chunks: [chatStream('chat-9', 'first-stream')] }, { chunks: [`${session}\n`] }],
-      { resumeChatId: 'chat-9', timeLimitMs: 0, prior: { usd: 5, tokensIn: 500, tokensOut: 50 }, chatSpentUsd: 5 },
+      { resumeChatId: 'chat-9', timeLimitMs: 0, prior: { usd: 5, tokensIn: 500, tokensOut: 50 } },
     );
     // The killed launch left the chat with no reported total, so 5.4 counts whole and not as 0.4.
     expect(result.usd).toBeGreaterThan(5);

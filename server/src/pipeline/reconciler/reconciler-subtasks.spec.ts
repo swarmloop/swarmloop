@@ -167,7 +167,7 @@ describe('the agents of an epic parent and of its subtasks', () => {
     mkdirSync(join(dir, 'data'), { recursive: true });
     mkdirSync(agentStateDir(dir, KEY, sessionHome('plan')), { recursive: true });
     const steps = memoryAgentSteps();
-    await seedSession(steps, KEY, 'plan', { runtime: 'claude', chatId: 'chat-1', usd: 0 });
+    await seedSession(steps, KEY, 'plan', { runtime: 'claude', chatId: 'chat-1' });
     const parent = { key: KEY, targetPath: dir, agentCalls: 0, spentUsd: 0, epicAt: '2026-11-13T10:00:00.000Z' };
     const launch = jest.fn().mockResolvedValue({
       responseText: 'use the shared helper',

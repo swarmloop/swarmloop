@@ -5,8 +5,17 @@ import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import type { RepositoryOrigins } from '../../../steps/shared/git-work/repository-origins';
 import type { RunNames } from '../../../steps/shared/reports/run-names';
 import { FakeBacklogHost } from '../../../testing/fakes/fake-backlog-host';
-import { mainWaitFor, readMains } from './readings';
+import { brokenBuildOf, mainWaitFor, readMains } from './readings';
 import type { MainReading } from '../scheduling/task-readiness';
+
+describe('brokenBuildOf', () => {
+  it('reads the environment build a run waits on from its stored body, and none from no body', () => {
+    const failure = { repository: 'web', file: 'Dockerfile', content: 'abc', output: 'no such image' };
+    expect(brokenBuildOf(JSON.stringify(failure))).toEqual(failure);
+    expect(brokenBuildOf(null)).toBeNull();
+    expect(brokenBuildOf('')).toBeNull();
+  });
+});
 
 describe('mainWaitFor', () => {
   it('gives no wait for a main that passes', () => {

@@ -68,7 +68,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     await this.assertBranch(trees, branch);
     const phases = await this.flows.activePhases(opened.run.id);
     const stored = input.commit;
-    const again = await this.resume(opened, stored);
+    const again = this.resume(opened, stored);
     if (!phases.includes('ci') && !again) {
       const body = await this.preview(trees, branch, named);
       if (body === null) {
@@ -172,7 +172,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
   }
 
   /** A failed or still-open commit retries its own path list. Arriving from the previous phase reads the tree again. */
-  private async resume(opened: OpenedStep, stored: string | null): Promise<boolean> {
+  private resume(opened: OpenedStep, stored: string | null): boolean {
     if (!stored?.trim() || opened.previousStep !== 'commit') {
       return false;
     }
@@ -182,8 +182,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     if (opened.previousStatus !== 'waiting') {
       return false;
     }
-    const stats = await this.visits.listStats(opened.run.id);
-    const last = [...stats].reverse().find((item) => item.step === 'commit');
+    const last = [...opened.stats].reverse().find((item) => item.step === 'commit');
     return last?.status === 'waiting' || last?.status === 'failed';
   }
 

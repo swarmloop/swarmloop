@@ -11,7 +11,6 @@ const stored = (chat: Chat): StoredSession => ({
   resumed: true,
   completed: true,
   killReason: null,
-  usd: null,
   resultName: null,
   ...chat,
 });
@@ -30,7 +29,14 @@ export function memoryAgentSteps(seeded: { key: string; step: string; chat: Chat
       launches.set(at(key, step), (launches.get(at(key, step)) ?? 0) + 1);
       return Promise.resolve();
     },
-    launches: (key: string, step: string) => Promise.resolve(launches.get(at(key, step)) ?? 0),
+    launchesOf: (key: string) =>
+      Promise.resolve(
+        new Map(
+          [...launches].flatMap(([held, count]) =>
+            held.startsWith(`${key}\u0000`) ? [[held.split('\u0000')[1], count]] : [],
+          ),
+        ),
+      ),
     session: (chatKey: string, home: string) => Promise.resolve(sessions.get(at(chatKey, home)) ?? null),
     saveSession: (chatKey: string, home: string, state: StoredSession) => {
       sessions.set(at(chatKey, home), state);

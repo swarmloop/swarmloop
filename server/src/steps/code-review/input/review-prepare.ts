@@ -3,7 +3,6 @@ import type { AppConfig } from '../../../config/env/env';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { FlowRepository } from '../../../history/documents/flow.repository';
 import type { RunRepository } from '../../../history/runs/run.repository';
-import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { root } from '../../../history/files/run-paths';
 import { assertInsideWork, workRoots } from '../../../sandbox/mounts/allowed-path';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
@@ -27,7 +26,6 @@ export interface PrepareDeps {
   runs: RunRepository;
   flows: FlowRepository;
   documents: DocumentRepository;
-  visits: VisitRepository;
   worktrees: CheckoutService;
   events: StepEventLog;
   config: AppConfig;
@@ -72,8 +70,8 @@ export async function prepareReview(deps: PrepareDeps, notes: string | null, ctx
   }
   const mounts = checkout ? pathMount(checkout) : await repoMounts(deps.runs, deps.documents, root(deps.config), key);
   const fresh = ((await ctx.reread(ARTIFACTS.rebaseConflict)) ?? '').trim() === 'review';
-  const retry = fresh ? false : await retrying(deps.visits, opened);
-  const attemptId = retry ? await interruptedAttempt(deps.visits, opened) : null;
+  const retry = fresh ? false : retrying(opened);
+  const attemptId = retry ? interruptedAttempt(opened) : null;
   const returned = await returnedNotes(deps.documents, opened.run.id);
   const diff = await reviewDiffSection(mounts, [], opened.run.prompt);
   const fingerprint = await (opened.run.targetPath ? checkoutFingerprint : worktreesFingerprint)(

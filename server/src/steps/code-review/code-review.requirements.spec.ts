@@ -69,7 +69,6 @@ async function round(key: string, requirementsAnswers: string[], options: Option
       await seedSession(app.get(AgentStepRepository), key, 'code-review-code', {
         runtime: 'cursor',
         chatId: 'code-chat',
-        usd: 3,
         resultName: 'review_code',
       });
     }

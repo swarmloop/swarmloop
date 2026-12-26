@@ -13,8 +13,9 @@ import { runKind } from '../eta/working-time';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { FlowRepository } from '../history/documents/flow.repository';
 import type { SeenRun } from '../history/figures/final-figures';
+import type { RunEntity } from '../history/runs/run.entity';
 import { FinalFiguresStore } from '../history/figures/final-figures.store';
-import { type EtaRun, RunEtaStore } from '../history/kept-figures/run-eta.store';
+import { type EtaRun, etaColumn, RunEtaStore } from '../history/kept-figures/run-eta.store';
 import { storedState } from '../history/run-state';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { epicTaskInputs } from './epic-task-inputs';
@@ -29,6 +30,10 @@ interface Tracked {
   id: number;
   inputs: string;
   started: boolean;
+  /** The row of the run as it was last heard. It shows its estimate only when a writer of the run's row gave it. */
+  row: SeenRun & Partial<Pick<RunEntity, 'eta'>>;
+  /** The estimate column this keeper stored last: a row heard before that write may not show it. */
+  kept?: { eta: string | null };
 }
 
 /** What a change of a run is compared on: when one of these moves, the estimate may change. A split makes a run an epic. */
@@ -85,10 +90,15 @@ export class RunEtaKeeper implements OnModuleDestroy {
     await this.owner.close();
   }
 
-  private hear(run: SeenRun): void {
+  private hear(run: Tracked['row']): void {
     const inputs = inputsOf(run);
-    if (this.closed || this.tracked.get(run.key)?.inputs === inputs) return;
-    this.tracked.set(run.key, { id: run.id, inputs, started: true });
+    const followed = this.tracked.get(run.key);
+    if (this.closed) return;
+    if (followed?.inputs === inputs) {
+      followed.row = run;
+      return;
+    }
+    this.tracked.set(run.key, { id: run.id, inputs, started: true, row: run, kept: followed?.kept });
     this.enqueue(run.id);
     if (typeof run.parentRunId === 'number') this.enqueue(run.parentRunId);
   }
@@ -109,8 +119,19 @@ export class RunEtaKeeper implements OnModuleDestroy {
       });
   }
 
+  private followedBy(runId: number): Tracked | undefined {
+    return [...this.tracked.values()].find((followed) => followed.id === runId);
+  }
+
+  /** The run as the last change showed it, with the estimate this keeper stored since; none when that change carried no estimate. */
+  private heardRun(runId: number): EtaRun | undefined {
+    const followed = this.followedBy(runId);
+    if (!followed || followed.row.eta === undefined) return undefined;
+    return { ...followed.row, eta: followed.kept ? followed.kept.eta : followed.row.eta };
+  }
+
   private async work(runId: number): Promise<void> {
-    const facts = await this.store.factsOf(runId);
+    const facts = await this.store.factsOf(runId, this.heardRun(runId));
     if (!facts) {
       for (const [key, followed] of this.tracked) if (followed.id === runId) this.forget(key);
       return;
@@ -157,6 +178,8 @@ export class RunEtaKeeper implements OnModuleDestroy {
   /** Stores the estimate of a run. A subtask whose estimate changed moves its epic's, so the epic is worked out again. */
   private async keep(run: EtaRun, eta: RunEta | null): Promise<void> {
     const changed = await this.store.keep(run, eta);
+    const followed = changed ? this.followedBy(run.id) : undefined;
+    if (followed) followed.kept = { eta: etaColumn(eta) };
     if (changed && typeof run.parentRunId === 'number') this.enqueue(run.parentRunId);
   }
 

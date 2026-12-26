@@ -49,7 +49,6 @@ async function improveWith(key: string, answers: string[], chat = false) {
     await seedSession(app.get(AgentStepRepository), key, 'implement', {
       runtime: 'cursor',
       chatId: 'implement-chat',
-      usd: 1,
       resultName: 'implementation_improve',
     });
   }

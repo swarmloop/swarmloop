@@ -1,6 +1,6 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
-import { recountRuns } from '../kept-figures/run-recount';
-import { recountTurns } from '../kept-figures/turn-recount';
+import { recountRuns } from '../kept-figures/recount/run-recount';
+import { recountTurns } from '../kept-figures/recount/turn-recount';
 
 const COLUMNS: { table: string; name: string; type: string }[] = [
   { table: 'runs', name: 'tokens', type: 'integer' },

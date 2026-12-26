@@ -6,6 +6,8 @@ import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 export interface BacklogStart {
   /** The key of the planned run the task already is: the start goes on in that run, not in a new one. */
   key: string;
+  /** The revision of the task as the pass read it: the start refuses a task a person or the planner changed since. */
+  revision: number;
   /** The task's title, which names the run when it has none. */
   title: string;
   prompt: string;
@@ -20,7 +22,7 @@ export interface BacklogStart {
   mains: MainAtStart[];
 }
 
-/** `started` when the run left its wait for the backlog; `paused` when the backlog is paused, and the task stays planned. */
+/** `started` when the run left its wait for the backlog; `paused` when the backlog is paused or the task is not as the pass read it, and the task stays planned. */
 type BacklogStartOutcome = 'started' | 'paused';
 
 type BacklogStartFunction = (start: BacklogStart) => Promise<BacklogStartOutcome>;

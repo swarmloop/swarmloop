@@ -1,4 +1,5 @@
 import type { OverviewFacts } from '../../../contract/api';
+import type { RangeUnits } from '../../../history/kept-figures/units/unit-reads';
 import { round } from '../../stats/groups';
 import { epicMs } from '../../stats/units';
 
@@ -37,6 +38,8 @@ export interface AllTimeFacts {
   epics: EpicFactsRow;
   /** The median time of a task and of an epic, by the definitions of the units module. */
   times: { taskMs: number | null; epicMs: number | null };
+  /** The tasks and the epics merged, all time, as the units of a range count them: the kept totals and medians. */
+  units: RangeUnits;
 }
 
 /** The three facts: the first-try share of the range against all time, what an epic costs in tasks, and the priciest epic. */

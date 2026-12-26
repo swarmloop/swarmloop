@@ -164,7 +164,7 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
     const fingerprint = await worktreesFingerprint(paths);
     const counted = await ctx.gate(ARTIFACTS.reviewReport, fingerprint);
     if (!counted) {
-      const stale = await this.staleReview.reason(ctx.opened.run);
+      const stale = await this.staleReview.reason(ctx.opened);
       if (!stale) {
         throw new SwarmloopError('review report is missing');
       }

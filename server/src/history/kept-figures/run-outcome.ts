@@ -3,20 +3,30 @@ import { mergedRunSql, readOutcome, skippedRunSql } from '../run-state';
 import { rows, write } from '../database/raw-query';
 import { RunEntity } from '../entities';
 import { addPendingRun } from '../checks-figures/pending-runs';
+import { refreshKeptMedians } from './units/kept-medians';
+import { refreshKeptMilestones } from './units/kept-milestones';
 import {
   addToQuarter,
   addToTotals,
   NO_SPLIT,
   quarterOf,
-  runScope,
+  scopeOfRow,
   type QUARTER_NUMBERS,
   type TOTAL_NUMBERS,
 } from './figure-writes';
 
-/** The columns of a run row that decide what its outcome adds to the kept figures. */
+/** The columns of a run row that decide what its outcome adds to the kept figures, and what its units are worth. */
 export type OutcomeColumns = Pick<
   RunEntity,
-  'status' | 'state' | 'mergeOutcome' | 'doneAt' | 'endedAt' | 'requirementsMet' | 'requirementsTotal'
+  | 'status'
+  | 'state'
+  | 'mergeOutcome'
+  | 'doneAt'
+  | 'endedAt'
+  | 'requirementsMet'
+  | 'requirementsTotal'
+  | 'spentUsd'
+  | 'activeMs'
 >;
 
 /** The names of the `OutcomeColumns`. */
@@ -28,6 +38,8 @@ export const OUTCOME_COLUMNS = [
   'endedAt',
   'requirementsMet',
   'requirementsTotal',
+  'spentUsd',
+  'activeMs',
 ] as const satisfies readonly (keyof OutcomeColumns)[];
 
 type QuarterNumbers = Partial<Record<(typeof QUARTER_NUMBERS)[number], number>>;
@@ -35,7 +47,18 @@ type TotalNumbers = Partial<Record<(typeof TOTAL_NUMBERS)[number], number>>;
 
 /** A run row with the columns its outcome figures are worked out from. */
 type OutcomeRow = OutcomeColumns &
-  Pick<RunEntity, 'key' | 'updatedAt' | 'parentRunId' | 'spentUsd' | 'subtasksUsd' | 'returns' | 'subtasksReturns'>;
+  Pick<
+    RunEntity,
+    | 'id'
+    | 'key'
+    | 'updatedAt'
+    | 'parentRunId'
+    | 'backlogId'
+    | 'milestoneId'
+    | 'subtasksUsd'
+    | 'returns'
+    | 'subtasksReturns'
+  >;
 
 /** A run's subtasks, and those of them that were not skipped. */
 interface Family {
@@ -54,6 +77,21 @@ const isClosed = (row: OutcomeColumns): boolean =>
   row.state === 'done' && !isMerged(row) && 'closed' in (readOutcome(row.mergeOutcome) ?? {});
 
 const returnsOf = (row: OutcomeRow): number => row.returns + row.subtasksReturns;
+
+/**
+ * Whether the change of the outcome from `old` to `now` moves what the kept medians are made of: a run that is merged now
+ * or was before, or the done time, spend or active time of a run that was merged and still is. A run that reaches done
+ * before its merge is not counted yet.
+ */
+const movesMedians = (now: OutcomeRow, old: OutcomeRow): boolean =>
+  isMerged(now) !== isMerged(old) ||
+  (isMerged(now) && (now.doneAt !== old.doneAt || now.spentUsd !== old.spentUsd || now.activeMs !== old.activeMs));
+
+/** Works the units of the milestone the run counts in out again; `except` is the run on its way out. */
+async function refreshMilestoneOf(manager: EntityManager, row: OutcomeRow, except?: number): Promise<void> {
+  const { milestoneId } = await scopeOfRow(manager, row);
+  if (milestoneId !== null) await refreshKeptMilestones(manager, [milestoneId], except);
+}
 
 /** What the run adds to the quarter rows, by the quarter it counts in: only a top-level run is counted there. */
 function quarterFiguresOf(row: OutcomeRow): Map<string, QuarterNumbers> {
@@ -140,26 +178,27 @@ interface Counted {
 
 /**
  * Adds what `now` counts, less what `old` counted (null: nothing), to the quarter rows and the totals of the scopes of
- * the run, in the caller's transaction.
+ * the run `of`, in the caller's transaction. The scope is read only when a figure differs.
  */
 async function addOutcomeDifference(
   manager: EntityManager,
-  runId: number,
+  of: OutcomeRow,
   now: Counted | null,
   old: Counted | null,
 ): Promise<void> {
-  const scope = await runScope(manager, runId);
-  const split = { ...NO_SPLIT, backlogId: scope.backlogId, milestoneId: scope.milestoneId };
   const added = now ? quarterFiguresOf(now.row) : new Map<string, QuarterNumbers>();
   const taken = old ? quarterFiguresOf(old.row) : new Map<string, QuarterNumbers>();
-  for (const at of new Set([...added.keys(), ...taken.keys()])) {
-    const diff = difference(added.get(at) ?? {}, taken.get(at) ?? {});
-    if (differs(diff)) await addToQuarter(manager, at, split, diff);
-  }
+  const quarters = [...new Set([...added.keys(), ...taken.keys()])]
+    .map((at): [string, QuarterNumbers] => [at, difference(added.get(at) ?? {}, taken.get(at) ?? {})])
+    .filter(([, diff]) => differs(diff));
   const totals = difference(
     now ? totalFiguresOf(now.row, now.family) : {},
     old ? totalFiguresOf(old.row, old.family) : {},
   );
+  if (quarters.length === 0 && !differs(totals)) return;
+  const scope = await scopeOfRow(manager, of);
+  const split = { ...NO_SPLIT, backlogId: scope.backlogId, milestoneId: scope.milestoneId };
+  for (const [at, diff] of quarters) await addToQuarter(manager, at, split, diff);
   if (!differs(totals)) return;
   const priciestEpic =
     now && isMergedEpic(now.row, now.family)
@@ -172,14 +211,16 @@ async function addOutcomeDifference(
  * Adds what the outcome of a run now counts, less what the outcome it had counted (`before`: the outcome columns that
  * moved, as they were), to the quarter rows and the totals of its scopes, in the caller's transaction, after the write
  * of the outcome. An outcome that did not move adds nothing; one that is left, as a failed run that resumes, takes back
- * what it counted. The rules are those of the fill of the kept figures.
+ * what it counted. The rules are those of the fill of the kept figures. `held` is the row after the write, when the
+ * caller has it; without it the run is read by id.
  */
 export async function addOutcomeChange(
   manager: EntityManager,
   runId: number,
   before: Partial<OutcomeColumns>,
+  held?: RunEntity,
 ): Promise<void> {
-  const now = await manager.getRepository(RunEntity).findOneBy({ id: runId });
+  const now = held ?? (await manager.getRepository(RunEntity).findOneBy({ id: runId }));
   // A column a loaded copy did not read is undefined on it, and says nothing of the row.
   const known = Object.fromEntries(
     OUTCOME_COLUMNS.flatMap((column) => (before[column] === undefined ? [] : [[column, before[column]]])),
@@ -191,14 +232,20 @@ export async function addOutcomeChange(
   // A move between states that neither count adds nothing: the family and the scope are not read for it.
   if (!isEnded(now) && !isEnded(old)) return;
   const family = await familyOf(manager, runId);
-  await addOutcomeDifference(manager, runId, { row: now, family }, { row: old, family });
+  await addOutcomeDifference(manager, now, { row: now, family }, { row: old, family });
+  if (!movesMedians(now, old)) return;
+  await refreshKeptMedians(manager);
+  await refreshMilestoneOf(manager, now);
 }
 
 /** Takes back what the outcome of a run counted, before its rows go. A run that is not done or failed counted nothing. */
 export async function takeBackOutcome(manager: EntityManager, runId: number): Promise<void> {
   const row = await manager.getRepository(RunEntity).findOneBy({ id: runId });
   if (!row || !isEnded(row)) return;
-  await addOutcomeDifference(manager, runId, null, { row, family: await familyOf(manager, runId) });
+  await addOutcomeDifference(manager, row, null, { row, family: await familyOf(manager, runId) });
+  if (!isMerged(row)) return;
+  await refreshKeptMedians(manager, runId);
+  await refreshMilestoneOf(manager, row, runId);
 }
 
 /**
@@ -219,7 +266,7 @@ export async function takeBackChildOutcome(
   };
   await addOutcomeDifference(
     manager,
-    parent.id,
+    parent,
     { row: without, family: await familyOf(manager, parent.id, child.id) },
     { row: parent, family: await familyOf(manager, parent.id) },
   );

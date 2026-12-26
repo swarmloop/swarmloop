@@ -35,7 +35,7 @@ function recordingCalls(stored: number[], failFirst: boolean): AgentCallReposito
 
 /** The call's own draft and clock are used only when it finishes, so a request's write needs neither. */
 function openCall(calls: AgentCallRepository, logger: Logger, work: WorkOwner): OpenCall {
-  const before = { spentUsd: 0, chatSpentUsd: 0, prior: NO_USAGE };
+  const before = { spentUsd: 0, prior: NO_USAGE };
   return new OpenCall(1, before, undefined as never, calls, undefined as never, logger, work);
 }
 

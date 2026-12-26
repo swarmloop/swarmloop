@@ -37,6 +37,24 @@ describe('the run page files', () => {
     }
   });
 
+  it('reads the run by its key once for a page, its files and links included', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-flow-page-reads-'));
+    const app = await seededBoot(root);
+    try {
+      await save(app.get(RunRepository), 'proj-3', 'implement', 'running');
+      const queries = app.get(RunQueriesService);
+      await queries.flow('proj-3');
+
+      const read = await meterDatabase(app.get(DataSource)).measure(() => queries.flow('proj-3'));
+
+      expect(read.sources.filter((source) => /FROM "runs".*"key" = \$1/.test(source))).toHaveLength(1);
+      expect(read.result.files).toEqual(await app.get(RunFiles).view('proj-3'));
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("shows the run's kept active time with no visit row behind it", async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-flow-page-time-'));
     const app = await seededBoot(root);

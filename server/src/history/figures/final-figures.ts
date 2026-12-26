@@ -3,16 +3,17 @@ import type { StoredStateColumns } from '../run-state';
 import type { RunEntity } from '../runs/run.entity';
 import type { FinishedStep } from './finished-steps';
 
-/** What a run's own rows add up to once it is done: the figures the lists, the backlog page and the estimate show of it. */
+/**
+ * What a run's own rows add up to once it is done: the figures Done lately, the backlog page and the estimate show of it.
+ * Its spend, active time and returns are kept on the run's columns, not here.
+ */
 export interface FinalFigures {
-  /** What the run's rows in the call log cost. */
-  usd: number;
+  /** Only a row stored before the columns were the one place holds these three; nothing reads them. */
+  usd?: number;
+  durationMs?: number;
+  returns?: number;
   /** From the run's creation to its done time. */
   elapsedMs: number;
-  /** The active time of the run's steps. */
-  durationMs: number;
-  /** How many times a step sent the run back. */
-  returns: number;
   mergeRequests: string[];
   /** The step entries and the wait stretches the estimate is learned from. */
   steps: FinishedStep[];

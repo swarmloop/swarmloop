@@ -35,21 +35,20 @@ export const AGENT_RUNNER = Symbol('AGENT_RUNNER');
 
 export type AgentRunInput = BaseAgentRunInput & { tools: AgentTools };
 
-/** What a chat holds before a launch: the session totals it last reported, and what it has cost so far. */
+/** What a chat holds before a launch: the session totals it last reported. */
 interface ChatSpend {
   prior: ChatUsage;
-  usd: number;
 }
 
-const NO_CHAT_SPEND: ChatSpend = { prior: NO_USAGE, usd: 0 };
+const NO_CHAT_SPEND: ChatSpend = { prior: NO_USAGE };
 
 function chatSpendOf(input: AgentRunInput): ChatSpend {
-  return { prior: input.prior ?? NO_USAGE, usd: input.chatSpentUsd ?? 0 };
+  return { prior: input.prior ?? NO_USAGE };
 }
 
 /** A launch that reported no session totals leaves the chat with none: the next session total counts whole. */
-function chatSpendAfter(chat: ChatSpend, attempt: AgentRunResult): ChatSpend {
-  return { prior: attempt.reported ?? NO_USAGE, usd: chat.usd + attempt.usd };
+function chatSpendAfter(attempt: AgentRunResult): ChatSpend {
+  return { prior: attempt.reported ?? NO_USAGE };
 }
 
 /** Why the loop launches again in the same chat, in plain words. */
@@ -126,7 +125,6 @@ export class AgentProcessRunner {
             prompt,
             resumeChatId: chatId,
             prior: chat.prior,
-            chatSpentUsd: chat.usd,
             agentCalls: input.agentCalls + calls,
           },
           runtime,
@@ -134,7 +132,7 @@ export class AgentProcessRunner {
         );
         merged = foldAttempt(merged, attempt);
         calls += attempt.calls;
-        chat = chatSpendAfter(chat, attempt);
+        chat = chatSpendAfter(attempt);
         if (attempt.limit) {
           // A limit is no attempt: relaunching into it only burns launches. The caller picks another agent or waits.
           return merged;

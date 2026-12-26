@@ -96,8 +96,8 @@ export interface BacklogItemsPart {
   requirements?: BacklogView['requirements'];
   /** The decisions added, oldest first. */
   decisions: BacklogDecisionView[];
-  /** How many decisions the backlog has now. */
-  decisionCount: number;
+  /** The id of the newest decision the part carries; null when it carries none. */
+  lastDecisionId: number | null;
   /** The events added, newest first. */
   events: BacklogEventView[];
   /** The descriptions of the tasks whose description a write changed. */

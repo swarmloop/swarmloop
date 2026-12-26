@@ -19,6 +19,7 @@ import { REASON } from '../../contract/states/run-state';
 import { startWaitColumns, storedState, writeRunState } from '../run-state';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
+import { onOperationEnd, type OperationReport } from '../../core/runtime/operation';
 
 describe('RunRepository', () => {
   it('creates, reads, updates and removes a run through the facade', async () => {
@@ -163,6 +164,37 @@ describe('RunRepository', () => {
         const changed = await runs.changeUnlessBacklogPaused('run-1', (run) => {
           run.prompt = 'new';
         });
+        expect(changed?.prompt).toBe('new');
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('writes nothing and gives null for a run whose task was skipped or whose run has ended', async () => {
+      const { db, runs } = await ofBacklog(false);
+      try {
+        const rows = db.app.get(DataSource).getRepository(RunEntity);
+        await rows.update({ key: 'run-1' }, { taskStatus: 'skipped' });
+        expect(await runs.changeUnlessBacklogPaused('run-1', (run) => void (run.prompt = 'new'))).toBeNull();
+
+        await rows.update({ key: 'run-1' }, { taskStatus: null });
+        await runs.change('run-1', (run) => writeRunState(run, { status: 'done' }));
+        expect(await runs.changeUnlessBacklogPaused('run-1', (run) => void (run.prompt = 'new'))).toBeNull();
+        expect((await runs.findRun('run-1'))?.prompt).not.toBe('new');
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('writes nothing and gives null for a task whose revision moved since the start read it', async () => {
+      const { db, runs } = await ofBacklog(false);
+      try {
+        const rows = db.app.get(DataSource).getRepository(RunEntity);
+        await rows.update({ key: 'run-1' }, { taskRevision: 1 });
+        expect(await runs.changeUnlessBacklogPaused('run-1', (run) => void (run.prompt = 'new'), 0)).toBeNull();
+        expect((await runs.findRun('run-1'))?.prompt).not.toBe('new');
+
+        const changed = await runs.changeUnlessBacklogPaused('run-1', (run) => void (run.prompt = 'new'), 1);
         expect(changed?.prompt).toBe('new');
       } finally {
         await db.close();
@@ -591,7 +623,7 @@ describe('RunRepository', () => {
         { kind: 'run', key: 'run-1', columns: ['generation'] },
         { kind: 'run', key: 'run-1', columns: ['workspace'] },
         { kind: 'run', key: 'run-1', columns: ['workspace', 'filesRemovedAt'] },
-        { kind: 'run', key: 'run-1', columns: ['taskNote'] },
+        { kind: 'run', key: 'run-1', columns: ['taskNote'], row: expect.objectContaining({ taskNote: 'changed' }) },
       ]);
     } finally {
       await db.close();
@@ -697,5 +729,84 @@ describe('RunRepository', () => {
       expect(parsePassFailure('{not json')).toBeNull();
       expect(parsePassFailure('{"message":1}')).toBeNull();
     });
+  });
+});
+
+describe('a write of a run counted as a status change', () => {
+  /** The status changes that end while `work` runs. */
+  async function statusChanges(work: () => Promise<unknown>): Promise<OperationReport[]> {
+    const ended: OperationReport[] = [];
+    const stop = onOperationEnd((report) => {
+      if (report.kind === 'status change') ended.push(report);
+    });
+    try {
+      await work();
+    } finally {
+      stop();
+    }
+    return ended;
+  }
+
+  const isUpdate = (text: string) => /^\s*UPDATE "runs"/.test(text);
+
+  it('ends one status change that holds the update and names the run, for a change of status, changeUnlessBacklogPaused and a claim', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      await runs.openWaiting('run-1', '/target');
+      const claimed = await statusChanges(() => runs.claim('run-1', 'research'));
+      const changed = await statusChanges(() =>
+        runs.change('run-1', (run) => writeRunState(run, { status: 'failed' })),
+      );
+      const unlessPaused = await statusChanges(() =>
+        runs.changeUnlessBacklogPaused('run-1', (run) => writeRunState(run, { status: 'waiting' })),
+      );
+      for (const reports of [claimed, changed, unlessPaused]) {
+        expect(reports).toHaveLength(1);
+        expect(reports[0].changed).toEqual(['run-1']);
+        expect(reports[0].statements.some((statement) => isUpdate(statement.text))).toBe(true);
+      }
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('ends no status change for a write that changes no state column', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      await runs.openWaiting('run-1', '/target');
+      const reports = await statusChanges(async () => {
+        await runs.change('run-1', (run) => {
+          run.title = 'A title';
+        });
+        await runs.recordTitle((await runs.findRun('run-1'))!, 'Another title');
+      });
+      expect(reports).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('ends one status change for a release, which reads no run after its update, and gives the stored row', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      await runs.openWaiting('run-1', '/target');
+      const held = await runs.begin('run-1', 'research');
+      let released: RunEntity | undefined;
+      const reports = await statusChanges(async () => {
+        released = await runs.release(held, { status: 'waiting' });
+      });
+      expect(reports).toHaveLength(1);
+      expect(reports[0].changed).toEqual(['run-1']);
+      const after = reports[0].statements.map((statement) => statement.text).slice(
+        reports[0].statements.findIndex((statement) => isUpdate(statement.text)) + 1,
+      );
+      expect(after.filter((text) => /FROM "runs"/.test(text))).toEqual([]);
+      expect(released).toEqual((await runs.findRun('run-1'))!);
+    } finally {
+      await db.close();
+    }
   });
 });

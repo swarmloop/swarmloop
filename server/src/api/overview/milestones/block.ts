@@ -1,6 +1,5 @@
 import type { OverviewBlock, OverviewMoneyTiles, OverviewTaskCounts, OverviewTime } from '../../../contract/api';
-import { countStatuses } from '../../../contract/steps/status-counts';
-import type { SubtaskStatus } from '../../../contract/steps/subtask';
+import type { StatusCounts } from '../../../contract/steps/status-counts';
 import type { MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { round } from '../../stats/groups';
 import { MICRO, type MilestoneSum, type UnitTotals } from './milestone-sums';
@@ -8,8 +7,7 @@ import { sumTimes } from './milestone-time';
 
 const percentOf = (merged: number, total: number): number => (total === 0 ? 0 : Math.round((merged / total) * 100));
 
-function countsOf(statuses: SubtaskStatus[], sum: MilestoneSum, repositories: number): OverviewTaskCounts {
-  const counts = countStatuses(statuses);
+function countsOf(counts: StatusCounts, sum: MilestoneSum, repositories: number): OverviewTaskCounts {
   return {
     ...counts,
     percent: percentOf(counts.merged, counts.total),
@@ -42,15 +40,15 @@ function tilesOf(cost: MilestoneCost, sum: MilestoneSum, ms: number | null): Ove
   };
 }
 
-/** The block of one milestone: its tasks' statuses, its kept sums, its time and its kept cost. */
+/** The block of one milestone: its tasks' counts by status, its kept sums, its time and its kept cost. */
 export function blockOf({
-  statuses,
+  counts,
   sum,
   time,
   cost,
   repositories,
 }: {
-  statuses: SubtaskStatus[];
+  counts: StatusCounts;
   sum: MilestoneSum;
   time: OverviewTime;
   cost: MilestoneCost;
@@ -58,7 +56,7 @@ export function blockOf({
 }): OverviewBlock {
   const { review, checks, pipeline } = sum.kinds;
   return {
-    tasks: countsOf(statuses, sum, repositories),
+    tasks: countsOf(counts, sum, repositories),
     time,
     money: tilesOf(cost, sum, time.elapsedMs),
     sentBack: { review, checks, pipeline, total: review + checks + pipeline },

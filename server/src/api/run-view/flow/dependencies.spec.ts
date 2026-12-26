@@ -16,8 +16,7 @@ function task(id: number, slug: string | null, over: Partial<RunEntity> = {}): R
 
 function chipsFor(rows: RunEntity[], depends: Record<number, number[]>, needed: Record<number, number[]>) {
   const dependencies = {
-    dependenciesOf: async (ids: number[]) => new Map(ids.flatMap((id) => (depends[id] ? [[id, depends[id]]] : []))),
-    dependentsOf: async (ids: number[]) => new Map(ids.flatMap((id) => (needed[id] ? [[id, needed[id]]] : []))),
+    linksOf: async (id: number) => ({ dependsOn: depends[id] ?? [], neededBy: needed[id] ?? [] }),
   };
   const runs = {
     taskStateRows: async (ids: number[]) => ids.flatMap((id) => rows.find((row) => row.id === id) ?? []),

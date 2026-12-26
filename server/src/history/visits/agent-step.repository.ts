@@ -14,7 +14,6 @@ export interface StoredSession {
   resumed: boolean;
   completed: boolean;
   killReason: string | null;
-  usd: number | null;
   resultName: string | null;
 }
 
@@ -52,9 +51,10 @@ export class AgentStepRepository {
     );
   }
 
-  /** How many launches `step` of the run `key` has had. */
-  async launches(key: string, step: string): Promise<number> {
-    return (await this.rows.findOneBy({ ownerKey: key, step }))?.launches ?? 0;
+  /** How many launches each step of the run `key` has had, in one statement; a step with no row is absent. */
+  async launchesOf(key: string): Promise<Map<string, number>> {
+    const found = await this.rows.find({ where: { ownerKey: key }, select: { step: true, launches: true } });
+    return new Map(found.map(({ step, launches }) => [step, launches]));
   }
 
   /** The session of a chat and session home, or null when none is stored. */
@@ -70,7 +70,6 @@ export class AgentStepRepository {
       resumed: row.resumed ?? false,
       completed: row.completed ?? false,
       killReason: row.killReason,
-      usd: row.usd,
       resultName: row.resultName,
     };
   }
@@ -80,11 +79,11 @@ export class AgentStepRepository {
     await transaction(this.rows.manager.connection, (manager) =>
       write(
         manager,
-        `INSERT INTO agent_steps (owner_key, step, chat_id, runtime, model, resumed, completed, kill_reason, usd, result_name, updated_at)
-         VALUES (:chatKey, :home, :chatId, :runtime, :model, :resumed, :completed, :killReason, :usd, :resultName, :at)
+        `INSERT INTO agent_steps (owner_key, step, chat_id, runtime, model, resumed, completed, kill_reason, result_name, updated_at)
+         VALUES (:chatKey, :home, :chatId, :runtime, :model, :resumed, :completed, :killReason, :resultName, :at)
          ON CONFLICT (owner_key, step) DO UPDATE SET chat_id = excluded.chat_id, runtime = excluded.runtime,
            model = excluded.model, resumed = excluded.resumed, completed = excluded.completed,
-           kill_reason = excluded.kill_reason, usd = excluded.usd, result_name = excluded.result_name,
+           kill_reason = excluded.kill_reason, result_name = excluded.result_name,
            updated_at = excluded.updated_at`,
         {
           chatKey,
@@ -95,7 +94,6 @@ export class AgentStepRepository {
           resumed: state.resumed ? 1 : 0,
           completed: state.completed ? 1 : 0,
           killReason: state.killReason,
-          usd: state.usd,
           resultName: state.resultName,
           at: this.clock.iso(),
         },
@@ -116,7 +114,6 @@ export class AgentStepRepository {
           resumed: null,
           completed: null,
           killReason: null,
-          usd: null,
           resultName: null,
           updatedAt: this.clock.iso(),
         },

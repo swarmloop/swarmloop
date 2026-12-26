@@ -36,6 +36,16 @@ const TAB_SX = {
   '&.Mui-selected': { color: 'text.primary', fontWeight: 500 },
 };
 
+type PlannerChatTabProps = Pick<BacklogTabsProps, 'view' | 'chat' | 'login' | 'onItems' | 'onChat'>;
+
+/** The Planner chat tab: the chat with the decisions of its backlog, which are read only once this tab is open. */
+function PlannerChatTab({ view, chat, login, onItems, onChat }: PlannerChatTabProps): ReactElement {
+  const decisions = useDecisions(view.name);
+  return (
+    <BacklogChat view={view} chat={chat} decisions={decisions ?? []} login={login} onItems={onItems} onChat={onChat} />
+  );
+}
+
 /** The Tasks tab (the three sections, then the folded Requirements and milestones' order) and the Planner chat tab, the tab a path segment. */
 export function BacklogTabs({
   view,
@@ -49,7 +59,6 @@ export function BacklogTabs({
 }: BacklogTabsProps): ReactElement {
   const { pathname, go } = useViewUrl();
   const tab = backlogTabOf(pathname);
-  const decisions = useDecisions(view.name);
   return (
     <Box sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
       <Tabs
@@ -73,14 +82,7 @@ export function BacklogTabs({
       </Tabs>
       {tab === 'chat' ? (
         <Box role="tabpanel" aria-label="Planner chat" sx={{ minWidth: 0 }}>
-          <BacklogChat
-            view={view}
-            chat={chat}
-            decisions={decisions ?? []}
-            login={login}
-            onItems={onItems}
-            onChat={onChat}
-          />
+          <PlannerChatTab view={view} chat={chat} login={login} onItems={onItems} onChat={onChat} />
         </Box>
       ) : (
         <Box role="tabpanel" aria-label="Tasks" sx={{ display: 'grid', gap: 2, minWidth: 0 }}>

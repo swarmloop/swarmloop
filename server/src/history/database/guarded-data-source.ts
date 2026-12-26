@@ -2,8 +2,9 @@ import type { DataSourceOptions, Migration } from 'typeorm';
 import { SystemClock } from '../../core/clock';
 import type { Clock } from '../../core/clock';
 import { DataSource } from 'typeorm';
-import { guardMigration } from './migration-guard';
-import type { Dump } from './postgres-dump';
+import { installQueryCount } from './query-count';
+import { guardMigration } from './startup/migration-guard';
+import type { Dump } from './startup/postgres-dump';
 
 /** The only way the history database migrates, for the server and the TypeORM CLI: `runMigrations` is the one door. `data` is the data folder, where the dumps go. */
 export class GuardedDataSource extends DataSource {
@@ -14,6 +15,13 @@ export class GuardedDataSource extends DataSource {
     private readonly dump?: Dump,
   ) {
     super(options);
+  }
+
+  /** Opens the database, then counts the queries of every client of its pool: the server, the CLI and the tests all start here. */
+  override async initialize(): Promise<this> {
+    await super.initialize();
+    installQueryCount(this, this.clock);
+    return this;
   }
 
   override async runMigrations(options?: Parameters<DataSource['runMigrations']>[0]): Promise<Migration[]> {

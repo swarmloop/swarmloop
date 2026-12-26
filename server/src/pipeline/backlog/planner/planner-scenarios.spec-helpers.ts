@@ -59,7 +59,7 @@ interface PlannerParts {
 export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, commands, port }: PlannerParts) {
   const queries = backlogQueriesOn(app, clock);
   const support = new BacklogActionSupport(backlogs, clock);
-  const taskRun = new TaskRunSkip(backlogs, runs, app.get(DocumentRepository), app.get(PlanChatStore), commands);
+  const taskRun = new TaskRunSkip(runs, app.get(DocumentRepository), app.get(PlanChatStore), commands);
   const moves = new TaskMoves(backlogs, queries, clock, support, docsFake().docs);
   const taskActions = new BacklogTaskActions(
     backlogs,

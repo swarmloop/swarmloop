@@ -1,7 +1,7 @@
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
 import { activeMilestonesOf } from '../stats/milestone-tasks';
 import { milestone, saveBacklog, task } from '../stats/stats.repository.spec-helpers';
-import { BacklogSummaryReads } from './summary-reads';
+import { activeTasksOf, BacklogSummaryReads } from './summary-reads';
 import type { RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
 import { writeRunState } from '../run-state';
@@ -192,6 +192,14 @@ describe('BacklogSummaryReads.taskRows', () => {
             { key: 'third-1', slug: 'third', status: 'skipped', depends: [], position: 3, runKey: 'third-1' },
           ],
         },
+      ]);
+      // What the estimate reads: the tasks of the active milestone in task order, a run only for a task that has started.
+      expect(
+        activeTasksOf(tasks).map(({ slug, status, depends, run }) => [slug, status, depends, run?.key ?? null]),
+      ).toEqual([
+        ['first', 'running', [], 'first-1'],
+        ['second', 'waiting', ['first', 'outside'], null],
+        ['third', 'skipped', [], null],
       ]);
       // A task with no milestone is read too, with no milestone fields, and is in no active milestone.
       const loose = {

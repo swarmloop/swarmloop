@@ -67,7 +67,7 @@ describe('backlog endpoints', () => {
   });
 
   it('returns the answer of the route, and a write answers with the part it changed', async () => {
-    const part = itemsPart({ decisionCount: 2 });
+    const part = itemsPart({ lastDecisionId: 2 });
     vi.mocked(api).mockResolvedValueOnce(part);
     expect(await pauseBacklog('swarmloop')).toBe(part);
     vi.mocked(api).mockResolvedValueOnce(backlogView()).mockResolvedValueOnce(backlogChatView());

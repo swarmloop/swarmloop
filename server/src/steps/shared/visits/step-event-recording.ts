@@ -12,7 +12,7 @@ import { firstLine } from '../../contract/artifact';
 import { ARTIFACTS, LOG_KIND, REVIEWS, artifactOf } from '../../contract/artifacts';
 import { summarizePlan, summarizeReview } from '../../contract/artifact-summaries';
 import type { InputSpec, Issue } from '../../contract/step-contract';
-import { recordStepEvent } from '../../../core/output/step-event-scope';
+import { recordStepEvent, recordStepEvents } from '../../../core/output/step-event-scope';
 
 /** The steps whose pass closes the issues they opened. */
 const RESOLVING_STEPS: StepName[] = ['code-review', 'pipeline'];
@@ -36,19 +36,31 @@ function documentSummary(kind: string, body: string, step: StepName): string {
   }
 }
 
+async function storeLogged(
+  log: StepEventLog,
+  events: StepEventDraft[],
+  outputs: { index: number; text: string }[],
+  extra?: object,
+): Promise<void> {
+  try {
+    await log.append(events, outputs);
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error);
+    new Logger('StepEvents').error(`${events[0].kind} of ${events[0].step} was not recorded: ${redact(text, extra)}`);
+  }
+}
+
 /** Stores an event of a step. A failed write is logged and never thrown, so it cannot fail the step. */
 export function stepEventSink(
   log: StepEventLog,
   extra?: object,
 ): (event: StepEventDraft, output?: string) => Promise<void> {
-  return async (event, output) => {
-    try {
-      await log.append([event], output === undefined ? [] : [{ index: 0, text: output }]);
-    } catch (error) {
-      const text = error instanceof Error ? error.message : String(error);
-      new Logger('StepEvents').error(`${event.kind} of ${event.step} was not recorded: ${redact(text, extra)}`);
-    }
-  };
+  return (event, output) => storeLogged(log, [event], output === undefined ? [] : [{ index: 0, text: output }], extra);
+}
+
+/** Stores the events of a step that were recorded together with one write. A failed write is logged and never thrown. */
+export function stepEventsSink(log: StepEventLog, extra?: object): (events: StepEventDraft[]) => Promise<void> {
+  return (events) => storeLogged(log, events, [], extra);
 }
 
 /** One `input.received` for each input the step read, with the document it got. A step that reads issues also records the handoff it took, once. */
@@ -66,21 +78,25 @@ export async function recordInputs(
     runId,
     read.map(([, entry]) => entry.artifact.kind),
   );
-  for (const [name, entry] of read) {
-    const kind = entry.artifact.kind;
-    const value = input[name];
-    const present = value !== null && value !== undefined;
-    const view =
-      present && kind === ARTIFACTS.requirements.kind ? requirementsView(typeof value === 'string' ? value : '') : null;
-    recordStepEvent({
-      kind: 'input.received',
-      name,
-      inputKind: kind,
-      documentId: ids.get(kind) ?? 'absent',
-      summary: present ? entry.artifact.summarize(value) : 'absent',
-      ...(view ? { meta: [view.meta, view.approval].filter(Boolean).join(' · ') } : {}),
-    });
-  }
+  recordStepEvents(
+    read.map(([name, entry]) => {
+      const kind = entry.artifact.kind;
+      const value = input[name];
+      const present = value !== null && value !== undefined;
+      const view =
+        present && kind === ARTIFACTS.requirements.kind
+          ? requirementsView(typeof value === 'string' ? value : '')
+          : null;
+      return {
+        kind: 'input.received' as const,
+        name,
+        inputKind: kind,
+        documentId: ids.get(kind) ?? 'absent',
+        summary: present ? entry.artifact.summarize(value) : 'absent',
+        ...(view ? { meta: [view.meta, view.approval].filter(Boolean).join(' · ') } : {}),
+      };
+    }),
+  );
   if (Object.values(spec).some((entry) => entry.artifact.kind === ARTIFACTS.issues.kind)) {
     await recordHandoffReceived(documents, log, runId, step, latestIssues);
   }

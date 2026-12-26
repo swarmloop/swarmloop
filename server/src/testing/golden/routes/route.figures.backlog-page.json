@@ -41,11 +41,13 @@
   "decisions": [
     {
       "at": "2026-11-30T10:00:00Z",
+      "id": 1,
       "text": "Use the shop vocabulary.",
       "who": "test-admin"
     },
     {
       "at": "2026-11-30T10:00:00Z",
+      "id": 2,
       "text": "Keep the API as it is.",
       "who": "test-admin"
     }
@@ -82,7 +84,7 @@
     ]
   },
   "view": {
-    "decisionCount": 2,
+    "lastDecisionId": 2,
     "mergeMode": "ok",
     "milestones": [
       {

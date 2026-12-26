@@ -28,7 +28,7 @@ export function backlogWritten(backlog = 'main'): BacklogChange {
     descriptions: [],
     removedTasks: [],
     milestones: [],
-    decisions: 0,
+    firstDecisionId: null,
     requirements: false,
     events: 0,
   };

@@ -1,8 +1,7 @@
 import { ARTIFACTS } from './artifacts';
-import { InputReader } from './input-reader';
+import { HeldInputs } from './input-reader';
 import { outputDrafts } from './output-writer';
 import { routeToEnd } from './route';
-import type { DocumentRepository } from '../../history/documents/document.repository';
 import type {
   AgentProfile,
   ArtifactValue,
@@ -21,8 +20,7 @@ describe('step contract', () => {
       questions: { artifact: ARTIFACTS.questions, need: 'optional' },
     } satisfies InputSpec;
     const need: InputNeed = spec.questions.need;
-    const documents = { latestBody: async (_key: string, kind: string) => (kind === 'requirements' ? 'text' : null) };
-    const input: StepInput<typeof spec> = await new InputReader(documents as DocumentRepository).read('K', spec);
+    const input: StepInput<typeof spec> = new HeldInputs(null, new Map([['requirements', 'text']])).inputs(spec);
     expect([input.questions, need]).toEqual([null, 'optional']);
     expect(Object.keys(spec)).toEqual(['requirements', 'questions']);
   });

@@ -11,7 +11,7 @@ const view = backlogView({
     requirement({ ref: 'M3.R1', text: 'A shopper pays', status: 'closed', closedBy: [] }),
   ],
   tasks: [],
-  decisionCount: 1,
+  lastDecisionId: 1,
 });
 
 describe('BacklogSections', () => {

@@ -224,7 +224,7 @@ describe('DoneLatelyService', () => {
       expect(read.sources.filter((source) => /prompt|goal/i.test(source))).toEqual([]);
     }));
 
-  it('takes the cost and returns of finished items from their runs: no log is read, and a later spend changes nothing', () =>
+  it("takes the cost and returns of finished items from their runs' columns, for an old stored row too: no log is read", () =>
     withApp(async (app) => {
       const meter = meterDatabase(app.get(DataSource));
       await seedFinishedList(app, 12, { 'epic-1': 1, 'task-b': 3 });
@@ -232,9 +232,19 @@ describe('DoneLatelyService', () => {
       try {
         const { view } = await rows.read();
         const first = await service.fromView(view);
+        const old = JSON.stringify({
+          usd: 99,
+          elapsedMs: 0,
+          durationMs: 1,
+          returns: 9,
+          mergeRequests: [],
+          steps: [],
+          waits: [],
+        });
+        for (const key of ['epic-1', 'epic-1-a', 'task-b']) {
+          await app.get(DataSource).getRepository(RunEntity).update({ key }, { finalFigures: old });
+        }
 
-        await seedCall(app.get(AgentCallRepository), { runKey: 'epic-1', usd: 50 });
-        await seedCall(app.get(AgentCallRepository), { runKey: 'task-a', usd: 50 });
         const second = await meter.measure(() => service.fromView(view));
 
         expect(second.sources.filter((source) => /loop_events|agent_exchanges/.test(source))).toEqual([]);

@@ -1,6 +1,7 @@
 import { DataSource } from 'typeorm';
 import { plannerDatabase } from '../../../pipeline/backlog/planner/planner.spec-helpers';
 import { AgentCallRepository } from '../../agent-calls/agent-call.repository';
+import { DocumentRepository } from '../../documents/document.repository';
 import { RunEntity } from '../../entities';
 import { repositoryVisit } from '../../repository.spec-helpers';
 import type { VisitDraft } from '../../visits/visit';
@@ -33,6 +34,7 @@ describe('ShareCounts1801500000000', () => {
           insertVisit(
             tablesOf(manager),
             db.app.get(AgentCallRepository),
+            db.app.get(DocumentRepository),
             saved,
             { ...repositoryVisit(), document: null, durationMs: 10, ...draft },
             null,
@@ -125,6 +127,7 @@ describe('ShareCounts1801500000000', () => {
         insertVisit(
           tablesOf(manager),
           db.app.get(AgentCallRepository),
+          db.app.get(DocumentRepository),
           saved,
           { ...repositoryVisit(), document: null, durationMs: 10 },
           null,

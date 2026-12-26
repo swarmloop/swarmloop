@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, 
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
+import { ConnectionEntity } from '../../history/accounts/connection-entities';
+import { measureStatements } from '../../testing/query-count.spec-helpers';
 import type { ConnectionsView } from '../../contract/api';
 import { GitAuthError } from '../../core/errors/swarmloop-error';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
@@ -11,6 +13,7 @@ import { CodeHostRegistry } from '../../integrations/code-host/code-host.registr
 import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
 import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
 import { git } from '../../testing/git-fixture';
+import { countQueries, operationEnded } from '../../testing/query-count.spec-helpers';
 import { createTestApp, type TestApp } from '../../testing/test-app';
 import { redirectOf } from '../sessions/login-problem.spec-helpers';
 import { GithubAppService } from '../../integrations/code-host/github/app.service';
@@ -183,14 +186,10 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
     expect((await github(await signIn('bob')))?.repositories).toHaveLength(150);
   });
 
-  it('names the checkouts that neither the installation nor the server token reaches, and says nothing when all are reached', async () => {
+  /** Restarts the app on a checkouts folder that holds one git checkout, with its stored origin, for each name. */
+  async function appWithCheckouts(projects: Record<string, string>): Promise<string> {
     await app.close();
     const checkouts = mkdtempSync(join(tmpdir(), 'swarmloop-connections-checkouts-'));
-    const checkout = async (name: string, project: string) => {
-      mkdirSync(join(checkouts, name), { recursive: true });
-      git(join(checkouts, name), ['init', '-q']);
-      await app.app.get(CheckoutRepository).saveCheckout(name, '', `${fake.url}/${project}.git`);
-    };
     app = await createTestApp({
       env: {
         GITHUB_BASE_URL: fake.url,
@@ -200,10 +199,17 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
         CHECKOUTS_ROOT: checkouts,
       },
     });
+    for (const [name, project] of Object.entries(projects)) {
+      mkdirSync(join(checkouts, name), { recursive: true });
+      git(join(checkouts, name), ['init', '-q']);
+      await app.app.get(CheckoutRepository).saveCheckout(name, '', `${fake.url}/${project}.git`);
+    }
+    return checkouts;
+  }
+
+  it('names the checkouts that neither the installation nor the server token reaches, and says nothing when all are reached', async () => {
+    const checkouts = await appWithCheckouts({ a: 'acme/site', b: 'Zed/api', c: 'alice/site' });
     try {
-      await checkout('a', 'acme/site');
-      await checkout('b', 'Zed/api');
-      await checkout('c', 'alice/site');
       fake.hidden.add('env-token:Zed/api');
       await makeApp();
       const alice = await signIn('alice');
@@ -212,6 +218,30 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
       fake.hidden.clear();
       app.clock.advance(60_000);
       expect((await github(alice))?.unreachable).toEqual([]);
+    } finally {
+      rmSync(checkouts, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the origins of all checkouts in one statement, inside the read budget of GET /connections', async () => {
+    const checkouts = await appWithCheckouts({ a: 'acme/site', b: 'Zed/api', c: 'alice/site' });
+    try {
+      fake.hidden.add('env-token:Zed/api');
+      fake.hidden.add('env-token:acme/site');
+      await makeApp();
+      const alice = await signIn('alice');
+      await github(alice);
+      // The origins are reused for 30 s, so the counted request comes after they have run out.
+      app.clock.advance(60_000);
+      const ended = operationEnded('GET /connections');
+      const counted = await countQueries(app.app, async () => {
+        const shown = await github(alice);
+        return { shown, report: await ended };
+      });
+      expect(counted.result.report.statements.length).toBeLessThanOrEqual(8);
+      expect(counted.findings).toEqual([]);
+      expect(counted.sources.filter((sql) => sql.includes('"checkouts"'))).toHaveLength(1);
+      expect(counted.result.shown?.unreachable).toEqual(['acme/site', 'Zed/api']);
     } finally {
       rmSync(checkouts, { recursive: true, force: true });
     }
@@ -577,6 +607,47 @@ describe('connect GitLab', () => {
     } finally {
       await app.close();
       await fake.stop();
+    }
+  });
+});
+
+describe('healthyAmong', () => {
+  it('names the people connected with no broken connection, in one grouped count for any number of logins', async () => {
+    const app = await createTestApp({ env: { SWARMLOOP_TOKEN: TOKEN } });
+    try {
+      const source = app.app.get(DataSource);
+      const row = (host: string, login: string, status: 'ok' | 'broken') =>
+        Object.assign(new ConnectionEntity(), {
+          id: `${host}:${login}`,
+          host,
+          login,
+          accessToken: 't',
+          refreshToken: '',
+          expiresAt: null,
+          refreshedAt: null,
+          status,
+          installationId: null,
+          selection: null,
+        });
+      await source
+        .getRepository(ConnectionEntity)
+        .save([
+          row('github', 'ann', 'ok'),
+          row('gitlab', 'ann', 'ok'),
+          row('github', 'bob', 'ok'),
+          row('gitlab', 'bob', 'broken'),
+          row('github', 'cy', 'broken'),
+        ]);
+      const service = app.app.get(ConnectionsService);
+      const one = await measureStatements(source, () => service.healthyAmong(['ann']));
+      const many = await measureStatements(source, () => service.healthyAmong(['ann', 'bob', 'cy', 'dee']));
+      expect([...one.result]).toEqual(['ann']);
+      expect([...many.result]).toEqual(['ann']);
+      expect(one.counted).toHaveLength(1);
+      expect(many.counted).toHaveLength(1);
+      expect((await measureStatements(source, () => service.healthyAmong([]))).counted).toHaveLength(0);
+    } finally {
+      await app.close();
     }
   });
 });

@@ -1,6 +1,7 @@
 import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
-import type { LaunchState, StepEventLog } from '../../../history/documents/step-event.log';
+import type { LaunchState } from '../../../history/documents/step-event-reads';
+import type { StepEventLog } from '../../../history/documents/step-event.log';
 
 /** What the chips read of a reviewer's or the report's launch: its stored events and the call rows its attempt opened. */
 export interface ReviewReads {

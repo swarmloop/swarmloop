@@ -97,10 +97,10 @@
               "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
             }
           },
-          "decisionCount": 4,
           "decisions": [
             {
               "at": "2026-11-30T10:00:00Z",
+              "id": 4,
               "text": "Search comes after the field.",
               "who": "the planner"
             }
@@ -123,6 +123,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": 4,
           "milestones": {
             "changed": [
               {
@@ -314,10 +315,10 @@
               "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
             }
           },
-          "decisionCount": 4,
           "decisions": [
             {
               "at": "2026-11-30T10:00:00Z",
+              "id": 4,
               "text": "Search comes after the field.",
               "who": "the planner"
             }
@@ -340,6 +341,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": 4,
           "milestones": {
             "changed": [
               {
@@ -486,10 +488,10 @@
               "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
             }
           },
-          "decisionCount": 4,
           "decisions": [
             {
               "at": "2026-11-30T10:00:00Z",
+              "id": 4,
               "text": "Search comes after the field.",
               "who": "the planner"
             }
@@ -512,6 +514,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": 4,
           "milestones": {
             "changed": [
               {
@@ -658,10 +661,10 @@
               "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
             }
           },
-          "decisionCount": 4,
           "decisions": [
             {
               "at": "2026-11-30T10:00:00Z",
+              "id": 4,
               "text": "Search comes after the field.",
               "who": "the planner"
             }
@@ -684,6 +687,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": 4,
           "milestones": {
             "changed": [
               {
@@ -875,10 +879,10 @@
               "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
             }
           },
-          "decisionCount": 4,
           "decisions": [
             {
               "at": "2026-11-30T10:00:00Z",
+              "id": 4,
               "text": "Search comes after the field.",
               "who": "the planner"
             }
@@ -901,6 +905,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": 4,
           "milestones": {
             "changed": [
               {
@@ -1047,10 +1052,10 @@
               "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
             }
           },
-          "decisionCount": 4,
           "decisions": [
             {
               "at": "2026-11-30T10:00:00Z",
+              "id": 4,
               "text": "Search comes after the field.",
               "who": "the planner"
             }
@@ -1073,6 +1078,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": 4,
           "milestones": {
             "changed": [
               {
@@ -1219,10 +1225,10 @@
               "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
             }
           },
-          "decisionCount": 4,
           "decisions": [
             {
               "at": "2026-11-30T10:00:00Z",
+              "id": 4,
               "text": "Search comes after the field.",
               "who": "the planner"
             }
@@ -1245,6 +1251,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": 4,
           "milestones": {
             "changed": [
               {
@@ -1413,10 +1420,10 @@
               "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
             }
           },
-          "decisionCount": 4,
           "decisions": [
             {
               "at": "2026-11-30T10:00:00Z",
+              "id": 4,
               "text": "Search comes after the field.",
               "who": "the planner"
             }
@@ -1439,6 +1446,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": 4,
           "milestones": {
             "changed": [
               {

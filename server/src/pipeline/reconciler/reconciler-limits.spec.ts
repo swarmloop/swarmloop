@@ -22,7 +22,7 @@ async function setup() {
   const door = new AgentDoor(none, fixture.runs, none, none, none, none, none, none, none, none, none, none, none);
   /** Whether the spend of every run is under MAX_RUN_USD now, and the attempt its last visit had. */
   const spend = { under: false };
-  const visits = { listStats: async () => [{ attemptId: 'attempt-7' }] };
+  const visits = { statsOfRuns: async (ids: number[]) => new Map(ids.map((id) => [id, [{ attemptId: 'attempt-7' }]])) };
   const reconciler = new Reconciler(
     fixture.runs,
     {} as never,

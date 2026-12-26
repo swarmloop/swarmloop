@@ -83,6 +83,7 @@ export class RequirementEntity {
 }
 
 @Entity('backlog_decisions')
+@Index('IDX_backlog_decisions_backlog_id', ['backlogId', 'id'])
 export class DecisionEntity {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -104,6 +105,8 @@ export class DecisionEntity {
 @Entity('backlog_events')
 @Index('IDX_backlog_events_backlog_key', ['backlogId', 'eventKey'], { unique: true })
 @Index('IDX_backlog_events_backlog_turn', ['backlogId', 'turn'])
+@Index('IDX_backlog_events_waiting', ['backlogId'], { where: `"turn" IS NULL AND "kind" <> 'action'` })
+@Index('IDX_backlog_events_main', ['backlogId', 'id'], { where: `"kind" IN ('main-red', 'main-green')` })
 export class BacklogEventEntity {
   @PrimaryGeneratedColumn()
   id!: number;

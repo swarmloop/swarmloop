@@ -12,7 +12,13 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { EventRepository } from '../../history/documents/event.repository';
 import type { FlowRepository } from '../../history/documents/flow.repository';
 import type { StepEventLog } from '../../history/documents/step-event.log';
-import type { DocumentEntity, FlowEntity, LoopEventEntity, StepStatEntity } from '../../history/entities';
+import type {
+  CommandEntity,
+  DocumentEntity,
+  FlowEntity,
+  LoopEventEntity,
+  StepStatEntity,
+} from '../../history/entities';
 import type { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { ListedRun, RunRow } from '../../history/runs/reads/listed-runs';
@@ -41,13 +47,14 @@ import { openRelaunch, relaunchViews } from '../../pipeline/relaunch';
 import { withRestartWait } from '../run-view/flow/restart-wait';
 import { reason, sentence, withSkip } from '../run-view/flow/waiting';
 import { mergeRequestViews } from '../run-view/merge-requests';
-import { shownRun } from '../run-view/own-state';
+import { heldCommands, shownRun } from '../run-view/own-state';
+import { heldDocuments } from '../run-view/flow/task-runs';
 import { viewTitle } from '../run-view/run-title';
 import { sourceNotes, type TaskNotes } from '../run-view/visits/documents';
 import { launchView } from '../run-view/visits/live';
 import { withPlaceChips } from '../run-view/visits/agent-place';
 import { latestCommandViews } from '../run-view/visits/visit-parts';
-import { documentKinds, FLOW_PARTS, PART_SOURCES, type FlowPartName, type PartSources } from './flow-parts';
+import { FLOW_PARTS, pageDocumentsOf, PART_SOURCES, type FlowPartName } from './flow-parts';
 import { requireListedRun, runState } from './run';
 import { tasksAndEta, type TaskSources } from './tasks';
 
@@ -103,6 +110,8 @@ export class PageReads {
     readonly sources: FlowSources,
     readonly run: ListedRun,
     readonly documents: DocumentEntity[],
+    /** The subtasks' runs of a split run, and the documents their lines show, when the page builds its tasks. */
+    readonly epic: { children: ListedRun[]; documents: DocumentEntity[] } = { children: [], documents: [] },
   ) {
     this.shown = shownRun(run, (held) => sources.pipeline.claimed(held));
   }
@@ -125,12 +134,20 @@ export class PageReads {
     return this.once('launches', () => this.sources.flows.listFlows(this.run.id));
   }
 
+  /** How many launches each step of the run had, read when the first step asks. */
+  launchCounts(): Promise<Map<string, number>> {
+    return this.once('launchCounts', () => this.sources.agentSteps.launchesOf(this.run.key));
+  }
+
   loops(): Promise<LoopEventEntity[]> {
     return this.once('loops', () => this.sources.events.listLoops(this.run.id));
   }
 
-  children(): Promise<ListedRun[]> {
-    return this.once('children', () => this.sources.runs.listedChildRuns(this.run));
+  /** The pending commands of the run and of its subtasks' runs, by run id, in one read. */
+  pending(): Promise<Map<number, CommandEntity[]>> {
+    return this.once('pending', () =>
+      this.sources.commands.pendingOf([this.run.id, ...this.epic.children.map(({ id }) => id)]),
+    );
   }
 
   checkCommands(): Promise<CheckCommandView[]> {
@@ -140,7 +157,7 @@ export class PageReads {
   }
 
   label(): Promise<RunBacklog | undefined> {
-    return this.once('label', async () => (await this.sources.backlogs.labelsFor([this.run.key])).get(this.run.key));
+    return this.once('label', () => this.sources.runs.labelOf(this.run));
   }
 
   parent(): Promise<{ parentKey?: string; mergeWait?: string }> {
@@ -149,12 +166,19 @@ export class PageReads {
 
   /** The open items and the state of the run, read the same way for every part that shows them. */
   state(): Promise<PageState> {
-    return this.once('state', () => pageState(this.sources, this.run, this.documents));
+    return this.once('state', async () =>
+      pageState(this.sources, this.run, this.documents, heldCommands(await this.pending())),
+    );
   }
 }
 
 /** The open items and the state of a run, as the run page shows them, from its row (the brief is not needed) and its documents. */
-export async function pageState(sources: FlowSources, run: RunRow, documents: DocumentEntity[]): Promise<PageState> {
+export async function pageState(
+  sources: FlowSources,
+  run: RunRow,
+  documents: DocumentEntity[],
+  commands: Pick<CommandRepository, 'pending'> = sources.commands,
+): Promise<PageState> {
   const shown = shownRun(run, (held) => sources.pipeline.claimed(held));
   const pastes = await sources.checkouts.listPastes(run.key);
   const open = await sources.holds.mark(
@@ -166,7 +190,7 @@ export async function pageState(sources: FlowSources, run: RunRow, documents: Do
     ),
     documents,
   );
-  const state = await runState(sources.commands, shown, open, parkedConflictIn(documents, run));
+  const state = await runState(commands, shown, open, parkedConflictIn(documents, run));
   return { open, state };
 }
 
@@ -221,11 +245,16 @@ async function brief(reads: PageReads): Promise<Partial<FlowView>> {
 /** The tasks of a split run, its ETA and its epic total. */
 async function tasks(reads: PageReads): Promise<Partial<FlowView>> {
   const { run, documents, shown, sources } = reads;
-  const children = await reads.children();
+  const { children } = reads.epic;
+  const held = {
+    ...sources.tasks,
+    commands: heldCommands(await reads.pending()),
+    documents: heldDocuments(reads.epic.documents),
+  };
   const planRevision = latestRevision(latest(documents, ARTIFACTS.planChat.kind));
   const total = epicTotal(shown, children, sources.clock.now()).epic;
   return {
-    ...(await tasksAndEta(sources.tasks, run, documents, children)),
+    ...(await tasksAndEta(held, run, documents, children)),
     ...(planRevision ? { planRevision } : {}),
     ...(total ? { epic: { ...total, workedMs: shown.subtasksActiveMs } } : {}),
   };
@@ -275,7 +304,7 @@ async function flowPhases(reads: PageReads): Promise<Partial<FlowView>> {
           checkCommands,
           openRelaunch(relaunches),
           sources.serverSteps(),
-          (key, step) => sources.agentSteps.launches(key, step),
+          async (_key, step) => (await reads.launchCounts()).get(step) ?? 0,
         ),
         sources.gate.agentWait(run.key),
       ),
@@ -301,7 +330,7 @@ async function launches(reads: PageReads): Promise<Partial<FlowView>> {
 
 /** The pictures, attachments and check files of the run. */
 async function files({ run, sources }: PageReads): Promise<Partial<FlowView>> {
-  return { files: await sources.runFiles.view(run.key) };
+  return { files: await sources.runFiles.filesOf(run.key) };
 }
 
 const BUILDERS: Record<FlowPartName, PartBuilder> = {
@@ -316,18 +345,6 @@ const BUILDERS: Record<FlowPartName, PartBuilder> = {
   files,
 };
 
-/** The documents a view needs: the latest of some kinds, every one of others, oldest first. */
-export async function documentsOf(
-  sources: FlowSources,
-  run: Pick<RunRow, 'id'>,
-  built: readonly PartSources[],
-): Promise<DocumentEntity[]> {
-  const kinds = documentKinds(built);
-  const latestOnes = await sources.documents.latestDocuments([run.id], kinds.latest);
-  const everyOnes = await sources.documents.documentsOfKinds(run.id, kinds.every, kinds.prefixes);
-  return [...latestOnes, ...everyOnes].sort((left, right) => left.id - right.id);
-}
-
 /** Builds the chosen parts of the page of a run, reading only the documents of the kinds they show. */
 export async function buildFlowParts(
   sources: FlowSources,
@@ -335,15 +352,14 @@ export async function buildFlowParts(
   parts: ReadonlySet<FlowPartName>,
 ): Promise<BuiltFlowParts> {
   const run = await requireListedRun(sources.runs, key);
-  const reads = new PageReads(
+  const children = parts.has('tasks') ? await sources.runs.listedChildRuns(run) : [];
+  const { own, ofChildren } = await pageDocumentsOf(
     sources,
     run,
-    await documentsOf(
-      sources,
-      run,
-      [...parts].map((name) => PART_SOURCES[name]),
-    ),
+    [...parts].map((name) => PART_SOURCES[name]),
+    children,
   );
+  const reads = new PageReads(sources, run, own, { children, documents: ofChildren });
   const chosen = FLOW_PARTS.filter((name) => parts.has(name));
   const built = await Promise.all(chosen.map(async (name) => BUILDERS[name](reads)));
   return {

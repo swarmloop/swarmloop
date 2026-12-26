@@ -1,6 +1,6 @@
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import type { RunEntity } from '../history/entities';
+import type { RunEntity, StepStatEntity } from '../history/entities';
 import { repositoryVisit } from '../history/repository.spec-helpers';
 import { storedState } from '../history/run-state';
 import { stoppedReason } from '../pipeline/commands/stop-close';
@@ -8,7 +8,7 @@ import { StepStopped } from '../agent/run/step-stopped';
 import { ChecksStopped } from '../environment/checks/check-pool';
 import { ContainerDropped } from '../sandbox/containers/container-gate';
 import { errorEnd } from './step-error-end';
-import { closeStep } from './step-run';
+import { closeStep, preparedMs } from './step-run';
 
 describe('closeStep', () => {
   it('writes the visit and the run with one finalize call', async () => {
@@ -29,6 +29,7 @@ describe('closeStep', () => {
       root: '/tmp',
       clock: new FakeClock(),
       run,
+      stats: [],
       attemptId: 'attempt-1',
       previousStep: 'research',
       previousStatus: 'running',
@@ -60,6 +61,7 @@ describe('closeStep', () => {
       root: '/tmp',
       clock: new FakeClock(),
       run,
+      stats: [],
       attemptId: 'attempt-1',
       previousStep: 'implement',
       previousStatus: 'running',
@@ -105,6 +107,7 @@ describe('closeStep', () => {
       root: '/tmp',
       clock: new FakeClock(),
       run,
+      stats: [],
       attemptId: 'attempt-1',
       previousStep: 'checks',
       previousStatus: 'failed',
@@ -118,5 +121,45 @@ describe('closeStep', () => {
     });
     expect(storedState(run)).toMatchObject({ state: 'failed', reason });
     expect(run.currentStep).toBe(currentStep);
+  });
+});
+
+describe('the visit stats a step holds', () => {
+  const stat = (id: number, finishedAt: string) => ({ id, finishedAt }) as StepStatEntity;
+
+  it('gives the wait since the visit before it, and none for the first visit of a run', () => {
+    const stats = [stat(1, '2026-01-01T00:00:00.000Z'), stat(2, '2026-01-01T00:01:00.000Z')];
+    expect(preparedMs(stats, '2026-01-01T00:01:30.000Z')).toBe(30_000);
+    expect(preparedMs(stats, '2026-01-01T00:00:10.000Z')).toBe(0);
+    expect(preparedMs([], '2026-01-01T00:01:30.000Z')).toBeNull();
+  });
+
+  it('adds the visit it closed once, so a later reader of the held stats finds it', async () => {
+    const run = { id: 1, key: 'K-1', status: 'running', currentStep: 'research' } as RunEntity;
+    const closed = stat(7, '2026-01-01T00:02:00.000Z');
+    const stats = [stat(6, '2026-01-01T00:01:00.000Z')];
+    const close = () =>
+      closeStep({
+        runs: { change: jest.fn(), notify: jest.fn() } as never,
+        visits: { finalize: jest.fn().mockResolvedValue(closed) } as never,
+        flows: { activePhases: jest.fn().mockResolvedValue(['planning']) } as never,
+        root: '/tmp',
+        clock: new FakeClock(),
+        run,
+        stats,
+        attemptId: 'attempt-1',
+        previousStep: 'research',
+        previousStatus: 'running',
+        step: 'research',
+        outcome: 'ok',
+        visit: repositoryVisit(),
+        line: 'research done',
+        exitCode: 0,
+      });
+
+    await close();
+    await close();
+
+    expect(stats.map((item) => item.id)).toEqual([6, 7]);
   });
 });

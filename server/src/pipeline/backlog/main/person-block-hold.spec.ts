@@ -39,7 +39,7 @@ describe('PersonBlockHold', () => {
   it('holds a run that waits on a person on the main wait with the words of its dependency', () =>
     withHarness(async (h) => {
       const key = await runDependingOn(h, RULES);
-      await h.personBlocks.run(await h.backlogs.listBacklogs());
+      await h.personBlocks.run(await h.passState());
       const { state, reason } = await stateOf(h, key);
       expect(state).toBe('waiting');
       expect(reason).toMatchObject({ code: REASON.waitsForMain, message: 'waiting for fix', on: 'run' });
@@ -55,7 +55,7 @@ describe('PersonBlockHold', () => {
       await h.markSplit(key);
       await h.seedPart(key, 'a-part', FAILED);
       await h.seedPart(key, 'b-part', { status: 'running', currentStep: 'implement' });
-      await h.personBlocks.run(await h.backlogs.listBacklogs());
+      await h.personBlocks.run(await h.passState());
       const { reason } = await stateOf(h, key);
       expect(reason).toMatchObject({ code: REASON.waitsForMain, message: 'waiting for fix' });
       expect(await h.documents.latestBody(key, 'epic_held_parts')).toBe(`${reason?.since}\na-part`);
@@ -74,7 +74,7 @@ describe('PersonBlockHold', () => {
         status: 'waiting',
         reason: { code: ERROR_CODES.SPEND_LIMIT, message: 'limit' },
       });
-      await h.personBlocks.run(await h.backlogs.listBacklogs());
+      await h.personBlocks.run(await h.passState());
       expect((await stateOf(h, key)).reason?.code).toBe(ERROR_CODES.SUBTASK_BLOCKED);
       expect(await h.documents.latestBody(key, 'epic_held_parts')).toBeNull();
     }));
@@ -91,7 +91,7 @@ describe('PersonBlockHold', () => {
     withHarness(async (h) => {
       const key = await runDependingOn(h, change);
       const before = await stateOf(h, key);
-      await h.personBlocks.run(await h.backlogs.listBacklogs());
+      await h.personBlocks.run(await h.passState());
       expect(await stateOf(h, key)).toEqual(before);
     }),
   );
@@ -99,25 +99,25 @@ describe('PersonBlockHold', () => {
   it('leaves a run whose task has no unmet dependency as it is', () =>
     withHarness(async (h) => {
       const key = await runDependingOn(h, RULES, { depends: false });
-      await h.personBlocks.run(await h.backlogs.listBacklogs());
+      await h.personBlocks.run(await h.passState());
       expect((await stateOf(h, key)).reason?.code).toBe(ERROR_CODES.GIT_RULES);
     }));
 
   it('leaves a part as it is, and the run of a paused backlog', () =>
     withHarness(async (h) => {
       const key = await runDependingOn(h, RULES, { paused: true });
-      await h.personBlocks.run(await h.backlogs.listBacklogs());
+      await h.personBlocks.run(await h.passState());
       expect((await stateOf(h, key)).reason?.code).toBe(ERROR_CODES.GIT_RULES);
       await h.setPaused('one', false);
       const part = await h.seedPart(key, 'a-part', RULES);
-      await h.personBlocks.run(await h.backlogs.listBacklogs());
+      await h.personBlocks.run(await h.passState());
       expect((await stateOf(h, part.key)).reason?.code).toBe(ERROR_CODES.GIT_RULES);
     }));
 
   it('holds no run of a backlog paused after the pass read it', () =>
     withHarness(async (h) => {
       const key = await runDependingOn(h, RULES);
-      const read = await h.backlogs.listBacklogs();
+      const read = await h.passState();
       await h.setPaused('one', true);
       await h.personBlocks.run(read);
       expect((await stateOf(h, key)).reason?.code).toBe(ERROR_CODES.GIT_RULES);

@@ -2,7 +2,9 @@ import { RuntimeLimit } from '../../../core/errors/swarmloop-error';
 import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import type { RunEntity } from '../../../history/entities';
 import { credentialDatabase } from '../../../testing/credential-database.spec-helpers';
-import { cooldownKeys, LimitFailover } from './limit-failover';
+import { DataSource } from 'typeorm';
+import { measureStatements } from '../../../testing/query-count.spec-helpers';
+import { cooldownKeys, cooldownKeysOf, LimitFailover } from './limit-failover';
 
 const MINUTE = 60_000;
 const limit = (resetsAt?: string) =>
@@ -101,6 +103,42 @@ describe('limit failover per credential', () => {
       expect(error).toBeInstanceOf(RuntimeLimit);
       expect((error as RuntimeLimit).resumesAt).toBe(new Date(now + 60 * MINUTE).toISOString());
       expect((error as RuntimeLimit).message).toMatch(/^Codex hit its usage limit/);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives many runs the keys of the single form in one read of starters and one of credentials', async () => {
+    const { db, runs, credentials, run } = await setup();
+    try {
+      const parent = await run('A-1', 'ann');
+      const owners = [parent, await run('B-1', 'bob'), await run('C-1', null), await run('A-1-a', null, parent.id)];
+      const more = [...owners, await run('A-1-b', null, parent.id), await run('B-2', 'bob')];
+      const runtimes = ['claude', 'codex'] as const;
+      const dataSource = db.app.get(DataSource);
+      const [one, many] = [owners.slice(3), more];
+      const counted = async (list: RunEntity[]) => {
+        const { result, counted } = await measureStatements(dataSource, () =>
+          cooldownKeysOf(
+            list.map((each) => ({ run: each, runtimes })),
+            runs,
+            credentials,
+          ),
+        );
+        const own = counted.filter((statement) => /FROM "(runs|integration_secrets)"/.test(statement.text));
+        return { result, counted: own };
+      };
+      const few = await counted(one);
+      const lots = await counted(many);
+      expect(few.counted).toHaveLength(2);
+      expect(lots.counted).toHaveLength(2);
+      for (const each of many) {
+        expect(lots.result.get(each.key)).toEqual(await cooldownKeys(each, runtimes, runs, credentials));
+      }
+      expect(lots.result.get('A-1-b')).toEqual([
+        { runtime: 'claude', credential: 'ann' },
+        { runtime: 'codex', credential: 'env' },
+      ]);
     } finally {
       await db.close();
     }

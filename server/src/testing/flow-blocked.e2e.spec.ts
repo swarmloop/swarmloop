@@ -13,7 +13,7 @@ import { storedState, writeRunState } from '../history/run-state';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
-import { installScripts } from '../pipeline/lifecycle/run-driver.spec-helpers';
+import { installScripts } from '../pipeline/lifecycle/driving/run-driver.spec-helpers';
 import { save, visit } from './runs.spec-helpers';
 import type { TestApp } from './test-app';
 

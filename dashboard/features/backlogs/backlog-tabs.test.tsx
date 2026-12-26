@@ -1,13 +1,18 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getBacklogDecisions } from '../../lib/endpoints/backlog-endpoints';
 import { backlogChatView, backlogView, task } from '../../test/fixtures/backlog-fixtures';
+import { QueryWrapper } from '../../test/render/query-wrapper';
+import { LiveBridgeProvider } from '../shell';
 import { BacklogTabs } from './backlog-tabs';
+
+vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ getBacklogDecisions: vi.fn() }));
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 vi.mock('./chat/backlog-chat', () => ({
   BacklogChat: () => <p>planner decided: Use cards only</p>,
 }));
-vi.mock('./data/use-decisions', () => ({ useDecisions: () => [] }));
 vi.mock('./tasks/task-sections', () => ({ TaskSections: () => <p>the three sections</p> }));
 vi.mock('./panel/backlog-sections', () => ({ BacklogSections: () => <p>Requirements</p> }));
 vi.mock('./panel/milestone-order', () => ({ MilestoneOrder: () => <p>Milestones' order</p> }));
@@ -26,10 +31,19 @@ function tabs(count = 7) {
       onItems={vi.fn()}
       onChat={vi.fn()}
     />,
+    {
+      wrapper: ({ children }) => (
+        <QueryWrapper>
+          <LiveBridgeProvider>{children}</LiveBridgeProvider>
+        </QueryWrapper>
+      ),
+    },
   );
 }
 
 beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(getBacklogDecisions).mockResolvedValue([]);
   window.history.pushState(null, '', '/backlogs/swarmloop');
 });
 
@@ -75,5 +89,16 @@ describe('BacklogTabs', () => {
     await userEvent.click(screen.getByRole('tab', { name: /^Tasks/ }));
 
     expect(window.location.pathname).toBe('/backlogs/swarmloop');
+  });
+
+  it('asks for the decisions of the backlog only when the Planner chat tab is open', async () => {
+    tabs();
+
+    expect(getBacklogDecisions).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Planner chat' }));
+
+    expect(await screen.findByText('planner decided: Use cards only')).toBeInTheDocument();
+    expect(getBacklogDecisions).toHaveBeenCalledWith('swarmloop');
   });
 });
