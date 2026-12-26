@@ -3,6 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { DocumentRepository } from '../documents/document.repository';
+import { KeptNeedsRepository } from '../stats/kept-needs.repository';
 import { EventRepository } from '../documents/event.repository';
 import { CheckCommandEntity, RunEntity } from '../entities';
 import type { VisitDraft } from '../visits/visit';
@@ -66,7 +67,15 @@ export function seedVisit(
   return app
     .get(DataSource)
     .transaction((manager) =>
-      insertVisit(tablesOf(manager), app.get(AgentCallRepository), app.get(DocumentRepository), run, draft, attemptId),
+      insertVisit(
+        tablesOf(manager),
+        app.get(AgentCallRepository),
+        app.get(DocumentRepository),
+        app.get(KeptNeedsRepository),
+        run,
+        draft,
+        attemptId,
+      ),
     );
 }
 

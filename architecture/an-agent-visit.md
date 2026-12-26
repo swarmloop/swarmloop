@@ -70,3 +70,6 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
    A visit holds every call of its attempt, pings aside, whatever passed their ids: when it is stored, the call rows of its attempt that no visit holds are linked to it.
    Its money, tokens and code-review report time are written on its step row once, in that write, from the call rows it holds, and the run's active time and peaks are written in the same write.
    The visit also records its effort, samples and outcome.
+   A visit end also writes the peak memory and the average CPU of each kind of work it ran (the agent, a setup, a check command, a service) into that work's one kept row in `kept_needs`, keyed by repository, kind and name, which keeps its last 20 visits.
+   A start reads the kept value, the peak that 9 of 10 of those visits stayed under or the starting value of its kind, from `KeptNeedsRepository`, which reads only the keys it does not hold in one query by the unique index and never reads `resource_samples` or `step_stats`.
+   The held copy of a written key changes only after the visit end commits.
