@@ -233,25 +233,32 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
     await kit.seedBareEpic(other, [task('b1')]);
     const before = flow.launched.length;
 
-    // The bootstrap wakes both epics between passes at the same moment: no order is asserted between them.
+    // The startup resumes both epics at the same moment, and whether a resume starts a pass before the flow wires its
+    // launcher is open. Each epic's own pass then runs, so that both have offered their parts in either order.
     await flow.restart();
     await flow.app.settled();
+    await kit.epicPass(KEY);
+    await kit.epicPass(other);
 
-    const startedParts = (offset: number) =>
-      kit.launchedSince(offset).filter((key) => key.startsWith(`${KEY}-`) || key.startsWith(`${other}-`));
+    const startedParts = (offset: number) => [
+      ...new Set(kit.launchedSince(offset).filter((key) => key.startsWith(`${KEY}-`) || key.startsWith(`${other}-`))),
+    ];
     const [first, ...rest] = startedParts(before);
     expect(rest).toEqual([]);
     const winner = first.startsWith(`${KEY}-`) ? KEY : other;
     const loser = winner === KEY ? other : KEY;
     const loserPart = partKey(loser, loser === KEY ? 'a1' : 'b1');
+    const loserParent = (await kit.runs().findRun(loser))!;
     expect(await kit.partNote(loserPart.slice(loser.length + 1), loser)).toBe(waitsFor(1));
-    expect(flow.app.app.get(EpicPlaces).standing((await kit.runs().findRun(loser))!)).toBe(true);
+    expect(flow.app.app.get(EpicPlaces).standing(loserParent)).toBe(true);
 
-    // The first part goes to CI: its place is the turn of the other epic, which is woken and starts its part,
-    // and the epic that held the place does not start a second part.
+    // The first part goes to CI: its place is kept for the other epic, whose pass (the wake's, or its own when the
+    // wake reaches a launcher that only records) takes it and starts its part, and the epic that held the place does
+    // not start a second part.
     const mark = flow.launched.length;
     await kit.drive(first, 'pipeline');
     await flow.app.settled();
+    await kit.epicPass(loser);
 
     expect(startedParts(mark)).toEqual([loserPart]);
   });

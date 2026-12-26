@@ -8,6 +8,7 @@ import { LiveHub } from '../../live/live.hub';
 import type { SubtaskPort } from '../subtasks/port';
 import { PlaceKeeper } from './place-keeper';
 import { PlaceWakes } from './place-wakes';
+import { dueEpic } from './place-epics.spec-helpers';
 import { epicSource, type PlaceOffer } from './place-line';
 
 type Db = Awaited<ReturnType<typeof repositoryDatabase>>;
@@ -19,34 +20,24 @@ interface Woken {
 
 /** The keeper and the wakes on a real database with one place, and a port that records the epics it is told to wake. */
 async function withWakes(
-  body: (setup: {
-    db: Db;
-    hub: LiveHub;
-    keeper: PlaceKeeper;
-    wakes: PlaceWakes;
-    woken: Woken[];
-    handOuts: string[];
-    due: Set<string>;
-  }) => Promise<void>,
+  body: (setup: { db: Db; hub: LiveHub; keeper: PlaceKeeper; woken: Woken[]; handOuts: string[] }) => Promise<void>,
 ): Promise<void> {
   const db = await repositoryDatabase({ RUNS_PARALLEL: 1 });
   const runs = db.app.get(RunRepository);
   const keeper = new PlaceKeeper(runs, db.config);
   const hub = new LiveHub();
   const woken: Woken[] = [];
-  const due = new Set<string>();
   const port = {
     resumeParent: (run: RunEntity, idempotencyKey: string) => {
       woken.push({ key: run.key, idempotencyKey });
       return Promise.resolve();
     },
-    passDue: (run: RunEntity) => due.has(run.key),
   } as unknown as SubtaskPort;
-  const wakes = new PlaceWakes(keeper, port, runs, db.clock, hub);
+  const wakes = new PlaceWakes(keeper, port, runs, hub);
   const handOuts: string[] = [];
   keeper.onKept((kept) => handOuts.push(kept.handOutId));
   try {
-    await body({ db, hub, keeper, wakes, woken, handOuts, due });
+    await body({ db, hub, keeper, woken, handOuts });
   } finally {
     await wakes.onModuleDestroy();
     await keeper.onModuleDestroy();
@@ -66,7 +57,7 @@ const offerOf = (key: string): PlaceOffer => ({
 /** One run holds the only place, and the epic `e` offered a part and got none. */
 async function epicWaitingForPlace(db: Db, keeper: PlaceKeeper): Promise<void> {
   await db.app.get(RunRepository).begin('busy', 'implement');
-  await db.app.get(RunRepository).openWaiting('e', '/target');
+  await dueEpic(db, 'e');
   expect((await keeper.take([offerOf('e')])).get(epicSource('e'))?.places).toBe(0);
 }
 
@@ -130,24 +121,6 @@ describe('PlaceWakes', () => {
       await backgroundWork.settled();
 
       expect(woken).toEqual([]);
-    });
-  });
-
-  it('wakes each epic between passes once at bootstrap, with a key that names the server start', async () => {
-    await withWakes(async ({ db, wakes, woken, due }) => {
-      for (const key of ['a', 'b', 'c']) {
-        await db.app.get(RunRepository).openWaiting(key, '/target');
-        await update(db, key, { currentStep: 'implement' });
-      }
-      due.add('a').add('b');
-
-      await wakes.onApplicationBootstrap();
-
-      const start = db.clock.iso();
-      expect([...woken].sort((one, other) => one.key.localeCompare(other.key))).toEqual([
-        { key: 'a', idempotencyKey: `place-start-a-${start}` },
-        { key: 'b', idempotencyKey: `place-start-b-${start}` },
-      ]);
     });
   });
 });

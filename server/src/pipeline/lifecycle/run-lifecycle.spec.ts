@@ -3,7 +3,8 @@ import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/states/run-state';
 import type { StepName } from '../../contract/steps/steps';
 import { isPlannedRun } from '../../history/backlog/task-rows';
-import { storedState } from '../../history/run-state';
+import { storedState, writeRunState } from '../../history/run-state';
+import { SubtaskPort } from '../subtasks/port';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storeQueuedBacklogRun, storeQueuedPart } from '../../testing/queued-runs.spec-helpers';
 import { createTestApp, type TestApp } from '../../testing/test-app';
@@ -57,6 +58,45 @@ describe('RunLifecycle.startDetached of a queued backlog start', () => {
 
     await expectHandedBack();
     expect(wake.woken()).toBe(false);
+  });
+
+  it('gives the place of a part back when its drive fails before its first claim, in the wait it had', async () => {
+    const wake = watchWake();
+    jest.spyOn(RunDriver.prototype, 'drive').mockRejectedValueOnce(new Error('the drive died'));
+
+    await app.app.get(PipelineService).startDetached(PART);
+    await app.settled();
+
+    expect(storedState((await runs().findRun(PART))!)).toMatchObject({ state: 'waiting', reason: null });
+    expect(storedState((await runs().findRun(TASK))!).reason?.code).toBe(REASON.queued);
+    expect(await runs().heldPlaces()).toBe(1);
+    expect(app.app.get(PlaceKeeper).held()).toBe(1);
+    expect(wake.woken()).toBe(false);
+  });
+
+  it('wakes the epic of a part whose drive ends without a claim, so its next pass sends the part again', async () => {
+    const epic = `${PART}-epic`;
+    await runs().change(epic, (row) => {
+      writeRunState(row, {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: ERROR_CODES.SUBTASK_WAITING, message: 'subtasks' },
+      });
+    });
+    await runs().change(PART, (row) => {
+      row.prompt = 'Do the part';
+    });
+    const woken: string[] = [];
+    jest.spyOn(SubtaskPort.prototype, 'resumeParent').mockImplementation((parent) => {
+      woken.push(parent.key);
+      return Promise.resolve();
+    });
+    jest.spyOn(RunDriver.prototype, 'drive').mockResolvedValueOnce({ exitCode: 0, message: 'nothing to do' });
+
+    await app.app.get(PipelineService).startDetached(PART);
+    await app.settled();
+
+    expect(woken).toEqual([epic]);
   });
 
   it('gives the place back when its drive ends without a claim, and wakes the backlog pass at once', async () => {

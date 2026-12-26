@@ -3,18 +3,20 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { DataSource, type Repository } from 'typeorm';
 import { RunCommandsService } from '../../api/run-commands/run-commands.service';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { runBusy } from '../../history/commands/run-busy';
 import { ARTIFACTS } from '../contract/artifacts';
-import { DocumentEntity } from '../../history/entities';
+import { DocumentEntity, RunEntity, StepStatEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { handBackStart } from '../../history/backlog/task-rows';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { REASON } from '../../contract/reasons/reason-words';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
+import { PlaceKeeper } from '../../pipeline/places/place-keeper';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
 import type { TestApp } from '../../testing/test-app';
 import { NO_CI_NOTE } from './split/pass';
@@ -159,6 +161,66 @@ describe('split implement', () => {
     await pass(app);
 
     expect(built.startCodes[`${KEY}-a`]).toBe(REASON.queued);
+  });
+
+  it('sends a part again that went back before its first claim, where a pass that finds nothing new would not', async () => {
+    const built = await world({ RUNS_PARALLEL: '2' });
+    app = built.app;
+    await seedParent(app, [task('a')]);
+    await pass(app);
+    await settle(app);
+    const runs = app.app.get(RunRepository);
+    const quiet = await pass(app);
+    expect(quiet.message).toBe(`${KEY} has nothing new`);
+
+    // The fake start left a visit on the run; a start that ended before its claim leaves none.
+    await app.app
+      .get(DataSource)
+      .getRepository(StepStatEntity)
+      .delete({ runId: (await child(app, 'a')).id });
+    await handBackStart(
+      (key, apply) => runs.change(key, apply),
+      (_key, change) => change(),
+      `${KEY}-a`,
+    );
+    const result = await pass(app);
+
+    expect(result.message).not.toBe(`${KEY} has nothing new`);
+    expect(built.launched).toEqual([`${KEY}-a`, `${KEY}-a`]);
+  });
+
+  it('sends a part that went back only when the keeper grants it a place, never past the limit', async () => {
+    const built = await world({ RUNS_PARALLEL: '1' });
+    app = built.app;
+    await seedParent(app, [task('a')]);
+    await pass(app);
+    await settle(app);
+    const runs = app.app.get(RunRepository);
+    await app.app
+      .get(DataSource)
+      .getRepository(StepStatEntity)
+      .delete({ runId: (await child(app, 'a')).id });
+    await handBackStart(
+      (key, apply) => runs.change(key, apply),
+      (_key, change) => change(),
+      `${KEY}-a`,
+    );
+    await runs.begin('other', 'implement');
+    expect(await runs.heldPlaces()).toBe(1);
+
+    await pass(app);
+
+    expect(built.launched).toEqual([`${KEY}-a`]);
+    expect(await runs.heldPlaces()).toBe(1);
+    expect((await tasksOf(app))[0]?.note).toBe('waits for a free place: 1 of RUNS_PARALLEL');
+
+    await app.app.get(DataSource).getRepository(RunEntity).update({ key: 'other' }, { state: 'done' });
+    await app.app.get(PlaceKeeper).handOut(new Set(['other']));
+    await settle(app);
+    await app.settled();
+
+    expect(built.launched).toEqual([`${KEY}-a`, `${KEY}-a`]);
+    expect(await runs.heldPlaces()).toBe(1);
   });
 
   it('is quiet and writes nothing with no kept or free place', async () => {

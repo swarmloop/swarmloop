@@ -8,6 +8,7 @@ import { REASON } from '../../contract/states/run-state';
 import { waitOf } from '../../contract/states/waits';
 import { isListedDone } from '../../contract/views/run-list';
 import type { Clock } from '../../core/clock';
+import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import type { RunEntity } from '../../history/entities';
 import { readPlanChat, type PlanChatLog, type PlanChatWait } from '../../contract/backlog/plan-chat';
 import { pendingMessages, pendingQuestionsOf, type PlanChatStore } from '../../history/backlog/plan-chat.store';
@@ -412,15 +413,17 @@ export class ReconcilerResumes {
   }
 
   /**
-   * A split run waits between its passes. The timer and a restart resume it only when its subtasks changed since
-   * the last pass (an event was lost) or when no pass recorded them yet.
+   * A split run waits between its passes. The timer resumes it only when its subtasks changed since the last pass (an
+   * event was lost) or when no pass recorded them yet. At startup each such run is resumed once whatever its subtasks
+   * did, with a key that names this server start, so its pass offers its ready parts to the place keeper again.
    */
-  async resumeSubtaskParents(): Promise<void> {
+  async resumeSubtaskParents(atStart = false): Promise<void> {
     for (const run of await this.runs.listRuns({ state: 'waiting', currentStep: 'implement' })) {
       if (!this.subtasks.passDue(run)) continue;
       try {
-        if (!(await this.subtasks.subtasksChanged(run))) continue;
-        await this.subtasks.resumeParent(run, `subtasks-${run.revision}`);
+        if (atStart) await this.subtasks.resumeParent(run, `place-start-${run.key}-${SERVER_INSTANCE}`);
+        else if (await this.subtasks.subtasksChanged(run))
+          await this.subtasks.resumeParent(run, `subtasks-${run.revision}`);
       } catch (error) {
         this.logger.warn(`resume of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);
       }

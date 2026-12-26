@@ -66,31 +66,45 @@ function queuedSql(alias: string): string {
   return `(${alias}.state = 'waiting' AND CASE WHEN ${isJson(reason)} THEN ${queuedCode} ELSE 0 END = 1)`;
 }
 
+/** The ids of the runs whose start a person sent and no claim took yet. */
+const PENDING_STARTS = `SELECT c.run_id AS id FROM commands c WHERE c.state IN ('accepted', 'executing') AND c.type = 'start' AND c.run_id IS NOT NULL`;
+
 /** The SQL condition of a raw read over the run table `alias` that holds for a run whose start a person sent and no claim took yet. */
 function startPendingSql(alias: string): string {
-  return `${alias}.id IN (SELECT c.run_id FROM commands c WHERE c.state IN ('accepted', 'executing') AND c.type = 'start')`;
+  return `${alias}.id IN (${PENDING_STARTS})`;
 }
 
 /**
- * The SQL condition of a raw read over the run table `alias` that holds for a run that holds a place: a step going
- * (`stepRunsSql`) that is not the pipeline step, which waits for CI, and not an epic's split pass over its parts
- * (`runner` says `split`); a run waiting for its turn (`queuedSql`); or a run whose start a person sent and no
- * claim took yet (`startPendingSql`). Every other wait holds none. `backlog_id` plays no part: a task, a part and a run alike.
+ * The SQL condition of a raw read over the run table `alias` that holds for a run with a step going that holds a place:
+ * a step going (`stepRunsSql`) that is not the pipeline step, which waits for CI, and not an epic's split pass over its
+ * parts (`runner` says `split`); or a run waiting for its turn (`queuedSql`). `backlog_id` plays no part: a task, a
+ * part and a run alike.
  */
-function holdsPlaceSql(alias: string): string {
+function stepHoldsSql(alias: string): string {
   const going = `(${stepRunsSql(alias)} AND ${alias}.current_step <> 'pipeline' AND NOT (${alias}.current_step = 'implement' AND ${alias}.runner = 'split'))`;
-  return `((${alias}.state IN ('working', 'waiting') AND (${going} OR ${queuedSql(alias)})) OR ${startPendingSql(alias)})`;
-}
-
-/** The runs on the whole server that hold a place (`holdsPlaceSql`), each counted once, in one query. */
-export function heldPlaces(manager: EntityManager): Promise<number> {
-  return manager.createQueryBuilder(RunEntity, 'run').where(holdsPlaceSql('run')).getCount();
+  return `(${alias}.state IN ('working', 'waiting') AND (${going} OR ${queuedSql(alias)}))`;
 }
 
 /**
- * The keys of the backlog tasks queued for their turn with no start command accepted or executing: a start whose claim
- * never came. A part (`parent_run_id` set) and a run outside a backlog are left to their own handling. One query; its
- * `status = 'waiting'` is the partial index of the waiting runs.
+ * The runs on the whole server that hold a place, each counted once, in one query: the runs that hold one by their
+ * step or their turn (`stepHoldsSql`), and the runs whose start a person sent and no claim took yet. The two are
+ * counted as a union of their ids, so each reads by its own index and not by one scan of the run table.
+ */
+export async function heldPlaces(manager: EntityManager): Promise<number> {
+  const stepped = manager
+    .createQueryBuilder(RunEntity, 'run')
+    .select('run.id', 'id')
+    .where(stepHoldsSql('run'))
+    .getQuery();
+  const rows: { held: string | number }[] = await manager.query(
+    `SELECT COUNT(*) AS held FROM (${stepped} UNION ${PENDING_STARTS}) AS held_runs`,
+  );
+  return Number(rows[0]?.held ?? 0);
+}
+
+/**
+ * The keys of the runs queued for their turn, a backlog task or a part, with no start command accepted or executing: a
+ * start whose claim never came. One query; its `status = 'waiting'` is the partial index of the waiting runs.
  */
 export async function unclaimedStarts(manager: EntityManager): Promise<string[]> {
   const rows = await manager
@@ -98,7 +112,6 @@ export async function unclaimedStarts(manager: EntityManager): Promise<string[]>
     .select('run.key', 'key')
     .where(`run.status = 'waiting'`)
     .andWhere(queuedSql('run'))
-    .andWhere('run.backlog_id IS NOT NULL AND run.parent_run_id IS NULL')
     .andWhere(`NOT ${startPendingSql('run')}`)
     .getRawMany<{ key: string }>();
   return rows.map((row) => row.key);

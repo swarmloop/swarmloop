@@ -4,6 +4,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 
 **Target.**
 Rule 10.
+
 - **What a run can wait on:**
   - a child run;
   - a planner's answer;
@@ -40,16 +41,18 @@ Rule 10.
 - **A place** is held only while there is work in flight (decision 4 of Part 4).
   Runs working at once on the whole server are bounded by one limit, `RUNS_PARALLEL`.
   A place is held by a run with a step going (`stepRuns`: `working`, or its agent start waits for a free place or the server's pause), a backlog task, a part of an epic and a run started by hand alike, and by a run whose start is accepted and not claimed yet.
-  A backlog task's run is stored as queued for its turn when the backlog claims it, so it holds its place until its first step is claimed.
-  A queued backlog start ends only by its first claim or by going back to its planned wait, through the one writer `handBackStart` in `server/src/history/backlog/task-rows.ts`.
+  A backlog task's run, and the run of a part, is stored as queued for its turn when its start is sent, so it holds its place until its first step is claimed.
+  A queued start ends only by its first claim or by going back to the wait the run had before, through the one writer `handBackStart` in `server/src/history/backlog/task-rows.ts`: the planned wait of a backlog task, and no reason for a part, which its epic's pass sends again.
   It goes back when the start command fails, when this process's start of the run ends without a claim (its drive resolves or rejects, or the start returns without a drive, never on the busy refusal, where another drive owns the run), and in the startup pass after a restart.
   Going back to the planned wait gives the place back.
   Its change of the wait reason reaches the hand-out, which counts the places again.
-  A drive that ends without a claim and without a failure, and a start the restart lost, wake the backlog scheduler's pass at once, which offers the task in the line again, with no timer.
+  A drive that ends without a claim and without a failure, and a task start the restart lost, wake the backlog scheduler's pass at once, which offers the task in the line again, with no timer.
   A start command that failed is tried again on the next tick of the backlog pass, with its reason as the wait note that pass writes.
   A drive that rejected or ended in a failed result, or a start that returned without a drive, goes back with no reason of its own and waits for the next tick of the backlog pass.
   A rejected drive shows its failure as the run's failed pass, not as its wait reason.
-  Epic parts keep their own queued handling.
+  A part that goes back holds no place, and a pass of its epic is not quiet while a running part has never started and no start of it is on its way, so the pass offers the part to the keeper like a ready part, and it is sent only when the keeper grants it a place, with the place words otherwise.
+  When the start of a part ended without a failure, its epic is woken at once, with a key that names that end; after a failed start the epic's timer finds the part, because the part's row changed.
+  A held start of a part is still sent again by its epic's next pass.
   A place is not held by a run in its `pipeline` step, which waits for CI, or by an epic whose implement is the server's split pass over its parts, also while that pass runs.
   An epic holds one like any run when its own agent works (a conflict, a fix, its review, its merge request).
   Every other wait, `failed` and `stopped` hold none.
@@ -61,14 +64,17 @@ Rule 10.
   So an epic that is first takes every free place it has ready parts for, and the next task gets what is left.
   Between backlogs the places go in turn, from the turn served last (`handPlaces`), and an epic outside a backlog is a turn of its own.
   A hand-out gives `RUNS_PARALLEL` less the places held (`heldPlaces`, one query) less the places kept, and it keeps a place for each entry it serves.
+  A source that takes again keeps the places already kept for it, for the first of its entries, and the hand-out gives only the free places beyond them, so a place kept for a woken pass is the pass's own when it takes and no other turn can take it back.
+  A hand-out reads the rows of the epics that stand in the line or hold kept places in one query: it drops those that are gone, stopped, failed or done, and keeps no place for an epic whose pass is not due (its pass runs, or it waits on a person), because a wake would not start its pass.
+  Such an epic keeps its entries, and the hand-out that follows the end of its pass gives it a place again.
   A hand-out with an empty line, no kept place and no run change sends no query and writes nothing.
   The hand-out of a run change reads the count of held places once even when the line is empty, so that the count the estimates read follows the runs that start and end.
   A kept place counts in that number only while it fits the limit, because a source that started its run and has not released the place yet already shows in the count.
   A hand-out follows the event that freed a place: a run change of its state, its current step or its wait reason (a step ended, a run went to CI, stopped or began to wait, a queued start went back to its planned wait), folded into the one hand-out that is queued, and never a timer.
   It runs as the registered pass `place hand-out`.
   A place kept for a source that is not the caller wakes that source: the backlog scheduler's pass, or the pass of the epic, through its own wake with a key that names the hand-out.
-  A place kept for a woken pass stays kept until the pass starts the part or gives the place back, and it is dropped when a change shows that its epic stopped, failed or is done.
-  Kept places live only in memory: a start in flight is counted by `heldPlaces` through its accepted start command, and at a restart each epic between passes is woken once, with a key that names the server start, so its pass offers its parts again.
+  A place kept for a woken pass stays kept until the pass starts the part or gives the place back, and it is dropped when its epic is gone, stopped, failed or done.
+  Kept places live only in memory: a start in flight is counted by `heldPlaces` through its accepted start command, and at a restart the one startup read of the epics between passes (`resumeSubtaskParents`) wakes each of them once, with a key that names the server start, so its pass offers its parts again.
   A run that goes on is never held back: it does not ask the keeper.
 - **An agent place** (`AGENTS_PARALLEL`) is taken by every agent container except the planner's.
   A step that runs its agent beside the project's services takes it once, for the services and for every launch of the step's agent work.
