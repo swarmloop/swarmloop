@@ -114,7 +114,7 @@ export const ARTIFACTS = {
   pendingRepos: artifact('pending_repos', { writers: ['prepare'], readers: ['prepare'], summarize: firstLine }),
   handoff: artifact('handoff', { writers: [], readers: WORK_STEPS, external: true, summarize: firstLine }),
   return: artifact('return', {
-    writers: ['checks', 'code-review', 'commit', 'pipeline'],
+    writers: ['checks', 'code-review', 'pipeline'],
     readers: ['implement', 'implement-improve'],
     summarize: firstLine,
   }),
