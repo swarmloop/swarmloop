@@ -97,7 +97,7 @@ export async function phases(
     latestStats.set(stat.step, stat);
   }
   const preparing = await reviewPreparing(reads, run);
-  const edges = returns(run, loops, rows);
+  const edges = returns(run, loops, rows, stats);
   // How a step that went back is said, with where it went: its own note, else its newest line in words.
   const sentBack = (name: string) => (): string | undefined => {
     const note = returnNote(name, latestStats.get(pipelineStepOf(name)), documents, loops, rows).returnNote;
@@ -239,6 +239,7 @@ export function returns(
   run: RunRow,
   loops: LoopEventEntity[] = [],
   rows: CheckCommandView[] = [],
+  stats: StepStatEntity[] = [],
 ): FlowView['returns'] {
   const edges: FlowView['returns'] = [];
   if (run.attemptsReview > 0) {
@@ -272,7 +273,15 @@ export function returns(
       ...loopFacts(CHECKS_COUNTER, loops, rows),
     });
   }
-  return edges.sort((a, b) => boardPlace(a.from) - boardPlace(b.from));
+  return edges.map((edge) => markWorkedOn(edge, stats)).sort((a, b) => boardPlace(a.from) - boardPlace(b.from));
+}
+
+/** A return is worked on when an attempt of the step it went to started after it. */
+function markWorkedOn(edge: FlowView['returns'][number], stats: StepStatEntity[]): FlowView['returns'][number] {
+  const { at } = edge;
+  const workedOn =
+    at !== undefined && stats.some((stat) => pipelineStepOf(stat.step) === edge.to && (stat.stepStartedAt ?? '') > at);
+  return workedOn ? { ...edge, workedOn } : edge;
 }
 
 /** Where the phase that holds a step sits on the board; the lines nearest to implement come first. */

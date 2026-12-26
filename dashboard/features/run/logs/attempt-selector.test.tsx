@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stepView, visitView } from '../../../test/fixtures/fixtures';
 import { AttemptSelector } from './attempt-selector';
-import { StepHeader } from '../flow/step-detail/step-header';
+import { StepHeader } from '../flow/step-detail/heading/step-header';
 import { withLog } from '../status/step-view';
 import type { StepView } from '@contract/api';
 

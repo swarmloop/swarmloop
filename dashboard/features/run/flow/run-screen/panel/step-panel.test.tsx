@@ -4,6 +4,7 @@ import { StepPanel } from './step-panel';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getConversation, getStep, getStepEvents } from '../../../../../lib/endpoints/endpoints';
 import { REASON } from '@contract/states/run-state';
+import { NEEDS_ANSWERS } from '@contract/reasons/reason-words';
 import { stepView, visitView } from '../../../../../test/fixtures/fixtures';
 import { commandEvents, stepEvent } from '../../../../../test/fixtures/step-events';
 
@@ -170,7 +171,7 @@ describe('StepPanel', () => {
   it('shows Resume only when onResume is passed', async () => {
     const user = userEvent.setup({ delay: null });
     const onResume = vi.fn();
-    detail({ onResume });
+    detail({ onResume, flow: { state: 'waiting', stateReason: { code: NEEDS_ANSWERS, message: 'Waiting' } } });
 
     await user.click(await screen.findByRole('button', { name: 'Resume' }));
 
@@ -203,13 +204,16 @@ describe('StepPanel', () => {
       flow: { state: 'waiting', stateReason: { code: REASON.ciNotRun, message: 'CI did not run its jobs.' } },
     });
 
-    const resume = await screen.findByRole('button', { name: 'Re-run CI' });
-    const again = screen.getByRole('button', { name: /^(Retry|Run again)$/ });
-    expect(resume).toHaveClass('MuiButton-contained');
+    const again = await screen.findByRole('button', { name: /^(Retry|Run again)$/ });
+    expect(screen.queryByRole('button', { name: 'Re-run CI' })).toBeNull();
     expect(again).toHaveClass('MuiButton-outlined');
-    expect(document.querySelectorAll('.MuiButton-contained')).toHaveLength(1);
-    await user.hover(resume);
-    expect(await screen.findByText('Starts the CI pipeline again')).toBeInTheDocument();
+    expect(document.querySelectorAll('.MuiButton-contained')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Step menu' }));
+    expect(await screen.findByRole('menuitem', { name: /Re-run CI/ })).toHaveAttribute(
+      'title',
+      'Starts the CI pipeline again',
+    );
+    await user.keyboard('{Escape}');
     await user.hover(again);
     expect(await screen.findByText('Starts this step again from the beginning')).toBeInTheDocument();
 
@@ -254,13 +258,34 @@ describe('StepPanel', () => {
     });
 
     it('shows Resume from the actions of the run alone, and none when they omit it', async () => {
-      const { unmount } = detail({ onResume: vi.fn() });
+      const { unmount } = detail({
+        onResume: vi.fn(),
+        flow: { state: 'waiting', stateReason: { code: NEEDS_ANSWERS, message: 'Waiting' } },
+      });
       expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
       unmount();
 
       detail({ runStatus: 'failed' });
       await screen.findByText('done');
       expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    });
+
+    it('puts Resume in the step menu for a wait something else ends, and keeps it main for a person-only wait', async () => {
+      const user = userEvent.setup({ delay: null });
+      const held = detail({
+        onResume: vi.fn(),
+        flow: { state: 'waiting', stateReason: { code: REASON.loopLimit, message: 'The planner holds this run.' } },
+      });
+      await user.click(await screen.findByRole('button', { name: 'Step menu' }));
+      expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+      expect(await screen.findByRole('menuitem', { name: /Resume/ })).toBeInTheDocument();
+      held.unmount();
+
+      detail({
+        onResume: vi.fn(),
+        flow: { state: 'waiting', stateReason: { code: NEEDS_ANSWERS, message: 'Waiting for your answers' } },
+      });
+      expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
     });
 
     it('reads a failed first-round code review as failed, though its chip is idle', async () => {

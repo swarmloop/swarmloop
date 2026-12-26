@@ -3,10 +3,11 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { commandSummary } from '../../check-commands';
+import type { commandSummary } from '../../../check-commands';
 import type { StepView } from '@contract/api';
-import { checksStatusWord } from '../../check-commands';
-import { Description, ModelFigures, StepActions, VisitMetrics, VisitSelector } from './step-header-parts';
+import { checksStatusWord } from '../../../check-commands';
+import { StepActions } from './step-actions';
+import { Description, ModelFigures, VisitMetrics, VisitSelector } from './step-header-parts';
 
 export function StepHeader({
   runKey,
@@ -16,6 +17,8 @@ export function StepHeader({
   onResume,
   resumeLabel = 'Resume',
   resumeTip = 'Goes on from where the run stopped',
+  resumeMain = true,
+  resumeEffect,
   view,
   attempt,
   attempts,
@@ -33,6 +36,8 @@ export function StepHeader({
   onResume?: () => void;
   resumeLabel?: string;
   resumeTip?: string;
+  resumeMain?: boolean;
+  resumeEffect?: string;
   view: StepView;
   attempt: number;
   attempts: number;
@@ -62,6 +67,8 @@ export function StepHeader({
           onResume={onResume}
           resumeLabel={resumeLabel}
           resumeTip={resumeTip}
+          resumeMain={resumeMain}
+          resumeEffect={resumeEffect}
         />
         {view.visits.length > 1 || attempts > 0 ? (
           <VisitSelector view={view} attempt={attempt} runKey={runKey} runStatus={runStatus} step={step} />

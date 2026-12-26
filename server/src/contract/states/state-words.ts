@@ -50,6 +50,28 @@ export function stoppedWords(by?: string | null): string {
   return `Stopped by ${by ?? 'a person'}. Only a person's Resume starts it again. Commits, pushes and merge requests stay: Stop is not a rollback.`;
 }
 
+/** What Resume does for a wait that a person is not the only one to end, by the row of its code. */
+export function resumeEffect(code: unknown): string {
+  const wait = waitOf(code);
+  if (!wait) return 'Resume goes on from where the run stopped.';
+  switch (wait.on) {
+    case 'outside':
+      return 'Resume starts the step again now instead of waiting for its next try.';
+    case 'planner':
+      return 'Resume takes the run from its planner and starts the step again.';
+    case 'place':
+      return 'Resume starts the step now without waiting for a free place.';
+    case 'run':
+      return 'Resume starts the step again now instead of waiting for the other runs.';
+    case 'merge':
+      return 'Resume looks at the merge requests again now.';
+    case 'backlog':
+      return 'Resume starts the task now.';
+    case 'person':
+      return wait.end === 'person' ? 'Resume goes on from where the run stopped.' : 'Resume starts the step again now.';
+  }
+}
+
 const QUEUED: WordShape = { word: 'Queued to merge into the epic', tone: 'working', icon: 'queued' };
 
 /** How a task that has no run reads. Waiting for another task is the server's turn. */

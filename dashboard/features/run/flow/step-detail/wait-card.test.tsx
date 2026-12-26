@@ -1,0 +1,31 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { NEEDS_ANSWERS } from '@contract/reasons/reason-words';
+import { flowView } from '../../../../test/fixtures/fixtures';
+import { WaitCard } from './wait-card';
+
+const waiting = (code: string, on: 'person' | 'planner' | 'outside', sentence: string) =>
+  flowView({ state: 'waiting', stateReason: { code, message: sentence, on }, sentence });
+
+describe('WaitCard', () => {
+  it('says a wait on a person needs them', () => {
+    render(<WaitCard flow={waiting(NEEDS_ANSWERS, 'person', 'Answer the open questions.')} />);
+
+    expect(screen.getByText('Waits for you')).toBeInTheDocument();
+    expect(screen.getByText('needs you')).toBeInTheDocument();
+    expect(screen.getByText('Answer the open questions.')).toBeInTheDocument();
+  });
+
+  it('says a wait on a planner goes on by itself', () => {
+    render(<WaitCard flow={waiting('ASKS_PLANNER', 'planner', 'Waiting for its planner.')} />);
+
+    expect(screen.getByText('Waits for its planner')).toBeInTheDocument();
+    expect(screen.getByText('goes on by itself')).toBeInTheDocument();
+  });
+
+  it('draws nothing for a run that works', () => {
+    const { container } = render(<WaitCard flow={flowView()} />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+});

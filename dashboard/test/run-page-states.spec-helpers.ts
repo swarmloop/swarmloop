@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { settledPage } from '@contract/settled/page';
 
 export const SIZES = [
@@ -8,8 +8,16 @@ export const SIZES = [
 
 export const SCHEMES = ['light', 'dark'] as const;
 
+interface PageState {
+  name: string;
+  url: string;
+  ready: (page: Page) => Locator;
+  /** What a person does after the page has read and was checked, such as opening a menu that hides the rest of the page. */
+  open?: (page: Page) => Promise<void>;
+}
+
 /** What a state of the run page shows once it has read, and the words that say so. */
-export const STATES = [
+export const STATES: PageState[] = [
   { name: 'Status', url: '/runs/run-working?tab=status', ready: (page: Page) => page.getByText('npx jest').first() },
   { name: 'Output', url: '/runs/run-working?tab=output', ready: (page: Page) => page.getByText('npm').first() },
   {
@@ -36,6 +44,31 @@ export const STATES = [
     name: 'Decisions',
     url: '/runs/run-epic?tab=brief&part=decisions',
     ready: (page: Page) => page.getByText('Store times in UTC').first(),
+  },
+  {
+    name: 'waits-for-planner',
+    url: '/runs/run-waits-for-planner',
+    ready: (page: Page) => page.getByText('Waits for its planner'),
+  },
+  {
+    name: 'step-menu',
+    url: '/runs/run-waits-for-planner',
+    ready: (page: Page) => page.getByRole('button', { name: 'Step menu' }),
+    open: async (page: Page) => {
+      await page.getByRole('button', { name: 'Step menu' }).click();
+      await expect(page.getByRole('menuitem', { name: /Resume/ })).toBeVisible();
+    },
+  },
+  { name: 'host-retry', url: '/runs/run-host-retry', ready: (page: Page) => page.getByText('Waits for the host') },
+  {
+    name: 'question-for-you',
+    url: '/runs/run-question-for-you',
+    ready: (page: Page) => page.getByText('Answer the open questions before the run continues.'),
+  },
+  {
+    name: 'stop-needs-resume',
+    url: '/runs/run-stop-needs-resume',
+    ready: (page: Page) => page.getByRole('button', { name: 'Resume' }).first(),
   },
   { name: 'Subtasks', url: '/runs/run-epic', ready: (page: Page) => page.getByRole('region', { name: 'Tasks' }) },
 ];
