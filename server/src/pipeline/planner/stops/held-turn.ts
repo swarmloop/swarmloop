@@ -12,6 +12,7 @@ import { PlanConversation } from '../../../steps/shared/planning/plan-conversati
 import { plannerCoreSection } from '../../../steps/shared/planning/planner-core';
 import { CommandService } from '../../commands/command.service';
 import { sendAct, type Act } from '../act-sender';
+import { EpicChanges } from '../epic-changes';
 import { openedFor } from '../question';
 import { QuestionPassOn } from '../question-pass-on';
 import { stopEventOf, stopKeyOf } from './stop-facts';
@@ -39,20 +40,21 @@ export async function pendingStops(chat: PlanChatStore, key: string): Promise<Pl
   return pendingStopsOf(await chat.read(key));
 }
 
-/** A reply that gives one action: a resume, a replay, a skip, a pass-on or tasks to add. */
+/** A reply that gives one action: a resume, a replay, a skip or a pass-on. */
 function hasAction(reply: PlanReplyResult): boolean {
-  return Boolean(reply.resume || reply.replay || reply.skip || reply.passOn || reply.tasks?.length);
+  return Boolean(reply.resume || reply.replay || reply.skip || reply.passOn);
 }
 
 /**
  * The check of a held reply: it gives one action, and a skip names the task id of the held run, so the skip sent is the
- * held run's own task.
+ * held run's own task. The changes of the parts that come with it are checked by `changeErrors`.
  */
-function actionCheck(taskId: string | null): (value: unknown) => string[] {
-  return (value) => {
+function actionCheck(taskId: string | null, changeErrors: (reply: PlanReplyResult) => string[]) {
+  return (value: unknown): string[] => {
     const reply = value as PlanReplyResult;
     if (reply.skip && reply.skip !== taskId) return [`skip: name the task id of this run, ${taskId ?? 'none'}`];
-    return hasAction(reply) ? [] : ['resume, replay, skip, passOn or tasks: give one action'];
+    if (!hasAction(reply)) return ['resume, replay, skip or passOn: give one action'];
+    return changeErrors(reply);
   };
 }
 
@@ -67,15 +69,8 @@ function stopTakes(entry: PlanChatEntry, taskId: string | null, resultText: stri
   ].join('\n\n');
 }
 
-/** The lines of the tasks a reply adds, for the replay from the plan step that adds them. */
-function tasksText(tasks: NonNullable<PlanReplyResult['tasks']>): string {
-  return tasks
-    .map(
-      (task) =>
-        `- ${task.id}: ${task.title}. Files: ${task.files.join(', ')}. Proof: ${task.proof}. ${task.description.trim()}`,
-    )
-    .join('\n');
-}
+/** Who asked for the change a held part's reply makes, in the words of the plan revision's reason. */
+const sourceOf = (held: RunEntity): string => `The planner held ${held.taskId ?? held.key}`;
 
 /**
  * The planner's turn on a stop: a run that cannot go on, held by the planner of its chat. The planner reads the stop, gives
@@ -92,6 +87,7 @@ export class HeldTurn {
     private readonly runs: RunRepository,
     private readonly commands: CommandService,
     private readonly passOn: QuestionPassOn,
+    private readonly changes: EpicChanges,
   ) {}
 
   /**
@@ -107,12 +103,25 @@ export class HeldTurn {
     }
     const chatRun = await this.runs.findRun(chatKey);
     if (!chatRun) return null;
-    const shape = planReplyFor({ split: false, subtask: false, held: { part: entry.link !== chatKey } });
+    const part = entry.link !== chatKey;
+    const shape = planReplyFor({
+      split: false,
+      subtask: false,
+      held: { part },
+      ...(part ? { partActions: true } : {}),
+    });
+    const now = this.clock.iso();
+    // A part's reply may change the epic's parts: what the one apply refuses against the epic goes back in the same visit.
+    const read = part ? await this.changes.stateOf(chatRun, now) : null;
+    const changeErrors = (reply: PlanReplyResult): string[] => {
+      if (reply.passOn && this.changes.actionsOf(reply)) return ['passOn: give it alone, with no change of the parts'];
+      return read ? this.changes.errorsOf(read, reply, now, sourceOf(held)) : [];
+    };
     const visit = await this.conversation.visit(
       openedFor(chatRun, this.clock),
       (received) => stopTakes(entry, held.taskId, resultPromptFor(shape, received)),
       shape,
-      actionCheck(held.taskId),
+      actionCheck(held.taskId, changeErrors),
       [entry.text],
       undefined,
       true,
@@ -151,8 +160,8 @@ export class HeldTurn {
   }
 
   /**
-   * Sends the reply's action: a resume or a replay of the held run, a skip of its part on the epic, or a replay from the plan
-   * step that adds the tasks. A pass-on, or a command that is refused, passes the run on to the person with the planner's line.
+   * Stores the changes of the parts the reply of a held part gives on the epic, then sends its action: a resume or a replay
+   * of the held run, or a skip of its part on the epic. A pass-on, or a command that is refused, passes the run on to the person with the planner's line.
    * A resume or a replay of a run that ended the same way a third time is not sent: the run is passed on instead.
    */
   async act(chatKey: string, entry: PlanChatEntry, reply: PlanReplyResult): Promise<void> {
@@ -170,10 +179,25 @@ export class HeldTurn {
       );
       return;
     }
-    const taskId = (await this.runs.findRun(heldKey))?.taskId ?? null;
-    const { target, act } = this.actionOf(chatKey, heldKey, taskId, entry.key, reply);
+    const held = await this.runs.findRun(heldKey);
+    const stored = held && entry.link !== chatKey ? await this.storeChanges(chatKey, entry, reply, held) : false;
+    const { target, act } = this.actionOf(chatKey, heldKey, held?.taskId ?? null, entry.key, reply);
     const why = await sendAct(this.commands, this.logger, target, act);
     if (why !== null) await this.passOn.passStop(heldKey, `The planner's ${act.command} was refused: ${why}`);
+    // A skip's own wake of the epic takes the change; a resume or a replay of the part does not wake the epic.
+    if (stored && !reply.skip) await this.changes.wake({ key: chatKey }, entry.key);
+  }
+
+  /** Stores the reply's changes of the parts on the epic, in its planner's order. False when the reply gives none. */
+  private async storeChanges(chatKey: string, entry: PlanChatEntry, reply: PlanReplyResult, held: RunEntity) {
+    const answer = this.changes.actionsOf(reply);
+    const epic = answer ? await this.runs.findRun(chatKey) : null;
+    if (!answer || !epic) return false;
+    const turn = { id: entry.key, at: entry.at, text: entry.text };
+    await this.conversation.ordered(chatKey, turn, () =>
+      this.changes.store(epic, entry.key, sourceOf(held), answer, this.clock.iso()),
+    );
+    return true;
   }
 
   /**
@@ -202,8 +226,6 @@ export class HeldTurn {
       const payload = { ...PLANNER_START, step: reply.replay.step, prompt: reply.replay.instruction };
       return { target: heldKey, act: { command: 'replay', payload, first } };
     }
-    if (reply.skip) return { target: chatKey, act: { command: 'skip', payload: { taskId }, first } };
-    const prompt = `Add these tasks to the plan, as the planner of ${chatKey} decided for ${heldKey}:\n${tasksText(reply.tasks ?? [])}`;
-    return { target: chatKey, act: { command: 'replay', payload: { ...PLANNER_START, step: 'plan', prompt }, first } };
+    return { target: chatKey, act: { command: 'skip', payload: { taskId }, first } };
   }
 }

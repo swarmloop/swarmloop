@@ -103,6 +103,7 @@ import { TuningLogs } from './backlog/checks-report/tuning-logs';
 import { StopFacts } from './planner/stops/stop-facts';
 import { StopHolder } from './planner/stops/stop-holder';
 import { HeldTurn } from './planner/stops/held-turn';
+import { EpicChanges } from './planner/epic-changes';
 import { backlogMainProviders } from './backlog/main/providers';
 import { MainImageBuild } from './backlog/main/environment-try';
 import { RedMainWait } from './backlog/main/red-main-wait';
@@ -231,6 +232,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     QuestionPassOn,
     PlannerTurns,
     HeldTurn,
+    EpicChanges,
     PlannerOwnTurn,
     PlanConversation,
     BacklogActionSupport,
