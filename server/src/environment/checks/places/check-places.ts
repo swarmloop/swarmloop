@@ -1,8 +1,9 @@
 import type { SampleDraft } from '../../../history/visits/visit';
 import type { CpuSlice } from '../../../sandbox/launch/types';
+import type { WorkNeed } from '../../../sandbox/limits/work-room';
 import type { EnvironmentInput } from '../../project/types';
 import { CheckCapacity } from './check-capacity';
-import { CheckSlots } from './check-slots';
+import { CheckSlots, type CheckRoom } from './check-slots';
 
 export interface CheckPlacesDeps {
   checksParallel: () => number;
@@ -13,11 +14,8 @@ export interface CheckPlacesDeps {
   /** Samples the renderer into `samples` while a browser check holds cores for its browser. Returns the stop, which is called before the cores are given back. */
   sampleRenderer?: (samples: SampleDraft[], commandIndex: number) => Promise<() => void>;
   halted?: (key: string) => boolean;
-}
-
-/** What a command that waits for a free place shows. */
-export function waitingText(ahead: number): string {
-  return `waiting for a free check slot (${ahead} ahead)`;
+  /** The room a command's start asks for memory. Without it only the places and cores bound the commands. */
+  room?: CheckRoom;
 }
 
 /** The line of places of the check commands: their cores among Docker's CPUs, and the browser cores a browser check holds. */
@@ -27,7 +25,7 @@ export class CheckPlaces {
 
   constructor(private readonly deps: CheckPlacesDeps) {
     this.capacity = new CheckCapacity(deps.readCores);
-    this.slots = new CheckSlots(deps.checksParallel, () => this.capacity.cpus(), deps.halted);
+    this.slots = new CheckSlots(deps.checksParallel, () => this.capacity.cpus(), deps.halted, deps.room);
   }
 
   /** Takes the waiting commands of a run out of the line, so they never start. */
@@ -40,21 +38,24 @@ export class CheckPlaces {
    * cores of its browser until `fn` ends, so no check takes them and no agent or setup that starts meanwhile gets them,
    * and the renderer's browser runs on them: the hold is made before `fn` starts and given back before the place is. The
    * renderer is sampled from the hold to its end, when the check command is known by `need.commandIndex`.
+   * `need.memory` is what the command and its services need of the room: the place is one start in it, whose id `fn`
+   * gets as the start its containers join. `onWait` gets the words of what the command waits for.
    * Null when a Stop took the command out of the line.
    */
   async withPlace<T>(
     input: EnvironmentInput,
-    need: { command: number; browser: number; commandIndex?: number },
-    onAhead: (ahead: number) => void,
-    fn: (place: number, cpuSlice?: CpuSlice | null) => Promise<T>,
+    need: { command: number; browser: number; commandIndex?: number; memory?: WorkNeed },
+    onWait: (text: string) => void,
+    fn: (place: number, cpuSlice: CpuSlice | null | undefined, start: string) => Promise<T>,
     ready?: Promise<unknown>,
   ): Promise<T | null> {
     try {
       if (this.deps.readCores) await this.capacity.enter();
-      const taken = await this.slots.take(input.key, need.command + need.browser, onAhead, {
+      const taken = await this.slots.take(input.key, need.command + need.browser, onWait, {
         age: input.run.createdAt,
         fixesMain: Boolean(input.run.fixesMain),
         ready,
+        need: need.memory,
       });
       if (!taken) return null;
       const own = taken.cores?.slice(0, need.command);
@@ -63,7 +64,7 @@ export class CheckPlaces {
       let stopSamples: (() => void) | undefined;
       try {
         if (releaseBrowser) stopSamples = await this.sampleRenderer(input, need.commandIndex);
-        return await fn(taken.place, own ? { cores: own } : null);
+        return await fn(taken.place, own ? { cores: own } : null, taken.start);
       } finally {
         stopSamples?.();
         if (releaseBrowser) await releaseBrowser();

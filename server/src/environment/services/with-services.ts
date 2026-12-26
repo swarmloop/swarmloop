@@ -14,7 +14,6 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { root } from '../../history/files/run-paths';
 import { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
 import type { WorkKey } from '../../history/stats/kept-needs';
-import type { WorkPeaks } from '../../history/visits/work-peaks';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import { CheckNetworks, type CheckNetwork } from '../../sandbox/containers/check-network';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
@@ -43,6 +42,7 @@ import { STEADY_NOW } from '../../sandbox/render/steady-page';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import type { ServicesConfig } from '../project/types';
 import { openCallHandler } from './call-handler';
+import { needWithServices, type ServicesInput } from './check-input';
 import { readCompose } from './compose-read';
 import { planServices } from './compose-plan';
 import { copyFilesIn, type FileMount } from './copy-in';
@@ -51,22 +51,6 @@ import { pathKind, withFolderTar, type RepositoryAt } from './repository-paths';
 import { ServiceExec } from './service-exec';
 import { imagesOf } from './service-images';
 import { startServices } from './service-start';
-
-/** What a step or check asks of its services: the compose file and the services of it to run, in the tree under test. */
-export interface ServicesInput {
-  key: string;
-  step: string;
-  attemptId: string;
-  services?: ServicesConfig;
-  /** The tree under test: the repository on the server and the commit its paths and builds are read at. */
-  repo: RepositoryAt;
-  /** The cores, weight and memory of what the services serve. They take none of their own. */
-  served: ServiceRunContext['served'];
-  /** The start the service containers are counted under: the check's or the step's. With none, each counts by its own sample. */
-  start?: string;
-  /** Where the samples of the service containers are noted, under the key of each service, for the visit that asked. */
-  peaks?: WorkPeaks;
-}
 
 interface CheckServicesInput extends ServicesInput {
   network: CheckNetwork;
@@ -90,7 +74,7 @@ export interface ServicesScope {
 }
 
 /** The kept need of a service: the repository under test and the name of the service. */
-function serviceKey(repo: RepositoryAt, name: string): WorkKey {
+export function serviceKey(repo: RepositoryAt, name: string): WorkKey {
   return { repository: basename(repo.path), kind: 'service', name };
 }
 
@@ -206,11 +190,7 @@ export class ProjectServices {
     const agent: WorkKey = { repository: input.projects ?? '', kind: 'agent', name: input.step };
     const used = Object.keys(services.use).map((name) => serviceKey(input.repo, name));
     await this.keptNeeds.load([agent, ...used]);
-    const { memoryBytes, cpus } = this.keptNeeds.need(agent, true);
-    return {
-      memoryBytes: used.reduce((sum, key) => sum + this.keptNeeds.need(key, false).memoryBytes, memoryBytes),
-      cpus,
-    };
+    return needWithServices(this.keptNeeds, agent, used, true);
   }
 
   private async start(input: CheckServicesInput, services: ServicesConfig, teardown: Teardown): Promise<ServicesScope> {

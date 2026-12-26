@@ -42,7 +42,7 @@ export function setupWorkKey(repository: string): WorkKey {
 }
 
 /** The key the samples of a setup or a check command are kept under. */
-function shellWorkKey(mount: SandboxMount, command: string, check?: { name?: string }): WorkKey {
+export function shellWorkKey(mount: SandboxMount, command: string, check?: { name?: string }): WorkKey {
   const repository = basename(mount.hostPath);
   return check ? { repository, kind: 'check', name: check.name ?? command } : setupWorkKey(repository);
 }

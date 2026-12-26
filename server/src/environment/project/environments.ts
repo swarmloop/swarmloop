@@ -1,11 +1,15 @@
 import { basename } from 'path';
+import { besideServices } from '../checks/beside-services';
 import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore } from '../checks/check-pool';
-import { waitingText } from '../checks/places/check-places';
+import { checkKeys, checkNeed } from '../checks/places/check-need';
+import { checkNames } from '../checks/check-names';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
 import { addCheckRows, keepsStateFiles } from '../checks/check-rows';
 import { rendererSamples } from '../checks/browser/renderer-samples';
 import { recordPasses, visitStart, type VisitStart } from '../checks/check-passes';
+import type { CheckEntry } from '../image/manifest-types';
 import { checkCores, checkRun } from './config';
 import { flakyPasses, type FlakyPass } from '../checks/browser-flaky';
 import { failuresOf, withCommand, type FailureDeps } from '../checks/check-failures';
@@ -16,6 +20,19 @@ import { ImageBuildFailed } from '../image/project-image';
 import { HeadEnvironmentUnreadable } from '../checks/definition';
 import { ProjectPreparation, SetupFailed, type EnvironmentDeps } from './preparation';
 import type { CheckedRepo, CheckFailure, EnvironmentInput, FailedCommand, PreparedEnvironment } from './types';
+
+/** The failed commands of one repository to run again, each with the name its kept need is under. */
+interface Rerun {
+  prepared: PreparedEnvironment;
+  mount: SandboxMount;
+  commands: RerunCommand[];
+}
+
+interface RerunCommand {
+  command: string;
+  name: string;
+  entry: CheckEntry;
+}
 
 /** The reason a changed definition cannot be checked on, or null for any other error. */
 function headFailure(error: unknown): string | null {
@@ -72,6 +89,8 @@ export class ProjectEnvironments extends ProjectPreparation {
       browser: deps.browser,
       services: deps.services,
       networks: deps.networks,
+      room: deps.sandbox.room,
+      needs: deps.keptNeeds,
     });
   }
 
@@ -139,6 +158,7 @@ export class ProjectEnvironments extends ProjectPreparation {
         }
       }
     }
+    await this.loadNeeds(repos);
     await this.pool.runAll(input, attemptId, repos);
     renderStillDown(repos);
     for (const repo of repos) {
@@ -156,6 +176,20 @@ export class ProjectEnvironments extends ProjectPreparation {
       throw repeated ? new RequiredCheckRepeated(repeated.repeated) : new RequiredCheckFailed(body, failed);
     }
     return { passed, total, flaky };
+  }
+
+  /** The kept needs of every check command and service of the pass, in one load: the keys held are not read again. */
+  private async loadNeeds(repos: CheckedRepo[]): Promise<void> {
+    if (repos.length > 0) {
+      await this.deps.keptNeeds?.load(
+        repos.flatMap((repo) =>
+          checkKeys(
+            repo,
+            repo.rows.map((row) => row.name ?? row.command),
+          ),
+        ),
+      );
+    }
   }
 
   /** Records the passes of a repository, and what its commands answered: its failures, its flaky passes and how many passed. */
@@ -186,9 +220,35 @@ export class ProjectEnvironments extends ProjectPreparation {
   /**
    * Runs the named failed commands again, one after the other, in the image `check` uses: the one the changed files define. A command the project
    * no longer lists, and a browser check, is dropped. Records nothing: the full checks step stays the only gate. Returns the ones still red.
+   * Each command takes a place in the room as a check does, with the kept needs of the commands and their services read in one load.
    */
   async rerun(input: EnvironmentInput, failed: FailedCommand[]): Promise<FailedCommand[]> {
     const red: FailedCommand[] = [];
+    const reruns = await this.rerunnable(input, failed, red);
+    if (reruns.length > 0) {
+      await this.deps.keptNeeds?.load(
+        reruns.flatMap(({ prepared, mount, commands }) =>
+          checkKeys(
+            { prepared, mount },
+            commands.map(({ name }) => name),
+          ),
+        ),
+      );
+    }
+    for (const at of reruns) {
+      for (const command of at.commands) {
+        const again = await this.runAgain(input, at, command);
+        if (again) {
+          red.push(again);
+        }
+      }
+    }
+    return red;
+  }
+
+  /** The repositories with commands to run again, prepared. A head that cannot be prepared makes its failed commands red in `red`. */
+  private async rerunnable(input: EnvironmentInput, failed: FailedCommand[], red: FailedCommand[]): Promise<Rerun[]> {
+    const reruns: Rerun[] = [];
     for (const mount of failed.length > 0 ? input.mounts : []) {
       let prepared: PreparedEnvironment | null;
       try {
@@ -205,46 +265,56 @@ export class ProjectEnvironments extends ProjectPreparation {
       if (!prepared) {
         continue;
       }
-      const repo = prepared.record.repo;
+      const entries = prepared.record.config.checks ?? [];
+      const names = checkNames(entries);
       // A browser check needs the renderer and the app, which only the checks step gives it: that step judges it.
-      const listed = (prepared.record.config.checks ?? []).filter(
-        (entry) => typeof entry === 'string' || entry.browser !== true,
-      );
-      const rerunnable = failed.filter(
-        (item) => item.repo === repo && listed.some((entry) => checkRun(entry) === item.command),
-      );
-      const attemptId = input.run.activeAttempt ?? '';
-      for (const { command } of rerunnable) {
-        const result = await this.pool.withPlace(
-          input,
-          checkCores(listed.find((entry) => checkRun(entry) === command)),
-          (ahead) => this.live?.log({ key: input.key, step: input.step, body: `${waitingText(ahead)}\n` }),
-          (place, cpuSlice) =>
-            this.pool.besideServices(input, attemptId, { prepared, mount, cpuSlice }, (on) =>
-              runOnceMore(
-                this.shellDeps(),
-                { ...input, ...(on ? { network: on.network } : {}) },
-                on ? { ...prepared.launch, services: on.services } : prepared.launch,
-                command,
-                mount,
-                undefined,
-                place,
-                cpuSlice,
-              ),
-            ),
-        );
-        if (!result) {
-          throw new ChecksStopped();
-        }
-        if (result.outOfMemoryBytes !== undefined) {
-          throw outOfMemoryError(repo, command, result.outOfMemoryBytes);
-        }
-        if (result.exitCode !== 0) {
-          red.push({ repo, command, tail: withCommand(command, result.tail) });
-        }
-      }
+      const commands = failed
+        .filter((item) => item.repo === prepared.record.repo)
+        .flatMap(({ command }) => {
+          const at = entries.findIndex(
+            (entry) => checkRun(entry) === command && (typeof entry === 'string' || entry.browser !== true),
+          );
+          return at < 0 ? [] : [{ command, name: names[at], entry: entries[at] }];
+        });
+      reruns.push({ prepared, mount, commands });
     }
-    return red;
+    return reruns;
+  }
+
+  /** Runs one failed command again in a place of the line, and gives it back when it is still red. */
+  private async runAgain(
+    input: EnvironmentInput,
+    at: Rerun,
+    { command, name, entry }: RerunCommand,
+  ): Promise<FailedCommand | null> {
+    const { prepared, mount } = at;
+    const repo = prepared.record.repo;
+    const attemptId = input.run.activeAttempt ?? '';
+    const result = await this.pool.withPlace(
+      input,
+      { ...checkCores(entry), memory: checkNeed(this.deps.keptNeeds, at, name) },
+      (text) => this.live?.log({ key: input.key, step: input.step, body: `${text}\n` }),
+      (place, cpuSlice, start) =>
+        besideServices(this.deps, input, attemptId, { prepared, mount, cpuSlice, start }, (on) =>
+          runOnceMore(
+            this.shellDeps(),
+            { ...input, start, ...(on ? { network: on.network } : {}) },
+            on ? { ...prepared.launch, services: on.services } : prepared.launch,
+            command,
+            mount,
+            undefined,
+            place,
+            cpuSlice,
+          ),
+        ),
+    );
+    if (!result) {
+      throw new ChecksStopped();
+    }
+    if (result.outOfMemoryBytes !== undefined) {
+      throw outOfMemoryError(repo, command, result.outOfMemoryBytes);
+    }
+    return result.exitCode === 0 ? null : { repo, command, tail: withCommand(command, result.tail) };
   }
 
   private failureDeps(): FailureDeps {

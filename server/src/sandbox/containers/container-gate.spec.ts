@@ -390,6 +390,20 @@ describe('ContainerGate', () => {
       expect(order).toEqual(['large', 'small-1', 'small-2']);
     });
 
+    it('takes the arrival numbers of its line from the room, so every line shares one sequence', async () => {
+      const { gate, room } = roomed();
+      const busy = await gate.admit(jest.fn(), 'busy', agent('implement', 14));
+      const waiting = [gate.admit(jest.fn(), 'a', agent('implement', 1)), gate.admit(jest.fn(), 'b', setup(1))];
+      await flush();
+      const checkArrival = room.arrival();
+      busy();
+      const [first, second] = await Promise.all(waiting);
+      // The busy start and the two waiting ones took 1, 2 and 3 from the room.
+      expect(checkArrival).toBe(4);
+      first();
+      second();
+    });
+
     it('holds an agent for a set AGENTS_PARALLEL although the room fits, and not the setup behind it', async () => {
       const { gate } = roomed(2);
       const first = await gate.admit(jest.fn(), 'run-1', agent('plan', 0.3));

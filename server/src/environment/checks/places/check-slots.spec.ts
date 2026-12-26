@@ -1,7 +1,12 @@
-import { CheckSlots } from './check-slots';
+import { RunningWork } from '../../../sandbox/containers/running-work';
+import { WorkRoom } from '../../../sandbox/limits/work-room';
+import { CheckSlots, waitingText } from './check-slots';
 
 /** The order of a command whose run is as old as every other run of a test that sets no age. */
 const same = { age: '2026-01-01T00:00:00.000Z' };
+
+/** Records the number of commands ahead that the words of a wait tell. */
+const ahead = (into: number[]) => (text: string) => void into.push(Number(/\((\d+) ahead\)/.exec(text)?.[1]));
 
 describe('CheckSlots', () => {
   it('numbers the places from 0 and keeps a command waiting when all are held', async () => {
@@ -13,15 +18,13 @@ describe('CheckSlots', () => {
     const second = await slots.take('r', 1, () => undefined, same);
     const third = await slots.take('r', 1, () => undefined, same);
     expect([first?.place, second?.place, third?.place]).toEqual([0, 1, 2]);
-    const ahead: number[] = [];
+    const counts: number[] = [];
     let fourth: number | undefined;
-    void slots
-      .take('r', 1, (count) => ahead.push(count), same)
-      .then((taken) => {
-        fourth = taken?.place;
-      });
+    void slots.take('r', 1, ahead(counts), same).then((taken) => {
+      fourth = taken?.place;
+    });
     await Promise.resolve();
-    expect(ahead).toEqual([0]);
+    expect(counts).toEqual([0]);
     expect(fourth).toBeUndefined();
   });
 
@@ -44,11 +47,11 @@ describe('CheckSlots', () => {
     );
     const first = await slots.take('r', 4, () => undefined, same);
     const second = await slots.take('r', 4, () => undefined, same);
-    const ahead: number[] = [];
-    const third = slots.take('r', 4, (count) => ahead.push(count), same);
+    const counts: number[] = [];
+    const third = slots.take('r', 4, ahead(counts), same);
     second?.release();
     expect([first?.place, second?.place, (await third)?.place]).toEqual([0, 1, 1]);
-    expect(ahead).toEqual([0]);
+    expect(counts).toEqual([0]);
   });
 
   it('never holds more places than the limit', async () => {
@@ -161,7 +164,7 @@ describe('CheckSlots', () => {
   });
 
   describe('the order of the line', () => {
-    const noop = (_ahead?: number): void => undefined;
+    const noop = (): void => undefined;
     const [older, younger] = [{ age: '2026-01-01T00:00:00.000Z' }, { age: '2026-01-02T00:00:00.000Z' }];
     /** Takes a place for a command and records its name when it gets one; the place is given back at once. */
     const takeIn = (
@@ -170,9 +173,9 @@ describe('CheckSlots', () => {
       name: string,
       key: string,
       age: { age: string; fixesMain?: boolean; ready?: Promise<unknown> },
-      onAhead: (ahead: number) => void = noop,
+      onWait: (text: string) => void = noop,
     ) =>
-      slots.take(key, 1, onAhead, age).then((taken) => {
+      slots.take(key, 1, onWait, age).then((taken) => {
         order.push(name);
         taken?.release();
       });
@@ -186,9 +189,9 @@ describe('CheckSlots', () => {
       const order: string[] = [];
       const [aheadB1, aheadB2, aheadA]: number[][] = [[], [], []];
       const waiting = [
-        takeIn(slots, order, 'b1', 'b', younger, (ahead) => aheadB1.push(ahead)),
-        takeIn(slots, order, 'b2', 'b', younger, (ahead) => aheadB2.push(ahead)),
-        takeIn(slots, order, 'a1', 'a', older, (ahead) => aheadA.push(ahead)),
+        takeIn(slots, order, 'b1', 'b', younger, ahead(aheadB1)),
+        takeIn(slots, order, 'b2', 'b', younger, ahead(aheadB2)),
+        takeIn(slots, order, 'a1', 'a', older, ahead(aheadA)),
       ];
       expect([aheadA, aheadB1, aheadB2]).toEqual([[0], [0, 1], [1, 2]]);
       held?.release();
@@ -249,8 +252,8 @@ describe('CheckSlots', () => {
         const { ready, open } = gate();
         const order: string[] = [];
         const [aheadGated, aheadLater]: number[][] = [[], []];
-        const gated = takeIn(slots, order, 'gated', 'a', { ...older, ready }, (ahead) => aheadGated.push(ahead));
-        const later = takeIn(slots, order, 'later', 'b', younger, (ahead) => aheadLater.push(ahead));
+        const gated = takeIn(slots, order, 'gated', 'a', { ...older, ready }, ahead(aheadGated));
+        const later = takeIn(slots, order, 'later', 'b', younger, ahead(aheadLater));
         held?.release();
         await Promise.resolve();
         expect([order, aheadGated, aheadLater]).toEqual([[], [0], [1]]);
@@ -359,6 +362,105 @@ describe('CheckSlots', () => {
       open();
       await wide.taken;
       expect([wide.state.given, other.state.given]).toEqual([true, false]);
+    });
+  });
+
+  describe('the memory of the room', () => {
+    const GB = 1024 ** 3;
+    const need = (gb: number) => ({ memoryBytes: gb * GB, cpus: 0 });
+    /** A room of 8 GB over real running work, and a line of `limit` places on it. */
+    function roomed(limit = 3) {
+      const room = new WorkRoom(new RunningWork());
+      room.useSize(() => ({ totalBytes: 8 * GB, cpus: 8 }));
+      return {
+        room,
+        slots: new CheckSlots(
+          () => limit,
+          () => undefined,
+          undefined,
+          room,
+        ),
+      };
+    }
+    /** Takes a place for a command that needs `gb` GB and records what it is told and, once given, its place. */
+    const takeNeeding = (slots: CheckSlots, key: string, gb: number, started: string[] = []) => {
+      const told: string[] = [];
+      const taken = slots
+        .take(key, 1, (text) => told.push(text), { ...same, need: need(gb) })
+        .then((place) => {
+          if (place) started.push(key);
+          return place;
+        });
+      return { told, taken };
+    };
+
+    it('tells a command that waits for memory the words of the room, and starts it when the memory is free', async () => {
+      const { slots } = roomed();
+      const big = await takeNeeding(slots, 'big', 6).taken;
+      const waiting = takeNeeding(slots, 'next', 4);
+      expect(waiting.told).toEqual(['waiting for memory: needs 4.0 GB, 2.0 GB free']);
+      big?.release();
+      expect(await waiting.taken).toMatchObject({ place: 0 });
+    });
+
+    it('keeps the memory an older command lacks, so a small later command does not pass it', async () => {
+      const { slots } = roomed();
+      const started: string[] = [];
+      const running = await takeNeeding(slots, 'running', 6, started).taken;
+      const old = takeNeeding(slots, 'old', 4, started);
+      const small = takeNeeding(slots, 'small', 1, started);
+      await Promise.resolve();
+      expect(started).toEqual(['running']);
+      expect(small.told).toEqual(['waiting for memory: needs 1.0 GB, 0.0 GB free']);
+      running?.release();
+      await Promise.all([old.taken, small.taken]);
+      expect(started).toEqual(['running', 'old', 'small']);
+    });
+
+    it('starts a waiting command when the room frees without a place of this line coming back', async () => {
+      const { room, slots } = roomed();
+      room.enter('agent', need(6), 'agent');
+      const waiting = takeNeeding(slots, 'next', 4);
+      expect(waiting.told).toHaveLength(1);
+      room.leave('agent');
+      expect(await waiting.taken).toMatchObject({ place: 0 });
+    });
+
+    it('keeps no memory for a command that a command before it in the line holds back from the place', async () => {
+      const { room, slots } = roomed(1);
+      room.enter('agent', need(6), 'agent');
+      const young = takeNeeding(slots, 'young', 3);
+      expect(young.told).toEqual(['waiting for memory: needs 3.0 GB, 2.0 GB free']);
+      // A run created before it comes to the line after it, with a need that the 3 GB kept for `young` would refuse.
+      const older = slots.take('older', 1, () => undefined, { age: '2025-01-01T00:00:00.000Z', need: need(5.5) });
+      room.leave('agent');
+      const place = await older;
+      expect(place).toMatchObject({ place: 0 });
+      place?.release();
+      expect(await young.taken).toMatchObject({ place: 0 });
+    });
+
+    it('forgets a dropped command in the room, so a later command starts', async () => {
+      const { slots } = roomed();
+      const started: string[] = [];
+      await takeNeeding(slots, 'running', 6, started).taken;
+      const dropped = takeNeeding(slots, 'dropped', 4, started);
+      const later = takeNeeding(slots, 'later', 1, started);
+      await Promise.resolve();
+      expect(started).toEqual(['running']);
+      slots.drop('dropped');
+      expect(await dropped.taken).toBeNull();
+      expect(await later.taken).toMatchObject({ place: 1 });
+    });
+
+    it('holds a set CHECKS_PARALLEL as before, telling the number ahead while memory is free', async () => {
+      const { slots } = roomed(1);
+      const first = await takeNeeding(slots, 'first', 1).taken;
+      const second = takeNeeding(slots, 'second', 1);
+      await Promise.resolve();
+      expect(second.told).toEqual([waitingText(0)]);
+      first?.release();
+      expect(await second.taken).toMatchObject({ place: 0 });
     });
   });
 });
