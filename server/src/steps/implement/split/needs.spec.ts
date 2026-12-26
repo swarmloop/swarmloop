@@ -60,7 +60,7 @@ describe('SplitNeeds run', () => {
 
     const pass = await needs.run(opened, tasks, 'contract', []);
 
-    expect(record).toEqual(['wait: waiting for b: the writers']);
+    expect(record).toEqual(['wait: waiting for b (the writers)']);
     expect(pass).toEqual({ tasks, contract: 'contract', asks: [] });
     expect(await needs.pending(parent, tasks)).toBe(false);
   });
@@ -80,7 +80,7 @@ describe('SplitNeeds run', () => {
 
     expect(pass.tasks.find((item) => item.id === 'a')?.depends).toEqual(['b']);
     expect(pass.contract).toContain('a depends on b: the writers');
-    expect(record).toEqual(['wait: waiting for b: the writers']);
+    expect(record).toEqual(['wait: waiting for b (the writers)']);
   });
 
   it('asks up for a need that names no task, and puts the question when no answer comes', async () => {

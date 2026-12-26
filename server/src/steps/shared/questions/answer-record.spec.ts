@@ -181,3 +181,30 @@ describe('askRecord', () => {
     }
   });
 });
+
+describe('two answers at the same moment', () => {
+  it('both stay in the answers document and the record (R50)', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).openWaiting('RUN-1', '/target');
+      const documents = db.app.get(DocumentRepository);
+
+      await Promise.all([
+        recordAnswers(documents, run, [given('Which font?', 'Plex')]),
+        recordAnswers(documents, run, [given('Which color?', 'green')]),
+      ]);
+
+      expect([...answered((await documents.latestBody('RUN-1', 'answers')) ?? '').keys()].sort()).toEqual([
+        'Which color?',
+        'Which font?',
+      ]);
+      expect(
+        readAnsweredQuestions((await documents.latestBody('RUN-1', 'answered_questions')) ?? '')
+          .map((e) => e.decide)
+          .sort(),
+      ).toEqual(['Which color?', 'Which font?']);
+    } finally {
+      await db.close();
+    }
+  });
+});

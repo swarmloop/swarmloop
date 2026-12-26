@@ -8,9 +8,14 @@ import type { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import type { DrawnPicture } from './draw';
 
 /** What the plan step asks of a drawn picture: the question to put, one way for every approver. */
-export function approvalQuestion(drawing: PlanDrawing): string {
-  const label = drawing.state ? `${drawing.page}, ${drawing.state}` : drawing.page;
-  return `Do you approve the picture of ${label}? Answer OK, or say what to change.`;
+export function approvalQuestion(drawings: PlanDrawing[]): string {
+  const labels = drawings.map((drawing) => (drawing.state ? `${drawing.page}, ${drawing.state}` : drawing.page));
+  if (labels.length === 1) return `Do you approve the picture of ${labels[0]}? Answer OK, or say what to change.`;
+  return [
+    'Do you approve these pictures?',
+    ...labels.map((label) => `- ${label}`),
+    'Answer OK to approve them all, or name each picture to change and say what to change.',
+  ].join('\n');
 }
 
 /** What asking for the OK of the drawn pictures left: nothing to ask, a question that waits, or the planner's answers, which the chain recorded. */
@@ -36,27 +41,22 @@ async function attachmentsOf(imagesRoot: string, images: RunImageView[]): Promis
 }
 
 /**
- * Puts one question per drawn picture through the one question path, with its renders and who approves it. A question
- * the person has to answer leaves the run waiting on it as any question does; when the planner answers at once, the
- * chain recorded its answers as the person's would be.
+ * Puts one question for all the drawn pictures through the one question path, with their renders and who approves it.
+ * A question the person has to answer leaves the run waiting on it as any question does; when the planner answers at
+ * once, the chain recorded its answer as the person's would be.
  */
 export async function askApproval(ask: ApprovalAsk, drawn: DrawnPicture[]): Promise<Approval> {
-  let waiting = false;
-  let answered = false;
-  for (const { drawing, images } of drawn) {
-    const asked = await ask.ops.askUp(
-      ask.run,
-      {
-        from: 'plan',
-        text: approvalQuestion(drawing),
-        attachments: await attachmentsOf(ask.imagesRoot, images),
-        approval: ask.approval,
-      },
-      0,
-    );
-    if (asked.answer === null) waiting = true;
-    else answered = true;
-  }
-  if (waiting) return { kind: 'waiting' };
-  return answered ? { kind: 'answered' } : { kind: 'none' };
+  if (drawn.length === 0) return { kind: 'none' };
+  const attachments = (await Promise.all(drawn.map(({ images }) => attachmentsOf(ask.imagesRoot, images)))).flat();
+  const asked = await ask.ops.askUp(
+    ask.run,
+    {
+      from: 'plan',
+      text: approvalQuestion(drawn.map(({ drawing }) => drawing)),
+      attachments,
+      approval: ask.approval,
+    },
+    0,
+  );
+  return { kind: asked.answer === null ? 'waiting' : 'answered' };
 }

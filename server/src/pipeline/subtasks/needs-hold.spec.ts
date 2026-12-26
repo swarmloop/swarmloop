@@ -15,7 +15,7 @@ import { PartNeedsHold } from './needs-hold';
 
 const task = (id: string, status: Subtask['status'], depends: string[] = []): Subtask => ({
   id,
-  title: id,
+  title: `Task ${id}`,
   description: '',
   depends,
   files: [],
@@ -49,7 +49,9 @@ describe('PartNeedsHold', () => {
   it.each(['machine', 'planner'] as const)('holds a part that holds needs for a start by %s', async (by) => {
     const { app, hold, state } = await setup('needs:\n- b: the writers\n- c: the readers\n');
     try {
-      expect(await hold.holdOnNeeds('proj-1', by)).toBe('waiting for b: the writers; waiting for c: the readers');
+      expect(await hold.holdOnNeeds('proj-1', by)).toBe(
+        'waiting for Task b (the writers); waiting for Task c (the readers)',
+      );
       expect(await state()).toEqual({ status: 'waiting', reason: ERROR_CODES.SUBTASK_WAITING });
     } finally {
       await app.close();

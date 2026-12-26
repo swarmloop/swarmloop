@@ -113,7 +113,7 @@ export class StarterExchange {
     const subtask = isSubtask(run);
     const needs = subtask ? (fields.needs ?? []) : [];
     if (needs.length > 0) {
-      const wait = needsWait(startedAt, needs);
+      const wait = needsWait(startedAt, needs, []);
       return { wait: { ...wait, outputs: [...wait.outputs, ...(visit.needsOutputs ?? visit.outputs)] }, assumed: [] };
     }
     await this.report(ctx, visit.step, fields);

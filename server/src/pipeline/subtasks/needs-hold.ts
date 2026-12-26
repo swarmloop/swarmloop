@@ -4,7 +4,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { RunRepository } from '../../history/runs/run.repository';
 import type { RunEntity } from '../../history/entities';
 import type { StartBy } from '../../core/errors/pipeline-result';
-import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
+import { parseSubtasks, SUBTASKS_KIND, type Subtask } from '../../contract/steps/subtask';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { waitsForSiblings } from '../../steps/implement/split/needs';
 import { needsReason, storedNeeds, type Need } from '../../steps/shared/subtasks/needs';
@@ -39,19 +39,19 @@ export class PartNeedsHold {
     const bodyOf = (runId: number, kind: string): string | null =>
       documents.find((document) => document.runId === runId && document.kind === kind)?.body ?? null;
     const needs = storedNeeds(bodyOf(run.id, ARTIFACTS.needs.kind) ?? '', []);
-    if (needs.length === 0 || !this.waitsForSiblings(run, needs, bodyOf(run.parentRunId, SUBTASKS_KIND))) return null;
+    const tasks = parseSubtasks(bodyOf(run.parentRunId, SUBTASKS_KIND));
+    if (needs.length === 0 || !this.waitsForSiblings(run, needs, tasks)) return null;
     if (by === 'person') {
       await this.documents.putDocument(run, ARTIFACTS.needs.kind, '');
       return null;
     }
-    const message = needsReason(needs);
+    const message = needsReason(needs, tasks);
     await this.runs.release(run, { status: 'waiting', reason: { code: ERROR_CODES.SUBTASK_WAITING, message } });
     return message;
   }
 
   /** Whether the needs of the part leave it waiting for siblings, by the task list of its epic. A missing list holds nothing. */
-  private waitsForSiblings(part: RunEntity, needs: Need[], tasksBody: string | null): boolean {
-    const tasks = parseSubtasks(tasksBody);
+  private waitsForSiblings(part: RunEntity, needs: Need[], tasks: Subtask[]): boolean {
     const task = tasks.find((item) => item.id === part.taskId);
     return task !== undefined && waitsForSiblings(task, needs, tasks);
   }

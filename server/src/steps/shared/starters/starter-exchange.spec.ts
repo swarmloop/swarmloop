@@ -39,7 +39,7 @@ describe('StarterExchange', () => {
   it('waits for the siblings a subtask needs, as needsWait does', async () => {
     const { ctx, exchange } = world();
     const { wait } = await exchange.act(ctx, { needs: [{ id: 't0', what: 'the policy' }] }, visit());
-    expect(wait?.route).toMatchObject({ to: 'wait', reason: 'waiting for t0: the policy' });
+    expect(wait?.route).toMatchObject({ to: 'wait', reason: 'waiting for t0 (the policy)' });
   });
 
   it('writes a question of research or plan as the step questions and waits', async () => {

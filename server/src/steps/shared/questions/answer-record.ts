@@ -34,9 +34,11 @@ export async function giveBackAnswers(
   pairs: readonly (readonly [line: string, answer: string])[],
 ): Promise<void> {
   if (pairs.length === 0) return;
-  const lines = answered((await documents.latestBody(run.key, ARTIFACTS.answers.kind)) ?? '');
-  for (const [line, answer] of pairs) lines.set(line, answer);
-  await documents.putDocument(run, ARTIFACTS.answers.kind, renderAnswers([...lines.entries()]));
+  await documents.appendLatest(run, ARTIFACTS.answers.kind, (latest) => {
+    const lines = answered(latest);
+    for (const [line, answer] of pairs) lines.set(line, answer);
+    return renderAnswers([...lines.entries()]);
+  });
 }
 
 /**
@@ -81,19 +83,19 @@ export async function recordAnswers(
     at,
     ...(images ? { images } : {}),
   }));
-  const before = readAnsweredQuestions((await documents.latestBody(run.key, ARTIFACTS.answeredQuestions.kind)) ?? '');
   // A planner's decision on a question never replaces the answer a person gave to it: the record keeps who answered.
   const sourceOf = (item: AnsweredQuestion) => readAnswerHead(item.answer)?.source;
-  const added = entries.filter(
-    (entry) =>
-      !(sourceOf(entry) === 'planner' && before.some((item) => sameEntry(entry, item) && sourceOf(item) === 'person')),
-  );
-  const kept = before.filter((item) => !added.some((entry) => sameEntry(entry, item)));
-  await documents.putDocument(
-    run,
-    ARTIFACTS.answeredQuestions.kind,
-    ARTIFACTS.answeredQuestions.format([...kept, ...added]),
-  );
+  await documents.appendLatest(run, ARTIFACTS.answeredQuestions.kind, (latest) => {
+    const before = readAnsweredQuestions(latest);
+    const added = entries.filter(
+      (entry) =>
+        !(
+          sourceOf(entry) === 'planner' && before.some((item) => sameEntry(entry, item) && sourceOf(item) === 'person')
+        ),
+    );
+    const kept = before.filter((item) => !added.some((entry) => sameEntry(entry, item)));
+    return ARTIFACTS.answeredQuestions.format([...kept, ...added]);
+  });
 }
 
 /**

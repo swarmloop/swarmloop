@@ -31,6 +31,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   For a part and for a run with no backlog it is a chat entry of the kind `stop`; for a backlog task's run it is the backlog event `run-needs-person`, with the same facts.
 - **The holder acts on every run it holds, its parts included, with one set of actions:** resume, replay with an instruction, amend the plan (name a file, change an item), skip, answer, or a fix task.
   A part's questions, hand-backs and `PIPELINE_UNFIXED` stay with the question chain of rule 8, not with this stop event.
+- **A message to a run with an open question is its answer, whether the run works or stands still.**
+  `messageTurn` (`pipeline/planner/plan-chat-route.ts`) gives `answer` whenever the run has open items.
+  What a planner sends as `planChat` stays a message and never an answer.
 - **Every answer a run gets is kept in one record.**
   One function, `recordAnswers` (`steps/shared/questions/answer-record.ts`), writes a planner's answer and a person's answer alike: the run's `answers` document and one `answered_questions` entry with its asker, its question, its answer and its time.
   A planner's answer to a step's question, at the run's own planner or at an epic's, goes through it too, so the step is told that answer when it asks the same line again.

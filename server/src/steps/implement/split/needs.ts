@@ -73,7 +73,7 @@ export class SplitNeeds {
       const action = actionFor(live, needs, current.tasks, early);
       if (action === 'ask') current = await this.ask(opened, current, live, child, needs);
       if (action === 'question') current = await this.question(opened, current, live, child, needs);
-      if (action === 'wait') await this.subtasks.waitFor(child, needsReason(needs));
+      if (action === 'wait') await this.subtasks.waitFor(child, needsReason(needs, current.tasks));
       if (action === 'edge' || action === 'rerun') current = await this.accept(opened.run, current, live, child, needs);
     }
     return current;
@@ -199,7 +199,7 @@ export class SplitNeeds {
       await this.subtasks.catchUp(parent, child);
       await this.subtasks.rerun(child, await this.lines(parent, tasks, needs));
     } else {
-      await this.subtasks.waitFor(child, needsReason(needs));
+      await this.subtasks.waitFor(child, needsReason(needs, tasks));
     }
     return { ...pass, tasks, contract };
   }
