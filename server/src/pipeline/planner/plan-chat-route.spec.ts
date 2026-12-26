@@ -44,10 +44,15 @@ describe('messageTurn', () => {
     expect(turn({ step: 'implement', split: true }, 'waiting', { openItems: 1 })).toBe('answer');
   });
 
-  it('never takes a message as the answer while the run runs or no open item waits for its answer', () => {
-    expect(turn({ step: 'research' }, 'working', { openItems: 2 })).toBe('planning');
-    expect(turn({ step: 'implement' }, 'working', { openItems: 1 })).toBe('amend');
-    expect(turn({ step: 'implement', split: true }, 'working', { openItems: 1 })).toBe('add-tasks');
+  it('takes a message as the answer while the run works and an open item waits', () => {
+    expect(turn({ step: 'research' }, 'working', { openItems: 2 })).toBe('answer');
+    expect(turn({ step: 'implement' }, 'working', { openItems: 1 })).toBe('answer');
+    expect(turn({ step: 'implement', split: true }, 'working', { openItems: 1 })).toBe('answer');
+  });
+
+  it('never takes a message as the answer while no open item waits for its answer', () => {
+    expect(turn({ step: 'research' }, 'working', { openItems: 0 })).toBe('planning');
+    expect(turn({ step: 'implement' }, 'working', { openItems: 0 })).toBe('amend');
     expect(turn({ step: 'implement', split: true }, 'waiting', { openItems: 0 })).toBe('add-tasks');
   });
 

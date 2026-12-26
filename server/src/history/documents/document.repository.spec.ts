@@ -466,4 +466,24 @@ describe('DocumentRepository', () => {
       }
     });
   });
+
+  it('appends the next body of a kind from the latest one, writes nothing for an unchanged body, and keeps two appends made together', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
+
+      await Promise.all([
+        documents.appendLatest(run, 'answers', (latest) => `${latest}a\n`),
+        documents.appendLatest(run, 'answers', (latest) => `${latest}b\n`),
+      ]);
+      await documents.appendLatest(run, 'answers', (latest) => latest);
+
+      expect((await documents.bodiesOfKind(run.id, 'answers')).map((body) => body.length)).toEqual([2, 4]);
+      expect(await documents.latestBody(run.key, 'answers')).toMatch(/^[ab]\n[ab]\n$/);
+      expect(new Set((await documents.latestBody(run.key, 'answers'))?.split('\n'))).toEqual(new Set(['a', 'b', '']));
+    } finally {
+      await db.close();
+    }
+  });
 });
