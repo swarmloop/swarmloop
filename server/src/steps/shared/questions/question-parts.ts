@@ -97,6 +97,17 @@ export function askerOf(run: Pick<RunEntity, 'key' | 'taskId' | 'parentRunId'>, 
   return isSubtask(run) ? `subtask:${run.taskId ?? run.key}` : step;
 }
 
+/** True when a question is one a part asked and the run only shows: its asker is a part other than the run itself. */
+export function isPartQuestion(parts: Pick<QuestionParts, 'asker'> | undefined, ownAsker: string): boolean {
+  const asker = parts?.asker ?? '';
+  return asker.startsWith('subtask:') && asker !== ownAsker;
+}
+
+/** The lines the run itself asks: the lines of its parts' questions, told by the stored parts, are left out. */
+export function withoutPartQuestions(lines: string[], stored: StoredQuestion[], ownAsker: string): string[] {
+  return lines.filter((line) => !isPartQuestion(stored.find((item) => item.question === line)?.parts, ownAsker));
+}
+
 function collapsed(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }

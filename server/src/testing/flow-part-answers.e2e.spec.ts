@@ -8,6 +8,15 @@ import { writeRunState } from '../history/run-state';
 import { checkDocker } from './check-docker.spec-helpers';
 import { assertInvariants } from './flow-invariants';
 import { bootEpicFlow, epicMainKit, KEY, MANIFEST, task } from './flow-epic-main.spec-helpers';
+import {
+  answerBy,
+  DOORS,
+  epicInReview,
+  partAsks,
+  readyParts,
+  unanswered,
+  ANSWER,
+} from './flow-part-answers.spec-helpers';
 import type { createFlowHarness } from './flow-harness';
 import { storeRun } from './store-run.spec-helpers';
 import { BlockAgentRunner, PLAN_CHANGE, type ScriptedAnswer } from './result-answer';
@@ -128,4 +137,64 @@ describe('a part is told in the launch what it left out of its plan and what its
     expect(await documents().latestBody(part(), 'questions')).toBeFalsy();
     await finish();
   });
+});
+
+describe("a part's question holds only that part, whatever step its epic is at", () => {
+  let flow: Awaited<ReturnType<typeof createFlowHarness>>;
+  const docker = checkDocker(() => 0);
+  const kit = epicMainKit(() => flow);
+  const { runs, documents, childKey, seedEpic, stateOf } = kit;
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    if (!flow) return;
+    await flow.app.settled();
+  });
+
+  it.each(DOORS)(
+    'takes the answer once through %s while the epic is in review, and the other parts go on',
+    async (door) => {
+      flow = await bootEpicFlow([], docker, MANIFEST);
+      flow.fastWaits();
+      await seedEpic([task('a'), task('b'), task('c')]);
+      const line = await partAsks(kit, 'a');
+      await readyParts(kit, 'b', 'c');
+      await epicInReview(flow, kit);
+      expect(await unanswered(flow)).toEqual([line]);
+
+      // The epic comes back to its parts with the question still open: its pass merges b and starts c.
+      const epic = (await runs().findRun(KEY))!;
+      writeRunState(epic, { status: 'waiting', currentStep: 'implement' });
+      await storeRun(runs(), epic);
+      await flow.app.pipeline.step('implement', KEY);
+      await flow.app.settled();
+
+      expect(await unanswered(flow)).toEqual([line]);
+      expect([...flow.launched]).toEqual([childKey('c')]);
+      const merged = JSON.parse((await documents().latestBody(KEY, 'subtasks')) ?? '[]') as {
+        id: string;
+        status: string;
+      }[];
+      expect(merged.find((item) => item.id === 'b')?.status).toBe('merged');
+      const held = (await stateOf(KEY)).reason?.code;
+      expect(held).toBe('SUBTASKS_RUNNING');
+      expect(held).not.toBe(NEEDS_ANSWERS);
+      expect(held).not.toBe('ASKS_PLANNER');
+
+      await answerBy(flow, door, line);
+
+      expect(await unanswered(flow)).toEqual([]);
+      // Answering the idle epic goes on with its pass; one more pass has nothing left to hand down.
+      await flow.app.settled();
+      await flow.app.pipeline.step('implement', KEY);
+      await flow.app.settled();
+      const record = await askRecord(documents(), (await runs().findRun(KEY))!, null);
+      expect(record.filter((item) => item.asker === 'subtask:a' && item.answer.includes(ANSWER))).toHaveLength(1);
+
+      // The part that asked is started by its answer once, and c was started once by the pass.
+      expect([...flow.launched].sort()).toEqual([childKey('a'), childKey('c')]);
+      const handed = (await documents().latestBody(childKey('a'), 'answers')) ?? '';
+      expect(handed.split(ANSWER)).toHaveLength(2);
+    },
+  );
 });

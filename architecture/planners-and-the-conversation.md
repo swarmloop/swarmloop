@@ -31,6 +31,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   For a part and for a run with no backlog it is a chat entry of the kind `stop`; for a backlog task's run it is the backlog event `run-needs-person`, with the same facts.
 - **The holder acts on every run it holds, its parts included, with one set of actions:** resume, replay with an instruction, amend the plan (name a file, change an item), skip, answer, or a fix task.
   A part's questions, hand-backs and `PIPELINE_UNFIXED` stay with the question chain of rule 8, not with this stop event.
+  A part whose question waits for the person, once its epic's planner passed it on or when no backlog started the epic, raises `run-needs-person` for its epic's task, with the part's run key; the epic itself keeps running.
 - **A message to a run with an open question is its answer, whether the run works or stands still.**
   `messageTurn` (`pipeline/planner/plan-chat-route.ts`) gives `answer` whenever the run has open items.
   What a planner sends as `planChat` stays a message and never an answer.
