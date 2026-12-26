@@ -59,6 +59,8 @@ export interface AgentRunInput {
   continuePrompt?: string | null;
   /** The full prompt for a fresh chat, when `prompt` is a follow-up that only a resumed chat can use. */
   freshPrompt?: string;
+  /** The agent's instructions: the language line, the role's skill and the project's rules. Every launch of the run has them, a continue or a fresh restart included. */
+  instructions?: string;
   /** The line that closes every message the runner sends into the chat itself (continue, loop hint, background restart). */
   answerEnding?: string;
   /** The definition this prompt teaches the chat, persisted with its session metadata. */

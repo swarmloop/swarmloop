@@ -5,7 +5,6 @@ import type { PlanResult, planFor } from '../../agent-result/definitions/plan/pl
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { Artifact } from '../contract/artifact';
 import type { ARTIFACTS } from '../contract/artifacts';
-import type { DesignRules } from '../shared/git-work/project-rules';
 import type { StarterExchange } from '../shared/starters/starter-exchange';
 import type { DrawnPicture } from './drawings/draw';
 import type { splitLimits } from './tasks';
@@ -42,8 +41,8 @@ export interface PlanVisit {
   checkPages: string[];
   /** The pages the plan draws, and the page as it is now that each drawing starts from. */
   drawing: { pages: string[]; baseline: { paths: string[]; failure: string | null } };
-  /** The design rules of each repository that has them, by mount. */
-  design: (DesignRules | null)[];
+  /** The plan role's instructions, the same for every launch in the plan chat. */
+  instructionsFor: (runtime: RuntimeName) => string;
   /** The number of this plan visit as text, the round of its images. */
   round: string;
 }
@@ -54,6 +53,8 @@ export interface PlanLaunch {
   result: PlanResult;
   check: (value: unknown) => string[] | Promise<string[]>;
   exchange: StarterExchange;
+  /** The plan's instructions the first launch had, which a later launch of the visit's chat carries too. */
+  instructionsFor: (runtime: RuntimeName) => string;
   /** The latest picture of each page and state the checks drew, with its renders; none for a project without screens. */
   drawn: () => DrawnPicture[];
 }

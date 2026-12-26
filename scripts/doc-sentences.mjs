@@ -3,6 +3,8 @@ import { extname, join } from 'node:path';
 
 const proseExtensions = new Set(['.md', '.markdown', '.mdx', '.txt', '.rst', '.adoc']);
 
+const listMarker = /^\s*(?:[-*]|\d+\.)\s+/;
+
 const sentenceBreak = /[.!?][*_)"'\]]*\s+[*_("[`]?[\p{Lu}\d]/u;
 
 /** The text of a prose line as the sentence check reads it: no code spans, no link targets, no list marker. */
@@ -10,7 +12,22 @@ export function proseOf(line) {
   return line
     .replace(/`[^`]*`/g, '')
     .replace(/\]\([^)]*\)/g, ']')
-    .replace(/^\s*(?:[-*]|\d+\.)\s+/, '');
+    .replace(listMarker, '');
+}
+
+/** The sentences of a prose line, each trimmed: a list marker is dropped and a code span never ends a sentence. */
+export function sentencesOf(line) {
+  const text = line.replace(listMarker, '');
+  const masked = text.replace(/`[^`]*`/g, (span) => 'x'.repeat(span.length));
+  const sentences = [];
+  let start = 0;
+  for (const match of masked.matchAll(new RegExp(sentenceBreak.source, 'gu'))) {
+    const end = match.index + 1 + /^[*_)"'\]]*/.exec(match[0].slice(1))[0].length;
+    sentences.push(text.slice(start, end));
+    start = end;
+  }
+  sentences.push(text.slice(start));
+  return sentences.map((sentence) => sentence.trim()).filter(Boolean);
 }
 
 /** Whether a line of prose holds a sentence end followed by the start of another sentence. */

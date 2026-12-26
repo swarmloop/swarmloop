@@ -1,9 +1,18 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { plannerCore, plannerCoreSection } from '../shared/planning/planner-core';
-import { skillPrompt, skillSection } from '../shared/prompts/skill-prompt';
+import { skillInstructions, skillSection } from '../shared/prompts/skill-prompt';
 import type { Subtask } from '../../contract/steps/subtask';
-import { planAnswersStep, planChatFollowUp, planChatTakes, subtaskAsks } from './plan.prompts';
+import {
+  planAnswersStep,
+  planChatAddsTasks,
+  planChatAmends,
+  planChatFollowUp,
+  planChatTakes,
+  planFollowUp,
+  planReadsAnswer,
+  subtaskAsks,
+} from './plan.prompts';
 
 const raw = readFileSync(join(__dirname, '../../../../skills/plan/SKILL.md'), 'utf8');
 const core = plannerCore();
@@ -11,6 +20,16 @@ const answer = skillSection('plan', 'Answer a person');
 const section = skillSection('plan', 'Decide what you hold');
 const passUp = skillSection('plan', 'Pass up what you do not hold');
 const escalation = skillSection('plan', 'Escalate what you do not hold');
+const sections = {
+  subtask: skillSection('plan', 'Plan one task of an epic'),
+  noStepRuns: skillSection('plan', 'No step runs'),
+  amend: skillSection('plan', 'Amend an implemented plan'),
+  addTasks: skillSection('plan', 'Add tasks to a started split'),
+  subtaskAnswer: skillSection('plan', 'Answer a subtask'),
+  actions: skillSection('plan', 'Act on the task list'),
+  step: skillSection('plan', 'Answer a step'),
+  decided: skillSection('plan', 'Give a decided answer'),
+};
 
 const CASES = [
   "a new behavior for the product's users",
@@ -25,7 +44,15 @@ describe('the plan skill, Answer a person', () => {
   it('points to the rule of the decisions the run holds and never invents a product decision', () => {
     expect(answer).toContain('Decide as `Decide what you hold` says');
     expect(answer).toContain('escalate as `Escalate what you do not hold` says');
-    expect(answer).toContain('never invent a product decision');
+    expect(answer).not.toContain('never invent a product decision');
+    expect(plannerCoreSection('Decide what you hold')).toContain('Never invent a product decision.');
+  });
+
+  it('points to the field of the result format for the form of the reply and holds no copy of it', () => {
+    expect(answer).toContain(
+      'Write `reply` as its field in the result format says (a list stays a list, code stays code), with no ids.',
+    );
+    expect(answer).not.toContain('No JSON, no field names');
   });
 
   it('names only what its actions do and asks up the chain for the rest', () => {
@@ -48,7 +75,7 @@ describe('the plan skill, events and the cost of a change', () => {
 
   it('puts both lines into a first plan prompt, whole or split', () => {
     for (const split of [false, true]) {
-      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split });
+      const prompt = skillInstructions('plan', { split });
       for (const sentence of sentences) expect(prompt).toContain(sentence);
     }
   });
@@ -64,7 +91,7 @@ describe('the plan skill and the planner core', () => {
 
   it('keeps the core out of a first plan prompt', () => {
     for (const split of [false, true]) {
-      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split });
+      const prompt = skillInstructions('plan', { split });
       expect(prompt).not.toContain('Pass up what you do not hold');
       expect(prompt).not.toContain('Give each decision with a one-line reason');
     }
@@ -80,7 +107,7 @@ describe('the plan skill and the planner core', () => {
     const question =
       'a task that is more than giving it one sends `questions` in place of the plan, saying that the environment task has to merge first';
     for (const split of [false, true]) {
-      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split });
+      const prompt = skillInstructions('plan', { split });
       expect(prompt).toContain(plannerCoreSection("A repository's environment"));
       expect(prompt).toContain(question);
     }
@@ -104,12 +131,12 @@ describe('the shared changes rule', () => {
     expect(raw.split(mark)).toHaveLength(2);
     expect(raw.indexOf(mark)).toBeGreaterThan(raw.indexOf('## Split'));
     expect(raw.indexOf(mark)).toBeLessThan(raw.indexOf('## Answer a person'));
-    expect(skillPrompt('plan', '{}', ['api'], [], [], { split: true })).toContain(shared);
-    expect(skillPrompt('plan', '{}', ['api'], [], [], { split: false })).not.toContain(shared);
+    expect(skillInstructions('plan', { split: true })).toContain(shared);
+    expect(skillInstructions('plan', { split: false })).not.toContain(shared);
   });
 
   it('reaches the backlog planner in its whole core, the same copy', () => {
-    expect(skillPrompt('backlog-plan', '{}', ['api'])).toContain(shared);
+    expect(skillInstructions('backlog-plan')).toContain(shared);
   });
 });
 
@@ -136,7 +163,7 @@ describe('the proving rule', () => {
     expect(raw.indexOf(mark)).toBeLessThan(raw.indexOf('## Split'));
     expect(raw.indexOf(mark)).toBeLessThan(raw.indexOf('## Answer a person'));
     for (const split of [false, true]) {
-      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split });
+      const prompt = skillInstructions('plan', { split });
       expect(prompt).toContain(proving);
       expect(prompt).not.toContain('Pass up what you do not hold');
     }
@@ -145,7 +172,7 @@ describe('the proving rule', () => {
   it.each(['implement', 'implement-improve', 'code-review/requirements'])('is taken into the %s prompt', (name) => {
     const text = readFileSync(join(__dirname, `../../../../skills/${name}/SKILL.md`), 'utf8');
     expect(text.split(mark)).toHaveLength(2);
-    expect(skillPrompt(name, 'x', ['repo'])).toContain(proving);
+    expect(skillInstructions(name)).toContain(proving);
   });
 });
 
@@ -194,12 +221,18 @@ describe('the planner prompts that carry the rule', () => {
     for (const heading of notCarried) expect(prompt).not.toContain(heading);
   }
 
-  it('keeps the answer step of a question on the decisions it already holds, and adds the rule', () => {
+  it('gives the answer step of a question the rule of a step and the decisions it holds', () => {
     const prompt = planAnswersStep('research', 'Which one?', 'RESULT');
-    expect(prompt).toContain('the decisions you already hold');
-    expect(prompt).toContain('When it is a product decision you cannot settle from them');
+    expect(prompt).toContain(sections.step);
     expect(prompt).toContain(section);
     carriesRule(prompt);
+  });
+
+  it('gives the decided answer its own section, without the rule that escalates', () => {
+    const prompt = planReadsAnswer('research', 'Which one?', 'escalated', 'ANSWER', 'RESULT');
+    expect(prompt).toContain(sections.decided);
+    expect(prompt).not.toContain(sections.step);
+    expect(prompt).not.toContain('escalate it');
   });
 
   it('gives the message of a person both sections', () => {
@@ -209,22 +242,59 @@ describe('the planner prompts that carry the rule', () => {
     carriesRule(prompt);
   });
 
+  it('holds nothing but the answers and the result text in the plain follow-up', () => {
+    expect(planFollowUp('', 'R')).toBe('R');
+    expect(planFollowUp(' A ', 'R', 'Head:')).toBe('Head:\nA\n\nR');
+  });
+
   it("tells the planner of a run no step drives what it may do, with the person's words", () => {
     const prompt = planChatTakes([{ text: ' first ' }, { text: 'second' }], 'RESULT');
-    for (const part of [answer, section, "The person's words:\nfirst\n\nsecond", 'RESULT'])
+    for (const part of [answer, section, sections.noStepRuns, "The person's words:\nfirst\n\nsecond", 'RESULT'])
       expect(prompt).toContain(part);
     carriesRule(prompt);
     expect(prompt).toContain('No step runs now. You may only answer; or resume,');
-    expect(prompt).toContain('replay from a step with an instruction, which is the replay prompt');
-    expect(prompt).not.toContain('You plan one task of an epic');
-    expect(planChatTakes([{ text: 'hi' }], 'RESULT', true)).toContain('You plan one task of an epic');
+    expect(prompt).not.toContain(sections.subtask);
+    expect(planChatTakes([{ text: 'hi' }], 'RESULT', true)).toContain(sections.subtask);
+  });
+
+  it('gives the subtask section only to the planner of a subtask', () => {
+    expect(planChatFollowUp([{ text: 'hi' }], 'RESULT')).not.toContain(sections.subtask);
+    expect(planChatFollowUp([{ text: 'hi' }], 'RESULT', true)).toContain(sections.subtask);
+    expect(planChatAmends([{ text: 'hi' }], 'RESULT', true)).toContain(sections.subtask);
+  });
+
+  it('gives the amendment and the added tasks their sections', () => {
+    expect(planChatAmends([{ text: 'hi' }], 'RESULT')).toContain(sections.amend);
+    expect(planChatAddsTasks([{ text: 'hi' }], 'RESULT')).toContain(sections.addTasks);
   });
 
   it('gives a subtask question the decide rule and the escalate section, with and without the task list', () => {
-    for (const prompt of [subtaskAsks(task, 'Which?', '- c', null), subtaskAsks(task, 'Which?', '- c', null, [task])]) {
+    const without = subtaskAsks(task, 'Which?', '- c', null);
+    const withTasks = subtaskAsks(task, 'Which?', '- c', null, [task]);
+    for (const prompt of [without, withTasks]) {
+      expect(prompt).toContain(sections.subtaskAnswer);
       expect(prompt).toContain(section);
       carriesRule(prompt);
     }
+    expect(without).not.toContain(sections.actions);
+    expect(withTasks).toContain(sections.actions);
+    expect(withTasks).toContain('- a (waiting): A; depends: none');
+  });
+
+  it('holds each new section in the skill and out of the first prompt', () => {
+    const first = skillInstructions('plan', { split: true });
+    for (const text of Object.values(sections)) {
+      expect(text).not.toBe('');
+      expect(first).not.toContain(text);
+    }
+    expect(raw.indexOf('## Answer a subtask')).toBeGreaterThan(raw.indexOf('## Answer a person'));
+    expect(raw.indexOf('## Give a decided answer')).toBeLessThan(raw.indexOf('[planner core]\n\n## Escalate'));
+  });
+
+  it('keeps no rule line of its own in the follow-ups of a person', () => {
+    const prompt = planChatFollowUp([{ text: 'hi' }], 'RESULT');
+    expect(prompt).not.toContain('DRY, KISS, SOLID');
+    expect(prompt).not.toContain('The requirements in this message are the whole task');
   });
 });
 
@@ -233,11 +303,11 @@ describe('the plan skill, Screens', () => {
 
   it('keeps the Screens section for a project with screens only', () => {
     expect(raw.indexOf('## Screens')).toBeLessThan(raw.indexOf('## Split'));
-    const without = skillPrompt('plan', '{}', ['api'], [], [], { split: true });
+    const without = skillInstructions('plan', { split: true });
     expect(without).not.toContain('## Screens');
     expect(without).toContain('## Split');
     for (const split of [false, true]) {
-      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split, screens: true });
+      const prompt = skillInstructions('plan', { split, screens: true });
       expect(prompt).toContain('## Screens');
       expect(prompt).toContain('an entry of `drawings` in your result');
       expect(prompt).toContain('/work/brief/skills/plan/design.md');
@@ -389,7 +459,7 @@ describe('the rewrite method', () => {
   });
 
   it('is read by the run planner, by its path', () => {
-    expect(skillPrompt('plan', '{}', ['api'])).toContain(path);
+    expect(skillInstructions('plan')).toContain(path);
   });
 
   it('has the closing task of milestones 3 and 4 list what was recorded, what holds and each named difference in its account', () => {

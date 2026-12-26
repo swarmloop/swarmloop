@@ -20,7 +20,7 @@ import { planErrors } from '../shared/planning/answer-checks/plan-errors';
 import type { MechanismName } from '../shared/planning/answer-checks/mechanism-errors';
 import type { PlanConversation } from '../shared/planning/plan-conversation';
 import { replyEscalation } from '../shared/planning/reply-escalation';
-import { PLAN_EXECUTION_RULE } from '../shared/prompts/skill-prompt';
+import { planInstructions } from '../shared/planning/plan-instructions';
 import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
 import { storedGraph } from '../shared/subtasks/stored-graph';
 import { appendImpact, appendMechanisms } from '../shared/visits/handoff';
@@ -47,11 +47,6 @@ export interface MessageDeps {
   exchange: StarterExchange;
   /** The run a subtask belongs to and the facts its replies are checked against as they are now; null for any other run. */
   parentOf: (run: RunEntity) => Promise<{ run: RunEntity; facts: ExchangeFacts } | null>;
-}
-
-/** The prompt with the added repositories and the rule every plan prompt ends with. */
-export function finished(prompt: string, added: string | null): string {
-  return `${withAddedRepos(prompt, added)}\n\n${PLAN_EXECUTION_RULE}`;
 }
 
 /**
@@ -153,7 +148,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
   // The reply streams to the person while the planner writes it, until its stored entry takes its place.
   const answered = await conversation.whileReplying(run.key, async () => {
     const launched = await ctx.launch({
-      prompt: finished(
+      prompt: withAddedRepos(
         appendMechanisms(
           appendImpact(followUp(pending, resultPromptFor(asked, received)), sections.impact),
           sections.mechanismsText,
@@ -161,6 +156,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
         await ctx.reread(ARTIFACTS.addedRepos),
       ),
       mounts,
+      instructionsFor: await planInstructions(names, mounts, limits.maySplit),
       result: asked,
       check,
       call: { purpose: 'answer-person' },

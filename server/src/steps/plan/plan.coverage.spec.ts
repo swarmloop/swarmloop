@@ -75,6 +75,7 @@ async function planWith(answers: string[], options: Options = {}) {
       done,
       resumed: agent.mock.calls.map((call) => (call[0] as AgentRunInput).resumeChatId),
       prompts: agent.mock.calls.map((call) => (call[0] as AgentRunInput).prompt),
+      instructions: agent.mock.calls.map((call) => (call[0] as AgentRunInput).instructions),
       coverage: (await body('requirement_coverage')) as { id: string; items: string[] }[] | null,
       subtasks: (await body('subtasks')) as { covers?: string[] }[] | null,
       handoff: await documents.latestBody(key, 'handoff'),
@@ -93,6 +94,9 @@ describe('plan coverage', () => {
     expect(run.prompts).toHaveLength(2);
     expect(run.prompts[1]).toContain(GAP);
     expect(run.prompts[1]).not.toContain('R1: requirement 1');
+    // The correction is a launch like the first: it carries the plan role's instructions, the same as the plan visit.
+    expect(run.instructions[1]).toContain('# Plan');
+    expect(run.instructions[1]).toBe(run.instructions[0]);
     expect(run.coverage?.map((entry) => entry.items.length)).toEqual(Array(9).fill(1));
     expect(run.handoff).not.toContain('coverage gap');
   });

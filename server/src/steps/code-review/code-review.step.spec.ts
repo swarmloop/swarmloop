@@ -34,6 +34,7 @@ import { buildAgentArgs } from '../../agent/launch/args';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
+import { skillSection } from '../shared/prompts/skill-prompt';
 import { REPORT_CONTINUE, reviewContinue } from './code-review.prompts';
 
 import { ARTIFACTS } from '../contract/artifacts';
@@ -123,19 +124,22 @@ describe('code-review step', () => {
     expect(reportCall?.resumeChatId ?? null).toBeNull();
     expect(reportCall?.continuePrompt).toBe(REPORT_CONTINUE);
     expect(calls.find((call) => call.step === 'code-review-behavior')?.continuePrompt).toBe(reviewContinue('behavior'));
-    expect(reportCall?.prompt).toContain('Those decisions are the only reviews');
+    expect(reportCall?.prompt).toContain(
+      'Write the merge request summary from the implementation and the three decisions copied below.',
+    );
     expect(reportCall?.prompt).toContain('## Code');
     expect(reportCall?.prompt).toContain('decision: ok');
     expect(reportCall?.prompt).not.toContain('Diff:');
     expect(calls.find((call) => call.step === 'code-review-requirements')?.model).toBe('opus-5.5-extra-high');
     expect(calls.find((call) => call.step === 'code-review-behavior')?.model).toBe('opus-5.5-extra-high');
     expect(calls.find((call) => call.step === 'code-review-code')?.model).toBe('opus-5.5-extra-high');
-    expect(calls.find((call) => call.step === 'code-review-code')?.prompt).toContain('Check clarity');
-    expect(calls.find((call) => call.step === 'code-review-code')?.prompt).toContain(
+    expect(calls.find((call) => call.step === 'code-review-code')?.instructions).toContain('Check clarity');
+    expect(calls.find((call) => call.step === 'code-review-code')?.instructions).toContain(
       'A component, file, export, import, comment, or commented-out code that this change left with no remaining use is a return.',
     );
     expect(calls.find((call) => call.step === 'code-review-code')?.prompt).toContain('/work/brief/diff.md');
-    expect(calls.find((call) => call.step === 'code-review-code')?.prompt).toContain('Do not run tests');
+    expect(calls.find((call) => call.step === 'code-review-code')?.prompt).not.toContain('Do not run tests');
+    expect(calls.find((call) => call.step === 'code-review-code')?.instructions).toContain('Do not run tests');
     expect(calls.find((call) => call.step === 'code-review-code')?.mode).toBe('ask');
     expect(calls.every((call) => call.liveStep === undefined)).toBe(true);
     expect(calls.every((call) => call.timeLimitMs === 15 * 60 * 1000)).toBe(true);
@@ -220,6 +224,10 @@ describe('code-review step', () => {
         .get(DocumentRepository)
         .putDocument((await app.get(RunRepository).findRun(key))!, ARTIFACTS.planResult.kind, plan);
     }
+    await seedSession(app.get(AgentStepRepository), 'PROJ-188', 'code-review-code', {
+      runtime: 'cursor',
+      chatId: 'code-chat',
+    });
     await app.get(PipelineService).step('code-review', 'PROJ-188');
     await app.get(PipelineService).step('code-review', 'PROJ-189');
     const reviewers = (key: string) =>
@@ -228,6 +236,12 @@ describe('code-review step', () => {
     for (const call of reviewers('PROJ-188')) {
       expect(call.prompt).toContain('\nFiles outside the plan:\nparser.test.ts');
     }
+    const resumed = reviewers('PROJ-188').find((call) => call.step === 'code-review-code');
+    expect(resumed?.resumeChatId).toBe('code-chat');
+    expect(resumed?.prompt).toContain('Continue this code review.');
+    expect(resumed?.prompt).toContain(skillSection('code-review/code', 'Later round'));
+    expect(resumed?.prompt).not.toContain(['A behavior it removes is not', 'a missing requirement'].join(' '));
+    expect(resumed?.prompt).not.toContain(['is required and is', 'never returned'].join(' '));
     expect(reviewers('PROJ-189')).toHaveLength(3);
     expect(reviewers('PROJ-189').some((call) => call.prompt.includes('\nFiles outside the plan:\n'))).toBe(false);
   });

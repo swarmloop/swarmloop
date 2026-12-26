@@ -265,7 +265,7 @@ describe('implement-improve step', () => {
     expect(done.exitCode).toBe(0);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.resumeChatId).toBeNull();
-    expect(input.prompt).toContain('# Implement improve');
+    expect(input.instructions).toContain('# Implement improve');
     expect(input.prompt).toContain('Ship the field');
   });
 
@@ -286,7 +286,7 @@ describe('implement-improve step', () => {
     expect(done.exitCode).toBe(0);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.resumeChatId).toBe('implement-chat');
-    expect(input.prompt).toContain('Check the change for logical and technical gaps and fix only those');
+    expect(input.prompt).toContain('Go over the change in the working directory again and hand it over.');
     expect(input.prompt).not.toContain('# Implement improve');
     expect(input.prompt).not.toContain('Ship the field');
     expect(input.prompt).not.toContain('add the field');
@@ -295,7 +295,7 @@ describe('implement-improve step', () => {
   });
 
   describe('a failed server check', () => {
-    const FIX_LINE = 'The server check below failed on your files. Run it, fix the cause, run it again.';
+    const FIX_LINE = 'The server check below failed on your files.';
     const checksBody = 'billing-api: required check failed (exit 1):\n$ npm run lint\nerror: no-unused-vars';
 
     async function chat(app: Awaited<ReturnType<typeof boot>>, root: string, key: string): Promise<void> {
@@ -384,7 +384,7 @@ describe('implement-improve step', () => {
     expect(done.exitCode).toBe(0);
     expect(await agentCalls(app, 'PROJ-741')).toBe(1);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
-    expect(input.prompt).toContain('logical and technical gaps');
+    expect(input.instructions).toContain('logical and technical gaps');
     expect(input.prompt).not.toContain('A rebase is in progress');
     expect((await documents.latestBody('PROJ-741', REBASE_CONFLICT))?.trim()).toBe('pending');
     expect((await runs.findRun('PROJ-741'))?.currentStep).toBe('checks');
@@ -416,7 +416,7 @@ describe('implement-improve step', () => {
     expect(done.exitCode).toBe(0);
     expect(await agentCalls(app, 'PROJ-75')).toBe(1);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
-    expect(input.prompt).toContain('logical and technical gaps');
+    expect(input.instructions).toContain('logical and technical gaps');
     expect(input.prompt).not.toContain('finish the checklist in this visit');
     const fresh = await runs.findRun('PROJ-75');
     expect(fresh?.currentStep).toBe('checks');
@@ -481,7 +481,8 @@ describe('implement-improve step', () => {
     await app.get(PipelineService).step('implement-improve', 'PROJ-183');
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.project).toBeUndefined();
-    expect(input.prompt).not.toContain('# Project environment');
+    expect(input.prompt).toContain('This container is the agent image, with no project environment');
+    expect(input.prompt).not.toContain('This container runs in');
     expect(input.prompt).not.toContain('swarmloop-verify');
   });
 });

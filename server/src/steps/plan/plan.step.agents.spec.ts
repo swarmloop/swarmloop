@@ -70,7 +70,8 @@ describe('plan step agents', () => {
       await app.get(DocumentRepository).putDocument(run!, 'answers', 'question: which column type?\nanswer: text\n');
       await app.get(PipelineService).step('plan', 'PROJ-73');
       const second = agent.mock.calls[1]?.[0] as AgentRunInput;
-      expect(second.prompt).toContain('The requirements in this message are the whole task');
+      expect(second.prompt).toContain('End your final message with exactly one result block');
+      expect(second.prompt).not.toContain('\nRequirements:\n');
       expect(second.prompt).not.toContain('# Plan');
       expect(second.prompt).toContain(`\nAgents:\n${MAIN_LINE}\n${PART_LINE}`);
       expect(second.model).toBe('main-plan');

@@ -1,5 +1,4 @@
-import { LOCAL_RUN_RULE } from '../prompts/skill-prompt';
-import { environmentNote, withEnvironment } from '../../../environment/project/note';
+import { agentImageNote, environmentNote, withEnvironment } from '../../../environment/project/note';
 import { environmentMount } from '../../../environment/project/preparation';
 import type { AgentEnvironment, EnvironmentInput, ServicesConfig } from '../../../environment/project/types';
 import type { ProjectEnvironments } from '../../../environment/project/environments';
@@ -34,7 +33,7 @@ export async function agentWorkplace(
   prompt: string,
 ): Promise<AgentWorkplace> {
   const environment = await environments.prepare(input);
-  const executionRules = environment?.launch ? environmentNote(environment.record) : LOCAL_RUN_RULE;
+  const executionRules = environment?.launch ? environmentNote(environment.record) : agentImageNote();
   const extra = environment?.record.config.network === 'setup' ? [] : (environment?.record.config.hosts?.agent ?? []);
   return {
     prompt: withEnvironment(prompt, executionRules),

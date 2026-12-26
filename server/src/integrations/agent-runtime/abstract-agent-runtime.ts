@@ -92,6 +92,12 @@ export abstract class AbstractAgentRuntime implements AgentRuntime {
 
   abstract readDirArgs(dir: string): string[];
 
+  readonly keepsFirstInstructions: boolean = false;
+
+  instructionsArgs(_path: string): string[] {
+    return [];
+  }
+
   printArgs(input: AgentPrintInput): string[] {
     const workspace = input.mounts[0]?.containerPath;
     if (!workspace) {

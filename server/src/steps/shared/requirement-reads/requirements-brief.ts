@@ -43,12 +43,6 @@ interface BriefRecord {
   pages?: BriefPage[];
 }
 
-/** The skills and follow-ups that read the requirements carry these two rules word for word. */
-export const TASK_SCOPE =
-  'The task is the Work tickets together with the Instructions. The Instructions add to the tickets. They do not replace them. A behavior in the tickets stays in scope unless an instruction explicitly leaves it out.';
-export const LINKED_CONTEXT =
-  'Linked tickets are context. They can change how the task is done. They are not a reason to drop a behavior the task requires, and they are not work to implement.';
-
 /** Turns a requirements JSON record into the work-versus-context text agents read. */
 export function requirementsBrief(raw: string): string {
   const record = parseRecord(raw);
@@ -56,11 +50,7 @@ export function requirementsBrief(raw: string): string {
     return raw;
   }
   const keys = record.tickets.map((ticket) => ticket.key?.trim() ?? '').filter((key) => key.length > 0);
-  const lines = [
-    keys.length > 0 ? `Work, and only this work: ${keys.join(', ')}.` : 'Work, and only this work.',
-    TASK_SCOPE,
-    LINKED_CONTEXT,
-  ];
+  const lines = [keys.length > 0 ? `Work, and only this work: ${keys.join(', ')}.` : 'Work, and only this work.'];
   const instructions = record.prompt?.trim() ?? '';
   if (instructions) {
     lines.push('', 'Instructions:', instructions);

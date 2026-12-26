@@ -120,8 +120,15 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     const subtask = isSubtask(ctx.opened.run);
     const ask = implementImproveAsk(returned, subtask);
     const design = await designRulesOf(mounts);
-    const fullFor = fullPromptBuilder('implement-improve', input.requirements, names, sections, mounts, ask, design);
-    const full = fullFor(runtime);
+    const { instructionsFor, full } = fullPromptBuilder(
+      'implement-improve',
+      input.requirements,
+      names,
+      sections,
+      mounts,
+      ask,
+      design,
+    );
     const received = receivedOf(continued);
     const followUp = answer
       ? answerFollowUp(answer, resultTextFor(ask, received))
@@ -151,7 +158,8 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
           manifestHosts,
           project,
           projectFor: projectFor(this.environments, place),
-          briefFor: (other) => withEnvironment(withAddedRepos(fullFor(other), added), executionRules),
+          briefFor: () => withEnvironment(withAddedRepos(full, added), executionRules),
+          instructionsFor,
           result: ask.definition,
           briefing: { continued: continued !== null },
           check: (value) => exchange.check(ctx.opened.run, value as ImplementationImproveResult, facts, this.name),

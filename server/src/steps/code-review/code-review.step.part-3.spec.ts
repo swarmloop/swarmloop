@@ -127,7 +127,7 @@ describe('code-review step', () => {
     const { runs, documents, run, sent } = await returnedOnce('PROJ-98', null, 'return', 'It still holds.', true);
     const prompt = sent('code-review-requirements')?.prompt ?? '';
     expect(prompt).toContain('Remove the pending rebase catch-up');
-    expect(prompt).toContain('Do not return that behavior again');
+    expect(sent('code-review-requirements')?.instructions).toContain('Do not return that behavior again');
     expect(prompt).toContain('Your last finding and the answer of implement');
     expect(prompt).toContain('Implement gave no answer to this finding.');
     expect(sent('code-review-code')?.prompt ?? '').not.toContain('Your last finding');
@@ -226,7 +226,7 @@ describe('code-review step', () => {
     expect(first.exitCode).toBe(0);
     const shown = agent.mock.calls.map((call) => call[0]).find((call) => call.step === 'code-review-requirements');
     expect(shown?.prompt).toContain('Remove the pending rebase catch-up');
-    expect(shown?.prompt).toContain('Do not return that behavior again');
+    expect(shown?.instructions).toContain('Do not return that behavior again');
     const again = await runs.findRun('PROJ-99');
     again!.currentStep = 'code-review';
     again!.status = 'failed';
