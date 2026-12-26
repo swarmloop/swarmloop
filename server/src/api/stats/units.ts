@@ -1,5 +1,6 @@
 import type { RunOutcome, StatsDay, StatsUnit } from '../../contract/api';
 import { readOutcome } from '../../history/run-state';
+import type { StatsMedians, UnitMedians } from '../../history/stats/range-medians';
 import type { StatsRunRow } from '../../history/stats/range-runs';
 import { round } from './groups';
 import { localDay } from '../done-lately/local-day';
@@ -10,11 +11,10 @@ interface Unit {
   ids: number[];
 }
 
-/** What a unit's figures are read from: spend, returns and working time by run id, and the days to count on. */
+/** What a unit's figures are read from: spend and returns by run id, and the days to count on. */
 interface UnitReads {
   usdOf: (id: number) => number;
   returnsOf: (id: number) => number;
-  workMsOf: (id: number) => number;
   days: Map<string, StatsDay>;
   tzOffset: number;
 }
@@ -64,24 +64,9 @@ export function sumOver(ids: number[], of: (id: number) => number): number {
   return ids.reduce((sum, id) => sum + of(id), 0);
 }
 
-function exactMedian(values: number[]): number | null {
-  if (values.length === 0) {
-    return null;
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
 /** The mean of the values rounded to cents; 0 for none. */
 export function average(values: number[]): number {
   return values.length === 0 ? 0 : round(values.reduce((sum, value) => sum + value, 0) / values.length);
-}
-
-/** The median in whole numbers. */
-export function median(values: number[]): number | null {
-  const exact = exactMedian(values);
-  return exact === null ? null : Math.round(exact);
 }
 
 /** The runs that have subtasks. Their ids carry the subtasks', so an epic's cost and returns are the sum. */
@@ -122,18 +107,8 @@ export function epicMs(run: Pick<StatsRunRow, 'createdAt' | 'doneAt'>): number |
   return Number.isFinite(ms) && ms >= 0 ? ms : null;
 }
 
-/** The median of the times of tasks or epics, in whole milliseconds: only times above 0 count. Null with none. */
-export function medianMs(times: (number | null)[]): number | null {
-  return median(times.filter((ms): ms is number => ms !== null && ms > 0));
-}
-
-/** The figures of one kind of unit, and the units counted by the day they started. Time and returns are of finished ones. */
-function figuresOf(
-  units: Unit[],
-  reads: UnitReads,
-  timeOf: (unit: Unit) => number | null,
-  perDay: 'epics' | 'tasks',
-): StatsUnit {
+/** The figures of one kind of unit, and the units counted by the day they started. Its medians come from the database. */
+function figuresOf(units: Unit[], reads: UnitReads, perDay: 'epics' | 'tasks', medians: UnitMedians): StatsUnit {
   const counts = { done: 0, active: 0, failed: 0 };
   for (const unit of units) {
     const outcome = outcomeOf(unit.run.status);
@@ -144,22 +119,25 @@ function figuresOf(
     }
   }
   const finished = units.filter(({ run }) => outcomeOf(run.status) === 'done');
-  const returns = finished.map(({ ids }) => sumOver(ids, reads.returnsOf));
   return {
     finished: counts.done,
     active: counts.active,
     failed: counts.failed,
-    medianUsd: round(exactMedian(finished.map(({ ids }) => sumOver(ids, reads.usdOf))) ?? 0),
-    medianMs: medianMs(finished.map(timeOf)),
-    back: returns.filter((count) => count > 0).length,
-    medianReturns: median(returns),
+    medianUsd: medians.medianUsd ?? 0,
+    medianMs: medians.medianMs,
+    back: finished.filter(({ ids }) => sumOver(ids, reads.returnsOf) > 0).length,
+    medianReturns: medians.medianReturns,
   };
 }
 
 /** Epics and tasks, each counted once, and the day counts of each. */
-export function unitsOf(runs: StatsRunRow[], reads: UnitReads): { epics: StatsUnit; tasks: StatsUnit } {
+export function unitsOf(
+  runs: StatsRunRow[],
+  reads: UnitReads,
+  medians: Pick<StatsMedians, 'epics' | 'tasks'>,
+): { epics: StatsUnit; tasks: StatsUnit } {
   return {
-    epics: figuresOf(epicsOf(runs), reads, ({ run }) => epicMs(run), 'epics'),
-    tasks: figuresOf(tasksOf(runs), reads, ({ ids }) => taskMs(ids[0], reads.workMsOf), 'tasks'),
+    epics: figuresOf(epicsOf(runs), reads, 'epics', medians.epics),
+    tasks: figuresOf(tasksOf(runs), reads, 'tasks', medians.tasks),
   };
 }

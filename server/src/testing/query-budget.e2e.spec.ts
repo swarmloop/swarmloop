@@ -5,6 +5,7 @@ import { latestNonEmptyOfKind } from '../history/documents/latest-document';
 import { RunRepository } from '../history/runs/run.repository';
 import { passRegister } from '../core/runtime/pass-register';
 import { LivePush } from '../api/overview/live-push';
+import { StatsPush } from '../api/stats/push';
 import { BacklogFacts } from '../api/overview/scopes/backlog-facts';
 import { RunListRows } from '../api/run-queries/run-list/rows';
 import { LiveWatches } from '../live/watch-registry';
@@ -12,7 +13,7 @@ import { DONE_RUN, RUNNING_RUN } from './live-pages-scenario.spec-helpers';
 import { OVERVIEW_TZ, requestsOf, watchQueriesOf } from './query-budget-operations.spec-helpers';
 import { HISTORY_RUN, seedBudgetDatabase, type BudgetSize } from './query-budget.spec-helpers';
 import { countQueries, plannedStatements } from './query-count.spec-helpers';
-import { onOperationEnd, type OperationReport } from '../core/runtime/operation';
+import { inOperation, onOperationEnd, type OperationReport } from '../core/runtime/operation';
 import { fakeBatchTimer, HeldRunPage } from './live-clients.spec-helpers';
 import { LivePages } from './live-pages.spec-helpers';
 import { fakeHour } from './page-load.spec-helpers';
@@ -38,10 +39,14 @@ interface Measure {
   scanned: string[];
   /** The indexes the plans read (large database only). */
   indexes: string[];
+  /** The indexes the plan of the statements that work out a median read (large database only). */
+  medianIndexes: string[];
   /** What each statement did when it ran, by statement text. */
   plans: Map<string, Plan>;
   /** Whether it counted the merged runs: a statement over the units. */
   countsUnits: boolean;
+  /** Whether any statement worked out a median of a range: a statement over the units or over the Stats' runs. */
+  readsMedians: boolean;
   /** Whether any statement counted the units over every run: the read with no range and no milestone named. */
   readsEveryRun: boolean;
 }
@@ -109,8 +114,10 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
         scans,
         scanned,
         indexes: planned.flatMap((one) => one.indexes),
+        medianIndexes: planned.filter((one) => one.text.includes('PERCENTILE_CONT')).flatMap((one) => one.indexes),
         plans: new Map(planned.map((one) => [one.text, plansOf(one)])),
         countsUnits: counted.sources.some((text) => text.includes('unit_values')),
+        readsMedians: counted.sources.some((text) => text.includes('PERCENTILE_CONT')),
         readsEveryRun: counted.sources.some((text) => text.includes('in_range AS (SELECT id FROM runs)')),
       });
     };
@@ -170,6 +177,8 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
     await measure('live overview (a week)', spend);
     const stateOnly = [{ kind: 'run' as const, key: RUNNING_RUN, columns: ['state', 'stateReason'] }];
     await measure('live overview (a state change)', () => push.refresh(view, stateOnly, []));
+    const estimate = [{ kind: 'run' as const, key: RUNNING_RUN, columns: ['eta'] }];
+    await measure('live overview (an estimate)', () => push.refresh(view, estimate, []));
     const facts = app.app.get(BacklogFacts);
     await facts.reread();
     await measure('held facts (a state change)', () => facts.apply(stateOnly, []));
@@ -192,6 +201,19 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
     await measure('held facts (a run taken back in an accepted milestone)', () => facts.apply(taken, []));
     await measure('live overview (a run ended in an accepted milestone)', () => push.refresh(view, settled, []));
     await measure('live overview (a run taken back in an accepted milestone)', () => push.refresh(view, taken, []));
+
+    // The Stats of a week, held by a watching socket: a running run's spend re-sends its table, and only a run that ended reads the medians again.
+    const stats = app.app.get(StatsPush);
+    await stats.watch({ id: 'budget-stats', emit: () => undefined }, { days: 7, tz: OVERVIEW_TZ });
+    const stat = (changes: typeof ended) => () =>
+      inOperation({ kind: 'live', name: 'live stats' }, () => stats.refresh(changes, []));
+    await measure('live stats (a week)', stat([{ kind: 'run', key: RUNNING_RUN, columns: ['spentUsd'] }]));
+    // A run finishes with no done time: the columns its finishing write names are its status, state, step and end time.
+    const finished = [
+      { kind: 'run' as const, key: RUNNING_RUN, columns: ['status', 'state', 'currentStep', 'endedAt'] },
+    ];
+    await measure('live stats (a run ended)', stat(finished));
+    stats.forget('budget-stats');
 
     // A pass is counted when it looks at a database it has already worked through: what it found to do is done by the first ones.
     for (const name of passRegister.names()) {
@@ -228,6 +250,8 @@ const LISTED_ANSWERS: Record<string, string> = {
   'GET /backlogs/:name/task-names': "the answer is the backlog's task list the person opened",
   'GET /stats': 'the answer is the table of the runs of the range, which the person sorts in the page',
   'GET /stats (a week)': 'the answer is the table of the runs of the range, which the person sorts in the page',
+  'live stats (a week)': 'the answer is the table of the runs of the range, which the person sorts in the page',
+  'live stats (a run ended)': 'the answer is the table of the runs of the range, which the person sorts in the page',
 };
 
 /** The statements that read a range by design: what a person asks of a week is the runs of that week, which the seed does on one day. */
@@ -299,6 +323,7 @@ const CHANGES = [
   'live overview (all time, a run ended)',
   'live overview (a week)',
   'live overview (a state change)',
+  'live overview (an estimate)',
   'live overview (a run ended)',
   'held facts (a state change)',
   'held facts (a run ended)',
@@ -307,6 +332,8 @@ const CHANGES = [
   'held facts (a run taken back in an accepted milestone)',
   'live overview (a run ended in an accepted milestone)',
   'live overview (a run taken back in an accepted milestone)',
+  'live stats (a week)',
+  'live stats (a run ended)',
 ];
 
 describe('every operation has a budget that holds on a small and on a large database', () => {
@@ -341,6 +368,7 @@ describe('every operation has a budget that holds on a small and on a large data
 
   it('counts the merged runs for a range by their indexes, and again only when a run ended', () => {
     for (const { measures } of [small, large]) {
+      expect(measures.get('live overview (an estimate)')?.countsUnits).toBe(false);
       expect(measures.get('GET /overview (a week)')?.countsUnits).toBe(true);
       expect(measures.get('live overview')?.countsUnits).toBe(false);
       expect(measures.get('live overview (a week)')?.countsUnits).toBe(false);
@@ -351,6 +379,12 @@ describe('every operation has a budget that holds on a small and on a large data
       // The figures of a milestone and of all time are kept in their totals: a run ended, or a whole read, counts no unit.
       expect(measures.get('held facts (a run ended)')?.countsUnits).toBe(false);
       expect(measures.get('held facts (a whole read)')?.countsUnits).toBe(false);
+      // The medians of a range are worked out again only for a run that ended: not for a spend, a state or an estimate.
+      for (const name of ['live stats (a week)', 'live overview (a week)', 'live overview (a state change)']) {
+        expect([name, measures.get(name)?.readsMedians]).toEqual([name, false]);
+      }
+      expect(measures.get('live overview (an estimate)')?.readsMedians).toBe(false);
+      expect(measures.get('live stats (a run ended)')?.readsMedians).toBe(true);
       // A live change counts the runs of the milestones it moved, never every run; the first answer of a watch reads them whole.
       for (const name of CHANGES) expect([name, measures.get(name)?.readsEveryRun]).toEqual([name, false]);
     }
@@ -359,6 +393,8 @@ describe('every operation has a budget that holds on a small and on a large data
       expect.arrayContaining(['IDX_runs_done_at', 'IDX_runs_created_at']),
     );
     expect(indexes('GET /stats (a week)')).toContain('IDX_runs_created_at');
+    // The median statement of the Stats goes by the index of the top-level runs by when they were created, not over every one.
+    expect(large.measures.get('GET /stats (a week)')?.medianIndexes).toContain('IDX_runs_top_created_at');
     // The first start and the last merge of the settled tasks are one seek each, and no read goes by the runs of a state.
     expect(indexes('held facts (a whole read)')).toEqual(
       expect.arrayContaining(['IDX_runs_settled_created', 'IDX_runs_settled_done']),

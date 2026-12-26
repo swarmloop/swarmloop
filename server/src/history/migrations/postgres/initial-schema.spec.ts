@@ -214,6 +214,7 @@ const LATER_INDEXES = [
   'IDX_runs_milestone_id runs(milestone_id) unique=false where=',
   'IDX_runs_created_at runs(created_at) unique=false where=',
   'IDX_runs_done_at runs(done_at) unique=false where=',
+  'IDX_runs_top_created_at runs(created_at) unique=false where=parent_run_id IS NULL',
   "IDX_runs_last_merge runs(backlog_id,done_at) unique=false where=task_status = 'merged' AND parent_run_id IS NULL AND done_at IS NOT NULL",
   "IDX_runs_settled_loose runs(backlog_id,task_status,created_at) unique=false where=milestone_id IS NULL AND task_status = ANY ARRAY['merged', 'skipped']",
   'IDX_runs_settled_created runs(backlog_id,milestone_id,task_status,created_at) unique=false where=',
