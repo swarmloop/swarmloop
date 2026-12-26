@@ -17,6 +17,7 @@ jobs:
       docker: ${{ steps.files.outputs.docker }}
       server: ${{ steps.files.outputs.server }}
       related: ${{ steps.files.outputs.related }}
+      lockfiles: ${{ steps.files.outputs.lockfiles }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,20 +27,32 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
           DEFAULT: ${{ github.event.repository.default_branch }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          # flag <output> <pathspec...>: true when the pull request changes a file under one of the pathspecs.
+          flag() { if [ -n "$(git diff --name-only "$range" -- "${@:2}")" ]; then echo "$1=true"; else echo "$1=false"; fi; }
+          if [ "$EVENT" = pull_request ]; then
+            range="origin/$BASE...HEAD"
+            lockfiles=$(flag lockfiles ':(glob)**/package-lock.json')
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            lockfiles=lockfiles=true
+          elif [ -n "$(git diff --name-only "$BEFORE" "$SHA" -- ':(glob)**/package-lock.json')" ]; then
+            lockfiles=lockfiles=true
+          else
+            lockfiles=lockfiles=false
+          fi
           if [ "$EVENT" != pull_request ] || [ "$BASE" = "$DEFAULT" ]; then
             {
               echo dashboard=true
               echo docker=true
               echo server=all
               echo related=
+              echo "$lockfiles"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          range="origin/$BASE...HEAD"
-          # flag <output> <pathspec...>: true when the pull request changes a file under one of the pathspecs.
-          flag() { if [ -n "$(git diff --name-only "$range" -- "${@:2}")" ]; then echo "$1=true"; else echo "$1=false"; fi; }
           mapfile -t docs < <(node -e "for (const p of require('./.swarmloop.json').docs ?? []) console.log(':(exclude)' + p)")
           other=$(git diff --name-only "$range" -- . ':(exclude)dashboard/' ':(exclude,glob)server/**/*.ts' "${docs[@]}")
           related=$(git diff --name-only --diff-filter=d "$range" -- ':(glob)server/**/*.ts' | sed 's#^server/##')
@@ -53,11 +66,42 @@ jobs:
           {
             flag dashboard dashboard/ server/src/contract docker/renderer/ scripts/ci-tools.sh package.json package-lock.json .github/workflows/ci.yml
             flag docker docker/ compose.yml defaults.env scripts/smoke-stack.sh scripts/check-cli-launches.mjs ':(glob)**/package.json' ':(glob)**/package-lock.json' .github/workflows/ci.yml
+            echo "$lockfiles"
             echo "server=$server"
             echo "related<<EOF_RELATED"
             echo "$related"
             echo "EOF_RELATED"
           } >> "$GITHUB_OUTPUT"
+
+  # Scans the change's commits for secrets, and audits the lockfiles when the change touches one.
+  supply-chain:
+    needs: changes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            log="origin/$BASE..HEAD"
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            log="$SHA"
+          else
+            log="$BEFORE..$SHA"
+          fi
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.24.3 git --log-opts="$log" --redact --verbose /repo
+      - if: needs.changes.outputs.lockfiles == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - if: needs.changes.outputs.lockfiles == 'true'
+        run: node scripts/dependency-audit.mjs
 
   server-typecheck:
     runs-on: ubuntu-latest
@@ -131,7 +175,7 @@ jobs:
       - run: npx eslint .
       - run: bash scripts/lint-changed.sh origin/${{ github.event.repository.default_branch }}
       - run: npx eslint --config eslint/eslint.strict.config.mjs .
-      - run: node --test scripts/ci-tools.test.mjs scripts/check-installed.test.mjs scripts/lint-run-state.test.mjs scripts/lint-run-write.test.mjs scripts/lint-browser-settled.test.mjs scripts/lint-a11y-disable.test.mjs scripts/lint-door-rules.test.mjs scripts/lint-host-door.test.mjs scripts/lint-state-door.test.mjs scripts/lint-git-process.test.mjs scripts/lint-sync-directory.test.mjs scripts/lint-repeating-timer.test.mjs scripts/lint-layers.test.mjs scripts/lint-test-imports.test.mjs scripts/lint-spec-rules.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs scripts/complexity-baseline.test.mjs scripts/changed-files.test.mjs scripts/autofix.test.mjs scripts/measure-step-open.test.mjs scripts/slowest-files.test.mjs scripts/update-command.test.mjs scripts/check-cli-launches.test.mjs docker/egress/proxy.test.mjs docker/server/build-version.test.mjs
+      - run: node --test scripts/ci-tools.test.mjs scripts/check-installed.test.mjs scripts/lint-run-state.test.mjs scripts/lint-run-write.test.mjs scripts/lint-browser-settled.test.mjs scripts/lint-a11y-disable.test.mjs scripts/lint-door-rules.test.mjs scripts/lint-host-door.test.mjs scripts/lint-state-door.test.mjs scripts/lint-git-process.test.mjs scripts/lint-sync-directory.test.mjs scripts/lint-repeating-timer.test.mjs scripts/lint-layers.test.mjs scripts/dependency-audit.test.mjs scripts/lint-test-imports.test.mjs scripts/lint-spec-rules.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs scripts/complexity-baseline.test.mjs scripts/changed-files.test.mjs scripts/autofix.test.mjs scripts/measure-step-open.test.mjs scripts/slowest-files.test.mjs scripts/update-command.test.mjs scripts/check-cli-launches.test.mjs docker/egress/proxy.test.mjs docker/server/build-version.test.mjs
 
   knip:
     runs-on: ubuntu-latest
