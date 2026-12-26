@@ -4,7 +4,8 @@ import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import { repositoryScreens } from '../../../environment/screens/repository-screens';
 import { checkedPages } from '../screens/checked-pages';
-import { mountLabel } from '../prompts/skill-prompt';
+import { mountLabel, skillInstructions } from '../prompts/skill-prompt';
+import type { SkillRender } from '../prompts/skill-prompt';
 
 const RULE_FILE = 'AGENTS.md';
 const MAX_BYTES = 32 * 1024;
@@ -66,18 +67,14 @@ export async function designRulesOf(mounts: SandboxMount[], pages?: string[]): P
 /**
  * The `AGENTS.md` of each mounted repository, one section each, and after it the design rules of a repository that
  * has them (see `designRulesOf`). The CLI loads the file of the working directory (the first mount) by itself when its
- * runtime says so, and a chat that already got the sections gets none again.
+ * runtime says so.
  */
 export function projectRules(
   names: string[],
   mounts: SandboxMount[],
   runtime: string,
-  received: boolean,
   design: (DesignRules | null)[] = [],
 ): { heading: string; body: string }[] {
-  if (received) {
-    return [];
-  }
   const loadedByCli = runtimeFor(runtime).ownRuleFiles().includes(RULE_FILE);
   return mounts.flatMap((mount, index) => {
     const entries: { heading: string; body: string }[] = [];
@@ -91,4 +88,15 @@ export function projectRules(
     }
     return entries;
   });
+}
+
+/** The instructions of a role's agent on a runtime: its rendered skill, then the project's rules for that runtime. */
+export function skillInstructionsFor(
+  skill: string,
+  names: string[],
+  mounts: SandboxMount[],
+  design: (DesignRules | null)[],
+  render: SkillRender = {},
+): (runtime: string) => string {
+  return (runtime) => skillInstructions(skill, { ...render, rules: projectRules(names, mounts, runtime, design) });
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { plannerCore, plannerCoreSection } from '../shared/planning/planner-core';
-import { skillPrompt, skillSection } from '../shared/prompts/skill-prompt';
+import { skillInstructions, skillSection } from '../shared/prompts/skill-prompt';
 import type { Subtask } from '../../contract/steps/subtask';
 import { planAnswersStep, planChatFollowUp, planChatTakes, subtaskAsks } from './plan.prompts';
 
@@ -48,7 +48,7 @@ describe('the plan skill, events and the cost of a change', () => {
 
   it('puts both lines into a first plan prompt, whole or split', () => {
     for (const split of [false, true]) {
-      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split });
+      const prompt = skillInstructions('plan', { split });
       for (const sentence of sentences) expect(prompt).toContain(sentence);
     }
   });
@@ -64,7 +64,7 @@ describe('the plan skill and the planner core', () => {
 
   it('keeps the core out of a first plan prompt', () => {
     for (const split of [false, true]) {
-      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split });
+      const prompt = skillInstructions('plan', { split });
       expect(prompt).not.toContain('Pass up what you do not hold');
       expect(prompt).not.toContain('Give each decision with a one-line reason');
     }
@@ -80,7 +80,7 @@ describe('the plan skill and the planner core', () => {
     const question =
       'a task that is more than giving it one sends `questions` in place of the plan, saying that the environment task has to merge first';
     for (const split of [false, true]) {
-      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split });
+      const prompt = skillInstructions('plan', { split });
       expect(prompt).toContain(plannerCoreSection("A repository's environment"));
       expect(prompt).toContain(question);
     }
@@ -104,12 +104,12 @@ describe('the shared changes rule', () => {
     expect(raw.split(mark)).toHaveLength(2);
     expect(raw.indexOf(mark)).toBeGreaterThan(raw.indexOf('## Split'));
     expect(raw.indexOf(mark)).toBeLessThan(raw.indexOf('## Answer a person'));
-    expect(skillPrompt('plan', '{}', ['api'], [], [], { split: true })).toContain(shared);
-    expect(skillPrompt('plan', '{}', ['api'], [], [], { split: false })).not.toContain(shared);
+    expect(skillInstructions('plan', { split: true })).toContain(shared);
+    expect(skillInstructions('plan', { split: false })).not.toContain(shared);
   });
 
   it('reaches the backlog planner in its whole core, the same copy', () => {
-    expect(skillPrompt('backlog-plan', '{}', ['api'])).toContain(shared);
+    expect(skillInstructions('backlog-plan')).toContain(shared);
   });
 });
 
@@ -136,7 +136,7 @@ describe('the proving rule', () => {
     expect(raw.indexOf(mark)).toBeLessThan(raw.indexOf('## Split'));
     expect(raw.indexOf(mark)).toBeLessThan(raw.indexOf('## Answer a person'));
     for (const split of [false, true]) {
-      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split });
+      const prompt = skillInstructions('plan', { split });
       expect(prompt).toContain(proving);
       expect(prompt).not.toContain('Pass up what you do not hold');
     }
@@ -145,7 +145,7 @@ describe('the proving rule', () => {
   it.each(['implement', 'implement-improve', 'code-review/requirements'])('is taken into the %s prompt', (name) => {
     const text = readFileSync(join(__dirname, `../../../../skills/${name}/SKILL.md`), 'utf8');
     expect(text.split(mark)).toHaveLength(2);
-    expect(skillPrompt(name, 'x', ['repo'])).toContain(proving);
+    expect(skillInstructions(name)).toContain(proving);
   });
 });
 
@@ -233,11 +233,11 @@ describe('the plan skill, Screens', () => {
 
   it('keeps the Screens section for a project with screens only', () => {
     expect(raw.indexOf('## Screens')).toBeLessThan(raw.indexOf('## Split'));
-    const without = skillPrompt('plan', '{}', ['api'], [], [], { split: true });
+    const without = skillInstructions('plan', { split: true });
     expect(without).not.toContain('## Screens');
     expect(without).toContain('## Split');
     for (const split of [false, true]) {
-      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split, screens: true });
+      const prompt = skillInstructions('plan', { split, screens: true });
       expect(prompt).toContain('## Screens');
       expect(prompt).toContain('an entry of `drawings` in your result');
       expect(prompt).toContain('/work/brief/skills/plan/design.md');
@@ -389,7 +389,7 @@ describe('the rewrite method', () => {
   });
 
   it('is read by the run planner, by its path', () => {
-    expect(skillPrompt('plan', '{}', ['api'])).toContain(path);
+    expect(skillInstructions('plan')).toContain(path);
   });
 
   it('has the closing task of milestones 3 and 4 list what was recorded, what holds and each named difference in its account', () => {

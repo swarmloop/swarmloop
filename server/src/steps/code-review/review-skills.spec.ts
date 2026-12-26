@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { skillPrompt } from '../shared/prompts/skill-prompt';
+import { skillInstructions } from '../shared/prompts/skill-prompt';
 
 const skill = (name: string) =>
   readFileSync(join(__dirname, `../../../../skills/code-review/${name}/SKILL.md`), 'utf8');
@@ -103,9 +103,9 @@ describe('code-review skills', () => {
     const text = skill('requirements');
     expect(text).toContain('\n## Screens\n');
     expect(text).toContain('what the reference shows and the screen lacks');
-    const plain = skillPrompt('code-review/requirements', 'x', ['repo']);
+    const plain = skillInstructions('code-review/requirements');
     expect(plain).not.toContain('what the reference shows and the screen lacks');
-    expect(skillPrompt('code-review/requirements', 'x', ['repo'], [], [], { screens: true })).toContain(
+    expect(skillInstructions('code-review/requirements', { screens: true })).toContain(
       'what the reference shows and the screen lacks',
     );
   });

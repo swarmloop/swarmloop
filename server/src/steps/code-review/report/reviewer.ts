@@ -67,6 +67,8 @@ interface ReviewLaunch extends EffortFields {
   prompt: string;
   mounts: SandboxMount[];
   briefFor: (runtime: RuntimeName) => string;
+  /** The reviewer's skill and the project's rules for a runtime: its instructions on every launch. */
+  instructionsFor: (runtime: RuntimeName) => string;
   /** The reviewer saw implement's answer to its last finding, so its result carries a `reason`. */
   answering: boolean;
   answerErrors?: string[];
@@ -161,6 +163,7 @@ export async function runJob(
       prompt: chosen,
       mounts: job.mounts,
       briefFor: job.promptFor,
+      instructionsFor: job.instructionsFor,
       answering: job.exchange !== null,
       answerErrors: await storedAnswerErrors(deps, opened.run.id, step),
       check: job.check,
@@ -268,6 +271,7 @@ async function launchReview(
       // A resumed chat the CLI no longer has starts again from the whole prompt, with the whole result text.
       freshPrompt: job.briefFor(job.runtime),
       briefFor: job.briefFor,
+      instructionsFor: job.instructionsFor,
       result: job.answering ? reviewAnswerDefinition(job.reviewer.name) : reviewDefinition(job.reviewer.name),
       answerErrors: job.answerErrors,
       check: job.check,

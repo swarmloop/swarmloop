@@ -130,8 +130,8 @@ describe('code-review step', () => {
     expect(calls.find((call) => call.step === 'code-review-requirements')?.model).toBe('opus-5.5-extra-high');
     expect(calls.find((call) => call.step === 'code-review-behavior')?.model).toBe('opus-5.5-extra-high');
     expect(calls.find((call) => call.step === 'code-review-code')?.model).toBe('opus-5.5-extra-high');
-    expect(calls.find((call) => call.step === 'code-review-code')?.prompt).toContain('Check clarity');
-    expect(calls.find((call) => call.step === 'code-review-code')?.prompt).toContain(
+    expect(calls.find((call) => call.step === 'code-review-code')?.instructions).toContain('Check clarity');
+    expect(calls.find((call) => call.step === 'code-review-code')?.instructions).toContain(
       'A component, file, export, import, comment, or commented-out code that this change left with no remaining use is a return.',
     );
     expect(calls.find((call) => call.step === 'code-review-code')?.prompt).toContain('/work/brief/diff.md');

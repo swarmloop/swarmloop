@@ -54,6 +54,8 @@ export interface PlanLaunch {
   result: PlanResult;
   check: (value: unknown) => string[] | Promise<string[]>;
   exchange: StarterExchange;
+  /** The plan's instructions the first launch had, which a later launch of the visit's chat carries too. */
+  instructionsFor: (runtime: RuntimeName) => string;
   /** The latest picture of each page and state the checks drew, with its renders; none for a project without screens. */
   drawn: () => DrawnPicture[];
 }

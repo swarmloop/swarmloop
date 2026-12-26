@@ -127,7 +127,7 @@ describe('code review with the requirements list', () => {
       expect(occurrences(call.prompt, 'covers: R3')).toBe(1);
     }
     const requirements = reviewers.find((call) => call.step === 'code-review-requirements')!;
-    expect(requirements.prompt).toContain('by its id');
+    expect(requirements.instructions).toContain('by its id');
   });
 
   it('gives the report the list once, and shows how many requirements the review marked met', async () => {

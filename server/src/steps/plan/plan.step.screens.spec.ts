@@ -148,7 +148,7 @@ describe('plan step in a project with screens', () => {
     expect(prompt).toContain('The design rules of this project are in DESIGN.md');
     expect(prompt).toContain('- overview: sizes 20x10; schemes light');
     expect(prompt).toContain('/work/brief/images/plan/baseline/overview-20x10-light.png');
-    expect(prompt).toContain('## Screens');
+    expect(planned.calls[0].instructions).toContain('## Screens');
     expect(planned.capture.pageCalls).toEqual([expect.objectContaining({ pages: ['overview'], round: 'baseline' })]);
     expect(planned.stored?.drawings).toBeUndefined();
     expect(planned.stored?.approvedLooks).toBeUndefined();

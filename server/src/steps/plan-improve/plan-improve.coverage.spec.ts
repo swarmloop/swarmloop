@@ -38,6 +38,7 @@ async function improveWith(answers: string[]) {
     return {
       done,
       prompts: agent.mock.calls.map((call) => (call[0] as AgentRunInput).prompt),
+      instructions: agent.mock.calls.map((call) => (call[0] as AgentRunInput).instructions),
       list: await body('requirement_list'),
       coverage: await body('requirement_coverage'),
       handoff: await documents.latestBody(KEY, 'handoff'),
@@ -68,6 +69,8 @@ describe('plan-improve coverage', () => {
     const fixed = answer({ plan: ['add the field', 'add R10'], covers: [IDS, ['R10']], requirements: [R10] });
     const run = await improveWith([uncovered, fixed]);
     expect(run.prompts[1]).toContain('R10 is not covered: requirement 10');
+    expect(run.instructions[1]).toContain('# Plan improve');
+    expect(run.instructions[1]).toBe(run.instructions[0]);
     expect(run.coverage[9].items).toEqual(['add R10']);
   });
 

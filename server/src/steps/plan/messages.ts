@@ -7,7 +7,9 @@ import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
+import { repositoryScreens } from '../../environment/screens/repository-screens';
 import { completePlan, type PlanResult } from '../../agent-result/definitions/plan/plan';
 import { planReplyFor, type PlanReplyResult } from '../../agent-result/definitions/plan/reply';
 import { resultPromptFor } from '../../agent-result/result-prompt';
@@ -20,6 +22,7 @@ import { planErrors } from '../shared/planning/answer-checks/plan-errors';
 import type { MechanismName } from '../shared/planning/answer-checks/mechanism-errors';
 import type { PlanConversation } from '../shared/planning/plan-conversation';
 import { replyEscalation } from '../shared/planning/reply-escalation';
+import { designRulesOf, skillInstructionsFor } from '../shared/git-work/project-rules';
 import { PLAN_EXECUTION_RULE } from '../shared/prompts/skill-prompt';
 import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
 import { storedGraph } from '../shared/subtasks/stored-graph';
@@ -120,6 +123,16 @@ async function takeMessages(
   );
 }
 
+/** The plan role's instructions for the plan chat's launch, as the plan visit builds them: split and screens as the run has them. */
+async function planInstructions(
+  names: string[],
+  mounts: SandboxMount[],
+  split: boolean,
+): Promise<(runtime: string) => string> {
+  const screens = Boolean(mounts[0] && (await repositoryScreens(mounts[0].hostPath))?.environment);
+  return skillInstructionsFor('plan', names, mounts, await designRulesOf(mounts), { split, screens });
+}
+
 /**
  * The messages a person sent are answered in the plan's own chat, with the reply the planner gives. Null when none is
  * waiting, or when there is no plan or no plan chat yet: the message then waits for the first plan, and plan-improve sends the run back.
@@ -161,6 +174,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
         await ctx.reread(ARTIFACTS.addedRepos),
       ),
       mounts,
+      instructionsFor: await planInstructions(names, mounts, limits.maySplit),
       result: asked,
       check,
       call: { purpose: 'answer-person' },

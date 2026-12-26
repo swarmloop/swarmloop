@@ -7,6 +7,7 @@ import { AgentCallRepository } from '../../../history/agent-calls/agent-call.rep
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
 import type { AgentLaunchRequest } from './agent-launch-request';
+import { requestTextOf } from '../prompts/launch-text';
 import { CallContexts } from './call-context';
 import type { CallContext, CallSubject } from './call-context';
 import { OpenCall } from './open-call';
@@ -20,6 +21,8 @@ export interface CallOpening {
   replacesId?: number;
   /** The launch is a follow-up to an answer in the chat. */
   followUp?: boolean;
+  /** The role's instructions the launch renders for its runtime; the log row records this text, so it is rendered once. */
+  instructions?: string;
 }
 
 /** How a launch relates to the one before it in the same call: a follow-up to its answer, or the takeover of a limited one. */
@@ -46,14 +49,23 @@ export class AgentCallRecorder {
   async begin(request: AgentLaunchRequest, opening: CallOpening): Promise<OpenCall> {
     const context = await this.contexts.resolve(request);
     const last = opening.chatId === null ? null : await this.calls.lastCallOfChat(opening.chatId);
-    const draft = this.draft(request, context, {
-      chatId: opening.chatId ?? undefined,
-      resumed: opening.chatId !== null,
-      previousId: last?.id,
-      replacesId: opening.replacesId,
-      chatIdleMin: last ? this.idleMinutes(last) : undefined,
-      startReason: opening.followUp ? 'follow-up' : opening.replacesId !== undefined ? 'failover' : context.startReason,
-    });
+    const draft = this.draft(
+      request,
+      context,
+      {
+        chatId: opening.chatId ?? undefined,
+        resumed: opening.chatId !== null,
+        previousId: last?.id,
+        replacesId: opening.replacesId,
+        chatIdleMin: last ? this.idleMinutes(last) : undefined,
+        startReason: opening.followUp
+          ? 'follow-up'
+          : opening.replacesId !== undefined
+            ? 'failover'
+            : context.startReason,
+      },
+      opening.instructions,
+    );
     await Promise.all([...this.open.values()].map((work) => work.settled()));
     const before = await this.spendBefore(context, last);
     const id = await this.calls.open(draft);
@@ -71,7 +83,12 @@ export class AgentCallRecorder {
 
   /** Writes the row of a start the door refused, with its reason. */
   async refused(request: AgentLaunchRequest, reason: string): Promise<void> {
-    const draft = this.draft(request, await this.contexts.resolve(request), { resumed: false });
+    const draft = this.draft(
+      request,
+      await this.contexts.resolve(request),
+      { resumed: false },
+      request.instructionsFor?.(request.runtime),
+    );
     const id = await this.calls.open(draft);
     await this.calls.finish(id, {
       endKind: 'refused',
@@ -96,6 +113,7 @@ export class AgentCallRecorder {
     request: CallSubject & Pick<AgentLaunchRequest, 'runtime' | 'model' | 'effort' | 'prompt'>,
     context: CallContext,
     own: Partial<CallStart> & { resumed: boolean },
+    instructions: string | undefined,
   ): CallStart {
     return {
       kind: 'call',
@@ -113,7 +131,7 @@ export class AgentCallRecorder {
       runtime: request.runtime,
       model: request.model,
       effort: request.effort,
-      requestText: request.prompt,
+      requestText: requestTextOf(request.prompt, instructions),
       ...own,
     };
   }

@@ -207,6 +207,10 @@ describe('CodexRuntime', () => {
     expect(runtime.readDirArgs('/work/logs')).toEqual(['--add-dir', '/work/logs']);
   });
 
+  it('has no instructions args, so the instructions head the message', () => {
+    expect(runtime.instructionsArgs('/work/brief/instructions/implement.md')).toEqual([]);
+  });
+
   describe('effort', () => {
     const base = { model: 'gpt-6.1-sol', prompt: 'do it', mounts, tools: 'write' as const };
 

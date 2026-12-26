@@ -10,6 +10,7 @@ import { mountsForStep } from '../../../git/repo-names';
 import type { RunEntity } from '../../../history/entities';
 import { root } from '../../../history/files/run-paths';
 import { agentFailure } from '../agent-start/agent-result';
+import { designRulesOf, skillInstructionsFor } from '../git-work/project-rules';
 import { AgentDoor } from '../agent-start/agent-door';
 
 /** The validated result, or the reason the agent gave none. */
@@ -30,6 +31,7 @@ export class ImplementChat {
     const env = this.config.env;
     const { runtime, model, ...effort } = agentFor(env, run, 'implement');
     const dir = root(this.config);
+    const mounts = mountsForStep(dir, run.key, repos, run.targetPath);
     const chat = await resumableChat(this.door.agentSteps, dir, run.key, 'implement', runtime);
     try {
       const step = chat?.chatId ? 'implement' : 'merge-request';
@@ -49,7 +51,8 @@ export class ImplementChat {
           prompt,
           result: definition,
           workspace: join(dir, 'worktrees', run.key),
-          mounts: mountsForStep(dir, run.key, repos, run.targetPath),
+          mounts,
+          instructionsFor: skillInstructionsFor('implement', repos, mounts, await designRulesOf(mounts)),
         },
       );
       const failure = agentFailure(result, 'implement', 'plan');

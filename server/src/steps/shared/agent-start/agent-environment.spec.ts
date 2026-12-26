@@ -2,7 +2,7 @@ import type { AgentEnvironment, PreparedEnvironment } from '../../../environment
 import type { ProjectEnvironments } from '../../../environment/project/environments';
 import type { RunEntity } from '../../../history/entities';
 import { packageRegistries } from '../../../sandbox/launch/hosts';
-import { skillPrompt, LOCAL_RUN_RULE } from '../prompts/skill-prompt';
+import { skillInstructions, LOCAL_RUN_RULE } from '../prompts/skill-prompt';
 import { NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
 import { implementFollowUp, implementImproveFollowUp } from '../../implement/implement.prompts';
 import { agentWorkplace, withServicesOn } from './agent-environment';
@@ -75,7 +75,7 @@ describe('agentWorkplace', () => {
   it.each(['implement', 'implement-improve'])(
     'uses current environment permissions for fresh and resumed %s',
     async (step) => {
-      const first = skillPrompt(step, '{"prompt":"Update the field"}', ['shop'], [], [], { deferExecutionRules: true });
+      const first = skillInstructions(step);
       const resumed =
         step === 'implement'
           ? implementFollowUp('- update the field', null, [], null)

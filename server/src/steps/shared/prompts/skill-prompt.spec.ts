@@ -5,7 +5,15 @@ import { BACKLOG_ACTIONS_MARK, backlogActionsText } from './backlog-actions-text
 import { NEAR_TESTS_MARK, NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
 import { PLANNER_CORE_MARK, plannerCore, plannerCoreSection } from '../planning/planner-core';
 import { READING_WITH_A_READER_MARK, readingWithAReader } from '../requirement-reads/reader-asking';
-import { agentLanguageRule, readerPrompt, skillPrompt, skillSection, skillText } from './skill-prompt';
+import {
+  agentLanguageRule,
+  LOCAL_RUN_RULE,
+  readerPrompt,
+  skillInstructions,
+  skillMessage,
+  skillSection,
+  skillText,
+} from './skill-prompt';
 
 const skill = (name: string): string =>
   readFileSync(join(__dirname, '../../../../../skills', name, 'SKILL.md'), 'utf8');
@@ -150,11 +158,11 @@ describe('plan-improve and implement answer to the input', () => {
 
 describe('split skill text', () => {
   it.each(['plan', 'plan-improve'])('no split text when the run may not split (%s)', (name) => {
-    const plain = skillPrompt(name, '{}', ['api']);
+    const plain = skillInstructions(name);
     expect(plain).not.toContain('## Split');
     expect(plain).not.toContain('tasks:');
-    expect(skillPrompt(name, '{}', ['api'], [], [], { split: true })).toContain('## Split');
-    expect(plain).toBe(skillPrompt(name, '{}', ['api'], [], [], { split: false }));
+    expect(skillInstructions(name, { split: true })).toContain('## Split');
+    expect(plain).toBe(skillInstructions(name, { split: false }));
   });
 });
 
@@ -162,10 +170,7 @@ describe('sizing the work for the named agents', () => {
   const sized = 'Size the work so those agents do it well in one pass';
   const own = 'does not split, whatever the subtask agents are';
   const neverMerged = 'is never merged with feature work';
-  const prompts = (name: string) => [
-    skillPrompt(name, '{}', ['api']),
-    skillPrompt(name, '{}', ['api'], [], [], { split: true }),
-  ];
+  const prompts = (name: string) => [skillInstructions(name), skillInstructions(name, { split: true })];
 
   it.each(['plan', 'plan-improve'])(
     '%s sizes the work for the agents of its Agents section, with and without split',
@@ -176,7 +181,7 @@ describe('sizing the work for the named agents', () => {
         expect(text).toContain('more for a stronger one');
         expect(text).not.toContain('normal run');
       }
-      expect(skillPrompt('plan', '{}', ['api'])).toContain(sized);
+      expect(skillInstructions('plan')).toContain(sized);
     },
   );
 
@@ -188,11 +193,11 @@ describe('sizing the work for the named agents', () => {
   });
 
   it.each(['plan', 'plan-improve'])('%s keeps the first task of shared changes apart from feature work', (name) => {
-    expect(skillPrompt(name, '{}', ['api'], [], [], { split: true })).toContain(neverMerged);
+    expect(skillInstructions(name, { split: true })).toContain(neverMerged);
   });
 
   it('plan sizes the parts of a split for the subtask agents', () => {
-    expect(skillPrompt('plan', '{}', ['api'], [], [], { split: true })).toContain(
+    expect(skillInstructions('plan', { split: true })).toContain(
       'size each task so the subtask agents do it well in one pass',
     );
   });
@@ -200,7 +205,7 @@ describe('sizing the work for the named agents', () => {
 
 describe('the split keep: section', () => {
   it.each(['plan', 'plan-improve'])('%s says keep entries, tasks that change the tree and new proofs', (name) => {
-    const text = skillPrompt(name, '{}', ['api'], [], [], { split: true });
+    const text = skillInstructions(name, { split: true });
     expect(text).toContain('`keep` entry');
     expect(text).toMatch(/tasks are only work that changes the tree/i);
     expect(text).toContain('`new <test>`');
@@ -217,8 +222,8 @@ describe('implement skill rules', () => {
   ];
 
   it.each([
-    ['implement skill', skillPrompt('implement', '{}', ['api'], [], [], { deferExecutionRules: true })],
-    ['implement-improve skill', skillPrompt('implement-improve', '{}', ['api'], [], [], { deferExecutionRules: true })],
+    ['implement skill', skillInstructions('implement')],
+    ['implement-improve skill', skillInstructions('implement-improve')],
     ['implement follow-up', implementFollowUp('- item', null, [], null)],
     ['implement-improve follow-up', implementImproveFollowUp(null, null)],
   ])('%s holds the near-tests, edit-tool and rerun rules', (_name, text) => {
@@ -253,8 +258,8 @@ describe('implement skill rules', () => {
 
   it('puts the near-tests rule once in the first turn and in each follow-up', () => {
     const texts = [
-      skillPrompt('implement', '{}', ['api'], [], [], { deferExecutionRules: true }),
-      skillPrompt('implement-improve', '{}', ['api'], [], [], { deferExecutionRules: true }),
+      skillInstructions('implement'),
+      skillInstructions('implement-improve'),
       implementFollowUp('- item', '## checks\nFAIL npm test', [], null),
       implementImproveFollowUp(null, null),
     ];
@@ -268,8 +273,8 @@ describe('implement skill rules', () => {
     const files = (readdirSync(skillsDir, { recursive: true }) as string[]).filter((f) => f.endsWith('SKILL.md'));
     const texts = [
       ...files.map((file) => readFileSync(join(skillsDir, file), 'utf8')),
-      skillPrompt('implement', '{}', ['api']),
-      skillPrompt('implement-improve', '{}', ['api']),
+      skillInstructions('implement'),
+      skillInstructions('implement-improve'),
       implementFollowUp('- item', '## checks\nFAIL npm test', [], null),
       implementImproveFollowUp(null, null),
       checksStillRed([{ repo: 'api', command: 'npm test', tail: 'FAIL' }], null),
@@ -389,8 +394,8 @@ describe('skillText', () => {
   });
 
   it('gives the core to a reader of the backlog skill and to no reader of the implement skill', () => {
-    expect(skillPrompt('backlog-plan', '{}', ['api'])).toContain(plannerCore());
-    expect(skillPrompt('implement', '{}', ['api'])).not.toContain(plannerCore());
+    expect(skillInstructions('backlog-plan')).toContain(plannerCore());
+    expect(skillInstructions('implement')).not.toContain(plannerCore());
   });
 
   it('leaves the quote check out of the core, which the asking text of the reader carries', () => {
@@ -417,7 +422,7 @@ describe('skillText', () => {
       .filter((line) => line.length > 20)) {
       expect(text).not.toContain(line);
     }
-    const prompt = skillPrompt(name, '{}', ['api'], [], [], { split: true });
+    const prompt = skillInstructions(name, { split: true });
     expect(prompt.split(readingWithAReader())).toHaveLength(2);
     const reads =
       'The reader is for searching and reading around the change; the diff, the lines under review and the lines being edited you read yourself.';
@@ -437,25 +442,49 @@ describe('skillText', () => {
 
 describe('the plan skills', () => {
   it.each(['plan', 'plan-improve'])('the %s prompt is the same for every runtime and names no answer label', (name) => {
-    const prompt = skillPrompt(name, '{}', ['api'], [], [], { split: true });
-    expect(skillPrompt(name, '{}', ['api'], [], [], { split: true, planTool: false })).toBe(prompt);
+    const prompt = skillInstructions(name, { split: true });
+    expect(skillInstructions(name, { split: true, planTool: false })).toBe(prompt);
     expect(prompt).not.toMatch(/\[(no )?plan tool\]/);
     expect(prompt).not.toMatch(/^(plan|summary|tasks|contract|keep|questions):$/m);
   });
 });
 
-describe('project rules in a skill prompt', () => {
+describe('project rules in the skill instructions', () => {
   const rules = [{ heading: 'Project rules (api)', body: 'Keep it small.\n' }];
 
   it('is byte-identical without rules', () => {
-    expect(skillPrompt('plan', '{}', ['api'], [], [], { rules: [] })).toBe(skillPrompt('plan', '{}', ['api']));
+    expect(skillInstructions('plan', { rules: [] })).toBe(skillInstructions('plan'));
   });
 
-  it('puts each section after the skill text and before the requirements', () => {
-    const prompt = skillPrompt('plan', '{}', ['api'], [], [], { rules });
-    const skillEnd = prompt.indexOf('Project rules (api):');
-    expect(skillEnd).toBeGreaterThan(prompt.indexOf('# '));
-    expect(prompt).toContain('Project rules (api):\nKeep it small.\n\nRequirements:');
+  it('puts each section after the skill text, and holds no requirements', () => {
+    const text = skillInstructions('plan', { rules });
+    expect(text.indexOf('Project rules (api):')).toBeGreaterThan(text.indexOf('# '));
+    expect(text.endsWith('\n\nProject rules (api):\nKeep it small.')).toBe(true);
+    expect(text).not.toContain('Requirements:');
+  });
+});
+
+describe('skillMessage', () => {
+  const mounts = [{ hostPath: '/nonexistent', containerPath: '/work/api' }];
+  const sections = [{ heading: 'Plan', body: 'one\n' }];
+
+  it('holds the working directory, the execution rule, the requirements and the sections, and no skill text', () => {
+    const message = skillMessage('plan', '{"prompt":"Update the field"}', ['api'], sections, mounts);
+    expect(message).toContain('The only working directory is /work/api (api).');
+    expect(message).toContain(LOCAL_RUN_RULE);
+    expect(message).toContain('Requirements:');
+    expect(message.endsWith('\n\nPlan:\none')).toBe(true);
+    expect(message).not.toContain(skillInstructions('plan').split('\n')[0]);
+  });
+
+  it('leaves the execution rule out when the visit defers it', () => {
+    expect(skillMessage('plan', '{}', ['api'], [], mounts, { deferExecutionRules: true })).not.toContain(
+      LOCAL_RUN_RULE,
+    );
+  });
+
+  it('lists the worktrees when it has no mounts', () => {
+    expect(skillMessage('plan', '{}', ['api'])).toContain('Worktrees:\n- api');
   });
 });
 
@@ -586,7 +615,7 @@ describe('the project base pointer', () => {
   });
 
   it('plan names the project base file for a run that does not split', () => {
-    expect(skillPrompt('plan', '{}', ['api'])).toContain(base);
+    expect(skillInstructions('plan')).toContain(base);
   });
 });
 

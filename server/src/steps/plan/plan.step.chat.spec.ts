@@ -83,6 +83,8 @@ describe('plan step with a person message', () => {
       expect(input.prompt).toContain('Please add an index too');
       expect(input.prompt).toContain("The person's words:");
       expect(input.prompt).toContain('- reply (string, required)');
+      // The answer to a person is a launch like the plan visit's: the plan role's instructions come with it.
+      expect(input.instructions).toContain('# Plan');
       const log = await flow.store.read(KEY);
       expect(log.entries.map((entry) => [entry.role, entry.state, entry.version])).toEqual([
         ['person', 'taken', undefined],

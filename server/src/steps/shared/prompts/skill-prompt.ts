@@ -145,22 +145,16 @@ export function skillSection(skill: string, heading: string): string {
   return (start?.split(/^## /m)[0] ?? '').trim();
 }
 
-export function skillPrompt(
-  skill: string,
-  requirements: string,
-  names: string[],
-  sections: { heading: string; body: string }[] = [],
-  mounts: SandboxMount[] = [],
-  options: {
-    deferExecutionRules?: boolean;
-    split?: boolean;
-    planTool?: boolean;
-    rules?: { heading: string; body: string }[];
-    reads?: OutsideRead[];
-    /** The project names screens: the skill keeps its `## Screens` section. */
-    screens?: boolean;
-  } = {},
-): string {
+/** What of a skill an agent is given: the `## Split` and `## Screens` sections only when the run needs them, and the plan-tool lines of its runtime. */
+export interface SkillRender {
+  split?: boolean;
+  planTool?: boolean;
+  /** The project names screens: the skill keeps its `## Screens` section. */
+  screens?: boolean;
+}
+
+/** The skill as an agent reads it, without the section for a chat with a person. */
+function renderedSkill(skill: string, options: SkillRender): string {
   const file = join(__dirname, '../../../../../skills', skill, 'SKILL.md');
   let text = '';
   try {
@@ -171,23 +165,38 @@ export function skillPrompt(
   // The `## Split` section of a skill is for a run that may split. Any other run reads the text before it.
   const first = text.split(new RegExp(`^${ANSWER_HEADING}$`, 'm'))[0] ?? text;
   const whole = options.split ? first : (first.split(/^## Split$/m)[0] ?? first);
-  const body = options.screens ? whole : whole.replace(SCREENS_SECTION, '');
-  const reads = [...(options.reads ?? []), ...skillFileReads(body)];
+  return options.screens ? whole : whole.replace(SCREENS_SECTION, '');
+}
+
+/** The agent's instructions for a role: its rendered skill, then the project's rules, one section each. */
+export function skillInstructions(
+  skill: string,
+  options: SkillRender & { rules?: { heading: string; body: string }[] } = {},
+): string {
+  const rules = (options.rules ?? []).flatMap((rule) => ['', `${rule.heading}:`, rule.body.trimEnd()]);
+  return [renderedSkill(skill, options).trimEnd(), ...rules].join('\n');
+}
+
+/** The message of a visit with a role's skill: where the agent works, its requirements and the visit's own sections. */
+export function skillMessage(
+  skill: string,
+  requirements: string,
+  names: string[],
+  sections: { heading: string; body: string }[] = [],
+  mounts: SandboxMount[] = [],
+  options: SkillRender & { deferExecutionRules?: boolean; reads?: OutsideRead[] } = {},
+): string {
+  const reads = [...(options.reads ?? []), ...skillFileReads(renderedSkill(skill, options))];
   const where =
     mounts.length > 0
       ? workingDirectoryBlock(names, mounts, reads)
       : ['Worktrees:', ...names.map((name) => `- ${name}`), ...(reads.length > 0 ? [alsoReadLine(reads)] : [])].join(
           '\n',
         );
-  const executionRule = options.deferExecutionRules ? '' : LOCAL_RUN_RULE;
   const parts = [
     where,
+    ...(options.deferExecutionRules ? [] : ['', LOCAL_RUN_RULE]),
     '',
-    executionRule,
-    '',
-    body.trimEnd(),
-    '',
-    ...(options.rules ?? []).flatMap((rule) => [`${rule.heading}:`, rule.body.trimEnd(), '']),
     'Requirements:',
     requirementsBrief(requirements),
   ];

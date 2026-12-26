@@ -35,6 +35,8 @@ export interface AgentPrintInput {
   mode?: string;
   tools: AgentTools;
   helper?: AgentHelper;
+  /** The file in the brief folder that holds the agent's instructions, when its runtime takes them as a file. */
+  instructionsFile?: string;
 }
 
 /** A file a launch needs in the CLI home, relative to the state directory. */
@@ -110,6 +112,11 @@ export interface AgentRuntime {
   briefArgs(): string[];
   /** The CLI args that let the agent read one more directory. */
   readDirArgs(dir: string): string[];
+  /**
+   * The CLI args that give the agent the text of a file as its system instructions on every launch. None for a CLI
+   * without instructions that a resumed chat is known to keep: its launch puts the text at the head of the message.
+   */
+  instructionsArgs(path: string): string[];
   printArgs(input: AgentPrintInput): string[];
   /** Files written into the CLI home before every print launch. */
   homeFiles(): HomeFile[];
