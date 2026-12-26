@@ -12,13 +12,13 @@
     {
       "run": "npm run typecheck --prefix dashboard",
       "name": "dashboard types",
-      "cores": 2,
+      "cores": 1,
       "paths": ["dashboard/", "server/src/contract", "package.json", "package-lock.json", "scripts/ci-tools.sh"]
     },
     {
       "run": "bash scripts/lint-changed.sh origin/main",
       "name": "strict lint of changed files",
-      "cores": 2
+      "cores": 1
     },
     {
       "run": "node scripts/check-installed.mjs dashboard",
@@ -56,7 +56,7 @@
     {
       "run": "node scripts/check-worktree.mjs",
       "name": "worktree lint",
-      "cores": 2
+      "cores": 1
     },
     {
       "run": "npm run test:browser --prefix dashboard",

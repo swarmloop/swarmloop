@@ -15,7 +15,7 @@ import { REPORT_POLICY, type RunFilesView } from '@contract/documents/run-files'
 import { answer } from './fixture-api';
 import { LISTED_BACKLOG_NAMES, MERGED_EPIC_SLUG } from './fixtures/backlog-fixtures';
 import { reviewLog } from './fixtures/review-log';
-import { DRAWN_RUN_KEYS } from './fixtures/listed-runs';
+import { DRAWN_RUN_KEYS, listedRuns } from './fixtures/listed-runs';
 import { EPIC_KEY } from './fixtures/epic-fixtures';
 import { ACTIVE_RUN_KEYS, LISTED_RUN_KEYS } from './fixtures/run-fixtures';
 
@@ -30,6 +30,17 @@ describe('the fixture API', () => {
     expect(picture[1]).toMatchObject({ stateReason: { code: 'CHECK_FAILED' }, taskCounts: { merged: 6, waiting: 1 } });
     expect(picture[1]?.tasksNeedLook).toBeUndefined();
     expect(page.next).toBeNull();
+  });
+
+  it('builds the listed runs once, for the answers and the socket alike', () => {
+    expect(listedRuns()).toBe(listedRuns());
+  });
+
+  it('builds the runs once: two answers give the same row objects', async () => {
+    const first = (await answer('/runs?part=all')).body as RunsPage;
+    const second = (await answer('/runs?part=all')).body as RunsPage;
+    expect(first.runs.length).toBeGreaterThan(0);
+    first.runs.forEach((run, index) => expect(second.runs[index]).toBe(run));
   });
 
   it('answers the done runs newest first, the drawn ones leading, with the counts of the approved page', async () => {
