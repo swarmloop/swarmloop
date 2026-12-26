@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { Logger, NotFoundException } from '@nestjs/common';
 import type { AuthService } from '../auth/sessions/auth.service';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
+import { backgroundWork } from '../core/runtime/background-work';
 import { LiveHub } from '../live/live.hub';
 import { LiveWatches } from '../live/watch-registry';
 import { ContainerGate } from '../sandbox/containers/container-gate';
@@ -15,9 +16,11 @@ import {
   noUsage,
   rowsOf,
   runChanged,
+  runsHeld,
   runsOf,
   runsThrowing,
   serverOf,
+  statsHeld,
   statsThrowing,
 } from './live.gateway.spec-helpers';
 import type { RunListRows } from './run-queries/run-list/rows';
@@ -146,6 +149,27 @@ describe('the watched reads of LiveGateway', () => {
     } finally {
       logged.mockRestore();
     }
+  });
+
+  it('keeps a flow watch and a Stats watch on the register until each is answered', async () => {
+    const runs = runsHeld();
+    const stats = statsHeld();
+    const gateway = gatewayOf(new LiveWatches(), new LiveHub(), {}, runs.service, stats.push);
+    const { client } = socketOf('a');
+
+    const flowAck = gateway.watch(client, 'run-1');
+    expect(backgroundWork.left()).toContain('LiveGateway');
+    runs.release();
+    expect(await flowAck).toEqual({ answered: true });
+    await backgroundWork.settled();
+    expect(backgroundWork.left()).toEqual([]);
+
+    const statsAck = gateway.statsOf(client, { days: 7, tz: 0 });
+    expect(backgroundWork.left()).toContain('LiveGateway');
+    stats.release();
+    expect(await statsAck).toEqual({ answered: true });
+    await backgroundWork.settled();
+    expect(backgroundWork.left()).toEqual([]);
   });
 
   it('answers each of the step queries of a socket with a whole view, stops them on [] and replaces them by a later list', async () => {
