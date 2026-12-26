@@ -114,11 +114,11 @@ export const ARTIFACTS = {
   pendingRepos: artifact('pending_repos', { writers: ['prepare'], readers: ['prepare'], summarize: firstLine }),
   handoff: artifact('handoff', { writers: [], readers: WORK_STEPS, external: true, summarize: firstLine }),
   return: artifact('return', {
-    writers: ['code-review', 'pipeline'],
+    writers: ['checks', 'code-review', 'pipeline'],
     readers: ['implement', 'implement-improve'],
     summarize: firstLine,
   }),
-  // The tree a checks return judged, stored with the return by the environment's check (not a step's output); the implement visits that answer the return compare with it.
+  // The tree a checks return judged, stored by the checks step beside the return (not a step's output); the implement visits that answer the return compare with it.
   checksTree: artifact(CHECKS_TREE, { writers: [], external: true, readers: ['implement'], summarize: firstLine }),
   issues: artifact('issues', {
     writers: ['checks', 'code-review', 'pipeline', 'commit'],
