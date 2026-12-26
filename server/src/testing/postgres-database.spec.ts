@@ -1,5 +1,13 @@
+import { randomBytes } from 'crypto';
+import { Client } from 'pg';
 import { DataSource } from 'typeorm';
-import { emptyDatabase, migratedDatabase, type PostgresDatabase } from './postgres-database.spec-helpers';
+import {
+  dropRunDatabases,
+  emptyDatabase,
+  migratedDatabase,
+  type PostgresDatabase,
+} from './postgres-database.spec-helpers';
+import { postgresSettings } from './postgres-server.spec-helpers';
 
 async function onDatabase<T>(database: PostgresDatabase, work: (dataSource: DataSource) => Promise<T>): Promise<T> {
   const dataSource = await new DataSource(database.options).initialize();
@@ -54,6 +62,34 @@ describe('the PostgreSQL test databases', () => {
       expect(collation).toEqual([{ datcollate: 'C', datctype: 'C' }]);
     } finally {
       await database.close();
+    }
+  });
+
+  it('drops every database of a run that no test closed', async () => {
+    const settings = postgresSettings();
+    const run = `drop${randomBytes(4).toString('hex')}`;
+    const otherRun = `keep${randomBytes(4).toString('hex')}`;
+    const dropped = [1, 2, 3].map((worker) => `swarmloop_${run}_w${worker}_${randomBytes(4).toString('hex')}`);
+    const kept = `swarmloop_${otherRun}_w1_${randomBytes(4).toString('hex')}`;
+    const client = new Client({
+      host: settings.host,
+      port: settings.port,
+      user: settings.user,
+      password: settings.password,
+      database: 'postgres',
+    });
+    await client.connect();
+    try {
+      for (const name of [...dropped, kept]) await client.query(`CREATE DATABASE "${name}" TEMPLATE template0`);
+      await dropRunDatabases(settings, run);
+      const { rows } = await client.query<{ datname: string }>(
+        `SELECT datname FROM pg_database WHERE datname = ANY($1)`,
+        [[...dropped, kept]],
+      );
+      expect(rows.map((row) => row.datname)).toEqual([kept]);
+    } finally {
+      await client.query(`DROP DATABASE IF EXISTS "${kept}" WITH (FORCE)`);
+      await client.end();
     }
   });
 });

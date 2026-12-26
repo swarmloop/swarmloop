@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { changedFiles } from './check-worktree.mjs';
-import { BATCH_SIZE, lintAddedLines } from './lint-added-lines.mjs';
+import { BATCH_SIZE, lintAddedLines, lintBatches } from './lint-added-lines.mjs';
 
 test('selects modified and new files with spaces, excluding deleted and ignored files', () => {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-worktree-check-'));
@@ -97,6 +97,28 @@ test('fails a warning in a new untracked file', async () => {
     assert.deepEqual(await lintMessages(fixture, ['new.ts']), ['new.ts:1']);
   } finally {
     rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('puts the files of one TypeScript project in one batch and never mixes projects', () => {
+  const root = mkdtempSync(join(tmpdir(), 'swarmloop-lint-batches-'));
+  try {
+    for (const folder of ['a', 'b', 'a/sub']) mkdirSync(join(root, folder), { recursive: true });
+    for (const folder of ['a', 'b']) writeFileSync(join(root, folder, 'tsconfig.json'), '{}\n');
+    const files = ['one.ts', 'a/one.ts', 'b/one.ts', 'a/sub/x.ts', 'two.ts', 'b/two.ts'];
+    assert.deepEqual(lintBatches(root, files), [
+      ['one.ts', 'two.ts'],
+      ['a/one.ts', 'a/sub/x.ts'],
+      ['b/one.ts', 'b/two.ts'],
+    ]);
+    const many = Array.from({ length: BATCH_SIZE + 1 }, (_, index) => `b/file-${index}.ts`);
+    assert.deepEqual(lintBatches(root, ['a/one.ts', ...many]), [
+      ['a/one.ts'],
+      many.slice(0, BATCH_SIZE),
+      many.slice(BATCH_SIZE),
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
