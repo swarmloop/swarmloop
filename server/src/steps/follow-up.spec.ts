@@ -1,5 +1,3 @@
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import { implementImproveFollowUp, implementFollowUp } from './implement/implement.prompts';
 import { REPORT_CONTINUE, reviewContinue, reviewResume } from './code-review/code-review.prompts';
 import { withAddedRepos } from './follow-up';
@@ -7,9 +5,11 @@ import { planImproveFor } from '../agent-result/definitions/plan/improve';
 import { resultPromptFor } from '../agent-result/result-prompt';
 import { planImproveFollowUp } from './plan-improve/plan-improve.prompts';
 import { planFollowUp } from './plan/plan.prompts';
+import { skillInstructions } from './shared/prompts/skill-prompt';
 import { LINKED_CONTEXT, TASK_SCOPE } from './shared/requirement-reads/requirements-brief';
 
-const skillText = (name: string): string => readFileSync(join(__dirname, '../../../skills', name, 'SKILL.md'), 'utf8');
+/** The skill as the agent gets it, its shared files in place. */
+const skillText = (name: string): string => skillInstructions(name);
 
 // Plan, plan-improve, and implement carry this code-quality standard, word for word,
 // so the first turn (SKILL.md) and the resume (implement.prompts.ts, plan/plan.prompts.ts, plan-improve/plan-improve.prompts.ts) can never drift apart.
@@ -39,12 +39,18 @@ describe('step prompt invariants', () => {
       expect(pair.followUp).toContain(CODE_STANDARD);
     }
     const review = STEP_PAIRS.find((item) => item.name === 'implement-improve');
-    const gap =
-      'Check the change for logical and technical gaps and fix only those. Start from the files this change touched. Open another file only to follow a call from the change or a test the return names. Do not sweep the tree with grep. When there is no gap and no command came back red, leave the files. A pipeline return changes the code or the failed test. Do not leave them. Do not widen the change. Do not implement a linked ticket.';
+    const gapStart =
+      'Check the change for logical and technical gaps and fix only those. Start from the files this change touched. Open another file only to follow a call from the change or a test the return names. Do not sweep the tree with grep. When there is no gap and no command came back red, leave the files. ';
+    const gapEnd = 'Do not widen the change. Do not implement a linked ticket.';
     const limits =
       'Do not start a service, a database, or the application. Do not run `git commit`, `git push`, or `git add -A`. Do not create a branch.';
-    expect(review?.skill).toContain(gap);
-    expect(review?.followUp).toContain(gap);
+    // The skill words a pipeline return once, in its shared hand-over; the follow-up still says it in its own words.
+    expect(review?.skill).toContain(gapStart + gapEnd);
+    expect(review?.skill).not.toContain('A pipeline return changes the code or the failed test.');
+    expect(review?.skill).toContain('A pipeline return is a test that failed on this commit.');
+    expect(review?.followUp).toContain(
+      `${gapStart}A pipeline return changes the code or the failed test. Do not leave them. ${gapEnd}`,
+    );
     expect(review?.skill).toContain(TASK_SCOPE);
     expect(review?.followUp).toContain(TASK_SCOPE);
     expect(review?.skill).toContain(limits);

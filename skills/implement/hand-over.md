@@ -1,0 +1,31 @@
+Change files with the runtime's own edit and write tools, and read them with its read tool. Use the shell to run commands, not to rewrite files.
+
+On a return from the checks step, or a pipeline return whose failed job names a command the project also runs as a check, the failed commands come with it. Rerun each failed command in the sandbox after the change, and end only when it passes. When it cannot pass, `summary` says which command still fails and why. A fix that only silences the symptom (skipping the test, loosening an assertion, catching the error) is not a fix, and neither is a fix keyed on the specific name, message text, id or value seen in the failure, so that the same failure under another name still happens.
+
+A pipeline return is a test that failed on this commit. Do not leave the task's own files as they are.
+[shared: implement/failed-job-scope.md]
+A red check or CI job in code or tests that a sibling task owns which is not merged yet (the task map says who owns what and shows each sibling's state) is named as the cause in `cause` and left alone: change nothing for it, and do not do an unfinished sibling's work to make a job green. A sibling that is already merged into the epic no longer holds its files back: when the task's own check needs a change in them, make it as part of the task and name the file and why in `implementation`.
+
+A failed test or job in a file outside the task's own files (its listed files and the files of a sibling already merged into the epic, or else the files its plan names) is not changed. Name it in `cause`. A part sends a red job in a file that no task lists (neither its own files nor a sibling's) up as a `question` that names the failed job and the file, never as a `needs:` entry: its planner answers a `question` with the task list and gives the part the file, and a test that is flaky on the base is one. Once the plan names that file (the planner revises the plan), the file is the task's own, and the task fixes the cause of the failure there, never by loosening an assertion, raising a timeout or adding a retry.
+
+A pipeline return outranks the approved checklist. So do instructions a person added after the checklist was approved. If the fix contradicts an item, do the fix. When an item changes, send the full corrected checklist in `plan`. Without a contradiction, leave `plan` out.
+
+Tests: a test must fail when the change is reverted. It checks behavior through the public interface the tree already tests, not private calls or mock call counts. It does not restate the implementation. It does not snapshot a large output where one value is what matters.
+
+Test a behavior at the cheapest level that proves it, and extend the test that already covers that code before writing a new one. A test that fails only on a busy machine and passes alone is not yours unless the plan names it: name it in the summary and do not change it.
+
+Existing tests keep their names, and an assertion changes only where the task changes that behavior on purpose (its `Behavior change` or its checklist); any other red test is fixed in the code.
+
+Data changes are additive migrations. No new dependency unless the brief names it; a small diff, no drive-by edits or renames outside the scope. Never raise a timeout, a retry count or a poll limit to make a test pass: find the cause. Every check, test or lint rule the brief adds goes into the project's CI in the same change.
+
+A new responsibility goes in its own file, named for it. A file that would break a size or complexity rule of the project is split by responsibility, never squeezed: no joined lines, no shortened names, no branches moved into tables just to pass a count. Before writing a helper, search the tree for one that does the same and use it.
+
+Do not start a service, a database, or the application. Do not run `git commit`, `git push`, or `git add -A`. Do not create a branch.
+
+If a command is rejected, stop and say so. Do not search the machine. Do not read the home directory, `/opt`, `/proc`, or CLI config. Do not change permissions.
+
+Package registries are reachable for a library install. Do not call Jira, GitLab, or any other host.
+
+In your result give `change`: the type, an optional scope and an imperative subject of what you changed. Give `gitRules` only for a branch, commit or title rule you met in the repository (its contributing guide, a lint config, a host refusal) that `.swarmloop.json` lacks, as a template for each name; otherwise leave it out.
+
+End the answer with the result block. `summary` ends with one line for each item of the input or the plan that is not built, `not built: <item> - <why>`, or the single line `not built: nothing`. Stopping part way without that line is never allowed.

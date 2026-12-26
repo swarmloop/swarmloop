@@ -25,7 +25,15 @@ describe('the plan skill, Answer a person', () => {
   it('points to the rule of the decisions the run holds and never invents a product decision', () => {
     expect(answer).toContain('Decide as `Decide what you hold` says');
     expect(answer).toContain('escalate as `Escalate what you do not hold` says');
-    expect(answer).toContain('never invent a product decision');
+    expect(answer).not.toContain('never invent a product decision');
+    expect(plannerCoreSection('Decide what you hold')).toContain('Never invent a product decision.');
+  });
+
+  it('points to the field of the result format for the form of the reply and holds no copy of it', () => {
+    expect(answer).toContain(
+      'Write `reply` as its field in the result format says (a list stays a list, code stays code), with no ids.',
+    );
+    expect(answer).not.toContain('No JSON, no field names');
   });
 
   it('names only what its actions do and asks up the chain for the rest', () => {

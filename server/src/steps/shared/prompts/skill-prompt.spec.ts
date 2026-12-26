@@ -4,7 +4,10 @@ import { checksStillRed, implementFollowUp, implementImproveFollowUp } from '../
 import { BACKLOG_ACTIONS_MARK, backlogActionsText } from './backlog-actions-text';
 import { NEAR_TESTS_MARK, NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
 import { PLANNER_CORE_MARK, plannerCore, plannerCoreSection } from '../planning/planner-core';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { READING_WITH_A_READER_MARK, readingWithAReader } from '../requirement-reads/reader-asking';
+import { LINKED_CONTEXT, TASK_SCOPE } from '../requirement-reads/requirements-brief';
+import { SHARED_SKILL_MARK, sharedSkillText } from './shared-skill-text';
 import {
   agentLanguageRule,
   LOCAL_RUN_RULE,
@@ -17,6 +20,9 @@ import {
 
 const skill = (name: string): string =>
   readFileSync(join(__dirname, '../../../../../skills', name, 'SKILL.md'), 'utf8');
+
+/** The skill as an agent reads it: its shared files in place, every section kept. */
+const shown = (name: string): string => skillText(skill(name), true);
 
 describe('impact skill rules', () => {
   it('research holds the impact section, the question form and the naming rule', () => {
@@ -60,7 +66,7 @@ describe('impact skill rules', () => {
   });
 
   it('behavior holds the reachability rule, the named-capability exception and the return lines', () => {
-    const text = skill('code-review/behavior');
+    const text = shown('code-review/behavior');
     expect(text).toContain('Read the Impact section');
     expect(text).toContain('still reachable with the data the system writes now');
     expect(text).toContain('always true or always false counts as removal');
@@ -85,7 +91,7 @@ describe('review against the input', () => {
     'loosens or removes an assertion, skips or deletes a test, or widens a tolerance. That is a return unless';
 
   it('requirements lists the input, checks each item and returns every unmet one at once', () => {
-    const text = skill('code-review/requirements');
+    const text = shown('code-review/requirements');
     expect(text).toContain('Check each requirement by its id against the diff: the list, not the plan');
     expect(text).toContain('`status` (`met`, `partial` or `missing`)');
     expect(text).toContain('One return names every id that is not met, not only the first');
@@ -97,17 +103,20 @@ describe('review against the input', () => {
   });
 
   it.each(reviewers)('%s holds the authority line and never passes on the plan alone', (name) => {
-    const text = skill(name);
+    const text = shown(name);
     expect(text).toContain(authority);
     expect(text).toContain('"The plan said to stop" and "the plan asks nothing more" are never a reason');
-    expect(text).toContain('is never the reason on its own');
     expect(text).not.toContain('already what the approved plan asks');
+  });
+
+  it.each(reviewers.filter((name) => name !== 'code-review'))('%s never passes on "nothing changed" alone', (name) => {
+    expect(shown(name)).toContain('is never the reason on its own');
   });
 
   it.each(['code-review/requirements', 'code-review/behavior'])(
     '%s returns a loosened assertion in a CI fix',
     (name) => {
-      const text = skill(name);
+      const text = shown(name);
       expect(text).toContain(loosened);
       expect(text).toContain(
         "implement's account says why the old assertion was wrong and what the new one still proves",
@@ -135,14 +144,14 @@ describe('plan-improve and implement answer to the input', () => {
   });
 
   it.each(['implement', 'implement-improve'])('%s ends the account with a not built line', (name) => {
-    const text = skill(name);
+    const text = shown(name);
     expect(text).toContain('`not built: <item> - <why>`');
     expect(text).toContain('`not built: nothing`');
     expect(text).toContain('Stopping part way without that line is never allowed.');
   });
 
   it.each(['plan', 'implement'])('%s holds the limit rule', (name) => {
-    const text = skill(name);
+    const text = shown(name);
     expect(text).toContain('A limit never decides which requirement goes.');
     expect(text).toContain('do not cut another rule or requirement to make room');
     expect(text).toContain('a question to whoever started the run, before implement');
@@ -154,6 +163,19 @@ describe('plan-improve and implement answer to the input', () => {
       'Change a test only when the test is wrong, and say in `summary` why the old assertion was wrong',
     );
   });
+
+  it.each(['implement', 'implement-improve'])(
+    '%s fixes a red test in the code unless the task changes that behavior',
+    (name) => {
+      const text = shown(name);
+      expect(text).toContain(
+        'Existing tests keep their names, and an assertion changes only where the task changes that behavior on purpose',
+      );
+      expect(text).toContain('any other red test is fixed in the code');
+      expect(text).not.toContain('Change the code or that test');
+      expect(text).not.toContain('A pipeline return changes the code or the failed test');
+    },
+  );
 });
 
 describe('split skill text', () => {
@@ -233,12 +255,12 @@ describe('implement skill rules', () => {
   });
 
   it.each(['implement', 'implement-improve'])('%s skill holds the structure and quick-check rules', (name) => {
-    const text = skill(name);
+    const text = shown(name);
     expect(text).toContain('A new responsibility goes in its own file, named for it.');
     expect(text).toContain('is split by responsibility, never squeezed');
     expect(text).toContain('search the tree for one that does the same and use it');
     expect(text).not.toContain('run every check of `.swarmloop.json`');
-    expect(text).not.toContain('Run only the spec files of the files you changed');
+    expect(skill(name)).not.toContain('Run only the spec files of the files you changed');
   });
 
   it('says in the near-tests rule what to run, how to read it and what to leave to the checks step', () => {
@@ -427,7 +449,9 @@ describe('skillText', () => {
     const reads =
       'The reader is for searching and reading around the change; the diff, the lines under review and the lines being edited you read yourself.';
     const own = /^(implement|implement-improve|code-review\/)/.test(name);
-    expect(text.includes(reads)).toBe(own);
+    expect(text.includes('[shared: reader/own-reads.md]')).toBe(own);
+    expect(text).not.toContain(reads);
+    expect(prompt.includes(reads)).toBe(own);
   });
 
   it('leaves the asking text out of the plan section for a person', () => {
@@ -438,6 +462,87 @@ describe('skillText', () => {
   it('leaves a text without markers as it is', () => {
     expect(skillText('a\n\nb\n', false)).toBe('a\n\nb\n');
   });
+});
+
+describe('shared skill files', () => {
+  it('swaps a shared mark for the text of that file, which resolves its own marks', () => {
+    expect(skillText(['a', '[shared: reader/own-reads.md]', 'b'].join('\n'), true)).toBe(
+      ['a', sharedSkillText('reader/own-reads.md'), 'b'].join('\n'),
+    );
+    expect(skillText('[shared: implement/hand-over.md]', true)).toContain(
+      sharedSkillText('implement/failed-job-scope.md'),
+    );
+    expect(skillText('[shared: implement/hand-over.md]', true)).not.toContain(SHARED_SKILL_MARK);
+  });
+
+  it('throws as a missing skill does when the file is missing', () => {
+    expect(() => skillText('[shared: plan/no-such-file.md]', true)).toThrow(SwarmloopError);
+    expect(() => skillText('[shared: plan/no-such-file.md]', true)).toThrow('plan/no-such-file.md');
+  });
+
+  it('finds a section that lives inside a shared file through skillSection', () => {
+    expect(skill('code-review/code')).not.toMatch(/^## The decision$/m);
+    expect(skillSection('code-review/code', 'The decision')).toContain('Give a `summary` list and the decision.');
+    expect(skillSection('code-review/behavior', 'The decision')).toContain(
+      'On `decision: return`, name one broken behavior in this diff.',
+    );
+  });
+
+  it.each(['implement', 'implement-improve'])(
+    'puts the failed-job rule once in the %s skill, with no mark left',
+    (name) => {
+      const text = skillInstructions(name);
+      expect(text.split(sharedSkillText('implement/failed-job-scope.md'))).toHaveLength(2);
+      expect(text).not.toMatch(/^\[shared: /m);
+    },
+  );
+
+  it.each(['code-review/behavior', 'code-review/requirements'])(
+    'shares the failed-job rule of implement with %s',
+    (name) => {
+      expect(shown(name)).toContain(sharedSkillText('implement/failed-job-scope.md'));
+    },
+  );
+
+  it.each(['code-review/requirements', 'code-review/code', 'code-review/behavior'])(
+    'tells %s what the Files outside the plan section lists',
+    (name) => {
+      expect(skillInstructions(name)).toContain(
+        "The Files outside the plan section lists the files the change touches outside the task's own files.",
+      );
+    },
+  );
+
+  it.each([
+    ['plan/agents-section.md', ['plan', 'plan-improve']],
+    ['plan/impact-section.md', ['plan', 'plan-improve']],
+    ['plan/file-size.md', ['plan', 'plan-improve']],
+    ['plan/plan-only.md', ['plan', 'plan-improve']],
+    ['plan/split-section.md', ['plan', 'plan-improve']],
+    ['plan/no-split.md', ['plan', 'plan-improve']],
+    ['plan/limits.md', ['plan', 'implement']],
+    ['plan/code-quality.md', ['plan', 'plan-improve', 'implement']],
+    ['plan/read-scope.md', ['plan', 'research']],
+    ['plan/sibling-wait.md', ['plan', 'research']],
+    ['implement/hand-over.md', ['implement', 'implement-improve']],
+    ['code-review/review-core.md', ['code-review/requirements', 'code-review/code', 'code-review/behavior']],
+    ['code-review/decision.md', ['code-review/code', 'code-review/behavior']],
+  ])('gives each skill the text of %s once and keeps no copy of it in a skill file', (path, names) => {
+    const shared = sharedSkillText(path);
+    for (const name of names) {
+      expect(skill(name)).toContain(`\n[shared: ${path}]\n`);
+      expect(skill(name)).not.toContain(shared);
+      expect(skillInstructions(name, { split: true }).split(skillText(shared, true))).toHaveLength(2);
+    }
+  });
+
+  it.each(['research', 'plan', 'plan-improve', 'implement', 'implement-improve', 'code-review/requirements'])(
+    'gives the %s skill the task scope and the linked context once',
+    (name) => {
+      expect(skillInstructions(name).split(TASK_SCOPE)).toHaveLength(2);
+      expect(skillInstructions(name)).toContain(LINKED_CONTEXT);
+    },
+  );
 });
 
 describe('the plan skills', () => {
@@ -513,7 +618,7 @@ describe('fix-the-cause sentence', () => {
   it.each(['implement', 'implement-improve', 'code-review/code', 'code-review/behavior'])(
     '%s names the special case keyed on what the failure showed',
     (name) => {
-      expect(skill(name)).toContain('keyed on the specific name, message text, id or value seen in the failure');
+      expect(shown(name)).toContain('keyed on the specific name, message text, id or value seen in the failure');
     },
   );
 
@@ -550,9 +655,10 @@ describe('needs: a task that needs a sibling waits for it', () => {
   });
 
   it('limits a fix that makes a job pass to the files of the task and leaves a red job of a sibling alone', () => {
-    const text = skill('implement');
+    const text = shown('implement');
 
-    expect(text).toContain("part of the task only within the task's own files");
+    expect(text).toContain("required only within the task's own files and the files of a sibling merged into its epic");
+    expect(text).toContain("outside them it is a return unless a planner's answer allowed it");
     expect(text).toContain('named as the cause in `cause` and left alone');
   });
 

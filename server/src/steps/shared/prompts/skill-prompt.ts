@@ -12,6 +12,7 @@ import {
   plannerCoreSection,
 } from '../planning/planner-core';
 import { READING_WITH_A_READER_MARK, readingWithAReader } from '../requirement-reads/reader-asking';
+import { SHARED_SKILL_MARK, sharedSkillText } from './shared-skill-text';
 import { alsoReadLine, skillFileReads, STAY_LINE_START } from '../requirement-reads/outside-reads';
 import type { OutsideRead } from '../requirement-reads/outside-reads';
 import { requirementsBrief } from '../requirement-reads/requirements-brief';
@@ -73,7 +74,10 @@ function sourceState(hostPath: string): string {
 }
 
 /** A line that is a mark stands for its shared text; any other line stays. */
-function markedText(line: string): string {
+function markedText(line: string, planTool: boolean): string {
+  if (line.startsWith(SHARED_SKILL_MARK) && line.endsWith(']')) {
+    return skillText(sharedSkillText(line.slice(SHARED_SKILL_MARK.length, -1)), planTool);
+  }
   if (line === NEAR_TESTS_MARK) {
     return NEAR_TESTS_RULE;
   }
@@ -94,6 +98,8 @@ function markedText(line: string): string {
  * A `[near tests rule]` line becomes the near-tests rule, a `[planner core]` line the planners' core text and a
  * `[reading with a reader]` line the text of the agents that have a reader, and a `[backlog actions]` line the list of
  * the actions of a backlog turn. A `[planner core: <heading>]` line becomes that one section of the core text.
+ * A `[shared: <path>]` line becomes the text of the file `skills/<path>`, read the same way, so its own marks and
+ * plan-tool lines resolve too.
  */
 export function skillText(raw: string, planTool: boolean): string {
   const kept: string[] = [];
@@ -107,7 +113,7 @@ export function skillText(raw: string, planTool: boolean): string {
         kept.push(line.slice(NO_PLAN_TOOL_MARK.length));
       }
     } else {
-      kept.push(markedText(line));
+      kept.push(markedText(line, planTool));
     }
   }
   return kept.join('\n');
