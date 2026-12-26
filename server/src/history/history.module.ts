@@ -26,6 +26,8 @@ import { RemoteListsRepository } from './catalogs/remote-lists.repository';
 import { RuntimeModelsRepository } from './catalogs/runtime-models.repository';
 import { CheckoutRepository } from './accounts/checkout.repository';
 import { StatsRepository } from './stats/stats.repository';
+import { KeptNeedsRepository } from './stats/kept-needs.repository';
+import { KeptNeedsCommitSubscriber } from './stats/held-needs';
 import { FigureReads } from './kept-figures/figure-reads';
 import { UnitReads } from './kept-figures/units/unit-reads';
 import { QuarterCommitSubscriber } from './kept-figures/quarter-commits';
@@ -95,7 +97,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     extra: { max: env.DATABASE_POOL },
     entities,
     migrations: postgresMigrations(),
-    subscribers: [RunReadSubscriber, TextSubscriber, QuarterCommitSubscriber],
+    subscribers: [RunReadSubscriber, TextSubscriber, QuarterCommitSubscriber, KeptNeedsCommitSubscriber],
     synchronize: false,
     migrationsRun: true,
     logging: false,
@@ -131,6 +133,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     CommandRepository,
     CheckCommandRepository,
     StatsRepository,
+    KeptNeedsRepository,
     FigureReads,
     UnitReads,
     RuntimeCooldownRepository,
@@ -178,6 +181,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     CommandRepository,
     CheckCommandRepository,
     StatsRepository,
+    KeptNeedsRepository,
     FigureReads,
     UnitReads,
     RuntimeCooldownRepository,

@@ -39,7 +39,8 @@ Rule 10.
 - **The scheduler tick** runs the timed wakes.
   A wait that runs out is handed once to the planner that holds the run, with what was tried, and a person is asked only after a pass-on.
 - **A place** is held only while there is work in flight (decision 4 of Part 4).
-  Runs working at once on the whole server are bounded by one limit, `RUNS_PARALLEL`.
+  Runs working at once on the whole server are bounded by one limit, `RUNS_PARALLEL` as an upper bound.
+  When it is empty the limit is half of Docker's CPUs, at least 1, and 1 until Docker has answered; `PlaceKeeper.limit()` gives it and the run estimates read it there.
   A place is held by a run with a step going (`stepRuns`: `working`, or its agent start waits for a free place or the server's pause), a backlog task, a part of an epic and a run started by hand alike, and by a run whose start is accepted and not claimed yet.
   A backlog task's run, and the run of a part, is stored as queued for its turn when its start is sent, so it holds its place until its first step is claimed.
   A queued start ends only by its first claim or by going back to the wait the run had before, through the one writer `handBackStart` in `server/src/history/backlog/task-rows.ts`: the planned wait of a backlog task, and no reason for a part, which its epic's pass sends again.
@@ -63,7 +64,7 @@ Rule 10.
   Inside a backlog the ready tasks and the ready parts stand in one line by the position of their task, the parts of a task in the order of its plan, and a task a person asked to run now first.
   So an epic that is first takes every free place it has ready parts for, and the next task gets what is left.
   Between backlogs the places go in turn, from the turn served last (`handPlaces`), and an epic outside a backlog is a turn of its own.
-  A hand-out gives `RUNS_PARALLEL` less the places held (`heldPlaces`, one query) less the places kept, and it keeps a place for each entry it serves.
+  A hand-out gives that limit less the places held (`heldPlaces`, one query) less the places kept, and it keeps a place for each entry it serves.
   A source that takes again keeps the places already kept for it, for the first of its entries, and the hand-out gives only the free places beyond them, so a place kept for a woken pass is the pass's own when it takes and no other turn can take it back.
   A hand-out reads the rows of the epics that stand in the line or hold kept places in one query: it drops those that are gone, stopped, failed or done, and keeps no place for an epic whose pass is not due (its pass runs, or it waits on a person), because a wake would not start its pass.
   Such an epic keeps its entries, and the hand-out that follows the end of its pass gives it a place again.
@@ -76,10 +77,13 @@ Rule 10.
   A place kept for a woken pass stays kept until the pass starts the part or gives the place back, and it is dropped when its epic is gone, stopped, failed or done.
   Kept places live only in memory: a start in flight is counted by `heldPlaces` through its accepted start command, and at a restart the one startup read of the epics between passes (`resumeSubtaskParents`) wakes each of them once, with a key that names the server start, so its pass offers its parts again.
   A run that goes on is never held back: it does not ask the keeper.
-- **An agent place** (`AGENTS_PARALLEL`) is taken by every agent container except the planner's.
+- **An agent place** (`AGENTS_PARALLEL`) is an upper bound on the agent containers when it is set, and the memory and CPU room of the sandbox decides what starts (`architecture/sandbox-and-network.md`).
+  Every agent container except the planner's takes one place while a number is set.
   A step that runs its agent beside the project's services takes it once, for the services and for every launch of the step's agent work.
+  Setups wait in the same line as the agents, in the order they came, and no agent place holds them.
+  A wait for the room says what is missing, and a wait for a set number keeps the place text.
   The planner's calls are a backlog planner turn and a reply or merge look of the run planner.
-  They wait only for the server's pause, so a planner that directs the agents never waits behind them.
+  They wait only for the server's pause, so a planner that directs the agents never waits behind them, and their memory counts in the room.
 - **No task waits for a task that cannot move by itself.**
   In the file chain (rule 19 of Part 1) a started task whose run is `failed` or `stopped` counts as no earlier task: a task that shares a file with it does not wait for it, and it gains no edge.
   When that run goes on again it moves onto `main` as after any merge, and that move settles a conflict.

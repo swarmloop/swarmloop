@@ -55,6 +55,8 @@ export function setup(
     browser?: BrowserRunner;
     /** The network and the services the checks start beside a command, as fakes. */
     beside?: Pick<ReturnType<typeof servicesFakes>, 'services' | 'networks'>;
+    /** The kept needs the setups ask for. None by default. */
+    keptNeeds?: ConstructorParameters<typeof ProjectEnvironments>[0]['keptNeeds'];
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-env-root-'));
@@ -199,6 +201,7 @@ export function setup(
     browser: options.browser,
     services: options.beside?.services,
     networks: options.beside?.networks,
+    keptNeeds: options.keptNeeds,
   });
   const input = {
     run: {} as RunEntity,

@@ -21,6 +21,40 @@ describe('modelVisit', () => {
     expect(visit.samples).toEqual([setup, agent]);
   });
 
+  describe('the peak of its agent', () => {
+    const visit = (agent: AgentRunResult | null, samples = []): ReturnType<typeof modelVisit> =>
+      modelVisit({
+        opened: {
+          run: { stepStartedAt: null, projects: 'billing-api' },
+          startedAt: '2026-01-01T00:00:00.000Z',
+        } as unknown as OpenedStep,
+        now: 0,
+        step: 'implement',
+        mode: 'agent',
+        runtime: 'codex',
+        model: 'm',
+        agent,
+        samples,
+        status: 'done',
+        exitCode: 0,
+      });
+
+    it('becomes one peak under the agent key, without the samples of other work', () => {
+      const setup = { sampledAt: 't0', cpuPercent: 90, rssBytes: 900, source: 'setup' };
+      const first = { sampledAt: 't1', cpuPercent: 10, rssBytes: 100, source: 'agent' };
+      const second = { sampledAt: 't2', cpuPercent: 30, rssBytes: 300, source: 'agent' };
+      const agent = { samples: [first, second], calls: 1 } as unknown as AgentRunResult;
+      expect(visit(agent, [setup] as never).workPeaks).toEqual([
+        { key: { repository: 'billing-api', kind: 'agent', name: 'implement' }, memPeak: 300, cpuAvg: 20 },
+      ]);
+    });
+
+    it('is left out for a visit with no agent or no agent sample', () => {
+      expect(visit(null).workPeaks).toBeUndefined();
+      expect(visit({ samples: [], calls: 1 } as unknown as AgentRunResult).workPeaks).toBeUndefined();
+    });
+  });
+
   describe('the shell edits of its agent', () => {
     const visit = (agent: AgentRunResult | null): number | undefined =>
       modelVisit({

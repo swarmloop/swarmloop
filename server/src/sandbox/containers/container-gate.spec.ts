@@ -1,7 +1,10 @@
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
+import { WorkRoom } from '../limits/work-room';
+import type { WorkNeed } from '../limits/work-room';
 import { ContainerDropped, ContainerGate } from './container-gate';
-import type { AgentHold } from './container-gate';
+import type { AgentHold, SetupHold } from './container-gate';
+import { RunningWork } from './running-work';
 
 describe('ContainerGate', () => {
   it('starts not paused with nothing running', () => {
@@ -297,6 +300,222 @@ describe('ContainerGate', () => {
         gate.drop('three');
         gate.drop('check');
       });
+    });
+  });
+
+  describe('with the memory and CPU room', () => {
+    const GB = 1024 ** 3;
+    const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+    const need = (gb: number, cpus = 1): WorkNeed => ({ memoryBytes: gb * GB, cpus });
+
+    /** 16 GB less a reserve of 2 and 8 CPUs; a gate without AGENTS_PARALLEL unless a limit is given. */
+    function roomed(limit?: number): { gate: ContainerGate; room: WorkRoom; work: RunningWork } {
+      const work = new RunningWork();
+      const room = new WorkRoom(work);
+      room.useSize(() => ({ totalBytes: 14 * GB, cpus: 8 }));
+      const config = limit === undefined ? undefined : new AppConfig(testEnv({ AGENTS_PARALLEL: limit }));
+      return { gate: new ContainerGate(config, room), room, work };
+    }
+
+    const agent = (step: string, gb: number, told: string[] = [], start?: string): AgentHold => ({
+      step,
+      onWait: (text) => told.push(text),
+      need: need(gb),
+      ...(start ? { start } : {}),
+    });
+    const setup = (gb: number): SetupHold => ({ work: 'setup', need: need(gb, 0) });
+
+    it('starts 8 of 20 waiting reviewers at once by the CPU, and the next when one ends', async () => {
+      const { gate } = roomed();
+      const releases: (() => void)[] = [];
+      const reviewers = Array.from({ length: 20 }, (_, index) =>
+        gate
+          .admit(jest.fn(), `run-${index}`, agent('code-review-a', 0.3))
+          .then((release) => void releases.push(release))
+          .catch(() => undefined),
+      );
+      await flush();
+      expect(releases).toHaveLength(8);
+      releases[0]?.();
+      await flush();
+      expect(releases).toHaveLength(9);
+      for (let index = 0; index < 20; index += 1) {
+        gate.drop(`run-${index}`);
+      }
+      await Promise.all(reviewers);
+    });
+
+    it('starts only the implement agents that fit, and says what they wait for', async () => {
+      const { gate } = roomed();
+      const told: string[] = [];
+      let started = 0;
+      const agents = Array.from({ length: 8 }, (_, index) =>
+        gate
+          .admit(jest.fn(), `run-${index}`, agent('implement', 3, told))
+          .then(() => (started += 1))
+          .catch(() => undefined),
+      );
+      await flush();
+      const text = 'waiting for memory: needs 3.0 GB, 2.0 GB free';
+      expect(started).toBe(4);
+      expect(told).toEqual([text, text, text, text]);
+      expect(gate.startWait('run-4')).toEqual({ code: 'AGENT_PLACE', message: text });
+      expect(gate.agentWait('run-7').text).toBe(text);
+      expect(gate.startWait('run-0')).toBeNull();
+      for (let index = 4; index < 8; index += 1) {
+        gate.drop(`run-${index}`);
+      }
+      await Promise.all(agents);
+    });
+
+    it('does not let small setups pass an older large agent, and starts all in order when the room frees', async () => {
+      const { gate } = roomed();
+      const busy = await gate.admit(jest.fn(), 'busy', agent('implement', 10));
+      const order: string[] = [];
+      const enter = (key: string, hold: AgentHold | SetupHold): Promise<() => void> =>
+        gate.admit(jest.fn(), key, hold).then((release) => {
+          order.push(key);
+          return release;
+        });
+      const all = [enter('large', agent('implement', 6)), enter('small-1', setup(0.5)), enter('small-2', setup(0.5))];
+      await flush();
+      expect(order).toEqual([]);
+      expect(gate.startWait('small-1')).toEqual({
+        code: 'AGENT_PLACE',
+        message: 'waiting for memory: needs 6.0 GB, 4.0 GB free',
+      });
+      expect(gate.agentWait('small-1').steps).toEqual([]);
+      busy();
+      await Promise.all(all);
+      expect(order).toEqual(['large', 'small-1', 'small-2']);
+    });
+
+    it('holds an agent for a set AGENTS_PARALLEL although the room fits, and not the setup behind it', async () => {
+      const { gate } = roomed(2);
+      const first = await gate.admit(jest.fn(), 'run-1', agent('plan', 0.3));
+      await gate.admit(jest.fn(), 'run-2', agent('plan', 0.3));
+      const told: string[] = [];
+      let started = false;
+      const third = gate.admit(jest.fn(), 'run-3', agent('plan', 0.3, told)).then(() => (started = true));
+      const setupStarted = gate.admit(jest.fn(), 'run-4', setup(1));
+      await setupStarted;
+      await flush();
+      const place = 'Waiting for a free agent place (2 of 2 busy)';
+      expect(started).toBe(false);
+      expect(told).toEqual([place]);
+      expect(gate.startWait('run-3')).toEqual({ code: 'AGENT_PLACE', message: place });
+      first();
+      await third;
+      expect(gate.startWait('run-3')).toBeNull();
+    });
+
+    it('starts an agent held by a set AGENTS_PARALLEL before the setup behind it that the room refused first', async () => {
+      const { gate } = roomed(1);
+      const first = await gate.admit(jest.fn(), 'busy', agent('implement', 10));
+      const order: string[] = [];
+      const enter = (key: string, hold: AgentHold | SetupHold): Promise<() => void> =>
+        gate.admit(jest.fn(), key, hold).then((release) => {
+          order.push(key);
+          return release;
+        });
+      const second = enter('agent', agent('implement', 10));
+      const setupStarted = enter('setup', setup(5));
+      await flush();
+      expect(order).toEqual([]);
+      first();
+      const release = await second;
+      await flush();
+      expect(order).toEqual(['agent']);
+      release();
+      await setupStarted;
+      expect(order).toEqual(['agent', 'setup']);
+    });
+
+    describe('a start without a place', () => {
+      it('never waits, counts in the room until its release, and does not hold the line', async () => {
+        const { gate, room } = roomed();
+        await gate.admit(jest.fn(), 'busy', agent('implement', 8));
+        void gate.admit(jest.fn(), 'waiting', agent('implement', 7)).catch(() => undefined);
+        await flush();
+        const told: string[] = [];
+        const release = await gate.admit(jest.fn(), 'planner', {
+          ...agent('backlog-plan', 2, told),
+          withoutPlace: true,
+        });
+        expect(told).toEqual([]);
+        expect(gate.running()).toBe(2);
+        expect(room.view()?.freeBytes).toBe(4 * GB);
+        release();
+        expect(room.view()?.freeBytes).toBe(6 * GB);
+        gate.drop('waiting');
+      });
+
+      it('counts although the room has no space for it', async () => {
+        const { gate, room } = roomed();
+        await gate.admit(jest.fn(), 'busy', agent('implement', 13));
+        await gate.admit(jest.fn(), 'planner', { ...agent('backlog-plan', 2), withoutPlace: true });
+        expect(room.view()?.freeBytes).toBe(0);
+        expect(room.ask('next', need(1), 'agent').fits).toBe(false);
+      });
+    });
+
+    it('joins a start the room already holds without counting it twice or giving it back', async () => {
+      const { gate, room } = roomed();
+      room.ask('services', need(5), 'agent');
+      const release = await gate.admit(jest.fn(), 'run', agent('implement', 5, [], 'services'));
+      expect(room.view()?.freeBytes).toBe(9 * GB);
+      release();
+      expect(room.has('services')).toBe(true);
+      expect(room.view()?.freeBytes).toBe(9 * GB);
+    });
+
+    describe('what the run is told', () => {
+      /** A head of 5 GB waits behind a running start whose container's sample is what the room counts. */
+      async function waitingHead(): Promise<{
+        gate: ContainerGate;
+        work: RunningWork;
+        head: Promise<void>;
+        told: () => number;
+      }> {
+        const { gate, work } = roomed();
+        let calls = 0;
+        gate.onPlaces(() => (calls += 1));
+        const busy = await gate.admit(jest.fn(), 'busy', agent('implement', 1, [], 'busy-start'));
+        work.start('busy-container', 'agent', { start: 'busy-start', need: need(1) });
+        work.sample('busy-container', { cpuPercent: 10, rssBytes: 12 * GB });
+        const head = gate.admit(jest.fn(), 'head', agent('implement', 5)).then(() => busy());
+        await flush();
+        return { gate, work, head, told: () => calls };
+      }
+
+      it('tells the place listeners nothing when a wake leaves the head’s words as they were', async () => {
+        const { gate, work, head, told } = await waitingHead();
+        const words = gate.startWait('head');
+        work.sample('busy-container', { cpuPercent: 10, rssBytes: 12.5 * GB });
+        work.sample('busy-container', { cpuPercent: 10, rssBytes: 12.04 * GB });
+        expect(told()).toBe(0);
+        expect(gate.startWait('head')).toEqual(words);
+        gate.drop('head');
+        await expect(head).rejects.toBeInstanceOf(ContainerDropped);
+      });
+
+      it('tells them once when a wake starts the head, and once for a release', async () => {
+        const { work, head, told } = await waitingHead();
+        work.sample('busy-container', { cpuPercent: 10, rssBytes: 8 * GB });
+        await head;
+        expect(told()).toBe(2);
+      });
+    });
+
+    it('forgets the start of a dropped entry in the room', async () => {
+      const { gate, room } = roomed();
+      await gate.admit(jest.fn(), 'busy', agent('implement', 12));
+      const stopped = gate.admit(jest.fn(), 'stopped', agent('implement', 5));
+      await flush();
+      expect(room.ask('probe', need(1.5), 'setup').fits).toBe(false);
+      gate.drop('stopped');
+      await expect(stopped).rejects.toBeInstanceOf(ContainerDropped);
+      expect(room.ask('probe', need(1.5), 'setup').fits).toBe(true);
     });
   });
 });

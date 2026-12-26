@@ -11,6 +11,7 @@ type AgentServicesInput = Parameters<ProjectServices['withAgentServices']>[0];
 const SERVICES = { compose: 'compose.yaml', use: { db: {} } };
 const WORKTREE = '/runs/k/shop';
 const SCOPE: ServicesScope = {
+  start: 'k/implement/services',
   addresses: ['10.0.0.2'],
   launch: {
     network: 'swarmloop-services-k-implement-1',
@@ -27,7 +28,7 @@ function setup(launched: (input: Launch) => Promise<unknown> = () => Promise.res
   let up = false;
   const started: AgentServicesInput[] = [];
   const ctx = {
-    opened: { run: { key: 'k' }, attemptId: 'attempt-1' },
+    opened: { run: { key: 'k', projects: 'billing-api' }, attemptId: 'attempt-1' },
     launch: (input: Launch) => {
       launches.push({ input, up });
       return launched(input);
@@ -58,20 +59,21 @@ function setup(launched: (input: Launch) => Promise<unknown> = () => Promise.res
 }
 
 describe('withStepServices', () => {
-  it('launches the agent with the services network and env, holding the place for every launch of the call', async () => {
+  it('launches the agent with the services network and env, joining the services start for every launch of the call', async () => {
     const { ctx, services, sandbox, at, launch, launches, started } = setup();
     const result = await withStepServices({ services, sandbox }, ctx, at, (inner) => inner.launch(launch));
     expect(result).toEqual({ resultValue: 'done' });
     expect(launches).toHaveLength(1);
     const { input, up } = launches[0];
     expect(up).toBe(true);
-    expect(input.placeHeld).toBe(true);
+    expect(input.heldStart).toBe('k/implement/services');
     expect(input.project?.services).toEqual(SCOPE.launch);
     expect(input.project?.image).toBe('img');
     expect(started).toEqual([
       expect.objectContaining({
         key: 'k',
         step: 'implement',
+        projects: 'billing-api',
         attemptId: 'attempt-1',
         services: SERVICES,
         repo: { path: WORKTREE, commit: 'abc123' },
@@ -89,7 +91,7 @@ describe('withStepServices', () => {
     });
     expect(started).toHaveLength(1);
     expect(launches.map((one) => one.up)).toEqual([true, true]);
-    expect(launches.map((one) => one.input.placeHeld)).toEqual([true, true]);
+    expect(launches.map((one) => one.input.heldStart)).toEqual(['k/implement/services', 'k/implement/services']);
     expect(launches[1].input.project).toEqual({ ...PROJECT, image: 'again', services: SCOPE.launch });
   });
 
@@ -169,6 +171,6 @@ describe('withStepServices', () => {
     const without = { ...at, workplace: { ...at.workplace, services: undefined } };
     await withStepServices({ services, sandbox }, ctx, without, (inner) => inner.launch(launch));
     expect(launches[0].input).toBe(launch);
-    expect(launches[0].input.placeHeld).toBeUndefined();
+    expect(launches[0].input.heldStart).toBeUndefined();
   });
 });

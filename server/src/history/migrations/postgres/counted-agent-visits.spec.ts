@@ -2,6 +2,7 @@ import { DataSource } from 'typeorm';
 import { plannerDatabase } from '../../../pipeline/backlog/planner/planner.spec-helpers';
 import { AgentCallRepository } from '../../agent-calls/agent-call.repository';
 import { DocumentRepository } from '../../documents/document.repository';
+import { KeptNeedsRepository } from '../../stats/kept-needs.repository';
 import { RunEntity } from '../../entities';
 import { repositoryPaidCall, repositoryVisit } from '../../repository.spec-helpers';
 import type { VisitDraft } from '../../visits/visit';
@@ -31,6 +32,7 @@ describe('CountedAgentVisits1801600000000', () => {
             tablesOf(manager),
             db.app.get(AgentCallRepository),
             db.app.get(DocumentRepository),
+            db.app.get(KeptNeedsRepository),
             saved,
             { ...repositoryVisit(), document: null, durationMs: 10, runtime: '', finishedAt: AT, ...draft },
             null,

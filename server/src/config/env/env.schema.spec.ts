@@ -55,7 +55,13 @@ describe('env schema', () => {
       'GIT_AUTHOR_EMAIL',
       'PROJECT_HOSTS_ALLOW',
     ]);
-    const optionalLimits = new Set(['STEP_USD_MAX', 'STEP_TOKEN_MAX']);
+    const optionalLimits = new Set([
+      'STEP_USD_MAX',
+      'STEP_TOKEN_MAX',
+      'CHECKS_PARALLEL',
+      'AGENTS_PARALLEL',
+      'RUNS_PARALLEL',
+    ]);
     // The retired retention value has no default: it reads as null until an installation's environment gives one.
     const legacy = { LEGACY_RETAIN_DONE_DAYS: null };
     const expected = Object.fromEntries(
@@ -159,20 +165,6 @@ describe('env schema', () => {
     expect(bad.error?.message).toContain('RENDERER_CDP_URL');
   });
 
-  it('defaults the parallel check commands to 3 and rejects zero', () => {
-    const { value } = validateSettings(complete, { abortEarly: false, convert: true });
-    expect(value.CHECKS_PARALLEL).toBe(3);
-    const bad = validateSettings({ ...complete, CHECKS_PARALLEL: 0 }, { convert: true });
-    expect(bad.error?.message).toContain('CHECKS_PARALLEL');
-  });
-
-  it('AGENTS_PARALLEL defaults to 4 and takes a whole number from 1', () => {
-    const { value } = validateSettings(complete, { abortEarly: false, convert: true });
-    expect(value.AGENTS_PARALLEL).toBe(4);
-    const bad = validateSettings({ ...complete, AGENTS_PARALLEL: 0 }, { convert: true });
-    expect(bad.error?.message).toContain('AGENTS_PARALLEL');
-  });
-
   it('defaults the memory reserve to 2 GB and rejects negative values', () => {
     const { value } = validateSettings(complete, { abortEarly: false, convert: true });
     expect(value.RESERVE_MEMORY_GB).toBe(2);
@@ -234,6 +226,15 @@ describe('env schema', () => {
     const config = await compileWith({ ...complete, STEP_TOKEN_MAX: '' });
     expect(config.env.STEP_TOKEN_MAX).toBeNull();
   });
+
+  it.each(['CHECKS_PARALLEL', 'AGENTS_PARALLEL', 'RUNS_PARALLEL'])(
+    '%s is empty by default, holds a set whole number and rejects zero',
+    async (key) => {
+      expect((await compileWith({ ...complete, [key]: '' })).env).toMatchObject({ [key]: null });
+      expect(validateSettings({ ...complete, [key]: '5' }, { convert: true }).value[key]).toBe(5);
+      expect(validateSettings({ ...complete, [key]: '0' }, { convert: true }).error?.message).toContain(key);
+    },
+  );
 
   it('accepts codex with both keys empty', () => {
     const { error, value } = validateSettings(
@@ -441,14 +442,6 @@ describe('split settings', () => {
     expect(validateSettings({ ...complete, SPLIT: 'auto' }, { convert: true }).value.SPLIT).toBe('auto');
     const bad = validateSettings({ ...complete, SPLIT: 'on' }, { convert: true });
     expect(bad.error?.message).toContain('SPLIT');
-  });
-
-  it('RUNS_PARALLEL defaults to 4 and takes a whole number from 1', () => {
-    expect(validateSettings(complete, { convert: true }).value.RUNS_PARALLEL).toBe(4);
-    expect(validateSettings({ ...complete, RUNS_PARALLEL: '5' }, { convert: true }).value.RUNS_PARALLEL).toBe(5);
-    expect(validateSettings({ ...complete, RUNS_PARALLEL: '0' }, { convert: true }).error?.message).toContain(
-      'RUNS_PARALLEL',
-    );
   });
 
   it('reads the DATABASE_* keys with their shipped defaults and checks the port and pool', () => {

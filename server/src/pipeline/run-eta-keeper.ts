@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
-import { AppConfig } from '../config/env/env';
 import { etaPhase, nextTryAt } from '../contract/views/eta';
 import type { RunEta } from '../contract/views/eta';
 import { parseSubtasks, SUBTASKS_KIND } from '../contract/steps/subtask';
@@ -80,7 +79,6 @@ export class RunEtaKeeper implements OnModuleDestroy {
     private readonly visits: VisitRepository,
     private readonly clock: Clock,
     private readonly documents: DocumentRepository,
-    private readonly config: AppConfig,
     private readonly places: PlaceKeeper,
   ) {
     this.stops = [figures.onRunSeen((run) => this.hear(run)), summary.onChanged(() => this.workAll())];
@@ -172,12 +170,12 @@ export class RunEtaKeeper implements OnModuleDestroy {
 
   /**
    * The estimate of an epic: the longest chain of its tasks' stored estimates, plus its own next steps; its own once no task is left.
-   * The tasks share `RUNS_PARALLEL` among the runs that hold a place now, at least 1, read from the place keeper's memory.
+   * The tasks share the place keeper's run limit among the runs that hold a place now, at least 1, read from the place keeper's memory.
    */
   private async epicEstimate(run: EtaRun, own: RunEta, table: EtaTable, now: string): Promise<RunEta> {
     const plan = parseSubtasks(await this.documents.latestBody(run.key, SUBTASKS_KIND));
     const tasks = epicTaskInputs(plan, await this.store.tasksOf(run.id), Date.parse(now));
-    const parallel = Math.max(1, this.config.env.RUNS_PARALLEL / Math.max(1, this.places.held()));
+    const parallel = Math.max(1, this.places.limit() / Math.max(1, this.places.held()));
     return epicEta(run.currentStep, own, tasks, table, parallel, now) ?? own;
   }
 

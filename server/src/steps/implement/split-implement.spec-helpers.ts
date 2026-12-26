@@ -38,7 +38,7 @@ export async function world(env: Record<string, string> = {}) {
   const app = await createTestApp({
     realImplement: true,
     realReview: false,
-    env,
+    env: { RUNS_PARALLEL: '4', ...env },
     sandbox: { stopRun: () => Promise.resolve('gone') },
   });
   return { app, ...instrument(app) };

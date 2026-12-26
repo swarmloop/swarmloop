@@ -20,6 +20,8 @@ export interface LaunchOwner {
   activeAttempt: string | null;
   startedBy?: string | null;
   parentRunId?: number | null;
+  /** The run's stored projects, the repository of the agent's kept need. An owner that is not a run has none. */
+  projects?: string | null;
   /** The agents to use, in fallback order, instead of the role list of the run's tier. */
   roleAgents?: Agent[];
   /** Records a launch that hit a provider limit, instead of a visit row of the run. */
@@ -72,8 +74,8 @@ export interface AgentLaunchRequest extends EffortFields {
   project?: ProjectLaunch;
   /** The project launch for another runtime. A launch that moves to another agent mounts that agent's CLI. */
   projectFor?: (runtime: RuntimeName) => Promise<ProjectLaunch | undefined>;
-  /** The step took the agent place for this call and its services: every launch of the call, relaunches and failover included, runs without taking another. */
-  placeHeld?: boolean;
+  /** The id of the start the step already holds for this call and its services: every launch of the call, relaunches and failover included, joins it and takes no place of its own. */
+  heldStart?: string;
   /** The readers of the launch's use, read only, by runtime. The launch uses the first entry of the runtime that runs. */
   helpers?: readonly Agent[];
   /** The launch may move to the next agent of its role when its runtime hits a provider limit. */

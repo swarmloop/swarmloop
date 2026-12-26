@@ -1,5 +1,6 @@
 import { basename } from 'path';
-import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore, waitingText } from '../checks/check-pool';
+import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore } from '../checks/check-pool';
+import { waitingText } from '../checks/places/check-places';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
 import { addCheckRows, keepsStateFiles } from '../checks/check-rows';
@@ -58,7 +59,7 @@ export class ProjectEnvironments extends ProjectPreparation {
     this.commands = deps.commands;
     this.pool = new CheckPool({
       config: deps.config,
-      checksParallel: () => deps.env().CHECKS_PARALLEL,
+      checksParallel: () => deps.env().CHECKS_PARALLEL ?? Infinity,
       readCores: () => deps.sandbox.machine(),
       holdCores: (cores) => deps.sandbox.holdCores(cores),
       sampleRenderer: (samples, index) => rendererSamples({ sandbox: deps.sandbox, clock: deps.clock }, samples, index),

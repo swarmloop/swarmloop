@@ -6,11 +6,15 @@ import { join } from 'path';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { ContainerDropped, ContainerGate } from '../../sandbox/containers/container-gate';
 import { heldSpawn } from '../../sandbox/containers/container-gate.spec-helpers';
+import { RunningWork } from '../../sandbox/containers/running-work';
+import { WorkRoom } from '../../sandbox/limits/work-room';
 import { AgentProcessRunner } from '../run/runner';
 import { RunStop } from '../run/stop';
 import { config, fakeChild, input, pricedStored, sandbox, stubbornChild } from '../run/runner.spec-helpers';
 
 type Child = EventEmitter;
+
+const GB = 1024 ** 3;
 
 /** Every way an agent start can wait or end, with one agent place: the place must be free once the launch is over. */
 async function setup(
@@ -21,13 +25,15 @@ async function setup(
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-places-'));
   mkdirSync(join(root, 'data'), { recursive: true });
   const cfg = config(root, { AGENTS_PARALLEL: 1, ...env });
-  const gate = new ContainerGate(cfg);
+  const room = new WorkRoom(new RunningWork());
+  room.useSize(() => ({ totalBytes: 14 * GB, cpus: 8 }));
+  const gate = new ContainerGate(cfg, room);
   const spawn = jest.fn(heldSpawn(gate, () => (children.shift() as () => Promise<Child>)()));
   const clock = new FakeClock();
   const runner = new AgentProcessRunner(cfg, clock, sandbox(spawn), new RunStop(), pricedStored());
   const run = (more: Partial<Parameters<typeof input>[1]> = {}) =>
     runner.run(input(root, { resumeChatId: null, ...patch, ...more }));
-  return { root, gate, run, clock };
+  return { root, gate, run, clock, room };
 }
 
 async function settle(): Promise<void> {
@@ -56,6 +62,46 @@ describe('an agent place after a launch ends', () => {
     open.emit('close', 0);
     await first;
     expect(placeOf(gate)).toEqual(noPlace);
+  });
+
+  it('counts the need of a start in the room while it runs and gives it back when it ends', async () => {
+    const open = fakeChild([], 0);
+    open.on = EventEmitter.prototype.on.bind(open);
+    const { gate, run, room } = await setup([() => Promise.resolve(open)]);
+    const launched = run({ need: { memoryBytes: 3 * GB, cpus: 1 } });
+    while (gate.agentWait('run1').running < 1) {
+      await settle();
+    }
+    expect(room.view()?.freeBytes).toBe(11 * GB);
+    open.emit('close', 0);
+    await launched;
+    expect(room.view()?.freeBytes).toBe(14 * GB);
+  });
+
+  it('joins a start the room already holds without taking a place, entering or leaving the room', async () => {
+    const open = fakeChild([], 0);
+    open.on = EventEmitter.prototype.on.bind(open);
+    const joined = fakeChild([], 0);
+    joined.on = EventEmitter.prototype.on.bind(joined);
+    const { gate, run, room } = await setup([() => Promise.resolve(open), () => Promise.resolve(joined)]);
+    const first = run();
+    while (gate.agentWait('run1').running < 1) {
+      await settle();
+    }
+    const start = 'run1/implement/services';
+    room.enter(start, { memoryBytes: 5 * GB, cpus: 1 }, 'agent');
+    const second = run({ withoutPlace: true, heldStart: start, need: { memoryBytes: 3 * GB, cpus: 1 } });
+    while (gate.running() < 2) {
+      await settle();
+    }
+    // Counted once: without the start id the launch would enter the room under its own id and take 3 GB more.
+    expect(room.view()?.freeBytes).toBe(9 * GB);
+    joined.emit('close', 0);
+    await second;
+    expect(room.has(start)).toBe(true);
+    expect(room.view()?.freeBytes).toBe(9 * GB);
+    open.emit('close', 0);
+    await first;
   });
 
   it('comes back after a normal end', async () => {
