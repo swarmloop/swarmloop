@@ -69,8 +69,8 @@ describe('a person asks the backlog planner for pictures of two screens', () => 
 
     await world.plan(design, ['home', 'settings']);
     const questions = await world.items(design);
-    expect(questions.map((item) => item.parts?.approval)).toEqual(['person', 'person']);
-    expect(questions.map((item) => item.parts?.attachments?.[0].name)).toEqual([
+    expect(questions.map((item) => item.parts?.approval)).toEqual(['person']);
+    expect(questions[0].parts?.attachments?.map((file) => file.name)).toEqual([
       'drawing-home-20x10-light.png',
       'drawing-settings-20x10-light.png',
     ]);
