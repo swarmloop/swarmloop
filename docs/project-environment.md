@@ -30,6 +30,7 @@ Give one of these; swarmloop reads the first it finds on the committed branch:
    | `screens` | The screens of the project, how to serve them and how to sign in. See [Screens and design](#screens-and-design). Optional. |
    | `design` | The project's design rules and who approves a picture of a page. See [Screens and design](#screens-and-design). Optional. |
    | `services` | The project's own containers (a database, a cache, a legacy system) that run beside its checks, its screens and the implementing agent: `compose` names the repository's compose file and `use` the services to start, with their extras. See [Services](#services). Optional. |
+   | `architecture` | Which check holds each rule of the architecture standard. See [Architecture section](#architecture-section). Optional. |
 
 2. `.devcontainer/devcontainer.json`, if the project already has one: `image`, or `build.dockerfile` with `build.context`, and `onCreateCommand`, `updateContentCommand` and `postCreateCommand` as the setup.
    Add the checks as `"customizations": { "swarmloop": { "checks": ["npm test"] } }`, and `"network": "setup"` there too if you want it. `features` and Docker Compose are not supported yet: put those tools in the Dockerfile.
@@ -133,6 +134,29 @@ Human review before merge does not by itself protect earlier CI execution.
 
 A project also puts its own rules in an `AGENTS.md` at the repository root; every step of every runtime gets that file, for every repository of a run.
 The instructions for every step are Markdown files in `skills/` of swarmloop, and a project may tailor them.
+
+## Architecture section
+
+A project that has checks names, in `architecture`, the check that holds each rule of the standard.
+Its shape is `{ "version": 1, "has": [...], "rules": { "<rule id>": <entry> } }`.
+`has` lists what the project has now: `database`, `api`, `accounts`, `pages`, `jobs` and `outside-services`.
+`rules` has one entry for each rule that applies to the version and to `has`; a project with an empty `has` writes only the rules that always apply.
+An entry has one of three forms:
+
+- `{ "check": "<name>", "proof": "<file>" }`: the shown name of a check of the project, or a list of names when a suite is split by area and each of them must run.
+  The proof is a test file of the repository, given as a path relative to its root, that gives the check a bad piece of code and passes only when the check refuses it.
+- `{ "review": "<why no check can hold it>" }`: a rule that only a reviewer reads by hand.
+- `{ "changed": "<the person's words>" }`: a rule the person changed, with no check and no proof.
+
+The checks step reads the section of the changed files itself, with no command of the project, and returns the work to implement when:
+
+- a change gives a repository its first checks and the section is missing;
+- a rule that applies has no entry;
+- a named check does not exist, or two checks share its name;
+- a proof is an absolute path, leaves the repository with `..`, or is not a file of the changed files.
+
+The return names each problem.
+A repository that had checks before and has no section is checked as before.
 
 ## Screens and design
 

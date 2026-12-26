@@ -17,11 +17,16 @@ function labelOf(command: string): string {
   return (words.length > 0 ? words.join(' ') : command.trim()).slice(0, MAX_NAME).trimEnd();
 }
 
+/** The name of a check before any suffix: its given name, else a short label of its command. */
+export function checkLabel(entry: CheckEntry): string {
+  return (typeof entry === 'string' ? undefined : entry.name) ?? labelOf(checkRun(entry));
+}
+
 /** The shown name of each check of one repository, in order: the given name, else a short label, unique in the list. */
 export function checkNames(entries: CheckEntry[]): string[] {
   const used = new Set<string>();
   return entries.map((entry) => {
-    const base = (typeof entry === 'string' ? undefined : entry.name) ?? labelOf(checkRun(entry));
+    const base = checkLabel(entry);
     let name = base;
     for (let n = 2; used.has(name); n++) {
       const suffix = ` ${n}`;

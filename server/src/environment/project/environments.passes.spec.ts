@@ -2,6 +2,7 @@ import { basename } from 'path';
 import type { RunEntity } from '../../history/entities';
 import { writeFiles } from '../../git/repo.spec-helpers';
 import { manifest, setup } from './environments.spec-helpers';
+import { RequiredCheckFailed } from './environments';
 
 const SERVER = 'npm test --prefix server';
 const AT = '2026-01-01T00:00:00.000Z';
@@ -288,5 +289,25 @@ describe('checks that passed on the same files', () => {
       await run.visit();
       expect(run.statuses()).toEqual(['skipped', 'skipped', 'passed']);
     });
+  });
+});
+
+describe('ProjectEnvironments architecture section', () => {
+  const headFiles = (extra: object = {}) => ({
+    '.swarmloop.json': JSON.stringify({ ...manifest, checks: ['npm test'], ...extra }),
+  });
+
+  it('returns a first set of checks with no architecture section, naming it', async () => {
+    const made = setup({ writes: true, config: { ...manifest, checks: [] } });
+    writeFiles(made.input.mounts[0].hostPath, headFiles());
+    const error = await made.service.check(made.input).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(RequiredCheckFailed);
+    expect((error as Error).message).toContain('no `architecture` section');
+    expect(made.stored.find((document) => document.kind === 'return')?.body).toContain('architecture');
+  });
+
+  it('passes a repository that already had checks and has no section', async () => {
+    const made = setup({ writes: true, config: { ...manifest, checks: ['npm test'] } });
+    await expect(made.service.check(made.input)).resolves.toMatchObject({ total: 1 });
   });
 });

@@ -244,6 +244,7 @@ export class ProjectPreparation {
       record: { ...record, image },
       origins,
       ...(named && source.ref ? { services: { config: services, commit: source.ref } } : {}),
+      ...(source.head ? { head: source.head } : {}),
     };
   }
 

@@ -1,5 +1,6 @@
 import { basename } from 'path';
 import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore, waitingText } from '../checks/check-pool';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
 import { addCheckRows, keepsStateFiles } from '../checks/check-rows';
@@ -13,6 +14,7 @@ import { recordReturnTree } from '../checks/return-tree';
 import { CHECKS_PASS, ENVIRONMENT, skipIfPassed } from '../checks/repo-pass';
 import { ImageBuildFailed } from '../image/project-image';
 import { HeadEnvironmentUnreadable } from '../checks/definition';
+import { architectureFailure } from './sections/architecture-section';
 import { ProjectPreparation, SetupFailed, type EnvironmentDeps } from './preparation';
 import type { CheckedRepo, CheckFailure, EnvironmentInput, FailedCommand, PreparedEnvironment } from './types';
 
@@ -114,6 +116,7 @@ export class ProjectEnvironments extends ProjectPreparation {
         failures.push({ repo: basename(mount.hostPath), body: `${basename(mount.hostPath)}: ${reason}`, repeated: '' });
         continue;
       }
+      failures.push(...(await this.sectionFailures(mount, prepared)));
       const entries = prepared?.record.config.checks ?? [];
       if (!prepared || entries.length === 0) {
         continue;
@@ -155,6 +158,12 @@ export class ProjectEnvironments extends ProjectPreparation {
       throw repeated ? new RequiredCheckRepeated(repeated.repeated) : new RequiredCheckFailed(body, failed);
     }
     return { passed, total, flaky };
+  }
+
+  /** The failure of the head's architecture section as a list: empty when the section holds or the head was not read. */
+  private async sectionFailures(mount: SandboxMount, prepared: PreparedEnvironment | null): Promise<CheckFailure[]> {
+    const failure = prepared && (await architectureFailure(mount, prepared));
+    return failure ? [failure] : [];
   }
 
   /** Records the passes of a repository, and what its commands answered: its failures, its flaky passes and how many passed. */
