@@ -85,24 +85,32 @@ export function storedContractKey(): Joi.ArraySchema {
   return Joi.array().items(Joi.alternatives().try(itemSchema(), text)).default([]);
 }
 
+/** The `contract` key of a reply that gives the items of the tasks it adds, with no default. */
+export function contractKey(): Joi.ArraySchema {
+  return Joi.array()
+    .items(itemSchema())
+    .description('one decision every subtask follows per item; the text keeps its line breaks');
+}
+
+/** The `keep` key of a reply that gives the kept capabilities of the tasks it adds, with no default. */
+export function keepKey(): Joi.ArraySchema {
+  return Joi.array()
+    .items(
+      Joi.object({
+        capability: Joi.string().required(),
+        proof: Joi.string().required().description('Its test, or "new <test>"'),
+        tasks: list().required().description('Ids of the tasks it touches'),
+      }),
+    )
+    .description('capabilities that only need their test rerun');
+}
+
 /** The schema keys of a split answer, shared by `plan` and `plan_improve`. A run asked for its tasks requires the change of each. */
 export function splitKeys(asked = false): Record<string, Joi.Schema> {
   return {
-    contract: Joi.array()
-      .items(itemSchema())
-      .default([])
-      .description('one decision every subtask follows per item; the text keeps its line breaks'),
+    contract: contractKey().default([]),
     tasks: Joi.array().items(taskSchema(asked)).default([]).description('the tasks, and no plan'),
-    keep: Joi.array()
-      .items(
-        Joi.object({
-          capability: Joi.string().required(),
-          proof: Joi.string().required().description('Its test, or "new <test>"'),
-          tasks: list().required().description('Ids of the tasks it touches'),
-        }),
-      )
-      .default([])
-      .description('capabilities that only need their test rerun'),
+    keep: keepKey().default([]),
   };
 }
 

@@ -45,7 +45,7 @@ describe('artifact catalog', () => {
   it('registers the requirement list and its coverage with their writers and readers', () => {
     expect(ARTIFACTS.requirementList).toMatchObject({
       kind: 'requirement_list',
-      writers: ['research', 'plan', 'plan-improve'],
+      writers: ['research', 'plan', 'plan-improve', 'implement'],
       readers: ['research', 'plan', 'plan-improve', 'code-review'],
     });
     expect(ARTIFACTS.requirementCoverage).toMatchObject({
@@ -62,6 +62,15 @@ describe('artifact catalog', () => {
     expect(ARTIFACTS.requirementCoverage.parse(ARTIFACTS.requirementCoverage.format(covered))).toEqual(covered);
     expect(ARTIFACTS.requirementList.summarize(list)).toBe('1 requirements: first');
     expect(ARTIFACTS.requirementCoverage.summarize([])).toBe('0 requirements');
+  });
+
+  it('registers the planner changes once, listed by implement, and round-trips them through their codec', () => {
+    const changes = [
+      { key: 'message-1', at: '2026-01-01T00:00:00Z', source: 'A person asked', answer: { decision: 'x' } },
+    ];
+    expect(ARTIFACTS.plannerChanges).toMatchObject({ kind: 'planner_changes', writers: ['implement'], external: true });
+    expect(ARTIFACTS.plannerChanges.parse(ARTIFACTS.plannerChanges.format(changes))).toEqual(changes);
+    expect(ARTIFACTS.plannerChanges.summarize(changes)).toBe('1 planner changes: A person asked');
   });
 
   it('registers the pages a run checks, written by research and by plan, and round-trips their names', () => {

@@ -3,9 +3,10 @@ import { defineResult, type ResultDefinition } from '../../result-definition';
 import { planKeys, STARTER_FIELDS, type PlanResult } from './plan';
 import { STEPS } from '../../../contract/steps/steps';
 import { keysFor, splitKeys, storedContractKey } from './split-fields';
+import { actionKeys, type PartActions } from '../starter/answer';
 
 /** What the planner hands back to a person: a short answer, and when the plan changes, the plan itself. */
-export interface PlanReplyResult extends Partial<Omit<PlanResult, 'questions'>> {
+export interface PlanReplyResult extends Partial<Omit<PlanResult, 'questions'>>, Partial<PartActions> {
   reply: string;
   /** What whoever started the run must decide, when the planner cannot settle it. */
   escalate?: string;
@@ -39,6 +40,8 @@ interface ReplyShape {
   acts?: boolean;
   /** The reply of a held run: the planner acts on it or passes it on. `part` is true for a part, which may also be skipped. */
   held?: { part: boolean };
+  /** The reply changes the parts with the actions of a part's answer, and carries no plan and no tasks: the run has parts that started. */
+  partActions?: true;
 }
 
 /** The actions a reply may give, one at a time. */
@@ -126,7 +129,7 @@ const heldActKeys = (part: boolean): Record<string, Joi.Schema> => ({
 
 function schemaOf(
   hidden: string[],
-  shape: Pick<ReplyShape, 'addTasksOnly' | 'finding' | 'acts' | 'held'>,
+  shape: Pick<ReplyShape, 'addTasksOnly' | 'finding' | 'acts' | 'held' | 'partActions'>,
   stored = false,
 ): Joi.ObjectSchema {
   const keys = {
@@ -136,7 +139,7 @@ function schemaOf(
     ...(shape.acts ? actKeys : {}),
     ...(shape.held ? { ...actKeys, ...heldActKeys(shape.held.part) } : {}),
   };
-  return Joi.object(keysFor(keys, hidden))
+  return Joi.object({ ...keysFor(keys, hidden), ...(shape.partActions ? actionKeys : {}) })
     .unknown(hidden.length > 0)
     .custom((value: PlanReplyResult, helpers) =>
       value.plan?.length && value.tasks?.length
@@ -163,18 +166,21 @@ const planReply = defineResult('plan_reply', schemaOf(['name', 'overview', 'ques
  * and a held reply is told of the reply, the actions and, for a part, the tasks to add. The kind is the same.
  */
 export function planReplyFor(shape: ReplyShape): ResultDefinition {
+  const noPlan = shape.partActions ? [...PLAN_KEYS, ...SPLIT_KEYS] : [];
   if (shape.held) {
     // A held reply passes the run on instead of escalating, so it is told of no escalation.
     const hiddenHeld = [
       ...PLAN_KEYS.filter((name) => name !== 'tasks' || !shape.held?.part),
+      ...noPlan,
       'requirements',
       'escalate',
     ];
     return { ...planReply, schema: schemaOf(hiddenHeld, shape) };
   }
   const hidden = shape.answerOnly
-    ? [...PLAN_KEYS, 'requirements']
+    ? [...PLAN_KEYS, ...noPlan, 'requirements']
     : [
+        ...noPlan,
         'name',
         'overview',
         'questions',
