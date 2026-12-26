@@ -40,6 +40,9 @@ export function expectedEnv(isolation: Pick<SwarmloopEnv, (typeof ISOLATION_KEYS
     ...validated,
     STEP_USD_MAX: optionalLimit(raw.STEP_USD_MAX),
     STEP_TOKEN_MAX: optionalLimit(raw.STEP_TOKEN_MAX),
+    CHECKS_PARALLEL: optionalLimit(raw.CHECKS_PARALLEL),
+    AGENTS_PARALLEL: optionalLimit(raw.AGENTS_PARALLEL),
+    RUNS_PARALLEL: optionalLimit(raw.RUNS_PARALLEL),
     // The retired retention value has no default: it reads as null until the environment gives one.
     LEGACY_RETAIN_DONE_DAYS: null,
     SWARMLOOP_REPOS: splitList(raw.SWARMLOOP_REPOS),

@@ -13,7 +13,7 @@ describe('a server restart in an epic', () => {
   const epic = epicMerges(() => flow, KEY);
 
   beforeEach(async () => {
-    flow = await createFlowHarness(KEY, { realHost: true, taskWorktrees: true });
+    flow = await createFlowHarness(KEY, { realHost: true, taskWorktrees: true, env: { RUNS_PARALLEL: '4' } });
   });
 
   afterEach(() => {

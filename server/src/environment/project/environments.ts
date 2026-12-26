@@ -59,7 +59,7 @@ export class ProjectEnvironments extends ProjectPreparation {
     this.commands = deps.commands;
     this.pool = new CheckPool({
       config: deps.config,
-      checksParallel: () => deps.env().CHECKS_PARALLEL,
+      checksParallel: () => deps.env().CHECKS_PARALLEL ?? Infinity,
       readCores: () => deps.sandbox.machine(),
       holdCores: (cores) => deps.sandbox.holdCores(cores),
       sampleRenderer: (samples, index) => rendererSamples({ sandbox: deps.sandbox, clock: deps.clock }, samples, index),

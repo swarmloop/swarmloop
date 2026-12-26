@@ -8,6 +8,7 @@ import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
 import type { Subtask } from '../../contract/steps/subtask';
 import { EpicPlacePort } from './epic-places';
+import type { SandboxService } from '../../sandbox/sandbox.service';
 import { PlaceKeeper, type KeptPlaces } from './place-keeper';
 import { dueEpic, epicWorks } from './place-epics.spec-helpers';
 import { epicSource, type PlaceEntry, type PlaceOffer } from './place-line';
@@ -15,11 +16,13 @@ import { epicSource, type PlaceEntry, type PlaceOffer } from './place-line';
 type Db = Awaited<ReturnType<typeof repositoryDatabase>>;
 
 async function withKeeper(
-  parallel: number,
+  parallel: number | null,
   body: (keeper: PlaceKeeper, db: Db, kept: KeptPlaces[]) => Promise<void>,
+  machine?: { cpus: number },
 ): Promise<void> {
   const db = await repositoryDatabase({ RUNS_PARALLEL: parallel });
-  const keeper = new PlaceKeeper(db.app.get(RunRepository), db.config);
+  const sandbox = { knownMachine: () => machine } as unknown as SandboxService;
+  const keeper = new PlaceKeeper(db.app.get(RunRepository), db.config, sandbox);
   const kept: KeptPlaces[] = [];
   keeper.onKept((one) => kept.push(one));
   try {
@@ -52,6 +55,34 @@ const epic = (key: string, backlogId: number | null, position: number | null, ru
 const parts = (count: number): Subtask[] => entries(count).map(({ id }) => ({ id }) as Subtask);
 
 describe('PlaceKeeper', () => {
+  it.each([
+    [undefined, 1],
+    [8, 4],
+    [3, 1],
+    [1, 1],
+  ])('with an empty RUNS_PARALLEL and %s CPUs the limit is %i', async (cpus, limit) => {
+    await withKeeper(
+      null,
+      (keeper) => Promise.resolve(expect(keeper.limit()).toBe(limit)),
+      cpus ? { cpus } : undefined,
+    );
+  });
+
+  it('hands out half of Docker CPUs when RUNS_PARALLEL is empty', async () => {
+    await withKeeper(
+      null,
+      async (keeper) => {
+        const grant = (await keeper.take([offer('backlog:1', 'backlog:1', 6)])).get('backlog:1');
+        expect(grant?.places).toBe(4);
+      },
+      { cpus: 8 },
+    );
+  });
+
+  it('keeps a set RUNS_PARALLEL whatever Docker has', async () => {
+    await withKeeper(2, (keeper) => Promise.resolve(expect(keeper.limit()).toBe(2)), { cpus: 8 });
+  });
+
   it('keeps no more places than are free for two epics and a backlog that take together', async () => {
     await withKeeper(4, async (keeper, db) => {
       await holding(db, 'busy');

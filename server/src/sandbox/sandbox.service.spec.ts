@@ -50,8 +50,9 @@ describe('SandboxService memory cap', () => {
   function service(
     info: (args: string[]) => Promise<string> | string = () => `4 ${3 * GB}`,
     spawnFails = false,
+    env: Parameters<typeof testEnv>[0] = {},
   ): SandboxService {
-    const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
+    const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1, ...env })));
     sandbox.useDocker(async (args) => {
       if (args[0] === 'info') {
         return info(args);
@@ -251,6 +252,13 @@ describe('SandboxService memory cap', () => {
 
     it('gives agents in a project image a slice each, in turns over all the cores', async () => {
       const sandbox = service(eight);
+      await sandbox.spawn(launch('plan', { project: { ...projectLaunch, shell: undefined } }));
+      await sandbox.spawn(launch('implement', { project: { ...projectLaunch, shell: undefined } }));
+      expect(runs.map(cores)).toEqual(['0-3', '4-7']);
+    });
+
+    it('gives agents a slice of four cores each when CHECKS_PARALLEL is empty', async () => {
+      const sandbox = service(eight, false, { CHECKS_PARALLEL: null });
       await sandbox.spawn(launch('plan', { project: { ...projectLaunch, shell: undefined } }));
       await sandbox.spawn(launch('implement', { project: { ...projectLaunch, shell: undefined } }));
       expect(runs.map(cores)).toEqual(['0-3', '4-7']);

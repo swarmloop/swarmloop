@@ -71,7 +71,7 @@ export class MachineLimits {
 
   /** The cores an agent or setup container may use: its share in turns, without the cores a browser check holds. A check's cores come from the check line. */
   coreSlice(given: Pick<SandboxLaunch, 'project' | 'checkPlace'>): CpuSlice | undefined {
-    const parallel = this.config?.env.CHECKS_PARALLEL ?? Number(readDefaultSettings().CHECKS_PARALLEL);
+    const parallel = this.config?.env.CHECKS_PARALLEL ?? Infinity;
     const machine = this.knownMachine();
     const size = agentSliceSize(machine?.cpus ?? 1, parallel);
     return this.coreTurns.sliceFor(machine, size, this.heldCores, given);

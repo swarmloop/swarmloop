@@ -1,9 +1,10 @@
 import type { OnModuleDestroy } from '@nestjs/common';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { RunRepository } from '../../history/runs/run.repository';
+import { SandboxService } from '../../sandbox/sandbox.service';
 import { betweenPasses } from '../../steps/shared/epics/epic-between-passes';
 import type { PlaceGrant } from '../../steps/shared/epics/epic-places';
 import { epicKeyOf, handOverTurns, orderEntries, type LineEntry, type PlaceEntry, type PlaceOffer } from './place-line';
@@ -24,7 +25,7 @@ interface Standing {
 }
 
 /**
- * The one keeper of the places of RUNS_PARALLEL. A backlog's tasks and an epic's parts stand in one line, and a
+ * The one keeper of the places of RUNS_PARALLEL, or of half of Docker's CPUs (at least 1) when it is empty. A backlog's tasks and an epic's parts stand in one line, and a
  * hand-out gives the free places over it, one hand-out at a time. A place it gives is kept for its source until the
  * source starts the run and releases it, so two passes that run together never get the same place.
  */
@@ -43,6 +44,7 @@ export class PlaceKeeper implements OnModuleDestroy {
   constructor(
     private readonly runs: RunRepository,
     private readonly config: AppConfig,
+    @Optional() private readonly sandbox?: SandboxService,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -82,12 +84,18 @@ export class PlaceKeeper implements OnModuleDestroy {
     });
   }
 
+  /** The runs that may work at once: RUNS_PARALLEL, else half of Docker's CPUs, at least 1, and 1 until Docker has answered. */
+  limit(): number {
+    const machine = this.sandbox?.knownMachine();
+    return this.config.env.RUNS_PARALLEL ?? (machine ? Math.max(1, Math.floor(machine.cpus / 2)) : 1);
+  }
+
   /**
    * The places held on the server and kept for sources, as of the last hand-out. A kept place counts only while it fits
    * the limit: a source that started its run and has not released the place yet already shows in the held count.
    */
   held(): number {
-    return Math.max(this.heldNow, Math.min(this.heldNow + this.keptTotal(), this.config.env.RUNS_PARALLEL));
+    return Math.max(this.heldNow, Math.min(this.heldNow + this.keptTotal(), this.limit()));
   }
 
   /**
@@ -95,7 +103,7 @@ export class PlaceKeeper implements OnModuleDestroy {
    * restart, every place counts as free, so a caller with ready work asks `take` and gets the real count.
    */
   available(source: string): number {
-    return (this.kept.get(source) ?? 0) + (this.freeNow ?? this.config.env.RUNS_PARALLEL);
+    return (this.kept.get(source) ?? 0) + (this.freeNow ?? this.limit());
   }
 
   /** True when `source` has entries in the line: a later hand-out serves them and wakes the source. */
@@ -142,7 +150,7 @@ export class PlaceKeeper implements OnModuleDestroy {
     const asleep = await this.settleEpics(callers);
     if (this.line.size === 0 && this.kept.size === 0 && changed.size === 0) return;
     const held = await this.runs.heldPlaces();
-    const free = Math.max(0, this.config.env.RUNS_PARALLEL - held - this.keptTotal());
+    const free = Math.max(0, this.limit() - held - this.keptTotal());
     const { chosen, last } = handOverTurns(this.turns(asleep), this.lastServed, free);
     let given = 0;
     for (const [source, entries] of chosen) {
