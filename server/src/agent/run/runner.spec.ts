@@ -573,9 +573,11 @@ describe('AgentProcessRunner ended early', () => {
       const at = launch.command.indexOf('--append-system-prompt-file');
       expect(launch.command[at + 1]).toBe('/work/brief/instructions/implement.md');
       expect(at).toBeLessThan(launch.command.length - 1);
-      expect(promptArg(launch)).not.toContain('the skill');
     }
     expect(claudeRun.launches).toHaveLength(2);
+    // The chat it resumes holds no note of these instructions, so that launch repeats them at the head; the new chat holds them already.
+    expect(promptArg(claudeRun.launches[0])).toContain('the skill');
+    expect(promptArg(claudeRun.launches[1])).not.toContain('the skill');
     expect(resumeArg(claudeRun.launches[1])).toBeNull();
     const cursorRun = await start('missing-chat-cursor', [missing, { chunks: [doneStream('done')] }], {
       instructions: 'the skill',
