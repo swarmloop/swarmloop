@@ -5,6 +5,7 @@ import { input } from '../core/input/pipe';
 import type { LiveWatches } from '../live/watch-registry';
 import type { WorkOwner } from '../core/runtime/background-work';
 import {
+  checksWatchMessage,
   emptyWatchMessage,
   figuresWatchMessage,
   runKeyWatchMessage,
@@ -87,6 +88,14 @@ export abstract class LiveWatchHandlers {
     @MessageBody(input(figuresWatchMessage)) query: { tz: number } | null,
   ): Promise<WatchAck> {
     return this.watchRead(client, 'figures', query);
+  }
+
+  @SubscribeMessage('checks')
+  watchChecks(
+    @ConnectedSocket() client: LiveSocket,
+    @MessageBody(input(checksWatchMessage)) query: { backlog: string; tz: number } | null,
+  ): Promise<WatchAck> {
+    return this.watchRead(client, 'checks', query);
   }
 
   @SubscribeMessage('signIn')
