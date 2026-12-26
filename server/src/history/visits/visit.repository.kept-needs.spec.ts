@@ -48,13 +48,13 @@ async function endVisit(withPeaks: boolean, others: number) {
 }
 
 describe('VisitRepository kept needs', () => {
-  it('writes the kept rows of a visit end in two statements and reads them for the next start in one', async () => {
+  it('writes the kept rows of a visit end in one statement and reads them for the next start in one', async () => {
     const without = await endVisit(false, 0);
     const written = await endVisit(true, 0);
 
     const keptStatements = written.statements.filter((text) => text.includes('kept_needs'));
-    expect(written.statements.length - without.statements.length).toBe(2);
-    expect(keptStatements).toHaveLength(2);
+    expect(written.statements.length - without.statements.length).toBe(1);
+    expect(keptStatements).toHaveLength(1);
     expect(written.statements.filter((text) => text.includes('resource_samples'))).toHaveLength(1);
     expect(without.statements.filter((text) => text.includes('kept_needs'))).toHaveLength(0);
     expect(written.findings).toEqual([]);
