@@ -12,6 +12,7 @@ import { DocumentEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
+import { REASON } from '../../contract/reasons/reason-words';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
@@ -21,6 +22,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { git } from '../../testing/runs.spec-helpers';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
+import { EpicPlaces } from '../shared/epics/epic-places';
 import { handoffText } from '../shared/visits/handoff';
 import {
   FakeHost,
@@ -91,6 +93,16 @@ describe('split implement', () => {
     expect((await parentState(app)).reason).toMatchObject({ code: ERROR_CODES.SUBTASKS_RUNNING });
   });
 
+  it('the split pass claims its implement with runner split', async () => {
+    const built = await world();
+    app = built.app;
+    await seedParent(app, [task('a')]);
+
+    await pass(app);
+
+    expect((await app.app.get(RunRepository).findRun(KEY))?.runner).toBe('split');
+  });
+
   it('names each waiting subtask and what it waits on in the reason of the parent and in its note', async () => {
     const built = await world();
     app = built.app;
@@ -110,19 +122,98 @@ describe('split implement', () => {
     expect((await parentState(app)).reason?.message).toContain('a waits for b: withHostRetries');
   });
 
-  it('runs at most SUBTASKS_PARALLEL tasks at once', async () => {
-    const built = await world();
+  it('starts as many ready parts as the keeper grants', async () => {
+    const built = await world({ RUNS_PARALLEL: '3' });
     app = built.app;
     await seedParent(app, [task('a'), task('b'), task('c'), task('d')]);
 
     await pass(app);
     expect(built.launched).toHaveLength(3);
     expect(await statuses(app)).toEqual({ a: 'running', b: 'running', c: 'running', d: 'waiting' });
+    expect((await tasksOf(app))[3]?.note).toBe('waits for a free place: 3 of RUNS_PARALLEL');
 
     await setStatus(app, 'a', 'merged');
+    await finish(app, 'a');
+    await settle(app);
     await pass(app);
     expect(built.launched).toHaveLength(4);
     expect(await statuses(app)).toMatchObject({ a: 'merged', d: 'running' });
+  });
+
+  it('starts its first part with RUNS_PARALLEL 1 when nothing else works, its own pass not counted', async () => {
+    const built = await world({ RUNS_PARALLEL: '1' });
+    app = built.app;
+    await seedParent(app, [task('a'), task('b')]);
+
+    await pass(app);
+
+    expect(built.launched).toEqual([`${KEY}-a`]);
+    expect((await tasksOf(app))[1]?.note).toBe('waits for a free place: 1 of RUNS_PARALLEL');
+  });
+
+  it('stores a part as queued before its start is sent', async () => {
+    const built = await world();
+    app = built.app;
+    await seedParent(app, [task('a')]);
+
+    await pass(app);
+
+    expect(built.startCodes[`${KEY}-a`]).toBe(REASON.queued);
+  });
+
+  it('is quiet and writes nothing with no kept or free place', async () => {
+    const built = await world({ RUNS_PARALLEL: '1' });
+    app = built.app;
+    await seedParent(app, [task('a'), task('b')]);
+    await pass(app);
+    await settle(app);
+    const documents = app.app.get(DocumentRepository);
+    const body = await documents.latestBody(KEY, 'subtasks');
+    const state = await parentState(app);
+
+    const result = await pass(app);
+
+    expect(result.message).toBe(`${KEY} has nothing new`);
+    expect(built.launched).toEqual([`${KEY}-a`]);
+    expect(await documents.latestBody(KEY, 'subtasks')).toBe(body);
+    expect(await parentState(app)).toEqual(state);
+  });
+
+  it('is not quiet for an epic whose ready parts are outside the line, and puts them in it', async () => {
+    const built = await world({ RUNS_PARALLEL: '1' });
+    app = built.app;
+    await seedParent(app, [task('a'), task('b')]);
+    await pass(app);
+    await settle(app);
+    const places = app.app.get(EpicPlaces);
+    const parent = (await app.app.get(RunRepository).findRun(KEY))!;
+    expect(places.standing(parent)).toBe(true);
+    // A restart leaves the keeper's line empty while the parts still hold every place.
+    await places.take(parent, []);
+    expect(places.available(parent)).toBe(0);
+    expect(places.standing(parent)).toBe(false);
+
+    const result = await pass(app);
+
+    expect(result.message).not.toBe(`${KEY} has nothing new`);
+    expect(places.standing(parent)).toBe(true);
+  });
+
+  it('hands the place of a part that went to CI to the next ready part without a timer tick', async () => {
+    const built = await world({ RUNS_PARALLEL: '1' });
+    app = built.app;
+    await seedParent(app, [task('a'), task('b')]);
+    await pass(app);
+    expect(built.launched).toEqual([`${KEY}-a`]);
+
+    await app.app
+      .get(RunRepository)
+      .change(`${KEY}-a`, (run) =>
+        writeRunState(run, { status: 'running', currentStep: 'pipeline', ownerPid: process.pid }),
+      );
+    await settle(app);
+
+    expect(built.launched).toEqual([`${KEY}-a`, `${KEY}-b`]);
   });
 
   it('starts a task only when its dependencies are merged or skipped', async () => {
@@ -380,7 +471,7 @@ describe('split implement', () => {
   });
 
   it('waits on a held part as running, keeps its start, and sends it again once the door takes it', async () => {
-    const built = await world();
+    const built = await world({ RUNS_PARALLEL: '1' });
     app = built.app;
     const parent = await seedParent(app, [task('a')]);
     await pass(app);
@@ -399,7 +490,9 @@ describe('split implement', () => {
     expect(await app.app.get(DocumentRepository).latestBody(part.key, ARTIFACTS.partStart.kind)).toBe(
       ARTIFACTS.partStart.format(start),
     );
+    expect(storedState(await child(app, 'a')).reason?.code).toBe(REASON.queued);
 
+    // The one place is the part's own: a start that goes on does not ask the keeper for another.
     await pass(app);
 
     expect(accept).toHaveBeenLastCalledWith('resume', part.key, expect.anything(), { idempotencyKey: start.key });

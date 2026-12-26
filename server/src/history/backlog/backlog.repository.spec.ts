@@ -1,7 +1,5 @@
 import { DataSource } from 'typeorm';
 import { backlogLine } from '../../contract/backlog/backlog';
-import { ERROR_CODES } from '../../contract/reasons/error-codes';
-import { REASON } from '../../contract/reasons/reason-words';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { reportOf } from '../../testing/query-count.spec-helpers';
 import { RunEntity } from '../entities';
@@ -459,61 +457,6 @@ describe('BacklogRepository', () => {
       expect(await query(`SELECT key FROM runs WHERE key = 'gone-1'`)).toEqual([]);
       expect(await query('SELECT COUNT(*) AS n FROM run_dependencies')).toEqual([{ n: 0 }]);
       expect(await query('SELECT COUNT(*) AS n FROM flows')).toEqual([{ n: 1 }]);
-    }));
-
-  it('counts a place only for a task whose run or a subtask of its run has a step going', () =>
-    withBacklogs(async (backlogs, db) => {
-      const id = (await seedBacklog(backlogs)).id as number;
-      await backlogs.saveTask(task(id, 'idle'));
-      await backlogs.saveTask(task(id, 'working'));
-      await backlogs.saveTask(task(id, 'waiting'));
-      await backlogs.saveTask(task(id, 'failed'));
-      await backlogs.saveTask(task(id, 'stopped'));
-      const parent = await backlogs.saveTask(task(id, 'parent'));
-      await backlogs.saveTask(task(id, 'merged', { status: 'merged' }));
-      await backlogs.saveTask(task(id, 'agent'));
-      await backlogs.saveTask(task(id, 'paused'));
-      await backlogs.saveTask(task(id, 'answers'));
-      await backlogs.saveTask(task(id, 'cooldown'));
-      const epic = await backlogs.saveTask(task(id, 'epic'));
-      await startRun(db, 'working-1');
-      await startRun(db, 'waiting-1', { status: 'waiting', currentStep: 'implement' });
-      await startRun(db, 'failed-1', { status: 'failed', currentStep: 'implement' });
-      await startRun(db, 'stopped-1', { status: 'stopped', currentStep: 'implement' });
-      await startRun(db, 'parent-1', { status: 'waiting', currentStep: 'implement' });
-      const runs = db.app.get(RunRepository);
-      await runs.openSubtask('parent-1-sub', parent.id as number, 'sub');
-      await startRun(db, 'parent-1-sub');
-      const agentWait = {
-        status: 'running',
-        currentStep: 'implement',
-        facts: { startWait: { code: REASON.agentPlace, message: 'Waiting for a free agent place' } },
-      } as const;
-      await startRun(db, 'agent-1', agentWait);
-      await startRun(db, 'paused-1', {
-        status: 'waiting',
-        currentStep: 'implement',
-        reason: { code: REASON.serverPause, message: 'The server is paused' },
-      });
-      // A reason stored with no `on` is read by its code's row, as readReason reads it.
-      await db.app
-        .get(DataSource)
-        .query(
-          `UPDATE runs SET state_reason = '{"code":"SERVER_PAUSE","message":"The server is paused"}' WHERE key = 'paused-1'`,
-        );
-      await startRun(db, 'answers-1', { status: 'waiting', currentStep: 'implement', facts: { needsAnswers: true } });
-      await startRun(db, 'cooldown-1', {
-        status: 'waiting',
-        currentStep: 'implement',
-        reason: { code: ERROR_CODES.RUNTIME_LIMIT, message: 'limit' },
-      });
-      await startRun(db, 'epic-1', { status: 'waiting', currentStep: 'implement' });
-      await runs.openSubtask('epic-1-sub', epic.id as number, 'sub');
-      await runs.openSubtask('epic-1-sub-2', epic.id as number, 'sub');
-      await startRun(db, 'epic-1-sub', agentWait);
-      await startRun(db, 'epic-1-sub-2', agentWait);
-
-      expect(await backlogs.heldPlaces()).toBe(5);
     }));
 
   it('shows the settled status a task keeps over the state of its run', () =>

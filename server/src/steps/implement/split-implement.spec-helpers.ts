@@ -46,16 +46,19 @@ export async function world(env: Record<string, string> = {}) {
 
 function instrument(app: TestApp) {
   const launched: string[] = [];
+  /** The stored reason code of each part's run at the moment its start was sent. */
+  const startCodes: Record<string, string | undefined> = {};
   const original = app.pipeline.startDetached.bind(app.pipeline);
   jest.spyOn(app.pipeline, 'startDetached').mockImplementation(async (key, ...rest) => {
     if (key === KEY) return original(key, ...rest);
     launched.push(key);
     // A real start leaves an attempt on the run, which is how a pass knows the run has started.
     const child = await app.app.get(RunRepository).findRun(key);
+    if (child) startCodes[key] = storedState(child).reason?.code;
     if (child) await app.app.get(VisitRepository).finishVisit(child, { ...repositoryVisit(), step: 'requirements' });
     return { exitCode: 0, message: `${key} started` };
   });
-  return { launched };
+  return { launched, startCodes };
 }
 
 export async function seedParent(app: TestApp, tasks: Subtask[]) {

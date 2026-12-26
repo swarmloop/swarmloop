@@ -79,7 +79,7 @@ async function finish(app: TestApp, key: string, iid: number): Promise<void> {
 
 const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-/** The flow of two split runs under a limit of 4 agents, with every subtask run launched and waiting. */
+/** The flow of two split runs under a limit of 4 agents, with every subtask run launched and waiting: RUNS_PARALLEL leaves a place for each of the 6. */
 async function twoSplitRuns(): Promise<{
   flow: Awaited<ReturnType<typeof createFlowHarness>>;
   app: TestApp;
@@ -87,7 +87,10 @@ async function twoSplitRuns(): Promise<{
   gate: ContainerGate;
 }> {
   const agents = new GatedAgents();
-  const flow = await createFlowHarness(PARENTS[0], { env: { AGENTS_PARALLEL: '4' }, runner: agents });
+  const flow = await createFlowHarness(PARENTS[0], {
+    env: { AGENTS_PARALLEL: '4', RUNS_PARALLEL: '6' },
+    runner: agents,
+  });
   const { app } = flow;
   try {
     flow.fastWaits();

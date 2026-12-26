@@ -68,8 +68,7 @@ export interface SwarmloopEnv extends CodeHostServerEnv, CodeHostLoginEnv, Runti
   EPIC_REPLAN_EVERY_MERGE: boolean;
   SPLIT: 'auto' | 'off';
   SPLIT_MAX_TASKS: number;
-  SUBTASKS_PARALLEL: number;
-  BACKLOG_PARALLEL: number;
+  RUNS_PARALLEL: number;
   SWARMLOOP_ROOT: string | undefined;
   CHECKOUTS_ROOT: string | undefined;
   SWARMLOOP_API_PORT: number;
@@ -145,6 +144,17 @@ function warnRetiredReadList(config: ConfigService): void {
   }
 }
 
+/** The two limits on runs became one: `RUNS_PARALLEL` bounds every run on the server. */
+function warnRetiredRunLimits(config: ConfigService): void {
+  const set = ['SUBTASKS_PARALLEL', 'BACKLOG_PARALLEL'].filter((name) => config.get(name) !== undefined);
+  if (set.length === 0) {
+    return;
+  }
+  new Logger('Config').warn(
+    `${set.join(' and ')} ${set.length > 1 ? 'are' : 'is'} no longer read: RUNS_PARALLEL bounds every run on the server`,
+  );
+}
+
 function readStrings<Key extends string>(config: ConfigService, keys: readonly Key[]): Record<Key, string> {
   return Object.fromEntries(keys.map((key) => [key, config.getOrThrow<string>(key)])) as Record<Key, string>;
 }
@@ -168,6 +178,7 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys, adapterKey
   warnIgnoredAgentEnv(config);
   warnRetiredBudgets(config);
   warnRetiredReadList(config);
+  warnRetiredRunLimits(config);
   const root = config.get<string>('SWARMLOOP_ROOT');
   const checkoutsRoot = config.get<string>('CHECKOUTS_ROOT');
   const env = {
@@ -221,8 +232,7 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys, adapterKey
     EPIC_REPLAN_EVERY_MERGE: config.getOrThrow<boolean>('EPIC_REPLAN_EVERY_MERGE'),
     SPLIT: config.getOrThrow<'auto' | 'off'>('SPLIT'),
     SPLIT_MAX_TASKS: config.getOrThrow<number>('SPLIT_MAX_TASKS'),
-    SUBTASKS_PARALLEL: config.getOrThrow<number>('SUBTASKS_PARALLEL'),
-    BACKLOG_PARALLEL: config.getOrThrow<number>('BACKLOG_PARALLEL'),
+    RUNS_PARALLEL: config.getOrThrow<number>('RUNS_PARALLEL'),
     SWARMLOOP_ROOT: root ? root : undefined,
     CHECKOUTS_ROOT: checkoutsRoot ? checkoutsRoot : undefined,
     SWARMLOOP_API_PORT: config.getOrThrow<number>('SWARMLOOP_API_PORT'),
