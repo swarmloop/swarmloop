@@ -26,7 +26,7 @@ Rule 10.
     That Rebase is keyed by the wait (its `since`) and the heads, so a task that is skipped on unchanged heads still wakes the run.
     An epic that the epic's main move takes is not moved while its task waits for a task; once the task is settled, the epic's main move sends it one Rebase per wait (its `since` in the key), also on heads it already holds, so a skipped task wakes it too.
     An epic held while its parts were blocked records those parts for that wait.
-    Once its task is settled, its main move first resumes the parts still blocked as a person's Resume does, then sends its Rebase once its parts are idle.
+    Once its task is settled, its main move first resumes the parts still blocked as a person's Resume does, then sends its Rebase.
     A part that blocks again is held by its epic's planner;
   - a free place;
   - a backlog task's turn: a planned run, a backlog task that has not started.

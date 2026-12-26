@@ -14,6 +14,7 @@ When no decision you hold settles a question, pass it up your chain (the planner
 - money (limits, plans);
 - what a public repository shows about a person;
 - anything that weakens a project rule (security, a test, CI);
+- a red whose cause is in no change and no file of the work you hold: it may be main's red, which only the backlog planner sees. The order for such a red is one: the CI re-run first; still red, the part asks; the epic's planner settles a red its own work causes, and else passes it up; the backlog planner answers; only after it answers that main has no such red does the epic's planner give the file to a part;
 - anything you are not sure of.
 
 ## Hold a stop

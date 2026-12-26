@@ -19,6 +19,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 | pipeline | server | Waits for CI on the head commit of each project that has CI. A red job goes back to implement with its trace (see [commit, merge request and CI](commit-merge-request-and-ci.md)). | next (done); return to implement; back to code-review |
 | done | — | The run waits for its merge (see [merge](merge.md)). | — |
 
+**The start of a step.**
+Every step start goes through the run driver, and it waits for the moves of its run to end first (see [base moves and conflicts](base-moves-and-conflicts.md)), so a step opens the moved tree: a start by a command, by the driver after a planner's answer, by a planner's turn or by a person.
+From the moment no move is in flight until its step ends, the run reads as stepping (`RunMoves.beginStep`), and a move sent then does not touch its tree.
+
 **Where a repository lives.**
 A remote repository is picked by owner and name (`acme/team/app`, the label the picker shows) and placed in the checkout folder of its bare name, or in `<name>-<owner>` (the owner path with `/` turned into `-`) when another repository holds the bare name. `RemoteRepositories.clone` is the one clone path: it takes an `owner/name`, or a bare name that one repository has, and returns the folder (`steps/prepare/checkout-placement.ts` chooses it).
 A run's projects and a backlog's repositories end up holding folder names: the requirements step clones the picks and stores the folders, and creating a backlog and adding a repository to one (see [backlog](backlog.md)) do the same through the same call.

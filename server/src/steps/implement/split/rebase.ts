@@ -14,6 +14,11 @@ export function mainMovedNote(main: string): string {
   return `${REBASED_PREFIX} after main moved on (${main})`;
 }
 
+/** The words that say why a task was moved onto an epic whose branch moved for any other reason. */
+export function epicMovedNote(): string {
+  return `${REBASED_PREFIX} onto the epic's new tip`;
+}
+
 /** The words that say why a task was moved onto the feature branch. */
 function rebasedNote(sibling: string, files: string[]): string {
   return `rebased onto the epic after ${sibling} merged${files.length > 0 ? ` (conflict in ${files.join(', ')})` : ''}`;

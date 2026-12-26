@@ -19,5 +19,12 @@ Rule 6, one path:
 5. The resolution goes through checks and review.
 6. Publish the rebased branch, and move the run's children onto it.
 
+No rebase of an epic waits for its parts: a clean rebase of an epic, whoever sends it, moves its open parts onto the new tip (see [epics](epics.md)).
+A move and a step of one run never overlap.
+`RunMoves` keeps every move of a run in flight from when it is sent (a rebase command, from its acceptance) until it ends, and a step start of that run waits for it (see [steps one by one](steps-one-by-one.md)).
+When a move runs, it looks again whether the run works or a step of it is under way (`RunMoves.stepping`): a part its parent moves then keeps its tree, and the move becomes its pending rebase, taken before its next step.
+Any other sender (a person, a planner, the epic's main move) is refused as a running run is, the refusal that frees the command's key, so the sender tries again.
+A server that stops in the middle of a move goes on with it, and the step still waits for it.
+
 The journal makes a rebase that a crash cut finish or roll back.
 Every git operation on a worktree takes that worktree's lock, so two operations never touch one worktree at once.

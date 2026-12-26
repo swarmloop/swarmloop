@@ -50,6 +50,7 @@ import { WorkspaceGuard } from '../pipeline/lifecycle/workspace-guard';
 import { RunAuthor } from '../steps/shared/reports/run-author';
 import { RebasedPublisher } from '../steps/shared/publishing/rebased-publisher';
 import { RunRebase, RunRebaseEnvironment } from '../steps/run-rebase';
+import { RunMoves } from '../steps/shared/base-moves/run-moves';
 import { RunNames } from '../steps/shared/reports/run-names';
 import { MergeRequestDrafts } from '../steps/merge-request/draft';
 
@@ -119,6 +120,7 @@ export async function boot(
       RunStop,
       RunRebaseService,
       RunRebase,
+      RunMoves,
       {
         provide: RunNames,
         useFactory: (documents: DocumentRepository, config: AppConfig, runs: RunRepository) =>
