@@ -21,6 +21,7 @@ import { KeptMedians1802100000000 } from './1802100000000-kept-medians';
 import { OpenReads1802200000000 } from './1802200000000-open-reads';
 import { RangeIndexes1802300000000 } from './1802300000000-range-indexes';
 import { FlakyRepository1802400000000 } from './1802400000000-flaky-repository';
+import { RunRunner1802500000000 } from './1802500000000-run-runner';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -49,5 +50,6 @@ export function postgresMigrations(root: string): MigrationClass[] {
     OpenReads1802200000000,
     RangeIndexes1802300000000,
     FlakyRepository1802400000000,
+    RunRunner1802500000000,
   ];
 }

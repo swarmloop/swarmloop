@@ -38,8 +38,11 @@ import { SplitMerge } from '../steps/implement/split/merge';
 import { SplitRebase } from '../steps/implement/split/rebase';
 import { EpicRound } from '../steps/shared/epics/epic-round';
 import { EpicTasksMove } from '../steps/shared/epics/epic-tasks-move';
-import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
-import { SubtaskPort } from './subtasks/port';
+import { EpicPlaces } from '../steps/shared/epics/epic-places';
+import { subtaskExports, subtaskProviders } from './subtasks/subtask-providers';
+import { EpicPlacePort } from './places/epic-places';
+import { PlaceKeeper } from './places/place-keeper';
+import { PlaceWakes } from './places/place-wakes';
 import { PlanImproveStep } from '../steps/plan-improve/plan-improve.step';
 import { PipelineStep } from '../steps/pipeline/pipeline.step';
 import { PlanStep } from '../steps/plan/plan.step';
@@ -187,8 +190,11 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     SplitRebase,
     EpicTasksMove,
     EpicRound,
-    SubtaskPort,
-    { provide: SubtaskOps, useExisting: SubtaskPort },
+    ...subtaskProviders,
+    PlaceKeeper,
+    PlaceWakes,
+    EpicPlacePort,
+    { provide: EpicPlaces, useExisting: EpicPlacePort },
     ImplementImproveStep,
     ChecksStep,
     CodeReviewStep,
@@ -302,7 +308,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     BacklogStartPort,
     PlannerRunPort,
     PlannerTurnActions,
-    SubtaskPort,
+    ...subtaskExports,
     EpicTasksMove,
     Housekeeping,
     WorkspaceGuard,

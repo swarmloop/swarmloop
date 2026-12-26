@@ -49,11 +49,12 @@ export function claimedRow(
   key: string,
   step: string,
   attemptId: string,
+  runner: RunEntity['runner'] = 'agent',
 ): RunEntity {
   const now = clock.iso();
   return create({
     key,
-    ...claimedColumns(step, attemptId),
+    ...claimedColumns(step, attemptId, runner),
     runtime: agentFor(config.env, null, 'implement').runtime,
     codeHost: '',
     attemptsReview: 0,

@@ -21,6 +21,8 @@ import type { StarterAnswerResult } from '../../agent-result/definitions/starter
 import { isEscalated, type Delivery, type Escalated, type SubtaskStart } from '../../steps/shared/subtasks/subtask-ops';
 import type { PlannerLine } from '../../steps/shared/questions/question-parts';
 import { buildRevision } from '../../steps/shared/planning/plan-revision';
+import { storedState, writeRunState } from '../../history/run-state';
+import { REASON } from '../../contract/reasons/reason-words';
 
 /** The asks of subtask runs and the answers they get, as the port hands them to the implement pass. */
 export class SubtaskAsks {
@@ -77,15 +79,28 @@ export class SubtaskAsks {
     return this.planner.deliveries;
   }
 
-  /** Starts the run of a task. A start refused as already running is stored on the part and sent again by `sendHeld`. */
+  /**
+   * Starts the run of a task. The run is stored queued first, so the count of held places holds it from now until its
+   * claim. A start refused as already running is stored on the part and sent again by `sendHeld`; the run stays queued.
+   */
   async launch(parent: RunEntity, task: Subtask): Promise<Delivery> {
     const child = await this.runs.findSubtask(parent, task.id);
     if (!child) {
       await this.launchPart(parent, task);
       return 'sent';
     }
+    await this.queue(child);
     const record = { type: 'start', key: `subtask-start-${child.key}`, by: 'machine', level: null } as const;
     return this.deliveries.start(child, record, () => this.launchPart(parent, task));
+  }
+
+  /** Stores a part's run that has not started as queued: the same run `launchSubtask` would start, and no other. */
+  private async queue(child: RunEntity): Promise<void> {
+    await this.runs.change(child.key, (row) => {
+      if (row.status !== 'waiting' || row.currentStep !== 'requirements') return;
+      if (storedState(row).reason?.code === REASON.queued) return;
+      writeRunState(row, { status: 'waiting', reason: { code: REASON.queued, message: 'queued for its turn' } });
+    });
   }
 
   async held(child: RunEntity): Promise<boolean> {

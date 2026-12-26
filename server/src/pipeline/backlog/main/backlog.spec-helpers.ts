@@ -76,6 +76,7 @@ import { BacklogScheduler } from '../scheduling/scheduler';
 import { PassState } from '../scheduling/tick/pass-state';
 import { BacklogPassHealth } from '../scheduling/pass-health';
 import { BacklogStartPort, type BacklogStart } from '../scheduling/start-port';
+import { PlaceKeeper } from '../../places/place-keeper';
 
 const NOW = '2026-11-12T10:00:00Z';
 
@@ -187,7 +188,7 @@ function actionParts(
 /** A real database with the backlog tables, the fake backlog host and a recording start port; tick() drives the scheduler under the db's fake clock. */
 export async function backlogHarness(parallel = 3) {
   const db = await repositoryDatabase();
-  const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: db.root, BACKLOG_PARALLEL: parallel }));
+  const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: db.root, RUNS_PARALLEL: parallel }));
   const backlogs = db.app.get(BacklogRepository);
   const runs = db.app.get(RunRepository);
   const fake = new FakeBacklogHost();
@@ -334,8 +335,10 @@ export async function backlogHarness(parallel = 3) {
   const { actions, stops, taskRun, epicFiles } = actionParts(db, config, remoteOf(null, []));
 
   const health = new BacklogPassHealth(db.clock);
-  const make = () =>
-    new BacklogScheduler(
+  // A restart makes a new keeper with the scheduler, as a restarted server would.
+  const make = () => {
+    const keeper = new PlaceKeeper(runs, config);
+    const scheduler = new BacklogScheduler(
       backlogs,
       host,
       merge,
@@ -361,7 +364,10 @@ export async function backlogHarness(parallel = 3) {
         db.app.get(DocumentRepository),
       ),
       documents,
+      keeper,
     );
+    return { scheduler, keeper };
+  };
   let current = make();
 
   const harness = {
@@ -397,7 +403,9 @@ export async function backlogHarness(parallel = 3) {
     /** What a pass reads of the stored backlogs, to hand to a sub-pass a spec calls on its own. */
     passState: () => PassState.read({ backlogs, documents }),
     /** The scheduler that tick() drives. */
-    scheduler: () => current,
+    scheduler: () => current.scheduler,
+    /** The place keeper of that scheduler. */
+    keeper: () => current.keeper,
     /** A new scheduler over the same database, like a server that restarted. */
     restart() {
       current = make();
@@ -557,9 +565,34 @@ export async function backlogHarness(parallel = 3) {
     },
     /** The slugs of the tasks started so far, in order. */
     started: () => starts.map((start) => start.key.replace(/-[0-9a-z]+$/, '')),
-    tick: () => current.tick(),
+    tick: () => current.scheduler.tick(),
   };
   return harness;
+}
+
+export type BacklogHarness = Awaited<ReturnType<typeof backlogHarness>>;
+
+/** Runs `body` over a backlog harness with `parallel` places, and closes the scheduler, the keeper and the database after it. */
+export async function withBacklogHarness(
+  body: (harness: BacklogHarness) => Promise<void>,
+  parallel = 3,
+): Promise<void> {
+  const harness = await backlogHarness(parallel);
+  try {
+    await body(harness);
+  } finally {
+    await harness.scheduler().onModuleDestroy();
+    await harness.keeper().onModuleDestroy();
+    await harness.db.close();
+  }
+}
+
+/** A backlog with one active milestone and a green web. */
+export async function activeBacklog(harness: BacklogHarness, name = 'one', owner = 'ada') {
+  harness.setMain('web');
+  const backlog = await harness.seedBacklog(name, { owner });
+  const milestone = await harness.seedMilestone(backlog.id as number, 1);
+  return { id: backlog.id as number, milestoneId: milestone.id as number };
 }
 
 /** The action service and the queries over a real database whose checkouts root holds the given projects. */

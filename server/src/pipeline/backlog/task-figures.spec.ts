@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { AppConfig } from '../../config/env/env';
 import { meterDatabase, type DatabaseMeter } from '../../api/database-meter.spec-helpers';
 import { REASON } from '../../contract/states/run-state';
 import { TAKES_LONGER, WAITS_FOR_YOU, type RunEta } from '../../contract/views/eta';
@@ -10,6 +11,7 @@ import type { CallStart } from '../../history/agent-calls/agent-call';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
+import { PlaceKeeper } from '../places/place-keeper';
 import { noFigures, type TaskFigures } from './task-figures';
 import { taskFiguresOn } from './queries.spec-helpers';
 
@@ -34,6 +36,7 @@ async function withFigures(
     /** Stores the estimate of a run: a time left from now, or one with no time. */
     keep: (key: string, eta: number | RunEta) => Promise<void>;
     meter: DatabaseMeter;
+    places: PlaceKeeper;
   }) => Promise<void>,
 ): Promise<void> {
   const db = await repositoryDatabase();
@@ -41,13 +44,15 @@ async function withFigures(
     const runs = db.app.get(RunRepository);
     const calls = db.app.get(AgentCallRepository);
     const documents = db.app.get(DocumentRepository);
-    const figures = taskFiguresOn(db.app, db.clock);
+    const places = new PlaceKeeper(runs, db.app.get(AppConfig));
+    const figures = taskFiguresOn(db.app, db.clock, places);
     let chats = 0;
     await test({
       figures,
       runs,
       advance: (ms) => db.clock.advance(ms),
       meter: meterDatabase(db.app.get(DataSource)),
+      places,
       spend: async (runKey, usd, turnKey) => {
         const start: CallStart = {
           kind: 'call',
@@ -364,6 +369,41 @@ describe('TaskFigures', () => {
       expect(left.get(7)).toEqual(milestoneEta([task]));
       expect(left.get(7)?.leftMs).toBe(30 * 60_000);
       expect(left.get(8)).toBeNull();
+    }));
+
+  it('a milestone counts as many tasks at once as hold a place now, at least 1', () =>
+    withFigures(async ({ figures, runs, keep, places }) => {
+      await open(runs, 'going-1');
+      await open(runs, 'going-2');
+      await keep('going-1', 30 * 60_000);
+      await keep('going-2', 30 * 60_000);
+      const found = new Map([
+        ['going-1', (await runs.findRun('going-1'))!],
+        ['going-2', (await runs.findRun('going-2'))!],
+      ]);
+      const tasks = [
+        { slug: 'one', status: 'running' as const, depends: [], runKey: 'going-1' },
+        { slug: 'two', status: 'running' as const, depends: [], runKey: 'going-2' },
+      ];
+      const summary = tasks.map(({ slug, status, depends }, index) => ({
+        milestoneId: 7,
+        slug,
+        status,
+        depends,
+        run: [...found.values()][index],
+      }));
+      const held = jest.spyOn(places, 'held');
+      const left = async () => [
+        (await figures.of(found)).milestoneEta(tasks)?.leftMs,
+        (await figures.timeLeftOf([{ id: 7 }], summary)).get(7)?.leftMs,
+      ];
+
+      held.mockReturnValue(2);
+      expect(await left()).toEqual([30 * 60_000, 30 * 60_000]);
+      held.mockReturnValue(1);
+      expect(await left()).toEqual([60 * 60_000, 60 * 60_000]);
+      held.mockReturnValue(0);
+      expect(await left()).toEqual([60 * 60_000, 60 * 60_000]);
     }));
 
   it('shows a task whose run has not started as zeros', () => {

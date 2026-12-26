@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { BacklogSubtaskView, BacklogTaskView } from '../../contract/backlog/backlog';
 import type { RunEta } from '../../contract/views/eta';
-import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { countStatuses } from '../../contract/steps/status-counts';
 import { isEpic } from '../../contract/steps/subtask';
@@ -18,6 +17,7 @@ import { statusOf } from '../../history/backlog/task-rows';
 import { RunRepository } from '../../history/runs/run.repository';
 import { epicUsd } from '../../steps/shared/epics/epic-total';
 import { EtaSummary } from '../eta-summary';
+import { PlaceKeeper } from '../places/place-keeper';
 import { milestoneEta, type MilestoneTask } from './milestone-cost';
 
 /** What a task shows of its run besides the run's state: its place in the flow, its cost, its time and its subtasks. */
@@ -54,7 +54,7 @@ export class TaskFigures {
     private readonly documents: DocumentRepository,
     private readonly etas: EtaSummary,
     private readonly figures: FinalFiguresStore,
-    private readonly config: AppConfig,
+    private readonly places: PlaceKeeper,
     private readonly clock: Clock,
   ) {}
 
@@ -96,7 +96,7 @@ export class TaskFigures {
     }
     return {
       byRun,
-      milestoneEta: (tasks) => milestoneEta(tasks, estimates, table, this.config.env.BACKLOG_PARALLEL, at),
+      milestoneEta: (tasks) => milestoneEta(tasks, estimates, table, Math.max(1, this.places.held()), at),
     };
   }
 
@@ -116,7 +116,7 @@ export class TaskFigures {
         const own = tasks
           .filter((task) => task.milestoneId === milestone.id)
           .map(({ slug, status, depends, run }) => ({ slug, status, depends, runKey: run?.key ?? null }));
-        return [milestone.id, milestoneEta(own, estimates, table, this.config.env.BACKLOG_PARALLEL, now)] as const;
+        return [milestone.id, milestoneEta(own, estimates, table, Math.max(1, this.places.held()), now)] as const;
       }),
     );
   }

@@ -65,7 +65,7 @@ describe('one blocked task holds only its dependents', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
   beforeEach(async () => {
-    flow = await createFlowHarness(KEY);
+    flow = await createFlowHarness(KEY, { env: { RUNS_PARALLEL: '3' } });
     const runs = flow.app.app.get(RunRepository);
     const documents = flow.app.app.get(DocumentRepository);
     const parent = await save(runs, KEY, 'implement', 'waiting');
@@ -89,6 +89,8 @@ describe('one blocked task holds only its dependents', () => {
 
     await end(app, 'a', 'blocked');
     await end(app, 'c', 'done', 1);
+    // The place c freed is kept for the epic and its pass is woken by that event: a direct pass would race it.
+    await app.settled();
     await app.pipeline.step('implement', KEY);
     await assertInvariants(app);
 

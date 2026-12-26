@@ -1,0 +1,112 @@
+import 'reflect-metadata';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { REASON } from '../../contract/states/run-state';
+import type { StepName } from '../../contract/steps/steps';
+import { isPlannedRun } from '../../history/backlog/task-rows';
+import { storedState } from '../../history/run-state';
+import { RunRepository } from '../../history/runs/run.repository';
+import { storeQueuedBacklogRun, storeQueuedPart } from '../../testing/queued-runs.spec-helpers';
+import { createTestApp, type TestApp } from '../../testing/test-app';
+import { PipelineService } from '../pipeline.service';
+import { PlaceKeeper } from '../places/place-keeper';
+import { RunDriver } from './driving/run-driver';
+
+const TASK = 'PROJ-11';
+const PART = 'PROJ-12-a';
+
+describe('RunLifecycle.startDetached of a queued backlog start', () => {
+  let app: TestApp;
+
+  beforeEach(async () => {
+    app = await createTestApp();
+    await storeQueuedBacklogRun(app, TASK);
+    await storeQueuedPart(app, PART);
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await app.close();
+  });
+
+  const runs = () => app.app.get(RunRepository);
+
+  /** Whether the backlog's pass was woken, as the scheduler registers its wake with the keeper. */
+  function watchWake(): { woken: () => boolean } {
+    let woken = false;
+    app.app.get(PlaceKeeper).onBacklogWake(() => {
+      woken = true;
+    });
+    return { woken: () => woken };
+  }
+
+  /** The run is planned again and its place is gone: only the part holds one, in the rows and in the keeper. */
+  async function expectHandedBack(): Promise<void> {
+    const task = (await runs().findRun(TASK))!;
+    expect(isPlannedRun(task)).toBe(true);
+    expect(storedState((await runs().findRun(PART))!).reason?.code).toBe(REASON.queued);
+    expect(await runs().heldPlaces()).toBe(1);
+    expect(app.app.get(PlaceKeeper).held()).toBe(1);
+  }
+
+  it('gives the place back when its drive fails before its first claim, and leaves the retry to the next tick', async () => {
+    const wake = watchWake();
+    jest.spyOn(RunDriver.prototype, 'drive').mockRejectedValueOnce(new Error('the drive died'));
+
+    await app.app.get(PipelineService).startDetached(TASK);
+    await app.settled();
+
+    await expectHandedBack();
+    expect(wake.woken()).toBe(false);
+  });
+
+  it('gives the place back when its drive ends without a claim, and wakes the backlog pass at once', async () => {
+    const wake = watchWake();
+    jest.spyOn(RunDriver.prototype, 'drive').mockResolvedValueOnce({ exitCode: 0, message: 'nothing to do' });
+
+    await app.app.get(PipelineService).startDetached(TASK);
+    await app.settled();
+
+    await expectHandedBack();
+    expect(wake.woken()).toBe(true);
+  });
+
+  it('gives the place back when its drive ends in a failed result, and leaves the retry to the next tick', async () => {
+    const wake = watchWake();
+    jest.spyOn(RunDriver.prototype, 'drive').mockResolvedValueOnce({ exitCode: 1, message: 'the step failed' });
+
+    await app.app.get(PipelineService).startDetached(TASK);
+    await app.settled();
+
+    await expectHandedBack();
+    expect(wake.woken()).toBe(false);
+  });
+
+  it('gives the place back when the start returns without a drive', async () => {
+    const result = await app.app.get(PipelineService).startDetached(TASK, {}, 'nowhere' as StepName);
+    await app.settled();
+
+    expect(result).toEqual({ exitCode: 1, message: 'nowhere is unknown' });
+    await expectHandedBack();
+  });
+
+  it('leaves the run to the drive that owns it when a second start is refused as busy', async () => {
+    let leave!: () => void;
+    const held = new Promise<{ exitCode: number; message: string }>((done) => {
+      leave = () => done({ exitCode: 0, message: 'done' });
+    });
+    jest.spyOn(RunDriver.prototype, 'drive').mockReturnValueOnce(held);
+    const pipeline = app.app.get(PipelineService);
+
+    try {
+      await pipeline.startDetached(TASK);
+      const second = await pipeline.startDetached(TASK);
+
+      expect(second.code).toBe(ERROR_CODES.RUN_BUSY);
+      expect(storedState((await runs().findRun(TASK))!).reason?.code).toBe(REASON.queued);
+    } finally {
+      leave();
+    }
+    await app.settled();
+    expect(isPlannedRun((await runs().findRun(TASK))!)).toBe(true);
+  });
+});

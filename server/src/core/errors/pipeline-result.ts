@@ -220,6 +220,8 @@ export interface StepOptions {
   level?: number | null;
   /** The errors of the answer the last visit of this step failed on. The agent is told them on this launch. */
   answerErrors?: string[];
+  /** Who works the claimed step: the step's agent, or the server's split pass over an epic's parts. Missing means the agent. */
+  runner?: 'agent' | 'split';
   /** Called once the step is open and the run is `running`. The driver uses it to wake the parent of a subtask that left `blocked` or `failed`. */
   opened?: () => Promise<void>;
 }
