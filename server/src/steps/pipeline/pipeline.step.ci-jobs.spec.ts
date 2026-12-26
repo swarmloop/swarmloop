@@ -179,7 +179,12 @@ describe('the checks report of runs the pipeline step read', () => {
         }),
       );
       const report = checksReport(
-        { repository: 'demo', runs: finished, rows: await app.get(ChecksReportInputs).rowsOf(finished, 'demo') },
+        {
+          repository: 'demo',
+          runs: finished,
+          rows: await app.get(ChecksReportInputs).rowsOf(finished, 'demo'),
+          recorded: [],
+        },
         null,
         null,
       );

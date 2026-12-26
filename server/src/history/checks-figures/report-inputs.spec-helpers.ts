@@ -137,16 +137,27 @@ export function seedReturn(app: TestingModule, run: RunEntity, counter: string, 
   return app.get(EventRepository).recordLoop(run, counter, 1, 'failed', detail);
 }
 
-/** Saves one pass after a failure, kept under the key of the run that recorded it. */
-export function seedFlaky(app: TestingModule, runKey: string, project: string, test: string) {
-  return app.get(DataSource).getRepository(FlakyTestEntity).save({
-    runId: runKey,
-    project,
-    test,
-    ref: 'main',
-    seed: null,
-    failedLog: '',
-    passedLog: '',
-    createdAt: REPORT_AT,
-  });
+/** Saves one pass after a failure, kept under the key of the run that recorded it, for the repository of the project. */
+export function seedFlaky(
+  app: TestingModule,
+  runKey: string,
+  project: string,
+  test: string,
+  extra: Partial<FlakyTestEntity> = {},
+) {
+  return app
+    .get(DataSource)
+    .getRepository(FlakyTestEntity)
+    .save({
+      runId: runKey,
+      project,
+      repository: project,
+      test,
+      ref: 'main',
+      seed: null,
+      failedLog: '',
+      passedLog: '',
+      createdAt: REPORT_AT,
+      ...extra,
+    });
 }

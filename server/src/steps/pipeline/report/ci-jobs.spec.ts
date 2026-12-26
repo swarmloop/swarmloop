@@ -3,7 +3,8 @@ import { CiJobRepository } from '../../../history/checks-figures/ci-job.reposito
 import { RunEntity } from '../../../history/entities';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import type { PipelineCheck } from '../../../integrations/code-host/code-host';
-import { keepCiJobs, type CiJobsRun } from './ci-jobs';
+import type { StepContext } from '../../step-core';
+import { ciJobsRun, keepCiJobs, type CiJobsRun } from './ci-jobs';
 import type { Seen } from './report';
 
 const AT = '2026-12-20T10:00:00.000Z';
@@ -159,5 +160,20 @@ describe('keepCiJobs', () => {
     } finally {
       await db.close();
     }
+  });
+});
+
+describe('ciJobsRun', () => {
+  it('reads the repos document once for a project however often its repository is asked', async () => {
+    const reread = jest.fn().mockResolvedValue(['web']);
+    const originOf = jest.fn().mockResolvedValue('https://github.example/org/web.git');
+    const ctx = { opened: { run: { id: 4 } }, clock: { iso: () => AT }, reread } as unknown as StepContext;
+    const run = ciJobsRun({ root: '/tmp', origins: { originOf } }, ctx);
+
+    expect(await Promise.all([run.repositoryOf('org/web'), run.repositoryOf('org/web')])).toEqual(['web', 'web']);
+    expect(await run.repositoryOf('org/web')).toBe('web');
+    expect(reread).toHaveBeenCalledTimes(1);
+    expect(await run.repositoryOf('org/api')).toBeNull();
+    expect(reread).toHaveBeenCalledTimes(2);
   });
 });

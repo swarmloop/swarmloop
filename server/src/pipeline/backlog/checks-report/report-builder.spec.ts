@@ -32,8 +32,13 @@ async function seedWebRun(db: Database, key: string, doneAt: string) {
 }
 
 /** What the pass holds when it asks for a report: the finished runs of the backlog, and the report before and the task between, if any. */
-async function heldOf(db: Database, before: ChecksReportEntity | null = null, tuningBetween: string | null = null) {
-  return { runs: await db.app.get(ChecksReportInputs).finishedRuns(1, 'web'), before, tuningBetween };
+async function heldOf(
+  db: Database,
+  before: ChecksReportEntity | null = null,
+  tuningBetween: string | null = null,
+  flakySince: string | null = null,
+) {
+  return { runs: await db.app.get(ChecksReportInputs).finishedRuns(1, 'web'), before, tuningBetween, flakySince };
 }
 
 function builderOf(db: Database): ChecksReportBuilder {
@@ -105,8 +110,29 @@ describe('ChecksReportBuilder', () => {
       );
       expect(second.runs).toBe(2);
       expect(second.tuningBetween).toBe('tune-web');
-      expect(second.previous).toEqual({ ...first, previous: undefined, tuningBetween: undefined });
+      expect(second.previous).toEqual({ ...first, previous: undefined, tuningBetween: undefined, flaky: undefined });
       expect(await storedReports(db)).toBe(2);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('lists a flaky test recorded outside the finished runs of the report, and none recorded before the tuning task started', async () => {
+    const db = await repositoryDatabase();
+    try {
+      await seedWebRun(db, 'run-1', '2026-12-20T10:00:00.000Z');
+      await seedFlaky(db.app, 'elsewhere', 'web', 'e2e', { createdAt: '2026-12-25T10:00:00.000Z' });
+      await seedFlaky(db.app, 'elsewhere', 'api', 'other-repository', { createdAt: '2026-12-25T10:00:00.000Z' });
+      const builder = builderOf(db);
+      const all = await builder.build(1, 'web', 'checks-report:web:runs:all', await heldOf(db));
+      expect(all.flaky?.map((line) => [line.test, line.runs])).toEqual([
+        ['browser', ['run-1']],
+        ['e2e', ['elsewhere']],
+      ]);
+      const since = await heldOf(db, null, null, '2026-12-22T10:00:00.000Z');
+      const after = await builder.build(1, 'web', 'checks-report:web:runs:after', since);
+      expect(after.flaky?.map((line) => line.test)).toEqual(['e2e']);
+      expect(reportText(after)).toContain('e2e: recorded once, in the runs elsewhere');
     } finally {
       await db.close();
     }

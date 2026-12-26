@@ -20,6 +20,8 @@ export interface HeldFigures {
   before: ChecksReportEntity | null;
   /** The tuning task merged between the report before and now, or null. */
   tuningBetween: string | null;
+  /** When the newest merged tuning task started, or null: the flaky tests recorded after it are the report's. */
+  flakySince: string | null;
 }
 
 /**
@@ -39,9 +41,12 @@ export class ChecksReportBuilder {
     if (stored) {
       return JSON.parse(stored.report) as ChecksReport;
     }
-    const rows = await this.inputs.rowsOf(held.runs, repository);
+    const [rows, recorded] = await Promise.all([
+      this.inputs.rowsOf(held.runs, repository),
+      this.inputs.flakySince(repository, held.flakySince),
+    ]);
     const previous = held.before ? figuresOf(JSON.parse(held.before.report) as ChecksReport) : null;
-    const report = checksReport({ repository, runs: held.runs, rows }, previous, held.tuningBetween);
+    const report = checksReport({ repository, runs: held.runs, rows, recorded }, previous, held.tuningBetween);
     const kept = await this.reports.store({
       backlogId,
       repository,

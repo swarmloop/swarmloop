@@ -15,6 +15,23 @@ export const CI_LAST_JOB_FILE = 'ci-last-job.txt';
 /** The file in a run's attachments that holds the whole output of the check that costs most, for the run of a task that tunes the checks. */
 export const COSTLIEST_CHECK_FILE = 'costliest-check.txt';
 
+/** The longest part of a test's name that its failed log's file name keeps. */
+const FLAKY_SLUG_MAX = 60;
+
+/**
+ * The file in a run's attachments that holds the newest failed log of one flaky test, for the run of a task that tunes the
+ * checks. The record's id keeps two tests whose names read alike apart.
+ */
+export function flakyLogFile(test: string, recordId: number): string {
+  const slug = test
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, FLAKY_SLUG_MAX)
+    .replace(/-+$/g, '');
+  return `flaky-${recordId}-${slug || 'test'}.txt`;
+}
+
 type BriefFolder = (typeof BRIEF_FOLDERS)[number];
 
 export function briefFolderPath(folder: BriefFolder): string {
