@@ -64,7 +64,7 @@ export function WaitCard({ flow }: { flow: FlowView }): ReactElement | null {
         border: 1,
         borderColor: 'divider',
         borderLeft: 3,
-        borderLeftColor: byPerson ? 'warning.main' : 'divider',
+        borderLeftColor: byPerson ? 'warning.main' : 'text.secondary',
         borderRadius: 1,
       }}
     >

@@ -86,7 +86,12 @@ export function StepActions({
       ) : null}
       {replay ? (
         <Tooltip describeChild title="Starts this step again from the beginning">
-          <Button size="small" variant={both || runStatus === 'waiting' ? 'outlined' : 'contained'} onClick={onReplay}>
+          <Button
+            size="small"
+            variant={both || runStatus === 'waiting' ? 'outlined' : 'contained'}
+            sx={{ '&.MuiButton-outlined': { borderColor: 'divider' } }}
+            onClick={onReplay}
+          >
             {label === 'failed' ? 'Retry' : 'Run again'}
           </Button>
         </Tooltip>
