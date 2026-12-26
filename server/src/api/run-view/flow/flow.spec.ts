@@ -11,6 +11,7 @@ import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { phases, returns, usageFigures } from './flow';
 import { NO_REVIEWS } from './review-reads.spec-helpers';
 
+import { HELD_ACTION, reasonText } from '../../../steps/contract/route';
 import { reason, resumeState, sentence, stateView } from './waiting';
 
 /** A row as its writer stores it: the state its status and reason give. */
@@ -232,6 +233,21 @@ describe('steps of an open relaunch', () => {
     ]);
   });
 
+  it('marks a return worked on when a later attempt of its receiving step started after it', () => {
+    const loops = [
+      { counter: 'review', reason: 'r', detail: null, createdAt: '2026-11-22T01:50:00.000Z' },
+    ] as LoopEventEntity[];
+    const stat = (step: string, stepStartedAt: string | null) => ({ step, stepStartedAt }) as StepStatEntity;
+    const review = (stats: StepStatEntity[]) =>
+      returns(run, loops, [], stats).find((edge) => edge.counter === 'review');
+
+    expect(review([stat('implement', '2026-11-22T02:00:00.000Z')])?.workedOn).toBe(true);
+    expect(review([stat('implement', '2026-11-22T01:00:00.000Z')])?.workedOn).toBeUndefined();
+    expect(review([stat('implement', null)])?.workedOn).toBeUndefined();
+    expect(review([stat('checks', '2026-11-22T02:00:00.000Z')])?.workedOn).toBeUndefined();
+    expect(returns(run, [], [], [stat('implement', '2026-11-22T02:00:00.000Z')])[0].workedOn).toBeUndefined();
+  });
+
   it('shows an automatic rebase as a rebase line and no CI line when it is the only history line', () => {
     const loops = [
       {
@@ -293,7 +309,7 @@ describe('sentence of a stop with its own next step', () => {
     ({
       ...stateColumns(
         { currentStep: step, ownerInstance: null, activeAttempt: null },
-        { status, reason: { code, message: 'm', ...extra } },
+        { status, reason: { code, message: reasonText(code, 'm'), ...extra } },
       ),
     }) as RunEntity;
   const say = (entity: RunEntity): string => sentence(entity, [], [], [], 3);
@@ -309,17 +325,15 @@ describe('sentence of a stop with its own next step', () => {
 
   it('says the message of a stalled run as it is', () => {
     const stalled = run('waiting', 'implement', 'STALLED', {
-      message: 'Stalled 4 times with no reason; Resume to try again',
+      message: reasonText('STALLED', 'Stalled 4 times with no reason; Resume to try again'),
     });
-    expect(say(stalled)).toBe(
-      'Its planner holds this run and acts on it. Stalled 4 times with no reason; Resume to try again',
-    );
+    expect(say(stalled)).toBe(`Stalled 4 times with no reason; Resume to try again. ${HELD_ACTION}`);
     expect(resumeState(stalled, [])).toBe('ready');
   });
 
   it('says what a loop limit block does on any step', () => {
     expect(say(run('waiting', 'plan', 'LOOP_LIMIT'))).toBe(
-      'Its planner holds this run and acts on it. Automatic retries stopped after 3 attempts. Resume starts another.',
+      `m. ${HELD_ACTION} Automatic retries stopped after 3 attempts. Resume starts another.`,
     );
   });
 
@@ -397,7 +411,7 @@ describe('sentence of a stop with its own next step', () => {
       ]);
       expect(resumeState(blocked, [], { parkedConflict: parked })).toBe('ready');
       expect(said(documents)).toBe(
-        'Its planner holds this run and acts on it. The rebase stopped at a conflict with the base branch. Resume has the implement agent resolve it; checks and code review judge the resolution, then the open tasks move onto the resolved branch.',
+        `m. ${HELD_ACTION} The rebase stopped at a conflict with the base branch. Resume has the implement agent resolve it; checks and code review judge the resolution, then the open tasks move onto the resolved branch.`,
       );
     });
 
@@ -406,18 +420,19 @@ describe('sentence of a stop with its own next step', () => {
       expect(parkedConflictIn(documents, blocked)).toBe(false);
       expect(resumeState(blocked, [], { parkedConflict: false })).toBe('blocked');
       expect(said(documents)).toBe(
-        'Its planner holds this run and acts on it. Replay runs the step again; the reason below says what stopped it.',
+        `m. ${HELD_ACTION} Replay runs the step again; the reason below says what stopped it.`,
       );
     });
   });
 });
 
 describe('sentence of a run that waits for its subtasks', () => {
-  const waiting = (code: string): RunEntity =>
+  const waiting = (code: string, message = 'm', extra: Partial<RunEntity> = {}): RunEntity =>
     withState({
       status: 'waiting',
       currentStep: 'implement',
-      stateReason: JSON.stringify({ code, message: 'm' }),
+      stateReason: JSON.stringify({ code, message }),
+      ...extra,
     } as RunEntity);
   const tasks = [...Array(6).keys()].map((index) => ({
     id: `t${index}`,
@@ -429,10 +444,21 @@ describe('sentence of a run that waits for its subtasks', () => {
 
   it('names the counts of a split run that waits for its subtasks', async () => {
     expect(sentence(waiting('SUBTASKS_RUNNING'), [], documents, [], 3)).toBe(
-      'Waiting for subtasks: 0/6 merged · 3 running · 3 waiting',
+      'It waits for its parts to finish and goes on by itself. Waiting for subtasks: 0/6 merged · 3 running · 3 waiting',
     );
-    expect(sentence(waiting('SUBTASK_WAITING'), [], [], [], 3)).toBe(
-      'The next continuation implements the approved plan.',
+  });
+
+  it("says the same of an epic that waits in its own words, with the counts once and no sibling's sentence", async () => {
+    const epic = waiting('SUBTASK_WAITING', '0/6 merged · 3 running · 3 waiting; next try at 2026-01-01T15:45:00.000Z');
+    expect(sentence(epic, [], documents, [], 3)).toBe(
+      'It waits for its parts to finish and goes on by itself. Waiting for subtasks: 0/6 merged · 3 running · 3 waiting',
+    );
+  });
+
+  it('names the sibling a part waits for and says it goes on by itself once that task merges', async () => {
+    const part = waiting('SUBTASK_WAITING', 'waiting for Alpha (the policy)', { parentRunId: 9 });
+    expect(sentence(part, [], [], [], 3)).toBe(
+      'Waiting for Alpha (the policy). It goes on by itself once that task merges.',
     );
   });
 });

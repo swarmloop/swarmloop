@@ -162,6 +162,17 @@ function waitingRuns(look: Look, state: PassState): PassRun[] {
   return waiting;
 }
 
+/** The event of a part that waits for a person, once per stop; a part held by a planner is told by the asks-planner events. */
+export function partEvent(part: PassRun): { key: string } | null {
+  const { state, reason } = storedState(part);
+  return etaPhase(state, reason) === 'person' ? { key: `needs-person:${part.key}:${stopEventOf(part)}` } : null;
+}
+
+/** The needs-person keys of the parts below a run: each part that waits for a person is told once per stop. */
+function partNeedsKeys(run: PassRun, look: Look): string[] {
+  return look.runs.partsOf(run).flatMap((part) => [partEvent(part)?.key ?? [], ...partNeedsKeys(part, look)].flat());
+}
+
 /** The event keys one look may record, by backlog; a stored key makes the work for it unneeded. */
 function candidateKeys(
   looks: Look[],
@@ -178,6 +189,8 @@ function candidateKeys(
       const said = chatEvents(record.slug, run.key, chats.get(run.key) ?? NO_CHAT).map(({ key }) => key);
       return asked ? [asked.key, ...said] : said;
     });
+    // A part that waits for a person tells it too, since its question holds only the part.
+    for (const { run } of look.started) keys.push(...partNeedsKeys(run, look));
     keys.push(...waitingRuns(look, state).flatMap((run) => asks.get(run.id) ?? []));
     for (const repository of look.repositories) {
       const { red, green } = mainKeys(repository, mains.get(repository));

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { isSubtask } from '../../../contract/steps/subtask';
 import { OpenItemRules } from '../../../history/runs/open-item-rules';
 import { OPEN_ITEM_KINDS, openItems } from './open-items';
+import { askerOf } from './question-parts';
 import { holdFacts, markHolders } from './question-holds';
 
 /** The open-item rule of a run: the kinds its items are read from, and the facts they give. */
@@ -16,6 +17,8 @@ export class OpenItemFacts extends OpenItemRules {
     ofBacklog,
   }: Parameters<OpenItemRules['facts']>[0]): ReturnType<OpenItemRules['facts']> {
     const subtask = isSubtask(run);
-    return holdFacts(markHolders(openItems(run, documents, pasteUrls), documents, ofBacklog, subtask), subtask);
+    const own = askerOf(run, run.currentStep);
+    const items = markHolders(openItems(run, documents, pasteUrls), documents, ofBacklog, subtask);
+    return holdFacts(items, subtask, own);
   }
 }

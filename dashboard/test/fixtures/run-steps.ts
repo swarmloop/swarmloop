@@ -131,6 +131,23 @@ export function runStep(name: string): StepView | undefined {
   });
 }
 
+/** The view of the step a waiting run holds: its last of `attempts` attempts waits, so the step reads as waiting. */
+export function waitingStep(name: string, attempts = 1): StepView {
+  const visits = Array.from({ length: attempts }, (_, index) =>
+    visitView({
+      id: index + 1,
+      attempt: index + 1,
+      status: index + 1 === attempts ? 'waiting' : 'done',
+      model: MODEL,
+      durationMs: 12 * 60_000,
+      tokensIn: 900_000,
+      tokensOut: 2_100,
+      usd: 0.64,
+    }),
+  );
+  return stepView({ step: name, descriptor: descriptorOf(name), visits });
+}
+
 const EVENTS: Record<string, StepEvent[]> = {
   implement: [
     stepEvent(1, { kind: 'agent.message', text: 'Starting on the plan.', chars: 21 }),

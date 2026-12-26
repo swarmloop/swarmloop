@@ -13,6 +13,7 @@ import type { Clock } from '../core/clock';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { ARTIFACTS } from './contract/artifacts';
 import { stoppedEndReason } from './step-error-end';
+import { reasonText } from './contract/route';
 
 export interface OpenedStep {
   run: RunEntity;
@@ -82,7 +83,7 @@ function reasonOf(
   if (status !== 'waiting') return undefined;
   return {
     code: input.code,
-    message: text,
+    message: reasonText(input.code, text),
     ...(input.limit ? { limit: input.limit } : {}),
     ...(input.retryAt ? { retryAt: input.retryAt } : {}),
   };
