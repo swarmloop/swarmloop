@@ -15,11 +15,17 @@ describe('launchInstructions', () => {
 
 describe('launchPrompts', () => {
   it('gives the prompt and the fresh prompt the files of the run, and no fresh prompt when there is none', () => {
-    const wrapped = launchPrompts({ prompt: 'a', freshPrompt: 'b' }, ['spec.pdf'], []);
+    const wrapped = launchPrompts({ prompt: 'a', freshPrompt: 'b' }, ['spec.pdf'], [], false);
     expect(wrapped.prompt).toContain('/work/brief/attachments/spec.pdf');
     expect(wrapped.prompt).toContain('Attachments:');
     expect(wrapped.freshPrompt).toContain('/work/brief/attachments/spec.pdf');
-    expect(launchPrompts({ prompt: 'a' }, [], [])).toEqual({ prompt: 'a', freshPrompt: undefined });
+    expect(launchPrompts({ prompt: 'a' }, [], [], false)).toEqual({ prompt: 'a', freshPrompt: undefined });
+  });
+
+  it('gives the prompt and the fresh prompt the folder of the files the checks kept', () => {
+    const wrapped = launchPrompts({ prompt: 'a', freshPrompt: 'b' }, [], [], true);
+    expect(wrapped.prompt).toContain('/work/brief/images/check-files/');
+    expect(wrapped.freshPrompt).toContain('/work/brief/images/check-files/');
   });
 });
 

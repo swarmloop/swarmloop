@@ -14,13 +14,14 @@ export function launchInstructions(language: string, instructions?: string): str
   return instructions ? `${head}\n\n${instructions}` : head;
 }
 
-/** The message of a launch, and the one for a fresh chat when the first is a follow-up: the visit's data and ask, with the files of the run and its epics. */
+/** The message of a launch, and the one for a fresh chat when the first is a follow-up: the visit's data and ask, with the files of the run and its epics, and the folder of the files its checks kept when it has any. */
 export function launchPrompts(
   request: LaunchTexts,
   names: string[],
   epics: EpicFiles[],
+  checkFiles: boolean,
 ): { prompt: string; freshPrompt?: string } {
-  const wrapped = (text: string): string => withLogReads(withAttachments(text, names, epics));
+  const wrapped = (text: string): string => withLogReads(withAttachments(text, names, epics, checkFiles));
   return {
     prompt: wrapped(request.prompt),
     freshPrompt: request.freshPrompt === undefined ? undefined : wrapped(request.freshPrompt),

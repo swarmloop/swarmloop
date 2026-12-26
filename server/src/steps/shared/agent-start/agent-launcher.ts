@@ -316,7 +316,7 @@ export class AgentLauncher {
       // A launch killed mid-tool leaves a block open that would hold back every later launch's events.
       onLaunchEnd: bindToStepScope(() => feed.finish().forEach(work)),
       onStartWait: startWaits ? () => startWaits.changed(request.key) : undefined,
-      ...launchPrompts(request, names, epics),
+      ...launchPrompts(request, names, epics, this.files?.hasCheckFiles(request.key) ?? false),
       instructions: launchInstructions(language, instructions),
       workspace: request.workspace,
       sessionFile,

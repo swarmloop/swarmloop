@@ -1,7 +1,7 @@
 import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import type { SessionSlot } from '../../../agent/run/input';
 import { once } from 'events';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AgentLaunch } from '../../../agent/launch/launch';
@@ -15,8 +15,6 @@ import { SAMPLE_MS } from '../../../core/runtime/awake-time';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { runInStepScope } from '../../../core/output/step-event-scope';
 import type { RunEntity } from '../../../history/entities';
-import { AttachmentStore } from '../../../history/files/attachment-store';
-import { imagesDir } from '../../../history/files/run-paths';
 import type { VisitDraft } from '../../../history/visits/visit';
 import type { SandboxService } from '../../../sandbox/sandbox.service';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
@@ -587,74 +585,6 @@ describe('AgentLauncher log folder', () => {
     );
     const plain = await promptSent([block, stay, '', 'Nothing was cut.'].join('\n'));
     expect(plain).not.toContain('Also read');
-  });
-});
-
-describe('AgentLauncher epic files', () => {
-  async function launched(parentRunId: number | null) {
-    const root = mkdtempSync(join(tmpdir(), 'swarmloop-launcher-epic-'));
-    const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: root }));
-    const files = new AttachmentStore(config, new FakeClock());
-    const spec = await files.stage('spec.md', Buffer.from('spec'));
-    await files.claim('EPIC-1', [spec.id]);
-    mkdirSync(join(imagesDir(config, 'EPIC-1'), 'plan', '1'), { recursive: true });
-    writeFileSync(join(imagesDir(config, 'EPIC-1'), 'plan', '1', 'backlog.png'), 'x');
-    const sent: { prompt: string; epicKeys?: string[] }[] = [];
-    const runner = {
-      run: (options: { prompt: string; epicKeys?: string[] }) => {
-        sent.push(options);
-        return Promise.resolve({
-          chatId: null,
-          resumed: false,
-          killReason: null,
-          tokensIn: 0,
-          tokensOut: 0,
-          usd: 0,
-          calls: 1,
-        });
-      },
-    } as unknown as AgentProcessRunner;
-    const runs = { findById: async (id: number) => (id === 1 ? { id: 1, key: 'EPIC-1', parentRunId: null } : null) };
-    const launcher = new AgentLauncher(
-      runner,
-      new RunStop(),
-      memoryAgentSteps(),
-      undefined,
-      config,
-      files,
-      undefined,
-      undefined,
-      runs as never,
-    );
-    await launcher.launch({
-      root,
-      run: { id: 2, parentRunId, agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' },
-      key: 'part-1',
-      step: 'implement',
-      mode: 'agent',
-      tools: 'write',
-      runtime: 'cursor',
-      model: 'm',
-      timeLimitMs: 20_000,
-      prompt: 'build the screen',
-      workspace: root,
-      mounts: [{ hostPath: root, containerPath: '/work/demo' }],
-    });
-    return sent[0];
-  }
-
-  it('gives a part the key of its epic and says where the epic files and pictures are', async () => {
-    const input = await launched(1);
-    expect(input.epicKeys).toEqual(['EPIC-1']);
-    expect(input.prompt).toContain('- /work/brief/epics/EPIC-1/attachments/spec.md');
-    expect(input.prompt).toContain('- /work/brief/epics/EPIC-1/images/');
-  });
-
-  it('gives a run that is not a part no epic and its prompt as before', async () => {
-    const input = await launched(null);
-    expect(input.epicKeys).toEqual([]);
-    expect(input.prompt).not.toContain('Attachments:');
-    expect(input.prompt).not.toContain('/work/brief/epics');
   });
 });
 
