@@ -1,24 +1,23 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import { useState } from 'react';
-import MoreVert from '@mui/icons-material/MoreVert';
 import Undo from '@mui/icons-material/Undo';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
-import IconButton from '@mui/material/IconButton';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { statusColor } from '../../../../../lib/appearance/theme';
 import { stepState } from '@contract/states/step-state';
 import { toneColor } from '../../../../../components/ui/status/tone-color';
 import { stepLabel } from '../../../status/phases';
+import { ResumeMenu } from './resume-menu';
 
-const stateColor = (state: string): string =>
-  state === 'returned' ? toneColor(stepState(state, null).tone) : statusColor(state);
+/** A waiting step is neutral: what it waits for is on the status card, and a person is asked there. */
+const stateColor = (state: string): string => {
+  if (state === 'waiting') return 'text.secondary';
+  return state === 'returned' ? toneColor(stepState(state, null).tone) : statusColor(state);
+};
 
 /** The dot before the state word of the chip. */
 function StateDot(): ReactElement {
@@ -28,6 +27,12 @@ function StateDot(): ReactElement {
       sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'currentcolor', ml: '8px !important' }}
     />
   );
+}
+
+/** The mark before the state word: the return arrow, no mark for a waiting step, else the dot. */
+function chipIcon(state: string): ReactElement | undefined {
+  if (state === 'returned') return <Undo />;
+  return state === 'waiting' ? undefined : <StateDot />;
 }
 
 /** The step name with its state chip, the failed word of the run, and the Retry / Run again and Resume buttons. */
@@ -61,14 +66,13 @@ export function StepActions({
   /** What pressing Resume does, said under its label in the step menu. */
   resumeEffect?: string;
 }): ReactElement {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, flexShrink: 0 }}>
       <Typography sx={{ fontSize: 20, fontWeight: 600, lineHeight: 1.3 }}>{stepLabel(step)}</Typography>
       {state ? (
         <Chip
           size="small"
-          icon={state === 'returned' ? <Undo /> : <StateDot />}
+          icon={chipIcon(state)}
           label={state}
           sx={{
             color: stateColor(state),
@@ -88,39 +92,16 @@ export function StepActions({
         </Tooltip>
       ) : null}
       {onResume && resumeMain ? (
-        <Tooltip describeChild title={resumeTip}>
-          <Button size="small" variant="contained" onClick={onResume}>
-            {resumeLabel}
-          </Button>
-        </Tooltip>
+        <Box sx={{ flexBasis: { xs: '100%', md: 'auto' } }}>
+          <Tooltip describeChild title={resumeTip}>
+            <Button size="small" variant="contained" onClick={onResume}>
+              {resumeLabel}
+            </Button>
+          </Tooltip>
+        </Box>
       ) : null}
       {onResume && !resumeMain ? (
-        <>
-          <IconButton
-            size="small"
-            aria-label="Step menu"
-            onClick={(event) => setAnchor(event.currentTarget)}
-            sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}
-          >
-            <MoreVert fontSize="small" />
-          </IconButton>
-          <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}>
-            <MenuItem
-              selected
-              title={resumeTip}
-              sx={{ minHeight: { xs: 40, md: 'auto' }, display: 'block', whiteSpace: 'normal', maxWidth: 360 }}
-              onClick={() => {
-                setAnchor(null);
-                onResume();
-              }}
-            >
-              <Typography sx={{ fontWeight: 600 }}>{resumeLabel}</Typography>
-              {resumeEffect ? (
-                <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{resumeEffect}</Typography>
-              ) : null}
-            </MenuItem>
-          </Menu>
-        </>
+        <ResumeMenu label={resumeLabel} tip={resumeTip} effect={resumeEffect} onResume={onResume} />
       ) : null}
     </Box>
   );

@@ -41,12 +41,10 @@ export async function partAsks(kit: Kit, id: string): Promise<string> {
   return asked.question;
 }
 
-/** The epic has gone through its own checks and its code review works. */
+/** The epic has gone through its own checks and its code review works: a driver holds it. */
 export async function epicInReview(flow: Flow, kit: Kit): Promise<void> {
   await flow.app.pipeline.step('checks', KEY);
-  const epic = (await kit.runs().findRun(KEY))!;
-  writeRunState(epic, { status: 'running', currentStep: 'code-review' });
-  await storeRun(kit.runs(), epic);
+  await kit.runs().claim(KEY, 'code-review');
 }
 
 /** Gives the answer to the epic's open question once, through `door`. */

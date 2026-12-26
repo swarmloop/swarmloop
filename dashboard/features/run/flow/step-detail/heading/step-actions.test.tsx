@@ -46,6 +46,24 @@ describe('StepActions Resume', () => {
     expect(onResume).toHaveBeenCalledTimes(1);
   });
 
+  it('closes the step menu with Escape and marks its button open while it shows', async () => {
+    actions({ onResume: vi.fn(), resumeMain: false, resumeEffect: 'Resume starts the step again now.' });
+    const button = screen.getByRole('button', { name: 'Step menu' });
+
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByRole('menuitem', { name: /Resume/ })).toBeInTheDocument();
+    // The menu is placed under its button and never flips above it.
+    expect(screen.getByRole('menu').closest('[data-popper-placement]')).toHaveAttribute(
+      'data-popper-placement',
+      'bottom-start',
+    );
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('menuitem', { name: /Resume/ })).toBeNull();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('shows no Resume and no menu without onResume', () => {
     actions({ resumeMain: false });
 

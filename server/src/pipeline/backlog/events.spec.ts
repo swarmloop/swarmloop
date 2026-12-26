@@ -9,6 +9,7 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
+import { storedState } from '../../history/run-state';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { stoppedReason } from '../commands/stop-close';
 import { copyMainWithOrigin, git } from '../../testing/git-fixture';
@@ -635,6 +636,46 @@ describe('BacklogEvents', () => {
       expect((await events(h, id, 'run-needs-person')).map((event) => event.facts)).toMatchObject([
         { slug: 'a', runKey: 'a-1-b' },
       ]);
+    }));
+
+  it('tells the person again when the same part asks them a second time, once for each wait', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', []);
+      await h.moveRun('a-1', {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: 'SUBTASKS_RUNNING', message: 'waiting for its parts' },
+      });
+      await h.markSplit('a-1');
+      await h.seedPart('a-1', 'a-1-b', { status: 'running', currentStep: 'implement' });
+      const runs = h.db.app.get(RunRepository);
+      const asks = async () => {
+        const part = (await runs.findRun('a-1-b'))!;
+        await runs.release(part, { status: 'waiting', facts: { needsAnswers: true, epicPlanner: true } });
+        await h.tick();
+        await h.tick();
+        return (await runs.findRun('a-1-b'))!;
+      };
+
+      const first = await asks();
+      expect(await events(h, id, 'run-needs-person')).toHaveLength(1);
+
+      // The person answers and the part goes on; later it asks again.
+      await h.moveRun('a-1-b', { status: 'running', currentStep: 'implement' });
+      h.db.clock.advance(60_000);
+      const second = await asks();
+
+      expect((await events(h, id, 'run-needs-person')).map((event) => event.facts)).toMatchObject([
+        { slug: 'a', runKey: 'a-1-b' },
+        { slug: 'a', runKey: 'a-1-b' },
+      ]);
+      const since = [first, second].map((run) => storedState(run).reason?.since);
+      expect(since[0]).toBeTruthy();
+      expect(since[1]).toBeTruthy();
+      expect(since[1]).not.toBe(since[0]);
     }));
 
   it('reads no run of a settled task', () =>

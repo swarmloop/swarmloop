@@ -35,7 +35,9 @@ interface StateRun {
   title: string;
   step: string;
   code: string;
-  on: 'planner' | 'outside' | 'person';
+  on: 'planner' | 'outside' | 'person' | 'run';
+  /** The attempts of the step the run waits at: the status line and the attempt selector count them. */
+  attempts: number;
   message: string;
   sentence: string;
   retryAt?: string;
@@ -43,11 +45,22 @@ interface StateRun {
 
 /** The runs the browser check opens for the states of the run page, by key. */
 const STATE_RUNS: Record<string, StateRun> = {
+  'run-waits-for-task': {
+    title: 'Prove the query budget of the run page',
+    step: 'implement',
+    code: 'SUBTASK_WAITING',
+    on: 'run',
+    attempts: 4,
+    message: 'waiting for query-budget-split (the split of query-budget.ts into one file per operation)',
+    sentence:
+      'Waiting for query-budget-split (the split of query-budget.ts into one file per operation). It goes on by itself once that task merges.',
+  },
   'run-waits-for-planner': {
     title: 'Prove the query budget of the run page',
     step: 'implement',
     code: 'ASKS_PLANNER',
     on: 'planner',
+    attempts: 4,
     message: 'Waiting for the epic planner to answer its question.',
     sentence: "Waiting for the epic's planner to answer its question. It goes on by itself once the planner answers.",
   },
@@ -56,6 +69,7 @@ const STATE_RUNS: Record<string, StateRun> = {
     step: 'pipeline',
     code: 'HOST_UNAVAILABLE',
     on: 'outside',
+    attempts: 2,
     message: 'A host did not answer.',
     sentence: 'A host did not answer. The step is tried again by itself at 15:45. Resume tries now.',
     retryAt: '2026-01-01T15:45:00.000Z',
@@ -65,6 +79,7 @@ const STATE_RUNS: Record<string, StateRun> = {
     step: 'plan',
     code: 'NEEDS_ANSWERS',
     on: 'person',
+    attempts: 1,
     message: 'Waiting for your answers',
     sentence: 'Answer the open questions before the run continues.',
   },
@@ -73,6 +88,7 @@ const STATE_RUNS: Record<string, StateRun> = {
     step: 'pipeline',
     code: 'PASSED_ON',
     on: 'person',
+    attempts: 3,
     message:
       "The CI runner cannot reach the package registry, so every job fails before its tests start. Check the runner's network settings, then press Resume.",
     sentence:
@@ -82,6 +98,11 @@ const STATE_RUNS: Record<string, StateRun> = {
 
 /** The keys of the runs of the states of the run page. */
 export const STATE_RUN_KEYS = Object.keys(STATE_RUNS);
+
+/** The attempts of the step a state run waits at, by the run's key. */
+export function stateAttempts(key: string): number {
+  return STATE_RUNS[key]?.attempts ?? 1;
+}
 
 /** The run of a state: the same flow with the step it waits at current and its reason stored. */
 function stateRunFlow(key: string, run: StateRun): FlowView {
@@ -111,6 +132,7 @@ function stateRunFlow(key: string, run: StateRun): FlowView {
         ...step,
         current: step.name === run.step,
         status: step.name === run.step ? 'waiting' : step.status === 'running' ? 'done' : step.status,
+        attempts: step.name === run.step ? run.attempts : step.attempts,
       })),
     })),
   };

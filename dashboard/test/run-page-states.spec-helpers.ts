@@ -46,6 +46,11 @@ export const STATES: PageState[] = [
     ready: (page: Page) => page.getByText('Store times in UTC').first(),
   },
   {
+    name: 'waits-for-task',
+    url: '/runs/run-waits-for-task',
+    ready: (page: Page) => page.getByText('Waits for another task'),
+  },
+  {
     name: 'waits-for-planner',
     url: '/runs/run-waits-for-planner',
     ready: (page: Page) => page.getByText('Waits for its planner'),
