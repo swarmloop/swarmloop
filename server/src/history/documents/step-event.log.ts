@@ -8,6 +8,7 @@ import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { redact } from '../../config/env/redact';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity, StepEventEntity } from '../entities';
+import { postgresText } from '../database/postgres-text';
 import { rows, write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
 import { StepEventOutputEntity } from './step-event-output.entity';
@@ -109,7 +110,8 @@ export class StepEventLog extends StepEventReads {
 
   /**
    * Inserts the events of one run with one statement, and their outputs with one more; gives the events as stored, each
-   * with its `seq`: the run's highest `seq` plus the event's place in the batch.
+   * with its `seq`: the run's highest `seq` plus the event's place in the batch. A payload's text is cleaned of NUL on
+   * its own: it is JSON inside the JSON parameter, where its escape of NUL is no longer one.
    */
   private async store(
     manager: EntityManager,
@@ -125,7 +127,7 @@ export class StepEventLog extends StepEventReads {
       step,
       kind,
       occurredAt,
-      payload: JSON.stringify(redactStrings(rest)),
+      payload: postgresText(JSON.stringify(redactStrings(rest))),
     }));
     const inserted = await rows<{ id: number; seq: number }>(
       manager,
