@@ -93,7 +93,6 @@ export class ContainerGate {
   private waiting: Held[] = [];
   private line: LineEntry[] = [];
   private agents = 0;
-  private arrivals = 0;
   /** What the room told the line's head, while it refuses it. */
   private roomText: string | undefined;
   /** A place was given back since the listeners were told. */
@@ -259,7 +258,7 @@ export class ContainerGate {
     onWait: ((text: string) => void) | undefined,
   ): Promise<void> {
     return new Promise<void>((go, drop) => {
-      const queued = { ...entry, order: (this.arrivals += 1), go, drop };
+      const queued = { ...entry, order: this.room?.arrival() ?? 0, go, drop };
       this.line.push(queued);
       this.startLine();
       if (this.line.includes(queued)) {

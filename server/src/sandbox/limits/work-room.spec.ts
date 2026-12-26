@@ -103,6 +103,30 @@ describe('WorkRoom', () => {
     });
   });
 
+  describe('the arrival numbers', () => {
+    it('grow with every call, whichever line asks', () => {
+      const { room } = roomOf();
+      const numbers = [room.arrival(), room.arrival(), room.arrival()];
+      expect(numbers[1]).toBeGreaterThan(numbers[0]);
+      expect(numbers[2]).toBeGreaterThan(numbers[1]);
+    });
+
+    it('keep what an older start lacks from every later start, however late it is refused', () => {
+      const { room } = roomOf();
+      room.ask('run', need(10), 'agent');
+      const older = room.arrival();
+      const later = room.arrival();
+      expect(room.ask('old', need(6), 'agent', older).fits).toBe(false);
+      expect(room.ask('small', need(1), 'check', later)).toEqual({
+        fits: false,
+        text: 'waiting for memory: needs 1.0 GB, 0.0 GB free',
+      });
+      room.leave('run');
+      expect(room.ask('old', need(6), 'agent', older)).toEqual({ fits: true });
+      expect(room.ask('small', need(1), 'check', later)).toEqual({ fits: true });
+    });
+  });
+
   describe('a need larger than the room', () => {
     it('waits while anything is admitted, runs alone, and the next start fits after it ends', () => {
       const { room } = roomOf();

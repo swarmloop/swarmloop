@@ -24,7 +24,8 @@ import { readCompose } from './compose-read';
 import { pathKind, withFileTar, withFolderTar } from './repository-paths';
 import { FakeExecChild } from './service-exec.spec-helpers';
 import { imagesOf } from './service-images';
-import { ProjectServices, type ServicesInput } from './with-services';
+import type { ServicesInput } from './check-input';
+import { ProjectServices } from './with-services';
 
 export const REPO = { path: '/work/checkouts/legacy', commit: 'a'.repeat(40) };
 export const SERVED = { cpuSlice: null, cpuShares: 1024 };
