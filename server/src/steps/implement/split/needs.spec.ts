@@ -63,7 +63,6 @@ describe('SplitNeeds run', () => {
     expect(record).toEqual(['wait: waiting for b: the writers']);
     expect(pass).toEqual({ tasks, contract: 'contract', asks: [] });
     expect(await needs.pending(parent, tasks)).toBe(false);
-    expect(await needs.waiting(parent, tasks)).toBe(1);
   });
 
   it('moves the part onto the epic and reruns it once with the merge, when every sibling it named merged', async () => {

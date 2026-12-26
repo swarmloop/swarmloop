@@ -21,6 +21,7 @@ import { measureStatements } from '../testing/query-count.spec-helpers';
 import { StepStatEntity } from '../history/stats/step-stat.entity';
 import { RunWaitEntity } from '../history/waits/run-wait.entity';
 import { EtaSummary } from './eta-summary';
+import type { PlaceKeeper } from './places/place-keeper';
 import { RunEtaKeeper } from './run-eta-keeper';
 
 const MIN = 60_000;
@@ -60,7 +61,8 @@ const estimate = (db: { clock: { now(): number } }, ms: number): RunEta => ({
   doneAt: new Date(db.clock.now() + ms).toISOString(),
 });
 
-async function setup(samples: number[] = [10, 20, 30]) {
+/** `held` is the count of places the place keeper reports; the estimates read it from memory. */
+async function setup(samples: number[] = [10, 20, 30], held = 1) {
   const db = await repositoryDatabase();
   const source = db.app.get(DataSource);
   const listeners: ((run: SeenRun, figures: FinalFigures | null) => void)[] = [];
@@ -81,6 +83,7 @@ async function setup(samples: number[] = [10, 20, 30]) {
     db.clock,
     db.app.get(DocumentRepository),
     db.app.get(AppConfig),
+    { held: () => held } as unknown as PlaceKeeper,
   );
   const runs = db.app.get(RunRepository);
   const run = await runs.openWaiting('run-1', '/target');
@@ -491,6 +494,31 @@ describe('RunEtaKeeper', () => {
       } finally {
         await db.close();
       }
+    });
+
+    it("an epic's estimate shares RUNS_PARALLEL among the places held now, at least 1", async () => {
+      // RUNS_PARALLEL is 4 in the test env; two independent tasks carry the same stored estimate.
+      const estimateWith = async (held: number) => {
+        const { db, keeper, run, working, planEpic, startTask, stored } = await setup(undefined, held);
+        try {
+          await planEpic(run, [task('a'), task('b')]);
+          await working();
+          await startTask(run, 'a');
+          await startTask(run, 'b');
+          const kept = await stored();
+          await keeper.onModuleDestroy();
+          return { kept, expected: (ms: number) => estimate(db, ms) };
+        } finally {
+          await db.close();
+        }
+      };
+
+      const alone = await estimateWith(1);
+      expect(alone.kept).toEqual(alone.expected(seedLeft + next));
+      const full = await estimateWith(4);
+      expect(full.kept).toEqual(full.expected(2 * seedLeft + next));
+      const none = await estimateWith(0);
+      expect(none.kept).toEqual(none.expected(seedLeft + next));
     });
 
     it("works out only its own epic again when a subtask's estimate changes: a second epic's row and notices stay as they are", async () => {

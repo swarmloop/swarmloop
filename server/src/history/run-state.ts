@@ -15,7 +15,6 @@ export {
   plannedColumn,
   plannedRunSql,
   skippedRunSql,
-  stepRunsSql,
   taskStateColumn,
 } from './runs/run-state-sql';
 export type { TaskStateRow } from './runs/run-state-sql';
@@ -395,12 +394,19 @@ export function titleColumns(title: string): Pick<RunEntity, 'title'> {
   return { title };
 }
 
-/** The columns of a run that a step takes. */
-export function claimedColumns(step: string, activeAttempt: string): StateWrite {
-  return stateColumns(
-    { currentStep: step, ownerInstance: SERVER_INSTANCE, activeAttempt },
-    { status: 'running', currentStep: step, ownerPid: process.pid, ownerInstance: SERVER_INSTANCE, activeAttempt },
-  );
+/** The columns of a run that a step takes, with who works it. */
+export function claimedColumns(
+  step: string,
+  activeAttempt: string,
+  runner: RunEntity['runner'] = 'agent',
+): StateWrite & Pick<RunEntity, 'runner'> {
+  return {
+    ...stateColumns(
+      { currentStep: step, ownerInstance: SERVER_INSTANCE, activeAttempt },
+      { status: 'running', currentStep: step, ownerPid: process.pid, ownerInstance: SERVER_INSTANCE, activeAttempt },
+    ),
+    runner,
+  };
 }
 
 /** The columns that free a run when a visit is stored. Status and step are the caller's. */

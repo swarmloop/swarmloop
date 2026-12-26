@@ -281,14 +281,14 @@ describe('TaskLayers', () => {
     const waiting = task('t6', {
       status: 'waiting',
       waitsFor: [],
-      note: 'waiting for a free slot: 3 of SUBTASKS_PARALLEL running',
+      note: 'waits for a free place: 3 of RUNS_PARALLEL',
       run: undefined,
     });
     render(<TaskLayers now={0} tasks={[waiting]} onSkip={vi.fn()} />);
 
     const region = screen.getByRole('region', { name: 'Tasks' });
     expect(region.textContent?.match(/waiting for/g)).toHaveLength(1);
-    expect(region).not.toHaveTextContent('SUBTASKS_PARALLEL');
+    expect(region).not.toHaveTextContent('RUNS_PARALLEL');
   });
 
   it('shows a relaunched interruption only in the state icon of a one-line row', () => {

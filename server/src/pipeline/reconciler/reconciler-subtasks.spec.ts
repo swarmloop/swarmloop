@@ -15,6 +15,7 @@ import { join } from 'path';
 import { agentFor } from '../../config/agents/agents';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
+import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../../history/entities';
 import { sessionHome } from '../../history/accounts/session-group';
@@ -58,12 +59,15 @@ async function waitingParent(app: TestApp, recorded: boolean, blocked = false) {
 describe('reconciler and the subtasks of a parent', () => {
   let app: TestApp;
   let resumed: string[];
+  let keys: string[];
 
   beforeEach(async () => {
     app = await createTestApp();
     resumed = [];
-    jest.spyOn(app.app.get(SubtaskPort), 'resumeParent').mockImplementation(async (parent) => {
+    keys = [];
+    jest.spyOn(app.app.get(SubtaskPort), 'resumeParent').mockImplementation(async (parent, key) => {
       resumed.push(parent.key);
+      keys.push(key);
     });
   });
 
@@ -92,6 +96,15 @@ describe('reconciler and the subtasks of a parent', () => {
     await ticks(1);
 
     expect(resumed).toEqual([KEY]);
+  });
+
+  it('resumes a waiting parent once at startup, whatever its subtasks did, with a key that names the server start', async () => {
+    await waitingParent(app, true);
+
+    await app.app.get(Reconciler).resumeSubtaskParents(true);
+
+    expect(resumed).toEqual([KEY]);
+    expect(keys).toEqual([`place-start-${KEY}-${SERVER_INSTANCE}`]);
   });
 
   it('resumes a parent with no fingerprint', async () => {

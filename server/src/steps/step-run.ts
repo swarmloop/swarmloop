@@ -40,10 +40,11 @@ export async function openStep(
   clock: Clock,
   key: string,
   step: StepName,
+  runner: 'agent' | 'split' = 'agent',
 ): Promise<OpenedStep> {
   const started = clock.now();
   const prior = await runs.findRun(key);
-  const run = await runs.begin(key, step);
+  const run = await runs.begin(key, step, runner);
   return {
     run,
     attemptId: run.activeAttempt ?? '',
