@@ -40,6 +40,7 @@ Rule 10.
 - **A place** is held only while there is work in flight (decision 4 of Part 4).
   Runs working at once on the whole server are bounded by one limit, `RUNS_PARALLEL`.
   A place is held by a run with a step going (`stepRuns`: `working`, or its agent start waits for a free place or the server's pause), a backlog task, a part of an epic and a run started by hand alike, and by a run whose start is accepted and not claimed yet.
+  A backlog task's run is stored as queued for its turn when the backlog claims it, so it holds its place until its first step is claimed.
   A place is not held by a run in its `pipeline` step, which waits for CI, or by an epic whose implement is the server's split pass over its parts, also while that pass runs.
   An epic holds one like any run when its own agent works (a conflict, a fix, its review, its merge request).
   Every other wait, `failed` and `stopped` hold none.
@@ -51,7 +52,9 @@ Rule 10.
   So an epic that is first takes every free place it has ready parts for, and the next task gets what is left.
   Between backlogs the places go in turn, from the turn served last (`handPlaces`), and an epic outside a backlog is a turn of its own.
   A hand-out gives `RUNS_PARALLEL` less the places held (`heldPlaces`, one query) less the places kept, and it keeps a place for each entry it serves.
-  A hand-out with an empty line and no kept place sends no query and writes nothing.
+  A hand-out with an empty line, no kept place and no run change sends no query and writes nothing.
+  The hand-out of a run change reads the count of held places once even when the line is empty, so that the count the estimates read follows the runs that start and end.
+  A kept place counts in that number only while it fits the limit, because a source that started its run and has not released the place yet already shows in the count.
   A hand-out follows the event that freed a place: a run change of its state or its current step (a step ended, a run went to CI, stopped or began to wait), folded into the one hand-out that is queued, and never a timer.
   It runs as the registered pass `place hand-out`.
   A place kept for a source that is not the caller wakes that source: the backlog scheduler's pass, or the pass of the epic, through its own wake with a key that names the hand-out.

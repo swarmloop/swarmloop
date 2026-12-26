@@ -74,9 +74,12 @@ export class PlaceKeeper implements OnModuleDestroy {
     });
   }
 
-  /** The places held on the server and kept for sources, as of the last hand-out. */
+  /**
+   * The places held on the server and kept for sources, as of the last hand-out. A kept place counts only while it fits
+   * the limit: a source that started its run and has not released the place yet already shows in the held count.
+   */
   held(): number {
-    return this.heldNow + this.keptTotal();
+    return Math.max(this.heldNow, Math.min(this.heldNow + this.keptTotal(), this.config.env.RUNS_PARALLEL));
   }
 
   /**
@@ -122,10 +125,13 @@ export class PlaceKeeper implements OnModuleDestroy {
     return [...this.kept.values()].reduce((sum, places) => sum + places, 0);
   }
 
-  /** One hand-out. A line that is empty with nothing kept sends no query and writes nothing. */
+  /**
+   * One hand-out. A line that is empty with nothing kept and no run change sends no query and writes nothing. The hand-out
+   * of a run change reads the count of held places even with an empty line, so that `held()` follows the runs that started and ended.
+   */
   private async serve(changed: ReadonlySet<string>, callers: ReadonlySet<string>): Promise<void> {
     await this.dropEnded(changed);
-    if (this.line.size === 0 && this.kept.size === 0) return;
+    if (this.line.size === 0 && this.kept.size === 0 && changed.size === 0) return;
     const held = await this.runs.heldPlaces();
     const free = Math.max(0, this.config.env.RUNS_PARALLEL - held - this.keptTotal());
     const { chosen, last } = handOverTurns(this.turns(), this.lastServed, free);
