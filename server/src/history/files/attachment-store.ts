@@ -8,7 +8,7 @@ import type { AttachmentRef } from '../../contract/documents/attachments';
 import { Clock } from '../../core/clock';
 import { cleanFileName } from '../../core/files/clean-file-name';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
-import { attachmentsDir, imagesDir, uploadsDir } from './run-paths';
+import { attachmentsDir, checkFilesDir, imagesDir, uploadsDir } from './run-paths';
 
 const DAY_MS = 86_400_000;
 const UPLOAD_ID = /^[0-9a-f]{32}$/;
@@ -149,6 +149,15 @@ export class AttachmentStore {
   hasImages(key: string): boolean {
     try {
       return readdirSync(imagesDir(this.config, key)).length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Whether the run's checks kept files (screenshots, videos, traces) under its images folder. It reads without waiting, as `hasImages` does. */
+  hasCheckFiles(key: string): boolean {
+    try {
+      return readdirSync(checkFilesDir(this.config, key)).length > 0;
     } catch {
       return false;
     }
