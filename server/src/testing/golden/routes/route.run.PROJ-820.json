@@ -171,7 +171,7 @@
   "resume": "ready",
   "returns": [],
   "revision": 0,
-  "sentence": "The next continuation implements the approved plan.",
+  "sentence": "It waits for the main run to finish and goes on by itself.",
   "state": "waiting",
   "stateReason": {
     "code": "WAITS_FOR_MAIN",
