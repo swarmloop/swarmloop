@@ -3,6 +3,7 @@ import { settledPage } from '@contract/settled/page';
 import { test } from '../../test/renderer.spec-helpers';
 import { SCHEMES, SIZES, expectNothingCut } from '../../test/run-page-states.spec-helpers';
 import { scrollOffsets, scrollToEnd } from '../../test/scroll-box.spec-helpers';
+import { saveLook } from '../../test/state-looks.spec-helpers';
 import { gotoAtSize } from '../../test/worker-start.spec-helpers';
 
 type Box = Awaited<ReturnType<Locator['boundingBox']>>;
@@ -218,6 +219,72 @@ for (const size of SIZES) {
       await expect(chip).toBeVisible();
       const all = await page.getByRole('button', { name: /^All \d+$/ }).textContent();
       expect(await chip.textContent()).toBe(all?.replace(/^All\s*/, ''));
+    });
+  }
+}
+
+for (const size of SIZES) {
+  test(`the run page draws a skipped check's name whole and its long reason cut beside or under it, never over it, on a ${size.name}`, async ({
+    page,
+  }) => {
+    await openSettled(page, '/runs/run-working/checks', size, 'light');
+    const item = page.getByRole('listitem').filter({ hasText: 'skipped · no change under' });
+    const name = item.getByText('script tests', { exact: true });
+    const reason = item.getByText(/^skipped · no change under/);
+    await expect(reason).toBeVisible();
+    await settledPage(page);
+    const nameBox = await name.boundingBox();
+    const reasonBox = await reason.boundingBox();
+    expect(nameBox).not.toBeNull();
+    expect(reasonBox).not.toBeNull();
+
+    const apart =
+      nameBox!.x + nameBox!.width <= reasonBox!.x + 1 || nameBox!.y + nameBox!.height <= reasonBox!.y + 1;
+    expect(apart, 'The name and the reason do not overlap').toBe(true);
+    expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await reason.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    expect(reasonBox!.x + reasonBox!.width).toBeLessThanOrEqual(size.width);
+    if (size.name === 'desktop') {
+      const centre = reasonBox!.y + reasonBox!.height / 2;
+      expect(centre).toBeGreaterThanOrEqual(nameBox!.y);
+      expect(centre).toBeLessThanOrEqual(nameBox!.y + nameBox!.height);
+    } else {
+      expect(reasonBox!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height - 1);
+    }
+
+    await reason.focus();
+    await settledPage(page);
+    const tooltip = page.getByRole('tooltip');
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toHaveText(/^skipped · no change under .*concurrent-run-change\.spec\.ts$/);
+    const focused = await reason.boundingBox();
+    const tipBox = await tooltip.boundingBox();
+    expect(tipBox, 'The tooltip stands under the reason, over none of the lines above it').not.toBeNull();
+    expect(focused).not.toBeNull();
+    expect(tipBox!.y).toBeGreaterThanOrEqual(focused!.y + focused!.height - 1);
+  });
+}
+
+for (const size of SIZES) {
+  for (const scheme of SCHEMES) {
+    test(`the checks step shows a skipped check on one line, saved as a look on a ${size.name} in ${scheme}`, async ({
+      page,
+    }, testInfo) => {
+      await openSettled(page, '/runs/run-working/checks', size, scheme);
+      const item = page.getByRole('listitem').filter({ hasText: 'skipped · no change under' });
+      await expect(item.getByText('script tests', { exact: true })).toBeVisible();
+      await settledPage(page);
+      await saveLook(page, testInfo, { page: 'run', state: 'checks-step', scheme, ...size });
+    });
+
+    test(`the checks step shows a cut skip reason whole in a tooltip, saved as a look on a ${size.name} in ${scheme}`, async ({
+      page,
+    }, testInfo) => {
+      await openSettled(page, '/runs/run-working/checks', size, scheme);
+      await page.getByText(/^skipped · no change under/).focus();
+      await expect(page.getByRole('tooltip')).toBeVisible();
+      await settledPage(page);
+      await saveLook(page, testInfo, { page: 'run', state: 'skip-reason-tooltip', scheme, ...size });
     });
   }
 }
