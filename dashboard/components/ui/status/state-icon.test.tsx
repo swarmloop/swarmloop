@@ -25,6 +25,15 @@ describe('RunStateIcon', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Working');
   });
 
+  it('draws a solid dot of the tone, with the same label and tooltip, when asked for a dot', async () => {
+    render(<RunStateIcon view={person} dot />);
+
+    const dot = screen.getByRole('img', { name: 'Waiting for you: Answer the questions' });
+    expect(dot).toHaveStyle({ borderRadius: '50%' });
+    await userEvent.setup({ delay: null }).hover(dot);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Waiting for you: Answer the questions');
+  });
+
   it('adds the tip to the word', () => {
     render(<RunStateIcon view={person} />);
 

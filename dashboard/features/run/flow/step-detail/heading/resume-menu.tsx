@@ -10,13 +10,15 @@ import MenuList from '@mui/material/MenuList';
 import Paper from '@mui/material/Paper';
 import Popper from '@mui/material/Popper';
 import Typography from '@mui/material/Typography';
+import { usePhone } from '../../../../../lib/appearance/use-phone';
 
-/** The space the menu keeps from the screen's edges: the page margin and the step card's own padding. */
-const SCREEN_EDGE = 32;
+/** The mark of the heading row of the step, which the menu spans on a phone. */
+export const STEP_HEADING_MARK = 'data-step-heading';
 
 /**
  * The menu of the step: Resume with what pressing it does, for a wait that something other than the person moves on.
  * It opens under its button and scrolls with the page, so it never stands away from the button.
+ * On a phone it opens under the heading row of the step and is as wide as that row, so it stays inside the step card.
  */
 export function ResumeMenu({
   label,
@@ -31,6 +33,9 @@ export function ResumeMenu({
 }): ReactElement {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const open = anchor !== null;
+  const phone = usePhone();
+  const row = phone ? (anchor?.closest(`[${STEP_HEADING_MARK}]`) ?? null) : null;
+  const placeAt = row ?? anchor;
   return (
     <>
       <IconButton
@@ -45,16 +50,14 @@ export function ResumeMenu({
       </IconButton>
       <Popper
         open={open}
-        anchorEl={anchor}
+        anchorEl={placeAt}
         placement="bottom-start"
         modifiers={[
           { name: 'offset', options: { offset: [0, 8] } },
           // The menu stays under its button, over the page below it, instead of flipping above it near the screen's foot.
           { name: 'flip', enabled: false },
-          // On a phone it shifts left to stay inside the step card, which sits two steps in from the screen's edges.
-          { name: 'preventOverflow', options: { padding: SCREEN_EDGE } },
         ]}
-        sx={{ zIndex: 'modal' }}
+        sx={{ zIndex: 'modal', ...(row ? { width: row.clientWidth } : {}) }}
       >
         <ClickAwayListener
           onClickAway={(event) => {
@@ -66,7 +69,7 @@ export function ResumeMenu({
             sx={{
               border: 1,
               borderColor: 'divider',
-              width: `min(360px, calc(100vw - ${2 * SCREEN_EDGE + 10}px))`,
+              width: row ? '100%' : 360,
               overflow: 'hidden',
             }}
           >
@@ -79,7 +82,12 @@ export function ResumeMenu({
               <MenuItem
                 selected
                 title={tip}
-                sx={{ minHeight: { xs: 40, md: 'auto' }, display: 'block', whiteSpace: 'normal' }}
+                sx={{
+                  minHeight: { xs: 40, md: 'auto' },
+                  display: 'block',
+                  whiteSpace: 'normal',
+                  '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'surface.selected' },
+                }}
                 onClick={() => {
                   setAnchor(null);
                   onResume();

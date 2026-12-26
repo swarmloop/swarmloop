@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import type { commandSummary } from '../../../check-commands';
 import type { StepView } from '@contract/api';
 import { checksStatusWord } from '../../../check-commands';
+import { STEP_HEADING_MARK } from './resume-menu';
 import { StepActions } from './step-actions';
 import { Description, ModelFigures, VisitMetrics, VisitSelector } from './step-header-parts';
 
@@ -55,7 +56,10 @@ export function StepHeader({
   const both = replay && Boolean(onResume);
   return (
     <>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, minWidth: 0 }}>
+      <Box
+        {...{ [STEP_HEADING_MARK]: '' }}
+        sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, minWidth: 0 }}
+      >
         <StepActions
           step={step}
           runStatus={runStatus}

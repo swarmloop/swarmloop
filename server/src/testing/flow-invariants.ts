@@ -2,7 +2,7 @@ import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { type RunState, REASON, type StateReason } from '../contract/states/run-state';
 import { AUTO_RETRY_CODES, NEEDS_PERSON, TIMED_RETRY_CODES } from '../contract/commands/run-actions';
 import type { AgentExchangeEntity, RunEntity, StepStatEntity } from '../history/entities';
-import { liveState, storedState, writeOpenItemState } from '../history/run-state';
+import { type DerivedState, liveState, storedState, writeOpenItemState } from '../history/run-state';
 import { QuestionHolds } from '../steps/shared/questions/question-holds';
 import { askerOf } from '../steps/shared/questions/question-parts';
 import { isSubtask } from '../contract/steps/subtask';
@@ -55,9 +55,16 @@ async function storedRules(holds: QuestionHolds, runs: RunRepository, run: RunEn
     !own.needsAnswers && !own.asksPlanner && isSubtask(run) ? await runs.findById(run.parentRunId as number) : null;
   const asked = epic ? (await holds.partFacts(epic)).get(askerOf(run, run.currentStep)) : undefined;
   writeOpenItemState(said, asked ?? own);
-  return isDeepStrictEqual(storedState(said), storedState(run))
+  const stored = storedState(run);
+  return isDeepStrictEqual(sinceOf(storedState(said), stored), stored)
     ? []
     : [`${run.key} stores ${run.state ?? 'no state'}, but its row and open items say ${said.state ?? 'no state'}`];
+}
+
+/** The open items give no time: a wait keeps the `since` it was stored with while its code stays. */
+function sinceOf(derived: DerivedState, stored: DerivedState): DerivedState {
+  const since = stored.reason?.code === derived.reason?.code ? stored.reason?.since : undefined;
+  return derived.reason && since ? { ...derived, reason: { ...derived.reason, since } } : derived;
 }
 
 /** A stop is on the needs-a-person list, and a wait or a stop says what happens next. */
