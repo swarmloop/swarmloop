@@ -8,7 +8,7 @@ import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { QuestionHolds } from '../../../steps/shared/questions/question-holds';
-import { addsDependsOnly, milestoneDeleteRefusal } from '../scheduling/task-rules';
+import { givesDependsOnly, milestoneDeleteRefusal } from '../scheduling/task-rules';
 import { isTaskRunOrBelow, taskRunKeys } from '../task-runs';
 import { REPEAT_LIMIT, repeatedEnd, sameWayEnds } from '../../planner/stops/repeat-ends';
 
@@ -204,8 +204,7 @@ export class PlannerRules {
     tasks: BacklogTaskRecord[],
     action: Extract<BacklogTurnAction, { action: 'changeTask' }>,
   ): Judgement {
-    const task = tasks.find((other) => other.slug === action.task);
-    const refusal = task && addsDependsOnly(task, action) ? null : this.startedRefusal(tasks, action.task);
+    const refusal = givesDependsOnly(action) ? null : this.startedRefusal(tasks, action.task);
     return this.verdict(action, refusal ?? this.scopeRefusal(backlog, action.repositories ?? []));
   }
 
@@ -219,12 +218,12 @@ export class PlannerRules {
 
   /**
    * A task that has started takes no delete, move or drop from the planner (its Skip is the person's Skip), and no change
-   * but a changeTask that gives `depends` alone, to add a dependency: its own planner takes the message, or a new task goes in.
+   * but a changeTask that gives `depends` alone, to add or take off a dependency: its own planner takes the message, or a new task goes in.
    */
   private startedRefusal(tasks: BacklogTaskRecord[], slug: string): string | null {
     const task = tasks.find((other) => other.slug === slug);
     return task?.runKey
-      ? `${slug} has started: skipBacklogTask skips it, stop stops its run, changeTask with depends alone adds a dependency to it, and planChat to its run or a new task changes it`
+      ? `${slug} has started: skipBacklogTask skips it, stop stops its run, changeTask with depends alone adds or removes a dependency of it, and planChat to its run or a new task changes it`
       : null;
   }
 
