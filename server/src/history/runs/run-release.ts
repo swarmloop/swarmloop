@@ -31,9 +31,10 @@ interface ReleaseDeps {
 export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: ReleaseChange): Promise<RunEntity> {
   const { stepStartedAt, requirements, ...state } = change;
   const attempt = run.activeAttempt;
+  const partWait = !!state.facts?.epicPlanner;
   Object.assign(
     run,
-    stateColumns(run, { ...state, activeAttempt: null, ...(state.facts ? {} : { at: deps.clock.iso() }) }),
+    stateColumns(run, { ...state, activeAttempt: null, ...(partWait ? {} : { at: deps.clock.iso() }) }),
     stepStartedAt === undefined ? {} : { stepStartedAt },
   );
   const at = deps.clock.iso();
@@ -59,8 +60,8 @@ export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: Rele
         await touchBacklog(manager, run.backlogId, at);
         if (before) await addOutcomeChange(manager, run.id, before, row);
       }
-      // Facts the caller gives are the state it worked out from the run's questions, wherever they are kept: they stay.
-      return (change.facts ? null : await deps.openItems.hold(manager, { id: run.id }, row)) ?? row;
+      // A part's wait comes from the questions its epic keeps, so the part's own documents do not recompute it.
+      return (partWait ? null : await deps.openItems.hold(manager, { id: run.id }, row)) ?? row;
     }),
   );
   adoptRow(run, stored ?? (await deps.runs.findOneByOrFail({ id: run.id })));

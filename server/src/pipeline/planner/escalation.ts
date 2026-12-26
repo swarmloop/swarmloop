@@ -137,7 +137,7 @@ export async function releaseAsked(runs: RunRepository, holds: QuestionHolds | u
   await runs.release(fresh, { status: 'waiting', facts: releaseFacts(found, isSubtask(fresh)) });
 }
 
-function releaseFacts(found: HoldFacts | null, subtask: boolean): HoldFacts {
+function releaseFacts(found: HoldFacts | null, subtask: boolean): Partial<HoldFacts> {
   if (found && (found.needsAnswers || found.asksPlanner)) {
     return {
       needsAnswers: found.needsAnswers,
@@ -145,9 +145,7 @@ function releaseFacts(found: HoldFacts | null, subtask: boolean): HoldFacts {
       ...(found.epicPlanner ? { epicPlanner: true } : {}),
     };
   }
-  return subtask
-    ? { needsAnswers: false, asksPlanner: true, epicPlanner: true }
-    : { needsAnswers: true, asksPlanner: false };
+  return subtask ? { needsAnswers: false, asksPlanner: true, epicPlanner: true } : { needsAnswers: true };
 }
 
 /**
