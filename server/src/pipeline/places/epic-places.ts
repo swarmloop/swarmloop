@@ -35,4 +35,8 @@ export class EpicPlacePort extends EpicPlaces {
   available(parent: RunEntity): number {
     return this.keeper.available(epicSource(parent.key));
   }
+
+  standing(parent: RunEntity): boolean {
+    return this.keeper.standing(epicSource(parent.key));
+  }
 }

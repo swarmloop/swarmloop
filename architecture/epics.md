@@ -90,8 +90,11 @@ Its implement step is the **split pass**, which runs on every change and in this
    After each merge, the planner looks at what merged (*merge look*): it is told which files the task changed outside its plan, and it may change the open tasks.
    After a merge only the tasks whose merge request conflicts, or that wait on a person or a sibling, move onto the new tip (rule 6).
    A green task that does not conflict lands as it is.
-7. Start the tasks whose dependencies are merged or skipped, up to `SUBTASKS_PARALLEL`.
-   A task that waits for a sibling takes no place.
+7. Start the tasks whose dependencies are merged or skipped, in plan order, that the place keeper grants.
+   The pass gives back the places it did not use.
+   A task that waits for a sibling holds no place.
+   A part's run is stored queued from its start until its claim, so the count holds it.
+   The epic's own pass holds no place; its own agent (a conflict, a fix, its review, its merge request) holds one like any run.
 8. Then wait on the open tasks, or go on when all are settled.
    The epic then runs its own checks, review, merge request and CI on the whole branch like any run.
 

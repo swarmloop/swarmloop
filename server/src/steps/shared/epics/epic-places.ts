@@ -20,4 +20,7 @@ export abstract class EpicPlaces {
 
   /** The places kept for this epic plus the free places, as of the last hand-out. */
   abstract available(parent: RunEntity): number;
+
+  /** True when this epic's ready parts stand in the line, so a later hand-out keeps a place for it and wakes its pass. */
+  abstract standing(parent: RunEntity): boolean;
 }

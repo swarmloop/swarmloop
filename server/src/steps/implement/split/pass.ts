@@ -1,6 +1,5 @@
 import { storedState } from '../../../history/run-state';
 import type { RunEntity } from '../../../history/entities';
-import type { AppConfig } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { FlowRepository } from '../../../history/documents/flow.repository';
@@ -13,6 +12,7 @@ import {
   withStatuses,
   type Subtask,
 } from '../../../contract/steps/subtask';
+import type { EpicPlaces } from '../../shared/epics/epic-places';
 import { openQuestions } from '../../shared/questions/answers';
 import { askPerson, partsOfOpen, type PersonHeld } from '../../shared/questions/person-questions';
 import type { StoredQuestion } from '../../shared/questions/question-parts';
@@ -61,7 +61,7 @@ interface SplitPassDeps {
   look: MergeLook;
   docs: RepositoryDocs;
   clock: Clock;
-  config: AppConfig;
+  places: EpicPlaces;
   flows: FlowRepository;
   visits: VisitRepository;
 }
@@ -107,7 +107,8 @@ export class SplitPass {
     const requirements = (await ctx.reread(ARTIFACTS.requirementList)) ?? [];
     const looked = await this.deps.look.run(ctx, merged, needed.contract, requirements);
     // A refused look holds the dependents back: they start after the planner has seen the merge.
-    const tasks = await this.explain(run, looked.refused ? looked.tasks : await this.start(run, looked.tasks));
+    const starting = looked.refused ? await this.hold(run, looked.tasks) : await this.start(run, looked.tasks);
+    const tasks = await this.explain(run, starting.tasks, starting.held);
     await this.closeSkipped(run, newlySkipped(stored, tasks));
     const carried = withoutSkipped(openQuestions(delivered.body, []), tasks);
     const asks = [...gapped.asks, ...needed.asks].filter((ask) => withoutSkipped([ask.question], tasks).length > 0);
@@ -293,30 +294,41 @@ export class SplitPass {
     }
   }
 
-  /** The tasks that may run at once. A task that waits for a sibling holds no slot, or the sibling could never start. */
-  async slots(parent: RunEntity, tasks: Subtask[]): Promise<number> {
-    return this.deps.config.env.SUBTASKS_PARALLEL + (await this.deps.needs.waiting(parent, tasks));
+  /**
+   * Starts the ready parts, in plan order, that the place keeper grants, and gives back the places it did not use. A part
+   * that waits for a sibling holds no place. `held` is the places held on the server, for the words of a part that waits.
+   */
+  private async start(parent: RunEntity, tasks: Subtask[]): Promise<{ tasks: Subtask[]; held: number }> {
+    const ready = readyTasks(tasks, Infinity);
+    const grant = await this.deps.places.take(parent, ready);
+    const started = ready.slice(0, grant.places).map((task) => task.id);
+    try {
+      for (const task of tasks.filter((item) => started.includes(item.id))) {
+        await this.deps.subtasks.launch(parent, task);
+      }
+    } finally {
+      await this.deps.places.release(parent, grant.places);
+    }
+    const running = tasks.map((task): Subtask =>
+      started.includes(task.id) ? { ...task, status: 'running', note: undefined } : task,
+    );
+    return { tasks: running, held: grant.held };
   }
 
-  /** Starts the tasks whose dependencies are merged or skipped, up to `SUBTASKS_PARALLEL` at a time. */
-  private async start(parent: RunEntity, tasks: Subtask[]): Promise<Subtask[]> {
-    const ready = readyTasks(tasks, await this.slots(parent, tasks)).map((task) => task.id);
-    for (const task of tasks.filter((item) => ready.includes(item.id))) {
-      await this.deps.subtasks.launch(parent, task);
-    }
-    return tasks.map((task) => (ready.includes(task.id) ? { ...task, status: 'running', note: undefined } : task));
+  /** A refused look holds the parts back: the keeper's line forgets this epic's parts, and the pass starts none. */
+  private async hold(parent: RunEntity, tasks: Subtask[]): Promise<{ tasks: Subtask[]; held: number }> {
+    return { tasks, held: (await this.deps.places.take(parent, [])).held };
   }
 
   /** What a waiting task waits for, on the task and on its run. */
-  private async explain(parent: RunEntity, tasks: Subtask[]): Promise<Subtask[]> {
+  private async explain(parent: RunEntity, tasks: Subtask[], held: number): Promise<Subtask[]> {
     const explained: Subtask[] = [];
-    const running = tasks.filter((task) => task.status === 'running').length;
     for (const task of tasks) {
       if (task.status !== 'waiting') {
         explained.push(task);
         continue;
       }
-      const note = waitNote(task, tasks, running);
+      const note = waitNote(task, tasks, held);
       const child = await this.deps.subtasks.find(parent, task.id);
       if (child) await this.deps.subtasks.waitFor(child, note);
       explained.push({ ...task, note });

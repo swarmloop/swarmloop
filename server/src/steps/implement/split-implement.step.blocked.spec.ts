@@ -146,8 +146,8 @@ describe('split implement, a blocked task', () => {
     expect(state.reason?.message).toContain('the merge request of demo could not be read');
   });
 
-  it('says a task that waits only for a slot is waiting for a free slot', async () => {
-    const built = await world({ SUBTASKS_PARALLEL: '1' });
+  it('says a task that waits only for a place is waiting for a free place', async () => {
+    const built = await world({ RUNS_PARALLEL: '1' });
     app = built.app;
     await seedParent(app, [task('a'), task('b')]);
     await pass(app);
