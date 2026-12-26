@@ -6,7 +6,7 @@ import { isPlanned } from '../../contract/states/planned';
 import type { RunState } from '../../contract/states/run-state';
 import { runTaskStatus, settled, type SubtaskStatus } from '../../contract/steps/subtask';
 import type { RunEntity } from '../entities';
-import { storedState, taskRunStateOf, waitColumns, type TaskStateRow } from '../run-state';
+import { storedState, taskRunStateOf, waitColumns, writeRunState, type TaskStateRow } from '../run-state';
 
 /** A backlog task as the code above `history/` reads it: the fields of its run, with its dependencies as slugs. */
 export interface BacklogTaskRecord {
@@ -58,6 +58,32 @@ export type BacklogTaskInput = Omit<BacklogTaskRecord, 'key' | 'attachmentsOwner
 /** The wait of a planned run: it has not started and the backlog starts it, `message` says what it waits for. */
 export function plannedReason(message: string): StateReason {
   return { code: REASON.notStarted, message, on: 'backlog' };
+}
+
+/** The change of one run row, as `RunRepository.change` makes it. */
+export type RowChange = (key: string, apply: (run: RunEntity) => void) => Promise<RunEntity>;
+
+/** A change of a run row that tells the backlog what its task was and is, as `BacklogRepository.noting` does. */
+export type TaskNoting = <T>(key: string, change: () => Promise<T>) => Promise<T>;
+
+/** Whether the row is a backlog task's run queued for its turn: a start with no claim yet. A part is not one. */
+export function isUnclaimedStart(run: TaskStateRow & Pick<RunEntity, 'backlogId' | 'parentRunId'>): boolean {
+  const { state, reason } = storedState(run);
+  return run.backlogId !== null && run.parentRunId === null && state === 'waiting' && reason?.code === REASON.queued;
+}
+
+/**
+ * Hands an unclaimed backlog start back to its planned wait, which gives its place back. In one change of the row, and
+ * only while the row is still an unclaimed start (`isUnclaimedStart`), it writes the planned wait; otherwise it writes
+ * nothing. True when the row is planned after the change.
+ */
+export async function handBackStart(change: RowChange, noting: TaskNoting, key: string): Promise<boolean> {
+  const row = await noting(key, () =>
+    change(key, (run) => {
+      if (isUnclaimedStart(run)) writeRunState(run, { status: 'waiting', reason: plannedReason('') });
+    }),
+  );
+  return isPlannedRun(row);
 }
 
 /** Whether the run row is a planned run: a task that has not started. */

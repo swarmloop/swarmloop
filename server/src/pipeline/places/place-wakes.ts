@@ -12,8 +12,11 @@ import { SubtaskPort } from '../subtasks/port';
 import { PlaceKeeper, type KeptPlaces } from './place-keeper';
 import { epicKeyOf, epicSource } from './place-line';
 
-/** The columns whose change frees or takes a place: a step ended or began, a run stopped or began to wait. */
-const PLACE_COLUMNS: readonly string[] = ['state', 'currentStep'];
+/**
+ * The columns whose change frees or takes a place: a step ended or began, a run stopped or began to wait, and a wait
+ * that begins by a change of its reason (a queued start back in its planned wait, a planned task claimed as queued).
+ */
+const PLACE_COLUMNS: readonly string[] = ['state', 'currentStep', 'stateReason'];
 
 /**
  * Turns the events that free a place into hand-outs, and wakes the sources a hand-out kept places for: a backlog

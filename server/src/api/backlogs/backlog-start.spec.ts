@@ -13,7 +13,7 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { REASON } from '../../contract/states/run-state';
-import { storedState } from '../../history/run-state';
+import { storedState, writeRunState } from '../../history/run-state';
 import { isPlannedRun } from '../../history/backlog/task-rows';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../history/entities';
@@ -39,7 +39,7 @@ function doubles(row: Partial<RunEntity> = { title: null }) {
   const root = mkdtempSync(join(tmpdir(), 'backlog-start-'));
   const clock = new FakeClock();
   const files = new AttachmentStore(new AppConfig(testEnv({ SWARMLOOP_ROOT: root })), clock);
-  const stored = row as RunEntity;
+  const stored = { backlogId: 4, parentRunId: null, ...row } as RunEntity;
   const backlog = { paused: false };
   const runRows = {
     change: jest.fn(async (_key: string, apply: (run: RunEntity) => void) => {
@@ -178,7 +178,7 @@ describe('BacklogStart', () => {
 
     expect(test.commands.assertCredentials).toHaveBeenCalledWith({ targetPath: null, startedBy: 'ada', agents });
     expect(test.commands.submit).not.toHaveBeenCalled();
-    expect(test.stored).toEqual({ title: null });
+    expect(test.stored).toEqual({ backlogId: 4, parentRunId: null, title: null });
   });
 
   it('starts nothing for a task whose backlog is paused, and leaves its files and its run as they were', async () => {
@@ -195,7 +195,7 @@ describe('BacklogStart', () => {
     expect(test.runRows.change).not.toHaveBeenCalled();
     expect(test.files.names('backlog-task-7')).toEqual(['mockup.png']);
     expect(test.files.names('task-1')).toEqual([]);
-    expect(test.stored).toEqual({ title: null });
+    expect(test.stored).toEqual({ backlogId: 4, parentRunId: null, title: null });
   });
 
   it('tells the backlog about the claim and about the return of a start that failed, so the brief files hear them', async () => {
@@ -205,6 +205,18 @@ describe('BacklogStart', () => {
     await expect(started(test).start(request())).rejects.toThrow('no start');
 
     expect(test.backlogs.noting.mock.calls.map(([key]) => key)).toEqual(['task-1', 'task-1']);
+  });
+
+  it('leaves a run that is working as it is when the submit fails after the claim took it', async () => {
+    const test = doubles();
+    test.commands.submit.mockImplementation(() => {
+      writeRunState(test.stored, { status: 'running', ownerPid: 1, at: test.clock.iso() });
+      return Promise.reject(new Error('late'));
+    });
+
+    await expect(started(test).start(request())).rejects.toThrow('late');
+
+    expect(storedState(test.stored).state).toBe('working');
   });
 
   it('starts with no stored agents when the owner has no settings', async () => {

@@ -112,7 +112,7 @@ export class PlaceKeeper implements OnModuleDestroy {
     };
   }
 
-  /** The hand-out of an event: `changed` are the keys of the runs whose state or step changed. */
+  /** The hand-out of an event: `changed` are the keys of the runs whose state, step or wait reason changed. */
   handOut(changed: ReadonlySet<string>): Promise<void> {
     return this.work.queue(() => this.serve(changed, new Set()));
   }

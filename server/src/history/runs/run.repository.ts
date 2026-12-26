@@ -20,7 +20,7 @@ import {
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
 import { keepRequirementsOf, releaseRun, type ReleaseChange } from './run-release';
 import { claimedRow, waitingRow } from './run-new-rows';
-import { heldPlaces } from './run-state-sql';
+import { heldPlaces, unclaimedStarts } from './run-state-sql';
 import { conditionalRunUpdate } from './conditional-write';
 import { RunOpenItems } from './run-open-items';
 import { RunRecords } from './run-records';
@@ -275,6 +275,11 @@ export class RunRepository extends RunReads {
   /** The runs on the whole server that hold a place, in one query. */
   heldPlaces(): Promise<number> {
     return heldPlaces(this.dataSource.manager);
+  }
+
+  /** The keys of the backlog tasks queued for their turn with no start command accepted or executing, in one query. */
+  unclaimedStarts(): Promise<string[]> {
+    return unclaimedStarts(this.dataSource.manager);
   }
 
   async openWaiting(key: string, targetPath: string): Promise<RunEntity> {
