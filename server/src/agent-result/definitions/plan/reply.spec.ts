@@ -78,6 +78,38 @@ describe('plan reply result', () => {
     );
   });
 
+  describe('partActions', () => {
+    const actions = ['decision', 'addTask', 'changeTask', 'dropTask', 'requirements', 'contract', 'keep'];
+
+    it('shows the action keys and hides the plan keys and the tasks', () => {
+      const shown = fields({ split: true, subtask: false, partActions: true });
+      expect(shown).toEqual(expect.arrayContaining(['reply', 'escalate', ...actions]));
+      expect(shown).not.toEqual(expect.arrayContaining(['plan']));
+      expect(shown).not.toEqual(expect.arrayContaining(['tasks']));
+    });
+
+    it('combines with the own turn and with a held turn', () => {
+      expect(fields({ split: true, subtask: false, answerOnly: true, acts: true, partActions: true })).toEqual([
+        'reply',
+        'escalate',
+        'resume',
+        'replay',
+        ...actions,
+      ]);
+      const held = fields({ split: true, subtask: true, held: { part: true }, partActions: true });
+      expect(held).toEqual(expect.arrayContaining(['reply', 'skip', 'passOn', ...actions]));
+      expect(held).not.toEqual(expect.arrayContaining(['tasks', 'plan', 'escalate']));
+    });
+
+    it('reads a decision with an added task, and leaves every other shape without the action keys', () => {
+      const asked = planReplyFor({ split: true, subtask: false, partActions: true });
+      const given = { reply: 'Added.', decision: 'go', addTask: [{ ...TASK, change: CHANGE }] };
+      expect(readResult(asked, block(given)).ok).toBe(true);
+      expect(fields({ split: true, subtask: false })).not.toContain('addTask');
+      expect(fields({ split: true, subtask: false, answerOnly: true })).toEqual(['reply', 'escalate']);
+    });
+  });
+
   it('shows only reply and escalate for answerOnly', () => {
     expect(fields({ split: true, subtask: false, answerOnly: true })).toEqual(['reply', 'escalate']);
   });

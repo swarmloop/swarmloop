@@ -1,6 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
 import type { AppConfig } from '../../../config/env/env';
-import type { Requirement } from '../../../contract/documents/requirement-list';
 import { hasStarted, type Subtask } from '../../../contract/steps/subtask';
 import {
   starterAnswerWithoutEscalate,
@@ -19,6 +18,7 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import { mergeLookPrompt } from './merge-look.prompts';
 import type { RepositoryDocs } from '../../shared/subtasks/repository-docs';
 import { applyStarterAnswer, type StarterState } from '../asking/starter-actions';
+import type { EpicPlan } from '../asking/epic-plan';
 
 /** One look at a merged task, as `merge_look` stores it. */
 interface Look {
@@ -28,10 +28,10 @@ interface Look {
 }
 
 /**
- * What the look leaves of a pass: the contract and tasks as they are now, and the new `merge_look` value, or null when no look was made.
+ * What the look leaves of a pass: the contract, tasks, requirements and kept capabilities as they are now, and the new `merge_look` value, or null when no look was made.
  * When the door refused a visit, the pass stopped there: `refused` says why, and the refused task has no look yet.
  */
-interface LookPass {
+interface LookPass extends Pick<EpicPlan, 'requirements' | 'keep'> {
   contract: string;
   tasks: Subtask[];
   looks: string | null;
@@ -67,20 +67,21 @@ export class MergeLook {
     return this.unlooked(tasks, await this.stored(parent.key)).length > 0;
   }
 
-  async run(ctx: StepContext, tasks: Subtask[], contract: string, requirements: Requirement[]): Promise<LookPass> {
+  async run(ctx: StepContext, tasks: Subtask[], contract: string, plan: EpicPlan): Promise<LookPass> {
     const { run, startedAt } = ctx.opened;
     const stored = await this.stored(run.key);
     const due = this.unlooked(tasks, stored);
-    if (due.length === 0) return { contract, tasks, looks: null };
+    const { requirements, keep } = plan;
+    if (due.length === 0) return { contract, tasks, requirements, keep, looks: null };
     const looks = [...stored];
     const docs = await this.deps.docs.ofRun(run.key);
-    let current = { contract, tasks };
+    let current = { contract, tasks, requirements, keep };
     let limits: TaskLimits | undefined;
     for (const task of due) {
       const child = await this.deps.subtasks.find(run, task.id);
       const marks = child ? await this.deps.marks.subtaskMarks(child.key, task) : [];
       if (marks.length > 0 || this.deps.config.env.EPIC_REPLAN_EVERY_MERGE) {
-        const state = { ...current, requirements, asker: task.id, docs };
+        const state = { ...current, mechanisms: plan.mechanisms, asker: task.id, docs };
         limits ??= await this.deps.conversation?.limits(run);
         const visited = await this.visit(ctx, { task, child, marks, limits }, state);
         if (visited instanceof StartRefused) {
@@ -106,7 +107,7 @@ export class MergeLook {
     ctx: StepContext,
     merged: { task: Subtask; child: RunEntity | null; marks: string[]; limits?: TaskLimits },
     state: StarterState,
-  ): Promise<{ contract: string; tasks: Subtask[] } | StartRefused | null> {
+  ): Promise<Pick<LookPass, 'contract' | 'tasks' | 'requirements' | 'keep'> | StartRefused | null> {
     const { conversation, subtasks } = this.deps;
     const { run, startedAt } = ctx.opened;
     const { task, child, marks, limits } = merged;
@@ -135,6 +136,7 @@ export class MergeLook {
     if ('refused' in visit) return visit.refused;
     const applied = applyStarterAnswer(state, visit.value as StarterAnswerResult, startedAt, source);
     await subtasks.recordRevisions(run, applied.changes, startedAt);
-    return { contract: applied.contract, tasks: applied.tasks };
+    const { contract, tasks, requirements, keep } = applied;
+    return { contract, tasks, requirements, keep };
   }
 }
