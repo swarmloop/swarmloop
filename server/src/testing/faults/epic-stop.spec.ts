@@ -3,6 +3,7 @@ import 'reflect-metadata';
 import { RunQueriesService } from '../../api/run-queries/run-queries.service';
 import { RunCommandsService } from '../../api/run-commands/run-commands.service';
 import { REASON } from '../../contract/states/run-state';
+import { handBackStart } from '../../history/backlog/task-rows';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { createFlowHarness } from '../flow-harness';
@@ -56,13 +57,20 @@ describe('a person’s Stop of an epic while its subtasks run', () => {
     }
     expect((await state(`${KEY}-c`)).state).toBe('waiting');
     await assertSettled(flow.app);
+    // The Stop halts the start of the part that had not claimed yet, and a start that ends without a claim goes back to
+    // the wait it had. The harness's launcher has no drive, so the hand-back the lifecycle makes is made here.
+    await handBackStart(
+      (key, apply) => runs().change(key, apply),
+      (_key, change) => change(),
+      `${KEY}-c`,
+    );
 
     await commands().resume(KEY);
     await flow.app.settled();
     await flow.tick();
     await settle(flow.app);
 
-    // The parts the Stop stopped start again. The part that had not started was never stopped, so no Resume takes it; its run never started, so the pass starts it, as it does any running task whose run never started.
+    // The parts the Stop stopped start again. The part that had not started was never stopped, so no Resume takes it; its run never started and no start of it is on its way, so the pass offers it to the keeper and starts it, as it does any running task whose run never started.
     expect((await state(KEY)).state).not.toBe('stopped');
     expect(flow.launched.slice(PARTS.length)).toEqual([`${KEY}-a`, `${KEY}-b`, `${KEY}-c`]);
     await assertSettled(flow.app);
