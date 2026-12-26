@@ -18,7 +18,7 @@
     {
       "run": "bash scripts/lint-changed.sh origin/main",
       "name": "strict lint of changed files",
-      "cores": 1
+      "cores": 2
     },
     {
       "run": "node scripts/check-installed.mjs dashboard",
