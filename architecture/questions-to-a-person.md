@@ -16,6 +16,8 @@ Rule 8.
    A question that names no approver is as above.
    The same words over other images are a new question; the run waits on its open question as any run that asks does, with no state or wait of its own.
    A picture's OK is such a question.
+   A plan's pictures are asked in one question that names each picture by its page and state, and one OK approves them all.
+   Only the pictures drawn again are asked again.
 6. A question its planner may not be asked again (the door refuses the planner's turn on the same input) goes up as itself, as the planner's own escalation.
    Its answer comes back to the step that asked, never to `plan`.
    The escalation of a run that is not a part carries the planner's earlier answer to the same question as the planner's line next to it, for the person to read.

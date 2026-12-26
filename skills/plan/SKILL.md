@@ -66,7 +66,7 @@ List the page's fixture files in the `files` of the plan items that build the pa
 
 Your renders come back to you in your next message, with their paths. Look at each one against the brief and the design rules. Send `drawings` again, with the drawings to change, when one does not follow them, and send the final result without `drawings` when all of them follow them. A drawing of a page and state replaces the earlier one. Do not send `change` for a drawing, do not judge whether a change is small, and do not remove a picture.
 
-The pictures are asked as `design.approval` says (the person by default), one question per picture: `Do you approve the picture of <page>[, <state>]? Answer OK, or say what to change.` The answer comes back to you in the Answers section on your next visit. On an OK, send the final result without `drawings`. When it asks for changes, draw the picture again with them and send it in `drawings`; it is then asked again.
+The pictures are asked as `design.approval` says (the person by default), in one question that names each picture by its page and state: `Do you approve the picture of <page>[, <state>]? Answer OK, or say what to change.` for one picture, and `Do you approve these pictures?` with a line `- <page>[, <state>]` for each for several. The answer comes back to you in the Answers section on your next visit. An OK approves them all: send the final result without `drawings`. For an answer that names pictures to change, draw only those again with the changes and send them in `drawings`; only they are asked again.
 
 ## Split
 
