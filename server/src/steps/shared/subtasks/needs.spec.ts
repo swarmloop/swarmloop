@@ -33,15 +33,19 @@ describe('needs', () => {
   });
 
   it('waits at the step that asked and says what for', () => {
-    const result = needsWait('t0', [
-      { id: 'a', what: 'one' },
-      { id: 'b', what: 'two' },
-    ]);
+    const result = needsWait(
+      't0',
+      [
+        { id: 'a', what: 'one' },
+        { id: 'b', what: 'two' },
+      ],
+      [{ id: 'a', title: 'Alpha' }],
+    );
 
     expect(result.route).toEqual({
       to: 'wait',
       code: ERROR_CODES.SUBTASK_WAITING,
-      reason: 'waiting for a: one; waiting for b: two',
+      reason: 'waiting for Alpha (one); waiting for b (two)',
     });
   });
 });

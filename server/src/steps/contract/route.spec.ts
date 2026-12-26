@@ -43,6 +43,21 @@ describe('reasonText', () => {
   });
 });
 
+describe('reasonText, said twice', () => {
+  it.each([
+    [REASON.loopLimit, HELD_ACTION],
+    [ERROR_CODES.PIPELINE_UNFIXED, PERSON_ACTION],
+  ])('adds the sentence of %s once', (code, action) => {
+    const once = reasonText(code, 'it stopped');
+    expect(reasonText(code, once)).toBe(once);
+    expect(once.split(action)).toHaveLength(2);
+  });
+
+  it('keeps the text of any other code', () => {
+    expect(reasonText('CHECK_FAILED', `x ${HELD_ACTION}`)).toBe(`x ${HELD_ACTION}`);
+  });
+});
+
 describe('stopRoute', () => {
   it('waits when the code has a row in the table of waits', () => {
     expect(stopRoute('GIT_RULES', 'a git rule refuses it')).toEqual({

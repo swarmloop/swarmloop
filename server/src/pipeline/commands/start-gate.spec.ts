@@ -303,10 +303,10 @@ describe('StartGate admit', () => {
       await documents.putDocument(run, ARTIFACTS.needs.kind, 'needs:\n- b: the writers\n');
       await visit(1, { digest: await digest(), ended: { status: 'waiting' } });
 
-      expect(await admit(start)).toEqual({ kind: 'blocked', message: 'waiting for b: the writers' });
+      expect(await admit(start)).toEqual({ kind: 'blocked', message: 'waiting for b (the writers)' });
       expect(storedState(await stored())).toMatchObject({
         state: 'waiting',
-        reason: { code: 'SUBTASK_WAITING', message: 'waiting for b: the writers' },
+        reason: { code: 'SUBTASK_WAITING', message: 'waiting for b (the writers)' },
       });
 
       expect((await admit({})).kind).toBe('admitted');
