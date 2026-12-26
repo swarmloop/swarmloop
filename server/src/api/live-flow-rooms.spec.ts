@@ -31,9 +31,12 @@ function setup(
   pages: Record<string, unknown>,
   watched: string[] = [],
   built: BuiltFlowParts = { keys: [], values: {}, notes: null },
+  /** A page read ends only when this resolves; it gives the page the run had when the read started. */
+  hold: Promise<void> = Promise.resolve(),
 ) {
   const told: Told = [];
   const asked: Array<[string, FlowPartName[]]> = [];
+  const reads: string[] = [];
   const rooms = new Map(watched.map((name) => [name, new Set(['socket'])]));
   const server = {
     sockets: { adapter: { rooms } },
@@ -44,7 +47,10 @@ function setup(
       if (!(key in pages)) {
         throw new NotFoundException();
       }
-      return { view: pages[key], notes: new Map() };
+      reads.push(key);
+      const page = pages[key];
+      await hold;
+      return { view: page, notes: new Map() };
     },
     flowParts: async (key: string, parts: ReadonlySet<FlowPartName>) => {
       asked.push([key, [...parts]]);
@@ -57,7 +63,7 @@ function setup(
     emit: (event: string, view: unknown) => joiner.push(['joiner', event, view]),
     to: (name: string) => ({ emit: (event: string, view: unknown) => told.push([name, event, view]) }),
   } as never;
-  return { flows, told, joiner, client, rooms, asked };
+  return { flows, told, joiner, client, rooms, asked, reads };
 }
 
 const view = (name: string) => ({ key: 'run-1', name }) as unknown as FlowView;
@@ -190,6 +196,38 @@ describe('LiveFlowRooms', () => {
       await flows.publish('run-1', [{ kind: 'document', key: 'run-1', document: 'implement_log' }]);
       expect(asked).toEqual([]);
       expect(told).toEqual([]);
+    });
+
+    it('never sends a page older than one a publish sent while a watch read ran', async () => {
+      const built = {
+        keys: ['metrics' as const],
+        values: { metrics: { tokens: 2 } },
+        notes: null,
+      } as unknown as BuiltFlowParts;
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const { flows, told, joiner, client } = setup({ 'run-1': page }, [], built, held);
+      flows.send('run-1', page);
+      const watching = flows.watch(client, 'run-1');
+      const publishing = flows.publish('run-1', [{ kind: 'agent', key: 'run-1', step: 'implement' }]);
+      release();
+      await Promise.all([watching, publishing]);
+      let shown: FlowView | null = null;
+      for (const [, , sent] of told) {
+        shown = applyFlowPart(shown, sent as LiveFlow);
+      }
+      expect(shown).toEqual({ ...page, metrics: { tokens: 2 } });
+      expect(joiner).toEqual([['joiner', 'flow', { key: 'run-1', view: { ...page, metrics: { tokens: 2 } } }]]);
+    });
+
+    it('reads the page of watches of one run at once, so they share one build', async () => {
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const { flows, client, reads } = setup({ 'run-1': page }, [], undefined, held);
+      const watching = [flows.watch(client, 'run-1'), flows.watch(client, 'run-1')];
+      expect(reads).toEqual(['run-1', 'run-1']);
+      release();
+      expect(await Promise.all(watching)).toEqual([true, true]);
     });
 
     it('sends nothing when the rebuilt parts equal the page', async () => {
