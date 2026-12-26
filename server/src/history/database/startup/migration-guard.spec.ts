@@ -11,7 +11,7 @@ import {
   type PostgresDatabase,
 } from '../../../testing/postgres-database.spec-helpers';
 import { postgresMigrations } from '../../migrations/postgres';
-import { GuardedDataSource } from '../guarded-data-source';
+import { GuardedDataSource } from './guarded-data-source';
 import type { Dump } from './postgres-dump';
 
 /** A newer version: `count` more migrations than the current list. */
@@ -45,7 +45,7 @@ describe('migration guard', () => {
   async function start(later = 0): Promise<void> {
     clock.advance(1000);
     const dataSource = new GuardedDataSource(
-      { ...database.options, migrations: [...postgresMigrations(directory), ...release(later)], migrationsRun: true },
+      { ...database.options, migrations: [...postgresMigrations(), ...release(later)], migrationsRun: true },
       join(directory, 'data'),
       clock,
       dump,

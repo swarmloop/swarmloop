@@ -14,11 +14,10 @@ done
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
-mkdir -p "$work/home" "$work/stack"
+mkdir -p "$work/stack"
 cp "$repo/compose.yml" "$work/stack/compose.yml"
 # No person exists in this stack: only what needs none is checked. Every other route answers 401 without a token.
 cd "$work/stack"
-export SWARMLOOP_HOME="$work/home"
 trap 'docker compose logs; docker compose down -v' EXIT
 # Under QEMU a service can be up before it answers: retry the first request to each.
 retry=(--retry 20 --retry-all-errors --retry-delay 3)
