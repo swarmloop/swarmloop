@@ -34,7 +34,9 @@ export interface BrowserCheckDeps {
 export interface BrowserEntry {
   row: CheckCommandEntity;
   artifacts?: string;
-  /** The cores of the check's place, which its services run on. */
+  /** The number of the check's place, which its app's build and serve containers run in. */
+  place?: number;
+  /** The cores of the check's place, which its services and its app run on. */
   cpuSlice?: CpuSlice | null;
   /** The start of the check's place in the room, which its services are counted under. */
   start?: string;
@@ -102,6 +104,9 @@ async function inContext(
             round: row.attemptId,
             index: row.commandIndex,
             halted: deps.halted,
+            ...(entry.place !== undefined
+              ? { checkPlace: { place: entry.place, cpuSlice: entry.cpuSlice ?? null } }
+              : {}),
             services: scope ? serviceNames(repo.prepared) : undefined,
           },
           (app) => inBrowser(deps, input, repo, screens, { app, hosts: lease.allowed, network, scope }, run),

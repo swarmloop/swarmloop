@@ -11,7 +11,7 @@ import { RunRepository } from '../runs/run.repository';
 import { readFinalFigures } from './final-figures';
 import { RunWaitEntity } from '../waits/run-wait.entity';
 import { FinalFiguresStore } from './final-figures.store';
-import { seedFinishedRun } from './final-figures.spec-helpers';
+import { markDone, seedFinishedRun, seedUnfinishedRun } from './final-figures.spec-helpers';
 
 async function withDatabase(body: (db: Awaited<ReturnType<typeof repositoryDatabase>>) => Promise<void>) {
   const db = await repositoryDatabase();
@@ -210,7 +210,10 @@ describe('FinalFiguresStore', () => {
 
   it('refuses figures asked for after its close has returned, and stores nothing', async () => {
     await withDatabase(async (db) => {
-      const run = await seedFinishedRun(db, 'done-1', 3);
+      // The seeding's background work reads the run later; it ends before the run is done, so it stores nothing.
+      await seedUnfinishedRun(db, 'done-1', 3);
+      await backgroundWork.settled();
+      const run = await markDone(db, 'done-1');
       const store = db.app.get(FinalFiguresStore);
       await store.onModuleDestroy();
 

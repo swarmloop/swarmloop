@@ -149,8 +149,16 @@ function pictureRun(index: number): Partial<RunSummary> {
   return { ...pictureActive()[index], backlog: { name: PICTURE_BACKLOG, milestone: 1 } };
 }
 
-/** Every row the fixture `/runs` answers hold: the drawn Done rows, today's three, the listed Done and active ones, the older Done ones and the planned ones. */
+let built: RunSummary[] | undefined;
+
+/** The rows of the fixture `/runs` answers and of its socket, built once per process: no answer changes them. */
 export function listedRuns(): RunSummary[] {
+  built ??= builtListedRuns();
+  return built;
+}
+
+/** Every row the fixture `/runs` answers hold: the drawn Done rows, today's three, the listed Done and active ones, the older Done ones and the planned ones. */
+function builtListedRuns(): RunSummary[] {
   return [
     ...DRAWN.map(drawnRun),
     workingRun('run-working', pictureRun(0)),

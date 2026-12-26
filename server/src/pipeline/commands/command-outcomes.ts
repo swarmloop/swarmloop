@@ -12,7 +12,11 @@ export class CommandOutcomes {
   /** The commands the executor refused to start, with the refusal: a caller that waits later still gets it. */
   private readonly refused = new Map<string, unknown>();
 
-  constructor(private readonly commands: CommandRepository) {}
+  /** `runsHere` tells that the executor of this process runs the command, which then settles its callers itself. */
+  constructor(
+    private readonly commands: CommandRepository,
+    private readonly runsHere: (id: string) => boolean,
+  ) {}
 
   settle(id: string, outcome: Outcome): void {
     const waiting = this.waiters.get(id) ?? [];
@@ -32,8 +36,10 @@ export class CommandOutcomes {
   }
 
   /**
-   * Waits for the executor, or reads what an earlier executor stored. The read of the stored command ends before this
-   * returns its wait, and its failure is this call's failure. A failed read takes this call's waiter with it, and only that waiter.
+   * Waits for the executor, or reads what an earlier executor stored. A command this process runs is never read: its
+   * executor stores the end before it settles, and the read could win that race with a rebuilt error. The read of the
+   * stored command ends before this returns its wait, and its failure is this call's failure. A failed read takes this
+   * call's waiter with it, and only that waiter.
    */
   async outcome(command: CommandEntity): Promise<Outcome> {
     let waiter: (outcome: Outcome) => void = () => undefined;
@@ -43,18 +49,19 @@ export class CommandOutcomes {
     });
     if (this.refused.has(command.id)) this.settle(command.id, { ok: false, error: this.refused.get(command.id) });
     try {
-      const stored = await this.commands.find(command.id);
-      if (stored?.state === 'succeeded' || stored?.state === 'failed' || stored?.state === 'superseded') {
-        this.settle(
-          command.id,
-          stored.state === 'succeeded' ? this.storedValue(stored) : await this.storedError(stored),
-        );
-      }
+      if (!this.runsHere(command.id)) await this.settleStored(await this.commands.find(command.id));
     } catch (error) {
       this.forget(command.id, waiter);
       throw error;
     }
     return ended;
+  }
+
+  /** Settles the callers of a command with the end its executor stored; a command that has not ended settles nobody. */
+  async settleStored(stored: CommandEntity | null): Promise<void> {
+    if (stored?.state === 'succeeded' || stored?.state === 'failed' || stored?.state === 'superseded') {
+      this.settle(stored.id, stored.state === 'succeeded' ? this.storedValue(stored) : await this.storedError(stored));
+    }
   }
 
   private forget(id: string, waiter: (outcome: Outcome) => void): void {
