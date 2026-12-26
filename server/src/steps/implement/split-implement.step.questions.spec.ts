@@ -236,7 +236,8 @@ describe('subtask questions', () => {
     expect(view.items).toHaveLength(1);
     expect(view.items[0].label).toMatch(/^Subtask a asks: - which field\?/);
     expect(view.state).toBe('waiting');
-    expect(view.stateReason?.code).toBe('NEEDS_ANSWERS');
+    // The part's question holds the part only; the epic's pass goes on.
+    expect(view.stateReason?.code).toBe('SUBTASKS_RUNNING');
   });
 
   it('sends the answer of the person to a subtask waiting in research and records it under decisions', async () => {

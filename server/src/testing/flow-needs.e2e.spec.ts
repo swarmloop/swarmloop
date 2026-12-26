@@ -289,7 +289,10 @@ describe('a task that needs a sibling waits for it', () => {
     expect(asked.items).toHaveLength(1);
     expect(asked.items[0].label.startsWith('Subtask a asks:')).toBe(true);
     expect(asked.state).toBe('waiting');
-    expect(asked.stateReason?.code).toBe('NEEDS_ANSWERS');
+    expect(asked.stateReason?.code).toBe('SUBTASKS_RUNNING');
+    // The question holds only the part that asked, which waits for the person.
+    expect(storedState(await child('a')).reason?.code).toBe('NEEDS_ANSWERS');
+    expect(relaunched('a')).toHaveLength(1);
 
     await flow.app.app.get(CommandService).submit('answer', KEY, {
       answers: [{ kind: 'question', id: asked.items[0].id, body: 'Build it in a.' }],
@@ -375,7 +378,8 @@ describe('a task that needs a sibling waits for it', () => {
     const asked = await view();
     expect(asked.items).toHaveLength(1);
     expect(asked.items[0].label).toContain(`Subtask a asks: - ${REVIEW_QUESTION}`);
-    expect(asked.stateReason?.code).toBe('NEEDS_ANSWERS');
+    expect(asked.stateReason?.code).toBe('SUBTASKS_RUNNING');
+    expect(storedState(await child('a')).reason?.code).toBe('NEEDS_ANSWERS');
 
     await flow.app.app.get(CommandService).submit('answer', KEY, {
       answers: [{ kind: 'question', id: asked.items[0].id, body: 'Keep it.' }],
@@ -456,6 +460,7 @@ describe('a task that needs a sibling waits for it', () => {
     expect(relaunched('a')).toEqual([]);
     const asked = await view();
     expect(asked.items).toHaveLength(1);
-    expect(asked.stateReason?.code).toBe('NEEDS_ANSWERS');
+    expect(asked.stateReason?.code).toBe('SUBTASKS_RUNNING');
+    expect(storedState(await child('a')).reason?.code).toBe('NEEDS_ANSWERS');
   });
 });

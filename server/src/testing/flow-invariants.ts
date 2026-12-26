@@ -4,6 +4,8 @@ import { AUTO_RETRY_CODES, NEEDS_PERSON, TIMED_RETRY_CODES } from '../contract/c
 import type { AgentExchangeEntity, RunEntity, StepStatEntity } from '../history/entities';
 import { liveState, storedState, writeOpenItemState } from '../history/run-state';
 import { QuestionHolds } from '../steps/shared/questions/question-holds';
+import { askerOf } from '../steps/shared/questions/question-parts';
+import { isSubtask } from '../contract/steps/subtask';
 import { isDeepStrictEqual } from 'util';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { readParkedConflict } from '../pipeline/commands/parked-conflict';
@@ -34,7 +36,7 @@ export async function assertInvariants(app: TestApp): Promise<void> {
     const runStarts = await starts.forRun(run.id);
     broken.push(
       ...stateRules(run.key, state, reason),
-      ...(await storedRules(holds, run)),
+      ...(await storedRules(holds, runs, run)),
       ...(await conflictRules(documents, run, state, reason)),
       ...visitRules(run.key, state, reason, stats),
       ...startRules(run.key, runStarts),
@@ -45,9 +47,14 @@ export async function assertInvariants(app: TestApp): Promise<void> {
 }
 
 /** A run's stored state is what its row and its open items say: no pass after the write has to correct it. */
-async function storedRules(holds: QuestionHolds, run: RunEntity): Promise<string[]> {
+async function storedRules(holds: QuestionHolds, runs: RunRepository, run: RunEntity): Promise<string[]> {
   const said = { ...run };
-  writeOpenItemState(said, await holds.facts(run));
+  const own = await holds.facts(run);
+  // A part's question waits among its epic's: the wait it was written with when the question changed is what the epic's questions say.
+  const epic =
+    !own.needsAnswers && !own.asksPlanner && isSubtask(run) ? await runs.findById(run.parentRunId as number) : null;
+  const asked = epic ? (await holds.partFacts(epic)).get(askerOf(run, run.currentStep)) : undefined;
+  writeOpenItemState(said, asked ?? own);
   return isDeepStrictEqual(storedState(said), storedState(run))
     ? []
     : [`${run.key} stores ${run.state ?? 'no state'}, but its row and open items say ${said.state ?? 'no state'}`];
