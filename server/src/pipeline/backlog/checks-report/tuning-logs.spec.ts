@@ -1,10 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { Logger } from '@nestjs/common';
-import { CI_LAST_JOB_FILE, COSTLIEST_CHECK_FILE } from '../../../core/files/brief-folders';
+import { CI_LAST_JOB_FILE, COSTLIEST_CHECK_FILE, flakyLogFile } from '../../../core/files/brief-folders';
 import { checkOutputPath } from '../../../core/output/check-output';
 import { ChecksReportRepository } from '../../../history/checks-figures/checks-report.repository';
 import { AttachmentStore } from '../../../history/files/attachment-store';
+import { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
 import { attachmentsDir, root } from '../../../history/files/run-paths';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
@@ -27,6 +28,7 @@ const REPORT: ChecksReport = {
   costliestCheck: { name: 'browser', runKey: 'run-7', attemptId: 'att-1', commandIndex: 2 },
   previous: null,
   tuningBetween: null,
+  flaky: [],
 };
 
 const JOB_LOG = Array.from({ length: 500 }, (_, index) => `job line ${index}`).join('\n');
@@ -59,7 +61,7 @@ async function setup(report: ChecksReport | null = REPORT) {
     db.clock.advance(1000);
   }
   const store = new AttachmentStore(db.config, db.clock);
-  const logs = new TuningLogs(reports, host, store, db.config, db.clock);
+  const logs = new TuningLogs(reports, db.app.get(FlakyTestRepository), host, store, db.config, db.clock);
   const writeOutput = (text: string) => {
     const path = checkOutputPath(root(db.config), 'run-7', 'checks', 'att-1', 2);
     mkdirSync(dirname(path), { recursive: true });
@@ -80,8 +82,85 @@ async function withSetup(body: (h: Setup) => Promise<void>, report: ChecksReport
   }
 }
 
+const FLAKY_DRAFT = {
+  project: 'acme/web',
+  repository: 'web',
+  ref: 'main',
+  seed: '',
+  passedLog: 'green',
+  createdAt: '2026-12-20T10:00:00.000Z',
+};
+
+/** Records two failures of `unit` and one of `e2e`, and gives the report that lists their newest records. */
+async function flakyReport(h: Setup): Promise<ChecksReport> {
+  const flaky = h.app.get(FlakyTestRepository);
+  await flaky.record({ ...FLAKY_DRAFT, runId: 'run-1', test: 'unit', failedLog: 'old unit failure' });
+  await flaky.record({
+    ...FLAKY_DRAFT,
+    runId: 'run-2',
+    test: 'unit',
+    failedLog: 'new unit failure, Bearer abc123secret',
+  });
+  await flaky.record({ ...FLAKY_DRAFT, runId: 'run-2', test: 'e2e', failedLog: 'e2e failure' });
+  const [, unit, e2e] = await flaky.failedLogs([1, 2, 3]);
+  return {
+    ...REPORT,
+    flaky: [
+      { test: 'unit', count: 2, runs: ['run-1', 'run-2'], newestId: unit.id },
+      { test: 'e2e', count: 1, runs: ['run-2'], newestId: e2e.id },
+    ],
+  };
+}
+
 describe('TuningLogs', () => {
   afterEach(() => jest.restoreAllMocks());
+
+  it('writes the newest failed log of each listed flaky test as a file, with a secret masked', async () => {
+    const h = await setup(null);
+    try {
+      const report = await flakyReport(h);
+      await h.app.get(ChecksReportRepository).store({
+        backlogId: 1,
+        repository: 'web',
+        eventKey: 'checks-report:web:slower:run-8',
+        report: JSON.stringify(report),
+        createdAt: h.clock.iso(),
+      });
+      h.clock.advance(1000);
+      h.writeOutput(CHECK_OUTPUT);
+
+      await h.logs.write('tune-1', 1, 'web', 'ada');
+
+      const [unit, e2e] = report.flaky ?? [];
+      expect(readFileSync(h.fileOf(flakyLogFile('unit', unit.newestId)), 'utf8')).toBe('new unit failure, Bearer ***');
+      expect(readFileSync(h.fileOf(flakyLogFile('e2e', e2e.newestId)), 'utf8')).toBe('e2e failure');
+      expect(h.store.names('tune-1')).toHaveLength(4);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('writes no flaky file and says so when the failed logs cannot be read, and still writes the two others', () =>
+    withSetup(async (h) => {
+      const warned: string[] = [];
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => void warned.push(String(message)));
+      h.writeOutput(CHECK_OUTPUT);
+      jest.spyOn(h.app.get(FlakyTestRepository), 'failedLogs').mockRejectedValue(new Error('the database is gone'));
+      const listed = { ...REPORT, flaky: [{ test: 'unit', count: 1, runs: ['run-1'], newestId: 1 }] };
+      await h.app.get(ChecksReportRepository).store({
+        backlogId: 1,
+        repository: 'web',
+        eventKey: 'checks-report:web:slower:run-9',
+        report: JSON.stringify(listed),
+        createdAt: h.clock.iso(),
+      });
+      h.clock.advance(1000);
+
+      await expect(h.logs.write('tune-1', 1, 'web', 'ada')).resolves.toBeUndefined();
+
+      expect(h.store.names('tune-1')).toEqual([CI_LAST_JOB_FILE, COSTLIEST_CHECK_FILE]);
+      expect(warned).toEqual(['tune-1 starts without the failed log of the flaky tests: the database is gone']);
+    }));
 
   it('writes the whole log of the job that ends last and the whole output of the costliest check', () =>
     withSetup(async (h) => {
@@ -91,6 +170,7 @@ describe('TuningLogs', () => {
 
       expect(readFileSync(h.fileOf(CI_LAST_JOB_FILE), 'utf8')).toBe(JOB_LOG);
       expect(readFileSync(h.fileOf(COSTLIEST_CHECK_FILE), 'utf8')).toBe(CHECK_OUTPUT);
+      expect(h.store.names('tune-1')).toEqual([CI_LAST_JOB_FILE, COSTLIEST_CHECK_FILE]);
     }));
 
   it('masks a secret in both files', () =>

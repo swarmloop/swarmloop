@@ -168,6 +168,7 @@ export class ChecksReportPass {
       runs: runs.slice(0, REPORT_EVERY_MANY),
       before: last,
       tuningBetween: merge && last && merge.doneAt > last.createdAt ? merge.taskId : null,
+      flakySince: merge?.startedAt ?? null,
     };
     const { sent, ...figures } = await this.slower(backlogId, repository, baseline, held, merge?.taskId ?? null);
     if (sent) return figures;

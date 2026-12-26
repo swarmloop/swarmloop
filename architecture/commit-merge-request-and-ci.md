@@ -26,7 +26,11 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A red whose jobs never ran, timed out or failed before any of the project's own steps ran (the code host or the network could not be reached) is infra: nothing goes to an agent.
   Its failed jobs are re-run after set pauses, and the planner that holds the run gets what was tried when the last re-run ends the same way.
   One rule in `steps/shared/ci-outage` serves this step and the reading of main's CI.
-  A failed CI job runs once more on the same commit, with the same matrix values, when a job of its matrix (one whose name differs only in a bracketed part, as `server-test-seeds part 1 (1)`) passed on that commit, or when its log names no file the run changed.
+  The failed CI jobs run once more on the same commit, with the same matrix values, only when every failed job looks flaky.
+  A failed job looks flaky when a job of its matrix (one whose name differs only in a bracketed part, as `server-test-seeds part 1 (1)`) passed on that commit, or when it is the only job of its matrix name and its log names no file the run changed.
+  A canceled, skipped, manual or running job is no pass, and the passed jobs are read from the checks of the commit, since the adapters leave them out of the failed jobs.
+  A failed job whose matrix has other jobs and none that passed does not look flaky: the failure does not depend on the matrix value or on chance, and the run returns to implement at once.
+  A failed job that does not look flaky returns the run anyway, so a re-run beside it would only delay the return.
   That re-run is the one re-run of a failed CI job: it goes through the same re-run as an outage (`steps/shared/ci-outage`), without its pauses.
   It runs once per commit and failed jobs, read from the latest failed pipeline log (`pipeline_log`, with each job's pipeline id): a new commit or other failed jobs run once more.
   A pass is recorded flaky by the one flaky recorder, and the run goes on.

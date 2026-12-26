@@ -8,6 +8,8 @@ import { parseMergeRequestSummaries, parseMergeRequests, renderMergeRequest } fr
 /** A test that failed and then passed on the same code. */
 export interface FlakyFinding {
   project: string;
+  /** The repository folder of the run the finding is for; null where the run has none for the project. */
+  repository: string | null;
   test: string;
   ref: string;
   seed: string;
