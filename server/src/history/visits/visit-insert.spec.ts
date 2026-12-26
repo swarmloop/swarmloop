@@ -3,6 +3,7 @@ import { reportOf } from '../../testing/query-count.spec-helpers';
 import { judge } from '../database/query-budget';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { DocumentRepository } from '../documents/document.repository';
+import { KeptNeedsRepository } from '../stats/kept-needs.repository';
 import { DocumentEntity, ResourceSampleEntity, RunEntity, StepStatEntity } from '../entities';
 import { quarterOf } from '../kept-figures/figure-writes';
 import { repositoryDatabase, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
@@ -36,6 +37,7 @@ async function database() {
         tablesOf(manager),
         db.app.get(AgentCallRepository),
         db.app.get(DocumentRepository),
+        db.app.get(KeptNeedsRepository),
         saved,
         { ...repositoryVisit(), document: null, ...draft },
         null,
