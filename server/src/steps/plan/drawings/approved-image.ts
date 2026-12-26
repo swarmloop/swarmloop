@@ -3,7 +3,7 @@ import type { AppConfig } from '../../../config/env/env';
 import type { ScreensConfig } from '../../../environment/image/manifest-types';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunRepository } from '../../../history/runs/run.repository';
-import { screenSchemes } from '../../../environment/project/screens-schema';
+import { screenSchemes } from '../../../environment/project/sections/screens-schema';
 import { resolvePicture } from '../../shared/screens/approved-looks';
 import { addsScreens } from './page-rule';
 

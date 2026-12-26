@@ -3,7 +3,7 @@ import { readdir } from 'fs/promises';
 import { join } from 'path';
 import type { AppConfig } from '../../../config/env/env';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
-import { DEFAULT_DESIGN } from '../../../environment/project/screens-schema';
+import { DEFAULT_DESIGN } from '../../../environment/project/sections/screens-schema';
 import { repositoryScreens } from '../../../environment/screens/repository-screens';
 import { attachmentsDir, imagesDir } from '../../../history/files/run-paths';
 import type { OutsideRead } from '../../shared/requirement-reads/outside-reads';

@@ -1,8 +1,8 @@
 import { posix } from 'path';
 import Joi from 'joi';
-import { CHECKOUT_NAME } from '../../config/agents/checkout-path';
-import { isSafeVolumeMount } from '../../sandbox/launch/args';
-import { SERVICE_NAME } from '../../sandbox/launch/service-names';
+import { CHECKOUT_NAME } from '../../../config/agents/checkout-path';
+import { isSafeVolumeMount } from '../../../sandbox/launch/args';
+import { SERVICE_NAME } from '../../../sandbox/launch/service-names';
 import { repoPath } from './screens-schema';
 
 const code = Joi.string().custom((value: string, helpers) =>
