@@ -13,6 +13,7 @@ import type { SandboxChild } from './sandbox.service';
 import type { SandboxLaunch } from './launch/types';
 import { CheckPool } from '../environment/checks/check-pool';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
+import { gate } from '../core/runtime/background-work.spec-helpers';
 
 const GB = 1024 ** 3;
 
@@ -118,6 +119,19 @@ describe('SandboxService memory cap', () => {
     const cores = (args: string[]): string | undefined =>
       args.includes('--cpuset-cpus') ? args[args.indexOf('--cpuset-cpus') + 1] : undefined;
     const eight = () => `8 ${3 * GB}`;
+    const rendererListing = JSON.stringify({
+      rendererid: { Name: 'swarmloop-renderer-1', IPv4Address: '198.19.0.3/24' },
+    });
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    beforeEach(() => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    });
+
+    afterEach(() => {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    });
 
     it('keeps unknown-core check admission through recovery and uses isolated slices after the line drains', async () => {
       let recovered = false;
@@ -234,7 +248,8 @@ describe('SandboxService memory cap', () => {
         renderer = args[2] ?? '';
         return '';
       });
-      await sandbox.onApplicationBootstrap();
+      sandbox.onApplicationBootstrap();
+      await sandbox.onModuleDestroy();
       expect(renderer).toBe('0-7');
     });
 
@@ -246,8 +261,74 @@ describe('SandboxService memory cap', () => {
         if (args[0] !== 'network') updates.push(args);
         return JSON.stringify({ rendererid: { Name: 'swarmloop-renderer-1', IPv4Address: '198.19.0.3/24' } });
       });
-      await expect(sandbox.onApplicationBootstrap()).resolves.toBeUndefined();
+      expect(sandbox.onApplicationBootstrap()).toBeUndefined();
+      await sandbox.onModuleDestroy();
       expect(updates).toEqual([]);
+    });
+
+    it("starts without waiting for docker and sets the renderer's cores once docker answers", async () => {
+      const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
+      const answered = gate();
+      const updates: string[][] = [];
+      sandbox.useDocker(async (args) => {
+        if (args[0] === 'info') {
+          await answered.passed;
+          return eight();
+        }
+        if (args[0] === 'network') return rendererListing;
+        updates.push(args);
+        return '';
+      });
+      expect(sandbox.onApplicationBootstrap()).toBeUndefined();
+      await settle();
+      expect(updates).toEqual([]);
+      answered.open();
+      await sandbox.onModuleDestroy();
+      expect(updates).toEqual([['update', '--cpuset-cpus', '0-7', 'rendererid']]);
+    });
+
+    it("applies the start's write at the next try once docker answers again", async () => {
+      const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
+      let down = true;
+      const updates: string[][] = [];
+      sandbox.useDocker(async (args) => {
+        if (down) throw new Error('down');
+        if (args[0] === 'info') return eight();
+        if (args[0] === 'network') return rendererListing;
+        updates.push(args);
+        return '';
+      });
+      sandbox.onApplicationBootstrap();
+      await settle();
+      down = false;
+      jest.advanceTimersByTime(60_000);
+      await sandbox.onModuleDestroy();
+      expect(updates).toEqual([['update', '--cpuset-cpus', '0-7', 'rendererid']]);
+    });
+
+    it('gives the renderer back to all cores once docker answers after a release during an outage', async () => {
+      const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
+      let down = false;
+      const updates: string[][] = [];
+      sandbox.useDocker(async (args) => {
+        if (down) throw new Error('down');
+        if (args[0] === 'info') return eight();
+        if (args[0] === 'network') return rendererListing;
+        updates.push(args);
+        return '';
+      });
+      await sandbox.machine();
+      const releaseFirst = await sandbox.holdCores([4, 5]);
+      expect(updates.map((args) => args[2])).toEqual(['4-5']);
+      down = true;
+      const releaseSecond = await sandbox.holdCores([2, 3]);
+      await releaseFirst();
+      await releaseSecond();
+      expect(updates.map((args) => args[2])).toEqual(['4-5']);
+      down = false;
+      jest.advanceTimersByTime(60_000);
+      await sandbox.onModuleDestroy();
+      expect(updates.map((args) => args[2])).toEqual(['4-5', '0-7']);
     });
 
     it('gives agents in a project image a slice each, in turns over all the cores', async () => {
