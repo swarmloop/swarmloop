@@ -40,17 +40,7 @@ export class DocumentRepository {
     if (latest?.body === body) {
       return;
     }
-    const row = this.documents.create({
-      runId: run.id,
-      stepStatId: 0,
-      kind,
-      attempt: 0,
-      body,
-      path: '',
-      author: by || null,
-      stamp: null,
-      createdAt: this.clock.iso(),
-    });
+    const row = this.newRow(run, kind, body, by);
     if (within || this.rules.kinds.includes(kind)) {
       await transaction(this.dataSource, async (manager) => {
         await manager.getRepository(DocumentEntity).save(row);
@@ -61,6 +51,37 @@ export class DocumentRepository {
       await this.documents.save(row);
     }
     this.live?.changed({ kind: 'document', key: run.key, document: kind, id: row.id });
+  }
+
+  private newRow(run: RunEntity, kind: string, body: string, by: string): DocumentEntity {
+    return this.documents.create({
+      runId: run.id,
+      stepStatId: 0,
+      kind,
+      attempt: 0,
+      body,
+      path: '',
+      author: by || null,
+      stamp: null,
+      createdAt: this.clock.iso(),
+    });
+  }
+
+  /**
+   * Stores the next document of `kind` as `change` makes it from the latest body ('' when there is none). The read and the
+   * insert are one transaction, and transactions of a connection run one at a time, so two appends at the same moment both
+   * stay. Nothing is written when the body does not change.
+   */
+  async appendLatest(run: RunEntity, kind: string, change: (latest: string) => string): Promise<void> {
+    const row = await transaction(this.dataSource, async (manager) => {
+      const stored = (await this.latestBodiesOf(run.key, [kind], manager)).get(kind);
+      const body = change(stored ?? '');
+      if (body === stored) return null;
+      const saved = await manager.getRepository(DocumentEntity).save(this.newRow(run, kind, body, ''));
+      if (this.rules.kinds.includes(kind)) await this.openItems.hold(manager, { id: run.id });
+      return saved;
+    });
+    if (row) this.live?.changed({ kind: 'document', key: run.key, document: kind, id: row.id });
   }
 
   /** The documents of `kind` of the run with this key: one query that joins the run, so a key is not read for its id first. */

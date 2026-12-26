@@ -11,6 +11,7 @@ import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { phases, returns, usageFigures } from './flow';
 import { NO_REVIEWS } from './review-reads.spec-helpers';
 
+import { HELD_ACTION, reasonText } from '../../../steps/contract/route';
 import { reason, resumeState, sentence, stateView } from './waiting';
 
 /** A row as its writer stores it: the state its status and reason give. */
@@ -293,7 +294,7 @@ describe('sentence of a stop with its own next step', () => {
     ({
       ...stateColumns(
         { currentStep: step, ownerInstance: null, activeAttempt: null },
-        { status, reason: { code, message: 'm', ...extra } },
+        { status, reason: { code, message: reasonText(code, 'm'), ...extra } },
       ),
     }) as RunEntity;
   const say = (entity: RunEntity): string => sentence(entity, [], [], [], 3);
@@ -309,17 +310,15 @@ describe('sentence of a stop with its own next step', () => {
 
   it('says the message of a stalled run as it is', () => {
     const stalled = run('waiting', 'implement', 'STALLED', {
-      message: 'Stalled 4 times with no reason; Resume to try again',
+      message: reasonText('STALLED', 'Stalled 4 times with no reason; Resume to try again'),
     });
-    expect(say(stalled)).toBe(
-      'Its planner holds this run and acts on it. Stalled 4 times with no reason; Resume to try again',
-    );
+    expect(say(stalled)).toBe(`Stalled 4 times with no reason; Resume to try again. ${HELD_ACTION}`);
     expect(resumeState(stalled, [])).toBe('ready');
   });
 
   it('says what a loop limit block does on any step', () => {
     expect(say(run('waiting', 'plan', 'LOOP_LIMIT'))).toBe(
-      'Its planner holds this run and acts on it. Automatic retries stopped after 3 attempts. Resume starts another.',
+      `m. ${HELD_ACTION} Automatic retries stopped after 3 attempts. Resume starts another.`,
     );
   });
 
@@ -397,7 +396,7 @@ describe('sentence of a stop with its own next step', () => {
       ]);
       expect(resumeState(blocked, [], { parkedConflict: parked })).toBe('ready');
       expect(said(documents)).toBe(
-        'Its planner holds this run and acts on it. The rebase stopped at a conflict with the base branch. Resume has the implement agent resolve it; checks and code review judge the resolution, then the open tasks move onto the resolved branch.',
+        `m. ${HELD_ACTION} The rebase stopped at a conflict with the base branch. Resume has the implement agent resolve it; checks and code review judge the resolution, then the open tasks move onto the resolved branch.`,
       );
     });
 
@@ -406,7 +405,7 @@ describe('sentence of a stop with its own next step', () => {
       expect(parkedConflictIn(documents, blocked)).toBe(false);
       expect(resumeState(blocked, [], { parkedConflict: false })).toBe('blocked');
       expect(said(documents)).toBe(
-        'Its planner holds this run and acts on it. Replay runs the step again; the reason below says what stopped it.',
+        `m. ${HELD_ACTION} Replay runs the step again; the reason below says what stopped it.`,
       );
     });
   });
@@ -429,11 +428,9 @@ describe('sentence of a run that waits for its subtasks', () => {
 
   it('names the counts of a split run that waits for its subtasks', async () => {
     expect(sentence(waiting('SUBTASKS_RUNNING'), [], documents, [], 3)).toBe(
-      'Waiting for subtasks: 0/6 merged · 3 running · 3 waiting',
+      'It waits for its parts to finish and goes on by itself. Waiting for subtasks: 0/6 merged · 3 running · 3 waiting',
     );
-    expect(sentence(waiting('SUBTASK_WAITING'), [], [], [], 3)).toBe(
-      'The next continuation implements the approved plan.',
-    );
+    expect(sentence(waiting('SUBTASK_WAITING'), [], [], [], 3)).toBe('m');
   });
 });
 

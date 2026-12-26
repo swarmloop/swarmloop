@@ -343,7 +343,7 @@ describe('subtask questions', () => {
       },
     ],
   ])(
-    'holds the answer to a part that is in flight, without failing the epic, and sends it again with its key at %s',
+    'stores the answer to a part that is in flight at once, without failing the epic, and sends it once at %s',
     async (_name, next) => {
       const { documents } = await questionWorld(() => ({ text: 'Use a column.' }));
       await ask('a', '- which field?\n');
@@ -356,24 +356,18 @@ describe('subtask questions', () => {
 
       expect((await app.app.get(RunRepository).findRun(KEY))?.status).toBe('waiting');
       expect((await parentState(app)).state).toBe('waiting');
-      expect(await documents.latestBody(part, 'answers')).toBeNull();
-      const held = JSON.parse((await documents.latestBody(part, 'part_start')) ?? 'null') as { key: string };
-      expect(held).toMatchObject({ type: 'answer' });
+      expect(await documents.latestBody(part, 'answers')).toBe(
+        'question: which field?\nanswer: The planner decided: Use a column.\n',
+      );
+      expect(await documents.latestBody(part, 'part_start')).toBeNull();
 
       inFlight = false;
       await next();
 
-      expect(await documents.latestBody(part, 'part_start')).toBe('');
-      expect(await documents.latestBody(part, 'answers')).toBe(
-        'question: which field?\nanswer: The planner decided: Use a column.\n',
-      );
       const answers = (await app.app.get(CommandService).listForRun((await child(app, 'a')).id)).filter(
         (command) => command.type === 'answer',
       );
-      expect(answers.map((command) => [command.state, command.idempotencyKey])).toEqual([
-        ['failed', null],
-        ['succeeded', held.key],
-      ]);
+      expect(answers.map((command) => command.state)).toEqual(['succeeded']);
     },
   );
 

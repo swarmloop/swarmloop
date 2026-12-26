@@ -16,6 +16,7 @@ import { resultAnswer } from './result-answer';
 import type { FakeAgentRunner } from './test-app';
 import type { AgentRunInput } from '../agent/run/runner';
 import { result } from '../steps/plan/plan.step.spec-helpers';
+import { HELD_ACTION } from '../steps/contract/route';
 
 const KEY = 'PROJ-630';
 const FEATURE = `feature/${KEY}-ship-the-field`;
@@ -140,8 +141,9 @@ describe('a host refusal of a name', () => {
     expect(state).toBe('waiting');
     expect(reason?.code).toBe(ERROR_CODES.GIT_RULES);
     expect(reason?.message).toMatch(
-      /^! \[remote rejected\].*\(pre-receive hook declined\) refuses feat\(PROJ-630\): Ship the field\. put the rule into \.swarmloop\.json$/,
+      /^! \[remote rejected\].*\(pre-receive hook declined\) refuses feat\(PROJ-630\): Ship the field\. put the rule into \.swarmloop\.json\. /,
     );
+    expect(reason?.message.endsWith(HELD_ACTION)).toBe(true);
     expect(actionsFor(state, reason?.code ?? null)).toContain(NEEDS_PERSON[ERROR_CODES.GIT_RULES]);
     expect(stateWord(state, reason, {}, (iso) => iso).word).toBe('Waiting for the planner');
     expect(asked()).toBe(1);

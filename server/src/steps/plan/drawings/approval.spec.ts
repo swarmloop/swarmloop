@@ -30,32 +30,43 @@ describe('asking for the OK of the drawn pictures', () => {
     return (await drawPictures(made.render, drawings)).drawn;
   }
 
-  it('asks one question per drawn picture, a state included, with its renders and who approves it', async () => {
+  it('asks one question for several pictures, naming each by page and state, with all their renders', async () => {
     const { asked, ops } = ways();
     const pictures = await drawn({ page: 'overview', html }, { page: 'settings', state: 'menu', html });
     const result = await askApproval({ run: RUN, approval: 'person', ops, imagesRoot }, pictures);
     expect(result).toEqual({ kind: 'waiting' });
-    expect(asked.map(({ question }) => question.text)).toEqual([
-      'Do you approve the picture of overview? Answer OK, or say what to change.',
-      'Do you approve the picture of settings, menu? Answer OK, or say what to change.',
-    ]);
-    expect(asked[0].question).toEqual({
-      from: 'plan',
-      text: approvalQuestion({ page: 'overview', html }),
-      approval: 'person',
-      attachments: [
-        expect.objectContaining({
-          name: 'drawing-overview-20x10-light.png',
-          path: '/files/PROJ-1/images/plan/7/drawing-overview-20x10-light.png',
-        }),
-        expect.objectContaining({ name: 'drawing-overview-20x10-dark.png' }),
-        expect.objectContaining({ name: 'drawing-overview-390x844-light.png' }),
-        expect.objectContaining({ name: 'drawing-overview-390x844-dark.png' }),
-      ],
-    });
-    expect(asked[0].question.attachments?.every((file) => file.size > 0)).toBe(true);
-    expect(asked[1].question.attachments?.[0]).toEqual(
+    expect(asked).toHaveLength(1);
+    const { question } = asked[0];
+    expect(question.text).toBe(
+      [
+        'Do you approve these pictures?',
+        '- overview',
+        '- settings, menu',
+        'Answer OK to approve them all, or name each picture to change and say what to change.',
+      ].join('\n'),
+    );
+    expect(question.from).toBe('plan');
+    expect(question.approval).toBe('person');
+    expect(question.attachments).toEqual([
+      expect.objectContaining({
+        name: 'drawing-overview-20x10-light.png',
+        path: '/files/PROJ-1/images/plan/7/drawing-overview-20x10-light.png',
+      }),
+      expect.objectContaining({ name: 'drawing-overview-20x10-dark.png' }),
+      expect.objectContaining({ name: 'drawing-overview-390x844-light.png' }),
+      expect.objectContaining({ name: 'drawing-overview-390x844-dark.png' }),
       expect.objectContaining({ name: 'drawing-settings--menu-20x10-light.png' }),
+      expect.objectContaining({ name: 'drawing-settings--menu-20x10-dark.png' }),
+    ]);
+    expect(question.attachments?.every((file) => file.size > 0)).toBe(true);
+  });
+
+  it('keeps the text of one picture, a state included', () => {
+    expect(approvalQuestion([{ page: 'overview', html }])).toBe(
+      'Do you approve the picture of overview? Answer OK, or say what to change.',
+    );
+    expect(approvalQuestion([{ page: 'settings', state: 'menu', html }])).toBe(
+      'Do you approve the picture of settings, menu? Answer OK, or say what to change.',
     );
   });
 
@@ -66,10 +77,10 @@ describe('asking for the OK of the drawn pictures', () => {
   });
 
   it('reports the planner answers when the planner answered at once', async () => {
-    const { asked, ops } = ways(['OK', 'make it wider']);
+    const { asked, ops } = ways(['OK']);
     const pictures = await drawn({ page: 'overview', html }, { page: 'settings', html });
     const result = await askApproval({ run: RUN, approval: 'planner', ops, imagesRoot }, pictures);
     expect(result).toEqual({ kind: 'answered' });
-    expect(asked.every(({ question }) => question.approval === 'planner')).toBe(true);
+    expect(asked.map(({ question }) => question.approval)).toEqual(['planner']);
   });
 });

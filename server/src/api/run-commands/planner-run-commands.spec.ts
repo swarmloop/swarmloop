@@ -71,6 +71,16 @@ describe('PlannerRunCommands', () => {
     ]);
   });
 
+  it('sends an answer to a run that works through the same command, with no busy refusal', async () => {
+    const { port, sent } = wired();
+    await port.send(
+      { type: 'answer', run: 'r1', answers: [{ kind: 'question', id: 'Which?', body: 'yes' }], source: 'planner' },
+      'ada',
+      'turn-action-0',
+    );
+    expect(sent.map(({ service, type }) => `${service}:${type}`)).toEqual(['commands:answer']);
+  });
+
   it('passes a question to the person through the pass-on service, not through a run command', async () => {
     const { port, sent, passes } = wired();
     await port.send({ type: 'passOn', run: 'r1', question: 'Which?', line: 'Only you can choose.' }, 'ada', 'k-0');

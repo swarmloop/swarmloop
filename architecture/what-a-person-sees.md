@@ -53,6 +53,10 @@ Its screens:
   the page has no layout of its own for the report: it shows the report as its project made it, and a run with no report says `No report yet` and offers the run;
   the frame is sandboxed without `allow-same-origin`, so the report's script runs in an origin of its own and reaches neither the dashboard, its login nor its API, and the page lets the frame show only the dashboard's own files;
   `Open alone` opens the report in a tab of its own, where the browser prints it by the report's own print style, and swarmloop makes no PDF;
+- **A waiting run's words:** every wait says in one sentence what the run waits for, by the name of the task, the planner, the host or the person, and whether it goes on by itself or needs the person.
+  The sentence comes from one table, `wait-sentences.ts`, with one entry for each code of `WAITS`, built from the run's stored reason; a code with no entry fails a test, so no wait reads as a general sentence.
+  The holder of a held stop is said once, by the stored reason: `reasonText` adds the holder sentence once, the step close writes it for every held code, and the page adds no holder sentence of its own and matches no text.
+  A part that waits for another part names it by its title in its stored reason.
 - **Live messages of every page:** one rule holds for every page.
   A page reads over HTTP only when it opens, when a person opens a folded part (that part's own read), and after a reconnect.
   The socket keeps what a read gave current only with parts of that read's own answer: a `ViewPart` or `ListPart` of the same type, made by `live-parts.ts`.

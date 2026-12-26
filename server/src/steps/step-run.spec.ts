@@ -8,6 +8,7 @@ import { StepStopped } from '../agent/run/step-stopped';
 import { ChecksStopped } from '../environment/checks/check-pool';
 import { ContainerDropped } from '../sandbox/containers/container-gate';
 import { errorEnd } from './step-error-end';
+import { HELD_ACTION, PERSON_ACTION } from './contract/route';
 import { closeStep, preparedMs } from './step-run';
 
 describe('closeStep', () => {
@@ -121,6 +122,50 @@ describe('closeStep', () => {
     });
     expect(storedState(run)).toMatchObject({ state: 'failed', reason });
     expect(run.currentStep).toBe(currentStep);
+  });
+});
+
+describe('the reason a waiting end stores', () => {
+  const close = async (code: string, line: string) => {
+    const run = { id: 1, key: 'K-1', status: 'running', currentStep: 'pipeline' } as RunEntity;
+    await closeStep({
+      runs: { change: jest.fn(), notify: jest.fn() } as never,
+      visits: { finalize: jest.fn().mockResolvedValue(null) } as never,
+      flows: { activePhases: jest.fn().mockResolvedValue(['implementation', 'checks', 'pipeline']) } as never,
+      root: '/tmp',
+      clock: new FakeClock(),
+      run,
+      stats: [],
+      attemptId: 'attempt-1',
+      previousStep: 'pipeline',
+      previousStatus: 'running',
+      step: 'pipeline',
+      outcome: 'waiting',
+      code,
+      visit: repositoryVisit(),
+      line,
+      exitCode: 0,
+    });
+    return storedState(run).reason;
+  };
+
+  it.each([
+    [ERROR_CODES.CI_NOT_RUN, HELD_ACTION],
+    [ERROR_CODES.PIPELINE_UNFIXED, PERSON_ACTION],
+  ])('gives %s its sentence of who acts', async (code, action) => {
+    expect(await close(code, 'it waits')).toMatchObject({ code, message: `it waits. ${action}` });
+  });
+
+  it('stores a reason that already holds the sentence unchanged', async () => {
+    const line = `it waits. ${HELD_ACTION}`;
+    expect(await close(ERROR_CODES.CI_NOT_RUN, line)).toMatchObject({ code: ERROR_CODES.CI_NOT_RUN, message: line });
+  });
+
+  it('keeps the line of any other code', async () => {
+    expect(await close(ERROR_CODES.HOST_UNAVAILABLE, 'the host is down')).toMatchObject({
+      code: ERROR_CODES.HOST_UNAVAILABLE,
+      message: 'the host is down',
+    });
   });
 });
 

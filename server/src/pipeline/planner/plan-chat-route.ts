@@ -1,7 +1,7 @@
 import type { RunEntity } from '../../history/entities';
 import { STEPS, type StepName } from '../../contract/steps/steps';
 import type { RunOutcome, RunState, StateReason } from '../../contract/states/run-state';
-import { blockedOnPerson, stepRuns, waitsOnMerge } from '../../contract/states/waits';
+import { blockedOnPerson, waitsOnMerge } from '../../contract/states/waits';
 
 /** Where a person's message goes. `to-parent` is a message to a subtask that ended: its planner is the parent's. */
 export type MessageTurn = 'answer' | 'planning' | 'amend' | 'add-tasks' | 'reopen' | 'follow-up' | 'to-parent';
@@ -49,7 +49,7 @@ export function waitingItems(items: readonly { answer: string }[]): number {
 /** The one rule per place of a run that says what a message does. */
 export function messageTurn(run: Pick<RunEntity, 'currentStep' | 'workspace'>, context: TurnContext): MessageTurn {
   if (ended(context) || run.workspace === 'removed') return context.parentKey ? 'to-parent' : 'follow-up';
-  if (context.openItems > 0 && !stepRuns(context.state, context.reason)) return 'answer';
+  if (context.openItems > 0) return 'answer';
   if (!implementStarted(run.currentStep)) return 'planning';
   if (reopened(context)) return 'reopen';
   return context.split && !context.parentKey ? 'add-tasks' : 'amend';

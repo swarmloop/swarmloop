@@ -172,13 +172,13 @@ describe('a task that needs a sibling waits for it', () => {
     };
     const held = {
       status: 'waiting',
-      reason: { code: ERROR_CODES.SUBTASK_WAITING, message: 'waiting for b: the writers' },
+      reason: { code: ERROR_CODES.SUBTASK_WAITING, message: 'waiting for Task b (the writers)' },
     };
     expect(await waits()).toEqual(held);
     expect((await view()).items).toEqual([]);
 
     const admission = await flow.app.app.get(StartGate).admit(`${KEY}-a`, 'implement', { startBy: 'machine' });
-    expect(admission).toEqual({ kind: 'blocked', message: 'waiting for b: the writers' });
+    expect(admission).toEqual({ kind: 'blocked', message: 'waiting for Task b (the writers)' });
     expect(await waits()).toEqual(held);
     expect(relaunched('a')).toEqual([]);
     expect((await view()).items).toEqual([]);

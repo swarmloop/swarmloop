@@ -13,6 +13,7 @@ import type { FlowItem, FlowView } from '../../../contract/api';
 import { parkedConflictIn } from '../../../pipeline/commands/parked-conflict';
 import { CHECK_BLOCK_SENTENCE } from '../../../steps/shared/visits/check-block-resume';
 import { latest } from '../status';
+import { waitSentence } from './wait-sentences';
 
 /** The honest state of the run and what the server allows in it. */
 export function stateView(
@@ -76,8 +77,6 @@ function outageSentence(reason: StateReason): string {
   return `${OUTAGE_NAMES[reason.code]} The step is tried again by itself${when}. Resume tries now.`;
 }
 
-const HELD_BY_PLANNER = 'Its planner holds this run and acts on it.';
-
 /** The next step a person takes, in words, from the actions the run offers. */
 function nextWords(actions: RunAction[]): string {
   return actions.includes('resume') ? 'Resume tries the step again' : 'Replay runs the step again';
@@ -88,7 +87,6 @@ function codeSentence(run: RunRow, maxReturns: number): string | null {
   const { state, reason, outcome } = storedState(run);
   if (state === 'stopped' && reason) return reason.message;
   if (state === 'waiting' && reason && reason.code in OUTAGE_NAMES) return outageSentence(reason);
-  if (state === 'waiting' && reason?.code === REASON.stalled) return reason.message;
   if (outcome === 'skipped' && reason) return reason.message;
   if (!blockedOnPerson(state, reason) || !reason) return null;
   if (reason.code === REASON.loopLimit) {
@@ -130,7 +128,7 @@ function endsBlocked(run: RunRow): boolean {
 
 /**
  * The sentence of a run that stops: its code's own next step, else what a run that ends blocked says. A waiting run its
- * planner holds starts with that. Null for a run that goes on by itself.
+ * planner holds starts with its wait's sentence, the stored message that names the holder. Null for a run that goes on by itself.
  */
 function stopSentence(run: RunRow, maxReturns: number, documents: DocumentEntity[]): string | null {
   const { state, reason } = storedState(run);
@@ -139,7 +137,7 @@ function stopSentence(run: RunRow, maxReturns: number, documents: DocumentEntity
   if (!text) {
     return null;
   }
-  return state === 'waiting' && heldByPlanner(state, reason) ? `${HELD_BY_PLANNER} ${text}` : text;
+  return state === 'waiting' && heldByPlanner(state, reason) ? `${waitSentence(reason)} ${text}` : text;
 }
 
 export function sentence(
@@ -182,15 +180,15 @@ export function sentence(
     }
     return 'Answer the open questions before the run continues.';
   }
+  const waits = waitingSentence(run, documents);
+  if (waits) {
+    return waits;
+  }
   if (run.currentStep === 'commit' && run.status === 'waiting') {
     return 'Resume stages the paths below and pushes the feature branch.';
   }
   if (run.currentStep === 'prepare') {
     return 'The next continuation prepares the worktrees.';
-  }
-  const subtasks = subtaskSentence(run, documents);
-  if (subtasks) {
-    return subtasks;
   }
   if (run.currentStep === 'implement' && run.status === 'waiting') {
     const returned = isReturned(run);
@@ -201,14 +199,15 @@ export function sentence(
   return `The next continuation continues at ${run.currentStep}.`;
 }
 
-/** What a split run that waits for its subtasks says: their counts. Null for any other run. */
-function subtaskSentence(run: RunRow, documents: DocumentEntity[]): string | null {
-  const code = storedState(run).reason?.code;
-  if (run.status !== 'waiting' || !code || !SUBTASK_WAIT_CODES.some((wait) => wait === code)) {
-    return null;
-  }
+/** What a waiting run says: the sentence of its wait, and for a split run that waits for its subtasks their counts after it. Null for a run with no wait. */
+function waitingSentence(run: RunRow, documents: DocumentEntity[]): string | null {
+  if (run.status !== 'waiting') return null;
+  const { reason } = storedState(run);
+  const said = waitSentence(reason);
+  if (!said || !reason) return null;
+  if (!SUBTASK_WAIT_CODES.some((code) => code === reason.code)) return said;
   const tasks = parseSubtasks(latest(documents, SUBTASKS_KIND));
-  return tasks.length > 0 ? `Waiting for subtasks: ${statusLine(tasks)}` : null;
+  return tasks.length > 0 ? `${said} Waiting for subtasks: ${statusLine(tasks)}` : said;
 }
 
 /** The spend note holds a waiting run only while its step has not waited, failed or run since: that visit was a later resume. */

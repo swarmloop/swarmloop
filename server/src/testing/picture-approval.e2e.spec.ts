@@ -16,6 +16,12 @@ import { git } from './runs.spec-helpers';
 
 const KEY = 'm53';
 const QUESTION_TEXT = 'Do you approve the picture of home? Answer OK, or say what to change.';
+const TWO_QUESTION_TEXT = [
+  'Do you approve these pictures?',
+  '- home',
+  '- settings',
+  'Answer OK to approve them all, or name each picture to change and say what to change.',
+].join('\n');
 const HOME = { html: '<html><body>Home</body></html>' };
 const WIDER = { html: '<html><body>Wider</body></html>' };
 const MENU = { html: '<html><body>Menu open</body></html>' };
@@ -188,6 +194,76 @@ describe('a new page waits for the OK of its picture through the one question pa
     expect(asked.item.id).not.toBe(first.item.id);
     expect(asked.parts?.attachments?.[0].path).toContain('/plan/2/');
     expect(first.parts?.attachments?.[0].path).toContain('/plan/1/');
+  });
+
+  it('asks one question for two pictures, and one OK approves both', async () => {
+    const pass = turnOf('Passing it on.');
+    const relay = turnOf('Passing on the answer.');
+    world = await bootPictureFlow(KEY, 'person', {
+      plan: [planOf(HOME, { ...HOME, page: 'settings' }), planOf()],
+      planner: [pass, relay],
+    });
+    const runs = await world.start(['a']);
+    await world.plan(runs.a, ['home', 'settings']);
+
+    const { item, parts } = await held(runs.a);
+    expect(await world.items(runs.a)).toHaveLength(1);
+    expect(parts?.decide).toBe(TWO_QUESTION_TEXT);
+    expect(parts?.attachments?.map((file) => file.name)).toEqual([
+      'drawing-home-20x10-light.png',
+      'drawing-settings-20x10-light.png',
+    ]);
+
+    pass.block.actions.push({ action: 'passQuestion', run: runs.a, question: item.id, reason: 'Please look.' });
+    await world.plannerPass();
+    relay.block.actions.push({
+      action: 'answerRun',
+      run: runs.a,
+      answers: [{ body: 'OK' }],
+      source: 'person',
+      personMessage: await world.say('OK'),
+      reason: 'The owner approved both.',
+    });
+    await world.plannerPass();
+    await world.again(runs.a);
+
+    expect((await world.run(runs.a)).currentStep).toBe('plan-improve');
+    expect(await world.items(runs.a)).toHaveLength(1);
+    expect((await held(runs.a)).item.answer).toBe('The person answered: OK');
+    expect(world.attached(runs.a)).toEqual(['drawn-home-20x10-light.png', 'drawn-settings-20x10-light.png']);
+  });
+
+  it('asks again only for the picture an answer names to change', async () => {
+    const pass = turnOf('Passing it on.');
+    const relay = turnOf('Passing on the answer.');
+    world = await bootPictureFlow(KEY, 'person', {
+      plan: [planOf(HOME, { ...HOME, page: 'settings' }), planOf(), planOf(WIDER), planOf()],
+      planner: [pass, relay],
+    });
+    const runs = await world.start(['a']);
+    await world.plan(runs.a, ['home', 'settings']);
+    const first = await held(runs.a);
+    pass.block.actions.push({ action: 'passQuestion', run: runs.a, question: first.item.id, reason: 'Please look.' });
+    await world.plannerPass();
+    relay.block.actions.push({
+      action: 'answerRun',
+      run: runs.a,
+      answers: [{ body: 'Make home wider, settings is fine.' }],
+      source: 'person',
+      personMessage: await world.say('Make home wider, settings is fine.'),
+      reason: 'The owner asked for a change to home.',
+    });
+    await world.plannerPass();
+
+    world.flow.app.clock.advance(60_000);
+    await world.again(runs.a);
+
+    const asked = await held(runs.a);
+    expect(await world.items(runs.a)).toHaveLength(1);
+    expect(asked.item.id).not.toBe(first.item.id);
+    expect(asked.parts?.decide).toBe(QUESTION_TEXT);
+    expect(asked.parts?.attachments?.map((file) => file.name)).toEqual(['drawing-home-20x10-light.png']);
+    expect(asked.parts?.attachments?.[0].path).toContain('/plan/2/');
   });
 
   it('lets the backlog planner approve a picture of its own approval, and never asks the person', async () => {

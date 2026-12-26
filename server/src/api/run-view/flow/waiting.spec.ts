@@ -2,9 +2,10 @@ import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { REASON } from '../../../contract/states/run-state';
 import { stateColumns } from '../../../history/run-state';
+import { HELD_ACTION, reasonText } from '../../../steps/contract/route';
 import { reason, resumeState, sentence } from './waiting';
 
-const HELD = 'Its planner holds this run and acts on it.';
+const HELD = `m. ${HELD_ACTION}`;
 const HELD_CODES: string[] = [
   ERROR_CODES.GIT_RULES,
   ERROR_CODES.PARENT_TREE_CONFLICT,
@@ -22,7 +23,7 @@ const run = (status: string, step: string, code: string, extra: object = {}): Ru
   ({
     ...stateColumns(
       { currentStep: step, ownerInstance: null, activeAttempt: null },
-      { status, reason: { code, message: 'm', ...extra } },
+      { status, reason: { code, message: reasonText(code, 'm'), ...extra } },
     ),
   }) as RunEntity;
 const say = (entity: RunEntity): string => sentence(entity, [], [], [], 3);
@@ -31,7 +32,8 @@ describe('a run its planner holds', () => {
   describe.each(['implement', 'pipeline'])('on the %s step', (step) => {
     it.each(HELD_CODES)('says its planner holds a %s wait, and never a person or a retry stop', (code) => {
       const said = say(run('waiting', step, code));
-      expect(said.startsWith(`${HELD} `)).toBe(true);
+      expect(said.startsWith(HELD)).toBe(true);
+      expect(said.split(HELD_ACTION)).toHaveLength(2);
       expect(said).not.toContain('waits for a person');
       expect(said).not.toContain('Automatic retries stopped');
     });
@@ -64,6 +66,13 @@ describe('a part that is blocked', () => {
     expect(say(run('waiting', 'implement', 'SUBTASK_BLOCKED'))).toBe(
       'A part of this run is blocked, and its planner holds the part. Resume tries the step again.',
     );
+  });
+});
+
+describe('a part that waits for a sibling', () => {
+  it('names the sibling by its title', () => {
+    const part = run('waiting', 'implement', 'SUBTASK_WAITING', { message: 'waiting for Writers (the policy)' });
+    expect(say(part)).toBe('waiting for Writers (the policy)');
   });
 });
 

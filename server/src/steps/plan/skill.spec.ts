@@ -358,7 +358,11 @@ describe('the plan skill, Screens', () => {
 
     it('asks the OK as the picture question, and redraws an answer with changes', () => {
       expect(screens).toContain('`Do you approve the picture of <page>[, <state>]? Answer OK, or say what to change.`');
-      expect(screens).toContain('When it asks for changes, draw the picture again with them and send it in `drawings`');
+      expect(screens).toContain('`Do you approve these pictures?` with a line `- <page>[, <state>]` for each');
+      expect(screens).toContain('An OK approves them all');
+      expect(screens).toContain(
+        'draw only those again with the changes and send them in `drawings`; only they are asked again',
+      );
     });
 
     it('points to the method file of drawing', () => {
