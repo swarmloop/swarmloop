@@ -73,6 +73,7 @@ import { HistoryModule } from '../history/history.module';
 import { LiveModule } from '../live/live.module';
 import { LogEventReaderModule } from '../agent/stream/log-event-reader.module';
 import { ProvidersModule } from '../integrations/providers.module';
+import { RunningWork } from '../sandbox/containers/running-work';
 import { SandboxModule } from '../sandbox/sandbox.module';
 import { SandboxService } from '../sandbox/sandbox.service';
 import { StepRegistry } from '../steps/step.registry';
@@ -330,6 +331,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       attemptRunning: () => Promise.resolve(false),
       attemptAwaited: () => Promise.resolve(true),
       killAttempt: () => Promise.resolve(true),
+      work: new RunningWork(),
+      stats: () => Promise.resolve({ cpuPercent: 0, rssBytes: 0 }),
       ...options.sandbox,
     })
     .compile();
