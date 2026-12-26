@@ -48,7 +48,7 @@ export function mergedRunSql(alias: string): string {
  * The SQL condition of a raw read over the run table `alias` that holds for a run with a step going: `stepRuns` reads
  * the same. A stored reason's `on` is read as `readReason` reads it: the stored one, else its code's `WAITS` row.
  */
-export function stepRunsSql(alias: string): string {
+function stepRunsSql(alias: string): string {
   const reason = `${alias}.state_reason`;
   const code = jsonText(reason, 'code');
   const on = jsonText(reason, 'on');

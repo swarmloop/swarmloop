@@ -15,7 +15,6 @@ export {
   plannedColumn,
   plannedRunSql,
   skippedRunSql,
-  stepRunsSql,
   taskStateColumn,
 } from './runs/run-state-sql';
 export type { TaskStateRow } from './runs/run-state-sql';

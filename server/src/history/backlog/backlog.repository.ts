@@ -258,11 +258,6 @@ export class BacklogRepository implements BacklogWriters {
     return reads.allMilestones(this.dataSource.manager);
   }
 
-  /** Backlog tasks on the whole server that hold a place: their run, or a subtask of their run, has a step going (`stepRuns`). */
-  heldPlaces(): Promise<number> {
-    return reads.heldPlaces(this.dataSource.manager);
-  }
-
   saveBacklog(record: BacklogInput): Promise<BacklogRecord> {
     return this.writers.saveBacklog(record);
   }

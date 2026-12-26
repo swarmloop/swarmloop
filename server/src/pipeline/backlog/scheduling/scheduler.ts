@@ -9,7 +9,7 @@ import { BacklogRepository, type BacklogTaskRecord } from '../../../history/back
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import type { RunEntity } from '../../../history/entities';
 import { taskRunState } from '../../../steps/shared/subtasks/task-run-state';
-import { settled, type TaskRunState } from '../../../contract/steps/subtask';
+import { placeWaitNote, settled, type TaskRunState } from '../../../contract/steps/subtask';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { BacklogEvents } from '../events';
 import { ChecksReportPass } from '../checks-report/report-pass';
@@ -25,14 +25,15 @@ import { BacklogStartPort } from './start-port';
 import { readMains } from '../main/readings';
 import { PassState, type PassRepositories } from './tick/pass-state';
 import { DocumentRepository } from '../../../history/documents/document.repository';
-import { handPlaces } from './tick/place-turns';
+import type { PlaceGrant } from '../../../steps/shared/epics/epic-places';
+import { PlaceKeeper } from '../../places/place-keeper';
+import { backlogTurn, orderEntries, type PlaceEntry, type PlaceOffer } from '../../places/place-line';
 import {
   backlogTasks,
   candidates,
   dependencyWait,
   filesWait,
   startWait,
-  placeWait,
   repositoriesOf,
   type BacklogTask,
   type MainReading,
@@ -50,24 +51,23 @@ interface BacklogPass {
   /** The number of each milestone, by id, for the live change of a note. */
   milestoneNumbers: Map<number, number>;
   tasks: BacklogTask[];
-  /** The tasks that may start now, in plan order, after the main of their repositories was read. */
+  /** The tasks that may start now after the main of their repositories was read, in the order the place keeper serves them. */
   queue: BacklogTask[];
 }
 
 /**
  * On the server's tick, merges the done tasks of the backlogs, then starts the ready ones: the epic's rules for what is ready, whatever main's CI
- * reads in the repositories a task touches, and at most `BACKLOG_PARALLEL` tasks holding a place on the whole server: a task holds one
- * while its run or a subtask of it is working.
- * One pass at a time; a call that comes while a pass works joins it.
+ * reads in the repositories a task touches, and as many tasks of a backlog as the place keeper gives it places for.
+ * One pass at a time; a call that comes while a pass works joins it, and a wake of the keeper that comes while a pass works makes one more pass after it.
  */
 @Injectable()
 export class BacklogScheduler implements OnModuleDestroy {
   private readonly logger = new Logger(BacklogScheduler.name);
   private timer: NodeJS.Timeout | null = null;
   private pass: Promise<void> | null = null;
+  private again = false;
+  private stopped = false;
   private readonly work = backgroundWork.owner('BacklogScheduler');
-  /** The backlog that got the last place, so the next place goes to the backlog after it. */
-  private lastServed: number | null = null;
   private readonly registered: RegisteredPass;
   private get repositories(): PassRepositories {
     return { backlogs: this.backlogs, documents: this.documents };
@@ -93,9 +93,11 @@ export class BacklogScheduler implements OnModuleDestroy {
     private readonly health: BacklogPassHealth,
     private readonly checksReports: ChecksReportPass,
     private readonly documents: DocumentRepository,
+    private readonly keeper: PlaceKeeper,
   ) {
     // tick() recorded and logged a failure of the pass.
     this.registered = passRegister.register({ name: 'backlog pass', run: () => this.tick().catch(() => undefined) });
+    this.keeper.onBacklogWake(() => this.wake());
   }
 
   /** Calls `listener` at the end of each events pass, before tasks are chosen. Returns the way to stop. */
@@ -119,6 +121,7 @@ export class BacklogScheduler implements OnModuleDestroy {
 
   /** Stops the timer and waits for the pass that runs, so nothing reads the database after it closes. */
   async onModuleDestroy(): Promise<void> {
+    this.stopped = true;
     this.stop();
     this.registered.forget();
     await this.work.settled();
@@ -134,10 +137,25 @@ export class BacklogScheduler implements OnModuleDestroy {
     const pass: Promise<void> = this.work.track(
       this.recorded().finally(() => {
         if (this.pass === pass) this.pass = null;
+        this.passAgain();
       }),
     );
     this.pass = pass;
     return pass;
+  }
+
+  /** The keeper kept a place for a backlog: a pass runs now, or right after the one that runs, so the place is used at once. */
+  private wake(): void {
+    if (this.stopped) return;
+    if (this.pass) this.again = true;
+    else void this.work.track(this.registered.run());
+  }
+
+  /** One more pass for the wake that came while the last pass worked. */
+  private passAgain(): void {
+    if (!this.again) return;
+    this.again = false;
+    if (!this.stopped) void this.work.track(this.registered.run());
   }
 
   /** A pass that works clears the failure; one that fails records it and throws again. */
@@ -173,27 +191,59 @@ export class BacklogScheduler implements OnModuleDestroy {
     for (const pass of open) {
       pass.queue = candidates(pass.tasks);
       await readMains(this.host, repositoriesOf(pass.queue), pass.owner, mains);
-      pass.queue = pass.queue.filter((task) => startWait(task, pass.tasks) === null);
+      pass.queue = this.inKeeperOrder(
+        pass,
+        pass.queue.filter((task) => startWait(task, pass.tasks) === null),
+      );
     }
-    const held = await this.backlogs.heldPlaces();
-    const free = Math.max(0, this.config.env.BACKLOG_PARALLEL - held);
-    const queues = new Map(open.map((pass) => [pass.id, pass.queue]));
-    const { chosen, last } = handPlaces(
-      queues,
-      passes.map((pass) => pass.id),
-      this.lastServed,
-      free,
+    // A paused backlog offers nothing, so its entries leave the line.
+    const grants = await this.keeper.take(passes.map((pass) => this.offerOf(pass)));
+    const unserved = new Map(open.map((pass) => [pass, grants.get(backlogTurn(pass.id)) as PlaceGrant]));
+    try {
+      for (const [pass, grant] of unserved) {
+        unserved.delete(pass);
+        await this.serve(pass, grant, mains);
+      }
+    } finally {
+      // A backlog whose turn never came because an earlier one failed gives its kept places back too.
+      for (const [pass, grant] of unserved) await this.giveBack(pass, grant);
+    }
+  }
+
+  private async giveBack(pass: BacklogPass, grant: PlaceGrant): Promise<void> {
+    if (grant.places > 0) await this.keeper.release(backlogTurn(pass.id), grant.places);
+  }
+
+  private entryOf(pass: BacklogPass, task: BacklogTask): PlaceEntry {
+    const { position } = pass.records.get(task.id) as BacklogTaskRecord;
+    return { id: task.id, position, order: 0, runNow: task.runNow };
+  }
+
+  /** The tasks in the order the keeper serves them: a run-now task first, then by position. */
+  private inKeeperOrder(pass: BacklogPass, queue: BacklogTask[]): BacklogTask[] {
+    const byId = new Map(queue.map((task) => [task.id, task]));
+    return orderEntries(queue.map((task) => this.entryOf(pass, task))).map(
+      (entry) => byId.get(entry.id) as BacklogTask,
     );
-    this.lastServed = last;
-    const taken = [...chosen.values()].reduce((sum, tasks) => sum + tasks.length, 0);
-    for (const pass of open) {
-      const mine = chosen.get(pass.id) ?? [];
-      const notes = this.notesOf(pass, mine, held + taken);
-      if (notes.length === 0 && mine.length === 0) continue;
+  }
+
+  private offerOf(pass: BacklogPass): PlaceOffer {
+    const source = backlogTurn(pass.id);
+    return { source, turn: source, entries: pass.queue.map((task) => this.entryOf(pass, task)) };
+  }
+
+  /** Starts the first tasks of the queue the keeper kept places for, then gives the kept places back. */
+  private async serve(pass: BacklogPass, grant: PlaceGrant, mains: ReadonlyMap<string, MainReading>): Promise<void> {
+    const mine = pass.queue.slice(0, grant.places);
+    try {
+      const notes = this.notesOf(pass, mine, grant.held);
+      if (notes.length === 0 && mine.length === 0) return;
       // The pass read this backlog before its merges and moves: a pause since then starts nothing and says nothing.
-      if (!(await this.backlogs.isOpen(pass.id))) continue;
+      if (!(await this.backlogs.isOpen(pass.id))) return;
       await this.update(pass, notes);
       for (const task of mine) await this.start(pass, task, mains);
+    } finally {
+      await this.giveBack(pass, grant);
     }
   }
 
@@ -303,7 +353,7 @@ export class BacklogScheduler implements OnModuleDestroy {
           ? (filesWait(task) ??
             dependencyWait(task, pass.tasks) ??
             startWait(task, pass.tasks) ??
-            (taken.has(task.id) ? '' : placeWait(held)))
+            (taken.has(task.id) ? '' : placeWaitNote(held)))
           : '';
       if ((pass.records.get(task.id) as BacklogTaskRecord).note !== note) notes.push([task.id, note]);
     }

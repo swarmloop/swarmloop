@@ -161,8 +161,3 @@ export function taskWait(
 ): string | null {
   return dependencyWait(task, tasks) ?? mainWait(task, tasks) ?? mainReadWait(task, mains);
 }
-
-/** The words for a task that is ready but has no free place. */
-export function placeWait(held: number): string {
-  return `waits for a free place: ${held} of BACKLOG_PARALLEL`;
-}
