@@ -32,6 +32,21 @@ describe('the open items of an epic at implement', () => {
     expect(items.map((item) => item.id)).toEqual([lines[0], lines[2]]);
   });
 
+  it.each(['checks', 'code-review', 'pipeline'])(
+    "still lists the open question of a part, and drops a skipped task's, at the epic's %s step",
+    (step) => {
+      const lines = [questionFor('a', 'Which one?', AT), questionFor('b', 'And this?', AT)];
+
+      const items = openItems(
+        { ...epic, currentStep: step },
+        stored([task('a', 'running'), task('b', 'skipped')], lines),
+        [],
+      );
+
+      expect(items.map((item) => item.id)).toEqual([lines[0]]);
+    },
+  );
+
   it("gives a part's question without stored parts the part's asker and a top run's the step", () => {
     const body = [{ kind: 'questions', body: renderQuestions(['Which one?']) }] as DocumentEntity[];
     const part = { currentStep: 'plan', key: 'epic-a2', taskId: 'a2', parentRunId: 1 } as RunEntity;

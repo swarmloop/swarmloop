@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { RunStop } from '../../../agent/run/stop';
 import { StepStopped } from '../../../agent/run/step-stopped';
 import { AppConfig } from '../../../config/env/env';
+import { isSubtask } from '../../../contract/steps/subtask';
 import { REASON } from '../../../contract/states/run-state';
 import type { StepName } from '../../../contract/steps/steps';
 import { Clock } from '../../../core/clock';
@@ -125,7 +126,13 @@ export class AgentDoor {
       return { kind: 'admitted', start: { agent: false, digest: null, rerunUnfinished: false, reason } };
     }
     const digest = await this.inputOf(run, step, options);
-    const decision = await this.hopDecision(run, step, digest, sameInputCode(storedState(run).reason));
+    const code = sameInputCode(storedState(run).reason);
+    const decision = await this.hopDecision(
+      run,
+      step,
+      digest,
+      by === 'machine' && code === REASON.asksPlanner && isSubtask(run) ? null : code,
+    );
     if (decision.kind === 'new' || by === 'person') {
       const rerunUnfinished = decision.kind === 'new' && decision.rerunUnfinished;
       return { kind: 'admitted', start: { agent: true, digest, rerunUnfinished, reason } };

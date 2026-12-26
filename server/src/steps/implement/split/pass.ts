@@ -15,7 +15,7 @@ import {
 import type { EpicPlaces } from '../../shared/epics/epic-places';
 import { openQuestions } from '../../shared/questions/answers';
 import { askPerson, partsOfOpen, type PersonHeld } from '../../shared/questions/person-questions';
-import type { StoredQuestion } from '../../shared/questions/question-parts';
+import { askerOf, withoutPartQuestions, type StoredQuestion } from '../../shared/questions/question-parts';
 import { renderQuestions } from '../../research/record';
 import type { OwnEdits, SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { refusedRoute } from '../../shared/agent-start/start-refused';
@@ -124,6 +124,8 @@ export class SplitPass {
       { contract: looked.contract, at: startedAt },
     );
     const open = placed.lines;
+    // Only the epic's own questions stop its pass: a part's question holds the part that asked.
+    const ownOpen = withoutPartQuestions(open, placed.parts, askerOf(run, run.currentStep));
     const questions = renderQuestions(open);
     const parts = placed.parts;
     const taken =
@@ -144,7 +146,7 @@ export class SplitPass {
     // The last task merged in this pass: the conflict is parked now, so the epic goes to implement and not to checks.
     const parked = await this.parkOwnEdits(
       ctx,
-      { own, ready: !looked.refused && open.length === 0 },
+      { own, ready: !looked.refused && ownOpen.length === 0 },
       tasks,
       subtasks,
       outputs,
@@ -152,7 +154,7 @@ export class SplitPass {
     if (parked) return parked;
     const result = looked.refused
       ? { route: refusedRoute(looked.refused), summary: `${startedAt} ${looked.refused.message}`, outputs }
-      : await this.routing.route(ctx, tasks, open, outputs, { refusal, unfetched });
+      : await this.routing.route(ctx, tasks, ownOpen, outputs, { refusal, unfetched });
     return this.noted(result, unmoved, own.committed);
   }
 

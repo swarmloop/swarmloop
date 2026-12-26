@@ -1,4 +1,5 @@
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import { isSubtask } from '../../contract/steps/subtask';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
@@ -113,7 +114,7 @@ export async function escalateToPerson(
 /**
  * Releases the run that waits for an escalated question. The run waits for the person, except that a question of a
  * backlog's run which the backlog's planner has not passed on keeps the run waiting for the planner, and one of a part
- * keeps it waiting for the epic's planner.
+ * keeps it waiting for the epic's planner, also when its own documents show nothing yet.
  */
 export async function releaseAsked(runs: RunRepository, holds: QuestionHolds | undefined, key: string): Promise<void> {
   const fresh = await runs.findRun(key);
@@ -126,7 +127,9 @@ export async function releaseAsked(runs: RunRepository, holds: QuestionHolds | u
         asksPlanner: found.asksPlanner,
         ...(found.epicPlanner ? { epicPlanner: true } : {}),
       }
-    : { needsAnswers: true };
+    : isSubtask(fresh)
+      ? { needsAnswers: false, asksPlanner: true, epicPlanner: true }
+      : { needsAnswers: true };
   await runs.release(fresh, { status: 'waiting', facts });
 }
 

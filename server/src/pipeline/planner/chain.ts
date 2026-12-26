@@ -269,7 +269,6 @@ export class PlannerChain {
     lines: PlannerLine[],
     earlier: string | null,
   ): Promise<string | null> {
-    const waiting = parent ?? run;
     if (parent) {
       if (!SUBTASK_ASKING_STEPS.includes(question.from)) {
         // The parent reads this question from its own questions, so the part's planner escalation for it is closed.
@@ -300,7 +299,7 @@ export class PlannerChain {
         return put.answer;
       }
     }
-    await releaseAsked(this.runs, this.holds, waiting.key);
+    await releaseAsked(this.runs, this.holds, run.key);
     return null;
   }
 

@@ -160,8 +160,11 @@ describe('a model host outage met twice while the chain is asked after a same-in
     blocks.now = () => flow.app.clock.now();
     const looping = await loopingTask(flow, KEY);
     const resumes = jest.spyOn(flow.app.app.get(CommandService), 'accept');
+    // The epic's own pass is woken when the task leaves running; only the resumes of the task itself are counted.
     const resumeKeys = () =>
-      resumes.mock.calls.filter(([action]) => action === 'resume').map(([, , , options]) => options?.idempotencyKey);
+      resumes.mock.calls
+        .filter(([action, key]) => action === 'resume' && key !== KEY)
+        .map(([, , , options]) => options?.idempotencyKey);
     const asks = () => blocks.steps.filter((step) => step === 'plan').length;
     const waitOf = async () => storedState((await looping.task())!).reason;
     const pass = async () => {

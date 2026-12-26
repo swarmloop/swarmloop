@@ -149,6 +149,8 @@ describe('QuestionHolds of a part', () => {
   });
 });
 
+const OWN = 'implement';
+
 describe('markHolders', () => {
   const open: FlowItem = { kind: 'question', id: QUESTION, label: QUESTION, answer: '' };
   const answered: FlowItem = { ...open, answer: 'sqlite' };
@@ -173,7 +175,7 @@ describe('markHolders', () => {
     expect(item.passedOn).toBe('You choose.');
     expect(item.holder).toBeUndefined();
     expect(item.parts?.sides).toEqual([{ who: 'backlog planner', text: 'You choose.' }]);
-    expect(holdFacts([item], false)).toEqual({ needsAnswers: true, asksPlanner: false });
+    expect(holdFacts([item], false, OWN)).toEqual({ needsAnswers: true, asksPlanner: false });
   });
 
   it('appends the planner line after the sides a question already has', () => {
@@ -197,20 +199,51 @@ describe('markHolders', () => {
     const documents = [{ kind: ARTIFACTS.passedOn.kind, body: passed }] as DocumentEntity[];
     const [item] = markHolders([open], documents, false, true);
     expect(item.holder).toBeUndefined();
-    expect(holdFacts([item], true)).toEqual({ needsAnswers: true, asksPlanner: false, epicPlanner: true });
+    expect(holdFacts([item], true, OWN)).toEqual({ needsAnswers: true, asksPlanner: false, epicPlanner: true });
   });
 
   it('says a part with an answered held question asks its epic planner and never a person', () => {
     const held = markHolders([answered], [], false, true);
-    expect(holdFacts(held, true)).toEqual({ needsAnswers: false, asksPlanner: true, epicPlanner: true });
+    expect(holdFacts(held, true, OWN)).toEqual({ needsAnswers: false, asksPlanner: true, epicPlanner: true });
   });
 
   it('says what the marked items ask: the person for any item the planner does not hold', () => {
-    expect(holdFacts([{ ...open, holder: 'planner' }], false)).toEqual({ needsAnswers: false, asksPlanner: true });
-    expect(holdFacts([{ ...open, holder: 'planner' }, paste], false)).toEqual({
+    expect(holdFacts([{ ...open, holder: 'planner' }], false, OWN)).toEqual({ needsAnswers: false, asksPlanner: true });
+    expect(holdFacts([{ ...open, holder: 'planner' }, paste], false, OWN)).toEqual({
       needsAnswers: true,
       asksPlanner: true,
     });
-    expect(holdFacts([], false)).toEqual({ needsAnswers: false, asksPlanner: false });
+    expect(holdFacts([], false, OWN)).toEqual({ needsAnswers: false, asksPlanner: false });
+  });
+
+  describe("a question of one of the run's own parts", () => {
+    const parts = (asker: string) => ({ decide: QUESTION, sides: [], full: '', askedAt: 't', asker });
+    const ofPart: FlowItem = { ...open, parts: parts('subtask:a') };
+
+    it('gives the epic neither needsAnswers nor asksPlanner, though its planner is still asked', () => {
+      const marked = markHolders([ofPart], [], true, false);
+      expect(marked).toEqual([{ ...ofPart, holder: 'planner' }]);
+      expect(holdFacts(marked, false, OWN)).toEqual({ needsAnswers: false, asksPlanner: false });
+      expect(holdFacts([ofPart], false, OWN)).toEqual({ needsAnswers: false, asksPlanner: false });
+    });
+
+    it("holds the part that asked: the epic's planner holds it, and the person once it is passed on", () => {
+      const held = markHolders([ofPart], [], true, false);
+      expect(holdFacts(held, true, 'subtask:a')).toEqual({ needsAnswers: false, asksPlanner: true, epicPlanner: true });
+      const passed = [{ ...ofPart, passedOn: 'Only you can choose.' }];
+      expect(holdFacts(passed, true, 'subtask:a')).toEqual({
+        needsAnswers: true,
+        asksPlanner: false,
+        epicPlanner: true,
+      });
+    });
+
+    it("keeps the epic's own question: it still needs the person", () => {
+      const ownQuestion = { ...open, parts: parts('implement') };
+      expect(holdFacts(markHolders([ownQuestion], [], false, false), false, OWN)).toEqual({
+        needsAnswers: true,
+        asksPlanner: false,
+      });
+    });
   });
 });

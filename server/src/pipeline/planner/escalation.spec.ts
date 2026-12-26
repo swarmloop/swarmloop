@@ -310,4 +310,22 @@ describe('releasing the run that waits for an escalated question', () => {
       await db.close();
     }
   });
+
+  it("keeps a part waiting for the epic's planner, and never the epic, when its documents show nothing", async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const parent = await runs.openWaiting('PROJ-1', '/target');
+      const part = await runs.openSubtask('PROJ-1-t1', parent.id, 't1');
+      const nothing = {
+        facts: () => Promise.resolve({ needsAnswers: false, asksPlanner: false }),
+      } as unknown as QuestionHolds;
+
+      await releaseAsked(runs, nothing, part.key);
+
+      expect(storedState((await runs.findRun(part.key))!).reason?.code).toBe(REASON.asksPlanner);
+    } finally {
+      await db.close();
+    }
+  });
 });

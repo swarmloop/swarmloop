@@ -175,6 +175,9 @@ export class SubtaskPort extends SubtaskOps {
     const reason = { code: ERROR_CODES.SUBTASK_WAITING, message };
     await this.runs.change(run.key, (row) => {
       if (row.status !== 'waiting' || JSON.stringify(storedState(row).reason) === JSON.stringify(reason)) return;
+      // Only the wait a step with needs wrote is told again here; a wait for a host or a planner keeps its own reason.
+      const held = storedState(row).reason?.code;
+      if (held && held !== ERROR_CODES.SUBTASK_WAITING) return;
       writeRunState(row, { status: 'waiting', reason, at: this.clock.iso() });
     });
   }

@@ -74,7 +74,7 @@ describe('a subtask that keeps writing the same need on a merged sibling', () =>
     const asked = await view();
     expect(asked.items).toHaveLength(1);
     expect(asked.items[0].label.startsWith('Subtask a asks:')).toBe(true);
-    expect(asked.stateReason?.code).toBe('NEEDS_ANSWERS');
+    expect(asked.stateReason?.code).toBe('SUBTASKS_RUNNING');
     await assertInvariants(flow.app);
   });
 

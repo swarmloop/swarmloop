@@ -151,3 +151,18 @@ describe('SubtaskWakes', () => {
     expect(broken.warnings).toEqual(['failed was not held: the chat is gone']);
   });
 });
+
+describe('the epic pass between passes', () => {
+  const epic = (code: string): RunEntity => {
+    const run = { id: 1, key: 'epic', currentStep: 'implement' } as RunEntity;
+    writeRunState(run, waiting(code));
+    return run;
+  };
+
+  it('is due while the epic waits for its parts, and not while its own question holds it', () => {
+    const { wakes } = wakesWith([]);
+    expect(wakes.passDue(epic(ERROR_CODES.SUBTASKS_RUNNING))).toBe(true);
+    expect(wakes.passDue(epic(ERROR_CODES.SUBTASK_WAITING))).toBe(true);
+    expect(wakes.passDue(epic('NEEDS_ANSWERS'))).toBe(false);
+  });
+});

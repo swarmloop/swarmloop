@@ -9,7 +9,7 @@ import { latest } from '../../../history/documents/latest-document';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { OPEN_ITEM_KINDS, openItems } from './open-items';
-import type { PassedOn } from './question-parts';
+import { askerOf, isPartQuestion, type PassedOn } from './question-parts';
 
 /** The columns of a run the questions it holds are read by. */
 type HeldRun = Pick<RunEntity, 'id' | 'key' | 'taskId' | 'currentStep' | 'parentRunId' | 'epicAt'>;
@@ -45,6 +45,14 @@ export class QuestionHolds {
     return markHolders(items, documents, backlog, isSubtask(run));
   }
 
+  /** The questions a part asked that wait in its epic: none for a run that is not a part. */
+  private async askedOf(run: HeldRun): Promise<FlowItem[]> {
+    const epic = isSubtask(run) ? await this.parentOf(run) : null;
+    if (!epic) return [];
+    const documents = await this.documents.latestDocuments([epic.id], [...OPEN_ITEM_KINDS]);
+    return askedInEpic(epic, documents, await this.ofBacklog(epic), askerOf(run, run.currentStep));
+  }
+
   /** The facts of the latest documents and pastes, read as the run view and the stall watch read them. */
   async facts(run: RunEntity): Promise<HoldFacts> {
     const documents = await this.documents.latestDocuments([run.id], [...OPEN_ITEM_KINDS]);
@@ -55,7 +63,8 @@ export class QuestionHolds {
       documents,
       pastes.map((paste) => paste.url),
     );
-    return holdFacts(await this.mark(run, items, documents), isSubtask(run));
+    const marked = [...(await this.mark(run, items, documents)), ...(await this.askedOf(run))];
+    return holdFacts(marked, isSubtask(run), askerOf(run, run.currentStep));
   }
 
   /** The open questions the backlog's planner holds on the run. */
@@ -101,6 +110,7 @@ export function readPassedOn(body: string | null): PassedOn[] {
 /**
  * The items with the holder of each question: the planner's while it has not passed it on, else the planner's line.
  * Every open item of a part is its epic's planner's, whatever its answer and whether a backlog started the epic.
+ * A question of one of the run's own parts is marked like any other, so its planner is asked, but it holds the part and not the run.
  */
 export function markHolders(
   items: FlowItem[],
@@ -123,12 +133,28 @@ export function markHolders(
 }
 
 /**
+ * The questions a part asked that wait among its epic's, marked as the epic marks them: the part's facts count them,
+ * so the part waits for the epic's planner, and for the person once they are passed on or no backlog started the epic.
+ */
+export function askedInEpic(
+  epic: Pick<RunEntity, 'key' | 'taskId' | 'currentStep' | 'parentRunId' | 'epicAt'>,
+  documents: DocumentEntity[],
+  ofBacklog: boolean,
+  ownAsker: string,
+): FlowItem[] {
+  const items = openItems(epic, documents, []);
+  const marked = markHolders(items, documents, ofBacklog, isSubtask(epic));
+  return marked.filter((item) => item.kind === 'question' && item.parts?.asker === ownAsker);
+}
+
+/**
  * The facts the marked items give: a question is the person's unless the planner holds it, and a question the person
  * has answered is asked no more, so it holds nothing unless the planner holds it. A part's items are all held by its
- * epic's planner, so a part never needs a person.
+ * epic's planner, so a part never needs a person. A question of one of the run's own parts holds the part only.
  */
-export function holdFacts(items: FlowItem[], subtask: boolean): HoldFacts {
-  const open = items.filter((item) => item.answer.trim() === '' && item.holder !== 'planner');
-  const held = items.filter((item) => item.holder === 'planner').length;
+export function holdFacts(items: FlowItem[], subtask: boolean, ownAsker: string): HoldFacts {
+  const own = items.filter((item) => item.kind !== 'question' || !isPartQuestion(item.parts, ownAsker));
+  const open = own.filter((item) => item.answer.trim() === '' && item.holder !== 'planner');
+  const held = own.filter((item) => item.holder === 'planner').length;
   return { needsAnswers: open.length > 0, asksPlanner: held > 0, ...(subtask ? { epicPlanner: true } : {}) };
 }
