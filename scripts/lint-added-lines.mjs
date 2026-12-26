@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -9,10 +10,11 @@ const run = promisify(execFile);
 const LINT_BATCH = resolve(dirname(fileURLToPath(import.meta.url)), 'lint-batch.mjs');
 
 /**
- * Files linted in one process. Measured on the server and dashboard programs: a process that lints 20 files peaks near
- * 1.4 GB, where one process for 457 files passed 2 GB and ran out of heap.
+ * Most files of one TypeScript project linted in one process. Measured peak memory on files of server/src: 20 files
+ * 1.1 GB, 100 files 1.3 GB, 200 files 1.4 GB, 457 files 1.9 GB, where one process for 457 files of both projects
+ * ran out of heap. The cap keeps a process under 1.8 GB.
  */
-export const BATCH_SIZE = 20;
+export const BATCH_SIZE = 200;
 
 const git = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
 
@@ -39,11 +41,37 @@ function addedRanges(root, base, files) {
   return ranges;
 }
 
+/** The folder, relative to `root`, of the nearest tsconfig.json above `file`; '' when there is none below `root`. */
+function projectOf(root, file) {
+  let folder = dirname(file);
+  while (folder !== '.' && !existsSync(resolve(root, folder, 'tsconfig.json'))) folder = dirname(folder);
+  return folder === '.' ? '' : folder;
+}
+
+/**
+ * Splits `files` into the batches one process lints each: the files of one TypeScript project together, so a process
+ * never builds the programs of two projects, cut into batches of at most BATCH_SIZE files. Projects come in the order
+ * of their first file and the files of a project keep their order.
+ */
+export function lintBatches(root, files) {
+  const projects = new Map();
+  for (const file of files) {
+    const project = projectOf(root, file);
+    if (!projects.has(project)) projects.set(project, []);
+    projects.get(project).push(file);
+  }
+  const batches = [];
+  for (const group of projects.values()) {
+    for (let start = 0; start < group.length; start += BATCH_SIZE) batches.push(group.slice(start, start + BATCH_SIZE));
+  }
+  return batches;
+}
+
 /** The results of linting `files` with the strict config, each batch of them in a process of its own. */
 async function lintInBatches(root, files, fix) {
   const results = [];
-  for (let start = 0; start < files.length; start += BATCH_SIZE) {
-    const args = [LINT_BATCH, root, ...(fix ? ['--fix'] : []), ...files.slice(start, start + BATCH_SIZE)];
+  for (const batch of lintBatches(root, files)) {
+    const args = [LINT_BATCH, root, ...(fix ? ['--fix'] : []), ...batch];
     const { stdout } = await run(process.execPath, args, { cwd: root, maxBuffer: 1 << 28 });
     results.push(...JSON.parse(stdout));
   }

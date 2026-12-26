@@ -70,14 +70,30 @@ export async function dropPostgresTemplate(settings: PostgresSettings, name: str
   await admin(settings, (client) => client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`));
 }
 
+/**
+ * Connections that drop the left-over databases side by side. Each DROP DATABASE forces a checkpoint, and drops that
+ * run concurrently share their checkpoints, where serial drops pay one each.
+ */
+const DROP_LANES = 8;
+
 /** Drops the databases of the run `run` that no test closed, on a server that outlives the run. */
 export async function dropRunDatabases(settings: PostgresSettings, run: string): Promise<void> {
-  await admin(settings, async (client) => {
+  const names = await admin(settings, async (client) => {
     const { rows } = await client.query<{ datname: string }>(`SELECT datname FROM pg_database WHERE datname LIKE $1`, [
       `swarmloop\\_${run}\\_w%`,
     ]);
-    for (const { datname } of rows) await client.query(`DROP DATABASE IF EXISTS "${datname}" WITH (FORCE)`);
+    return rows.map((row) => row.datname);
   });
+  const lanes = Array.from({ length: Math.min(DROP_LANES, names.length) }, (_, lane) =>
+    names.filter((_name, index) => index % DROP_LANES === lane),
+  );
+  await Promise.all(
+    lanes.map((lane) =>
+      admin(settings, async (client) => {
+        for (const name of lane) await client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+      }),
+    ),
+  );
 }
 
 async function createDatabase(template: string, encoding: string): Promise<PostgresDatabase> {
