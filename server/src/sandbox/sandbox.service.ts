@@ -78,18 +78,23 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
     this.work = work ?? new RunningWork();
     this.room = room ?? new WorkRoom(this.work);
     this.gate = gate ?? new ContainerGate(config, this.room);
-    this.limits = new MachineLimits(() => this.docker, config);
+    const time = clock ?? new SystemClock();
+    this.limits = new MachineLimits(() => this.docker, config, time);
     this.room.useSize(() => this.limits.knownRoom());
-    this.containerStats = new ContainerStats((args) => this.docker(args), this.work, clock ?? new SystemClock());
+    this.containerStats = new ContainerStats((args) => this.docker(args), this.work, time);
   }
 
-  /** Sets the renderer's cores from what the checks hold now, so a pin a crash left never stays: nothing is held at start. */
-  onApplicationBootstrap(): Promise<void> {
-    return this.limits.pinRenderer();
+  /**
+   * Sets the renderer's cores from what the checks hold now, so a pin a crash left never stays: nothing is held at start.
+   * The API does not wait for docker: the write is owned work that the close waits for, and it is tried again once docker answers.
+   */
+  onApplicationBootstrap(): void {
+    void this.limits.pinRenderer();
   }
 
   async onModuleDestroy(): Promise<void> {
     await this.metadataRemoval.drained();
+    await this.limits.close();
   }
 
   useDocker(docker: DockerRunner): void {
