@@ -20,7 +20,7 @@ Data changes are additive migrations. No new dependency unless the brief names i
 
 A new responsibility goes in its own file, named for it. A file that would break a size or complexity rule of the project is split by responsibility, never squeezed: no joined lines, no shortened names, no branches moved into tables just to pass a count. Before writing a helper, search the tree for one that does the same and use it.
 
-Do not start a service, a database, or the application. Do not run `git commit`, `git push`, or `git add -A`. Do not create a branch.
+Do not run `git commit`, `git push`, or `git add -A`. Do not create a branch.
 
 If a command is rejected, stop and say so. Do not search the machine. Do not read the home directory, `/opt`, `/proc`, or CLI config. Do not change permissions.
 

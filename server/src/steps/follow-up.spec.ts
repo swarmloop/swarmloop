@@ -48,18 +48,21 @@ describe('step prompt invariants', () => {
     const gapStart =
       'Check the change for logical and technical gaps and fix only those. Start from the files this change touched. Open another file only to follow a call from the change or a test the return names. Do not sweep the tree with grep. When there is no gap and no command came back red, leave the files. ';
     const gapEnd = 'Do not widen the change. Do not implement a linked ticket.';
-    const limits =
-      'Do not start a service, a database, or the application. Do not run `git commit`, `git push`, or `git add -A`. Do not create a branch.';
+    const service = 'Do not start a service, a database, or the application.';
+    const git = 'Do not run `git commit`, `git push`, or `git add -A`. Do not create a branch.';
+    for (const pair of STEP_PAIRS.filter((item) => item.name.startsWith('implement'))) {
+      expect(pair.skill.split(service)).toHaveLength(2);
+      expect(pair.skill).toContain(git);
+    }
     // The skill holds these rules once; the follow-up asks and holds none of them.
     expect(review?.skill).toContain(gapStart + gapEnd);
     expect(review?.skill).not.toContain(['A pipeline return changes the code', 'or the failed test.'].join(' '));
     expect(review?.skill).toContain('A pipeline return is a test that failed on this commit.');
     expect(review?.skill).toContain(TASK_SCOPE);
-    expect(review?.skill).toContain(limits);
     // The pass rules a resumed implement chat does not hold come from the skill's own section; the rest stays in the skill.
     expect(review?.followUp).toContain(skillSection('implement-improve', 'The improve pass'));
     expect(skillSection('implement-improve', 'The improve pass')).toContain(gapStart + gapEnd);
-    for (const rule of [TASK_SCOPE, limits]) {
+    for (const rule of [TASK_SCOPE, service, git]) {
       expect(review?.followUp).not.toContain(rule);
     }
   });

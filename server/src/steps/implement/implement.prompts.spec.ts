@@ -58,10 +58,16 @@ describe('the conflict prompts, whose agents get no skill', () => {
   it('bring in the rule of an agent image from its shared skill file', () => {
     const rule = sharedSkillText('implement/agent-image.md').trim();
     const input = { repo: 'demo', files: ['a'], requirements: 'r', base: 'abc', commit: 'def' };
-    expect(rule).toContain('do not run tests on this machine');
-    expect(rebaseConflictPrompt(input)).toContain(rule);
-    expect(ownConflictPrompt({ ...input, conflict: 'c', handoff: null })).toContain(rule);
-    expect(hostConflictPrompt({ repos: ['api'], conflict: 'c', requirements: 'r', base: 'b' })).toContain(rule);
+    const prompts = [
+      rebaseConflictPrompt(input),
+      ownConflictPrompt({ ...input, conflict: 'c', handoff: null }),
+      hostConflictPrompt({ repos: ['api'], conflict: 'c', requirements: 'r', base: 'b' }),
+    ];
+    for (const prompt of prompts) {
+      expect(prompt).toContain(rule);
+      expect(prompt).toContain('Do not start a service, a database, or the application.');
+      expect(prompt).toContain('do not run tests on this machine');
+    }
   });
 });
 
