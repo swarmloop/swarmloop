@@ -120,6 +120,10 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
   const runs = {
     findRun: jest.fn(async () => state),
     held: async () => false,
+    change: jest.fn(async (_key: string, apply: (run: RunEntity) => void) => {
+      apply(state);
+      return state;
+    }),
     notify: jest.fn(),
     recordPassFailure: jest.fn(async () => undefined),
     release: jest.fn(async (_run: RunEntity, change: RunStateChange) => {
@@ -149,7 +153,7 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
   };
   const clock = new FakeClock();
   const runStop = new RunStop();
-  const driverGate = deferred();
+  const driverGate = deferred<{ exitCode: number; message: string }>();
   const driven: string[] = [];
   const driver = {
     missingInput: async () => null,
@@ -172,12 +176,14 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
     {} as never,
     {} as never,
     { limits: async () => null } as never,
+    { noting: <T>(_key: string, change: () => Promise<T>) => change() } as never,
+    { backlogWake: () => undefined } as never,
   );
   /** The run is in flight: a started step whose driver waits until `leave`. */
   const claim = () => lifecycle.startDetached(state.key);
   /** The driver ends and startDetached lets the run go. */
   const leave = async () => {
-    driverGate.resolve();
+    driverGate.resolve({ exitCode: 0, message: 'done' });
     await new Promise<void>((done) => setImmediate(done));
   };
   return { lifecycle, runStop, state, released, finalized, written, driven, clock, claim, leave };

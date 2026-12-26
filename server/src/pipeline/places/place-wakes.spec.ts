@@ -71,7 +71,7 @@ async function epicWaitingForPlace(db: Db, keeper: PlaceKeeper): Promise<void> {
 }
 
 describe('PlaceWakes', () => {
-  it.each([['state'], ['currentStep']])(
+  it.each([['state'], ['currentStep'], ['stateReason']])(
     'wakes the epic once with a key that names the hand-out when a run change of %s frees a place',
     async (column) => {
       await withWakes(async ({ db, hub, keeper, woken, handOuts }) => {

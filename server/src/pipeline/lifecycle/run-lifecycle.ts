@@ -2,6 +2,8 @@ import type { OnApplicationBootstrap } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
 import { existsSync, statSync } from 'fs';
 import type { AppConfig } from '../../config/env/env';
+import type { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { handBackStart, isUnclaimedStart } from '../../history/backlog/task-rows';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
@@ -12,6 +14,7 @@ import type { Clock } from '../../core/clock';
 import type { RequirementsStep } from '../../steps/requirements/requirements.step';
 import type { StepRegistry } from '../../steps/step.registry';
 import type { RunStop } from '../../agent/run/stop';
+import type { PlaceKeeper } from '../places/place-keeper';
 import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
 import { assertKey, busyResult, isStep } from '../../core/errors/pipeline-result';
 import { writeRunState } from '../../history/run-state';
@@ -45,6 +48,8 @@ export class RunLifecycle implements OnApplicationBootstrap {
     private readonly instructions: RunInstructions,
     private readonly reconciler: Reconciler,
     private readonly gate: StartGate,
+    private readonly backlogs: BacklogRepository,
+    private readonly keeper: PlaceKeeper,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -56,8 +61,14 @@ export class RunLifecycle implements OnApplicationBootstrap {
     this.inflight.add(key);
     let started = false;
     try {
+      // A refusal leaves the run to the one that owns it: nothing is handed back.
+      const refused = await this.refusal(key);
+      if (refused) return refused;
       const prepared = await this.prepareDetached(key, options, only);
-      if ('exitCode' in prepared) return prepared;
+      if ('exitCode' in prepared) {
+        await this.handBack(key, false);
+        return prepared;
+      }
       const { step } = prepared;
       started = true;
       this.runStop.clear(key);
@@ -65,10 +76,14 @@ export class RunLifecycle implements OnApplicationBootstrap {
         this.driver
           .drive(step, key, options)
           .then(
-            () => this.writePassFailure(key, null),
+            async (result) => {
+              await this.handBack(key, result.exitCode === 0);
+              await this.writePassFailure(key, null);
+            },
             async (error: unknown) => {
               // A failed lookup must not hide the crash: it is reported below with the key as the step.
               const run = await this.runs.findRun(key).catch(() => null);
+              await this.handBack(key, false, run);
               const failure = reportFailure(run?.currentStep ?? key, error);
               if (run?.status === 'running' && run.ownerPid === process.pid) {
                 const now = this.clock.iso();
@@ -111,6 +126,29 @@ export class RunLifecycle implements OnApplicationBootstrap {
     }
   }
 
+  /**
+   * A start that ends without its claim gives its place back, and the backlog's pass is woken at once when the start
+   * did not fail (`wake`); a failed start is tried again on the next tick, with its reason. The row is read first
+   * (`seen` when the caller has it), so a run that claimed long ago costs one read and nothing else. A failed write
+   * is logged, never a drive failure.
+   */
+  private async handBack(key: string, wake: boolean, seen?: RunEntity | null): Promise<void> {
+    try {
+      const run = seen === undefined ? await this.runs.findRun(key) : seen;
+      if (!run || !isUnclaimedStart(run)) return;
+      const handed = await handBackStart(
+        (k, apply) => this.runs.change(k, apply),
+        (k, change) => this.backlogs.noting(k, change),
+        key,
+      );
+      if (handed && wake) this.keeper.backlogWake();
+    } catch (error) {
+      this.logger.error(
+        `${key} could not go back to its planned wait: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   /** Records the failure of the last pass, or clears it with null; a failed write is logged, never a drive failure. */
   private async writePassFailure(key: string, failure: LastPassFailure | null): Promise<void> {
     await this.runs.recordPassFailure(key, failure).catch((error: unknown) => {
@@ -120,14 +158,18 @@ export class RunLifecycle implements OnApplicationBootstrap {
     });
   }
 
+  /** The result of a start refused at once: a key that is no key, or a run another drive holds. */
+  private async refusal(key: string): Promise<PipelineResult | null> {
+    const invalid = this.keyError(key);
+    if (invalid) return invalid;
+    return (await this.busy(key, true)) ? busyResult(key) : null;
+  }
+
   private async prepareDetached(
     key: string,
     options: StepOptions,
     only?: StepName,
   ): Promise<{ step: StepName } | PipelineResult> {
-    const invalid = this.keyError(key);
-    if (invalid) return invalid;
-    if (await this.busy(key, true)) return busyResult(key);
     const existing = await this.runs.findRun(key);
     if (!only && existing?.status === 'done') return { exitCode: 0, message: `${key} is done` };
     const step = only ?? existing?.currentStep ?? STEPS[0];

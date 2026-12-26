@@ -41,6 +41,13 @@ Rule 10.
   Runs working at once on the whole server are bounded by one limit, `RUNS_PARALLEL`.
   A place is held by a run with a step going (`stepRuns`: `working`, or its agent start waits for a free place or the server's pause), a backlog task, a part of an epic and a run started by hand alike, and by a run whose start is accepted and not claimed yet.
   A backlog task's run is stored as queued for its turn when the backlog claims it, so it holds its place until its first step is claimed.
+  A queued backlog start ends only by its first claim or by going back to its planned wait, through the one writer `handBackStart` in `server/src/history/backlog/task-rows.ts`.
+  It goes back when the start command fails, when this process's start of the run ends without a claim (its drive resolves or rejects, or the start returns without a drive, never on the busy refusal, where another drive owns the run), and in the startup pass after a restart.
+  Going back to the planned wait gives the place back.
+  Its change of the wait reason reaches the hand-out, which counts the places again.
+  A drive that ends without a claim and without a failure, and a start the restart lost, wake the backlog scheduler's pass at once, which offers the task in the line again, with no timer.
+  A start that failed is tried again on the next tick of the backlog pass, with its reason.
+  Epic parts keep their own queued handling.
   A place is not held by a run in its `pipeline` step, which waits for CI, or by an epic whose implement is the server's split pass over its parts, also while that pass runs.
   An epic holds one like any run when its own agent works (a conflict, a fix, its review, its merge request).
   Every other wait, `failed` and `stopped` hold none.
@@ -55,7 +62,7 @@ Rule 10.
   A hand-out with an empty line, no kept place and no run change sends no query and writes nothing.
   The hand-out of a run change reads the count of held places once even when the line is empty, so that the count the estimates read follows the runs that start and end.
   A kept place counts in that number only while it fits the limit, because a source that started its run and has not released the place yet already shows in the count.
-  A hand-out follows the event that freed a place: a run change of its state or its current step (a step ended, a run went to CI, stopped or began to wait), folded into the one hand-out that is queued, and never a timer.
+  A hand-out follows the event that freed a place: a run change of its state, its current step or its wait reason (a step ended, a run went to CI, stopped or began to wait, a queued start went back to its planned wait), folded into the one hand-out that is queued, and never a timer.
   It runs as the registered pass `place hand-out`.
   A place kept for a source that is not the caller wakes that source: the backlog scheduler's pass, or the pass of the epic, through its own wake with a key that names the hand-out.
   A place kept for a woken pass stays kept until the pass starts the part or gives the place back, and it is dropped when a change shows that its epic stopped, failed or is done.

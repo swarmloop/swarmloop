@@ -40,6 +40,8 @@ async function setup() {
     {} as never,
     {} as never,
     new StartGate({ accept } as never, { underSpendLimit: async () => spend.under } as never, {} as never, door),
+    {} as never,
+    {} as never,
     undefined,
     fixture.credentials,
   );

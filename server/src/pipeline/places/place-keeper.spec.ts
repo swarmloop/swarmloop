@@ -1,5 +1,8 @@
 import { DataSource } from 'typeorm';
 import { inOperation, onOperationEnd } from '../../core/runtime/operation';
+import { REASON } from '../../contract/states/run-state';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { handBackStart } from '../../history/backlog/task-rows';
 import { RunEntity } from '../../history/entities';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -163,6 +166,34 @@ describe('PlaceKeeper', () => {
       await toCi(db, 'a');
       await keeper.handOut(new Set(['a']));
       expect(keeper.held()).toBe(1);
+    });
+  });
+
+  it('drops a queued backlog start from the count when it goes back to its planned wait, and keeps a queued part', async () => {
+    await withKeeper(4, async (keeper, db) => {
+      const runs = db.app.get(RunRepository);
+      const queued = {
+        state: 'waiting' as const,
+        stateReason: JSON.stringify({ code: REASON.queued, message: 'queued' }),
+      };
+      const epic = await runs.openWaiting('epic', '/target');
+      const table = db.app.get(DataSource).getRepository(RunEntity);
+      await runs.openWaiting('task', '/target');
+      await table.update({ key: 'task' }, { ...queued, backlogId: 4, taskId: 'task' });
+      await runs.openWaiting('part', '/target');
+      await table.update({ key: 'part' }, { ...queued, backlogId: 4, parentRunId: epic.id, taskId: 'part' });
+      await keeper.handOut(new Set(['task', 'part']));
+      expect(keeper.held()).toBe(2);
+
+      await handBackStart(
+        (key, apply) => runs.change(key, apply),
+        (key, change) => db.app.get(BacklogRepository).noting(key, change),
+        'task',
+      );
+      await keeper.handOut(new Set(['task']));
+
+      expect(keeper.held()).toBe(1);
+      expect(await runs.heldPlaces()).toBe(1);
     });
   });
 
