@@ -31,6 +31,13 @@ function columnsOf(keys: readonly WorkKey[]): { repositories: string[]; kinds: s
   };
 }
 
+/** The last `KEPT_VISITS` entries of a jsonb array, newest last. */
+function lastKept(array: string): string {
+  return `(SELECT COALESCE(jsonb_agg(value ORDER BY ord), '[]'::jsonb)
+     FROM jsonb_array_elements(${array}) WITH ORDINALITY AS kept(value, ord)
+     WHERE ord > jsonb_array_length(${array}) - ${KEPT_VISITS})`;
+}
+
 /**
  * What each kind of work needed in its last visits, one row for each repository, kind and name. A start loads the keys it
  * does not hold and then asks `need`, which sends no query; a visit end writes its peaks inside its transaction.
@@ -63,41 +70,35 @@ export class KeptNeedsRepository {
 
   /**
    * Adds the peaks of a visit to the rows of their keys, keeping the last `KEPT_VISITS` of each, in the transaction of
-   * the visit end: one read of the keys by the unique index and one upsert of all of them. The held rows of the keys
-   * are dropped once the transaction commits.
+   * the visit end: one upsert of all the keys by the unique index. The append happens inside the statement under the
+   * row lock, so a second write of the same key waits for the first to commit and appends to its row. The held rows of
+   * the keys are dropped once the transaction commits.
    */
   async write(manager: EntityManager, peaks: readonly WorkPeak[]): Promise<void> {
     if (peaks.length === 0) return;
-    const stored = await this.read(manager, uniqueKeys(peaks.map(({ key }) => key)));
-    const next = new Map<string, { key: WorkKey; row: KeptRow }>();
-    for (const { key, memPeak, cpuAvg } of peaks) {
-      const id = workKeyId(key);
-      const before = next.get(id)?.row ?? stored.get(id) ?? { peaks: [], cpus: [] };
-      next.set(id, {
-        key,
-        row: {
-          peaks: [...before.peaks, memPeak].slice(-KEPT_VISITS),
-          cpus: [...before.cpus, cpuAvg].slice(-KEPT_VISITS),
-        },
-      });
-    }
-    const entries = [...next.values()];
+    const keys = peaks.map(({ key }) => key);
     await write(
       manager,
-      `INSERT INTO kept_needs (repository, kind, name, peaks, cpus, updated_at)
-       SELECT repository, kind, name, peaks::jsonb, cpus::jsonb, :at::varchar
-       FROM unnest(:repositories::varchar[], :kinds::varchar[], :names::varchar[], :peaks::text[], :cpus::text[])
-         AS written(repository, kind, name, peaks, cpus)
+      `WITH written AS (
+         SELECT repository, kind, name, jsonb_agg(peak ORDER BY ord) AS peaks, jsonb_agg(cpu ORDER BY ord) AS cpus
+         FROM unnest(:repositories::varchar[], :kinds::varchar[], :names::varchar[], :peaks::float8[], :cpus::float8[])
+           WITH ORDINALITY AS given(repository, kind, name, peak, cpu, ord)
+         GROUP BY repository, kind, name)
+       INSERT INTO kept_needs (repository, kind, name, peaks, cpus, updated_at)
+       SELECT repository, kind, name, ${lastKept('written.peaks')}, ${lastKept('written.cpus')}, :at::varchar
+       FROM written
        ON CONFLICT (repository, kind, name) DO UPDATE SET
-         peaks = excluded.peaks, cpus = excluded.cpus, updated_at = excluded.updated_at`,
+         peaks = ${lastKept('kept_needs.peaks || excluded.peaks')},
+         cpus = ${lastKept('kept_needs.cpus || excluded.cpus')},
+         updated_at = excluded.updated_at`,
       {
-        ...columnsOf(entries.map(({ key }) => key)),
-        peaks: entries.map(({ row }) => JSON.stringify(row.peaks)),
-        cpus: entries.map(({ row }) => JSON.stringify(row.cpus)),
+        ...columnsOf(keys),
+        peaks: peaks.map(({ memPeak }) => memPeak),
+        cpus: peaks.map(({ cpuAvg }) => cpuAvg),
         at: this.clock.iso(),
       },
     );
-    noteKeptWrite(manager, [...next.keys()]);
+    noteKeptWrite(manager, uniqueKeys(keys).map(workKeyId));
   }
 
   /** The stored rows of the keys, by `workKeyId`, in one statement that the unique index serves. */
