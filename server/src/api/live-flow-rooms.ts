@@ -4,6 +4,7 @@ import type { FlowView, RunSummary } from '../contract/api';
 import type { ClientToServerEvents, LiveFlow, ServerToClientEvents } from '../contract/views/live';
 import { flowPartOf } from '../contract/views/live-parts';
 import type { LiveChange } from '../live/change';
+import { KeyedQueue } from '../core/runtime/keyed-queue';
 import type { LiveRunUsage } from './run-usage';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { TaskNotes } from './run-view/visits/documents';
@@ -24,6 +25,10 @@ export function room(key: string): string {
 /** The run pages last sent to the rooms, so a room gets only the top-level parts of a page that differ from the one it has. */
 export class LiveFlowRooms {
   private readonly sent = new Map<string, { view: FlowView; notes: TaskNotes }>();
+  /** A page's publishes, and the record of a watch's read, run whole one after another in call order. */
+  private readonly order = new KeyedQueue({ owner: 'LiveFlowRooms' });
+  /** How many publishes of a page were called, so a watch knows that its read began before one. */
+  private readonly published = new Map<string, number>();
 
   constructor(
     private readonly runs: RunQueriesService,
@@ -36,6 +41,12 @@ export class LiveFlowRooms {
 
   clear(): void {
     this.sent.clear();
+    this.published.clear();
+  }
+
+  /** Resolves when the watches and publishes of every page have ended; from then on every one is refused. */
+  close(): Promise<void> {
+    return this.order.close();
   }
 
   /** Forgets the pages of rooms that no socket is in any more. */
@@ -46,39 +57,63 @@ export class LiveFlowRooms {
         this.sent.delete(key);
       }
     }
+    for (const key of this.published.keys()) {
+      if (!rooms.has(room(key))) {
+        this.published.delete(key);
+      }
+    }
   }
 
   /**
    * The joiner gets the whole page of a run; the rest of its room gets only the parts that changed since the room's last.
-   * Resolves true when the joiner was sent the page, false for a run that is gone.
+   * The reads of watches run at once, so watches of one page share a build. A read that began before a publish of its
+   * page may be older than what that publish sent, so it is recorded after the publishes ahead of it and sends the
+   * room nothing; the joiner gets the page the room has. Resolves true when the joiner was sent the page, false for a
+   * run that is gone.
    */
   async watch(client: LiveClient, key: string): Promise<boolean> {
+    const before = this.published.get(key) ?? 0;
     const page = await this.flowOf(key);
     if (!page) {
       return false;
+    }
+    return this.order.run(key, () => {
+      this.give(client, key, page, before);
+      return Promise.resolve(true);
+    });
+  }
+
+  /** Records a watch's page and sends it, or sends the newer page the room has when a publish was called since the read began. */
+  private give(client: LiveClient, key: string, page: { view: FlowView; notes: TaskNotes }, before: number): void {
+    const newer = (this.published.get(key) ?? 0) !== before ? this.sent.get(key) : undefined;
+    if (newer) {
+      client.emit('flow', { key, view: newer.view });
+      return;
     }
     const part = this.record(key, page.view, page.notes);
     if (part) {
       client.to(room(key)).emit('flow', part);
     }
     client.emit('flow', { key, view: page.view });
-    return true;
   }
 
   /**
    * Sends the room of a run the parts of its page that these changes touch, laid over the last page it got and sent
    * when they differ. A room with no page yet gets the whole page.
    */
-  async publish(key: string, changes: LiveChange[]): Promise<void> {
-    const last = this.sent.get(key);
-    const parts = partsTouched(changes);
-    if (last && parts.size === 0) {
-      return;
-    }
-    const page = last ? await this.partsOver(last, key, parts) : await this.flowOf(key);
-    if (page) {
-      this.send(key, page.view, page.notes);
-    }
+  publish(key: string, changes: LiveChange[]): Promise<void> {
+    this.touch(key);
+    return this.order.run(key, async () => {
+      const last = this.sent.get(key);
+      const parts = partsTouched(changes);
+      if (last && parts.size === 0) {
+        return;
+      }
+      const page = last ? await this.partsOver(last, key, parts) : await this.flowOf(key);
+      if (page) {
+        this.send(key, page.view, page.notes);
+      }
+    });
   }
 
   /**
@@ -87,30 +122,33 @@ export class LiveFlowRooms {
    * and `rows` the rows re-read for it: each changed subtask's line comes from its row, and the section is built whole
    * only for a change its row cannot give.
    */
-  async publishTasks(
+  publishTasks(
     key: string,
     figures: Figures,
     workedMs: number,
     subtasks: LiveChange[],
     rows: RunSummary[],
   ): Promise<void> {
-    const last = this.sent.get(key);
-    if (!last) {
-      return;
-    }
-    const built = await this.sectionOf(last, key, workedMs, subtasks, rows);
-    if (!built) {
-      return;
-    }
-    const { section, notes } = built;
-    const view: FlowView = { ...last.view, metrics: { ...last.view.metrics, ...figures } };
-    const absent: Partial<Record<(typeof TASK_SECTION_KEYS)[number], unknown>> = view;
-    for (const name of TASK_SECTION_KEYS) {
-      if (!(name in section)) {
-        delete absent[name];
+    this.touch(key);
+    return this.order.run(key, async () => {
+      const last = this.sent.get(key);
+      if (!last) {
+        return;
       }
-    }
-    this.send(key, { ...view, ...section }, notes);
+      const built = await this.sectionOf(last, key, workedMs, subtasks, rows);
+      if (!built) {
+        return;
+      }
+      const { section, notes } = built;
+      const view: FlowView = { ...last.view, metrics: { ...last.view.metrics, ...figures } };
+      const absent: Partial<Record<(typeof TASK_SECTION_KEYS)[number], unknown>> = view;
+      for (const name of TASK_SECTION_KEYS) {
+        if (!(name in section)) {
+          delete absent[name];
+        }
+      }
+      this.send(key, { ...view, ...section }, notes);
+    });
   }
 
   /** `notes` are the plan's task notes the page was built with; a send without them keeps the room's. */
@@ -119,6 +157,10 @@ export class LiveFlowRooms {
     if (part) {
       this.server().to(room(key)).emit('flow', part);
     }
+  }
+
+  private touch(key: string): void {
+    this.published.set(key, (this.published.get(key) ?? 0) + 1);
   }
 
   /** Records the page as the room's last; what the room is to be sent, or null when it already has exactly this page. */

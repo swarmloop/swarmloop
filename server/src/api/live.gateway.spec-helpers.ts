@@ -176,6 +176,27 @@ export function runsThrowing(error: Error): RunQueriesService {
   } as unknown as RunQueriesService;
 }
 
+/** A runs service whose `flowWithNotes` gives the page of its key once the spec calls `release`, for a read still running. */
+export function runsHeld() {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const service = {
+    flowWithNotes: async (key: string) => {
+      await held;
+      return { view: { key }, notes: new Map() };
+    },
+  } as unknown as RunQueriesService;
+  return { service, release };
+}
+
+/** A Stats push whose watch ends once the spec calls `release`, for a read still running. */
+export function statsHeld() {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const push = { watch: () => held, forget: () => undefined } as unknown as StatsPush;
+  return { push, release };
+}
+
 /** A Stats push whose watch throws the error given, for a read that breaks. */
 export function statsThrowing(error: Error): StatsPush {
   return {
