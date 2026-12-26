@@ -20,7 +20,7 @@ import { messageWritersOn, type BacklogMessageRecord, type BacklogTurnRecord } f
 import { touchBacklog } from './rows/change-times';
 import { saveRow } from './rows/save-row';
 import { taskFilesKey } from './task-files-key';
-import { dependencies, taskOf, tasksOn } from './rows/task-reads';
+import { dependencies, taskOf, taskRunsOn, tasksOn } from './rows/task-reads';
 import {
   isPlannedRun,
   plannedColumns,
@@ -128,6 +128,8 @@ export interface BacklogWriters {
   milestones(backlogId: number): Promise<MilestoneRecord[]>;
   requirements(backlogId: number): Promise<RequirementRecord[]>;
   tasks(backlogId: number): Promise<BacklogTaskRecord[]>;
+  /** The tasks of a backlog with these ids, in plan order, each with its depends and chain edges; none read when no id is given. */
+  tasksById(backlogId: number, ids: number[]): Promise<BacklogTaskRecord[]>;
   decisions(backlogId: number): Promise<DecisionRecord[]>;
 }
 
@@ -335,6 +337,9 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
     },
     tasks(backlogId) {
       return tasksOn(manager, backlogId);
+    },
+    async tasksById(backlogId, ids) {
+      return ids.length === 0 ? [] : (await taskRunsOn(manager, backlogId, { id: In(ids) })).tasks;
     },
     async decisions(backlogId) {
       return manager.find(DecisionEntity, { where: { backlogId }, order: { id: 'ASC' } });
