@@ -281,7 +281,7 @@ describe('MainWaitWake', () => {
         });
         // The epic main move reads the epic's row and routing documents; the wake takes both from the state.
         expect(counted.filter(({ text }) => text.includes('"RunEntity"."key" IN'))).toHaveLength(1);
-        expect(counted.filter(({ text }) => text.includes('MAX("document"."id")'))).toHaveLength(1);
+        expect(counted.filter(({ text }) => text.includes('asked_kind'))).toHaveLength(1);
         expect(rebases(h)).toHaveLength(1);
       }));
 

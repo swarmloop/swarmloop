@@ -314,9 +314,9 @@ describe('DocumentRepository', () => {
       } finally {
         spy.mockRestore();
       }
-      const grouped = sent.find(({ sql }) => sql.includes('MAX('));
-      expect(grouped).toBeDefined();
-      const plan = await queryPlan(dataSource, grouped?.sql as string, grouped?.parameters);
+      const seeked = sent.find(({ sql }) => sql.includes('asked_kind'));
+      expect(seeked).toBeDefined();
+      const plan = await queryPlan(dataSource, seeked?.sql as string, seeked?.parameters);
       expect(plan.indexes).toContain('IDX_documents_run_kind_id');
       expect(plan.sequentialScans).not.toContain('documents');
     } finally {

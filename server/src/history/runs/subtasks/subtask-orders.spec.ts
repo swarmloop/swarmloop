@@ -11,7 +11,7 @@ const plan = (ids: string[]) =>
   JSON.stringify(ids.map((id) => ({ id, title: id, description: '', files: [], proof: '' })));
 
 /** The latest-document lookup of one `latestDocuments` call: one statement. */
-const isDocumentRead = (sql: string) => /MAX\("document"."id"\)/.test(sql);
+const isDocumentRead = (sql: string) => sql.includes('asked_kind');
 
 async function epicWith(db: Awaited<ReturnType<typeof repositoryDatabase>>, key: string, order: string[]) {
   const runs = db.app.get(RunRepository);
