@@ -59,10 +59,11 @@ export const SPLIT_ARTIFACTS = {
   }),
   /**
    * The changes a turn of the epic's planner made outside the pass, each `{ key, at, source, answer }`, kept until the
-   * pass takes them. Written inside the planner's turn; the implement pass lists it as an output to reread it, as it does `starterTaken`.
+   * pass takes them. Written inside the planner's turn: by the plan step for a person's message, and through
+   * `documents.putDocument` by the own and held turns, outside any step. The implement pass takes them and rereads it, as it does `starterTaken`.
    */
   plannerChanges: artifact('planner_changes', {
-    writers: ['implement'],
+    writers: ['plan', 'implement'],
     readers: [],
     external: true,
     codec: jsonArrayCodec<PlannerChange>(),
