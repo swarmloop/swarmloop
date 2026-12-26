@@ -426,6 +426,20 @@ describe('CheckSlots', () => {
       expect(await waiting.taken).toMatchObject({ place: 0 });
     });
 
+    it('keeps no memory for a command that a command before it in the line holds back from the place', async () => {
+      const { room, slots } = roomed(1);
+      room.enter('agent', need(6), 'agent');
+      const young = takeNeeding(slots, 'young', 3);
+      expect(young.told).toEqual(['waiting for memory: needs 3.0 GB, 2.0 GB free']);
+      // A run created before it comes to the line after it, with a need that the 3 GB kept for `young` would refuse.
+      const older = slots.take('older', 1, () => undefined, { age: '2025-01-01T00:00:00.000Z', need: need(5.5) });
+      room.leave('agent');
+      const place = await older;
+      expect(place).toMatchObject({ place: 0 });
+      place?.release();
+      expect(await young.taken).toMatchObject({ place: 0 });
+    });
+
     it('forgets a dropped command in the room, so a later command starts', async () => {
       const { slots } = roomed();
       const started: string[] = [];

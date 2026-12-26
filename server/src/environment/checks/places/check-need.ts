@@ -1,7 +1,7 @@
 import type { WorkKey } from '../../../history/stats/kept-needs';
 import type { KeptNeedsRepository } from '../../../history/stats/kept-needs.repository';
 import type { WorkNeed } from '../../../sandbox/limits/work-room';
-import { serviceNames } from '../../services/check-input';
+import { needWithServices, serviceNames } from '../../services/check-input';
 import { serviceKey } from '../../services/with-services';
 import { shellWorkKey } from '../../project/run-shell';
 import type { CheckedRepo } from '../../project/types';
@@ -30,9 +30,5 @@ export function checkNeed(
     return undefined;
   }
   const [check, ...services] = checkKeys(repo, [name]);
-  const own = needs.need(check, false);
-  return {
-    memoryBytes: services.reduce((sum, key) => sum + needs.need(key, false).memoryBytes, own.memoryBytes),
-    cpus: own.cpus,
-  };
+  return needWithServices(needs, check, services, false);
 }

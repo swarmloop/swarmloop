@@ -160,8 +160,9 @@ A command starts ahead of an older waiting command only on the cores, places and
 What the older command still lacks is kept for it, counting as its own what its run's running checks will give back.
 A check and its services are one need in the room: the kept memory of the check and of each service it uses, asked as one start that the check container and its services join.
 The room asks no CPU of a check, so checks keep their cores and their weight, and go before agents by it.
-A command that waits for memory shows the room's words in its log (`waiting for memory: needs 3.0 GB, 2.0 GB free`) in place of `waiting for a free check slot (<n> ahead)`, and a command held by a set `CHECKS_PARALLEL` or by cores keeps the slot words.
+A command that waits for memory shows the room's words in its log (`waiting for memory: needs 2.7 GB, 1.9 GB free`) in place of `waiting for a free check slot (<n> ahead)`, and a command held by a set `CHECKS_PARALLEL` or by cores keeps the slot words.
 Checks and agents share one arrival order in the room: each command takes its arrival number from the room's one sequence, as an agent or a setup does, so what an older start lacks is kept against every later start of either line and small work does not pass a large start for ever.
+Only a command that fits the places and cores asks the room, and a command that the line holds back (a command before it keeps its place or cores) gives back what the room kept for it, so it asks again in its turn and never keeps memory against the command before it.
 With Docker's cores unknown only the places count.
 CI runs every command of a run's checks from the one workflow, and more besides.
 A run's checks run the strict lint of the changed files against `origin/main`, the type checks, knip, the worktree, structure, script tests and dashboard tree checks, and the browser check.

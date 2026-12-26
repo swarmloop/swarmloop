@@ -29,6 +29,8 @@ interface Waiting {
   ready: boolean;
   /** The words of the room while its memory refuses the command in the last look at the line. */
   roomText?: string;
+  /** Whether the room refused the command and keeps what it lacks. */
+  refused: boolean;
   onWait: (text: string) => void;
   resolve: (taken: TakenPlace | null) => void;
   told?: string;
@@ -118,6 +120,7 @@ export class CheckSlots {
         start: randomUUID(),
         need: order.need ?? NO_NEED,
         ready: order.ready === undefined,
+        refused: false,
         onWait,
         resolve,
       };
@@ -158,8 +161,19 @@ export class CheckSlots {
    * The first waiting command, in line order, that is ready, fits in the places and cores the commands before it do not
    * keep, and that the room admits. A command the room refuses keeps its places and cores as one that lacks them does,
    * and the walk goes on, so a small command may start in what the room does not keep for it.
+   * Only a command that fits the places and cores is asked, and one the line holds back keeps no memory in the room.
    */
   private startable(): Waiting | undefined {
+    for (;;) {
+      const { fit, blocked } = this.walk();
+      if (!this.releaseBlocked(blocked)) {
+        return fit.find((waiting) => this.admits(waiting));
+      }
+    }
+  }
+
+  /** Splits the line, in order, into the commands that fit the places and cores that the ones before them do not keep, and the ones that do not. */
+  private walk(): { fit: Waiting[]; blocked: Waiting[] } {
     const cpus = this.cpus();
     const free: Spare = {
       places: this.limit() - this.held.size,
@@ -167,15 +181,29 @@ export class CheckSlots {
     };
     const credits = this.credits();
     const kept: Spare = { places: 0, cores: 0 };
+    const fit: Waiting[] = [];
+    const blocked: Waiting[] = [];
     for (const waiting of this.line) {
       waiting.roomText = undefined;
       const cores = cpus === undefined ? 0 : Math.min(waiting.count, cpus);
-      if (waiting.ready && free.places - kept.places >= 1 && free.cores - kept.cores >= cores && this.admits(waiting)) {
-        return waiting;
-      }
+      const starts = waiting.ready && free.places - kept.places >= 1 && free.cores - kept.cores >= cores;
+      (starts ? fit : blocked).push(waiting);
       this.keep(kept, credits.get(waiting.key), cores);
     }
-    return undefined;
+    return { fit, blocked };
+  }
+
+  /**
+   * Gives back to the room what a command that the line now holds back kept there since its refusal, so it does not
+   * keep memory against the command that holds it back. Returns whether any was given back, which wakes the line.
+   */
+  private releaseBlocked(blocked: Waiting[]): boolean {
+    const refused = blocked.filter((waiting) => waiting.refused);
+    for (const waiting of refused) {
+      waiting.refused = false;
+      this.room?.forget(waiting.start);
+    }
+    return refused.length > 0;
   }
 
   /** Asks the room for the start of a command that fits the places and cores; a refusal leaves its words on the command. */
@@ -183,6 +211,7 @@ export class CheckSlots {
     const answer = this.room?.ask(waiting.start, waiting.need, 'check', waiting.arrival);
     if (answer && !answer.fits) {
       waiting.roomText = answer.text;
+      waiting.refused = true;
       return false;
     }
     return true;
