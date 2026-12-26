@@ -12,6 +12,9 @@ import {
   encodeFrame,
 } from './fixture-socket';
 
+/** The sample handshake value of RFC 6455, which the server answers with the accept value below. */
+const SAMPLE_HANDSHAKE = 'dGhlIHNhbXBsZSBub25jZQ==';
+
 /** A client frame: masked, as RFC 6455 requires of a client. */
 function clientFrame(opcode: number, text: string, mask = Buffer.from([1, 2, 3, 4])): Buffer {
   const body = Buffer.from(text).map((byte, index) => byte ^ mask[index % 4]);
@@ -20,7 +23,7 @@ function clientFrame(opcode: number, text: string, mask = Buffer.from([1, 2, 3, 
 
 describe('the fixture socket', () => {
   it('answers a handshake key as RFC 6455 does', () => {
-    expect(acceptKey('dGhlIHNhbXBsZSBub25jZQ==')).toBe('s3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
+    expect(acceptKey(SAMPLE_HANDSHAKE)).toBe('s3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
   });
 
   it('decodes a masked text frame of a client', () => {
@@ -121,7 +124,7 @@ describe('the fixture socket', () => {
     attachSocket(server as Server);
     const open = (): Connection => {
       const connection = new Connection();
-      server.emit('upgrade', { headers: { 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' } }, connection);
+      server.emit('upgrade', { headers: { 'sec-websocket-key': SAMPLE_HANDSHAKE } }, connection);
       connection.written = [];
       return connection;
     };

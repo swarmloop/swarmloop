@@ -161,11 +161,20 @@ for (const size of SIZES) {
   }
 }
 
-/** The fixture backlog belongs to another person; the look of a queued milestone is the owner's, who has Delete. */
+/**
+ * The fixture backlog belongs to another person; the look of a queued milestone is the owner's, who has Delete. The
+ * answer changes in the page, where the browser asks for it: the test runs on a host that does not know the app's name.
+ */
 async function ownTheBacklog(page: Page): Promise<void> {
-  await page.route(/\/swarmloop-api\/backlogs\/swarmloop\?/, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), owner: 'fixture' } });
+  await page.addInitScript(() => {
+    const read = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await read(input, init);
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (!/\/swarmloop-api\/backlogs\/swarmloop\?/.test(url)) return response;
+      const view = (await response.json()) as Record<string, unknown>;
+      return new Response(JSON.stringify({ ...view, owner: 'fixture' }), response);
+    };
   });
 }
 
@@ -200,8 +209,16 @@ test('deleting a proposed milestone with two tasks drops it on a second open pag
   page,
 }) => {
   const url = `/backlogs/drop-${randomUUID()}?milestone=2`;
-  // The fixture knows the backlog once it was read, before the page asks for its figures.
-  await page.request.get(`/swarmloop-api${url.slice(0, url.indexOf('?'))}`);
+  // The page reads a backlog only once its figures list it, and the fixture lists a backlog once it was read: the page
+  // reads it here, as the test host does not know the app's name.
+  await page.goto('/backlogs/swarmloop');
+  await settledPage(page);
+  await page.evaluate(
+    async (path) => {
+      await window.fetch(path);
+    },
+    `/swarmloop-api${url.slice(0, url.indexOf('?'))}`,
+  );
   // Each page has a window of its own; the page that is clicked is the one in front.
   const second = await openInWindowOfItsOwn(page.context());
   await second.goto(url);
