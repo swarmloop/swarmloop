@@ -60,7 +60,8 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   const queries = backlogQueriesOn(app, clock);
   const support = new BacklogActionSupport(backlogs, clock);
   const taskRun = new TaskRunSkip(runs, app.get(DocumentRepository), app.get(PlanChatStore), commands);
-  const moves = new TaskMoves(backlogs, queries, clock, support, docsFake().docs);
+  const docs = docsFake();
+  const moves = new TaskMoves(backlogs, queries, clock, support, docs.docs);
   const taskActions = new BacklogTaskActions(
     backlogs,
     queries,
@@ -92,7 +93,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   const calls = new PlannerBacklogCalls(actions, support, backlogs);
   const left = new LeftQuestions(chat, holds, passOn, runs, backlogs, clock, new AttachmentStore(config, clock));
   const turns = new PlannerTurnActions(backlogs, chat, rules, calls, port, clock, left);
-  return { rules, calls, turns, taskRun };
+  return { rules, calls, turns, taskRun, docs: docs.fake };
 }
 
 /** The planner's apply path over a real database and a fake port that records what it is asked to send. */
@@ -118,7 +119,7 @@ export async function plannerHarness() {
     }
     sent.push({ command, owner, key });
   });
-  const { rules, calls, turns, taskRun } = plannerTurnActions({
+  const { rules, calls, turns, taskRun, docs } = plannerTurnActions({
     app: db.app,
     backlogs: db.backlogs,
     chat: db.chat,
@@ -136,6 +137,8 @@ export async function plannerHarness() {
     calls,
     turns,
     taskRun,
+    /** The docs list the chain reads for the backlog's repositories; a spec sets `of` to act between a turn's read and its claim. */
+    docs,
     /** The commands the tick's end of a skipped task submitted, as `<type> <run key> by <actor>`. */
     stops,
     sent,
