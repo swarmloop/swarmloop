@@ -267,7 +267,7 @@ describe('the backlog-plan skill', () => {
     );
     expect(section).toContain('- e. a requirement of the milestone that no task covers;');
     expect(section).toContain(
-      'Nothing else becomes a task or a backlog item: not a flaky check whose run went on, not a slow test, not anything you notice in code the work did not touch.',
+      'Nothing else becomes a task or a backlog item: not a flaky check whose run went on (the one tuning task of the report takes it, as case f says), not a slow test, not anything you notice in code the work did not touch.',
     );
     expect(section).toContain(
       "A new behavior beyond the milestone's goal is still passed up to the person, as `Pass up what you do not hold` says.",

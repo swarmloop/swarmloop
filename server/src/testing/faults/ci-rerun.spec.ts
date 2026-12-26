@@ -4,7 +4,7 @@ import { waitsOnMerge } from '../../contract/states/waits';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
-import { job, shot } from '../../steps/pipeline/pipeline.step.spec-helpers';
+import { job, shot, workflowCheck } from '../../steps/pipeline/pipeline.step.spec-helpers';
 import type { PipelineJob, PipelineSnapshot } from '../../integrations/code-host/code-host';
 import { createFlowHarness } from '../flow-harness';
 import { git } from '../runs.spec-helpers';
@@ -20,6 +20,24 @@ const UNIT_PASSED = [job(7, 'unit', false, 'success')];
 
 type Flow = Awaited<ReturnType<typeof createFlowHarness>>;
 
+/**
+ * The snapshot in the shape the adapters give: a failed job is in `jobs` and in `checks`, any other job (a passed one too)
+ * only in `checks`, as a workflow check that counts, with the job list's name and id.
+ */
+function adapterShot(jobs: PipelineJob[]): PipelineSnapshot {
+  const checks = jobs.map((item) =>
+    workflowCheck({
+      id: item.id,
+      jobId: item.id,
+      name: item.name,
+      jobName: item.name,
+      status: item.status as 'failed' | 'success',
+    }),
+  );
+  const failed = jobs.filter((item) => item.status === 'failed');
+  return shot(failed.length > 0 ? 'failed' : 'success', failed, checks);
+}
+
 /** The pipeline the host reads: `before` until the host is asked to run the failed jobs again, then `after`; `null` keeps `before`. */
 function scriptPipeline(flow: Flow, before: PipelineJob[], after: PipelineJob[] | null): void {
   const read = flow.host.readBranchPipeline.bind(flow.host);
@@ -27,9 +45,7 @@ function scriptPipeline(flow: Flow, before: PipelineJob[], after: PipelineJob[] 
     const real = await read(ref);
     if (!real.snapshot) return real;
     const jobs = after && flow.host.reruns.length > 0 ? after : before;
-    const failed = jobs.some((item) => item.status === 'failed');
-    const snapshot: PipelineSnapshot = shot(failed ? 'failed' : 'success', jobs);
-    return { snapshot };
+    return { snapshot: adapterShot(jobs) };
   });
 }
 
