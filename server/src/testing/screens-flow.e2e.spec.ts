@@ -53,7 +53,7 @@ describe('a change to a named screen is captured for the implementer and in the 
   const config = () => flow.app.app.get(AppConfig);
 
   /**
-   * The app is up on a repository with the files; the implement agent writes `changed` into the worktree. The research
+   * The app is up on a repository with the files; the implement agent writes `changed` into the worktree on every pass. The research
    * agent answers `research` on top of its default: `checkPages` names the pages the brief asks to check.
    */
   async function boot(
@@ -75,10 +75,11 @@ describe('a change to a named screen is captured for the implementer and in the 
       .spyOn(flow.app.app.get<ScreenCapture>(SCREEN_CAPTURE), 'capturePages')
       .mockImplementation((input) => fake.capturePages(input));
     const delegate = blocks.run.bind(blocks);
+    let passes = 0;
     jest.spyOn(blocks, 'run').mockImplementation((input) => {
-      if (input.step === 'implement' && !existsSync(join(flow.tree, changed))) {
+      if (input.step === 'implement') {
         mkdirSync(dirname(join(flow.tree, changed)), { recursive: true });
-        writeFileSync(join(flow.tree, changed), 'export const page = 1;\n');
+        writeFileSync(join(flow.tree, changed), `export const page = ${(passes += 1)};\n`);
       }
       return delegate(input);
     });
