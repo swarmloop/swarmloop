@@ -115,6 +115,8 @@ export async function serveOn<T>(
       tmp,
       userId,
       network: network.name,
+      place: deps.checkPlace?.place,
+      cpuSlice: deps.checkPlace?.cpuSlice,
     },
     () => undefined,
     () => log.end(),

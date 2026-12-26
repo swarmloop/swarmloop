@@ -20,6 +20,29 @@ describe('serveOn', () => {
     });
   });
 
+  describe('beside the place of a check', () => {
+    const checkPlace = { place: 3, cpuSlice: { cores: [4, 5] } };
+
+    it('runs the build and the serve container in its place, on its cores', async () => {
+      const { deps, network, launches } = setup({ build: { output: 'built', code: 0 } });
+      await serveOn(network, { ...deps, checkPlace }, () => Promise.resolve());
+      expect(launches).toHaveLength(2);
+      for (const launch of launches) {
+        expect(launch).toMatchObject({ checkPlace: 3, cpuSlice: { cores: [4, 5] } });
+      }
+    });
+
+    it('holds no place for a capture, which gives none', async () => {
+      const { deps, network, launches } = setup({ build: { output: 'built', code: 0 } });
+      await serveOn(network, deps, () => Promise.resolve());
+      expect(launches).toHaveLength(2);
+      for (const launch of launches) {
+        expect(launch).not.toHaveProperty('checkPlace');
+        expect(launch).not.toHaveProperty('cpuSlice');
+      }
+    });
+  });
+
   it('gives the serve command the steady seed, clock and time zone', async () => {
     const { deps, network, launches } = setup();
     await serveOn(network, deps, () => Promise.resolve());

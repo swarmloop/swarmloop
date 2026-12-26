@@ -87,6 +87,7 @@ It runs in the project's check image like any check, and only when the change to
 It needs no browser of its own and no network but its own:
 - it starts after the other checks of its repository have ended, and holds no place while it waits, because its build and serve commands build in the same worktree those checks use; repositories still run side by side;
 - it runs on a check network of its own (`sandbox-and-network.md`), with the app that `screens` serves on that network (serve command, fixture data, sign-in), so two browser checks at once have two networks, two apps and two browser contexts;
+- its screens build and serve containers run on the check command's cores at the check's weight, as its services do, and a screens capture's hold none;
 - it gets a browser context of its own on the one renderer (`RendererClient.openCheckBrowser`), isolated from every other check and capture, under a lease of the app's address and the `screens.hosts` that pass `PROJECT_HOSTS_ALLOW`;
 - its command gets `SWARMLOOP_CDP_URL`, the endpoint of that context through the CDP door of the egress proxy (`sandbox-and-network.md`), where each connection to it sees only its own pages of the context, and `SWARMLOOP_APP_URL`, the served app's base URL. swarmloop knows no test framework: the project's own one attaches to the browser over CDP;
 - when the command ends, its `artifacts` folder (`test-results/` by default, a path inside the repository like any check path) is moved into the run, whatever the result.

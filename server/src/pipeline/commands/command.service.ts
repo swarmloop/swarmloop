@@ -78,7 +78,7 @@ export class CommandService {
     private readonly moves: RunMoves,
     @Optional() private readonly live?: LiveHub,
   ) {
-    this.outcomes = new CommandOutcomes(commands);
+    this.outcomes = new CommandOutcomes(commands, (id) => this.scheduled.has(id));
   }
 
   /** The queued commands end before the server stops, and a command scheduled later is refused and logged. */
@@ -331,7 +331,10 @@ export class CommandService {
       this.outcomes.settle(command.id, { ok: false, error });
       return;
     }
-    if (stored && ['executing', 'succeeded', 'failed'].includes(stored.state)) return;
+    if (stored && ['executing', 'succeeded', 'failed'].includes(stored.state)) {
+      await this.outcomes.settleStored(stored);
+      return;
+    }
     this.outcomes.settle(command.id, { ok: false, error: new ConflictException(`${key} command was superseded`) });
   }
 
