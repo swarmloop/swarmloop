@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import type { BacklogTurnAction } from '../../../agent-result/definitions/backlog-turn';
 import { turnResult, withPlanner } from './planner-scenarios.spec-helpers';
 
@@ -329,6 +330,35 @@ describe('PlannerTurnActions', () => {
       ]);
       expect(tasks[1].title).toBe('Cap again');
       expect(await harness.lines(backlogId)).toEqual(['Moved and renamed.']);
+    }));
+
+  it('drops a change that a remake committed after the turn read the task, and leaves the task at its revision', () =>
+    withPlanner(async (harness) => {
+      const { backlogId, milestoneId } = await harness.seed(['web']);
+      for (const slug of ['a', 'b', 'c']) await harness.task(backlogId, milestoneId, slug);
+      const readDocs = harness.docs.of;
+      harness.docs.of = async () => {
+        harness.docs.of = readDocs;
+        // A remake that commits on its own connection: a transaction of the service would wait for the turn's.
+        await harness.app
+          .get(DataSource)
+          .query(`UPDATE runs SET position = 7 WHERE backlog_id = ${backlogId} AND task_id = 'b'`);
+        return readDocs();
+      };
+      const change: BacklogTurnAction = { action: 'changeTask', task: 'b', revision: 0, title: 'New' };
+
+      await harness.turns.apply('alpha', 'turn-1', turnResult('Renamed.', change));
+
+      const remade = (await harness.tasks(backlogId)).find(({ slug }) => slug === 'b');
+      expect(remade).toMatchObject({ slug: 'b', revision: 0, title: 'b', position: 7 });
+      expect((await harness.lines(backlogId)).join('\n')).toContain('b changed since it was read');
+
+      await harness.turns.apply('alpha', 'turn-2', turnResult('Renamed again.', change));
+
+      expect((await harness.tasks(backlogId)).find(({ slug }) => slug === 'b')).toMatchObject({
+        revision: 1,
+        title: 'New',
+      });
     }));
 
   it('refuses a planner move above a task it waits for with the words a person gets', () =>
