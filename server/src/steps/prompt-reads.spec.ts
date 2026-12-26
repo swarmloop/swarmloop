@@ -12,6 +12,7 @@ import type { SandboxMount } from '../core/files/sandbox-mount';
 const GOLDEN = join(__dirname, '../testing/golden');
 const BASE = '/work/brief/skills/implement/project-base.md';
 const METHOD = '/work/brief/skills/plan/legacy-rewrite.md';
+const STANDARD = '/work/brief/skills/plan/architecture-standard.md';
 const MOUNTS = [{ hostPath: '/tmp/prompt-reads-missing', containerPath: '/work/api' }];
 
 /** What an agent is given on a launch: the skill as its instructions, then the visit's message. */
@@ -87,7 +88,7 @@ describe('every path a prompt asks an agent to read is allowed by its block', ()
       reads: [REVIEW_DIFF_READ],
     });
     expect(first).toContain(
-      `Also read, and nothing else outside: ${REVIEW_DIFF_PATH} (the complete diff), ${BASE} (a skill file), ${METHOD} (a skill file).`,
+      `Also read, and nothing else outside: ${REVIEW_DIFF_PATH} (the complete diff), ${BASE} (a skill file), ${STANDARD} (a skill file), ${METHOD} (a skill file).`,
     );
     expect(unallowedReads(first)).toEqual([]);
     expect(unallowedReads(reviewResume('requirements', 'done', 'checked'), first)).toEqual([]);
