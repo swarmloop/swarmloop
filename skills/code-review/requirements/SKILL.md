@@ -14,9 +14,15 @@ Return each test file of the Files outside the plan section, by name, unless the
 
 After the requirements, check each plan item's `proof:` against the diff. A proof the diff does not meet is a return too. A requirement that no plan item covers is marked in the plan summary by a `coverage gap:` line: check it like the others.
 
-For a base task, read /work/brief/skills/implement/project-base.md and check every point against the diff, naming each missing point in a return.
+For a base task, read /work/brief/skills/implement/project-base.md and /work/brief/skills/plan/architecture-standard.md and check every point against the diff, naming each missing point in a return.
 
-For a rewrite, a port or an upgrade, read /work/brief/skills/plan/legacy-rewrite.md. Return a change that edits a golden, records a case the coverage list lacks, gives a reason (of a row or of a break) that does not hold against the legacy's code, or has a rule of the normaliser that hides a value that could be fixed or compared. Check each such reason against the legacy's code and accept only those that hold.
+Check each entry of the `architecture` section of the project's environment file against the standard:
+- A `check` entry: read its proof and its check, and return a proof that passes while the rule is broken.
+- A `review` entry: return it when a check could hold the rule.
+- A `changed` entry: its words must stand in the task or in the project's `AGENTS.md`, otherwise return the entry.
+- `has` is true of the code in every task that brings a first table, route, account, page, job or outside service, with the entries of that task's rules; return a task where it is not.
+
+For a rewrite, a port or an upgrade, read /work/brief/skills/plan/legacy-rewrite.md. Return a change that edits a golden, records a case the coverage list lacks, gives a reason (of a row or of a break) that does not hold against the legacy's code, or has a rule of the normaliser that hides a value that could be fixed or compared. Check each such reason against the legacy's code and accept only those that hold. Check that every coverage-list entry has one new module as owner in the map, and that a difference of kind `security` has a new-code test that shows the refusal.
 
 Then check the work against `Proving the work` below and return what it says the reviewer returns, naming the features, the second path or the recorded behavior.
 

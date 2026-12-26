@@ -340,7 +340,7 @@ describe('implement skill rules', () => {
       'a redirect target',
       'a log line (no secret)',
       'is checked to be a string, because a query or body field may be an array',
-      'the same authorization as their neighbours',
+      'against the rules `closed-by-default` and `access-matrix` of /work/brief/skills/plan/architecture-standard.md',
       'a finding of one of them in the diff is critical, not hypothetical',
       'lists every outside value and where it goes',
     ];
