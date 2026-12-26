@@ -68,6 +68,7 @@ export class WorkRoom {
   private readonly kept = new Map<string, { need: WorkNeed; order: number }>();
   private readonly listeners = new Set<() => void>();
   private usedAtRefusal = 0;
+  private arrivals = 0;
 
   constructor(private readonly work: RoomWork) {
     work.onChange((event) => this.changed(event));
@@ -76,6 +77,11 @@ export class WorkRoom {
   /** Where the room reads Docker's machine: undefined until Docker has answered. */
   useSize(size: () => RoomSize | undefined): void {
     this.size = size;
+  }
+
+  /** The next place in the line of the starts: one sequence for every line that asks the room, so a start's order follows its arrival. */
+  arrival(): number {
+    return (this.arrivals += 1);
   }
 
   has(start: string): boolean {

@@ -22,6 +22,8 @@ export interface ShellInput {
   peaks?: WorkPeaks;
   /** The check network the container joins instead of having none. */
   network?: string;
+  /** The id of the check place's start in the room, which a check's container joins. */
+  start?: string;
   /** Extra environment of the container: only the names the sandbox guard lets through. */
   env?: { name: string; value: string }[];
 }
@@ -84,7 +86,7 @@ export async function startShell(
     const hold =
       args.phase === 'setup'
         ? { onPaused, work: 'setup' as const, need: args.need, onWait: args.onWait }
-        : { onPaused, work: 'check' as const };
+        : { onPaused, work: 'check' as const, start: args.input.start };
     return await sandbox.spawn(shellLaunch(args), hold);
   } catch (error) {
     await onFailure();

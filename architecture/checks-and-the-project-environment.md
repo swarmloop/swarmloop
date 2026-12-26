@@ -121,6 +121,7 @@ Services are the one way a project's other containers run beside its work: one s
 - the services are given the steady env of a served app (`SWARMLOOP_NOW`, `SWARMLOOP_SEED`, `TZ=UTC`), and they run on the cores and at the weight of the check or step they serve, taking none of their own from the check line;
 - they start one after another in the order of `depends_on`, a dependent when what it depends on is ready, or has exited 0 for `service_completed_successfully`, each probed every 3 s on the clock under one limit of 300 s from its own start;
 - they start inside the check's place (`CheckSlots`) and under the one agent place of the step (`ContainerGate`), so a check or an agent and its services are one start and take no second place;
+- a check and its services are one need that fits in the room (`WorkRoom`): the kept memory of the check plus that of each service its checks use, asked as one start, so the check starts with all of its services or waits with none of them started;
 - a service that does not build, does not start, exits, is unhealthy or does not answer in time is a failed check with its log, as a failed serve is, and ends an agent's step as a failed setup ends it, with the service's log; so is a service's copy, clock or libfaketime volume that cannot be made, and the call that cannot open; a log that is cut says how many lines are left out, and its whole is in a run log file that the agent reads, while the service's container is removed; a docker that does not answer is the docker wait, never this failure;
 - everything is removed when the step or check ends, also on failure: the call door, the call handler, the containers, then the volumes and the network, and what a server that died left is removed by its label before the next call of the same run (`CheckNetworks`), never what a call of this server still uses.
 
@@ -138,7 +139,9 @@ When the environment of the base does not build, the one path of the agent's sta
 A change to the shape of `.swarmloop.json` is made in two steps, because the server that checks the change reads the file with the schema it already runs: first the schema accepts both shapes (a field that goes becomes optional and nothing reads it, and the file keeps it), and the old part is removed only after the server runs the new build.
 
 Each check takes the cores it names: `cores` in its entry, four when it names none, and all of Docker's CPUs when it names more than Docker has.
-A command starts when its cores are free among Docker's CPUs and fewer than `CHECKS_PARALLEL` commands run, and its container gets those cores as its own.
+A command starts when its cores are free among Docker's CPUs, its start fits in the room's memory (`sandbox-and-network.md`), and fewer than `CHECKS_PARALLEL` commands run when that is set.
+`CHECKS_PARALLEL` is an upper bound, empty by default, so the machine decides.
+Its container gets those cores as its own.
 The checks never hold more cores than Docker has.
 A browser check's place also holds `browserCores` (two when it names none) for its browser on the renderer, for as long as the check runs, so no other check takes them and no agent or setup that starts meanwhile is given them; one that already runs keeps its cores at its lower weight.
 The renderer's browser runs on the cores the running browser checks hold, set before the check's browser work starts and given back when it ends, and on all of Docker's cores when none is held.
@@ -153,8 +156,12 @@ Commands that wait for a check place are served first for a run that fixes main 
 Every checks step of a run keeps that place: a relaunch, a return from implement and a step after a server restart.
 A checks step puts its browser checks in the line when it starts, right behind its repository's other checks.
 Such a command starts once those have ended and its artifacts folder's turn is its own, and it keeps its place while it waits.
-A command starts ahead of an older waiting command only on the cores and places that command does not need.
+A command starts ahead of an older waiting command only on the cores, places and memory that command does not need.
 What the older command still lacks is kept for it, counting as its own what its run's running checks will give back.
+A check and its services are one need in the room: the kept memory of the check and of each service it uses, asked as one start that the check container and its services join.
+The room asks no CPU of a check, so checks keep their cores and their weight, and go before agents by it.
+A command that waits for memory shows the room's words in its log (`waiting for memory: needs 3.0 GB, 2.0 GB free`) in place of `waiting for a free check slot (<n> ahead)`, and a command held by a set `CHECKS_PARALLEL` or by cores keeps the slot words.
+Checks and agents share one arrival order in the room: each command takes its arrival number from the room's one sequence, as an agent or a setup does, so what an older start lacks is kept against every later start of either line and small work does not pass a large start for ever.
 With Docker's cores unknown only the places count.
 CI runs every command of a run's checks from the one workflow, and more besides.
 A run's checks run the strict lint of the changed files against `origin/main`, the type checks, knip, the worktree, structure, script tests and dashboard tree checks, and the browser check.

@@ -90,7 +90,7 @@ export interface ServicesScope {
 }
 
 /** The kept need of a service: the repository under test and the name of the service. */
-function serviceKey(repo: RepositoryAt, name: string): WorkKey {
+export function serviceKey(repo: RepositoryAt, name: string): WorkKey {
   return { repository: basename(repo.path), kind: 'service', name };
 }
 

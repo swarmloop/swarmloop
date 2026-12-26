@@ -1,4 +1,5 @@
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { WorkPeaks } from '../../history/visits/work-peaks';
 import { CHECK_CPU_SHARES, SANDBOX_CPU_SHARES } from '../../sandbox/launch/launch';
 import type { CpuSlice } from '../../sandbox/launch/types';
 import type { PreparedEnvironment } from '../project/types';
@@ -16,8 +17,12 @@ export function checkServicesInput(at: {
   prepared: PreparedEnvironment;
   mount: SandboxMount;
   cpuSlice: CpuSlice | null;
+  /** The start of the check's place, which its service containers are counted under. */
+  start?: string;
+  /** Where the samples of the service containers are noted for the visit. */
+  peaks?: WorkPeaks;
 }): ServicesInput {
-  const { key, step, attemptId, prepared, mount, cpuSlice } = at;
+  const { key, step, attemptId, prepared, mount, cpuSlice, start, peaks } = at;
   return {
     key,
     step,
@@ -25,6 +30,8 @@ export function checkServicesInput(at: {
     services: prepared.services?.config,
     repo: { path: mount.hostPath, commit: prepared.services?.commit ?? '' },
     served: { cpuSlice, cpuShares: cpuSlice ? CHECK_CPU_SHARES : SANDBOX_CPU_SHARES },
+    ...(start !== undefined ? { start } : {}),
+    ...(peaks ? { peaks } : {}),
   };
 }
 

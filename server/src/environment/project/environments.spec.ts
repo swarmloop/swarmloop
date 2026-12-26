@@ -11,7 +11,7 @@ import { commitFiles, runGit, writeFiles } from '../../git/repo.spec-helpers';
 import { copiedRepo, sharedRepo } from './repo.spec-helpers';
 import { ENVIRONMENT, RequiredCheckFailed, RequiredCheckRepeated } from './environments';
 import { servicesFakes } from '../checks/check-pool.spec-helpers';
-import { manifest, setup } from './environments.spec-helpers';
+import { keptNeedsFake, manifest, setup } from './environments.spec-helpers';
 
 describe('ProjectEnvironments', () => {
   it('requires a trusted base before rebuilding a legacy Dockerfile environment', async () => {
@@ -583,6 +583,29 @@ describe('ProjectEnvironments checks', () => {
       await service.check(input);
       expect(beside.events).toEqual([]);
       expect(spawned.find((launch) => launch.project?.shell === 'npm test')?.network).toBeUndefined();
+    });
+
+    it('loads the kept needs of every check and service of a pass once, and a rerun finds them held', async () => {
+      const needs = keptNeedsFake();
+      const checks = ['npm test', { run: 'npm run lint', name: 'lint' }];
+      const { service, input } = setup({
+        writes: true,
+        beside: servicesFakes(),
+        keptNeeds: needs,
+        config: { ...manifest, checks, services: { compose: 'compose.yaml', use: { db: {}, cache: {} } } },
+      });
+      const repository = basename(input.mounts[0].hostPath);
+      await service.prepare(input);
+      const setups = needs.loaded.length;
+      await service.check(input);
+      expect(needs.loaded.slice(setups)).toEqual([
+        { repository, kind: 'check', name: 'npm test' },
+        { repository, kind: 'check', name: 'lint' },
+        { repository, kind: 'service', name: 'db' },
+        { repository, kind: 'service', name: 'cache' },
+      ]);
+      await service.rerun(input, [{ repo: repository, command: 'npm test', tail: '' }]);
+      expect(needs.loaded).toHaveLength(setups + 4);
     });
 
     it('runs a command that failed again beside the services of the changed files', async () => {

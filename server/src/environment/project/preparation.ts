@@ -40,7 +40,7 @@ export interface EnvironmentDeps {
   clock: Clock;
   sandbox: Pick<
     SandboxService,
-    'run' | 'spawn' | 'kill' | 'withDaemonPaths' | 'stats' | 'machine' | 'holdCores' | 'rendererContainer'
+    'run' | 'spawn' | 'kill' | 'withDaemonPaths' | 'stats' | 'machine' | 'holdCores' | 'rendererContainer' | 'room'
   >;
   documents: Pick<DocumentRepository, 'latestBody' | 'putDocument'>;
   commands: Pick<CheckCommandRepository, 'add' | 'save'>;
