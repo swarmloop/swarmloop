@@ -561,6 +561,31 @@ describe('AgentProcessRunner ended early', () => {
     expect((await session.read())?.chatId).not.toBe('chat-1');
   });
 
+  it('gives the instructions of the run to its fresh restart, on Claude as a file and on Cursor in the message', async () => {
+    const missing = { chunks: ['Error: chat chat-1 not found\n'], code: 1 };
+    const claudeRun = await start(
+      'missing-chat-claude',
+      [missing, { chunks: [doneStream('done')] }],
+      { runtime: 'claude', instructions: 'the skill', freshPrompt: 'the full prompt' },
+      { AGENTS_PLAN: 'claude:m', AGENTS_IMPLEMENT: 'claude:m', AGENTS_REVIEW: 'claude:m' },
+    );
+    for (const launch of claudeRun.launches) {
+      const at = launch.command.indexOf('--append-system-prompt-file');
+      expect(launch.command[at + 1]).toBe('/work/brief/instructions/implement.md');
+      expect(at).toBeLessThan(launch.command.length - 1);
+    }
+    expect(claudeRun.launches).toHaveLength(2);
+    // The chat it resumes holds no note of these instructions, so that launch repeats them at the head; the new chat holds them already.
+    expect(promptArg(claudeRun.launches[0])).toContain('the skill');
+    expect(promptArg(claudeRun.launches[1])).not.toContain('the skill');
+    expect(resumeArg(claudeRun.launches[1])).toBeNull();
+    const cursorRun = await start('missing-chat-cursor', [missing, { chunks: [doneStream('done')] }], {
+      instructions: 'the skill',
+      freshPrompt: 'the full prompt',
+    });
+    expect(promptArg(cursorRun.launches[1])).toBe('the skill\n\nthe full prompt');
+  });
+
   it('does not retry a missing chat when the step gave no full prompt', async () => {
     const stored = await seededSlot();
     const { launches } = await start('missing-plain', [{ chunks: ['Error: chat chat-1 not found\n'], code: 1 }], {

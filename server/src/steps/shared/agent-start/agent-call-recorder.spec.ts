@@ -1,3 +1,4 @@
+import { DataSource } from 'typeorm';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
@@ -6,14 +7,17 @@ import { NO_USAGE } from '../../../agent/stream/since-recorded';
 import { countQueries } from '../../../testing/query-count.spec-helpers';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { VisitStartRepository } from '../../../history/visits/visit-start.repository';
-import { AgentCallRecorder } from './agent-call-recorder';
+import { AgentCallRecorder, type CallOpening } from './agent-call-recorder';
 import type { SpendBefore } from './open-call';
 import type { QueryCount } from '../../../testing/query-count.spec-helpers';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { CallContexts } from './call-context';
 
 async function withRecorder(
-  test: (begin: (chatId: string | null) => Promise<QueryCount<SpendBefore>>) => Promise<void>,
+  test: (
+    begin: (chatId: string | null, extra?: Partial<CallOpening>) => Promise<QueryCount<SpendBefore>>,
+    requestTexts: () => Promise<string[]>,
+  ) => Promise<void>,
 ): Promise<void> {
   const db = await repositoryDatabase();
   try {
@@ -41,7 +45,15 @@ async function withRecorder(
       workspace: db.root,
       mounts: [],
     } satisfies AgentLaunchRequest;
-    await test((chatId) => countQueries(db.app, async () => (await recorder.begin(request, { chatId })).before));
+    await test(
+      (chatId, extra) => countQueries(db.app, async () => (await recorder.begin(request, { chatId, ...extra })).before),
+      async () =>
+        (
+          await db.app
+            .get(DataSource)
+            .query<{ request_text: string }[]>('SELECT request_text FROM agent_exchange_texts ORDER BY id')
+        ).map((row) => row.request_text),
+    );
   } finally {
     await db.close();
   }
@@ -59,5 +71,12 @@ describe('AgentCallRecorder', () => {
       expect(chat.sources.some((source) => source.includes('chat_spend'))).toBe(false);
       expect(chat.result).toEqual({ spentUsd: 0, prior: NO_USAGE });
       expect(noChat.result).toEqual({ spentUsd: 0, prior: NO_USAGE });
+    }));
+
+  it('records the instructions of the launch runtime, then the message, as the request', () =>
+    withRecorder(async (begin, requestTexts) => {
+      await begin(null, { instructions: 'the skill' });
+      await begin(null);
+      expect(await requestTexts()).toEqual(['the skill\n\ngo', 'go']);
     }));
 });

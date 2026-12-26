@@ -86,6 +86,7 @@ async function asked(
           finished.push(visit);
           return { id: finished.length };
         },
+        hasAgentVisit: async () => false,
       } as never,
       new AppConfig(testEnv({ SWARMLOOP_ROOT: dir, AGENTS_PLAN: 'claude:m-plan', ...env })),
       new FakeClock(),

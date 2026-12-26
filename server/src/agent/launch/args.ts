@@ -28,12 +28,11 @@ function briefDir(statePath: string): string {
   return dir;
 }
 
-export function briefMounts(statePath: string, step: string, spilled: SandboxMount[]): SandboxMount[] {
+/** The brief mounts of a launch: the ones its files need, and the review one, each container path once. */
+export function briefMounts(statePath: string, step: string, delivered: SandboxMount[]): SandboxMount[] {
   const review = reviewBriefMount(statePath, step);
-  if (!review || spilled.some((mount) => mount.containerPath === review.containerPath)) {
-    return spilled;
-  }
-  return [...spilled, review];
+  const all = review ? [...delivered, review] : delivered;
+  return all.filter((mount, index) => all.findIndex((other) => other.containerPath === mount.containerPath) === index);
 }
 
 function briefFolderMount(containerPath: string, hostPath: string): SandboxMount | null {
@@ -93,6 +92,41 @@ export function spillPrompt(prompt: string, statePath: string, step: string): { 
       `Read ${BRIEF_MOUNT}/${name} and follow that assignment exactly.`,
       'That file is the whole brief. Do not ask for it again.',
     ].join('\n'),
+    mounts: [{ hostPath: dir, containerPath: BRIEF_MOUNT, readonly: true }],
+  };
+}
+
+/**
+ * The agent's instructions for one launch. A runtime that takes them as a file gets one in the brief folder, read only,
+ * and its path; any other gets them at the head of the message. `repeat` also puts them at the head of the message of a
+ * launch that has the file: its chat keeps the instructions it was opened with, and those are not these.
+ */
+export function deliverInstructions(
+  instructions: string | undefined,
+  prompt: string,
+  runtime: AgentRuntime,
+  statePath: string,
+  step: string,
+  repeat = false,
+): { prompt: string; instructionsFile?: string; mounts: SandboxMount[] } {
+  if (!instructions) {
+    return { prompt, mounts: [] };
+  }
+  const name = `instructions/${briefName(step)}`;
+  const instructionsFile = `${BRIEF_MOUNT}/${name}`;
+  const headed = `${instructions}\n\n${prompt}`;
+  if (runtime.instructionsArgs(instructionsFile).length === 0) {
+    return { prompt: headed, mounts: [] };
+  }
+  const dir = briefDir(statePath);
+  const file = join(dir, name);
+  mkdirSync(join(dir, 'instructions'), { recursive: true });
+  chmodSync(join(dir, 'instructions'), 0o755);
+  writeFileSync(file, instructions);
+  chmodSync(file, 0o644);
+  return {
+    prompt: repeat ? headed : prompt,
+    instructionsFile,
     mounts: [{ hostPath: dir, containerPath: BRIEF_MOUNT, readonly: true }],
   };
 }

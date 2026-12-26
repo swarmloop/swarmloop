@@ -4,7 +4,8 @@ import type { SandboxMount } from '../../../../core/files/sandbox-mount';
 import { AppConfig } from '../../../../config/env/env';
 import type { StoredAgents } from '../../../../contract/api';
 import { plannerAgentsSection } from '../../../../steps/shared/planning/planner-agents';
-import { skillPrompt } from '../../../../steps/shared/prompts/skill-prompt';
+import { skillInstructionsFor } from '../../../../steps/shared/git-work/project-rules';
+import { skillMessage } from '../../../../steps/shared/prompts/skill-prompt';
 import { decodeSeen, diffSeen, encodeSeen, type StateChanges } from './turn-changes';
 import { NONE, backlogText, briefPath, eventText, messageText, milestoneText, tasksText } from './turn-lines';
 import { BacklogTurnState, type TurnState } from './turn-state';
@@ -97,11 +98,11 @@ export class BacklogTurnPrompt {
     mounts: SandboxMount[],
     names: string[],
     stored: StoredAgents | null,
-  ): Promise<{ prompt: string; fresh: string; seen: string }> {
+  ): Promise<{ prompt: string; fresh: string; seen: string; instructionsFor: (runtime: string) => string }> {
     const state = await this.state.read(backlogName, turnKey);
     const requirements = `Plan the backlog ${backlogName}: answer the messages and the events of this turn.`;
     const agents = plannerAgentsSection(this.config.env, { agents: stored }, this.config.env.SPLIT === 'auto');
-    const fresh = skillPrompt('backlog-plan', requirements, names, sectionsOf(state, agents), mounts);
+    const fresh = skillMessage('backlog-plan', requirements, names, sectionsOf(state, agents), mounts);
     const seen = decodeSeen(state.lastSeen);
     const prompt =
       seen === null
@@ -114,7 +115,12 @@ export class BacklogTurnPrompt {
               body,
             ]),
           ].join('\n');
-    return { prompt, fresh, seen: encodeSeen(state) };
+    return {
+      prompt,
+      fresh,
+      seen: encodeSeen(state),
+      instructionsFor: skillInstructionsFor('backlog-plan', names, mounts, []),
+    };
   }
 
   /** The follow-up of a turn: the messages and events that came after its brief, written as the brief writes them. */

@@ -340,6 +340,7 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
           failover: true,
           brief: fullPrompt(launch.freshPrompt ?? launch.prompt),
           briefFor: launch.briefFor && ((runtime) => fullPrompt(launch.briefFor?.(runtime) ?? launch.prompt)),
+          instructionsFor: launch.instructionsFor,
           result: launch.result,
           check: launch.check,
           call: launch.call,

@@ -12,6 +12,7 @@ import { plannerChatKey } from '../chat-key';
 import { repositoryVisit } from '../../../../history/repository.spec-helpers';
 import { VisitRepository } from '../../../../history/visits/visit.repository';
 import { storeRun } from '../../../../testing/store-run.spec-helpers';
+import { skillInstructions } from '../../../../steps/shared/prompts/skill-prompt';
 import { BacklogTurnPrompt } from './turn-prompt';
 import { plannerFacts } from '../planner-facts.spec-helpers';
 import { BacklogTurnState } from './turn-state';
@@ -78,6 +79,17 @@ function holdFiles(h: Harness, key: string, names: string[]): void {
 }
 
 describe('BacklogTurnPrompt', () => {
+  it('keeps the backlog skill in the instructions of every launch, and out of the fresh brief', () =>
+    withPrompt(async (h, prompt) => {
+      await h.addBacklog();
+
+      const built = await prompt.build('alpha', 't1', mounts, ['web'], null);
+
+      expect(built.instructionsFor('claude')).toBe(skillInstructions('backlog-plan'));
+      expect(built.fresh).toContain('Plan the backlog alpha');
+      expect(built.fresh).not.toContain(skillInstructions('backlog-plan').split('\n')[0]);
+    }));
+
   it('carries the last 20 messages and no older chat, and says how many are left out and where the whole is', () =>
     withPrompt(async (h, prompt) => {
       const id = await h.addBacklog();

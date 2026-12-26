@@ -4,10 +4,10 @@ import { join } from 'path';
 import { BACKLOG_ACTIONS_MARK, backlogActionsText } from '../../steps/shared/prompts/backlog-actions-text';
 import { plannerCore } from '../../steps/shared/planning/planner-core';
 import { READING_WITH_A_READER_MARK } from '../../steps/shared/requirement-reads/reader-asking';
-import { skillPrompt } from '../../steps/shared/prompts/skill-prompt';
+import { skillInstructions } from '../../steps/shared/prompts/skill-prompt';
 
 const skill = readFileSync(join(__dirname, '../../../../skills/backlog-plan/SKILL.md'), 'utf8');
-const prompt = skillPrompt('backlog-plan', '{}', ['api']);
+const prompt = skillInstructions('backlog-plan');
 const core = plannerCore();
 
 const CASES = [
@@ -34,26 +34,25 @@ const CORE_SENTENCES = [
   'Aim for a depth of at most 3',
 ];
 
-const GENERAL_RULES = [
-  'Behavior stays as today unless `Behavior change` says so (routes and payloads, settings and defaults, data and schema, texts people and agents see, the UI).',
-  'Data changes are additive migrations; existing tests keep their names, and assertions change only where the brief says so.',
-  "Run the tests of the changed files before handing over; CI on the branch is the judge; every check, test or lint rule the brief adds goes into the project's CI in the same change.",
-  'No new dependency unless the brief names it; a small diff, no drive-by edits or renames outside the scope.',
-  'Never raise a timeout, a retry count or a poll limit to make a test pass: find the cause.',
+/** The lines of the old general `Rules` block, which no brief carries any more. */
+const REMOVED_RULES = [
+  'The general `Rules` text, written into every brief as it is here:',
+  'Behavior stays as today unless `Behavior change` says so',
+  'Run the tests of the changed files before handing over; CI on the branch is the judge',
   "Follow the project's own rules (`AGENTS.md`, its skills, its manifest).",
-  "In the summary, each `Check` item says `enforced by job <name>` or `checked by reading <file>`, never that a command passed; an item with neither is the summary's first line as `unmet: <item> - <reason>`.",
+  'enforced by job <name>',
 ];
 
-const BRIEF_SECTIONS = [
-  'Rules',
-  'Carries out',
-  'Do',
-  'Must keep',
-  'Out of scope',
-  'Behavior change',
-  'Pipeline',
-  'Check',
+/** The rules of that block that no skill held, now in the implement skills once. */
+const BRIEF_RULES = [
+  'Data changes are additive migrations.',
+  'Existing tests keep their names, and an assertion changes only where the task changes that behavior on purpose (its `Behavior change` or its checklist); any other red test is fixed in the code.',
+  'No new dependency unless the brief names it; a small diff, no drive-by edits or renames outside the scope.',
+  'Never raise a timeout, a retry count or a poll limit to make a test pass: find the cause.',
+  "Every check, test or lint rule the brief adds goes into the project's CI in the same change.",
 ];
+
+const BRIEF_SECTIONS = ['Carries out', 'Do', 'Must keep', 'Out of scope', 'Behavior change', 'Pipeline', 'Check'];
 
 const REVISION_SENTENCE =
   "Every `changeTask` and `deleteTask` names the task's revision as your brief shows it. Change a task once per answer, with all the fields you change. A task that changed since your brief is refused, and the refusal shows the task as it is now: decide again on that.";
@@ -115,12 +114,31 @@ describe('the backlog-plan skill', () => {
     expect(skill).not.toContain('A started task is never changed');
   });
 
-  it.each(GENERAL_RULES)('holds the general rule: %s', (rule) => {
-    expect(skill).toContain(`- ${rule}`);
+  it.each(REMOVED_RULES)('holds no line of the general Rules block: %s', (line) => {
+    expect(skill).not.toContain(line);
+  });
+
+  it('has no Rules part in the brief format and numbers the other eight parts', () => {
+    expect(skill).not.toContain('`Rules`');
+    expect(skill).toContain('1. A first line that says what the task gives.\n2. `Carries out`');
+    expect(skill).toContain('8. `Check`: what is verified and how.\n\n');
+  });
+
+  it.each(['implement', 'implement-improve'])('%s holds the brief rules once, for every task', (name) => {
+    const rules = skillInstructions(name);
+    for (const rule of BRIEF_RULES) {
+      expect(rules.split(rule)).toHaveLength(2);
+    }
   });
 
   it.each(BRIEF_SECTIONS)('names the brief section %s', (section) => {
     expect(skill).toContain(`\`${section}\``);
+  });
+
+  it('keeps the rule for what the person reads, since the backlog turn shows no result format for `say`', () => {
+    expect(skill).toContain(
+      "- `say`: what the person reads, in plain words, markdown where it helps. Never JSON, field names or the system's ids. It may be empty when there is nothing to say.",
+    );
   });
 
   it('reads the shared rules from the core, once, and repeats none of them', () => {

@@ -82,6 +82,8 @@ export interface AgentLaunchRequest extends EffortFields {
   brief?: string;
   /** The full prompt for a new chat on the given runtime. Defaults to `brief`. */
   briefFor?: (runtime: RuntimeName) => string;
+  /** The role's rendered skill and the project's rules for that runtime: the agent's instructions on every launch. The prompts hold only the visit's data and its ask. */
+  instructionsFor?: (runtime: RuntimeName) => string;
   /** What the log records of the call beyond what the request already says. */
   call?: CallContextHints;
 }

@@ -79,12 +79,45 @@ test('skips files under docs/refactor', () => {
 test('forbidInFile reports the old sentence in that file only and not in another file', () => {
   const { file, pattern } = rules.forbidInFile[0];
   const sentence = `${pattern}.\n`;
-  const root = makeRoot({ [file]: sentence, 'skills/other/SKILL.md': sentence });
+  const root = makeRoot({ [file]: sentence, 'docs/other.md': sentence });
 
-  const violations = findViolations({ root, rules, files: [file, 'skills/other/SKILL.md'] });
+  const violations = findViolations({ root, rules, files: [file, 'docs/other.md'] });
 
   assert.equal(violations.length, 1);
   assert.match(violations[0], new RegExp(`^${file}:1:`));
+});
+
+test('a forbidInFile entry that names a folder reads every listed file under it', () => {
+  const folderRules = { ...rules, forbidInFile: [{ file: 'server/src', pattern: 'old sentence' }] };
+  const root = makeRoot({
+    'server/src/a.ts': '// the old sentence\n',
+    'server/src/deep/b.ts': 'fine\nthe old sentence again\n',
+    'server/src/unlisted.ts': 'the old sentence\n',
+    'skills/c.md': 'the old sentence\n',
+  });
+
+  const violations = findViolations({
+    root,
+    rules: folderRules,
+    files: ['server/src/a.ts', 'server/src/deep/b.ts', 'skills/c.md', 'server/src/gone.ts'],
+  });
+
+  assert.deepEqual(violations, [
+    'server/src/a.ts:1: // the old sentence',
+    'server/src/deep/b.ts:2: the old sentence again',
+  ]);
+});
+
+test('the removed rule sentences are also banned in server/src', () => {
+  const banned = rules.forbidInFile.filter(({ file }) => file === 'server/src').map(({ pattern }) => pattern);
+
+  assert.deepEqual(banned, [
+    ['A behavior it removes is', 'not a missing requirement'].join(' '),
+    ['is required and is', 'never returned'].join(' '),
+    ['A pipeline return changes the code', 'or the failed test'].join(' '),
+    ['The limit is a safety limit', 'against a runaway plan'].join(' '),
+    ['Check the checklist in this message', 'for correctness'].join(' '),
+  ]);
 });
 
 test('compose.yml pulls its images: no build and no source path (compose.build.yml builds)', () => {

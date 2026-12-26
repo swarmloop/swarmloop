@@ -194,6 +194,13 @@ export class ClaudeRuntime extends AbstractAgentRuntime {
     return ['--add-dir', dir];
   }
 
+  // The default `--system-prompt-snapshot` stays: a chat keeps the text of its first request, and a compaction renders it again.
+  override readonly keepsFirstInstructions = true;
+
+  override instructionsArgs(path: string): string[] {
+    return ['--append-system-prompt-file', path];
+  }
+
   override efforts(_model: string): readonly Effort[] {
     return EFFORTS;
   }

@@ -230,7 +230,7 @@ describe('implement step', () => {
     expect(done.exitCode).toBe(0);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.resumeChatId).toBeNull();
-    expect(input.prompt).toContain('# Implement');
+    expect(input.instructions).toContain('# Implement');
     expect(input.prompt).toContain('Ship the field');
   });
 
@@ -259,7 +259,8 @@ describe('implement step', () => {
     expect(input.resumeChatId).toBe('plan-chat');
     expect(input.prompt).toContain('Latest user instructions:\nMove real bodies, not re-export facades.');
     expect(input.prompt).not.toContain('Unrelated planning instruction');
-    expect(input.prompt).toContain('Read a file before editing it');
+    expect(input.instructions).toContain('Read a file before editing it');
+    expect(input.prompt).not.toContain('Read a file before editing it');
     expect(input.prompt).toContain('add the field');
     expect(input.prompt).not.toContain('# Implement');
     expect(input.prompt).not.toContain('Ship the field');
@@ -305,9 +306,10 @@ describe('implement step', () => {
     expect(done.exitCode).toBe(0);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.resumeChatId ?? null).toBeNull();
-    expect(input.prompt).toContain('# Implement');
+    expect(input.instructions).toContain('# Implement');
+    expect(input.prompt).not.toContain('# Implement');
     expect(input.prompt).toContain('Ship the field');
-    expect(input.prompt).toContain('Package registries');
+    expect(input.instructions).toContain('Package registries');
   });
 
   it('fails when the agent commits', async () => {

@@ -232,6 +232,18 @@ describe('AgentLauncher runtime of the agent', () => {
       expect(runner.run.mock.calls[0][0].prompt).toContain('brief for codex');
     });
 
+    it('gives each launch the instructions of the runtime it runs on, after a limit and after a start on another runtime', async () => {
+      const instructionsFor = (runtime: string) => `instructions for ${runtime}`;
+      const limited = setup([]);
+      await limited.launch({ instructionsFor });
+      expect(limited.runner.run.mock.calls[0][0].instructions).toContain('instructions for claude');
+      expect(limited.runner.run.mock.calls[1][0].instructions).toContain('instructions for codex');
+      expect(limited.runner.run.mock.calls[1][0].instructions).not.toContain('instructions for claude');
+      const started = setup(['claude']);
+      await started.launch({ instructionsFor });
+      expect(started.runner.run.mock.calls[0][0].instructions).toContain('instructions for codex');
+    });
+
     it('falls back to the brief or the prompt without briefFor', async () => {
       const limited = setup([]);
       await limited.launch({ brief: 'old brief' });

@@ -2,14 +2,20 @@ import { withCommand } from '../../environment/checks/check-failures';
 import { rebaseResolution } from '../../agent-result/definitions/implementation/rebase-resolution';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { markedTail } from '../../core/output/run-logs';
+import { NEAR_TESTS_RULE } from '../shared/git-work/near-tests-rule';
+import { sharedSkillText } from '../shared/prompts/shared-skill-text';
+import { skillSection } from '../shared/prompts/skill-prompt';
 import {
+  checksStillRed,
   hostConflictPrompt,
   implementAsk,
   implementFollowUp,
+  implementImproveAsk,
   implementImproveFollowUp,
   OWN_CONFLICT_LEAD,
   ownConflictPrompt,
   rebaseConflictPrompt,
+  resultTextFor,
 } from './implement.prompts';
 
 const notesOf = (tail: string) => `## checks\nrepo: required check failed (exit 1):\n${withCommand('npm test', tail)}`;
@@ -45,6 +51,26 @@ describe('the prompt for the conflict of the parent’s own edits', () => {
     expect(prompt).toContain('bbb222');
     expect(prompt).toContain("keep both the parent's own edits and the merged tasks' changes");
     expect(prompt).not.toContain('The commit being replayed is');
+  });
+});
+
+describe('the conflict prompts, whose agents get no skill', () => {
+  it('bring in the rule of an agent image and the rules of a conflict agent from their shared skill files', () => {
+    const rule = sharedSkillText('implement/agent-image.md').trim();
+    const conflictRules = sharedSkillText('implement/conflict-agents.md').trim();
+    const input = { repo: 'demo', files: ['a'], requirements: 'r', base: 'abc', commit: 'def' };
+    const prompts = [
+      rebaseConflictPrompt(input),
+      ownConflictPrompt({ ...input, conflict: 'c', handoff: null }),
+      hostConflictPrompt({ repos: ['api'], conflict: 'c', requirements: 'r', base: 'b' }),
+    ];
+    for (const prompt of prompts) {
+      expect(prompt).toContain(rule);
+      expect(prompt).toContain(conflictRules);
+      expect(prompt).toContain('Do not run git. Do not push. Do not create a branch.');
+      expect(prompt).toContain('Do not start a service, a database, or the application.');
+      expect(prompt).toContain('do not run tests on this machine');
+    }
   });
 });
 
@@ -137,7 +163,7 @@ describe('the render lines of the implement prompt', () => {
     expect(prompt).toContain('`render`');
   });
 
-  it('name the approved picture and its screenshot of each size and scheme of a page judged by look, and ask to correct every visible difference', () => {
+  it('name the approved picture and its screenshot of each size and scheme of a page judged by look, and point to the Screens section', () => {
     const picture = '/work/brief/attachments/overview.png';
     const shot = '/work/brief/images/checks/2/overview-1440x900-light.png';
     const looks = [
@@ -149,7 +175,8 @@ describe('the render lines of the implement prompt', () => {
     ];
     const prompt = implementFollowUp('- a - files: src/a.ts', null, [], null, false, { ...offer, looks });
     expect(prompt).toContain(`- overview, 1440x900, light: approved picture ${picture}; screenshot ${shot}`);
-    expect(prompt).toContain('correct every visible difference');
+    expect(prompt).toContain('as the Screens section of your skill says');
+    expect(prompt).not.toContain('correct every visible difference');
   });
 
   it('name a state picture with its state, and a missing screenshot as missing', () => {
@@ -177,5 +204,85 @@ describe('the render lines of the implement prompt', () => {
   it('are absent without an offer, so the prompt is today’s', () => {
     expect(implementAsk(null, false).lines).toEqual([]);
     expect(implementFollowUp('- a', null, [], null)).not.toContain('`render`');
+  });
+});
+
+describe('the situation sections of the implement skills', () => {
+  const headings = ['A failed check or job', 'A pipeline return', 'A code review return'];
+
+  it.each(headings)('%s is one section, the same in both skills, with no other rule of the skill', (heading) => {
+    const section = skillSection('implement', heading);
+    expect(section).not.toBe('');
+    expect(skillSection('implement-improve', heading)).toBe(section);
+    expect(section).not.toContain('`implementation` says what');
+    expect(section).not.toContain('Reading with a reader');
+  });
+});
+
+describe('the follow-ups of implement and implement-improve', () => {
+  const plan = '- add the field';
+  const pipeline = '## pipeline\nresult: fail\njob: test\n';
+  const checks = notesOf('FAIL npm test');
+  const review = '## code\n- the parser drops the field\n';
+  const failedCheck = skillSection('implement', 'A failed check or job');
+  const pipelineReturn = skillSection('implement', 'A pipeline return');
+  const reviewReturn = skillSection('implement', 'A code review return');
+  const banned = [NEAR_TESTS_RULE, 'Change files with the runtime', 'Change the code or that test'];
+
+  const both = (notes: string | null): [string, string][] => [
+    ['implement', implementFollowUp(plan, notes, [], null)],
+    ['implement-improve', implementImproveFollowUp(notes, null)],
+  ];
+
+  it.each([
+    ['a pipeline return', pipeline, [failedCheck, pipelineReturn], [reviewReturn]],
+    ['a checks return', checks, [failedCheck], [pipelineReturn, reviewReturn]],
+    ['a code review return', review, [reviewReturn], [failedCheck, pipelineReturn]],
+    ['no return', null, [], [failedCheck, pipelineReturn, reviewReturn]],
+  ])('after %s hold the return and its sections from the skill', (_name, notes, held, absent) => {
+    for (const [, text] of both(notes)) {
+      if (notes) expect(text).toContain(notes.trim());
+      for (const section of held) expect(text).toContain(section);
+      for (const section of absent) expect(text).not.toContain(section);
+      for (const rule of banned) expect(text).not.toContain(rule);
+    }
+  });
+
+  it('hold the plan, the data and the result text, and ask nothing else of a skill rule', () => {
+    const data = [{ heading: 'Context', body: 'the field is optional' }];
+    const text = implementFollowUp(plan, review, data, null);
+    expect(text).toContain(`Plan:\n${plan}`);
+    expect(text).toContain('Context:\nthe field is optional');
+    expect(text).toContain(resultTextFor(implementAsk(review), null));
+    expect(text).toContain('For each finding of this code review you do not fix, add an entry to `rejected`.');
+    expect(text).not.toContain('A finding you fix gets no entry');
+    const improve = implementImproveFollowUp(review, null);
+    expect(improve).toContain(`Why this returned:\n${review.trim()}`);
+    expect(improve).toContain(resultTextFor(implementImproveAsk(review), null));
+  });
+
+  it('hold the improve pass rules of the skill in an implement-improve follow-up only', () => {
+    const rules = skillSection('implement-improve', 'The improve pass');
+    expect(rules).toContain('fix only those');
+    expect(rules).toContain('leave it empty');
+    expect(rules).not.toContain('Reading with a reader');
+    for (const notes of [null, review, pipeline, checks]) {
+      expect(implementImproveFollowUp(notes, null)).toContain(rules);
+      expect(implementFollowUp(plan, notes, [], null)).not.toContain(rules);
+    }
+  });
+
+  it('tell a failed server check from a return only by the data line before it', () => {
+    expect(implementImproveFollowUp(checks, null)).toContain(
+      `The server check below failed on your files.\n${checks.trim()}`,
+    );
+    expect(implementImproveFollowUp(review, null)).not.toContain('The server check below failed');
+  });
+
+  it('still red: hold the red tails and the failed-check section', () => {
+    const text = checksStillRed([{ repo: 'api', command: 'npm test', tail: 'FAIL one\n' }], null);
+    expect(text).toContain('api: npm test\nFAIL one');
+    expect(text).toContain(failedCheck);
+    expect(text).not.toContain('Fix the cause, run each failed command again');
   });
 });

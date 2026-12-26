@@ -2,7 +2,8 @@ import type { AgentEnvironment, PreparedEnvironment } from '../../../environment
 import type { ProjectEnvironments } from '../../../environment/project/environments';
 import type { RunEntity } from '../../../history/entities';
 import { packageRegistries } from '../../../sandbox/launch/hosts';
-import { skillPrompt, LOCAL_RUN_RULE } from '../prompts/skill-prompt';
+import { skillInstructions } from '../prompts/skill-prompt';
+import { agentImageNote } from '../../../environment/project/note';
 import { NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
 import { implementFollowUp, implementImproveFollowUp } from '../../implement/implement.prompts';
 import { agentWorkplace, withServicesOn } from './agent-environment';
@@ -57,12 +58,12 @@ describe('agentWorkplace hosts', () => {
 });
 
 describe('agentWorkplace without a project image', () => {
-  it('works in the agent image under the local rule and keeps the hosts and network of the record', async () => {
+  it('works in the agent image under its note and keeps the hosts and network of the record', async () => {
     const { launch: _launch, ...record } = prepared('registries');
     record.record.config.hosts = { agent: ['pub.dev'] };
     record.origins = ['git.corp.example'];
     const place = await agentWorkplace(environments(record), input, 'p');
-    expect(place.executionRules).toBe(LOCAL_RUN_RULE);
+    expect(place.executionRules).toBe(agentImageNote());
     expect(place.project).toBeUndefined();
     expect(place.allowHosts).toEqual([...packageRegistries(), 'pub.dev']);
     expect(place.manifestHosts).toEqual({ hosts: ['pub.dev'], origins: ['git.corp.example'] });
@@ -75,7 +76,7 @@ describe('agentWorkplace', () => {
   it.each(['implement', 'implement-improve'])(
     'uses current environment permissions for fresh and resumed %s',
     async (step) => {
-      const first = skillPrompt(step, '{"prompt":"Update the field"}', ['shop'], [], [], { deferExecutionRules: true });
+      const first = skillInstructions(step);
       const resumed =
         step === 'implement'
           ? implementFollowUp('- update the field', null, [], null)
@@ -88,7 +89,7 @@ describe('agentWorkplace', () => {
           const place = await agentWorkplace(environments(project), { ...input, step }, prompt);
           expect(place.prompt).not.toContain('Do not run tests');
           expect(place.prompt).not.toContain('Tests run only');
-          expect(place.prompt.split(NEAR_TESTS_RULE)).toHaveLength(2);
+          expect(place.prompt.split(NEAR_TESTS_RULE)).toHaveLength(prompt === first ? 2 : 1);
           const [beforeList, list = ''] = place.prompt.split('leave them to it, except a check that came back red:');
           expect(list).not.toBe('');
           for (const check of checks) {
@@ -101,7 +102,7 @@ describe('agentWorkplace', () => {
           expect(place.prompt).toContain('name the tests you ran');
         }
         const fallback = await agentWorkplace(environments(null), { ...input, step }, prompt);
-        expect(fallback.prompt).toContain(LOCAL_RUN_RULE);
+        expect(fallback.prompt).toContain(agentImageNote());
         expect(fallback.project).toBeUndefined();
       }
     },
@@ -117,9 +118,6 @@ describe('agentWorkplace', () => {
     expect(place.prompt).toContain(plan);
     expect(place.prompt).toContain('including resumed sessions');
     expect(place.prompt).toContain(
-      'A sandbox test ban copied from those stages into a checklist does not restrict this project environment.',
-    );
-    expect(place.prompt).toContain(
       'The repository names no checks, so the checks step runs none; CI on the pushed branch is the first full check.',
     );
   });
@@ -127,8 +125,8 @@ describe('agentWorkplace', () => {
   it('lets an agent without a project environment reach the registries', async () => {
     const place = await agentWorkplace(environments(null), input, 'prompt');
     expect(place).toEqual({
-      prompt: `prompt\n\n${LOCAL_RUN_RULE}\n`,
-      executionRules: LOCAL_RUN_RULE,
+      prompt: `prompt\n\n${agentImageNote()}\n`,
+      executionRules: agentImageNote(),
       allowHosts: packageRegistries(),
     });
   });
