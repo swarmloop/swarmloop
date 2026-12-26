@@ -60,6 +60,7 @@ export async function withStepServices<T>(
         key,
         step: at.step,
         projects: ctx.opened.run.projects ?? '',
+        peaks: ctx.peaks,
         attemptId: ctx.opened.attemptId,
         services,
         repo: { path: worktree, commit },

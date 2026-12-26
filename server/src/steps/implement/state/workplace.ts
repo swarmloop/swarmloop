@@ -47,7 +47,7 @@ export async function openWorkplace(
   const { key } = ctx.opened.run;
   const heads = await featureHeads(mounts, branch);
   const files = await plannedFiles(documents, key);
-  const place = { run: ctx.opened.run, key, step, mounts, runtime, samples: ctx.samples, files };
+  const place = { run: ctx.opened.run, key, step, mounts, runtime, samples: ctx.samples, peaks: ctx.peaks, files };
   const reproject = projectFor(environments, place);
   const { prompt, project, allowHosts, manifestHosts, executionRules, services, servicesWorktree } =
     await agentWorkplace(environments, place, basePrompt);

@@ -185,12 +185,21 @@ describe('WorkRoom', () => {
     }
 
     it('wakes once for a sample that frees memory, and nobody for one that frees nothing', () => {
-      const { work, woken } = waiting();
+      const { work, room, woken } = waiting();
       work.sample('c', { cpuPercent: 10, rssBytes: 4 * GB });
       expect(woken()).toBe(1);
+      // The woken line asks again and a start is still refused, so the mark is the memory in use now: 4 GB.
+      expect(room.ask('d', need(11), 'agent').fits).toBe(false);
       work.sample('c', { cpuPercent: 10, rssBytes: 4 * GB });
       work.sample('c', { cpuPercent: 10, rssBytes: 5 * GB });
       expect(woken()).toBe(1);
+    });
+
+    it('wakes nobody for a sample that falls back only part of the way after a rise', () => {
+      const { work, woken } = waiting();
+      work.sample('c', { cpuPercent: 10, rssBytes: 7 * GB });
+      work.sample('c', { cpuPercent: 10, rssBytes: 6.5 * GB });
+      expect(woken()).toBe(0);
     });
 
     it('wakes nobody for a sample under the need, which counts the need and not the sample', () => {

@@ -6,6 +6,7 @@ import type { EffortFields } from '../../../contract/steps/effort';
 import type { KillReason } from '../../../core/errors/kill-reason';
 import type { AgentRunResult } from '../../../agent/run/runner';
 import { fromSamples } from '../../../history/visits/work-peaks';
+import type { WorkPeaks } from '../../../history/visits/work-peaks';
 
 /** How a visit killed by its agent's own limit is stored. */
 export function visitKillReason(reason: KillReason): string {
@@ -37,6 +38,17 @@ export function agentPeaks(
   return peaks.length > 0 ? { workPeaks: peaks } : {};
 }
 
+/** The peaks of the step's other work (its setups and services) beside the agent's, each under its own key. */
+function visitPeaks(
+  opened: OpenedStep,
+  step: string,
+  agent: Pick<AgentRunResult, 'samples'> | null,
+  other: WorkPeaks | undefined,
+): Pick<VisitDraft, 'workPeaks'> {
+  const peaks = [...(other?.list() ?? []), ...(agentPeaks(opened, step, agent).workPeaks ?? [])];
+  return peaks.length > 0 ? { workPeaks: peaks } : {};
+}
+
 function wallDuration(nowMs: number, startedAt: string): number {
   const startedMs = Date.parse(startedAt);
   return Number.isFinite(startedMs) ? Math.max(0, nowMs - startedMs) : 0;
@@ -55,6 +67,8 @@ export function modelVisit(
     callIds?: number[];
     /** Samples of the step's other containers; the agent's come with `agent`. */
     samples?: SampleDraft[];
+    /** The peaks of the step's other containers by their kept keys, beside the agent's own. */
+    peaks?: WorkPeaks;
     status: string;
     exitCode: number;
     document?: DocumentDraft;
@@ -79,7 +93,7 @@ export function modelVisit(
     ...agentPart(agent),
     callIds: input.callIds,
     samples: [...(input.samples ?? []), ...(agent?.samples ?? [])],
-    ...agentPeaks(input.opened, input.step, agent),
+    ...visitPeaks(input.opened, input.step, agent, input.peaks),
     document: null,
     documents: documents.length > 0 ? documents : undefined,
   };

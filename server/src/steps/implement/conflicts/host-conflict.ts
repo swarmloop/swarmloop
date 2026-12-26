@@ -41,6 +41,7 @@ export async function settleHostConflict(
     mounts,
     runtime: deps.runtime,
     samples: ctx.samples,
+    peaks: ctx.peaks,
     files: await plannedFiles(deps.documents, run.key),
   };
   const workplace = await agentWorkplace(
