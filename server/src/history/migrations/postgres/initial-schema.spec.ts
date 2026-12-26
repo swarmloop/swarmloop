@@ -273,6 +273,7 @@ describe('the PostgreSQL initial schema', () => {
       'runs.eta',
       'runs.requirements_met',
       'runs.requirements_total',
+      'runs.runner',
       'runs.runtimes',
       'runs.shell_edits',
       'runs.subtasks_active_ms',
