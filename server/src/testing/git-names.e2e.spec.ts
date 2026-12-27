@@ -58,6 +58,18 @@ describe('the names of a run follow the rules of its repository', () => {
     expect(await commitOne()).toBe('fix(api): Stop the loop');
   });
 
+  it('names the first commit by the plan after a return, not by the change implement named last', async () => {
+    await start(CONVENTIONAL);
+    await put('plan_result', plan({ type: 'feat', subject: 'Add the field' }));
+    const implemented = {
+      implementation: ['x'],
+      summary: ['y'],
+      change: { type: 'fix', scope: 'api', subject: 'Stop the loop' },
+    };
+    await put('implementation_result', JSON.stringify(implemented));
+    expect(await commitOne()).toBe('feat: Add the field');
+  });
+
   it('leaves out the scope of a change that has none', async () => {
     await start(CONVENTIONAL);
     await put('plan_result', plan({ type: 'feat', subject: 'Add the field' }));

@@ -301,7 +301,7 @@ export class SubtaskPort extends SubtaskOps {
     }
     const repos = await this.reposOf(parent);
     const commitAs = async () => ({
-      message: this.runNames ? await this.runNames.commitMessageOf(parent, repos) : await this.builtInMessage(parent),
+      message: this.runNames ? await this.runNames.partMessageOf(parent, repos) : await this.builtInMessage(parent),
       author: await this.runAuthor.of(parent),
     });
     return this.worktrees.commitOwnEdits(parent, repos, await this.branchOf(parent), commitAs, park);

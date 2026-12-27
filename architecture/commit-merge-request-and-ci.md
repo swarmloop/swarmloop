@@ -13,7 +13,11 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Before each push of a run with a starter, every commit of the branch that is not on the remote and carries another author or committer is made again with the starter's identity, with the same tree, message and author date.
   This one place covers the commits that replaying rebases and the workspace guard kept with an earlier author, and a commit already on the remote is never rewritten.
   Branch names, commit messages and titles follow the repository's own format, which is Conventional Commits by default.
-  The words of these names come from the run's `change` (type, scope and subject), which the plan always gives in English; a run planned with no `change` keeps its title.
+  The words of these names come from the run's `change` (type, scope and subject), which the plan always gives in English.
+  The run as a whole names the request's title, the first commit, a rebase's commit and a part's merge title, each from the first of these that gives a `change`: the answer to a refused name, the newest plan or plan-improve result, the `change` the parent's plan gave this part, implement's newest result.
+  With none, the subject is the run's summary: its ticket's, else its title, else its prompt's first line.
+  A commit after the push, which answers a red CI, and an epic's commit of its own edits take the answer first, then implement's newest `change`, then the plan's; a commit after the push that implement named no type for is a fix.
+  Branch names take the answer first, then implement's newest `change`, then the plan's, so a name already stored keeps its words.
   Only a name that the host refuses (a branch, a commit message or a title) goes to the implement agent once.
   The rule it learns is written into the `git` section of the repository's `.swarmloop.json`.
   A push that the host refuses because of a commit's author address goes to no agent and writes no rule.
