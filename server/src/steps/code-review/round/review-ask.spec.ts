@@ -63,9 +63,11 @@ describe('settling the questions of a subtask review by the epic planner', () =>
     sections: { quality: 'checked', security: 'checked' },
   };
 
+  /** The planner's chat entries and the reviewers whose review counts for the tree `tree`, as the round read them. */
   function setup(entries: object[], reviews: Record<string, ReviewResult>) {
     const taken: string[] = [];
     const ended: unknown[] = [];
+    const stamps: { kind: string; fingerprint: string }[] = [];
     const bodies: Record<string, string> = {};
     for (const [name, review] of Object.entries(reviews)) {
       bodies[`review_${name}`] = renderReview(review);
@@ -78,13 +80,15 @@ describe('settling the questions of a subtask review by the epic planner', () =>
     const documents = {
       listDocuments: async () => stored,
       latestBody: async (_key: string, kind: string) => bodies[kind] ?? null,
+      stampLatest: async (_run: unknown, kind: string, stamp: { fingerprint: string }) =>
+        void stamps.push({ kind, fingerprint: stamp.fingerprint }),
     } as unknown as DocumentRepository;
     const planner = {
-      chat: {
-        read: async () => ({ entries, revisions: [] }),
-        markTaken: async (_key: string, keys: string[]) => void taken.push(...keys),
-      },
+      chat: { markTaken: async (_key: string, keys: string[]) => void taken.push(...keys) },
       events: { append: async () => undefined, recordLoop: async () => undefined },
+      entries,
+      counted: Object.keys(reviews),
+      fingerprint: 'tree',
     } as never;
     const ctx = {
       opened: { run: { id: 1, key: 'child', attemptsReview: 0 }, startedAt: 't', started: 0 },
@@ -92,7 +96,7 @@ describe('settling the questions of a subtask review by the epic planner', () =>
       reread: async () => '{"prompt":"Ship it."}',
       end: async (result: unknown) => void ended.push(result),
     } as unknown as StepContext;
-    return { documents, planner, ctx, taken, ended };
+    return { documents, planner, ctx, taken, ended, stamps };
   }
   const entry = (finding: 'holds' | 'ruled-out') => ({
     key: reviewAnswerKey(5),
@@ -105,8 +109,8 @@ describe('settling the questions of a subtask review by the epic planner', () =>
     state: 'pending',
   });
 
-  it('closes the round as an ok round when the planner ruled the finding out', async () => {
-    const { documents, planner, ctx, taken, ended } = setup([entry('ruled-out')], { code: returned });
+  it('closes the round as an ok round when the planner ruled the finding out, and stamps the review for its tree', async () => {
+    const { documents, planner, ctx, taken, ended, stamps } = setup([entry('ruled-out')], { code: returned });
     await settleAsked(ctx, documents, planner);
     expect(ended).toMatchObject([
       {
@@ -118,6 +122,7 @@ describe('settling the questions of a subtask review by the epic planner', () =>
         },
       },
     ]);
+    expect(stamps).toEqual([{ kind: 'review_code', fingerprint: 'tree' }]);
     expect(taken).toEqual([reviewAnswerKey(5)]);
   });
 
@@ -128,12 +133,13 @@ describe('settling the questions of a subtask review by the epic planner', () =>
       summary: ['two'],
       sections: { regressions: 'checked', performance: 'The cache leaks.' },
     };
-    const { documents, planner, ctx, taken, ended } = setup([entry('ruled-out')], {
+    const { documents, planner, ctx, taken, ended, stamps } = setup([entry('ruled-out')], {
       code: returned,
       behavior: other,
     });
     await settleAsked(ctx, documents, planner);
     expect(ended).toMatchObject([{ moveTo: 'implement' }]);
+    expect(stamps).toEqual([{ kind: 'review_code', fingerprint: 'tree' }]);
     expect(taken).toEqual([reviewAnswerKey(5)]);
   });
 

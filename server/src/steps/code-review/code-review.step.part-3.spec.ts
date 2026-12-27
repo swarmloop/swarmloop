@@ -11,6 +11,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { RunRepository } from '../../history/runs/run.repository';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 
 import { DocumentRepository } from '../../history/documents/document.repository';
 
@@ -307,6 +308,40 @@ describe('code-review step', () => {
     expect(holding.map((call) => call.step)).toEqual(['code-review-behavior']);
     expect(holding[0].prompt).toContain('Check each line against the merged diff');
     expect(await runs.childLines(run!)).toEqual([]);
+  });
+
+  it('lists the findings the planner ruled out in the first prompt of every reviewer, whatever their key', async () => {
+    gitWorktree(join(root, 'worktrees', 'PROJ-300', 'billing-api'));
+    const agent = jest.fn(async (input: AgentRunInput) =>
+      result(input.step.endsWith('report') ? reportReply('The checks are in.') : reply(input.step, 'ok')),
+    );
+    current = agent;
+    await seed(app, 'PROJ-300');
+    const run = await app.get(RunRepository).findRun('PROJ-300');
+    await app
+      .get(DocumentRepository)
+      .putDocument(
+        run!,
+        'requirements',
+        `${JSON.stringify({ prompt: 'Ship the field\n', tickets: [], plan: { name: 'Drop', overview: '', items: ['Remove it'], decision: 'approve' } })}\n`,
+      );
+    await app.get(PlanChatStore).appendEntry('PROJ-300', {
+      key: 'review-answer-7',
+      role: 'planner',
+      kind: 'answer',
+      from: 'code-review',
+      finding: 'ruled-out',
+      text: 'The brief removes it.',
+      at: '2026-01-01T00:00:00.000Z',
+      state: 'taken',
+    });
+
+    await app.get(PipelineService).step('code-review', 'PROJ-300');
+
+    const prompt = agent.mock.calls.map((call) => call[0]).find((call) => call.step === 'code-review-code')?.prompt;
+    expect(prompt).toContain(
+      'Findings the planner ruled out:\n- code review, 2026-01-01T00:00:00.000Z: The brief removes it.',
+    );
   });
 
   describe('the fingerprint the review stamps', () => {

@@ -1,9 +1,11 @@
 import { reviewAnswerDefinition, reviewDefinition } from '../../agent-result/definitions/review';
 import { reviewReport } from '../../agent-result/definitions/review-report';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { CoveredRequirement } from '../../contract/documents/requirement-list';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import type { Subtask } from '../../contract/steps/subtask';
 import { skillSection } from '../shared/prompts/skill-prompt';
+import { oneLine } from '../shared/reports/report-text';
 import { REVIEW_DIFF_PATH } from './input/review-diff';
 
 /** The merge request summary prompt for a new chat: the decisions to copy, and the full result text. */
@@ -32,6 +34,19 @@ export function outsideSection(outside: string[]): { heading: string; body: stri
   return outside.length > 0 ? [{ heading: 'Files outside the plan', body: outside.join('\n') }] : [];
 }
 
+/** The findings this run's planner ruled out, one line each: the reviewer, the time and the planner's words. Empty when none. */
+export function ruledOutSection(entries: PlanChatEntry[]): { heading: string; body: string }[] {
+  const lines = entries
+    .filter((entry) => entry.kind === 'answer' && entry.finding === 'ruled-out')
+    .map((entry) => `- ${reviewerOf(entry.from)}, ${entry.at}: ${oneLine(entry.text)}`);
+  return lines.length > 0 ? [{ heading: 'Findings the planner ruled out', body: lines.join('\n') }] : [];
+}
+
+/** The reviewer an answer is about: `code-review-<name>` names it, and any other answer is the code review's. */
+function reviewerOf(from: string | undefined): string {
+  return from?.startsWith('code-review-') ? from.slice('code-review-'.length) : 'code review';
+}
+
 /** What a reviewer sees on the next round: its last finding, the answer of implement, and what to decide. */
 export function exchangeSection(finding: string, answer: string | null): { heading: string; body: string } {
   return {
@@ -55,6 +70,7 @@ export function reviewResume(
   received: string | null = reviewDefinition(name).name,
   exchange?: { heading: string; body: string },
   outside: string[] = [],
+  decided: { heading: string; body: string }[] = [],
 ): string {
   const note = (body: string): string => body.trim() || '- nothing recorded';
   const lines = [
@@ -77,18 +93,23 @@ export function reviewResume(
   if (plan?.trim()) {
     lines.push('', 'Plan:', plan.trim());
   }
-  for (const { heading, body } of outsideSection(outside)) {
+  for (const { heading, body } of [...outsideSection(outside), ...decided]) {
     lines.push('', `${heading}:`, body);
   }
 
   return lines.join('\n');
 }
 
-export function reviewContinue(name: string, received: string | null = reviewDefinition(name).name): string {
+export function reviewContinue(
+  name: string,
+  received: string | null = reviewDefinition(name).name,
+  decided: { heading: string; body: string }[] = [],
+): string {
   return [
     `Continue this ${name} review. This chat is only the ${name} angle.`,
     'You were interrupted before the decision. Finish this review. Do not start over.',
     `The complete diff is ${REVIEW_DIFF_PATH}.`,
+    ...decided.map(({ heading, body }) => `${heading}:\n${body}`),
     resultPromptFor(reviewDefinition(name), received),
   ].join('\n');
 }

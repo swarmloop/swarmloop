@@ -28,6 +28,27 @@ const run = (status: string, step: string, code: string, extra: object = {}): Ru
   }) as RunEntity;
 const say = (entity: RunEntity): string => sentence(entity, [], [], [], 3);
 
+describe('a code-review loop at its limit', () => {
+  /** Rounds that each ran a reviewer and then asked the planner: the reviewer's row, the visit that ran it, the visit that took the answer. */
+  const rounds = (count: number): StepStatEntity[] =>
+    Array.from({ length: count }).flatMap((_, round) => [
+      { id: 3 * round + 1, step: 'code-review-requirements', killReason: null },
+      { id: 3 * round + 2, step: 'code-review', killReason: null },
+      { id: 3 * round + 3, step: 'code-review', killReason: null },
+    ]) as StepStatEntity[];
+  const waiting = {
+    ...stateColumns(
+      { currentStep: 'code-review', ownerInstance: null, activeAttempt: null },
+      { status: 'waiting', reason: null },
+    ),
+  } as RunEntity;
+
+  it('says the retries stopped at the tenth round, and not at the fifth', () => {
+    expect(sentence(waiting, [], [], rounds(5), 10)).not.toContain('Automatic retries stopped');
+    expect(sentence(waiting, [], [], rounds(10), 10)).toContain('Automatic retries stopped after 10 attempts');
+  });
+});
+
 describe('a run its planner holds', () => {
   describe.each(['implement', 'pipeline'])('on the %s step', (step) => {
     it.each(HELD_CODES)('says its planner holds a %s wait, and never a person or a retry stop', (code) => {

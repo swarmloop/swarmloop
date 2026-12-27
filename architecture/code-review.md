@@ -15,6 +15,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
    A reviewer judges only the change and the task, and writes nothing about code the result of the task does not depend on.
    What the result of the task depends on and the diff left undone is a return, whether the brief names its place or not, because the task missed it.
    The run's planner can still rule a finding out.
+   A ruled-out finding is stored as an ok review for the tree it judged, whether or not the round goes back to implement.
+   Reviewers are told of the ruled-out findings in every prompt, under "Findings the planner ruled out".
 3. Any `return` sends the run to implement with the findings.
 4. When all three say `ok`, the report visit writes the report for the merge request: what was decided, where to look, and what was refused and why.
    The stored document and the merge request body head it from the facts of the checks and CI; the run page heads it from the run's outcome (`Merged` or `Closed without a merge`, else the same heading) through `RunReport.renderForPage`.

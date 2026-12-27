@@ -1,6 +1,7 @@
 import type { DocumentEntity, StepStatEntity } from '../../../history/entities';
 import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import { isReviewStep, pipelineStepOf, requireReviewer } from '../../../contract/steps/steps';
+import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { reviewAdmitted, reviewLaunch, type ReviewReads } from './review-launch';
 import { storedReview, storedReviewers } from '../../../agent-result/stored-review';
 import { LIMIT_VISIT } from '../../../history/visits/visit.repository';
@@ -259,7 +260,7 @@ function reportAttempts(stats: StepStatEntity[], documents: DocumentEntity[]): n
 }
 
 /** The verdict of the angles that decided: return when one of them returned, else ok, else null. */
-export function angleVerdict(documents: DocumentEntity[]): 'ok' | 'return' | null {
+function angleVerdict(documents: DocumentEntity[]): 'ok' | 'return' | null {
   const decisions = storedReviewers(documents)
     .map((reviewer) => storedDecision(documents, reviewer))
     .filter((item): item is 'ok' | 'return' => item !== null);
@@ -267,6 +268,15 @@ export function angleVerdict(documents: DocumentEntity[]): 'ok' | 'return' | nul
     return null;
   }
   return decisions.some((item) => item === 'return') ? 'return' : 'ok';
+}
+
+/**
+ * The verdict a code-review visit shows. A visit that returned the run stores the return notes it sent, so it is a return
+ * whatever its own reviews say: a ruled-out finding is stored as ok on the visit that sends the run back.
+ */
+export function visitVerdict(owned: DocumentEntity[]): 'ok' | 'return' | null {
+  const returned = owned.some((document) => document.kind === ARTIFACTS.return.kind && document.body.trim() !== '');
+  return returned ? 'return' : angleVerdict(owned);
 }
 
 export function decisionLine(body: string): string | null {
