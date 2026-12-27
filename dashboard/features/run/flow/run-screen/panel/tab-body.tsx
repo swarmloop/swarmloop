@@ -7,7 +7,7 @@ export function noRetry(): void {}
 
 /** The skeleton of a tab, as tall as StepLoading. */
 export function TabSkeleton({ label }: { label: string }): ReactElement {
-  return <Skeleton variant="rounded" height={240} aria-label={label} sx={{ mt: 2 }} />;
+  return <Skeleton variant="rounded" height={240} aria-label={label} />;
 }
 
 /** The body of a tab: its skeleton while its first read is under way, its error with Retry when the read failed, else its content. */

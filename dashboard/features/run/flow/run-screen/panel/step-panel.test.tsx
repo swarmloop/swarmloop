@@ -82,6 +82,20 @@ describe('StepPanel', () => {
     expect(screen.queryByText('Not started')).toBeNull();
   });
 
+  it('sets the 16 px under the tabs once at the tab body', async () => {
+    vi.mocked(getStep).mockResolvedValue(
+      stepView({ step: 'checks', commands: [], visits: [visitView({ id: 1, attempt: 1, status: 'done' })] }),
+    );
+    detail({ step: 'checks' });
+
+    const first = await screen.findByText('This visit has no check commands.');
+    const body = screen.getByRole('tabpanel');
+    expect(first.parentElement).toBe(body);
+    expect(body).toHaveStyle({ paddingTop: '16px' });
+    expect(screen.getByText('This step started no container.').parentElement).toBe(body);
+    expect(screen.getByText('This step started no container.')).toHaveStyle({ marginTop: '16px' });
+  });
+
   it('shows the step name with its state once the step loads', async () => {
     detail();
 

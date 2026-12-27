@@ -113,7 +113,8 @@ function PanelFrame(frame: Frame): ReactElement {
       <PanelHeader {...frame} />
       <TabBar flow={flow} tab={tab} outputCount={frame.outputCount} onTab={frame.onTab} />
       {TABS.map((id) => (
-        <Box key={id} role="tabpanel" hidden={tab !== id} sx={{ minWidth: 0 }}>
+        // The 16 px under the tabs is set here, so the first part of every body gives up its own top space.
+        <Box key={id} role="tabpanel" hidden={tab !== id} sx={{ minWidth: 0, pt: 2, '& > :first-child': { mt: 0 } }}>
           {opened.has(id) || tab === id ? bodyOf(id, frame) : null}
         </Box>
       ))}
