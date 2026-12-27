@@ -6,6 +6,8 @@ The one principle: the base changes no existing code, and every check it adds pa
 
 Defaults: a product file has at most 400 counted lines (blank lines and comments do not count); a function has complexity 20 at most; a folder holds at most 12 product files; a subfolder holds at least 3; a file is split before it passes about 85% of its limit. These numbers are written into the project's own `AGENTS.md` and checks. From then on those two files hold them, and the project may change them there.
 
+Every point of this base is a default, and what the requirements say about a point takes its place, for example another way to run or host the project, or no containers at all. A license file is written only when the requirements name a license.
+
 When the requirements name no stack, the plan picks one and says why.
 
 ## (a) Files
@@ -13,7 +15,11 @@ When the requirements name no stack, the plan picks one and says why.
 - The project, initialised for the stack the requirements name, when the repository has none yet, with the lockfiles its toolchain makes.
 - `.gitignore`.
 - `.env.example` naming every setting with its meaning and no real value. The defaults of the settings are in one place, never scattered through the code. A real `.env` is never committed.
-- `README.md`: what the project is, how to set it up and run it, and the commands of the checks.
+- `README.md`: what the project is, how to set it up and run it, with `docker compose up` as the first way to run it, and the commands of the checks.
+- When the project ships a service or pages, an image that runs it in production mode and not as root, and one more service of the repository's own compose file (the base writes that file when the repository has none), beside its database and the rest, with a health check and a volume for what it keeps. Every variable of the compose file has a default, except a secret, which the project makes at its first start and keeps in a volume, never a known default.
+- Every public address of the project is a setting read when it starts, with a local default, and is never written in when the image is built.
+- When one product is several repositories, the compose file of the repository with the pages starts all of them, so one clone is enough.
+- A Traefik service of the compose file, off by default under the profile `domain`, started with `docker compose --profile domain up` and one setting, `DOMAIN`. It serves each public part of the project at its own address under `DOMAIN` over HTTPS, WebSockets included, gets and renews the certificates from Let's Encrypt, keeps them in a volume, and sends HTTP to HTTPS. With `DOMAIN` set, the public addresses follow from it. It reads its routes from a file of the repository, so it never gets the Docker socket.
 - The checks, each check its own command, added to the environment's own file: `.swarmloop.json`, or `customizations.swarmloop.checks` of the devcontainer when that is the repository's environment, never a `.swarmloop.json` with checks and no image or Dockerfile. A minimal example of a whole `.swarmloop.json`, with placeholders:
 
 ```json
@@ -45,6 +51,7 @@ When the requirements name no stack, the plan picks one and says why.
 ```
 
 - One CI workflow for the repository's code host. It runs on every push to every branch, with no path filter and no branch filter, and it runs every command of the checks and may run more: a command that does not pay for itself in a run's checks runs in CI only, as the checks rule of `architecture/checks-and-the-project-environment.md` decides, and CI keeps every job it has.
+- When the project ships a service or pages, one CI job starts the compose file and checks that the project answers, then starts it once with `--profile domain`, a test domain and a self-signed certificate and checks each route. It runs in CI only: `services.use` does not name the project, so no check of a run builds or starts it.
 - `ARCHITECTURE.md` is not written by the base. A new repository takes its map from the map task before the base, and an existing repository gets its map from the map task its backlog planner adds first.
 - The shared parts of the standard in /work/brief/skills/plan/architecture-standard.md that the project has a use for now, each made when the first module needs it and never as an empty shell.
 - `AGENTS.md` (part c), with the one-path rule: every project keeps one path per mechanism, and a change that adds a second way to do a job the map does once is returned.
