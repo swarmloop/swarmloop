@@ -65,10 +65,10 @@ describe('task claim', () => {
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('a'), task('b'), task('c')]);
       const readDocs = harness.docs.of;
-      harness.docs.of = async () => {
+      harness.docs.of = async (names) => {
         harness.docs.of = readDocs;
         await harness.actions.changeTask('ada', 'shop', 'a', { position: 2 });
-        return readDocs();
+        return readDocs(names);
       };
 
       await expect(

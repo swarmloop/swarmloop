@@ -90,7 +90,7 @@ function fakeEpicChanges(gate: Pick<StartGate, 'resume'>, tasks: Subtask[]) {
         bodies.set(kind, body);
       },
     } as unknown as DocumentRepository,
-    { ofRun: async () => [] } as unknown as RepositoryDocs,
+    { ofRun: async () => new Map() } as unknown as RepositoryDocs,
     gate as StartGate,
   );
   const stored = () => ARTIFACTS.plannerChanges.parse(bodies.get(ARTIFACTS.plannerChanges.kind) ?? '[]');

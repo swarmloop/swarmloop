@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { chainBacklog, saveEdges } from '../scheduling/file-chain';
+import { withBacklogHarness } from '../main/backlog.spec-helpers';
 import { startRun, started, task, tasksOf, withActions } from './task-actions.spec-helpers';
 
 describe('task actions chain', () => {
@@ -75,7 +76,7 @@ describe('task actions chain', () => {
       const chained = chainBacklog(
         read.map((record) => (record.slug === 'b' ? { ...record, files: ['a.ts'] } : record)),
         await harness.backlogs.milestones(1),
-        [],
+        new Map(),
       );
       expect(chained.touched).toEqual(['b']);
       await harness.actions.changeTask('ada', 'shop', 'b', { title: 'Changed' });
@@ -211,5 +212,43 @@ describe('task actions chain', () => {
         depends: ['active'],
         chained: ['active'],
       });
+    }));
+
+  it('drops a chain edge that an older rule made between two repositories that share README.md, keeps a written dependency, and starts the task that waited only for it', () =>
+    withBacklogHarness(async (harness) => {
+      harness.setMain('web');
+      harness.setMain('api');
+      const backlog = (await harness.seedBacklog('shop', { repositories: ['web', 'api'] })) as { id: number };
+      const milestone = (await harness.seedMilestone(backlog.id, 1, 'active')) as { id: number };
+      const milestoneId = milestone.id;
+      await harness.seedTask(backlog.id, 'web-readme', { milestoneId, repositories: ['web'], files: ['README.md'] });
+      await harness.seedTask(backlog.id, 'api-readme', {
+        milestoneId,
+        repositories: ['api'],
+        files: ['README.md'],
+        depends: ['web-readme'],
+        chained: ['web-readme'],
+      });
+      await harness.seedTask(backlog.id, 'api-kept', {
+        milestoneId,
+        repositories: ['api'],
+        files: ['x.ts'],
+        depends: ['web-readme'],
+      });
+      expect((await harness.task(backlog.id, 'api-readme')).depends).toEqual(['web-readme']);
+
+      await harness.moves.onApplicationBootstrap();
+
+      expect(await harness.task(backlog.id, 'api-readme')).toMatchObject({ depends: [], chained: [] });
+      expect(await harness.task(backlog.id, 'api-kept')).toMatchObject({ depends: ['web-readme'] });
+      expect(await harness.backlogs.decisions(backlog.id)).toEqual([]);
+
+      const revision = (await harness.task(backlog.id, 'api-readme')).revision;
+      await harness.moves.onApplicationBootstrap();
+      expect(await harness.task(backlog.id, 'api-readme')).toMatchObject({ revision });
+      expect(await harness.backlogs.decisions(backlog.id)).toEqual([]);
+
+      await harness.tick();
+      expect(harness.started()).toContain('api-readme');
     }));
 });

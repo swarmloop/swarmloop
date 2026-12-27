@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { existsSync } from 'fs';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
+import { storedProjects } from '../../../config/agents/checkout-path';
 import { git } from '../../../git/git';
 import { worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
@@ -36,12 +37,16 @@ export class MergedFilesRecord {
     }
   }
 
-  /** The files of each repository's change. A path is prefixed with its repository when the task merged into more than one. */
+  /**
+   * The files of each merged repository's change. A path is prefixed with its repository when the run has several
+   * repositories, whether or not each of them merged, so that a planned file and a merged one name it the same way.
+   */
   private async changedFiles(
     run: RunEntity,
     repos: string[],
     headOf: (repo: string) => Promise<string>,
   ): Promise<string[]> {
+    const several = storedProjects(run.projects).length > 1;
     const files: string[] = [];
     for (const repo of repos) {
       const path = worktreePath(root(this.kernel.config), run.key, repo);
@@ -55,7 +60,7 @@ export class MergedFilesRecord {
         ...names
           .split('\n')
           .filter(Boolean)
-          .map((name) => (repos.length > 1 ? `${repo}/${name}` : name)),
+          .map((name) => (several ? `${repo}/${name}` : name)),
       );
     }
     return files;

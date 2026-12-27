@@ -14,6 +14,7 @@ import { readContract } from '../../shared/planning/contract-items';
 import type { StoredQuestion } from '../../shared/questions/question-parts';
 import { askedQuestion } from '../split/questions';
 import { applyStarterAnswer, type PlanChange } from '../asking/starter-actions';
+import type { DocsLists } from '../../shared/subtasks/file-overlap';
 
 const GAP_PREFIX = 'gap-';
 
@@ -30,7 +31,7 @@ interface GapState {
   tasks: Subtask[];
   requirements: Requirement[];
   keep: KeepLine[];
-  docs: readonly string[];
+  docs: DocsLists;
 }
 
 /** What taking a gap did: the new contract and task list, the plan changes, and the question for whoever started the run. */

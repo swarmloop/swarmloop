@@ -276,6 +276,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
           { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents },
           ctx.opened.run,
           start.mounts,
+          start.names,
           pages,
         ),
       ),

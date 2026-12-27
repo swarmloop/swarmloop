@@ -11,6 +11,8 @@ import { attachmentsDir } from '../../../history/files/run-paths';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import { epicsAbove } from '../../../history/runs/subtasks/epics-above';
 import { ARTIFACTS } from '../../contract/artifacts';
+import { mountLabel } from '../prompts/skill-prompt';
+import { sameFile } from '../subtasks/file-overlap';
 
 /**
  * A picture the person gave, or the plan drew and got approved, as the approved look of a page: the page, the colour
@@ -136,18 +138,24 @@ async function looksOf(
   return [...looks.values()];
 }
 
-/** The design rules file of each mounted repository that names one. */
-async function designRulePaths(mounts: SandboxMount[]): Promise<string[]> {
+/** The design rules file of each mounted repository that names one, with the repository's name in front of it. */
+async function designRulePaths(mounts: SandboxMount[], names: string[]): Promise<string[]> {
   const rules = await Promise.all(
-    mounts.map(async (mount) => (await repositoryScreens(mount.hostPath))?.environment?.design?.rules),
+    mounts.map(async (mount, index) => {
+      const rule = (await repositoryScreens(mount.hostPath))?.environment?.design?.rules;
+      return rule === undefined ? undefined : `${mountLabel(names, mount, index)}/${rule}`;
+    }),
   );
   return rules.filter((path): path is string => path !== undefined);
 }
 
-/** Whether a task's files are the design rules files only: such a task draws pictures and writes no code. */
-function isDesignTask(files: string, rules: string[]): boolean {
+/**
+ * Whether a task's files are the design rules files only, each read with its repository as the run's files are (see
+ * `sameFile`): such a task draws pictures and writes no code.
+ */
+function isDesignTask(files: string, rules: string[], names: string[]): boolean {
   const named = JSON.parse(files) as string[];
-  return named.length > 0 && named.every((file) => rules.includes(file));
+  return named.length > 0 && named.every((file) => rules.some((rule) => sameFile(file, rule, names)));
 }
 
 /** The pages the run's research names to check: the brief's pages, which the plan does not add the look pages to. */
@@ -159,15 +167,17 @@ async function briefPages(documents: DocumentRepository, key: string): Promise<s
 /**
  * The approved looks a run is held against a screenshot for: its own looks, and an epic's looks for a page its own
  * brief names, so a part is not returned for a piece it does not build. The epic holds every look of its own. A design
- * task holds none, because it builds no page.
+ * task holds none, because it builds no page. `repos` are the repository names of the run.
  */
 export async function heldLooks(
   deps: ResolveDeps & { documents: DocumentRepository },
   run: { key: string; parentRunId?: number | null; files: string },
   mounts: SandboxMount[],
+  repos: string[],
 ): Promise<ApprovedLook[]> {
   const looks = await approvedLooks(run, deps);
-  if (looks.length === 0 || isDesignTask(run.files, await designRulePaths(mounts))) return [];
+  if (looks.length === 0) return [];
+  if (isDesignTask(run.files, await designRulePaths(mounts, repos), repos)) return [];
   const brief = await briefPages(deps.documents, run.key);
   return looks.filter((look) => look.owner === run.key || brief.includes(look.page));
 }

@@ -29,6 +29,7 @@ describe('readExchangeFacts', () => {
       const above = entry('subtask:t1', 'Part question?', 'mine');
       await documents.putDocument(parent, CONTRACT_KIND, '- api (owner t2): ids');
       await documents.putDocument(parent, SUBTASKS_KIND, JSON.stringify(tasks));
+      await documents.putDocument(parent, ARTIFACTS.repos.kind, 'web\napi');
       await documents.putDocument(part, 'answered_questions', ARTIFACTS.answeredQuestions.format([own]));
       await documents.putDocument(
         parent,
@@ -40,6 +41,7 @@ describe('readExchangeFacts', () => {
         contract: '- api (owner t2): ids',
         record: [own, above],
         tasks,
+        repos: ['web', 'api'],
       });
     } finally {
       await db.close();
@@ -54,7 +56,12 @@ describe('readExchangeFacts', () => {
       const own = entry('plan', 'Which font?', 'Plex');
       await documents.putDocument(run, 'answered_questions', ARTIFACTS.answeredQuestions.format([own]));
 
-      expect(await readExchangeFacts(documents, run, null)).toEqual({ contract: null, record: [own], tasks: [] });
+      expect(await readExchangeFacts(documents, run, null)).toEqual({
+        contract: null,
+        record: [own],
+        tasks: [],
+        repos: [],
+      });
     } finally {
       await db.close();
     }

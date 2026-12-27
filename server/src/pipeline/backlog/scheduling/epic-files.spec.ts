@@ -1,4 +1,5 @@
 import { SUBTASKS_KIND } from '../../../contract/steps/subtask';
+import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { backlogHarness } from '../main/backlog.spec-helpers';
@@ -24,12 +25,18 @@ async function splitInto(harness: Harness, key: string, parts: Record<string, st
   await harness.db.app.get(DocumentRepository).putDocument(run, SUBTASKS_KIND, body);
 }
 
-async function backlogWithEpic(harness: Harness) {
+async function backlogWithEpic(harness: Harness, overrides: Partial<BacklogTaskRecord> = {}) {
   const backlog = await harness.seedBacklog('one', { owner: 'ada' });
   const milestone = await harness.seedMilestone(backlog.id as number, 1);
   const id = backlog.id as number;
   const milestoneId = milestone.id as number;
-  await harness.seedTask(id, 'epic', { milestoneId, files: ['brief.md'], runKey: 'epic-1', status: 'running' });
+  await harness.seedTask(id, 'epic', {
+    milestoneId,
+    files: ['brief.md'],
+    runKey: 'epic-1',
+    status: 'running',
+    ...overrides,
+  });
   return { id, milestoneId };
 }
 
@@ -55,6 +62,41 @@ describe('EpicFiles', () => {
 
       expect((await h.task(id, 'epic')).revision).toBe(0);
       expect(await h.backlogs.decisions(id)).toHaveLength(1);
+    }));
+
+  it('adds no part file that the task already names with its repository', () =>
+    withHarness(async (h) => {
+      const { id } = await backlogWithEpic(h, { files: ['web/brief.md', 'web/a.ts'] });
+      await splitInto(h, 'epic-1', { one: ['a.ts'], two: ['brief.md'] });
+
+      await h.epicFiles.run(await h.passState());
+
+      expect((await h.task(id, 'epic')).files).toEqual(['web/brief.md', 'web/a.ts']);
+      expect((await h.task(id, 'epic')).revision).toBe(0);
+    }));
+
+  it('adds a part file that only one of the task repositories names', () =>
+    withHarness(async (h) => {
+      const { id } = await backlogWithEpic(h, { repositories: ['web', 'api'], files: ['web/brief.md', 'web/a.ts'] });
+      await splitInto(h, 'epic-1', { one: ['a.ts'] });
+
+      await h.epicFiles.run(await h.passState());
+
+      expect((await h.task(id, 'epic')).files).toEqual(['web/brief.md', 'web/a.ts', 'a.ts']);
+    }));
+
+  it('adds no part file that every task repository names with its repository', () =>
+    withHarness(async (h) => {
+      const { id } = await backlogWithEpic(h, {
+        repositories: ['web', 'api'],
+        files: ['web/brief.md', 'web/a.ts', 'api/a.ts'],
+      });
+      await splitInto(h, 'epic-1', { one: ['a.ts'] });
+
+      await h.epicFiles.run(await h.passState());
+
+      expect((await h.task(id, 'epic')).files).toEqual(['web/brief.md', 'web/a.ts', 'api/a.ts']);
+      expect((await h.task(id, 'epic')).revision).toBe(0);
     }));
 
   it('saves no task whose parts add no file, nor one that has not started', () =>

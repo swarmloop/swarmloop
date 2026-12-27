@@ -78,6 +78,7 @@ describe('MergedFilesRecord', () => {
     const { tree: api } = featureWorktree(root, 'proj-91', 'api');
     const run = {
       key: 'proj-91',
+      projects: 'web\napi',
       baseTips: { ...runAt(web, 'web').baseTips, ...runAt(api, 'api').baseTips },
     } as RunEntity;
 
@@ -88,6 +89,16 @@ describe('MergedFilesRecord', () => {
     );
 
     expect((stored[0]?.body ?? '').split('\n').sort()).toEqual(['api/src/b.ts', 'web/src/a.ts']);
+  });
+
+  it('prefixes the paths when the run has several repositories and only one of them merged', async () => {
+    const { root, stored, record } = await setup();
+    const { tree: web } = featureWorktree(root, 'proj-91', 'web');
+    const run = { key: 'proj-91', projects: 'web\napi', baseTips: runAt(web, 'web').baseTips } as RunEntity;
+
+    await record.record(run, ['web'], headsOf({ web: commitFiles(web, ['a.ts']) }));
+
+    expect((stored[0]?.body ?? '').split('\n')).toEqual(['web/src/a.ts']);
   });
 
   it('stores an empty document when no worktree of the run exists', async () => {
