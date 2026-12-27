@@ -14,7 +14,7 @@ Return each test file of the Files outside the plan section, by name, unless the
 
 After the requirements, check each plan item's `proof:` against the diff. A proof the diff does not meet is a return too. A requirement that no plan item covers is marked in the plan summary by a `coverage gap:` line: check it like the others.
 
-For a base task, read /work/brief/skills/implement/project-base.md and /work/brief/skills/plan/architecture-standard.md and check every point against the diff, naming each missing point in a return.
+For a base task, read /work/brief/skills/implement/project-base.md and /work/brief/skills/plan/architecture-standard.md and check every point against the diff, naming each missing point in a return. A point that the requirements replace (another way to run or host the project, no containers at all, no license) is judged by what the requirements say and is never returned as missing.
 
 Check each entry of the `architecture` section of the project's environment file against the standard:
 - A `check` entry: read its proof and its check, and return a proof that passes while the rule is broken.
