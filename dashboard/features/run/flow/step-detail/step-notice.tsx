@@ -3,7 +3,6 @@ import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import { interruptionSentence } from '@contract/states/interruption';
-import { restartWaitSentence } from '@contract/states/restart-wait';
 import Undo from '@mui/icons-material/Undo';
 import type { FlowView, VisitView } from '@contract/api';
 import { localTime } from '../../../../lib/format/format';
@@ -17,12 +16,11 @@ const SENDER_LINK: Record<string, string> = {
   pipeline: 'Open CI',
 };
 
-/** What the step window says under its header: why work came back, with a link to the step that sent it, that the server restarted, or that an attempt was cut. */
+/** What the step window says under its header: why work came back, with a link to the step that sent it, or that an attempt was cut. */
 export function StepNotice({
   runKey,
   sentBack,
   cameBack,
-  restartedAt,
   interruption,
 }: {
   runKey: string;
@@ -30,16 +28,10 @@ export function StepNotice({
   sentBack?: FlowView['returns'][number];
   /** True when the work came back to this step, so the card links to the step that sent it. */
   cameBack?: boolean;
-  /** Set while the server's restart holds the step's agent. */
-  restartedAt?: string;
   interruption?: VisitView['interruption'];
 }): ReactElement {
   const { go } = useViewUrl();
-  const cause = restartedAt
-    ? restartWaitSentence(restartedAt, localTime)
-    : interruption
-      ? interruptionSentence(interruption, localTime)
-      : null;
+  const cause = interruption ? interruptionSentence(interruption, localTime) : null;
   const [title, ...rest] = (sentBack?.words ?? '').split(': ');
   const detail = rest.join(': ');
   return (

@@ -105,8 +105,11 @@ interface FlowHarness {
   settle(): Promise<void>;
   /** The backlog services of the booted app, with the start of a task's run and the code host reaching the fake. */
   backlog(): { actions: BacklogActions; scheduler: BacklogScheduler };
-  /** The server stops and starts again on the same root and database. The host and sandbox stay. */
-  restart(): Promise<void>;
+  /**
+   * The server stops and starts again on the same root and database. The host and sandbox stay. `planned` is a stop
+   * signal: the server first leaves the runs it owns, as `closeOnStop` does.
+   */
+  restart(options?: { planned?: boolean }): Promise<void>;
   /** The free bytes the real disk guard reads, until the next call. */
   diskFree(bytes: number): void;
   /** A person's Resume through the real command path; resolves when the run it started has settled. */
@@ -263,7 +266,8 @@ async function bootFlowHarness(
       wireBacklog(harness);
       return { actions: harness.app.app.get(BacklogActions), scheduler: harness.app.app.get(BacklogScheduler) };
     },
-    restart: async () => {
+    restart: async ({ planned = false } = {}) => {
+      if (planned) await harness.app.app.get(RunRepository).leaveOwned();
       const before = harness.app.clock.now();
       harness.app = await harness.app.restart();
       harness.app.clock.advance(before - harness.app.clock.now());

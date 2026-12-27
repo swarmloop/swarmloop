@@ -1,7 +1,13 @@
-import type { EntityManager, ObjectLiteral, Repository } from 'typeorm';
+import type { DataSource, EntityManager, ObjectLiteral, Repository } from 'typeorm';
+import type { Clock } from '../../core/clock';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RunEntity } from '../entities';
+import { touchBacklog } from '../backlog/rows/change-times';
+import { isWriteConflict } from '../database/driver-errors';
+import { transaction } from '../database/transaction';
 import { addOutcomeChange, OUTCOME_COLUMNS, type OutcomeColumns } from '../kept-figures/run-outcome';
+import { inStatusChange, OPEN_ITEM_COLUMNS, STATE_READ_COLUMNS, stampEndedAt, stampWaitSince } from '../run-state';
+import { adoptRow, changedColumns, readValue } from './run-read';
 
 /**
  * Writes `changed` and `extra` to the row with this id, on the condition that each changed column still holds the
@@ -54,4 +60,122 @@ export async function conditionalRunUpdate(
     await addOutcomeChange(manager, run.id, before);
   }
   return true;
+}
+
+/** The try lost to another writer, as a conditional update does: it goes again. */
+const LOST = Symbol('lost');
+/** The try found the run's backlog paused: it wrote nothing. */
+const REFUSED = Symbol('refused');
+
+/** The run as a try stored it, whether anything changed, and the columns it wrote, the state the open items gave included. */
+interface StoredChange {
+  run: RunEntity;
+  changed: boolean;
+  columns: string[];
+}
+
+/** What a run change needs: the database, time, the open items of a run and the dashboard notice. */
+export interface RunChangeDeps {
+  dataSource: DataSource;
+  clock: Clock;
+  openItems: { hold(manager: EntityManager, ref: { id: number }, row?: RunEntity): Promise<RunEntity | null> };
+  notify: (key: string, columns: readonly string[], row: RunEntity) => void;
+}
+
+type Admit = (manager: EntityManager, run: RunEntity) => Promise<boolean>;
+
+/** Whether a write of these columns changes the run's status or its stored state: such a write is a status change. */
+function changesStatus(columns: readonly string[]): boolean {
+  return columns.some((column) => column === 'status' || (STATE_READ_COLUMNS as readonly string[]).includes(column));
+}
+
+/**
+ * The write of `RunRepository.change`, with the state its open items give. Each try is one transaction: the read, the
+ * conditional update and the state. A try that lost, or whose read another process wrote under, goes again on the row
+ * as it is now. Quiet: no update time and no notice, and a run that is gone changes nothing. A try whose `admit`
+ * refuses the run, read as it is in the transaction, writes nothing and gives null.
+ */
+export async function writeRunChange(
+  deps: RunChangeDeps,
+  key: string,
+  apply: (run: RunEntity) => void,
+  quiet: boolean,
+  admit?: Admit,
+): Promise<RunEntity | null> {
+  const seen = { columns: [] as string[] };
+  for (let tries = 0; tries < 3; tries++) {
+    const done = await attempt(deps, key, apply, quiet, seen, admit).catch((error: unknown): typeof LOST => {
+      if (isWriteConflict(error)) return LOST;
+      throw error;
+    });
+    if (done === LOST) continue;
+    if (done === REFUSED) return null;
+    if (done?.changed && !quiet) deps.notify(key, seen.columns, done.run);
+    return done?.run ?? null;
+  }
+  throw new SwarmloopError(
+    `${key}: ${seen.columns.join(', ')} changed under every one of three tries; nothing was written`,
+  );
+}
+
+function attempt(
+  deps: RunChangeDeps,
+  key: string,
+  apply: (run: RunEntity) => void,
+  quiet: boolean,
+  seen: { columns: string[] },
+  admit?: Admit,
+): Promise<StoredChange | typeof LOST | typeof REFUSED | null> {
+  return transaction(deps.dataSource, async (manager) => {
+    const gone = () => new SwarmloopError(`${key}: the run is gone; nothing was written`);
+    const run = await manager.getRepository(RunEntity).findOne({ where: { key } });
+    if (!run) {
+      if (quiet) return null;
+      throw gone();
+    }
+    if (admit && !(await admit(manager, run))) return REFUSED;
+    apply(run);
+    stampWaitSince(run, deps.clock.iso());
+    stampEndedAt(run, deps.clock.iso());
+    const changed = changedColumns(run);
+    seen.columns = Object.keys(changed);
+    const store = () => storeChange(deps, manager, run, changed, quiet, seen.columns, gone);
+    const stored = await (changesStatus(seen.columns) ? inStatusChange(key, store) : store());
+    if (stored !== LOST && stored !== null) seen.columns = stored.columns;
+    return stored;
+  });
+}
+
+/**
+ * The conditional update of the changed columns, the state the open items give and the stored row, in the transaction
+ * that read the run. LOST when the update lost to another writer.
+ */
+async function storeChange(
+  deps: RunChangeDeps,
+  manager: EntityManager,
+  run: RunEntity,
+  changed: Partial<RunEntity>,
+  quiet: boolean,
+  columns: string[],
+  gone: () => Error,
+): Promise<StoredChange | typeof LOST | null> {
+  const updatedAt = deps.clock.iso();
+  const extra = quiet ? {} : { updatedAt };
+  if (columns.length > 0) {
+    if (!(await conditionalRunUpdate(manager, run, changed, (column) => readValue(run, column), extra))) {
+      return LOST;
+    }
+    if (!quiet) await touchBacklog(manager, run.backlogId, updatedAt);
+  }
+  const held = await deps.openItems.hold(manager, { id: run.id });
+  if (columns.length === 0 && !held) return { run, changed: false, columns };
+  // The state the open items give is written in the same transaction: it is part of what changed.
+  const all = held ? [...new Set([...columns, ...OPEN_ITEM_COLUMNS])] : columns;
+  const stored = await manager.getRepository(RunEntity).findOneBy({ id: run.id });
+  if (!stored) {
+    if (quiet) return null;
+    throw gone();
+  }
+  adoptRow(run, stored);
+  return { run, changed: true, columns: all };
 }

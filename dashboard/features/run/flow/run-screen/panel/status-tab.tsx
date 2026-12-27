@@ -66,14 +66,11 @@ export function StatusTab({
   flow,
   scope,
   now,
-  restartedAt,
 }: {
   flow: FlowView;
   /** The chosen step; null when the run has none, as a finished run. */
   scope: StepScope | null;
   now: number;
-  /** When the server restarted while this step's agent kept running; set only during that wait. */
-  restartedAt?: string;
 }): ReactElement | null {
   if (!scope) {
     return flow.status === 'done' ? <FinishedSummary flow={flow} /> : null;
@@ -87,7 +84,6 @@ export function StatusTab({
             runKey={flow.key}
             sentBack={scope.run.sentBack}
             cameBack={scope.run.cameBack}
-            restartedAt={loaded.facts.restartWait ? restartedAt : undefined}
             interruption={loaded.visit?.interruption}
           />
           {scope.run.current && !scope.run.sentBack ? <WaitCard flow={flow} /> : null}
@@ -108,7 +104,6 @@ export function StatusTab({
           <StepChart
             visit={loaded.visit}
             total={loaded.commands !== undefined}
-            restarted={loaded.facts.restartWait}
             filesRemoved={loaded.view.filesRemoved}
           />
         </>

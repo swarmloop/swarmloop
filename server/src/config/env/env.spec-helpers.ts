@@ -29,7 +29,6 @@ export function testEnv(overrides: Partial<SwarmloopEnv> = {}): SwarmloopEnv {
     STOP_GRACE_S: 10,
     RECONCILE_MS: 60_000,
     MERGE_WATCH_MIN: 5,
-    RECOVER_WAIT_MS: 600_000,
     LEGACY_RETAIN_DONE_DAYS: null,
     MIN_FREE_GB: 10,
     DOCKER_PRUNE: true,

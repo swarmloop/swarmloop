@@ -3,7 +3,6 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Tooltip from '@mui/material/Tooltip';
-import { restartWaitSentence } from '@contract/states/restart-wait';
 import { localTime } from '../../../lib/format/format';
 import { stepLabel } from '../status/phases';
 import { SLOT_WAIT, waitsForSlot } from '../check-commands';
@@ -93,7 +92,7 @@ export function StepCard({
   );
 }
 
-/** The words a card adds after its label: preparing, the note or the restart wait, and the attempt count. */
+/** The words a card adds after its label: preparing, the note, and the attempt count. */
 function StepNotes({ step }: { step: Step }): ReactElement {
   return (
     <>
@@ -102,9 +101,9 @@ function StepNotes({ step }: { step: Step }): ReactElement {
           preparing
         </Box>
       ) : null}
-      {step.note || step.restartedAt ? (
+      {step.note ? (
         <Box component="span" sx={{ fontSize: 10, color: 'text.secondary' }}>
-          {step.note ?? (step.restartedAt ? restartWaitSentence(step.restartedAt, localTime) : undefined)}
+          {step.note}
         </Box>
       ) : null}
       {step.status === 'again' ? (
