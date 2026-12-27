@@ -113,15 +113,44 @@ describe('continues', () => {
 
   it('counts loop visits after a manual mark and ignores the earlier ones', () => {
     const stats = [
+      { id: 9, step: 'code-review-requirements' },
       { id: 10, step: 'code-review' },
-      { id: 11, step: 'code-review' },
+      { id: 11, step: 'code-review-requirements' },
       { id: 12, step: 'code-review' },
-      { id: 13, step: 'code-review' },
+      { id: 13, step: 'code-review-requirements' },
+      { id: 14, step: 'code-review' },
+      { id: 15, step: 'code-review-requirements' },
+      { id: 16, step: 'code-review' },
     ];
     expect(loopMark('12\n')).toBe(12);
     expect(loopMark(null)).toBe(0);
-    expect(countedVisits(stats, 'code-review', 12)).toBe(1);
+    expect(countedVisits(stats, 'code-review', 12)).toBe(2);
     expect(countedVisits(stats, 'code-review', 0)).toBe(4);
+  });
+
+  /** Rounds that each asked the planner: a reviewer's row, the visit that ran it, then the visit that only took the answer. */
+  const asking = (rounds: number) =>
+    Array.from({ length: rounds }).flatMap((_, round) => [
+      { id: 3 * round + 1, step: 'code-review-requirements' },
+      { id: 3 * round + 2, step: 'code-review' },
+      { id: 3 * round + 3, step: 'code-review' },
+    ]);
+
+  it('counts a code-review visit only when it ran a reviewer, so the limit comes at the tenth round', () => {
+    const run = { status: 'waiting' as const, currentStep: 'code-review' };
+    expect(countedVisits(asking(10), 'code-review', 0)).toBe(10);
+    expect(autoContinues('implement-improve', run, countedVisits(asking(5), 'code-review', 0), 10)).toBe('code-review');
+    expect(autoContinues('implement-improve', run, countedVisits(asking(10), 'code-review', 0), 10)).toBeNull();
+  });
+
+  it('does not count a code-review visit that ran no reviewer, such as the report alone', () => {
+    const stats = [
+      { id: 1, step: 'code-review-requirements' },
+      { id: 2, step: 'code-review' },
+      { id: 3, step: 'code-review-report' },
+      { id: 4, step: 'code-review' },
+    ];
+    expect(countedVisits(stats, 'code-review', 0)).toBe(1);
   });
 
   it('counts a failed visit that was recorded as the mark', () => {

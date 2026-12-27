@@ -5,6 +5,8 @@ import type { Clock } from '../../../core/clock';
 import type { CheckCommandEntity, DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import type { LiveChange, StepEventChange } from '../../../live/change';
 import { LiveWatches } from '../../../live/watch-registry';
+import type { ReviewResult } from '../../../agent-result/definitions/review';
+import { ARTIFACTS, reviewResultOf } from '../../../steps/contract/artifacts';
 import type { StepDetailSources } from '../step-detail';
 import { recordedDocuments, storedDocument } from './part-watch.spec-helpers';
 import { stepWatch } from './step-watch';
@@ -350,6 +352,40 @@ describe('the step watch', () => {
       asked.length = 0;
       await watches.onBatch([documentChange('implementation', 4)], []);
       expect(asked).toEqual([]);
+    });
+  });
+
+  describe('for the code review, after a return of a visit that stored a ruled-out review as ok', () => {
+    const PASSED: ReviewResult = {
+      decision: 'ok',
+      review: 'Fine.',
+      summary: ['ok'],
+      reason: 'The planner ruled the finding out.',
+    };
+    const reviewDocument = (id: number, stepStatId: number): DocumentEntity => {
+      const stored = reviewResultOf('requirements');
+      return document(id, stored.kind, stepStatId, stored.format(PASSED));
+    };
+    const returnDocument = (id: number, stepStatId: number): DocumentEntity =>
+      document(id, ARTIFACTS.return.kind, stepStatId, '## requirements\nThe finding holds.\n');
+    it('shows the visit as returned on the first read, not as done', async () => {
+      const { watches, sent, db, query } = setup({ step: 'code-review' });
+      db.documents.push(reviewDocument(3, 12), returnDocument(4, 12));
+      await watches.watch('s', 'step', query);
+      const view = (sent[0].part as { view: StepView }).view;
+      expect(view.visits[1]).toMatchObject({ status: 'returned', decision: 'decision: return' });
+    });
+
+    it('shows the visit as returned when its return is written after the first read', async () => {
+      const { watches, sent, asked, db, query } = setup({ step: 'code-review' });
+      db.documents.push(reviewDocument(3, 12));
+      await watches.watch('s', 'step', query);
+      expect((sent[0].part as { view: StepView }).view.visits[1]).toMatchObject({ status: 'done' });
+      asked.length = 0;
+      db.documents.push(returnDocument(4, 12));
+      await watches.onBatch([documentChange(ARTIFACTS.return.kind, 4)], []);
+      expect(asked).toEqual(['ids 4', 'report']);
+      expect(visitsOf(sent[1].part)[1]).toMatchObject({ status: 'returned', decision: 'decision: return' });
     });
   });
 });

@@ -76,6 +76,8 @@ interface ReviewLaunch extends EffortFields {
   check?: (value: unknown) => string[];
   /** The reviewer may ask the planner: the run has a planner of its own. */
   mayAsk: boolean;
+  /** The findings the run's planner ruled out, which the continue prompts list as decided. */
+  decided: { heading: string; body: string }[];
 }
 
 export interface Usage {
@@ -124,7 +126,7 @@ function resumedPrompt(
 ): string {
   const { fix, plan, returned, retry, received, completed } = round;
   const name = job.reviewer.name;
-  if (retry && !completed) return reviewContinue(name, received);
+  if (retry && !completed) return reviewContinue(name, received, job.decided);
   return reviewResume(
     name,
     fix.implement,
@@ -134,6 +136,7 @@ function resumedPrompt(
     received,
     job.exchange ?? undefined,
     job.outside,
+    job.decided,
   );
 }
 
@@ -179,6 +182,7 @@ export async function runJob(
       answerErrors: await storedAnswerErrors(deps, opened.run.id, step),
       check: job.check,
       mayAsk: job.mayAsk,
+      decided: job.decided,
     },
     auto,
     fresh,
@@ -272,7 +276,7 @@ async function launchReview(
       helpers: job.helpers,
       timeLimitMs: env.CODE_REVIEW_TIMEOUT_MS,
       prompt: job.prompt,
-      continuePrompt: reviewContinue(job.reviewer.name),
+      continuePrompt: reviewContinue(job.reviewer.name, undefined, job.decided),
       workspace: job.mounts[0]?.containerPath ?? '/work',
       mounts: job.mounts,
       auto,
