@@ -23,13 +23,15 @@ describe('review asks', () => {
   const finished = [
     { reviewer: { name: 'requirements' }, parsed: { kind: 'r', decision: 'return', body: '', result } },
   ] as unknown as Finished[];
-  const exchanges = new Map<string, Exchange>([['requirements', { finding: points.join('\n'), answer: null }]]);
+  const exchanges = new Map<string, Exchange>([
+    ['requirements', { finding: 'The finding of the round before.', answer: null }],
+  ]);
 
-  it('names only the missing point of a 50-point review, and keeps the question text as it was', () => {
+  it('names only the missing point of a 50-point review, and asks about the finding of this round', () => {
     const [ask] = reviewAsks(exchanges, finished, ASKED_AT);
 
     expect(ask.question).toBe(
-      `requirements still returns: ${points.join(' ')} Implement answered: nothing. Which holds? (asked ${ASKED_AT})`,
+      `requirements still returns: ${points.join(' ')} Implement answered the finding before: nothing. Which holds? (asked ${ASKED_AT})`,
     );
     expect(ask.parts.sides).toEqual([
       { who: 'requirements', text: 'Do 4 is missing: the skill does not point to project-base.md' },
