@@ -95,7 +95,7 @@ describe('judgedLooks of a page with an approved picture', () => {
     const { config, mounts, documents, runs } = await epicWithLook();
     const part = run('PROJ-1-a', { id: 8, parentRunId: EPIC_ID, taskId: 'a' });
     const path = '/work/brief/epics/PROJ-1/attachments/overview.png';
-    expect(await judgedLooks({ config, runs, documents }, part, mounts, ['overview'])).toEqual([
+    expect(await judgedLooks({ config, runs, documents }, part, mounts, [], ['overview'])).toEqual([
       { page: 'overview', pictures: [path], renders: [{ width: 1440, height: 900, scheme: 'light', path }] },
     ]);
   });
@@ -103,7 +103,7 @@ describe('judgedLooks of a page with an approved picture', () => {
   it("does not pair a part with its epic's picture of a page its brief does not name", async () => {
     const { config, mounts, documents, runs } = await epicWithLook();
     const other = run('PROJ-1-b', { id: 9, parentRunId: EPIC_ID, taskId: 'b' });
-    expect(await judgedLooks({ config, runs, documents }, other, mounts, ['overview'])).toEqual([]);
+    expect(await judgedLooks({ config, runs, documents }, other, mounts, [], ['overview'])).toEqual([]);
   });
 
   it('pairs a page with every approved picture given for it, the whole page and its pieces, each at the first size', async () => {
@@ -120,7 +120,7 @@ describe('judgedLooks of a page with an approved picture', () => {
       ],
     } as never);
     const documents = documentsOf({ 'PROJ-1': { plan_result: planResult } });
-    expect(await judgedLooks({ config, runs, documents }, epic, mounts, ['overview'])).toEqual([
+    expect(await judgedLooks({ config, runs, documents }, epic, mounts, [], ['overview'])).toEqual([
       {
         page: 'overview',
         pictures: [PICTURE, panel],
@@ -134,7 +134,7 @@ describe('judgedLooks of a page with an approved picture', () => {
 
   it('pairs the epic with its own picture, whoever drew what', async () => {
     const { config, mounts, documents, runs, epic } = await epicWithLook();
-    expect(await judgedLooks({ config, runs, documents }, epic, mounts, ['overview'])).toEqual([
+    expect(await judgedLooks({ config, runs, documents }, epic, mounts, [], ['overview'])).toEqual([
       {
         page: 'overview',
         pictures: [PICTURE],
@@ -152,15 +152,15 @@ describe('judgedLooks of a page with an approved picture', () => {
       approvedLooks: [{ page: 'overview', picture: PICTURE, scheme: 'dark' }],
     } as never);
     const documents = documentsOf({ 'PROJ-1': { plan_result: planResult } });
-    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, ['overview']);
+    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, [], ['overview']);
     expect(looks[0]?.renders).toEqual([{ width: 1440, height: 900, scheme: 'dark', path: PICTURE }]);
   });
 
   it('judges a run outside the epic against nothing new, and a page the brief did not ask to check not at all', async () => {
     const { config, mounts, documents, runs, epic } = await epicWithLook();
     const outside = run('PROJ-2', { id: 9 });
-    expect(await judgedLooks({ config, runs, documents }, outside, mounts, ['overview'])).toEqual([]);
-    expect(await judgedLooks({ config, runs, documents }, epic, mounts, ['run'])).toEqual([]);
+    expect(await judgedLooks({ config, runs, documents }, outside, mounts, [], ['overview'])).toEqual([]);
+    expect(await judgedLooks({ config, runs, documents }, epic, mounts, [], ['run'])).toEqual([]);
   });
 
   /** A picture file of the epic `PROJ-1`, written under its attachments; its path as the epic sees it. */
@@ -184,7 +184,7 @@ describe('judgedLooks of a page with an approved picture', () => {
   it('pairs a picture that names no size at the first size, and a page-level render names no state', async () => {
     const { config, mounts, runs, epic } = await epicWithLook();
     const documents = looksOf([{ page: 'overview', picture: PICTURE }]);
-    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, ['overview']);
+    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, [], ['overview']);
     expect(looks[0]?.renders).toEqual([{ width: 1440, height: 900, scheme: 'light', path: PICTURE }]);
     expect(looks[0]?.renders[0]).not.toHaveProperty('state');
   });
@@ -193,7 +193,7 @@ describe('judgedLooks of a page with an approved picture', () => {
     const { config, mounts, runs, epic } = await epicWithLook();
     const drawn = attach(config, 'overview-drawn.png');
     const documents = looksOf([{ page: 'overview', picture: drawn, scheme: 'dark', width: 390, height: 844 }]);
-    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, ['overview']);
+    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, [], ['overview']);
     expect(looks[0]?.renders).toEqual([{ width: 390, height: 844, scheme: 'dark', path: drawn }]);
   });
 
@@ -201,7 +201,7 @@ describe('judgedLooks of a page with an approved picture', () => {
     const { config, mounts, runs, epic } = await epicWithLook();
     const menu = attach(config, 'menu-open.png');
     const documents = looksOf([{ page: 'overview', picture: menu, state: 'menu-open' }]);
-    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, ['overview']);
+    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, [], ['overview']);
     expect(looks[0]?.renders).toEqual([{ width: 1440, height: 900, scheme: 'light', path: menu, state: 'menu-open' }]);
   });
 
@@ -214,7 +214,7 @@ describe('judgedLooks of a page with an approved picture', () => {
       { page: 'overview', picture: drawn, scheme: 'dark', width: 390, height: 844 },
       { page: 'overview', picture: menu, state: 'menu-open' },
     ]);
-    expect(await judgedLooks({ config, runs, documents }, epic, mounts, ['overview'])).toEqual([
+    expect(await judgedLooks({ config, runs, documents }, epic, mounts, [], ['overview'])).toEqual([
       {
         page: 'overview',
         pictures: [PICTURE, drawn, menu],
@@ -230,7 +230,7 @@ describe('judgedLooks of a page with an approved picture', () => {
   it('judges no look from a changed mockup file', async () => {
     const { config, mounts, documents, runs, epic, clone } = await epicWithLook();
     writeFileSync(join(clone, 'design', 'mockups', 'run.html'), '<h1>Run, wider</h1>');
-    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, ['overview', 'run']);
+    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, [], ['overview', 'run']);
     expect(looks.map((look) => look.page)).toEqual(['overview']);
   });
 });

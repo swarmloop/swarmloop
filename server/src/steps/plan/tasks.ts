@@ -9,7 +9,7 @@ import type { SwarmloopEnv } from '../../config/env/env';
 import { keepAfter, keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
 import { sharedFiles, type DocsLists, type TaskFiles } from '../shared/subtasks/file-overlap';
 
-interface TaskGraph {
+export interface TaskGraph {
   contract: string;
   tasks: Subtask[];
   /** One line per dependency the server added, in the form of the contract's `decisions:`. */
@@ -65,8 +65,11 @@ export function taskErrors(value: SplitFields, limits: TaskLimits): string[] {
   return errors;
 }
 
-/** The task graph of a checked split answer, with the dependencies the server adds for shared files. */
-export function buildGraph(value: SplitFields, docs: DocsLists): TaskGraph {
+/**
+ * The task graph of a checked split answer, with the dependencies the server adds for shared files. The started tasks
+ * (`started`, by id) count as earlier than the planned ones and gain no dependency.
+ */
+export function buildGraph(value: SplitFields, docs: DocsLists, started: ReadonlySet<string> = new Set()): TaskGraph {
   const tasks: Subtask[] = value.tasks.map((task) => ({
     id: task.id,
     title: task.title,
@@ -80,7 +83,7 @@ export function buildGraph(value: SplitFields, docs: DocsLists): TaskGraph {
   return {
     contract: renderContract(value.contract),
     tasks,
-    decisions: chainSharedFiles(tasks, docs),
+    decisions: chainSharedFiles(tasks, docs, started),
     keep: value.keep,
   };
 }

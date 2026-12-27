@@ -2,8 +2,8 @@ import type { DocumentRepository } from '../../../history/documents/document.rep
 import { ARTIFACTS } from '../../contract/artifacts';
 import { MergeMarks } from './merge-marks';
 
-/** A run whose documents are a plan with the given items, and its commit note when one is given. */
-function marks(items: string[], commit: string | null = null): MergeMarks {
+/** A run whose documents are a plan with the given items, and its commit note and merged files when given. */
+function marks(items: string[], commit: string | null = null, merged: string | null = null): MergeMarks {
   const body = ARTIFACTS.planResult.format({
     summary: [],
     plan: items,
@@ -15,6 +15,7 @@ function marks(items: string[], commit: string | null = null): MergeMarks {
   const documents = {
     latestBody: async (_key: string, kind: string) => {
       if (kind === ARTIFACTS.planResult.kind) return body;
+      if (kind === ARTIFACTS.mergedFiles.kind) return merged;
       return kind === ARTIFACTS.commit.kind ? commit : null;
     },
     latestDocument: async (_key: string, kind: string) =>
@@ -22,6 +23,15 @@ function marks(items: string[], commit: string | null = null): MergeMarks {
   } as unknown as DocumentRepository;
   return new MergeMarks(documents);
 }
+
+describe('MergeMarks.subtaskMarks', () => {
+  it('names the merged files of a part outside its planned files, with the repositories of its run', async () => {
+    const part = marks(['Do it - proof: x'], null, 'web/src/a.ts\napi/src/b.ts');
+    expect(await part.subtaskMarks('K', { files: ['src/a.ts'] }, ['web', 'api'])).toEqual([
+      'its merge request changed files outside its plan: api/src/b.ts',
+    ]);
+  });
+});
 
 describe('MergeMarks.taskMarks', () => {
   it('names a commit path with its repository when the run has several, though only one of them merged', async () => {
@@ -65,5 +75,22 @@ describe('MergeMarks.outsideOwn', () => {
     expect(await several.outsideOwn('K', { files: ['web/a.ts'] }, ['web/a.ts', 'api/a.ts'], ['web', 'api'])).toEqual([
       'api/a.ts',
     ]);
+  });
+
+  it('matches a planned entry that names no repository with the merged file of one repository of several', async () => {
+    const planned = marks(['Do it - proof: x']);
+    expect(await planned.outsideOwn('K', { files: ['src/a.ts'] }, ['web/src/a.ts'], ['web', 'api'])).toEqual([]);
+  });
+
+  it('keeps a planned file inside when a second repository is added to a run whose files were written for one', async () => {
+    const planned = marks(['Do it - proof: x']);
+    expect(await planned.outsideOwn('K', { files: ['src/a.ts'] }, ['src/a.ts'], ['web'])).toEqual([]);
+    expect(await planned.outsideOwn('K', { files: ['src/a.ts'] }, ['web/src/a.ts'], ['web', 'api'])).toEqual([]);
+  });
+
+  it('counts a planned unnamed file inside for each repository of several that merged it', async () => {
+    const planned = marks(['Do it - proof: x']);
+    const changed = ['web/src/a.ts', 'api/src/a.ts', 'api/other.ts'];
+    expect(await planned.outsideOwn('K', { files: ['src/a.ts'] }, changed, ['web', 'api'])).toEqual(['api/other.ts']);
   });
 });

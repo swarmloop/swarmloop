@@ -1,4 +1,4 @@
-import { filesOverlap, isDoc, sameFile, sharedFiles, type DocsLists } from './file-overlap';
+import { filesOverlap, isDoc, listsFile, sameFile, sharedFiles, type DocsLists } from './file-overlap';
 
 /** The files of a task, with the repositories it names (none for a part). */
 const task = (files: string[], repositories?: string[]) => ({ files, repositories });
@@ -33,9 +33,40 @@ describe('sameFile', () => {
   });
 
   it('reads an entry as written when the run has several repositories', () => {
-    expect(sameFile('web/a.ts', 'a.ts', ['web', 'api'])).toBe(false);
     expect(sameFile('web/a.ts', 'web/a.ts', ['web', 'api'])).toBe(true);
     expect(sameFile('web/a.ts', 'api/a.ts', ['web', 'api'])).toBe(false);
+  });
+
+  it('reads an entry that names no repository under each repository when the run has several', () => {
+    expect(sameFile('web/a.ts', 'a.ts', ['web', 'api'])).toBe(true);
+    expect(sameFile('a.ts', 'api/a.ts', ['web', 'api'])).toBe(true);
+    expect(sameFile('web/server/x.ts', 'server/x.ts', ['web', 'api'])).toBe(true);
+    expect(sameFile('api/a.ts', 'web/a.ts', ['web', 'api'])).toBe(false);
+  });
+});
+
+describe('listsFile', () => {
+  it('covers a file as sameFile does when the run has one repository', () => {
+    expect(listsFile(['web/a.ts'], 'a.ts', ['web'])).toBe(true);
+    expect(listsFile(['a.ts'], 'web/a.ts', ['web'])).toBe(true);
+    expect(listsFile(['b.ts'], 'a.ts', ['web'])).toBe(false);
+  });
+
+  it('covers a file that names its repository by itself or by the unnamed entry, when the run has several', () => {
+    expect(listsFile(['web/a.ts'], 'web/a.ts', ['web', 'api'])).toBe(true);
+    expect(listsFile(['a.ts'], 'web/a.ts', ['web', 'api'])).toBe(true);
+    expect(listsFile(['api/a.ts'], 'web/a.ts', ['web', 'api'])).toBe(false);
+  });
+
+  it('covers an unnamed file when the list holds it unnamed or names it under every repository, when the run has several', () => {
+    expect(listsFile(['a.ts'], 'a.ts', ['web', 'api'])).toBe(true);
+    expect(listsFile(['web/a.ts', 'api/a.ts'], 'a.ts', ['web', 'api'])).toBe(true);
+    expect(listsFile(['web/a.ts'], 'a.ts', ['web', 'api'])).toBe(false);
+  });
+
+  it('covers an entry as written when the run has no repository', () => {
+    expect(listsFile(['a.ts'], 'a.ts', [])).toBe(true);
+    expect(listsFile(['web/a.ts'], 'a.ts', [])).toBe(false);
   });
 });
 
@@ -123,10 +154,24 @@ describe('sharedFiles', () => {
     expect(sharedFiles(task(['docs/x.md']), task(['docs/x.md']), docs)).toEqual(['docs/x.md']);
   });
 
-  it('compares an entry as written when the map holds one repository, even when it starts with its name', () => {
+  it('reads an entry that starts with the name of the one repository both as written and as the bare file', () => {
+    const docs = lists({ web: ['docs/'] });
+    expect(sharedFiles(task(['web/x.ts']), task(['x.ts']), docs)).toEqual(['web/x.ts']);
+    expect(sharedFiles(task(['x.ts']), task(['web/x.ts']), docs)).toEqual(['x.ts']);
+    expect(sharedFiles(task(['web/docs/x.md']), task(['web/docs/x.md']), docs)).toEqual([]);
+  });
+
+  it('ties the folder named like the one repository with a file under it, with or without its slash', () => {
     const docs = lists({ web: [] });
-    expect(sharedFiles(task(['web/x.ts']), task(['x.ts']), docs)).toEqual([]);
-    expect(sharedFiles(task(['web/x.ts']), task(['web/x.ts']), docs)).toEqual(['web/x.ts']);
+    expect(sharedFiles(task(['web']), task(['web/x.ts']), docs)).toEqual(['web/x.ts']);
+    expect(sharedFiles(task(['web/']), task(['web/x.ts']), docs)).toEqual(['web/x.ts']);
+    expect(sharedFiles(task(['web/']), task(['x.ts']), docs)).toEqual([]);
+  });
+
+  it('ties nothing for a doc under a folder named like the one repository, with or without its name in front', () => {
+    const docs = lists({ docs: ['docs/'] });
+    expect(sharedFiles(task(['docs/guide.md']), task(['docs/guide.md']), docs)).toEqual([]);
+    expect(sharedFiles(task(['docs/guide.md']), task(['docs/docs/guide.md']), docs)).toEqual([]);
   });
 
   it('compares entries as written when the map is empty', () => {

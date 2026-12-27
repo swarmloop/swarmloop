@@ -376,6 +376,19 @@ describe('shared files', () => {
     expect(result.depends).toEqual({ a: [], b: ['a'] });
   });
 
+  it('ties a part that names a file with the one repository in front to a part that names it bare', () => {
+    const docs = docsOf({ web: [] });
+    const result = stored([task('a', [], ['web/x.ts']), task('b', [], ['x.ts'])], docs);
+    expect(result.depends).toEqual({ a: [], b: ['a'] });
+    expect(result.contract).toContain('b depends on a: both change x.ts');
+  });
+
+  it('ties no part through a doc file that the one repository lists with its name in front', () => {
+    const docs = docsOf({ web: ['docs/'] });
+    const result = stored([task('a', [], ['web/docs/x.md']), task('b', [], ['web/docs/x.md'])], docs);
+    expect(result.depends).toEqual({ a: [], b: [] });
+  });
+
   it('leaves two started tasks that share a file as they are', () => {
     const [a, b] = [plain('a', ['x.ts']), plain('b', ['x.ts'])];
     expect(chainSharedFiles([a, b], new Map(), new Set(['a', 'b']))).toEqual([]);

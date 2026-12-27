@@ -7,9 +7,13 @@ import { holdOrRefuse } from '../actions/task-claim';
 import { TaskMoves } from '../actions/task-moves';
 import { isStarted } from './task-rules';
 import type { PassState } from './tick/pass-state';
+import { listsFile } from '../../../steps/shared/subtasks/file-overlap';
 
 /** The name the decisions of the chain carry when no person made the change. */
 const ACTOR = 'swarmloop';
+
+/** Whether the task's files already cover the file, read with its repositories (see `listsFile`). */
+const namesFile = (task: BacklogTaskRecord, file: string): boolean => listsFile(task.files, file, task.repositories);
 
 /**
  * An epic's task in the backlog names the files of its brief and every file its parts name, so the file chain sees what
@@ -41,16 +45,14 @@ export class EpicFiles {
   /** Adds the files the parts of the task's run name and the task lacks, the parts as the pass read them; true when the task was saved with more. */
   private async grow(backlog: BacklogRecord, task: BacklogTaskRecord, state: PassState): Promise<boolean> {
     const parts = parseSubtasks(state.bodyOf(task.runKey as string, SUBTASKS_KIND));
-    const missing = [...new Set(parts.flatMap((part) => part.files ?? []))].filter(
-      (file) => !task.files.includes(file),
-    );
+    const missing = [...new Set(parts.flatMap((part) => part.files ?? []))].filter((file) => !namesFile(task, file));
     if (missing.length === 0) return false;
     return this.attempt(backlog, task.slug, async () => {
       const saved = await this.support.write(undefined, async (writers) => {
         // The task is read again in the write: a skip or a merge OK that landed since the pass read it is kept.
         const current = (await writers.tasks(task.backlogId)).find(({ id }) => id === task.id) ?? task;
         await holdOrRefuse(writers, [current]);
-        const added = missing.filter((file) => !current.files.includes(file));
+        const added = missing.filter((file) => !namesFile(current, file));
         return writers.saveTask({ ...current, files: [...current.files, ...added] });
       });
       state.saved(saved);
