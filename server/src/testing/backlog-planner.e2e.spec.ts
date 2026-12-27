@@ -161,26 +161,26 @@ describe('a backlog of two repositories is planned, run and accepted through the
     return join(home, 'briefs', 'tasks', `${slug}.md`);
   }
 
-  /** Every pass: the scheduler starts and merges, each run it started is delivered, and the server's own pass runs. */
+  /**
+   * Every pass: the scheduler starts and merges, and each run it started is delivered. The pass ends once the backlog
+   * records the milestone ready: a merge's main reads pending until a later pass reads it green, so the milestone is
+   * ready only after that pass, not at the merge.
+   */
   async function drive(id: number): Promise<void> {
     const { scheduler } = flow.backlog();
     const delivered = new Set<string>();
     for (let round = 0; round < ROUNDS; round++) {
       await scheduler.tick();
-      const tasks = await backlogs().tasks(id);
-      if (tasks.every((task) => task.status === 'merged')) {
-        // The pass that merged the last task reads its main while the new head is pending; the next pass reads it green.
-        await scheduler.tick();
-        return;
-      }
-      for (const task of tasks) {
+      const events = await backlogs().events(id, 100);
+      if (events.some((event) => event.kind === 'milestone-ready')) return;
+      for (const task of await backlogs().tasks(id)) {
         if (task.runKey === null || delivered.has(task.runKey) || !(await runs().findRun(task.runKey))) continue;
         await deliver(task.slug, task.repositories[0], task.runKey);
         delivered.add(task.runKey);
       }
       await flow.tick();
     }
-    throw new Error(`the tasks did not all merge in ${ROUNDS} passes`);
+    throw new Error(`the milestone was not ready in ${ROUNDS} passes`);
   }
 
   it('proposes on a message, starts only on the owner, and accepts the milestone with no other person', async () => {
