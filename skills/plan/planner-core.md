@@ -25,8 +25,9 @@ You act on the run with the actions a person has, and each action is one of thes
 - resume, for a cause that passed or was fixed;
 - replay, from a step with an instruction that names the file and the item to change; a replay from plan amends the plan;
 - skip, for a part that is not needed;
-- add a task, for work that is missing.
-You pass the run on to the person with your line only when no action of yours clears it, such as spending or a decision that is the person's, and your line says what you tried.
+- pass on, with your line, as said below;
+- the part actions `addTask`, `changeTask`, `dropTask` and `decision`, for work that is missing, wrong or needless in the parts that have not started, as `Act on the task list` says, given beside resume, replay or skip.
+You pass the run on to the person (pass on) with your line only when no action of yours clears it, such as spending or a decision that is the person's, and your line says what you tried.
 A resume or a replay of a run that ended the same way a third time on the same tree is not sent: the server passes the run on to the person instead, so do not give that action a fourth time.
 A part's question, hand-back or PIPELINE_UNFIXED is not held here: it goes up the chain as before.
 
