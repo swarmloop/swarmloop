@@ -27,8 +27,8 @@ describe('question parts', () => {
     ];
     const parts = reviewParts(
       'requirements',
-      { finding: '1. Do 3 met\n2. Do 4 missing', answer: null },
-      result({ requirements }),
+      null,
+      result({ requirements, review: '1. Do 3 met\n2. Do 4 missing' }),
       ASKED_AT,
     );
 
@@ -47,8 +47,8 @@ describe('question parts', () => {
   it('falls back to the reason of the reviewer and shows the answer of implement', () => {
     const parts = reviewParts(
       'quality',
-      { finding: 'f', answer: ' It is on purpose. ' },
-      result({ reason: 'still wrong' }),
+      ' It is on purpose. ',
+      result({ reason: 'still wrong', review: 'The review of this round.' }),
       ASKED_AT,
     );
 
@@ -57,15 +57,14 @@ describe('question parts', () => {
       { who: 'quality', text: 'still wrong' },
       { who: 'implement', text: 'It is on purpose.' },
     ]);
+    expect(parts.full).toBe('The review of this round.');
   });
 
   it('says who asked: the task of a handed-up question and the reviewer of a review question', () => {
     const handedUp = askedQuestion('a', 'Which one?', ASKED_AT).parts;
     expect(handedUp.asker).toBe('subtask:a');
     expect(handedUp.entry).toBeUndefined();
-    expect(reviewParts('quality', { finding: 'f', answer: null }, result({}), ASKED_AT).asker).toBe(
-      'code-review-quality',
-    );
+    expect(reviewParts('quality', null, result({}), ASKED_AT).asker).toBe('code-review-quality');
   });
 
   it('gives a subtask question the planner side and no full text', () => {
