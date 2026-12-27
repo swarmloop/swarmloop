@@ -55,8 +55,10 @@ vi.mock('../shell', async () => {
   const panel = await import('../shell/side-panel/use-side-panel');
   const { SidePanelProvider } = await import('../shell/side-panel/side-panel');
   const { useBacklogFigures } = await import('../shell/use-backlog-figures');
+  const { defaultBacklog } = await import('../shell/use-selected-backlog');
   return {
     ConfirmDialog,
+    defaultBacklog,
     useBacklogFigures,
     SidePanelProvider,
     useSidePanel: panel.useSidePanel,
@@ -133,10 +135,24 @@ describe('BacklogScreen', () => {
     expect(await screen.findByRole('status', { name: 'Loading the board' })).toBeInTheDocument();
   });
 
-  it('shows an alert when the figures hold no entry for the backlog', async () => {
-    render(<BacklogScreen name="unknown" />, { wrapper: Wrapper });
+  it('sends the backlog it shows to the default one once the figures no longer list it', async () => {
+    window.history.replaceState(null, '', '/backlogs/swarmloop');
+    const list = backlogFiguresView();
+    vi.mocked(getBacklogFigures).mockResolvedValue({
+      ...list,
+      backlogs: list.backlogs.filter((entry) => entry.backlog !== 'swarmloop'),
+    });
+    render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The figures of this backlog are not known yet.');
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs/inshop-crm-legacy-rewrite'));
+  });
+
+  it('sends the backlog to the list when the figures hold no backlog', async () => {
+    window.history.replaceState(null, '', '/backlogs/swarmloop');
+    vi.mocked(getBacklogFigures).mockResolvedValue({ ...backlogFiguresView(), backlogs: [] });
+    render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
+
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs'));
   });
 
   it('shows the alert when the figures cannot be read', async () => {

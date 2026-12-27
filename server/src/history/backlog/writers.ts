@@ -152,7 +152,7 @@ export function toBacklog(row: BacklogEntity): BacklogRecord {
 /** The columns `saveBacklog` writes: the change times are left to `touchBacklog` and `noteMessage`, so a stale record never moves them back. */
 function fromBacklog(
   record: BacklogInput & Partial<BacklogRecord>,
-): Omit<BacklogEntity, 'changedAt' | 'lastMessageAt'> {
+): Omit<BacklogEntity, 'changedAt' | 'lastMessageAt' | 'deleting'> {
   // A record read earlier carries the times it read; they are never written back.
   const { changedAt: _changed, lastMessageAt: _message, ...fields } = record;
   return { id: record.id as number, ...fields, repositories: JSON.stringify(record.repositories) };
@@ -282,7 +282,7 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
     (await manager.find(MilestoneEntity, { where: { backlogId }, order: { number: 'ASC' } })).map(toMilestone);
   return {
     async saveBacklog(record) {
-      const saved = await saveRow<BacklogEntity, 'changedAt' | 'lastMessageAt'>(
+      const saved = await saveRow<BacklogEntity, 'changedAt' | 'lastMessageAt' | 'deleting'>(
         manager,
         BacklogEntity,
         fromBacklog(record),
@@ -366,7 +366,7 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
     },
     ...messageWritersOn(manager),
     async findBacklog(name) {
-      const row = await manager.findOne(BacklogEntity, { where: { name } });
+      const row = await manager.findOne(BacklogEntity, { where: { name, deleting: false } });
       return row ? toBacklog(row) : null;
     },
     milestones,

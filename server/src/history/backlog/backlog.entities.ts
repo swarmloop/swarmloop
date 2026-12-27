@@ -36,6 +36,10 @@ export class BacklogEntity {
   /** The highest milestone number the backlog gave; only `claimMilestoneNumber` writes it, so no save puts an older one back. */
   @Column({ name: 'last_milestone_number', type: 'bigint', default: 0, insert: false, update: false, select: false })
   lastMilestoneNumber?: string;
+
+  /** Set when the owner deletes the backlog: the reads hide it and its removal runs. Only `markDeleting` writes it. */
+  @Column({ type: 'boolean', default: false, insert: false, update: false, select: false })
+  deleting!: boolean;
 }
 
 @Entity('backlog_milestones')

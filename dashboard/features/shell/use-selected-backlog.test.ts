@@ -43,6 +43,10 @@ describe('useSelectedBacklog', () => {
     expect(result.current.name).toBe('swarmloop');
   });
 
+  it('gives the default backlog for a name on /backlogs/<name> that the list does not hold', async () => {
+    expect((await selected('/backlogs/unknown', 'in=billing')).current.name).toBe('inshop-crm-legacy-rewrite');
+  });
+
   it('takes the `in` word elsewhere when it names a backlog', async () => {
     const result = await selected('/runs', 'in=billing');
     expect(result.current.name).toBe('billing');

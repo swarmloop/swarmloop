@@ -7,7 +7,8 @@ import { receive } from '../../test/environment/fake-socket';
 import { backlogView, chatMessage, summaryOf } from '../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
-import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../shell';
+import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel } from '../shell';
+import { PlannerPanel } from './chat-panel';
 import { PlannerButton } from './header-button';
 import { usePlannerTarget } from './use-planner-dot';
 
@@ -125,6 +126,30 @@ describe('PlannerButton', () => {
 
     expect(getBacklog).not.toHaveBeenCalled();
     expect(getBacklogChat).not.toHaveBeenCalled();
+  });
+
+  it('plans with a listed backlog when the open panel names one the list does not hold', async () => {
+    window.history.replaceState(null, '', '/runs?planner=gone');
+    show();
+    expect(await screen.findByText('target swarmloop')).toBeInTheDocument();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('moves an open panel that names a backlog the list does not hold to the listed one, in its address', async () => {
+    window.history.replaceState(null, '', '/runs?planner=gone&about=a');
+    render(
+      <QueryWrapper>
+        <LiveBridgeProvider>
+          <SidePanelProvider>
+            <SidePanelHost />
+            <PlannerPanel />
+          </SidePanelProvider>
+        </LiveBridgeProvider>
+      </QueryWrapper>,
+    );
+    await vi.waitFor(() => expect(window.location.search).toBe('?planner=swarmloop'));
+    expect(screen.queryByText('gone')).toBeNull();
+    window.history.replaceState(null, '', '/');
   });
 
   it('shows no dot without a backlog', async () => {

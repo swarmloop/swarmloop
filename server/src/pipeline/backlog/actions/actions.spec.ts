@@ -232,6 +232,14 @@ describe('BacklogActions', () => {
       expect(await harness.queries.list()).toEqual([]);
     }));
 
+  it('hides a backlog marked for deletion and refuses its name until it is gone', () =>
+    withActions(async (harness) => {
+      await withMilestones(harness, 1);
+      await harness.actions.deleteBacklog('ada', 'shop');
+      expect(await harness.queries.list()).toEqual([]);
+      await expect(harness.actions.createBacklog('ada', NEW)).rejects.toThrow('still being deleted');
+    }));
+
   it('refuses a bad name, scope, mode and status and writes nothing', () =>
     withActions(async (harness) => {
       await expect(harness.actions.createBacklog('ada', { ...NEW, name: 'a b' })).rejects.toThrow('"name"');

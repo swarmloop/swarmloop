@@ -45,16 +45,20 @@ function laterOf(first: string | null, second: string | null): string | null {
 
 /**
  * The backlog the planner talks to: the open panel's own, else the one of the `/backlogs/<name>` route, else the last
- * chosen one that still exists, else the first. Null when there is no backlog.
+ * chosen one that still exists, else the first. Once the list is loaded, a name it does not hold (a deleted backlog)
+ * is skipped. Null when there is no backlog.
  */
 export function usePlannerTarget(): string | null {
   const { panel } = useSidePanel();
   const pathname = usePathname();
-  const { backlogs } = useBacklogs();
+  const { backlogs, loaded } = useBacklogs();
   const names = backlogs.map((backlog) => backlog.name);
-  if (panel?.kind === 'planner' && panel.backlog !== null) return panel.backlog;
+  const holds = (name: string | null): name is string => name !== null && (!loaded || names.includes(name));
+  const opened = panel?.kind === 'planner' ? panel.backlog : null;
+  if (holds(opened)) return opened;
   const routed = pathname.match(/^\/backlogs\/([^/]+)/)?.[1];
-  if (routed) return decodeURIComponent(routed);
+  const routedName = routed ? decodeURIComponent(routed) : null;
+  if (holds(routedName)) return routedName;
   const chosen = read(CHOSEN_KEY);
   if (chosen !== null && names.includes(chosen)) return chosen;
   return names[0] ?? null;

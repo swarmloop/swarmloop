@@ -33,7 +33,11 @@ export class BacklogScopeActions {
   async createBacklog(actor: string | null, body: CreateBacklogBody): Promise<BacklogItemsPart> {
     const who = this.support.person(actor);
     const { name, mergeMode } = body;
-    if ((await this.backlogs.findBacklog(name)) !== null) throw new ConflictException(`backlog ${name} exists`);
+    const taken = await this.backlogs.storedBacklog(name);
+    if (taken?.deleting) {
+      throw new ConflictException(`backlog ${name} is still being deleted; use this name once it is gone`);
+    }
+    if (taken) throw new ConflictException(`backlog ${name} exists`);
     const repositories = checkRepositories(await clonePicked(this.remote, actor, body.repositories), this.checkouts());
     const change = await this.support.change(undefined, name, async (writers) => {
       const saved = await writers.saveBacklog({
