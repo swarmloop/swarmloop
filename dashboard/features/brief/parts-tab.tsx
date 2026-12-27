@@ -83,7 +83,7 @@ export function PartsTab({ flow }: { flow: FlowView }): ReactElement {
     >
       {view ? (
         <Box sx={{ minWidth: 0 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', px: 2, pt: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', px: 2 }}>
             <PartControl part={part} view={view} isEpic={isEpic} onPart={(next) => go({ words: partWords(next) })} />
             <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>
               {LINES[part]}

@@ -11,7 +11,7 @@ import { TabBody } from './tab-body';
 /** The shape of the conversation while it is read: a few messages of the feed and the message box under them. */
 function PlannerSkeleton(): ReactElement {
   return (
-    <Box aria-label="Loading the planner" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mt: 2 }}>
+    <Box aria-label="Loading the planner" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <Skeleton variant="rounded" height={72} sx={{ width: '70%' }} />
       <Skeleton variant="rounded" height={96} sx={{ width: '85%', alignSelf: 'flex-end' }} />
       <Skeleton variant="rounded" height={72} sx={{ width: '70%' }} />
@@ -34,7 +34,7 @@ export function PlannerTab({
   return (
     <TabBody loading={loading} error={error} retry={retry} skeleton={<PlannerSkeleton />}>
       {view ? (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0, mt: 2 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
           <ConversationFeed
             flow={flow}
             view={view}

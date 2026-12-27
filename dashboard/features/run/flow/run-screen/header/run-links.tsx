@@ -83,9 +83,9 @@ export function DependencyChips({ flow }: { flow: FlowView }): ReactElement | nu
     return null;
   }
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.5, mt: 0.5 }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 1, mt: 2 }}>
       {groups.map((group) => (
-        <Box key={group.label} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+        <Box key={group.label} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
           <Typography variant="caption" color="text.secondary">
             {group.label}
           </Typography>
