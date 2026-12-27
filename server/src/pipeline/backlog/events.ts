@@ -28,7 +28,7 @@ import {
   type Look,
 } from './observe-reads';
 import { heldBack } from './scheduling/held-back';
-import { backlogTasks, type MainReading } from './scheduling/task-readiness';
+import { backlogTasks, mainPasses, type MainReading } from './scheduling/task-readiness';
 import type { PassRun, PassRuns } from './scheduling/tick/pass-runs';
 import type { PassState } from './scheduling/tick/pass-state';
 
@@ -80,7 +80,7 @@ export class BacklogEvents {
       await this.observeRuns(id, look, state, reads);
       await this.observeChats(id, look, reads);
       await this.observeMains(id, look, mains, reads);
-      await this.observeProgress(id, look, reads);
+      await this.observeProgress(id, look, reads, mains);
       await this.observeFiles(id, look, reads);
     }
   }
@@ -227,7 +227,7 @@ export class BacklogEvents {
 
   /**
    * A red main is told once per head; a green one only as the next green after a red. A main that is pending or could not be read says nothing.
-   * Only the repositories of unsettled tasks of a backlog that is not paused are read, so a backlog with nothing to do makes no host call.
+   * Only the repositories `look.repositories` names are read, as `observe-reads` `mainRepositories` decides, so a backlog with nothing to do makes no host call.
    */
   private async observeMains(
     backlogId: number,
@@ -259,9 +259,22 @@ export class BacklogEvents {
     await this.record(reads, backlogId, filesKey(bare), 'tasks-need-files', { tasks: bare.join(', ') });
   }
 
-  private async observeProgress(backlogId: number, look: Look, reads: ObserveReads): Promise<void> {
+  /**
+   * A requirement closes with its merge; a milestone is raised once its work is done and the mains of its merged tasks pass.
+   * A repository the backlog holds passes only when the look reads it and its main passes, so a paused backlog's milestone waits.
+   * A repository the backlog does not hold has no main the pass reads, so it does not hold the milestone.
+   */
+  private async observeProgress(
+    backlogId: number,
+    look: Look,
+    reads: ObserveReads,
+    mains: Map<string, MainReading>,
+  ): Promise<void> {
     const requirements = reads.requirementsOf(backlogId);
-    const progress = backlogProgress(requirements, look.milestones, look.records);
+    const passes = (repository: string) =>
+      !look.backlog.repositories.includes(repository) ||
+      (look.repositories.includes(repository) && mainPasses(mains.get(repository)));
+    const progress = backlogProgress(requirements, look.milestones, look.records, passes);
     if (progress.requirements.length === 0 && progress.milestones.length === 0) return;
     const numbers = new Map(look.milestones.map((milestone) => [milestone.id, milestone.number]));
     await this.backlogs.transaction(async (writers) => {

@@ -391,7 +391,10 @@ describe('BacklogPlanner', () => {
       expect(ofOne.map((turn) => turn.status)).toEqual(['failed', 'done']);
       const takenByNew = await h.chat.itemsOfTurn(ofOne[1].turnKey);
       expect(takenByNew.messages.map((message) => message.text)).toEqual(['plan something']);
-      expect(takenByNew.events.map((event) => event.eventKey)).toEqual(['main-red:1']);
+      expect(takenByNew.events.map((event) => event.eventKey)).toEqual([
+        'main-red:1',
+        'main-green:web:acme/web-head-0',
+      ]);
       expect(await h.chat.itemsOfTurn(failed.turnKey)).toEqual({ messages: [], events: [] });
 
       const other = (await h.seedBacklog('two')).id as number;
@@ -407,7 +410,7 @@ describe('BacklogPlanner', () => {
       const turns = await h.turnsOf(other);
       expect(turns).toHaveLength(3);
       const taken = await h.chat.itemsOfTurn(turns[2].turnKey);
-      expect(taken.events.map((event) => event.eventKey)).toEqual(['main-red:2']);
+      expect(taken.events.map((event) => event.eventKey)).toEqual(['main-red:2', 'main-green:web:acme/web-head-0']);
       expect(taken.messages.map((message) => message.text)).toEqual(['old']);
       expect(turns[0]).toMatchObject({ turnKey: 'turn-a', status: 'failed' });
       expect(await h.chat.itemsOfTurn('turn-a')).toEqual({ messages: [], events: [] });

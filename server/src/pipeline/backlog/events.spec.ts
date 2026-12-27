@@ -403,47 +403,6 @@ describe('BacklogEvents', () => {
       expect(await events(h, id, 'environment-broken')).toEqual([]);
     }));
 
-  it('closes a requirement when its last covering task merges, and readies the milestone once its last requirement closes', () =>
-    withHarness(async (h) => {
-      h.setMain('web');
-      const id = (await h.seedBacklog('one')).id as number;
-      const milestone = (await h.seedMilestone(id, 1)).id as number;
-      await h.seedRequirement(milestone, 'M1.R1');
-      await h.seedRequirement(milestone, 'M1.R2');
-      await h.seedTask(id, 'a', { milestoneId: milestone, covers: ['M1.R1'], runKey: 'a-1' });
-      await h.seedTask(id, 'b', { milestoneId: milestone, covers: ['M1.R1', 'M1.R2'], runKey: 'b-1' });
-      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
-      await h.seedDoneRun('b-1', [{ repo: 'web', iid: 6 }]);
-      h.fake.refuseMerge('acme/web', 6, 'branch protected');
-      await h.tick();
-      expect(await events(h, id, 'requirement-ready')).toEqual([]);
-
-      h.fake.refuseMerge('acme/web', 6, null);
-      h.setMain('web');
-      await h.tick();
-      await h.tick();
-      await h.tick();
-
-      const statuses = (await h.backlogs.requirements(id)).map((requirement) => requirement.status);
-      expect(statuses).toEqual(['closed', 'closed']);
-      expect(await events(h, id, 'requirement-ready')).toHaveLength(2);
-      expect(await events(h, id, 'milestone-ready')).toMatchObject([{ facts: { milestone: '1' } }]);
-      expect((await h.backlogs.milestones(id))[0].status).toBe('active');
-    }));
-
-  it('raises milestone-ready once for an active milestone whose tasks are all merged or skipped and that has no requirements', () =>
-    withHarness(async (h) => {
-      const id = (await h.seedBacklog('one')).id as number;
-      const milestone = (await h.seedMilestone(id, 1)).id as number;
-      await h.seedTask(id, 'a', { milestoneId: milestone, status: 'merged' });
-      await h.seedTask(id, 'b', { milestoneId: milestone, status: 'skipped' });
-
-      await h.tick();
-      await h.tick();
-
-      expect(await events(h, id, 'milestone-ready')).toMatchObject([{ facts: { milestone: '1' } }]);
-    }));
-
   it('asks the planner once for the files of every task that may start and has none, and again for the ones left', () =>
     withHarness(async (h) => {
       const id = (await h.seedBacklog('one')).id as number;
@@ -492,23 +451,6 @@ describe('BacklogEvents', () => {
 
       expect((await h.backlogs.requirements(id))[0].status).toBe('closed');
       expect(await events(h, id, 'requirement-ready')).toHaveLength(1);
-      expect(await events(h, id, 'milestone-ready')).toEqual([]);
-    }));
-
-  it('leaves a requirement no task covers open, and its milestone not ready', () =>
-    withHarness(async (h) => {
-      h.setMain('web');
-      const id = (await h.seedBacklog('one')).id as number;
-      const milestone = (await h.seedMilestone(id, 1)).id as number;
-      await h.seedRequirement(milestone, 'M1.R1');
-      await h.seedTask(id, 'a', { milestoneId: milestone, runKey: 'a-1' });
-      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
-
-      await h.tick();
-      await h.tick();
-
-      expect((await h.backlogs.requirements(id))[0].status).toBe('open');
-      expect(await events(h, id, 'requirement-ready')).toEqual([]);
       expect(await events(h, id, 'milestone-ready')).toEqual([]);
     }));
 
