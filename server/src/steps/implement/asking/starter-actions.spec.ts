@@ -29,7 +29,7 @@ const state = (more: Partial<StarterState> = {}): StarterState => ({
   keep: [],
   mechanisms: [],
   asker: 'a',
-  docs: [],
+  docs: new Map(),
   ...more,
 });
 
@@ -134,7 +134,7 @@ describe('applyStarterAnswer', () => {
     });
 
     it('adds no edge for a task that shares only a doc file with a stored task, and one for a shared code file too', () => {
-      const docs = ['docs/'];
+      const docs = new Map([['web', ['docs/']]]);
       const tasks = [
         task('a', 'running', { covers: ['R1'], files: ['docs/x.md', 'a.ts'] }),
         task('b', 'waiting', { covers: ['R2'], files: ['b.ts'] }),

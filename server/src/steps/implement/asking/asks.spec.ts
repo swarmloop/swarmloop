@@ -11,7 +11,7 @@ const needOnly: ImplementationResult = {
 };
 const run = { key: 'PROJ-1', taskId: null, parentRunId: null } as unknown as RunEntity;
 const subtask = { ...run, taskId: 'T-1', parentRunId: 7 } as unknown as RunEntity;
-const facts = { contract: null, record: [], tasks: [] };
+const facts = { contract: null, record: [], tasks: [], repos: [] };
 const errors = (mayQuestion: boolean) => implementErrors(run, needOnly, mayQuestion, exchange, facts, false);
 const NOTHING_CHANGED: ImplementationResult = {
   implementation: ['No file changed this pass: the remaining typecheck errors are in files owned by another task'],

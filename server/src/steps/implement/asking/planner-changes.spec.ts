@@ -39,7 +39,7 @@ const state: StarterState = {
   keep: [],
   mechanisms: [],
   asker: 'epic planner',
-  docs: [],
+  docs: new Map(),
 };
 
 describe('planner changes', () => {
