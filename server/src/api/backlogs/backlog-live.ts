@@ -117,13 +117,28 @@ export class BacklogLive implements OnModuleDestroy {
     const owners = await this.backlogs.taskOwnersOf([...new Set(batch.changes.map((change) => change.key))]);
     // The backlogs are read once for the whole batch, whatever number of events it makes.
     const backlogs = written.size > 0 || owners.size > 0 ? await this.backlogs.listBacklogs() : [];
+    const listed = new Set(backlogs.map((backlog) => backlog.name));
     const touched = this.touchedTasks(batch.changes, owners, backlogs);
     const events: LiveBacklog[] = [];
     for (const name of new Set([...written.keys(), ...touched.keys()])) {
+      if (!listed.has(name)) {
+        events.push(this.removedEvent(name, backlogs));
+        continue;
+      }
       const event = await this.eventOf(name, backlogs, written.get(name), touched.get(name));
       if (event !== null) events.push(event);
     }
     return events;
+  }
+
+  /** The event of a backlog that is no longer listed, marked for deletion or deleted: the list drops its entry. What is remembered of the name goes, so a backlog taken under it later starts from nothing. */
+  private removedEvent(name: string, backlogs: readonly BacklogRecord[]): LiveBacklog {
+    this.known.delete(name);
+    this.orders.delete(name);
+    return {
+      backlog: name,
+      summaries: { changed: [], removed: [name], order: backlogs.map((backlog) => backlog.name) },
+    };
   }
 
   private async eventOf(

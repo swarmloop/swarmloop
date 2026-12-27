@@ -8,12 +8,16 @@ import type { BacklogEventKind, RunBacklog } from '../../contract/backlog/backlo
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { RunEntity } from '../entities';
 import { waitingRow } from '../runs/run-new-rows';
-import type { BacklogChange } from '../../live/change';
+import { emptyChange, type BacklogChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
+import { rows } from '../database/raw-query';
+import { BacklogEntity } from './backlog.entities';
+import { purgeBacklog } from './rows/purge';
 import * as reads from './record-reads';
 import type { LastMerge, LatestMainEvent, MilestoneOfBacklog, TaskOwner } from './record-reads';
 import {
   freeKey,
+  toBacklog,
   writersOn,
   type PlannedRun,
   type BacklogEventRecord,
@@ -36,6 +40,18 @@ import { transaction } from '../database/transaction';
 import { TaskWriteLog, touching, type TaskWriteListener } from './task-writes';
 
 export type { BacklogTaskRecord };
+
+/** A backlog as stored, with its deletion mark: what the pass and a new name's check read, marked or not. */
+export interface StoredBacklog {
+  record: BacklogRecord;
+  deleting: boolean;
+}
+
+/** A stored backlog row with its mark, as the query with the mark selects it. */
+function storedOf(row: BacklogEntity): StoredBacklog {
+  const { deleting, ...fields } = row;
+  return { record: toBacklog(fields as BacklogEntity), deleting };
+}
 
 /** Backlogs and what hangs on them. JSON columns are arrays and maps here and nowhere else. */
 @Injectable()
@@ -78,6 +94,49 @@ export class BacklogRepository implements BacklogWriters {
 
   findBacklog(name: string): Promise<BacklogRecord | null> {
     return reads.findBacklog(this.dataSource.manager, name);
+  }
+
+  /** Every backlog as stored, marked ones included, in id order, in one statement: the pass's read of the backlogs. */
+  async storedBacklogs(): Promise<StoredBacklog[]> {
+    return (await this.storedQuery().orderBy('backlog.id', 'ASC').getMany()).map(storedOf);
+  }
+
+  /** The backlog with this name as stored, marked or not, in one read by the name's index; null when none has it. */
+  async storedBacklog(name: string): Promise<StoredBacklog | null> {
+    const row = await this.storedQuery().where('backlog.name = :name', { name }).getOne();
+    return row ? storedOf(row) : null;
+  }
+
+  private storedQuery() {
+    return this.dataSource.manager.createQueryBuilder(BacklogEntity, 'backlog').addSelect('backlog.deleting');
+  }
+
+  /**
+   * Marks the backlog as being deleted, in one update by its id. Once it is written, the reads hide the backlog and its
+   * removal starts; the live side hears of it after the write, as an own change of the backlog.
+   */
+  async markDeleting(backlog: BacklogRecord): Promise<void> {
+    await rows(this.dataSource.manager, 'UPDATE backlogs SET deleting = true WHERE id = :id', { id: backlog.id });
+    this.live?.backlogChanged({ ...emptyChange(backlog.name), own: true });
+  }
+
+  /** The keys of the planner turns of a backlog, in one statement by its id: their folders are removed before its purge. */
+  async turnKeys(backlogId: number): Promise<string[]> {
+    const found = await rows<{ turnKey: string }>(
+      this.dataSource.manager,
+      'SELECT turn_key AS "turnKey" FROM backlog_turns WHERE backlog_id = :backlogId',
+      { backlogId },
+    );
+    return found.map((row) => row.turnKey);
+  }
+
+  /**
+   * Removes a marked backlog's rows and figures in one transaction, once its runs are gone, and tells the live side
+   * after the commit, so every open page drops it. `chatKey` is the key of the backlog's planner chat.
+   */
+  async purge(backlog: BacklogRecord, chatKey: string): Promise<void> {
+    await transaction(this.dataSource, (manager) => purgeBacklog(manager, backlog.id as number, chatKey));
+    this.live?.backlogChanged({ ...emptyChange(backlog.name), own: true });
   }
 
   /** The backlogs with these ids in id order, in one statement. */

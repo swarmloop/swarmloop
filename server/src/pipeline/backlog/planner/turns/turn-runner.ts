@@ -35,7 +35,7 @@ import type { TurnOutcome } from './turn-wait';
 import { BacklogTurnWorkspace } from './turn-workspace';
 
 /** The step name of a planner turn's launch, for its chat, output file and agent role. */
-const TURN_STEP = 'backlog-plan';
+export const TURN_STEP = 'backlog-plan';
 
 /** The turn's duration with the time a launch took added. Its cost and tokens come from the log, not from the launch. */
 function withDuration(
@@ -123,10 +123,11 @@ export class BacklogTurnRunner {
 
   /** A usage limit of every agent and a code host outage are not failures: the outcome says when to try again. */
   async run(backlogName: string, turnKey: string, by: StartBy): Promise<TurnOutcome> {
+    // Cleared before the read: a halt that comes after the backlog's deletion mark is seen by the launch, or stops
+    // the read, which then finds no backlog.
+    this.runStop.clear(turnKey);
     const backlog = await this.backlogs.findBacklog(backlogName);
     if (backlog === null) throw new SwarmloopError(`no backlog ${backlogName}`);
-    // A launch that halted this key (a missing credential) must not keep the turn from running again on Resume.
-    this.runStop.clear(turnKey);
     try {
       const space = await this.workspace.open(backlog, turnKey);
       const held = await this.chat.itemsOfTurn(turnKey);

@@ -71,9 +71,13 @@ export class ChecksPeriodReads {
    * merged tunings with the runs finished within 24 hours of each. An unknown backlog gives no rows.
    */
   async read(backlog: string, since: string): Promise<ChecksPeriodRows> {
-    const [found] = await rows<{ id: number }>(this.dataSource, 'SELECT id FROM backlogs WHERE name = :name', {
-      name: backlog,
-    });
+    const [found] = await rows<{ id: number }>(
+      this.dataSource,
+      'SELECT id FROM backlogs WHERE name = :name AND NOT deleting',
+      {
+        name: backlog,
+      },
+    );
     if (!found) return EMPTY;
     const runs = await this.doneRuns(found.id, since);
     const ids = runs.map((run) => run.id);

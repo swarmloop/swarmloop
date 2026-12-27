@@ -5,6 +5,7 @@ import { reportOf } from '../../testing/query-count.spec-helpers';
 import { RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
 import type { BacklogRepository } from './backlog.repository';
+import type { BacklogRecord } from './writers';
 import type { repositoryDatabase } from '../repository.spec-helpers';
 import { NOW, seedBacklog, startRun, task, withBacklogs } from './backlog.repository.spec-helpers';
 
@@ -843,4 +844,36 @@ describe('BacklogRepository', () => {
         expect((await backlogs.knownEventKeys([])).size).toBe(0);
       }));
   });
+
+  it('hides a backlog marked as deleted from every list, lookup and open check, and refuses its planned start', () =>
+    withBacklogs(async (backlogs, db) => {
+      const open = await backlogs.saveBacklog({
+        name: 'swarmloop',
+        owner: 'ada',
+        repositories: ['web'],
+        mergeMode: 'ok',
+        paused: false,
+        createdAt: NOW,
+      });
+      const read = await backlogs.findBacklog('swarmloop');
+      const saved = await backlogs.saveTask(task(open.id as number, 'one'));
+
+      await backlogs.markDeleting(open);
+
+      expect(await backlogs.listBacklogs()).toEqual([]);
+      expect(await backlogs.backlogsOf([open.id as number])).toEqual([]);
+      expect(await backlogs.findBacklog('swarmloop')).toBeNull();
+      expect(await backlogs.isOpen(open.id as number)).toBe(false);
+      expect(await backlogs.storedBacklog('swarmloop')).toEqual({ record: open, deleting: true });
+      expect(await backlogs.storedBacklogs()).toEqual([{ record: open, deleting: true }]);
+      expect(
+        await db.app
+          .get(RunRepository)
+          .changeUnlessBacklogPaused(saved.key as string, (run) => void (run.prompt = 'new')),
+      ).toBeNull();
+
+      await backlogs.saveBacklog({ ...(read as BacklogRecord), paused: false });
+      expect(await backlogs.storedBacklog('swarmloop')).toMatchObject({ deleting: true });
+      expect(await backlogs.isOpen(open.id as number)).toBe(false);
+    }));
 });

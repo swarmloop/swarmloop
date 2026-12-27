@@ -122,6 +122,16 @@ describe('BacklogLive', () => {
       expect(event.items).toMatchObject({ tasks: { changed: [] }, milestones: { changed: [] } });
     }));
 
+  it('sends the list the removal of a backlog marked for deletion, and leaves its name out of the order', () =>
+    withActions(async (harness) => {
+      const batch = await heard(harness, () => harness.actions.deleteBacklog('ada', 'shop').then(() => undefined));
+      const [event] = await liveOf(harness).parts(batch);
+
+      expect(event.backlog).toBe('shop');
+      expect(event.items).toBeUndefined();
+      expect(event.summaries).toEqual({ changed: [], removed: ['shop'], order: expect.not.arrayContaining(['shop']) });
+    }));
+
   it("sends the milestone and the summary with a planner turn's cost, as a reload shows them", () =>
     withActions(async (harness) => {
       await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });

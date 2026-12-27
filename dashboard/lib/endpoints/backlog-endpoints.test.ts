@@ -8,6 +8,7 @@ import {
   addBacklogTasks,
   changeBacklogTask,
   createBacklog,
+  deleteBacklog,
   deleteBacklogTask,
   getBacklog,
   getBacklogChat,
@@ -115,10 +116,12 @@ describe('backlog endpoints', () => {
 
   it('changes, deletes and unpauses with their methods', async () => {
     await changeBacklogTask('a b', 'x/y', { title: 'New' });
+    await deleteBacklog('a b');
     await deleteBacklogTask('a b', 'x/y');
     await unpauseBacklog('a b');
     expect(calls()).toEqual([
       ['/backlogs/a%20b/tasks/x%2Fy', { method: 'PATCH', body: JSON.stringify({ title: 'New' }) }],
+      ['/backlogs/a%20b', { method: 'DELETE' }],
       ['/backlogs/a%20b/tasks/x%2Fy', { method: 'DELETE' }],
       ['/backlogs/a%20b/pause', { method: 'DELETE' }],
     ]);

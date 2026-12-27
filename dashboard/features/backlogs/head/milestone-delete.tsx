@@ -19,7 +19,7 @@ interface MilestoneDeleteProps {
   onSelect: (selection: number | 'all' | 'items') => void;
 }
 
-function count(value: number, noun: string): string {
+export function count(value: number, noun: string): string {
   if (value === 0) return `no ${noun}s`;
   return `${value} ${noun}${value === 1 ? '' : 's'}`;
 }

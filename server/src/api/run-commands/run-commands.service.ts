@@ -207,7 +207,11 @@ export class RunCommandsService {
     else await this.closing.removeAll(parent);
   }
 
-  async remove(key: string): Promise<RemovedRunView> {
+  /**
+   * Removes a run and everything of it. With `closeRequests`, its open merge requests, and those of its parts, close
+   * first and strictly: a close that fails keeps the run, so the removal is tried again. Without it they stay open.
+   */
+  async remove(key: string, closeRequests = false): Promise<RemovedRunView> {
     try {
       assertKey(key);
     } catch (error) {
@@ -218,8 +222,11 @@ export class RunCommandsService {
     if (stopped.exitCode !== 0) {
       throw new ConflictException(stopped.message);
     }
+    if (closeRequests) {
+      await this.closing.closeOwn(run);
+    }
     if (isEpic(run)) {
-      await this.closing.removeAll(run);
+      await this.closing.removeAll(run, closeRequests);
     }
     await this.folders.remove(key);
     await this.runs.remove(run);

@@ -4,6 +4,23 @@ import { CodeHostRegistry } from '../../../integrations/code-host/code-host.regi
 import type { SubtaskMergeRequest } from './subtask-ops';
 
 /**
+ * Closes each request the list gives on the parent's code host. A merged request stays as it is. A close that fails
+ * or a list that cannot be read throws: the caller decides what that means.
+ */
+export async function closeListed(
+  registry: CodeHostRegistry,
+  parent: RunEntity,
+  list: () => Promise<SubtaskMergeRequest[]>,
+): Promise<void> {
+  const requests = await list();
+  if (requests.length === 0) return;
+  const host = await registry.hostFor(parent);
+  for (const request of requests) {
+    await host.closeMergeRequest(request.project, request.iid);
+  }
+}
+
+/**
  * Closes the open merge requests of a subtask run. A merged request stays as it is, and a close that fails, or a
  * list that cannot be read, is logged: the caller goes on.
  */
@@ -15,10 +32,7 @@ export async function closeRequests(
   logger: Logger,
 ): Promise<void> {
   try {
-    const host = await registry.hostFor(parent);
-    for (const request of await list()) {
-      await host.closeMergeRequest(request.project, request.iid);
-    }
+    await closeListed(registry, parent, list);
   } catch (error) {
     logger.warn(
       `merge requests of ${child.key} were not closed: ${error instanceof Error ? error.message : String(error)}`,

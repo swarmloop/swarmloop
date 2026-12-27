@@ -314,8 +314,10 @@ export class FakeCodeHost extends FakeCodeHostCi {
     this.landed.push({ iid, head, tip, testedOnTop: testedOnTop && this.ci.passed(head, source) });
   }
 
-  closeMergeRequest(): Answer<'closeMergeRequest'> {
+  /** The request is closed on the host, as the code host answers a close. */
+  closeMergeRequest(_project: string, iid: number): Answer<'closeMergeRequest'> {
     this.guard();
+    this.closeRequest(iid);
     return Promise.resolve();
   }
 

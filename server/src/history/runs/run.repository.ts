@@ -35,11 +35,13 @@ import type { LastPassFailure } from '../../contract/views/run-summary';
 /** The unique constraint of `runs.key`: a start that breaks it lost the race for the key. */
 const RUN_KEY_CONSTRAINT = 'UQ_5ea9cda5f88a328ec492cbbe82d';
 
-/** Whether the run's backlog lets it change: a run with no backlog does, a backlog that is gone does not pause it. */
+/** Whether the run's backlog lets it change: a run with no backlog does; a paused or deleted backlog, or one that is gone, does not. */
 async function backlogOpen(manager: EntityManager, run: RunEntity): Promise<boolean> {
   if (run.backlogId === null) return true;
-  const backlog = await manager.getRepository(BacklogEntity).findOne({ where: { id: run.backlogId } });
-  return !backlog?.paused;
+  const backlog = await manager
+    .getRepository(BacklogEntity)
+    .findOne({ select: { paused: true, deleting: true }, where: { id: run.backlogId } });
+  return !backlog || (!backlog.paused && !backlog.deleting);
 }
 
 /**
@@ -118,6 +120,11 @@ export class RunRepository extends RunReads {
     return this.changes.run(key, () =>
       writeRunChange(this.changeDeps(), key, apply, false, (manager, run) => startable(manager, run, revision)),
     );
+  }
+
+  /** The runs of a backlog's tasks and their parts' parents, read by the backlog id on its index: each key, status and parent. */
+  backlogRuns(backlogId: number): Promise<Pick<RunEntity, 'key' | 'status' | 'parentRunId'>[]> {
+    return this.runs.find({ select: { key: true, status: true, parentRunId: true }, where: { backlogId } });
   }
 
   /** Sets or clears the failure of the run's last pass in a single statement, without a state change. */

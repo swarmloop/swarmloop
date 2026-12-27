@@ -27,6 +27,7 @@ import { KeptNeeds1802700000000 } from './1802700000000-kept-needs';
 import { MilestoneNumbers1802800000000 } from './1802800000000-milestone-numbers';
 import { TuningMerges1802900000000 } from './1802900000000-tuning-merges';
 import { RunLeftAt1803000000000 } from './1803000000000-run-left-at';
+import { BacklogDeleting1803100000000 } from './1803100000000-backlog-deleting';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -61,5 +62,6 @@ export function postgresMigrations(): MigrationClass[] {
     MilestoneNumbers1802800000000,
     TuningMerges1802900000000,
     RunLeftAt1803000000000,
+    BacklogDeleting1803100000000,
   ];
 }
