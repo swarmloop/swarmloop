@@ -121,7 +121,7 @@ describe('ApiTokensSection at 375 px', () => {
     expect(getComputedStyle(screen.getByTestId('tokens-scroll')).overflowX).toBe('auto');
     expect(screen.getByTestId('tokens-scroll')).toContainElement(table);
     for (const name of ['Create token', 'Use an existing token']) {
-      expect(getComputedStyle(screen.getByRole('form', { name })).flexDirection).toBe('column');
+      expect(screen.getByRole('form', { name })).toHaveStyle({ flexDirection: 'column', gap: '16px' });
     }
     const button = within(screen.getByRole('form', { name: 'Create token' })).getByRole('button');
     expect(getComputedStyle(button.parentElement!).flexWrap).toBe('wrap');
@@ -136,6 +136,7 @@ describe('ApiTokensSection at 1280 px', () => {
     await screen.findByRole('table', { name: 'API tokens' });
 
     for (const name of ['Create token', 'Use an existing token']) {
+      expect(screen.getByRole('form', { name })).toHaveStyle({ gap: '8px' });
       expect(getComputedStyle(screen.getByRole('form', { name })).flexDirection).not.toBe('column');
     }
   });

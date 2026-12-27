@@ -462,3 +462,18 @@ for (const size of SIZES) {
     });
   }
 }
+
+for (const size of SIZES) {
+  for (const scheme of SCHEMES) {
+    test(`the Planner tab of a step, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await gotoAtSize(page, '/runs/run-working/implement', { width: size.width, height: size.height });
+      await settledPage(page);
+      const planner = page.getByRole('tab', { name: /^Planner/ });
+      await readyToPick(planner, 'The Planner tab');
+      await planner.click();
+      await expect(page.getByText('The plan is ready and implement is working on it.')).toBeVisible();
+      await saveLook(page, testInfo, { page: 'run', state: 'planner-tab', scheme, ...size });
+    });
+  }
+}
