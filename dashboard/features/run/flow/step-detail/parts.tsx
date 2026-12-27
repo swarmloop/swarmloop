@@ -7,7 +7,7 @@ import Typography from '@mui/material/Typography';
 /** The error of reading the step, with a button to read it again. */
 export function StepLoadError({ error, retry }: { error: string; retry: () => void }): ReactElement {
   return (
-    <Box sx={{ mt: 3, display: 'flex', alignItems: 'center', gap: 2 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
       <Typography color="error">{error}</Typography>
       <Button size="small" variant="outlined" onClick={retry}>
         Retry
@@ -17,13 +17,14 @@ export function StepLoadError({ error, retry }: { error: string; retry: () => vo
 }
 
 export function StepLoading(): ReactElement {
-  return <Skeleton variant="rounded" height={240} aria-label="Loading the step" sx={{ mt: 3 }} />;
+  return <Skeleton variant="rounded" height={240} aria-label="Loading the step" />;
 }
 
 /** Calls `onTop` when something inside is scrolled to its top: the stored log then reads the part before it. */
 export function LoadEarlier({ onTop, children }: { onTop: () => void; children: ReactNode }): ReactElement {
   return (
     <Box
+      sx={{ '&:first-child > :first-child': { mt: 0 } }}
       onScrollCapture={(event) => {
         if (event.target instanceof HTMLElement && event.target.scrollTop === 0) {
           onTop();

@@ -42,7 +42,7 @@ export function FinishedSummary({ flow }: { flow: FlowView }): ReactElement {
     : money(flow.metrics.usd);
   const report = view ? reportOf(view) : null;
   return (
-    <Box component="section" aria-label="Summary" sx={{ my: 2, display: 'grid', gap: 1.5, minWidth: 0 }}>
+    <Box component="section" aria-label="Summary" sx={{ mb: 2, display: 'grid', gap: 1.5, minWidth: 0 }}>
       <Typography variant="body2" color="text.secondary">{`Cost ${cost}`}</Typography>
       {error ? (
         <Box>

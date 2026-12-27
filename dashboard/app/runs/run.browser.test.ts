@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type Route } from '@playwright/test';
 import { settledPage } from '@contract/settled/page';
 import { test } from '../../test/renderer.spec-helpers';
-import { SCHEMES, SIZES, expectNothingCut } from '../../test/run-page-states.spec-helpers';
+import { SCHEMES, SIZES, STATES, expectNothingCut } from '../../test/run-page-states.spec-helpers';
 import { scrollOffsets, scrollToEnd } from '../../test/scroll-box.spec-helpers';
 import { saveLook } from '../../test/state-looks.spec-helpers';
 import { gotoAtSize } from '../../test/worker-start.spec-helpers';
@@ -442,4 +442,23 @@ for (const size of SIZES) {
     await planner.loaded;
     await expectDrawerKeepsPage(page, size, before);
   });
+}
+
+const TAB_STATES = ['Status', 'Output', 'Planner', 'Brief', 'Plan', 'Decisions', 'Subtasks'];
+
+for (const size of SIZES) {
+  for (const state of STATES.filter((candidate) => TAB_STATES.includes(candidate.name))) {
+    test(`the ${state.name} tab starts 16 px under the tabs on a ${size.name}`, async ({ page }) => {
+      await gotoAtSize(page, state.url, { width: size.width, height: size.height });
+      await settledPage(page);
+      await expect(state.ready(page)).toBeVisible();
+
+      // The tab bar is the element right above the tab bodies; its box holds the line under the tabs, which the tablist's own box does not.
+      const tabs = await page.locator('[role="tabpanel"]').first().locator('xpath=preceding-sibling::*[1]').boundingBox();
+      const first = await page.locator('[role="tabpanel"]:not([hidden]) > :first-child').boundingBox();
+      expect(tabs).not.toBeNull();
+      expect(first).not.toBeNull();
+      expect(first!.y - (tabs!.y + tabs!.height)).toBeCloseTo(16, 0);
+    });
+  }
 }

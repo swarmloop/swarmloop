@@ -35,7 +35,7 @@ export function OutputTop({
     return null;
   }
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.5, mt: 1.5, fontSize: 13 }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.5, fontSize: 13 }}>
       <ProblemLink problem={problem} count={problemCount} />
     </Box>
   );
