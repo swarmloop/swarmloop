@@ -360,11 +360,15 @@ describe('crash matrix', () => {
   it('a server that left its runs takes none of them up again in its closing pass', async () => {
     app = await createTestApp();
     await orphan(app);
+    // The keeper stores the estimate of the claimed run on its own turn: it ends before the run is marked and read.
+    await app.settled();
     const runs = app.app.get(RunRepository);
     await runs.leaveOwned();
     const marked = await runs.findRun(KEY);
 
     await app.app.get(Reconciler).reconcileRuns();
+    // Work the closing pass started must not change the left run either: it ends before the run is read.
+    await app.settled();
 
     expect(await runs.findRun(KEY)).toEqual(marked);
     expect(await visits(app)).toEqual([]);
