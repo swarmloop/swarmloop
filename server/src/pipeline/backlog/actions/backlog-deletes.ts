@@ -21,7 +21,7 @@ type Halt = (backlogId: number) => Promise<void>;
 /**
  * The owner's delete of a backlog. `mark` writes the mark and answers at once: the mark hides the backlog from every read,
  * and the planner halts. Each pass that sees the mark resumes its removal, which runs until it is done: it stops the runs
- * at work, removes the runs one after another (their open merge requests close first, strictly), removes the folders of
+ * at work, removes the runs one after another (their merge requests stay open: nothing is written to the code host), removes the folders of
  * the planner's turns, its chat and its messages, and purges the rows and figures in one transaction. A failed step ends
  * the attempt, and the next pass goes on from what is left.
  */
@@ -63,7 +63,7 @@ export class BacklogDeletes implements OnModuleDestroy {
     const { who, backlog } = await this.support.owned(actor, name);
     await this.backlogs.markDeleting(backlog);
     this.logger.log(`${who} deletes backlog ${name}`);
-    this.work.track(this.haltAtMark(backlog.id as number));
+    void this.work.track(this.haltAtMark(backlog.id as number));
     this.keeper.backlogWake();
   }
 
@@ -73,7 +73,7 @@ export class BacklogDeletes implements OnModuleDestroy {
       const id = backlog.id as number;
       if (this.closed || this.removing.has(id)) continue;
       this.removing.add(id);
-      this.work.track(this.remove(backlog).finally(() => this.removing.delete(id)));
+      void this.work.track(this.remove(backlog).finally(() => this.removing.delete(id)));
     }
   }
 
@@ -84,12 +84,13 @@ export class BacklogDeletes implements OnModuleDestroy {
       await this.halt?.(id);
       const runs = await this.step(() => this.runs.backlogRuns(id));
       const top = runs.filter((run) => run.parentRunId === null);
-      for (const run of top.filter((run) => run.status === 'running')) {
+      // A stop reaches a run that runs or waits, and an epic's stop reaches its parts; a run a stop does not reach stays as it is.
+      for (const run of top.filter((run) => run.status === 'running' || run.status === 'waiting')) {
         await this.step(() => this.commands.submit('stop', run.key, {}));
       }
-      // A run's parts go with it: the remove of an epic removes them.
+      // A run's parts go with it: the remove of an epic removes them. No merge request closes, so the host is not written.
       for (const run of top) {
-        await this.step(() => this.commands.submit('remove', run.key, { closeRequests: true }));
+        await this.step(() => this.commands.submit('remove', run.key, { keepRequests: true }));
       }
       const chatKey = plannerChatKey(id);
       const keys = [...(await this.step(() => this.backlogs.turnKeys(id))), chatKey, backlogMessageKey(id)];

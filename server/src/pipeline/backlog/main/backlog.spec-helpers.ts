@@ -79,7 +79,7 @@ import { BacklogPassHealth } from '../scheduling/pass-health';
 import { BacklogStartPort, type BacklogStart } from '../scheduling/start-port';
 import { PlaceKeeper } from '../../places/place-keeper';
 import { BacklogDeletes } from '../actions/backlog-deletes';
-import { RunFolders } from '../../lifecycle/run-folders';
+import type { RunFolders } from '../../lifecycle/run-folders';
 import type { Type } from '@nestjs/common';
 
 const NOW = '2026-11-12T10:00:00Z';

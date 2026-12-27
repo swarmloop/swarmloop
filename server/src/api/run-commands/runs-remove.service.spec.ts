@@ -19,12 +19,25 @@ import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { LiveHub } from '../../live/live.hub';
 import type { LiveChange } from '../../live/change';
 import { RunCommandsService } from './run-commands.service';
-import { SubtaskClose } from './subtask-close';
+import { CommandService } from '../../pipeline/commands/command.service';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { renderMergeRequest } from '../../steps/merge-request/record';
 import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
+
+/** The merge request document of one open request on the web repository. */
+function mergeRequestOf(iid: number): string {
+  return renderMergeRequest([
+    {
+      project: 'group/web',
+      iid,
+      url: `https://gitlab.example/group/web/-/merge_requests/${iid}`,
+      draft: true,
+      summary: '',
+    },
+  ]);
+}
 
 describe('runs api', () => {
   it('removes the run of a backlog task, finished or not, with the rows where it waits and is waited for', async () => {
@@ -279,73 +292,76 @@ describe('runs api', () => {
     }
   });
 
-  it('closes the open merge requests of a run only when removal asks for it, and keeps the run when a close fails', async () => {
+  it('removes an epic with its parts and closes none of their merge requests when removal keeps them', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-keep-'));
+    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
+    const app = await seededBoot(root, pipeline);
+    try {
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      await save(runs, 'PROJ-50', 'implement', 'idle');
+      const plain = (await runs.findRun('PROJ-50'))!;
+      await documents.putDocument(plain, ARTIFACTS.repos.kind, 'web');
+      await documents.putDocument(plain, ARTIFACTS.mergeRequest.kind, mergeRequestOf(7));
+      await save(runs, 'PROJ-60', 'implement', 'idle');
+      await runs.change('PROJ-60', (row) => {
+        row.epicAt = '2026-11-12T10:00:00.000Z';
+      });
+      const parent = (await runs.findRun('PROJ-60'))!;
+      await runs.openSubtask('PROJ-60-a', parent.id, 'a', null, null);
+      const part = (await runs.findRun('PROJ-60-a'))!;
+      await documents.putDocument(part, ARTIFACTS.repos.kind, 'web');
+      await documents.putDocument(part, ARTIFACTS.mergeRequest.kind, mergeRequestOf(9));
+      const closeMergeRequest = jest.fn().mockResolvedValue(undefined);
+      Object.assign(app.get(CodeHostRegistry), { hostFor: () => Promise.resolve({ closeMergeRequest }) });
+      const service = app.get(RunCommandsService);
+      app.get(CommandService).register('remove', (key, payload) => service.remove(key, payload.keepRequests === true));
+
+      await service.remove('PROJ-50', true);
+      await service.remove('PROJ-60', true);
+
+      expect(closeMergeRequest).not.toHaveBeenCalled();
+      expect(await runs.findRun('PROJ-50')).toBeNull();
+      expect(await runs.findRun('PROJ-60')).toBeNull();
+      expect(await runs.findRun('PROJ-60-a')).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('closes an epic parts merge requests as removal always did, and leaves the request of a plain run open', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-close-'));
     const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);
-      const request = renderMergeRequest([
-        {
-          project: 'group/web',
-          iid: 7,
-          url: 'https://gitlab.example/group/web/-/merge_requests/7',
-          draft: true,
-          summary: '',
-        },
-      ]);
       await save(runs, 'PROJ-50', 'implement', 'idle');
-      await save(runs, 'PROJ-51', 'implement', 'idle');
-      for (const key of ['PROJ-50', 'PROJ-51']) {
-        const run = (await runs.findRun(key))!;
-        await documents.putDocument(run, ARTIFACTS.repos.kind, 'web');
-        await documents.putDocument(run, ARTIFACTS.mergeRequest.kind, request);
-      }
-      const closeMergeRequest = jest.fn().mockRejectedValue(new Error('close refused'));
-      Object.assign(app.get(CodeHostRegistry), { hostFor: () => Promise.resolve({ closeMergeRequest }) });
-      const service = app.get(RunCommandsService);
-
-      await service.remove('PROJ-51');
-      expect(closeMergeRequest).not.toHaveBeenCalled();
-      await expect(service.remove('PROJ-50', true)).rejects.toThrow('close refused');
-      expect(await runs.findRun('PROJ-50')).not.toBeNull();
-
-      closeMergeRequest.mockResolvedValue(undefined);
-      await service.remove('PROJ-50', true);
-      expect(closeMergeRequest).toHaveBeenLastCalledWith('group/web', 7);
-      expect(await runs.findRun('PROJ-50')).toBeNull();
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('closes the open merge requests of an epic parts strictly, and removes none of them when one does not close', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-parts-'));
-    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
-    const app = await seededBoot(root, pipeline);
-    try {
-      const runs = app.get(RunRepository);
+      const plain = (await runs.findRun('PROJ-50'))!;
+      await documents.putDocument(plain, ARTIFACTS.repos.kind, 'web');
+      await documents.putDocument(plain, ARTIFACTS.mergeRequest.kind, mergeRequestOf(7));
       await save(runs, 'PROJ-60', 'implement', 'idle');
+      await runs.change('PROJ-60', (row) => {
+        row.epicAt = '2026-11-12T10:00:00.000Z';
+      });
       const parent = (await runs.findRun('PROJ-60'))!;
       await runs.openSubtask('PROJ-60-a', parent.id, 'a', null, null);
       const part = (await runs.findRun('PROJ-60-a'))!;
-      await app.get(DocumentRepository).putDocument(part, ARTIFACTS.repos.kind, 'web');
-      await app
-        .get(DocumentRepository)
-        .putDocument(
-          part,
-          ARTIFACTS.mergeRequest.kind,
-          renderMergeRequest([
-            { project: 'group/web', iid: 9, url: 'https://gitlab.example/x', draft: true, summary: '' },
-          ]),
-        );
+      await documents.putDocument(part, ARTIFACTS.repos.kind, 'web');
+      await documents.putDocument(part, ARTIFACTS.mergeRequest.kind, mergeRequestOf(9));
       const closeMergeRequest = jest.fn().mockRejectedValue(new Error('close refused'));
       Object.assign(app.get(CodeHostRegistry), { hostFor: () => Promise.resolve({ closeMergeRequest }) });
+      const service = app.get(RunCommandsService);
+      app.get(CommandService).register('remove', (key, payload) => service.remove(key, payload.keepRequests === true));
 
-      await expect(app.get(SubtaskClose).removeAll(parent, true)).rejects.toThrow('close refused');
+      await service.remove('PROJ-50');
+      expect(closeMergeRequest).not.toHaveBeenCalled();
+      expect(await runs.findRun('PROJ-50')).toBeNull();
+
+      await service.remove('PROJ-60');
       expect(closeMergeRequest).toHaveBeenCalledWith('group/web', 9);
-      expect(await runs.findRun('PROJ-60-a')).not.toBeNull();
+      expect(await runs.findRun('PROJ-60-a')).toBeNull();
+      expect(await runs.findRun('PROJ-60')).toBeNull();
     } finally {
       await app.close();
     }

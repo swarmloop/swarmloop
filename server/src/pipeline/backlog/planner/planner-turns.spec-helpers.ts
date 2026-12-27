@@ -313,6 +313,8 @@ export async function plannerTurnsHarness(
   live.onBacklog((entry) => shown.push(entry));
   const changed: BacklogChange[] = [];
   live.onBacklogChanged((change) => changed.push(change));
+  /** What the planner's sandbox was asked to stop, as a turn's key and its step; `onStop` runs at each stop. */
+  const stops = { keys: [] as [string, string][], onStop: null as (() => void) | null };
   const planner = () =>
     new BacklogPlanner(
       h.backlogs,
@@ -324,7 +326,13 @@ export async function plannerTurnsHarness(
       db.clock,
       takes,
       runStop,
-      { stopRun: async () => 'gone' } as unknown as SandboxService,
+      {
+        stopRun: async (key: string, step: string) => {
+          stops.keys.push([key, step]);
+          stops.onStop?.();
+          return 'gone';
+        },
+      } as unknown as SandboxService,
       config,
       h.deletes,
       live,
@@ -343,6 +351,7 @@ export async function plannerTurnsHarness(
     planner: started,
     agent,
     runStop,
+    stops,
     startWait,
     workspace,
     sent,

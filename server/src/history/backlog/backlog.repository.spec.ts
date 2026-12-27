@@ -867,9 +867,7 @@ describe('BacklogRepository', () => {
       expect(await backlogs.storedBacklog('swarmloop')).toEqual({ record: open, deleting: true });
       expect(await backlogs.storedBacklogs()).toEqual([{ record: open, deleting: true }]);
       expect(
-        await db.app
-          .get(RunRepository)
-          .changeUnlessBacklogPaused(saved.key as string, (run) => void (run.prompt = 'new')),
+        await db.app.get(RunRepository).changeUnlessBacklogPaused(saved.key, (run) => void (run.prompt = 'new')),
       ).toBeNull();
 
       await backlogs.saveBacklog({ ...(read as BacklogRecord), paused: false });

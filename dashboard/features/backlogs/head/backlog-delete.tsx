@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactElement, useState } from 'react';
+import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import Button from '@mui/material/Button';
@@ -11,7 +12,7 @@ import type { BacklogFiguresView } from '@contract/backlog/figures';
 import { deleteBacklog } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogPath } from '../../../lib/endpoints/backlog-path';
 import { money } from '../../../lib/format/format';
-import { ConfirmDialog, defaultBacklog } from '../../shell';
+import { ConfirmDialog, defaultBacklog, useSidePanel } from '../../shell';
 import { count } from './milestone-delete';
 
 interface BacklogDeleteProps {
@@ -32,9 +33,10 @@ function atWork(working: number): string {
 export function BacklogDelete({ view, chat, scope }: BacklogDeleteProps): ReactElement {
   const client = useQueryClient();
   const router = useRouter();
+  const { panel } = useSidePanel();
   const [asking, setAsking] = useState(false);
   const messages = chat.messages.length + chat.older;
-  const body = `Deleting ${view.name} also deletes ${count(view.milestones.length, 'milestone')}, ${count(view.taskCount, 'task')} with their runs, the planner chat with ${count(messages, 'message')} and the ${money(scope.all.money.total.usd)} all-time cost in the totals.${atWork(scope.working.count)} Merged code stays in the repositories. This cannot be undone.`;
+  const body = `Deleting ${view.name} also deletes ${count(view.milestones.length, 'milestone')}, ${count(view.taskCount, 'task')} with their runs, the planner chat with ${count(messages, 'message')} and the ${money(scope.all.money.total.usd)} all-time cost in the totals.${atWork(scope.working.count)} Only swarmloop's own data on this machine is deleted; the repositories, branches and merge requests on the code host stay as they are. This cannot be undone.`;
   return (
     <>
       <Button
@@ -62,7 +64,13 @@ export function BacklogDelete({ view, chat, scope }: BacklogDeleteProps): ReactE
           const figures = client.getQueryData<BacklogFiguresView>(['backlog-figures']);
           const remaining = (figures?.backlogs ?? []).filter((item) => item.backlog !== view.name);
           const next = defaultBacklog(remaining);
-          router.replace(next === null ? '/backlogs' : backlogPath(next));
+          // A planner open on the deleted backlog moves to the default one in the same address,
+          // so the panel carried to the new page does not name the deleted backlog again.
+          const planner =
+            panel?.kind === 'planner' && panel.backlog === view.name
+              ? `?${new URLSearchParams({ planner: next ?? '' })}`
+              : '';
+          router.replace(`${next === null ? '/backlogs' : backlogPath(next)}${planner}` as Route);
         }}
         onClose={() => setAsking(false)}
       />

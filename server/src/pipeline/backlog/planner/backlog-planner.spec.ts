@@ -143,20 +143,25 @@ describe('BacklogPlanner', () => {
       expect(await h.lines(id)).toEqual(['person: first', 'person: second', 'planner: Second answer, with both.']);
     }));
 
-  it('stops the planner of a backlog marked for deletion: the turn under way applies nothing, and no turn starts for it after', () =>
+  it('stops the planner of a backlog marked for deletion: the turn under way is stopped and applies nothing, and no turn starts for it after a wake or a restart', () =>
     withTurns(async (h) => {
       const id = await backlogOf(h);
       h.agent.script = [turnResult('First answer.', addTask('a')), turnResult('Never sent.')];
       let release = (): void => undefined;
       h.agent.gate = new Promise<void>((resolve) => (release = resolve));
+      // The sandbox's stop of the turn ends its held launch, as a real stop does.
+      h.stops.onStop = () => release();
       await h.say(id, 'first');
       await launched(h, 1);
+      const [turn] = await h.turnsOf(id);
       await h.deletes.mark('ada', 'one');
-      h.planner.wake(id);
-      h.agent.gate = null;
-      release();
       await backgroundWork.settled();
+
+      expect(h.stops.keys).toEqual([[turn.turnKey, 'backlog-plan']]);
+      expect(h.runStop.halted(turn.turnKey)).toBe(true);
       h.planner.wake(id);
+      await backgroundWork.settled();
+      await h.restart();
       await backgroundWork.settled();
 
       expect(h.agent.launches).toHaveLength(1);

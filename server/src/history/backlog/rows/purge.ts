@@ -20,25 +20,34 @@ export async function purgeBacklog(manager: EntityManager, backlogId: number, ch
   if (stored) throw new Error(`backlog ${backlogId} still has a run stored; its removal is tried again`);
   const params = { backlogId, chatKey };
   const turnKeys = 'SELECT turn_key FROM backlog_turns WHERE backlog_id = :backlogId';
-  await write(
-    manager,
-    `DELETE FROM agent_exchange_texts WHERE id IN (
-       SELECT id FROM agent_exchanges WHERE turn_key IN (${turnKeys}) OR chat_id = :chatKey)`,
-    params,
-  );
-  await write(manager, `DELETE FROM agent_exchanges WHERE turn_key IN (${turnKeys}) OR chat_id = :chatKey`, params);
-  await write(manager, `DELETE FROM agent_steps WHERE owner_key IN (${turnKeys}) OR owner_key = :chatKey`, params);
+  // Each side of an OR is its own statement: an IN (subquery) under an OR is not reached by an index.
+  for (const side of [`turn_key IN (${turnKeys})`, 'chat_id = :chatKey']) {
+    await write(
+      manager,
+      `DELETE FROM agent_exchange_texts WHERE id IN (SELECT id FROM agent_exchanges WHERE ${side})`,
+      params,
+    );
+  }
+  for (const side of [`turn_key IN (${turnKeys})`, 'chat_id = :chatKey']) {
+    await write(manager, `DELETE FROM agent_exchanges WHERE ${side}`, params);
+  }
+  await write(manager, `DELETE FROM agent_steps WHERE owner_key IN (${turnKeys})`, params);
+  await write(manager, 'DELETE FROM agent_steps WHERE owner_key = :chatKey', params);
   await foldTotals(manager, backlogId);
   await write(
     manager,
     'DELETE FROM backlog_requirements WHERE milestone_id IN (SELECT id FROM backlog_milestones WHERE backlog_id = :backlogId)',
     params,
   );
+  await write(manager, 'DELETE FROM figure_totals WHERE scope IN (:backlogScope, :itemsScope)', {
+    ...params,
+    backlogScope: `backlog:${backlogId}`,
+    itemsScope: `items:${backlogId}`,
+  });
   await write(
     manager,
-    `DELETE FROM figure_totals WHERE scope IN (:backlogScope, :itemsScope)
-       OR scope IN (SELECT 'milestone:' || id FROM backlog_milestones WHERE backlog_id = :backlogId)`,
-    { ...params, backlogScope: `backlog:${backlogId}`, itemsScope: `items:${backlogId}` },
+    `DELETE FROM figure_totals WHERE scope IN (SELECT 'milestone:' || id FROM backlog_milestones WHERE backlog_id = :backlogId)`,
+    params,
   );
   const quarters = await rows<{ at: string }>(
     manager,
