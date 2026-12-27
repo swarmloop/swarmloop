@@ -25,6 +25,7 @@ import type { AgentRunResult } from '../../agent/run/runner';
 import { AGENT_RUNNER } from '../../agent/run/runner';
 
 import type { ReviewReportResult } from '../../agent-result/definitions/review-report';
+import type { ReviewResult } from '../../agent-result/definitions/review';
 import { CODE_REVIEWERS } from '../../contract/steps/steps';
 import { checkedSections, resultAnswer } from '../../testing/result-answer';
 
@@ -41,14 +42,23 @@ export const REFUSED_WRITE = JSON.stringify({
   message: 'Cannot write to /work/billing-api/a.php while in plan mode.',
 });
 
-/** A reviewer's final text: prose, then its result block. A step or name of a reviewer with sections adds them. */
-export function reply(step: string, decision: 'ok' | 'return', reason?: string): string {
+/**
+ * A reviewer's final text: prose, then its result block. A step or name of a reviewer with sections adds them; `extra`
+ * sets or replaces any field of the result, such as the review text of a later round.
+ */
+export function reply(
+  step: string,
+  decision: 'ok' | 'return',
+  reason?: string,
+  extra: Partial<ReviewResult> = {},
+): string {
   return resultAnswer(step, {
     decision,
     review: step,
     summary: [step],
     ...checkedSections(step),
     ...(reason ? { reason } : {}),
+    ...extra,
   });
 }
 
