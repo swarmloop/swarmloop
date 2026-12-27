@@ -12,8 +12,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
    Its findings are a second path for one job, a second copy of shared state, a second read of data the flow already holds, state kept only in memory, or a mechanism change that leaves the map untrue, and each names the new code and the existing path.
    A timer that works out stored data again, a write of a value that did not change, a write for each piece of a stream, a loop that sends one query for each item and a change that reads all stored data again are findings too.
    The behavior reviewer's `performance` section names second reads and recomputations as such findings.
-   A reviewer judges only the change and the task, and writes nothing about code the change did not touch.
-   A path of the task's own mechanism that its brief asks to change and the diff left unchanged is a return, because the task missed it.
+   A reviewer judges only the change and the task, and writes nothing about code the result of the task does not depend on.
+   What the result of the task depends on and the diff left undone is a return, whether the brief names its place or not, because the task missed it.
    The run's planner can still rule a finding out.
 3. Any `return` sends the run to implement with the findings.
 4. When all three say `ok`, the report visit writes the report for the merge request: what was decided, where to look, and what was refused and why.
