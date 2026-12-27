@@ -55,6 +55,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The backlog planner never starts a milestone, the backlog or a task.
   It offers one with `offerRun` (a proposed milestone, whose first proposed one also carries Run backlog, or an idle task, whatever its milestone); the offer puts that start's button on its message and one click is the owner's own start, through the endpoint the button already uses.
   The planner says so in one line and does not ask for a reply.
+  A turn's message proposes the first milestone the turn proposed.
+  A button that starts a milestone names it (`Run M1`).
 - **Every planner is told the agents of its work and sizes the work for them**: the prompt of a run's plan and plan-improve names the agents that plan, build and review the work of its own tier, and the subtask tier too when the run may split (it is not a subtask, and `SPLIT` is `auto` or the run is already an epic); the backlog planner's turn names the agents its task runs will use (the main tier, and the subtask tier while tasks may split).
   The work is sized so those agents do it well in one pass: less for a weaker agent, more for a stronger one.
   A run whose own implement and review agents can do the whole change well in one pass does not split, whatever the subtask agents are.

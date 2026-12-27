@@ -186,7 +186,8 @@ export class PlannerTurnActions {
         }
         if (isRunAction(action)) await this.calls.record(call, index, commandOf(action));
         else await this.calls.run(call, action);
-        if (action.action === 'proposeMilestone') {
+        // Numbers only grow, so the first milestone the turn proposes is the one its message proposes.
+        if (action.action === 'proposeMilestone' && result.proposed === null) {
           const numbers = (await writers.milestones(backlog.id as number)).map((milestone) => milestone.number);
           result.proposed = Math.max(...numbers);
         }

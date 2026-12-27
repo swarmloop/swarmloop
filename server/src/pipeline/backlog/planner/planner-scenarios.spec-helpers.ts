@@ -75,7 +75,6 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   const requirementActions = new BacklogRequirementActions(queries, support);
   const milestoneMoves = new MilestoneMoves(queries, support, moves);
   const actions = new BacklogActions(
-    backlogs,
     queries,
     clock,
     support,

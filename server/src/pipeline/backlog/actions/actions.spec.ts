@@ -444,4 +444,84 @@ describe('BacklogActions', () => {
       });
       expect((await harness.backlogs.tasks(1)).map((record) => record.slug)).toEqual(['fix-two', 'one', 'fix']);
     }));
+
+  describe('the order of a start', () => {
+    const task = (id: string, milestone: number, depends: string[] = [], file = `${id}.ts`) => ({
+      id,
+      title: id,
+      description: id,
+      milestone,
+      repositories: ['web'],
+      files: [file],
+      depends,
+    });
+
+    /** Four proposed milestones: a1 in M1, b2 in M2, c3 in M3 and it needs a1, d4 in M4. */
+    const withNeeds = (body: (harness: Awaited<ReturnType<typeof actionsHarness>>) => Promise<void>) =>
+      withActions(async (harness) => {
+        await withMilestones(harness, 4);
+        await harness.actions.addTasks('ada', 'shop', [
+          task('a1', 1),
+          task('b2', 2),
+          task('c3', 3, ['a1']),
+          task('d4', 4),
+        ]);
+        await body(harness);
+      });
+
+    const refusal = 'M3 cannot start before M1, whose unfinished tasks it needs: put M1 first, then use Run backlog';
+
+    it('refuses to start M3 before the M1 its task needs, and changes nothing', () =>
+      withNeeds(async (harness) => {
+        await expect(harness.actions.runMilestone('ada', 'shop', 3)).rejects.toThrow(refusal);
+        expect(await statuses(harness)).toEqual(['proposed', 'proposed', 'proposed', 'proposed']);
+      }));
+
+    it('starts M3 behind M1 once M1 is active', () =>
+      withNeeds(async (harness) => {
+        await harness.actions.runMilestone('ada', 'shop', 1);
+        await harness.actions.runMilestone('ada', 'shop', 3);
+        expect(await statuses(harness)).toEqual(['active', 'proposed', 'queued', 'proposed']);
+      }));
+
+    it('starts M3 behind M1 once M1 is queued before it', () =>
+      withNeeds(async (harness) => {
+        await harness.actions.runMilestone('ada', 'shop', 2);
+        await harness.actions.runMilestone('ada', 'shop', 1);
+        await harness.actions.runMilestone('ada', 'shop', 3);
+        expect(await statuses(harness)).toEqual(['queued', 'active', 'queued', 'proposed']);
+      }));
+
+    it('starts M3 once M1 is accepted', () =>
+      withNeeds(async (harness) => {
+        await harness.actions.runMilestone('ada', 'shop', 1);
+        await harness.actions.skipTask('ada', 'shop', 'a1');
+        await harness.actions.acceptMilestone('ada', 'shop', 1);
+        await harness.actions.runMilestone('ada', 'shop', 3);
+        expect(await statuses(harness)).toEqual(['accepted', 'proposed', 'active', 'proposed']);
+      }));
+
+    it('runs the backlog in number order, and refuses a stored order that puts M3 before M1 until M1 comes first', () =>
+      withNeeds(async (harness) => {
+        await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
+        await expect(harness.actions.runBacklog('ada', 'shop')).rejects.toThrow(refusal);
+        expect(await statuses(harness)).toEqual(['proposed', 'proposed', 'proposed', 'proposed']);
+
+        await harness.actions.moveMilestone('ada', 'shop', 1, { after: null });
+        await harness.actions.runBacklog('ada', 'shop');
+        expect(await statuses(harness)).toEqual(['active', 'queued', 'queued', 'queued']);
+      }));
+
+    it('makes the file chain again from the order a start gives, so no edge waits on a milestone queued behind', () =>
+      withActions(async (harness) => {
+        await withMilestones(harness, 2);
+        await harness.actions.addTasks('ada', 'shop', [task('x1', 1, [], 'shared.ts'), task('x2', 2, [], 'shared.ts')]);
+        const dependsOf = async () =>
+          Object.fromEntries((await harness.backlogs.tasks(1)).map((record) => [record.slug, record.depends]));
+        expect(await dependsOf()).toEqual({ x1: [], x2: ['x1'] });
+
+        await harness.actions.runMilestone('ada', 'shop', 2);
+        expect(await dependsOf()).toEqual({ x1: ['x2'], x2: [] });
+      }));
+  });
 });

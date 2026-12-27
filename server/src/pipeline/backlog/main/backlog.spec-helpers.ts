@@ -196,7 +196,6 @@ function actionParts(
     epicFiles: new EpicFiles(backlogs, support, moves),
     deletes,
     actions: new BacklogActions(
-      backlogs,
       queries,
       db.clock,
       support,

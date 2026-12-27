@@ -65,6 +65,34 @@ describe('PlannerTurnActions', () => {
       ]);
     }));
 
+  it('proposes the first milestone of a turn that proposes several, and offers that one its start', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult(
+          'I propose four milestones; Run M2 starts the first.',
+          { action: 'proposeMilestone', title: 'Second', goal: 'G' },
+          { action: 'proposeMilestone', title: 'Third', goal: 'G' },
+          { action: 'proposeMilestone', title: 'Fourth', goal: 'G' },
+          { action: 'proposeMilestone', title: 'Fifth', goal: 'G' },
+          { action: 'offerRun', milestone: 2 },
+        ),
+      );
+      const { messages } = await harness.chat.lastMessages(backlogId, 10);
+      expect(messages.map((message) => [message.text, message.proposes, message.offers])).toEqual([
+        ['I propose four milestones; Run M2 starts the first.', 2, [{ milestone: 2 }]],
+      ]);
+      expect((await harness.backlogs.milestones(backlogId)).map((milestone) => milestone.status)).toEqual([
+        'active',
+        'proposed',
+        'proposed',
+        'proposed',
+        'proposed',
+      ]);
+    }));
+
   it('writes nothing of a turn when one of its actions fails for a reason that is not a refusal', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();

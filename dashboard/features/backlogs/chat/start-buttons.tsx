@@ -7,10 +7,11 @@ import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { runBacklog, runBacklogTaskNow, runMilestone } from '../../../lib/endpoints/backlog-endpoints';
+import { milestoneWord } from '../milestones/milestone-words';
 import type { LiveOffer } from './rows';
 
 /**
- * The starts only the owner takes, as buttons: Run milestone for an offered milestone (and Run backlog for the first
+ * The starts only the owner takes, as buttons: Run M<n> for an offered milestone (and Run backlog beside the first
  * proposed one), and Run <task> for an offered task. A click is the owner's own start through the same endpoint the
  * backlog panel uses.
  */
@@ -56,7 +57,7 @@ export function StartButtons({
                 disabled={busy}
                 onClick={() => act(() => runMilestone(view.name, offer.number))}
               >
-                Run milestone
+                {`Run ${milestoneWord(offer.number)}`}
               </Button>,
               offer.first ? (
                 <Button

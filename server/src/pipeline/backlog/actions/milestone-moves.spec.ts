@@ -20,6 +20,17 @@ async function withMilestones(count: number, body: (harness: Harness) => Promise
 const links = async (harness: Harness) =>
   (await harness.queries.view('shop')).milestones.map((milestone) => milestone.queuedAfter);
 
+/** A task of `milestone` that needs the tasks in `depends`, in a file of its own unless `file` names one. */
+const task = (id: string, milestone: number, depends: string[] = [], file = `${id}.ts`) => ({
+  id,
+  title: id,
+  description: id,
+  repositories: ['web'],
+  files: [file],
+  milestone,
+  depends,
+});
+
 describe('MilestoneMoves', () => {
   it('relinks the queued milestones: after another, and first behind the active one', () =>
     withMilestones(4, async (harness) => {
@@ -121,5 +132,97 @@ describe('MilestoneMoves', () => {
         UnauthorizedException,
       );
       expect(await links(harness)).toEqual([null, 1, null]);
+    }));
+
+  it('refuses to move a needed queued milestone behind the one that needs it, and keeps the links', () =>
+    withMilestones(3, async (harness) => {
+      for (const number of [1, 2, 3]) await harness.actions.runMilestone('ada', 'shop', number);
+      await harness.actions.addTasks('ada', 'shop', [task('two', 2), task('three', 3, ['two'])]);
+      await expect(harness.actions.moveMilestone('ada', 'shop', 2, { after: 3 })).rejects.toThrow(
+        'M3 cannot start before M2',
+      );
+      expect(await links(harness)).toEqual([null, 1, 2]);
+    }));
+
+  it('refuses to move the needing milestone ahead of the one it needs, and keeps the links', () =>
+    withMilestones(3, async (harness) => {
+      for (const number of [1, 2, 3]) await harness.actions.runMilestone('ada', 'shop', number);
+      await harness.actions.addTasks('ada', 'shop', [task('two', 2), task('three', 3, ['two'])]);
+      await expect(harness.actions.moveMilestone('ada', 'shop', 3, { after: null })).rejects.toThrow(
+        'M3 cannot start before M2',
+      );
+      expect(await links(harness)).toEqual([null, 1, 2]);
+    }));
+
+  it('refuses a move that queues the moved milestone before one it needs, though that need was stored before the move', () =>
+    withMilestones(4, async (harness) => {
+      for (const number of [1, 2, 3, 4]) await harness.actions.runMilestone('ada', 'shop', number);
+      await harness.actions.addTasks('ada', 'shop', [task('four', 4)]);
+      await harness.actions.addTasks('ada', 'shop', [task('two', 2, ['four'])]);
+      await expect(harness.actions.moveMilestone('ada', 'shop', 2, { after: 3 })).rejects.toThrow(
+        'M2 cannot start before M4',
+      );
+      expect(await links(harness)).toEqual([null, 1, 2, 3]);
+    }));
+
+  it('lets a move of a queued milestone through once the milestone it needs is accepted', () =>
+    withMilestones(3, async (harness) => {
+      for (const number of [1, 2, 3]) await harness.actions.runMilestone('ada', 'shop', number);
+      await harness.actions.addTasks('ada', 'shop', [task('one', 1), task('three', 3, ['one'])]);
+      await harness.actions.skipTask('ada', 'shop', 'one');
+      await harness.actions.acceptMilestone('ada', 'shop', 1);
+      await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
+      expect(await links(harness)).toEqual([null, null, 2]);
+    }));
+
+  it('lets a move keep the order of the queue', () =>
+    withMilestones(3, async (harness) => {
+      for (const number of [1, 2, 3]) await harness.actions.runMilestone('ada', 'shop', number);
+      await harness.actions.addTasks('ada', 'shop', [task('two', 2), task('three', 3, ['two'])]);
+      await harness.actions.moveMilestone('ada', 'shop', 2, { after: null });
+      expect(await links(harness)).toEqual([null, 1, 2]);
+    }));
+
+  it('lets a queued milestone go ahead of another once the milestone it needs is active', () =>
+    withMilestones(3, async (harness) => {
+      await harness.actions.runMilestone('ada', 'shop', 2);
+      await harness.actions.runMilestone('ada', 'shop', 1);
+      await harness.actions.runMilestone('ada', 'shop', 3);
+      await harness.actions.addTasks('ada', 'shop', [task('two', 2), task('three', 3, ['two'])]);
+      await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
+      expect(await links(harness)).toEqual([3, null, 2]);
+    }));
+
+  it('refuses nothing that only a chain edge makes, and makes the chain again from the move', () =>
+    withMilestones(3, async (harness) => {
+      for (const number of [1, 2, 3]) await harness.actions.runMilestone('ada', 'shop', number);
+      await harness.actions.addTasks('ada', 'shop', [
+        task('two', 2, [], 'shared.ts'),
+        task('three', 3, [], 'shared.ts'),
+      ]);
+      await harness.actions.moveMilestone('ada', 'shop', 2, { after: 3 });
+      expect(await links(harness)).toEqual([null, 3, 1]);
+      const depends = Object.fromEntries(
+        (await harness.backlogs.tasks(1)).map((record) => [record.slug, record.depends]),
+      );
+      expect(depends).toEqual({ two: ['three'], three: [] });
+    }));
+
+  it('lets a move through that repairs one of two stored bad pairs and makes no new one', () =>
+    withMilestones(4, async (harness) => {
+      for (const number of [1, 2, 3, 4]) await harness.actions.runMilestone('ada', 'shop', number);
+      // Tasks added after the milestones are queued: three needs four, and two needs three, both queued later.
+      await harness.actions.addTasks('ada', 'shop', [task('four', 4)]);
+      await harness.actions.addTasks('ada', 'shop', [task('three', 3, ['four'])]);
+      await harness.actions.addTasks('ada', 'shop', [task('two', 2, ['three'])]);
+      await harness.actions.moveMilestone('ada', 'shop', 4, { after: 2 });
+      expect(await links(harness)).toEqual([null, 1, 4, 2]);
+    }));
+
+  it('lets a move of a proposed milestone put it behind one that needs it', () =>
+    withMilestones(2, async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('one', 1), task('two', 2, ['one'])]);
+      await harness.actions.moveMilestone('ada', 'shop', 1, { after: 2 });
+      expect(await links(harness)).toEqual([2, null]);
     }));
 });
