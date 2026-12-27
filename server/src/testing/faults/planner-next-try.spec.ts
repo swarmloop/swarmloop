@@ -71,7 +71,7 @@ describe('a planner turn whose next try comes while other work of its backlog ru
     const launchesBefore = boot.prompts.length;
     boot.flow.app.clock.advance(PAST_THE_LIMIT);
     await boot.flow.restart();
-    // The new process starts its clock at the epoch, so the timer of the waiting turn counts the whole wait.
+    // The new process boots on the same clock, so the next try of the waiting turn is already past when it starts.
     await jest.advanceTimersByTimeAsync(PAST_THE_LIMIT);
     release();
     await boot.flow.app.settled();
