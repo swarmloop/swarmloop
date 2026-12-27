@@ -11,7 +11,7 @@ import { withAddedRepos } from '../follow-up';
 import type { ExchangeFacts } from '../shared/starters/exchange-facts';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { implementErrors } from './asking/asks';
-import { mayAsk, takeAnswer } from './asking/question';
+import { mayAsk, takeAnswers } from './asking/question';
 import type { FirstLaunch, VisitStart } from './state/produce-state';
 import type { VisitPrompt } from './visit-prompt';
 import { answerRenders } from './screen-renders';
@@ -41,11 +41,11 @@ export async function launchFirst(
   workplace: OpenWorkplace,
 ): Promise<FirstLaunch> {
   const { key, mounts, branch } = start;
-  const { answer, ask, instructionsFor, full, added, continued } = prompt;
+  const { answers, ask, instructionsFor, full, added, continued } = prompt;
   const { executionRules } = workplace;
-  // A visit that carries the planner's answer to its own question decides the rest itself: a new choice is an assumption.
+  // A visit that carries the planner's answers to its own question decides the rest itself: a new choice is an assumption.
   const mayQuestion =
-    !answer &&
+    answers.length === 0 &&
     (await mayAsk(ctx.opened.run, deps.planChat, {
       root: root(deps.config),
       env: deps.config.env,
@@ -53,8 +53,8 @@ export async function launchFirst(
     }));
   const exchange = new StarterExchange(deps.planChat, deps.clock);
   const { facts } = deps;
-  // A visit that carries the planner's answer to its own question follows that answer, with or without a file change.
-  const unchanged = unchangedSinceChecks(deps.documents, key, answer ? null : start.notes, mounts);
+  // A visit that carries the planner's answers to its own question follows them, with or without a file change.
+  const unchanged = unchangedSinceChecks(deps.documents, key, answers.length > 0 ? null : start.notes, mounts);
   const asked = async (value: unknown): Promise<string[]> =>
     implementErrors(ctx.opened.run, value as ImplementationResult, mayQuestion, exchange, facts, await unchanged());
   const first = await ctx.launch({
@@ -79,6 +79,6 @@ export async function launchFirst(
       })
     : (first.resultValue as ImplementationResult);
   await assertUncommitted(mounts, branch, workplace.heads);
-  await takeAnswer(deps.planChat, key, answer);
+  await takeAnswers(deps.planChat, key, answers);
   return { workplace, exchange, mayQuestion, asked, value };
 }

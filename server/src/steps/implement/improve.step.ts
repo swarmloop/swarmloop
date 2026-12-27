@@ -26,10 +26,11 @@ import { EnvironmentService } from '../../environment/environment.service';
 import { agentWorkplace, projectFor } from '../shared/agent-start/agent-environment';
 import { assertUncommitted, featureHeads, worktreeStatus } from '../../git/worktree-git';
 import { implementImproveAsk, implementImproveFollowUp, resultTextFor } from './implement.prompts';
-import { answerFollowUp, answerSection, mayAsk, readAnswer, takeAnswer } from './asking/question';
+import { answerFollowUp, answerSection, mayAsk, readAnswers, takeAnswers } from './asking/question';
 import { withAssumptions } from './asking/asks';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { firstPass, gitRulesNoteOutputs, renderCause, renderImplementation, withReturnNotes } from './state/record';
 import { ARTIFACTS } from '../contract/artifacts';
 import { designRulesOf } from '../shared/git-work/project-rules';
@@ -99,7 +100,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
     const mounts = mountsForStep(root(this.config), key, names, ctx.opened.run.targetPath);
     const returned = await returnedNotes(this.documents, ctx.opened.run.id);
-    const answer = await readAnswer(this.planChat, key, this.name);
+    const answers = await readAnswers(this.planChat, key, this.name);
     const sections = [
       ...withHandoff(
         withReturnNotes(
@@ -111,7 +112,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
         ),
         await ctx.reread(ARTIFACTS.handoff),
       ),
-      ...(answer ? [answerSection(answer)] : []),
+      ...(answers.length > 0 ? [answerSection(answers)] : []),
     ];
     const branch = await this.runNames.branchOf(ctx.opened.run, names);
     const heads = await featureHeads(mounts, branch);
@@ -130,9 +131,10 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       design,
     );
     const received = receivedOf(continued);
-    const followUp = answer
-      ? answerFollowUp(answer, resultTextFor(ask, received))
-      : implementImproveFollowUp(returned, received, subtask);
+    const followUp =
+      answers.length > 0
+        ? answerFollowUp(answers, resultTextFor(ask, received))
+        : implementImproveFollowUp(returned, received, subtask);
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const files = await plannedFiles(this.documents, key);
     const place = {
@@ -176,9 +178,9 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
         }),
     );
     await assertUncommitted(mounts, branch, heads);
-    await takeAnswer(this.planChat, key, answer);
+    await takeAnswers(this.planChat, key, answers);
     const value = agentResult.resultValue as ImplementationImproveResult;
-    const asks = await this.exchangeOf(ctx, exchange, value, answer);
+    const asks = await this.exchangeOf(ctx, exchange, value, answers);
     if (asks.wait) {
       return asks.wait;
     }
@@ -189,15 +191,15 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     ctx: ModelStepContext,
     exchange: StarterExchange,
     value: ImplementationImproveResult,
-    answer: Awaited<ReturnType<typeof readAnswer>>,
+    answers: PlanChatEntry[],
   ): ReturnType<StarterExchange['act']> {
     return exchange.act(ctx, value, {
       step: this.name,
       route: 'chat',
       outputs: [],
-      // A visit that carries the planner's answer to its own question decides the rest itself: a new choice is an assumption.
+      // A visit that carries the planner's answers to its own question decides the rest itself: a new choice is an assumption.
       mayAsk:
-        !answer &&
+        answers.length === 0 &&
         (await mayAsk(ctx.opened.run, this.planChat, {
           root: root(this.config),
           env: this.config.env,

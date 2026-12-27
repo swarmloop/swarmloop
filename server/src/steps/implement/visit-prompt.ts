@@ -11,7 +11,7 @@ import { withAddedRepos } from '../follow-up';
 import { skillInstructionsFor, type DesignRules } from '../shared/git-work/project-rules';
 import { skillMessage } from '../shared/prompts/skill-prompt';
 import { appendMechanisms } from '../shared/visits/handoff';
-import { answerFollowUp, type readAnswer } from './asking/question';
+import { answerFollowUp, type readAnswers } from './asking/question';
 import { implementFollowUp, resultTextFor } from './implement.prompts';
 import type { RenderOffer } from './screen-renders';
 
@@ -40,7 +40,7 @@ export function fullPromptBuilder(
 
 /** The prompt of the first launch, for a fresh chat and for a resumed one. */
 export interface VisitPrompt {
-  answer: Awaited<ReturnType<typeof readAnswer>>;
+  answers: Awaited<ReturnType<typeof readAnswers>>;
   ask: Ask;
   /** The role's skill and the project's rules for a runtime: the agent's instructions on every launch of the visit. */
   instructionsFor: (runtime: RuntimeName) => string;
@@ -73,7 +73,7 @@ export async function visitPrompt(
   start: PromptStart,
   visit: {
     requirements: string;
-    answer: Awaited<ReturnType<typeof readAnswer>>;
+    answers: Awaited<ReturnType<typeof readAnswers>>;
     sections: { heading: string; body: string }[];
     ask: Ask;
     design: (DesignRules | null)[];
@@ -81,7 +81,7 @@ export async function visitPrompt(
     subtask: boolean;
   },
 ): Promise<VisitPrompt> {
-  const { answer, ask, renders } = visit;
+  const { answers, ask, renders } = visit;
   const { instructionsFor, full } = fullPromptBuilder(
     'implement',
     visit.requirements,
@@ -96,13 +96,13 @@ export async function visitPrompt(
   const continued = await resumableChat(deps.agentSteps, root(deps.config), start.key, 'implement', start.runtime);
   const received = receivedOf(continued);
   const followUp = appendMechanisms(
-    answer
-      ? answerFollowUp(answer, resultTextFor(ask, received))
+    answers.length > 0
+      ? answerFollowUp(answers, resultTextFor(ask, received))
       : implementFollowUp(start.plan, start.notes, start.merged, received, visit.subtask, renders),
     start.mechanisms,
   );
   const basePrompt = withAddedRepos(continued?.chatId ? followUp : full, added);
-  return { answer, ask, instructionsFor, full, added, continued, basePrompt, renders };
+  return { answers, ask, instructionsFor, full, added, continued, basePrompt, renders };
 }
 
 /** The result text the resumed chat last received, or null when the chat is new. */

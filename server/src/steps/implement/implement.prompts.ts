@@ -16,10 +16,10 @@ import type { RenderOffer } from './screen-renders';
 import { briefFolderPath } from '../../core/files/brief-folders';
 import { lookLabel, NO_SCREENSHOT } from '../shared/screens/look-pairs';
 
-/** The planner's answer to a conflict question, as the lines that end a conflict prompt's body. */
-function answerLines(answer: PlanChatEntry | null | undefined): string[] {
-  if (!answer) return [];
-  const { heading, body } = answerSection(answer);
+/** The planner's answers to a conflict question, as the lines that end a conflict prompt's body. */
+function answerLines(answers: PlanChatEntry[] = []): string[] {
+  if (answers.length === 0) return [];
+  const { heading, body } = answerSection(answers);
   return [`${heading}:`, body];
 }
 
@@ -39,7 +39,7 @@ export function rebaseConflictPrompt(input: {
   requirements: string;
   base: string;
   commit: string;
-  answer?: PlanChatEntry | null;
+  answers?: PlanChatEntry[];
 }): string {
   const files = input.files.length > 0 ? input.files.map((file) => `- ${file}`).join('\n') : '- (none listed)';
   return [
@@ -52,7 +52,7 @@ export function rebaseConflictPrompt(input: {
     input.requirements.trim(),
     agentImageRule(),
     conflictAgentRules(),
-    ...answerLines(input.answer),
+    ...answerLines(input.answers),
     resultPromptFor(rebaseResolution, null),
   ].join('\n');
 }
@@ -67,7 +67,7 @@ export function ownConflictPrompt(input: {
   conflict: string;
   requirements: string;
   handoff: string | null;
-  answer?: PlanChatEntry | null;
+  answers?: PlanChatEntry[];
 }): string {
   const files = input.files.length > 0 ? input.files.map((file) => `- ${file}`).join('\n') : '- (none listed)';
   return [
@@ -82,7 +82,7 @@ export function ownConflictPrompt(input: {
     handoffText(input.handoff).trim(),
     agentImageRule(),
     conflictAgentRules(),
-    ...answerLines(input.answer),
+    ...answerLines(input.answers),
     resultPromptFor(rebaseResolution, null),
   ].join('\n');
 }
@@ -93,7 +93,7 @@ export function hostConflictPrompt(input: {
   conflict: string;
   requirements: string;
   base: string;
-  answer?: PlanChatEntry | null;
+  answers?: PlanChatEntry[];
 }): string {
   return [
     `The code host reports a conflict for the merge request of this branch in ${input.repos.join(', ')}:`,
@@ -104,7 +104,7 @@ export function hostConflictPrompt(input: {
     input.requirements.trim(),
     agentImageRule(),
     conflictAgentRules(),
-    ...answerLines(input.answer),
+    ...answerLines(input.answers),
     resultPromptFor(rebaseResolution, null),
   ].join('\n');
 }

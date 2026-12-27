@@ -168,7 +168,57 @@ describe('implement with a parked conflict of an epic whose tasks are open', () 
       expect(prompts[0]).toContain('Keep the base version.');
       expect(prompts[1]).toContain('add the field');
       expect(prompts[1]).not.toContain('Keep the base version.');
-      expect(await chat.answerFor(key, 'implement')).toBeNull();
+      expect(await chat.answersFor(key, 'implement')).toEqual([]);
+    } finally {
+      await world.app.close();
+    }
+  });
+
+  it('hands only the conflict answer to the conflict agent and leaves another answer waiting for the checklist', async () => {
+    const key = 'PROJ-705-t1';
+    const tree = { path: '' };
+    const tip = { value: '' };
+    const agent = jest.fn(async (input: AgentRunInput) => {
+      if (!IS_CONFLICT(input)) return result(implAnswer(['changed the field'], ['did it']));
+      if (input.prompt.includes('Keep the base version.')) {
+        writeFileSync(join(tree.path, 'src', 'field.ts'), 'export const field = 3;\n');
+      } else {
+        undoMerge(tree.path, tip.value);
+      }
+      return result(rebaseReply);
+    });
+    const world = await splitWorld(key, agent);
+    tree.path = world.tree;
+    tip.value = git(world.tree, ['rev-parse', `refs/heads/${BRANCH(key)}`]);
+    try {
+      // A task of an epic: not split itself, so its conflict ends at its own checklist.
+      const parent = await world.runs.openWaiting('PROJ-705', '/target');
+      await storeRun(world.runs, {
+        ...(await world.runs.findRun(key))!,
+        parentRunId: parent.id,
+        taskId: 't1',
+      });
+      await world.app.get(PipelineService).step('implement', key);
+      const chat = world.app.get(PlanChatStore);
+      const answer = (answerKey: string, text: string) => ({
+        key: answerKey,
+        role: 'planner' as const,
+        kind: 'answer' as const,
+        from: 'implement',
+        text,
+        at: '2026-01-01T00:00:00.000Z',
+        state: 'pending' as const,
+      });
+      await chat.appendEntry(key, answer('answer-ask-implement-conflict-attempt-1', 'Keep the base version.'));
+      await chat.appendEntry(key, answer('answer-ask-implement-attempt-1', 'Name it count.'));
+      const before = agent.mock.calls.length;
+      await world.app.get(PipelineService).step('implement', key);
+      const prompts = agent.mock.calls.slice(before).map((call) => call[0].prompt);
+      expect(prompts[0]).toContain('Keep the base version.');
+      expect(prompts[0]).not.toContain('Name it count.');
+      expect(prompts[1]).toContain('Name it count.');
+      expect(prompts[1]).not.toContain('Keep the base version.');
+      expect(await chat.answersFor(key, 'implement')).toEqual([]);
     } finally {
       await world.app.close();
     }
@@ -211,7 +261,7 @@ describe('implement with a parked conflict of an epic whose tasks are open', () 
       expect(prompts).toHaveLength(1);
       expect(prompts[0]).not.toContain('The commit being replayed is');
       expect(prompts[0]).toContain('Keep the base version.');
-      expect(await chat.answerFor(key, 'implement')).toBeNull();
+      expect(await chat.answersFor(key, 'implement')).toEqual([]);
     } finally {
       await world.app.close();
     }
@@ -255,14 +305,14 @@ describe('implement with a parked conflict of a split parent’s own edits', () 
       expect(conflictPrompts).toHaveLength(1);
       expect(conflictPrompts[0]).toContain(OWN_TEXT);
       expect(conflictPrompts[0]).not.toContain('Keep the base version.');
-      expect((await chat.answerFor(key, 'implement'))?.key).toBe(ANSWER.key);
+      expect((await chat.answersFor(key, 'implement')).map((answer) => answer.key)).toEqual([ANSWER.key]);
 
       await world.app.get(PipelineService).step('implement', key);
       const prompts = agent.mock.calls.slice(1).map((call) => call[0].prompt);
       expect(prompts).toHaveLength(1);
       expect(prompts[0]).not.toContain(OWN_TEXT);
       expect(prompts[0]).toContain('Keep the base version.');
-      expect(await chat.answerFor(key, 'implement')).toBeNull();
+      expect(await chat.answersFor(key, 'implement')).toEqual([]);
     } finally {
       await world.app.close();
     }
@@ -366,7 +416,7 @@ describe('implement with a parked conflict of a split parent’s own edits', () 
       const prompt = agent.mock.calls[0]?.[0].prompt;
       expect(prompt).toContain(OWN_TEXT);
       expect(prompt).not.toContain('Keep the base version.');
-      expect((await chat.answerFor(key, 'implement'))?.key).toBe(ANSWER.key);
+      expect((await chat.answersFor(key, 'implement')).map((answer) => answer.key)).toEqual([ANSWER.key]);
     } finally {
       await world.app.close();
     }
@@ -517,7 +567,9 @@ describe('implement with a conflict only the code host sees', () => {
       const prompt = world.agent.mock.calls[0]?.[0].prompt;
       expect(prompt).toContain(HOST_TEXT);
       expect(prompt).not.toContain('Keep the base version.');
-      expect((await chat.answerFor(key, 'implement'))?.key).toBe('answer-ask-implement-attempt-1');
+      expect((await chat.answersFor(key, 'implement')).map((answer) => answer.key)).toEqual([
+        'answer-ask-implement-attempt-1',
+      ]);
     } finally {
       await world.app.close();
     }

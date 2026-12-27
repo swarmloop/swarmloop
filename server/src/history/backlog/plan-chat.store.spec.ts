@@ -223,7 +223,7 @@ describe('PlanChatStore', () => {
         'ask-implement-1',
         'ask-implement-2',
       ]);
-      expect(await store.answerFor('run-1', 'implement')).toBeNull();
+      expect(await store.answersFor('run-1', 'implement')).toEqual([]);
       await store.appendEntry('run-1', {
         ...entry('escalate-ask-implement-1', '2026-01-01T00:00:05.000Z'),
         role: 'planner',
@@ -239,10 +239,32 @@ describe('PlanChatStore', () => {
         kind: 'answer',
         from: 'implement',
       });
-      expect((await store.answerFor('run-1', 'implement'))?.key).toBe('answer-1');
-      expect(await store.answerFor('run-1', 'code-review-quality')).toBeNull();
+      expect((await store.answersFor('run-1', 'implement')).map((item) => item.key)).toEqual(['answer-1']);
+      expect(await store.answersFor('run-1', 'code-review-quality')).toEqual([]);
       await store.markTaken('run-1', ['answer-1']);
-      expect(await store.answerFor('run-1', 'implement')).toBeNull();
+      expect(await store.answersFor('run-1', 'implement')).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('lists the pending answers of a step oldest first, without another step, and drops one once taken', async () => {
+    const db = await repositoryDatabase();
+    try {
+      await db.app.get(RunRepository).openWaiting('run-1', '/target');
+      const store = db.app.get(PlanChatStore);
+      const answer = (key: string, at: string, from: string): PlanChatEntry => ({
+        ...entry(key, at),
+        role: 'planner',
+        kind: 'answer',
+        from,
+      });
+      await store.appendEntry('run-1', answer('answer-2', '2026-01-01T00:00:03.000Z', 'implement'));
+      await store.appendEntry('run-1', answer('answer-1', '2026-01-01T00:00:02.000Z', 'implement'));
+      await store.appendEntry('run-1', answer('answer-review', '2026-01-01T00:00:01.000Z', 'code-review'));
+      expect((await store.answersFor('run-1', 'implement')).map((item) => item.key)).toEqual(['answer-1', 'answer-2']);
+      await store.markTaken('run-1', ['answer-1']);
+      expect((await store.answersFor('run-1', 'implement')).map((item) => item.key)).toEqual(['answer-2']);
     } finally {
       await db.close();
     }

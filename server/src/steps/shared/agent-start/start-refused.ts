@@ -1,8 +1,10 @@
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { REASON } from '../../../contract/states/run-state';
+import type { StartBy } from '../../../core/errors/pipeline-result';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import type { Route } from '../../contract/step-contract';
 import type { ChainQuestion } from '../subtasks/subtask-ops';
+import type { StartInputParts } from '../visits/visit-input';
 
 /** The words a person reads when write tools are asked for outside a step's visit. */
 export const WRITE_REFUSAL = "Code is written only in a step: write to the run's planner.";
@@ -14,6 +16,40 @@ export interface ChainRefusal {
   question: ChainQuestion;
   /** The level of the planner the question starts at: 0 for the machine, one above the planner that asked. */
   startLevel: number;
+}
+
+/** What the driver records of a start that was admitted. */
+export interface AdmittedStart {
+  /** The step runs an agent: its start is recorded and compared with the visits before it. */
+  agent: boolean;
+  /** The digest of the input the start runs on; null when the step is no agent or the input cannot be read. */
+  digest: string | null;
+  /** The start runs again a visit of the step that did not finish. */
+  rerunUnfinished: boolean;
+  /** The code of the run's stored reason when the start was made. */
+  reason: string | null;
+}
+
+/** What the door says of a hop's start: it may go on, a limit or a stop holds it back, or the step already had this input. */
+export type Admission =
+  | { kind: 'admitted'; start: AdmittedStart }
+  | { kind: 'blocked'; message: string }
+  | ({ kind: 'refused' } & ChainRefusal);
+
+/** A start that is not a step's visit: a planner turn, a reviewer, a chat. */
+export interface OutsideStart {
+  /** The name the start is recorded and compared under. */
+  step: string;
+  by: StartBy;
+  /** The level of the planner that asks. Set only with `by: 'planner'`. */
+  level?: number | null;
+  /** The level of the planner this start runs, when it starts a planner: a refusal is never asked of it again. */
+  plannerLevel?: number;
+  input: StartInputParts;
+  /** Called with the start's id before the launch, so a caller that stores the visit can link it with `linkVisit`. */
+  admitted?: (startId: string) => void;
+  /** The round this start belongs to was admitted whole by `admitRound`: the spend limit is not asked again. */
+  round?: boolean;
 }
 
 /** What the door says when it does not start an agent: write tools outside a step, a limit, or the same input again. */
