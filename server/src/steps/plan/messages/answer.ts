@@ -28,7 +28,8 @@ import { readExchangeFacts, type ExchangeFacts } from '../../shared/starters/exc
 import type { StarterExchange } from '../../shared/starters/starter-exchange';
 import { startedTasks, type TaskLimits } from '../tasks';
 import { planChatAmends, planChatFollowUp } from '../plan.prompts';
-import { messageCheck, messageOutputs, onceReads, readMessageState, type MessageState } from './changes';
+import type { EpicRead } from '../../implement/asking/epic-plan';
+import { messageCheck, messageOutputs, onceReads, readMessageState } from './changes';
 import { readPlan } from '../record';
 import { handUpReply, tellParent } from './subtask-reply';
 
@@ -63,6 +64,7 @@ async function replyRoute(
   facts: ExchangeFacts,
   docs: readonly string[],
   mechanisms: MechanismName[],
+  source: string,
 ) {
   const { run } = ctx.opened;
   const graph = await storedGraph(reads);
@@ -81,7 +83,7 @@ async function replyRoute(
     implemented,
     read,
     check: read
-      ? messageCheck(read, deps.conversation.clock.iso())
+      ? messageCheck(read, deps.conversation.clock.iso(), source)
       : (value: unknown) => {
           const given = completePlan(value as Partial<PlanResult>);
           return [...planErrors(given, limits, subtask, mechanisms), ...deps.exchange.check(run, given, facts, 'plan')];
@@ -98,13 +100,13 @@ async function applyMessageReply(
   ctx: ModelStepContext,
   reply: PlanReplyResult,
   reason: string,
-  route: { read: MessageState | null; mechanisms: MechanismName[]; who: string; key: string },
+  route: { read: EpicRead | null; mechanisms: MechanismName[]; source: string; key: string },
 ) {
   const { conversation } = deps;
   if (!route.read) return conversation.applyReply(ctx, reply, reason, route.mechanisms);
   await conversation.recordReply(ctx, reply, reason);
-  const source = `The planner answered ${route.who}`;
-  return { outputs: messageOutputs(route.read, reply, { key: route.key, source, at: conversation.clock.iso() }) };
+  const event = { key: route.key, source: route.source, at: conversation.clock.iso() };
+  return { outputs: messageOutputs(route.read, reply, event) };
 }
 
 /** The stored research result's Impact and Mechanisms sections, and the mechanism list the plan check refuses names outside of. */
@@ -176,6 +178,8 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
   const parent = subtask ? await deps.parentOf(run) : null;
   const reads = onceReads(ctx);
   const sections = await researchSections(reads);
+  const who = pending.find((message) => message.author)?.author ?? 'you';
+  const source = `The planner answered ${who}`;
   const route = await replyRoute(
     deps,
     ctx,
@@ -185,9 +189,9 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
     parent?.facts ?? (await readExchangeFacts(deps.documents, run, null)),
     await conversation.docs.ofRun(run.key),
     sections.mechanisms,
+    source,
   );
   const { asked, followUp, check, implemented, read } = route;
-  const who = pending.find((message) => message.author)?.author ?? 'you';
   const received = chat.resultName ?? null;
   const reason = pending.map((message) => message.text.trim()).join('\n\n');
   // The reply streams to the person while the planner writes it, until its stored entry takes its place.
@@ -212,7 +216,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
       applied: await applyMessageReply(deps, ctx, reply, reason, {
         read,
         mechanisms: sections.mechanisms,
-        who,
+        source,
         key: pending[0].key,
       }),
     };

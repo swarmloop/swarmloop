@@ -17,6 +17,7 @@ import { CommandService } from '../commands/command.service';
 import { PlannerTurns } from './turns';
 import { StartGate } from '../commands/start-gate';
 import { hasReply, openedFor } from './question';
+import { replyAnswer } from '../../steps/implement/asking/planner-changes';
 import { EpicChanges } from './epic-changes';
 import { PERSON_RESUME } from '../commands/resume-sender';
 import { sendAct, type Act } from './act-sender';
@@ -170,7 +171,7 @@ export class PlannerOwnTurn {
     const reply = visit.value as PlanReplyResult;
     const act = this.actOf(reply, keys);
     const escalation = replyEscalation(reply.escalate, { key: keys[0] }, this.clock.iso());
-    const change = escalation || !epic ? null : this.changes.actionsOf(reply);
+    const change = escalation || !epic ? null : replyAnswer(reply);
     if (change) await this.changes.store(run, keys[0], source, change, now, epic ?? undefined);
     await this.chat.appendEntry(key, {
       key: `reply-${opened.startedAt}`,

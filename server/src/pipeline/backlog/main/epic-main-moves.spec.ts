@@ -233,6 +233,18 @@ describe('EpicMainMoves', () => {
       await h.backlogs.saveTask({ ...(await h.task(backlogId, 'a')), depends: [] });
       await h.tick();
       expect(h.accepts.filter((sent) => sent.type === 'resume').map((sent) => sent.key)).toEqual(['a-part']);
+      await h.tick();
+      const head = h.fake.headOf('acme/web');
+      const woken = (await h.runs.findRun(key))!;
+      expect(rebases(h)).toEqual([
+        {
+          type: 'rebase',
+          key,
+          idempotencyKey: `epic-main-${key}-wait-${storedState(woken).reason?.since}-web@${head}`,
+        },
+      ]);
+      await h.tick();
+      expect(rebases(h)).toHaveLength(1);
     }));
 
   it('moves a held epic on the next pass when the Resume of a recorded part is refused', () =>
