@@ -3,6 +3,7 @@ import { Not, IsNull, type FindOptionsWhere } from 'typeorm';
 import type { ConnectionsService } from '../../auth/connections/connections.service';
 import type { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import type { AppConfig } from '../../config/env/env';
+import type { FlowItem } from '../../contract/api';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/states/run-state';
 import { waitOf } from '../../contract/states/waits';
@@ -12,14 +13,13 @@ import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import type { RunEntity } from '../../history/entities';
 import { readPlanChat, type PlanChatLog, type PlanChatWait } from '../../contract/backlog/plan-chat';
 import { pendingMessages, pendingQuestionsOf, type PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
-import type { CredentialCooldownEntity } from '../../history/waits/credential-cooldown.entity';
 import { earliestOf, type RuntimeCooldownRepository } from '../../history/waits/runtime-cooldown.repository';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import { isRendererWait, rendererWords } from '../../contract/reasons/renderer-words';
 import type { SandboxService } from '../../sandbox/sandbox.service';
-import type { CooldownKey } from '../../history/waits/runtime-cooldown.repository';
 import { dockerWait } from '../../steps/step-error-end';
 import { reasonText } from '../../steps/contract/route';
 import type { DiskGuard } from '../housekeeping/disk-guard';
@@ -29,8 +29,9 @@ import type { StartGate } from '../commands/start-gate';
 import type { SubtaskPort } from '../subtasks/port';
 import { openChainQuestion } from '../planner/chain';
 import { pendingStopsOf } from '../planner/stops/held-turn';
-import { lastAttemptOf, outageKey, spendKey } from './resume-outages';
-import { cooldownKeysOfRuns, healthyStartersOf, readOrLog } from './resume-reads';
+import { outageKey, spendKey } from './resume-outages';
+import { readWaitFacts, type WaitFacts, type WaitReads } from './resume-reads';
+import { textDigest } from '../../steps/shared/visits/visit-input';
 
 /**
  * The runs `resumeWaits` acts on: the waiting runs, which wake by their wait, and every run that is neither running nor
@@ -42,18 +43,12 @@ const WAKE_OR_MESSAGE: FindOptionsWhere<RunEntity>[] = [
   { status: Not('running'), state: Not('done') },
 ];
 
-/** What one wake pass reads before its loop, once for every listed run. */
-interface WaitFacts {
-  /** The plan chats by run key: of the runs that can take a message, and of the runs that wait for a question. */
-  chats: ReadonlyMap<string, PlanChatLog>;
-  /** The attempt of each waiting run's last visit, by run id. */
-  attempts: ReadonlyMap<number, string>;
-  /** Every cooldown row, when a listed run waits on one. */
-  cooldowns: readonly CredentialCooldownEntity[];
-  /** The cooldown keys of each run that waits on a cooldown, by run key. */
-  cooldownKeys: ReadonlyMap<string, readonly CooldownKey[]>;
-  /** The starters of the runs that wait for a reconnect whose connections all work. */
-  healthy: ReadonlySet<string>;
+/** The key of one resume per set of answers: a digest of the answered questions and their answers. */
+function answerKeyOf(answered: readonly FlowItem[]): string {
+  return `answer-${textDigest(
+    'answers',
+    answered.map((item) => JSON.stringify([item.id, item.answer])),
+  )}`;
 }
 
 function stillWaitingOnDocker(run: RunEntity): boolean {
@@ -66,6 +61,7 @@ export class ReconcilerResumes {
 
   constructor(
     private readonly runs: RunRepository,
+    private readonly documents: DocumentRepository,
     private readonly sandbox: SandboxService,
     private readonly config: AppConfig,
     private readonly clock: Clock,
@@ -77,6 +73,8 @@ export class ReconcilerResumes {
     private readonly stalls: StallWatch,
     /** Which runs a step of this process holds. */
     private readonly claimed: () => (key: string) => boolean,
+    /** Whether a planner turn of a run runs now, which holds the run for its own answer. */
+    private readonly replying: (key: string) => boolean,
     /** Settles a run that is `running` as if its process had just died. */
     private readonly reconcile: (run: RunEntity) => Promise<void>,
     private readonly connections?: ConnectionsService,
@@ -93,14 +91,15 @@ export class ReconcilerResumes {
   /**
    * The one wake pass: every waiting run whose wait has ended goes on by itself, once. The end its code has in the table
    * of waits says how: the cooldowns, the retry time, docker, free disk, the starter's connection, the spend under
-   * MAX_RUN_USD, the planner's question or an open question. The ends place, children, merge, main and person have
-   * other owners (the start gate, the subtask wakes, the merge watch, MainWaitWake and a person), and so do the
-   * queued, stalled, returned and ready-to-merge rows: this pass does not wake them. A stopped run's message waiting for
-   * the model host is taken in the same pass, from the chats of the listed runs read once before the loop.
+   * MAX_RUN_USD, the planner's question, or the person's answers to every open question of the run, escalated or not
+   * (`resumeOnAnswer`). The ends place, children, merge, main and backlog have other owners (the start gate, the subtask
+   * wakes, the merge watch, MainWaitWake and the backlog pass), and so do the queued, stalled, returned and ready-to-merge
+   * rows: this pass does not wake them. A stopped run's message waiting for the model host is taken in the same pass,
+   * from the chats of the listed runs read once before the loop.
    */
   async resumeWaits(): Promise<void> {
     const listed = await this.runs.listRuns(WAKE_OR_MESSAGE);
-    const facts = await this.factsOf(listed);
+    const facts = await readWaitFacts(listed, this.waitReads());
     for (const run of listed) {
       const wait = run.status === 'waiting' ? waitOf(storedState(run).reason?.code) : null;
       switch (wait?.end) {
@@ -128,13 +127,15 @@ export class ReconcilerResumes {
         case 'input':
           await this.resumeOnInput(run, facts);
           break;
+        case 'person':
+        case undefined:
+          await this.resumeOnAnswer(run, facts);
+          break;
         case 'place':
         case 'children':
         case 'merge':
         case 'main':
         case 'backlog':
-        case 'person':
-        case undefined:
           // Another owner wakes these, or none does.
           break;
       }
@@ -142,36 +143,21 @@ export class ReconcilerResumes {
     }
   }
 
-  /**
-   * What the pass looks at, each kind read once for the listed runs: the visits of the runs whose wait names an outage
-   * by its attempt, the cooldowns when a run waits on one, and the plan chats of the runs that can take a message or
-   * wait for a question.
-   */
-  private async factsOf(listed: readonly RunEntity[]): Promise<WaitFacts> {
-    const waitingOn = (ends: readonly string[]): RunEntity[] =>
-      listed.filter((run) => {
-        const end = run.status === 'waiting' ? waitOf(storedState(run).reason?.code)?.end : undefined;
-        return end !== undefined && ends.includes(end);
-      });
-    const named = waitingOn(['time', 'docker', 'disk', 'spend']);
-    const stats = named.length > 0 ? await this.visits.statsOfRuns(named.map((run) => run.id)) : new Map();
-    const cooling = waitingOn(['cooldown']);
-    const cooldowns = cooling.length > 0 ? await this.cooldowns.list() : [];
-    const connecting = waitingOn(['connection']);
-    const chats = await this.chatsOf(listed, waitingOn(['planner', 'input']));
-    const cooldownKeys = await readOrLog(
-      this.logger,
-      'cooldown keys',
-      () => cooldownKeysOfRuns(cooling, { config: this.config, runs: this.runs, credentials: this.credentials }),
-      new Map(),
-    );
-    const healthy = await readOrLog(
-      this.logger,
-      'connections',
-      () => healthyStartersOf(connecting, this.connections),
-      new Set<string>(),
-    );
-    return { chats, attempts: lastAttemptOf(stats), cooldowns, cooldownKeys, healthy };
+  /** The stores and settings the pass reads its facts with. */
+  private waitReads(): WaitReads {
+    return {
+      logger: this.logger,
+      config: this.config,
+      runs: this.runs,
+      documents: this.documents,
+      visits: this.visits,
+      cooldowns: this.cooldowns,
+      credentials: this.credentials,
+      connections: this.connections,
+      planChat: this.planChat,
+      takesMessages: !!this.takeMessages,
+      canTakeMessage: (run) => this.canTakeMessage(run),
+    };
   }
 
   /** A usage limit ends at the earliest end of the cooldowns of the run's runtimes, a minute after a reset the provider named. */
@@ -244,22 +230,6 @@ export class ReconcilerResumes {
   private canTakeMessage(run: RunEntity): boolean {
     const { state, reason } = storedState(run);
     return run.status !== 'running' && !isListedDone(state, reason) && !this.claimed()(run.key);
-  }
-
-  /**
-   * The plan chats of the runs that can take a message after a model host wait, when messages are taken, and of the
-   * runs that wait for a question, by run key, in one read. A failed read is logged and gives no chats, so the wakes of
-   * the pass still run.
-   */
-  private async chatsOf(listed: readonly RunEntity[], asking: readonly RunEntity[]): Promise<Map<string, PlanChatLog>> {
-    if (!this.planChat) return new Map();
-    const takers = this.takeMessages ? listed.filter((run) => this.canTakeMessage(run)) : [];
-    try {
-      return await this.planChat.readMany([...new Set([...takers, ...asking])]);
-    } catch (error) {
-      this.logger.warn(`message turns of this pass failed: ${error instanceof Error ? error.message : String(error)}`);
-      return new Map();
-    }
   }
 
   /**
@@ -399,6 +369,19 @@ export class ReconcilerResumes {
     const question = openChainQuestion(facts.chats.get(run.key) ?? readPlanChat(null));
     if (!question || this.claimed()(run.key)) return;
     await this.resumeOnce(run, `same-input-${question.key}`, () => Promise.resolve(true));
+  }
+
+  /**
+   * A run waiting for the person's answers, or left with no wait by an answer, goes on by itself once every open question
+   * of the run has its answer, escalated or not: the resume starts the planner's turn that reads the answers and hands
+   * them to the steps that asked. The key is a digest of the answered questions and their answers, so the run starts once
+   * per set of answers, and a run a person stopped is refused by the gate. A run a step or a planner turn of this process
+   * holds is left to them.
+   */
+  private async resumeOnAnswer(run: RunEntity, facts: WaitFacts): Promise<void> {
+    const answered = facts.answered.get(run.key);
+    if (!answered || this.claimed()(run.key) || this.replying(run.key)) return;
+    await this.resumeOnce(run, answerKeyOf(answered), () => Promise.resolve(true));
   }
 
   /**

@@ -35,6 +35,7 @@ import { StoppedCleanup } from '../commands/stopped-cleanup';
 import { ReconcilerResumes } from './resumes';
 import { StartGate } from '../commands/start-gate';
 import { MessageTurnEntry } from '../commands/message-turn-entry';
+import { PlannerTurns } from '../planner/turns';
 import { SubtaskPort } from '../subtasks/port';
 
 /**
@@ -86,6 +87,7 @@ export class Reconciler implements OnModuleDestroy {
     this.leftovers = new EpicLeftovers(runs, documents, subtasks);
     this.resumes = new ReconcilerResumes(
       runs,
+      documents,
       sandbox,
       config,
       clock,
@@ -96,6 +98,8 @@ export class Reconciler implements OnModuleDestroy {
       visits,
       stalls,
       () => this.claimed,
+      // Found when called, as the message turn is.
+      (key) => modules?.get(PlannerTurns, { strict: false }).replying(key) ?? false,
       (run) => this.reconcile(run),
       connections,
       credentials,
