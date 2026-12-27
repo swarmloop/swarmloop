@@ -91,8 +91,8 @@ describe('BacklogChat proposals', () => {
     expect(screen.getByText('A shopper can get money back')).toBeInTheDocument();
     expect(screen.getByText('A refund returns the money')).toBeInTheDocument();
     expect(screen.getByText('Refund form')).toBeInTheDocument();
-    const buttons = screen.getAllByRole('button', { name: /Run (milestone|backlog)/ });
-    expect(buttons.map((button) => button.textContent)).toEqual(['Run milestone', 'Run backlog', 'Run milestone']);
+    const buttons = screen.getAllByRole('button', { name: /Run (M\d+|backlog)/ });
+    expect(buttons.map((button) => button.textContent)).toEqual(['Run M4', 'Run backlog', 'Run M5']);
 
     await user.click(buttons[0]);
     await user.click(buttons[1]);
@@ -115,7 +115,7 @@ describe('BacklogChat proposals', () => {
     vi.mocked(runMilestone).mockRejectedValue(new Error('Another milestone is active'));
     show(chat, view);
 
-    await user.click(screen.getAllByRole('button', { name: 'Run milestone' })[0]);
+    await user.click(screen.getAllByRole('button', { name: 'Run M4' })[0]);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Another milestone is active');
   });
@@ -134,14 +134,37 @@ describe('BacklogChat offered starts', () => {
     expect(screen.getByText('It is ready.')).toBeInTheDocument();
     expect(screen.queryByText('Question for you')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Run / }).map((button) => button.textContent)).toEqual([
-      'Run milestone',
+      'Run M1',
       'Run backlog',
     ]);
 
-    await user.click(screen.getByRole('button', { name: 'Run milestone' }));
+    await user.click(screen.getByRole('button', { name: 'Run M1' }));
 
     expect(runMilestone).toHaveBeenCalledWith('swarmloop', 1);
     await waitFor(() => expect(onItems).toHaveBeenCalledWith(part));
+  });
+
+  it('shows one Run M<n> and Run backlog under a message that proposes and offers the same milestone', () => {
+    const view = backlogView({ milestones: [milestone({ number: 1, status: 'proposed' })], tasks: [] });
+    show(
+      backlogChatView({
+        messages: [
+          chatMessage({
+            id: 1,
+            author: 'planner',
+            text: 'It is ready.',
+            proposes: 1,
+            offers: [{ milestone: 1 }],
+          }),
+        ],
+      }),
+      view,
+    );
+
+    expect(screen.getAllByRole('button', { name: /Run / }).map((button) => button.textContent)).toEqual([
+      'Run M1',
+      'Run backlog',
+    ]);
   });
 
   it('puts Run <task title> under a message that offers an idle task, and a click runs it now', async () => {

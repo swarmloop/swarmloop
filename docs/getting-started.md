@@ -71,7 +71,7 @@ Every key, the sandbox and its network, screens and browser checks are in [Proje
 1. On **Backlogs**, click **New backlog**, give it a name and a merge mode (**merge on green**, or **wait for my OK**), and add a repository from your code host.
    swarmloop clones it into its own volume, or creates it.
 2. Talk with the backlog's planner in its chat: it proposes milestones and tasks, and you answer or change them.
-3. **Run milestone** starts a milestone's tasks in order, and **Run now** starts one task once its dependencies have merged.
+3. **Run M1** starts the tasks of milestone 1 in order, and **Run now** starts one task once its dependencies have merged.
    For a one-off change without a backlog, click **New run**, pick a repository and describe the change.
 4. Follow it on the run page.
    Its header shows the time, cost, time left, returns and start of the run, and the board shows its steps.
