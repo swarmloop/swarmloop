@@ -294,10 +294,8 @@ describe('a run that stopped moving with no reason', () => {
   it('gets one try only when the server restarts after the try was stored', async () => {
     await stalledAt('implement');
     await after(15 * MINUTE);
-    const before = app.clock.now();
 
     app = await app.restart();
-    app.clock.advance(before - app.clock.now());
     app.app.get(CommandService).register('resume', () => Promise.resolve(undefined));
     await app.app.get(Reconciler).resumeStalled();
     await app.settled();
