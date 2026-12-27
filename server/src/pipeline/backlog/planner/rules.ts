@@ -17,7 +17,7 @@ const EVENT_WINDOW = 1000;
 
 /** What only the owner does: the planner is refused, and the reason says whose it is. */
 const OWNER_ONLY: Record<string, string> = {
-  runMilestone: 'only the owner runs a milestone: the person presses Run milestone under the proposal',
+  runMilestone: 'only the owner runs a milestone: the person presses its Run button under the proposal',
   runBacklog: 'only the owner runs the backlog: the person presses Run backlog under the proposal',
   runTask: 'only the owner runs a task',
   runTaskNow: 'only the owner runs a task now',

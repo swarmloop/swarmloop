@@ -156,7 +156,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The planner gets the head of the report in the event's facts, with how many lines are left out, and the whole report as `<repository>-checks-report.md` in the turn's files.
   A report with a flaky line always gives one tuning task, which names every flaky test of the report whatever time it costs, and no task for each flaky test.
 - **Files.**
-  A task names every file it changes and the backlog chains it by them, except a doc file, which ties no tasks (rule 19): the chain reads the docs lists of the backlog's repositories at each run, so edges that doc files alone made go at the next run; every add, change and move of a task, every move of a milestone and every growth of an epic's files runs `chainBacklog` (`pipeline/backlog/scheduling/file-chain.ts`) over every task that is not settled, through the epic's `sharedFileEdges`.
+  A task names every file it changes and the backlog chains it by them, except a doc file, which ties no tasks (rule 19): the chain reads the docs lists of the backlog's repositories at each run, so edges that doc files alone made go at the next run; every add, change and move of a task, every move of a milestone, every run of a milestone or of the backlog and every growth of an epic's files runs `chainBacklog` (`pipeline/backlog/scheduling/file-chain.ts`) over every task that is not settled, through the epic's `sharedFileEdges`.
   A task that fixes main gains no chain edge and counts as started in the chain, so it starts on its red main beside the started tasks it shares files with, which rebase onto it after it merges; a dependency a person or the planner wrote stays.
   Two entries overlap when they are equal or one is a folder above the other (`filesOverlap`, with or without a trailing slash).
   The edges the chain makes are marked `chained` in `run_dependencies` and are the chain's, apart from the dependencies a person or the planner wrote: each run drops the chain edges of the tasks that have not started and makes them again from the current order, and each new edge is a decision of the actor, shown on the backlog page.
@@ -180,6 +180,12 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Run milestone and Run backlog use one queue rule: with no active milestone the first chosen becomes active and the others queue in a chain behind it; with an active one every chosen milestone queues behind the last of its chain.
   The chosen ones go in their stored order (`queued_after_id`, set by the move milestone action; unlinked ones by number), so queued milestones start in the order the owner put them in, and Run backlog queues the proposed ones in theirs.
   Accept starts the milestone queued behind it in the same write.
+  A start (Run milestone or Run backlog) and a move of a queued milestone are refused when the order they make puts a milestone ahead of one its unfinished tasks need.
+  A need is a written `depends` on an unfinished task of another milestone, not a chain edge; a requirement ref stands for the tasks that cover it, and a ref no task covers needs nothing.
+  The needed milestone must be active, or queued before the one that needs it; the refusal names both and says to put the needed one first, then use Run backlog (`checkMilestoneOrder`, `scheduling/rules.ts`).
+  A start checks the milestones it starts or queues.
+  A move of a queued milestone refuses every break that puts the moved milestone ahead of one its tasks need, a need stored before the move included, and refuses any other break only when the move makes it, so a bad order already stored between other milestones can be repaired by moving; a move of a proposed milestone starts nothing and is not checked.
+  A start and a move make the file chain again from the new order in the same write.
 - **Delete a milestone.**
   `DELETE /backlogs/:name/milestones/:number` is the owner's, as run and move are, and the planner takes the same action as `deleteMilestone`, only when the person asked for it in the chat.
   It takes only a proposed or a queued milestone; an active or an accepted one is refused with a sentence that says its status.

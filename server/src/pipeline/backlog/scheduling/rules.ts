@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { MilestoneStatus, RequirementStatus } from '../../../contract/backlog/backlog';
 import { milestoneWorkDone } from '../../../contract/steps/milestone-work';
 import { settled, type Subtask } from '../../../contract/steps/subtask';
+import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
+import { dependencyEdges } from './task-graph';
 
 const TRANSITIONS: Record<MilestoneStatus, MilestoneStatus[]> = {
   proposed: ['queued', 'active'],
@@ -54,6 +56,63 @@ export function checkWorkDone(
   ].filter((part) => part !== '');
   throw new ConflictException(
     `M${number} is not done: ${left.length > 0 ? left.join(', ') : 'it has no tasks and no requirements'}`,
+  );
+}
+
+/** The fields of a task that the order check reads. */
+type OrderedTask = Pick<BacklogTaskRecord, 'slug' | 'depends' | 'chained' | 'covers' | 'status' | 'milestoneId'>;
+
+/** A milestone that is started or queued ahead of the milestone one of its unfinished tasks needs, which is not active or queued before it. */
+interface OrderBreak {
+  needing: QueuedMilestone;
+  needed: QueuedMilestone;
+}
+
+/**
+ * The breaks of one order: for each checked milestone, in start order, each unfinished task waits for the unfinished tasks its
+ * written dependencies resolve to (a requirement ref stands for the tasks that cover it; a chain edge is not written, so it
+ * is no need). A needed task breaks the order when its milestone is neither active nor queued before the milestone that needs it.
+ */
+function orderBreaks(milestones: QueuedMilestone[], tasks: OrderedTask[], checked: number[]): OrderBreak[] {
+  const order = milestoneStartOrder(milestones);
+  const at = (milestone: QueuedMilestone) => order.indexOf(milestone.id);
+  const started = milestones.filter((milestone) => checked.includes(milestone.id)).sort((a, b) => at(a) - at(b));
+  const breaks: OrderBreak[] = [];
+  for (const needing of started) {
+    for (const task of tasks.filter((other) => other.milestoneId === needing.id && !settled(other))) {
+      const written = { ...task, depends: task.depends.filter((slug) => !(task.chained ?? []).includes(slug)) };
+      for (const edge of dependencyEdges(written, tasks)) {
+        const needed = tasks.find((other) => other.slug === edge.id);
+        if (needed === undefined || settled(needed)) continue;
+        const owner = milestones.find((milestone) => milestone.id === needed.milestoneId);
+        if (owner === undefined || owner.id === needing.id) continue;
+        const first = owner.status === 'active' || (owner.status === 'queued' && at(owner) < at(needing));
+        if (!first) breaks.push({ needing, needed: owner });
+      }
+    }
+  }
+  return breaks;
+}
+
+const breakKey = ({ needing, needed }: OrderBreak) => `${needing.id}>${needed.id}`;
+
+/**
+ * Refuses a start or a queue that puts a milestone ahead of one its unfinished tasks need, with the first such pair in words.
+ * With `before`, the order a move starts from, only a break the move makes is refused: one already there stays as it is.
+ */
+export function checkMilestoneOrder(
+  milestones: QueuedMilestone[],
+  tasks: OrderedTask[],
+  checked: number[],
+  before?: QueuedMilestone[],
+): void {
+  const known = new Set(before ? orderBreaks(before, tasks, checked).map(breakKey) : []);
+  const found = orderBreaks(milestones, tasks, checked).find((conflict) => !known.has(breakKey(conflict)));
+  if (found === undefined) return;
+  const { needing, needed } = found;
+  const words = `M${needed.number}`;
+  throw new ConflictException(
+    `M${needing.number} cannot start before ${words}, whose unfinished tasks it needs: put ${words} first, then use Run backlog`,
   );
 }
 
