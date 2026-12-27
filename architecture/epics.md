@@ -11,7 +11,8 @@ A task has:
 - **kept capabilities**: what must keep working, and which tasks touch it.
   The lines follow the task list: a dropped task leaves each line that names it, a line left with no task moves to the tasks that cover the dropped task's requirements, or goes with a recorded reason.
   A reply is checked only for what it adds, never for a stored line it cannot change.
-- **files**: every task names every file it changes, and tasks that share a file go one after another, except a file the docs list names, which ties nothing (rule 19).
+- **files**: every task names every file it changes, and tasks that share a file go one after another, except a file the docs list of its repository names, which ties nothing (rule 19).
+  With several repositories each file starts with its repository (`web/README.md`), and a docs list covers only its own repository.
 - **mechanisms**: the plan lists the mechanisms of the whole epic, from the research list, and every task names the mechanism it works in.
 - **one owner per shared change**: a change several parts need is a contract item with one owner task, and no other part makes it.
 - **no new mechanism in a part**: a part works only in the mechanisms its epic listed and never adds one of its own.

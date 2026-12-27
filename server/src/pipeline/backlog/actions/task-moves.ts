@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  type OnApplicationBootstrap,
+} from '@nestjs/common';
 import type { MoveItemBody } from '../../../contract/commands/backlog-actions';
 import { Clock } from '../../../core/clock';
 import type { BacklogWriters } from '../../../history/backlog/writers';
@@ -31,7 +38,9 @@ function holds(waiting: BacklogTaskRecord, on: BacklogTaskRecord | undefined): b
 
 /** Where a task goes: its milestone and its place in the plan order, and the lookups the actions on tasks share. */
 @Injectable()
-export class TaskMoves {
+export class TaskMoves implements OnApplicationBootstrap {
+  private readonly logger = new Logger(TaskMoves.name);
+
   constructor(
     private readonly backlogs: BacklogRepository,
     private readonly queries: BacklogQueries,
@@ -39,6 +48,23 @@ export class TaskMoves {
     private readonly support: BacklogActionSupport,
     private readonly docs: RepositoryDocs,
   ) {}
+
+  /**
+   * At server start every backlog that is not being deleted, paused ones included, is chained once: the edges an older
+   * rule made go, so a task that waited only for one starts on the first pass. A backlog that fails is logged with its
+   * name and the reason; the others go on, and its next change or the next start chains it.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    const live = (await this.backlogs.storedBacklogs()).filter(({ deleting }) => !deleting);
+    for (const { record } of live) {
+      try {
+        await this.backlogs.transaction((writers) => this.rechain(writers, record, 'swarmloop'));
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        this.logger.error(`backlog ${record.name} not chained at start: ${reason}`);
+      }
+    }
+  }
 
   async moveItem<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,

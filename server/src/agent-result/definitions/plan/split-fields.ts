@@ -60,7 +60,11 @@ export function taskSchema(asked = false): Joi.ObjectSchema {
     id: Joi.string().required().description('A short slug'),
     title: Joi.string().required(),
     depends: list().default([]).description('Ids of the tasks done first'),
-    files: list().required().description('Every file it changes'),
+    files: list()
+      .required()
+      .description(
+        'Every file it changes; with several repositories, start each file with its repository: <repository>/README.md',
+      ),
     proof: Joi.string().required().description('The test or check that proves it'),
     description: Joi.string().required().description('What the task does, kept whole'),
     covers: list().default([]).description('Ids of the requirements the task serves'),

@@ -61,7 +61,7 @@ describe('chainBacklog', () => {
     const chained = chainBacklog(
       [record('later', 2, { files: ['x.ts'] }), record('earlier', 1, { files: ['x.ts', 'y.ts'] })],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained)).toEqual({ later: ['earlier'], earlier: [] });
     expect(chained.touched).toEqual(['later']);
@@ -75,7 +75,7 @@ describe('chainBacklog', () => {
         record('running', 2, { files: ['x.ts'], runKey: 'running-1', status: 'running' }),
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained)).toEqual({ waiting: ['running'], running: [] });
     expect(chained.decisions).toEqual(['waiting depends on running: both change x.ts']);
@@ -88,7 +88,7 @@ describe('chainBacklog', () => {
         record('b', 2, { files: ['x.ts'], runKey: 'b-1', status: 'running' }),
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(chained.touched).toEqual([]);
     expect(chained.decisions).toEqual([]);
@@ -108,7 +108,7 @@ describe('chainBacklog', () => {
         record('fix', 2, { files: ['x.ts'] }),
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(chained.touched).toEqual([]);
     expect(chained.decisions).toEqual([]);
@@ -119,7 +119,7 @@ describe('chainBacklog', () => {
     'a task gets no edge to a started task whose run %s, and returns it as it is',
     (runState) => {
       const cannotMove = record('earlier', 1, { files: ['x.ts'], runKey: 'earlier-1', status: 'blocked', runState });
-      const chained = chainBacklog([cannotMove, record('later', 2, { files: ['x.ts'] })], MILESTONES, []);
+      const chained = chainBacklog([cannotMove, record('later', 2, { files: ['x.ts'] })], MILESTONES, new Map());
       expect(chained.tasks[0]).toBe(cannotMove);
       expect(dependsOf(chained).later).toEqual([]);
       expect(chained.touched).toEqual([]);
@@ -134,7 +134,7 @@ describe('chainBacklog', () => {
         record('later', 1, { files: ['x.ts'] }),
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained)).toEqual({ later: ['earlier'], earlier: [] });
     expect(chained.decisions).toEqual(['later depends on earlier: both change x.ts']);
@@ -147,7 +147,7 @@ describe('chainBacklog', () => {
         record('running', 1, { files: ['x.ts'], runKey: 'running-1', status: 'running', runState: 'working' }),
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained)).toEqual({ fix: [], running: [] });
     expect(chained.touched).toEqual([]);
@@ -170,7 +170,7 @@ describe('chainBacklog', () => {
         record('asked', 3, { files: ['y.ts'] }),
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained).fix).toEqual(['asked']);
     expect(chained.touched).toEqual(['fix']);
@@ -179,7 +179,7 @@ describe('chainBacklog', () => {
   it('gives and gains no edge for a settled task, and returns it as it is', () => {
     const merged = record('done', 1, { files: ['x.ts'], status: 'merged', runKey: 'done-1' });
     const skipped = record('gone', 2, { files: ['x.ts'], status: 'skipped' });
-    const chained = chainBacklog([merged, skipped, record('open', 3, { files: ['x.ts'] })], MILESTONES, []);
+    const chained = chainBacklog([merged, skipped, record('open', 3, { files: ['x.ts'] })], MILESTONES, new Map());
     expect(chained.tasks.slice(0, 2)).toEqual([merged, skipped]);
     expect(dependsOf(chained).open).toEqual([]);
     expect(chained.decisions).toEqual([]);
@@ -192,7 +192,7 @@ describe('chainBacklog', () => {
         record('b', 2, { files: ['skills/backlog-plan/SKILL.md', 'ARCHITECTURE.md'] }),
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(chained.decisions).toEqual(['b depends on a: both change ARCHITECTURE.md']);
   });
@@ -201,7 +201,7 @@ describe('chainBacklog', () => {
     const chained = chainBacklog(
       [record('a', 1, { files: ['x.ts'] }), record('b', 2, { files: ['x.ts'], depends: ['M1.R1'] })],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained).b).toEqual(['M1.R1', 'a']);
   });
@@ -214,7 +214,7 @@ describe('chainBacklog', () => {
         record('c', 3, { files: ['x.ts'], depends: ['b'] }),
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(chained.decisions).toEqual([]);
   });
@@ -228,7 +228,7 @@ describe('chainBacklog', () => {
         record('active', 3, { files: ['x.ts'], milestoneId: 3 }),
       ],
       milestones,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained)).toEqual({ active: [], queued: ['active'], proposed: ['queued'] });
   });
@@ -241,7 +241,7 @@ describe('chainBacklog', () => {
         record('active', 3, { files: ['x.ts'], milestoneId: 1 }),
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained)).toEqual({ queued: ['active'], now: [], active: ['now'] });
   });
@@ -253,7 +253,7 @@ describe('chainBacklog', () => {
         record('now', 2, { files: ['x.ts'], milestoneId: null, runNow: true }),
       ],
       [milestone(1, 'proposed')],
-      [],
+      new Map(),
     );
     expect(dependsOf(chained)).toEqual({ proposed: ['now'], now: [] });
   });
@@ -265,7 +265,7 @@ describe('chainBacklog', () => {
         record('first', 2, { files: ['x.ts'], milestoneId: 1 }),
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained)).toEqual({ item: ['first'], first: [] });
   });
@@ -274,7 +274,7 @@ describe('chainBacklog', () => {
     const before = chainBacklog(
       [record('a', 1, { files: ['x.ts'] }), record('b', 2, { files: ['x.ts'] })],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(before.tasks[1]).toMatchObject({ depends: ['a'], chained: ['a'] });
     const swapped = chainBacklog(
@@ -283,7 +283,7 @@ describe('chainBacklog', () => {
         { ...before.tasks[1], position: 1 },
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(swapped)).toEqual({ a: ['b'], b: [] });
     expect(swapped.tasks[0]).toMatchObject({ chained: ['b'] });
@@ -295,7 +295,7 @@ describe('chainBacklog', () => {
     const chained = chainBacklog(
       [record('a', 1, { files: ['x.ts'] }), record('b', 2, { files: ['x.ts'], depends: ['a'] })],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained).b).toEqual(['a']);
     expect(chained.tasks[1].chained ?? []).toEqual([]);
@@ -312,7 +312,7 @@ describe('chainBacklog', () => {
       status: 'running',
       runState: 'working',
     });
-    const chained = chainBacklog([record('first', 1, { files: ['y.ts'] }), running], MILESTONES, []);
+    const chained = chainBacklog([record('first', 1, { files: ['y.ts'] }), running], MILESTONES, new Map());
     expect(chained.tasks[1]).toBe(running);
     expect(chained.touched).toEqual([]);
     expect(chained.decisions).toEqual([]);
@@ -322,9 +322,9 @@ describe('chainBacklog', () => {
     const once = chainBacklog(
       [record('a', 1, { files: ['x.ts'] }), record('b', 2, { files: ['x.ts'] })],
       MILESTONES,
-      [],
+      new Map(),
     );
-    const again = chainBacklog(once.tasks, MILESTONES, []);
+    const again = chainBacklog(once.tasks, MILESTONES, new Map());
     expect(again.touched).toEqual([]);
     expect(again.decisions).toEqual([]);
     expect(dependsOf(again)).toEqual(dependsOf(once));
@@ -334,7 +334,7 @@ describe('chainBacklog', () => {
     const chained = chainBacklog(
       [record('a', 1, { files: ['x.ts'] }), record('b', 2, { files: ['x.ts'], depends: [], chained: ['a'] })],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained).b).toEqual(['a']);
     expect(chained.touched).toEqual(['b']);
@@ -348,7 +348,7 @@ describe('chainBacklog', () => {
         record('b', 2, { files: ['x.ts'], depends: ['done'], chained: ['done'] }),
       ],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained).b).toEqual([]);
     expect(chained.touched).toEqual(['b']);
@@ -359,14 +359,14 @@ describe('chainBacklog', () => {
     const chained = chainBacklog(
       [record('a', 1, { files: ['server/src/api/'] }), record('b', 2, { files: ['server/src/api/x.ts'] })],
       MILESTONES,
-      [],
+      new Map(),
     );
     expect(dependsOf(chained).b).toEqual(['a']);
     expect(chained.decisions).toEqual(['b depends on a: both change server/src/api/x.ts']);
   });
 
   describe('with a docs list', () => {
-    const DOCS = ['architecture/'];
+    const DOCS = new Map([['web', ['architecture/']]]);
 
     it('ties no tasks that share only a doc file, which both keep in their files', () => {
       const chained = chainBacklog(
@@ -399,7 +399,7 @@ describe('chainBacklog', () => {
           record('b', 2, { files: ['architecture/backlog.md'] }),
         ],
         MILESTONES,
-        [],
+        new Map(),
       );
       expect(dependsOf(chained).b).toEqual(['a']);
     });
@@ -413,6 +413,96 @@ describe('chainBacklog', () => {
       );
       expect(dependsOf(chained).b).toEqual([]);
       expect(chained.touched).toEqual(['b']);
+    });
+  });
+
+  describe('with several repositories', () => {
+    const DOCS_BY_REPO = new Map([
+      ['web', ['architecture/']],
+      ['api', []],
+    ]);
+
+    it('ties no tasks that share a file of two repositories', () => {
+      const chained = chainBacklog(
+        [
+          record('a', 1, { repositories: ['web'], files: ['README.md'] }),
+          record('b', 2, { repositories: ['api'], files: ['README.md'] }),
+        ],
+        MILESTONES,
+        DOCS_BY_REPO,
+      );
+      expect(dependsOf(chained)).toEqual({ a: [], b: [] });
+      expect(chained.decisions).toEqual([]);
+    });
+
+    it('ties tasks that share a file of one repository, folders included, and names the narrower entry', () => {
+      const chained = chainBacklog(
+        [
+          record('a', 1, { repositories: ['api'], files: ['server/src/agent'] }),
+          record('b', 2, { repositories: ['api'], files: ['server/src/agent/x.ts'] }),
+        ],
+        MILESTONES,
+        DOCS_BY_REPO,
+      );
+      expect(dependsOf(chained).b).toEqual(['a']);
+      expect(chained.decisions).toEqual(['b depends on a: both change server/src/agent/x.ts']);
+    });
+
+    it('ties a task of both repositories against a task of each with a named and an unnamed entry', () => {
+      const chained = chainBacklog(
+        [
+          record('both', 1, { repositories: ['web', 'api'], files: ['web/README.md', 'README.md'] }),
+          record('web-only', 2, { repositories: ['web'], files: ['README.md'] }),
+          record('api-only', 3, { repositories: ['api'], files: ['README.md'] }),
+        ],
+        MILESTONES,
+        DOCS_BY_REPO,
+      );
+      expect(dependsOf(chained)).toEqual({ both: [], 'web-only': ['both'], 'api-only': ['both'] });
+      expect(chained.decisions).toEqual([
+        'web-only depends on both: both change README.md',
+        'api-only depends on both: both change README.md',
+      ]);
+    });
+
+    it('ties a doc file of one repository that is no doc in the other', () => {
+      const chained = chainBacklog(
+        [
+          record('a', 1, { repositories: ['web'], files: ['architecture/x.md'] }),
+          record('b', 2, { repositories: ['web'], files: ['architecture/x.md'] }),
+          record('c', 3, { repositories: ['api'], files: ['architecture/x.md'] }),
+          record('d', 4, { repositories: ['api'], files: ['architecture/x.md'] }),
+        ],
+        MILESTONES,
+        DOCS_BY_REPO,
+      );
+      expect(dependsOf(chained)).toEqual({ a: [], b: [], c: [], d: ['c'] });
+    });
+
+    it('keeps a written dependency across repositories, and gives no edge to a started or a fix-main task', () => {
+      const chained = chainBacklog(
+        [
+          record('a', 1, { milestoneId: 1, repositories: ['web'], files: ['a.ts'] }),
+          record('b', 2, { milestoneId: 1, repositories: ['api'], files: ['README.md'], depends: ['a'] }),
+          record('c', 3, {
+            milestoneId: 1,
+            repositories: ['web'],
+            files: ['README.md'],
+            runKey: 'c-1',
+            status: 'running',
+            runState: 'working',
+          }),
+          record('f', 4, { milestoneId: 1, repositories: ['web'], files: ['README.md'], fixesMain: 'web' }),
+          record('d', 5, { milestoneId: 1, repositories: ['web'], files: ['README.md'] }),
+        ],
+        MILESTONES,
+        DOCS_BY_REPO,
+      );
+      const depends = dependsOf(chained);
+      expect(depends.b).toEqual(['a']);
+      expect(depends.c).toEqual([]);
+      expect(depends.f).toEqual([]);
+      expect(depends.d).toEqual(['f', 'c']);
     });
   });
 });

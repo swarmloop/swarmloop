@@ -66,7 +66,7 @@ async function improve(agent: jest.Mock, tasks: Subtask[] = []) {
     ),
     golden.sandbox,
     golden.door,
-    { of: async () => [], ofRun: async () => [] } as unknown as RepositoryDocs,
+    { of: async () => new Map(), ofRun: async () => new Map() } as unknown as RepositoryDocs,
   );
   return { golden, step };
 }

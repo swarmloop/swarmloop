@@ -149,7 +149,7 @@ export class EventFacts {
     if (statuses && statuses.length > 0) {
       facts.requirements = statuses.map((mark) => `${mark.id} is ${mark.status}: ${mark.note}`).join('\n');
     }
-    const marks = await this.marks.taskMarks(runKey, task);
+    const marks = await this.marks.taskMarks(runKey, task, task.repositories);
     if (marks.length > 0) facts.marks = marks.join('\n');
     const commit = (await this.documents.latestBody(runKey, ARTIFACTS.commit.kind))?.trim();
     if (commit) facts.diff = tail(commit, NOTE_LINES, `in the commit note of run ${runKey}`);

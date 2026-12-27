@@ -23,6 +23,10 @@ import {
   withAddedTasks,
   withDecisions,
 } from './tasks';
+import type { DocsLists } from '../shared/subtasks/file-overlap';
+
+/** The docs lists of the named repositories, by name. */
+const docsOf = (lists: Record<string, string[]>): DocsLists => new Map(Object.entries(lists));
 
 const limits = { maySplit: true, maxTasks: 12 };
 
@@ -77,7 +81,7 @@ describe('splitLimits', () => {
 describe('taskErrors', () => {
   it('has none for a valid graph, and the graph keeps every field', () => {
     expect(taskErrors(answer([column, api]), limits)).toEqual([]);
-    const graph = buildGraph(answer([column, api]), []);
+    const graph = buildGraph(answer([column, api]), new Map());
     expect(graph.contract).toBe('- the field is called `split`');
     expect(graph.tasks).toEqual([
       { ...column, status: 'pending' },
@@ -185,7 +189,7 @@ describe('a task description', () => {
   };
 
   it.each(['f49-plan.answer.md', 'f49-plan-improve.answer.md'])('keeps all four tasks of %s', (name) => {
-    const tasks = buildGraph({ ...answer([]), tasks: tasksOf(name) }, []).tasks;
+    const tasks = buildGraph({ ...answer([]), tasks: tasksOf(name) }, new Map()).tasks;
     expect(tasks.map((task) => task.id)).toEqual(IDS);
     expect(tasks[2].description).toContain('names no project, file or tool:');
     expect(tasks[3].description).toContain('one rule per line');
@@ -234,7 +238,7 @@ describe('shared files', () => {
   });
   const stored = (
     tasks: SplitTask[],
-    docs: readonly string[] = [],
+    docs: DocsLists = new Map(),
   ): { depends: Record<string, string[]>; contract: string } => {
     const graph = buildGraph(answer(tasks), docs);
     const doc = splitOutputs(graph).find((output) => output.artifact === ARTIFACTS.contract);
@@ -302,7 +306,7 @@ describe('shared files', () => {
 
   it('counts a started task as earlier than every task that has not started, and never adds an edge to it', () => {
     const [b, a] = [plain('b', ['x.ts']), plain('a', ['x.ts'])];
-    const lines = chainSharedFiles([b, a], [], new Set(['a']));
+    const lines = chainSharedFiles([b, a], new Map(), new Set(['a']));
     expect(a.depends).toEqual([]);
     expect(b.depends).toEqual(['a']);
     expect(lines).toEqual(['b depends on a: both change x.ts']);
@@ -327,26 +331,54 @@ describe('shared files', () => {
   });
 
   it('two parts that share only a file under a docs entry get no depends and no decision line', () => {
-    const result = stored([task('a', [], ['docs/x.md']), task('b', [], ['docs/x.md'])], ['docs/']);
+    const result = stored([task('a', [], ['docs/x.md']), task('b', [], ['docs/x.md'])], docsOf({ web: ['docs/'] }));
     expect(result.depends).toEqual({ a: [], b: [] });
     expect(result.contract).not.toContain('decisions:');
   });
 
   it('two parts that share a doc file and a code file get the edge, and the line names the code file', () => {
-    const result = stored([task('a', [], ['docs/x.md', 'x.ts']), task('b', [], ['docs/x.md', 'x.ts'])], ['docs/']);
+    const result = stored(
+      [task('a', [], ['docs/x.md', 'x.ts']), task('b', [], ['docs/x.md', 'x.ts'])],
+      docsOf({ web: ['docs/'] }),
+    );
     expect(result.depends).toEqual({ a: [], b: ['a'] });
     expect(result.contract).toContain('- b depends on a: both change x.ts');
     expect(result.contract).not.toContain('docs/x.md');
   });
 
   it('ties parts that share only a doc file when the docs list is empty', () => {
-    const result = stored([task('a', [], ['docs/x.md']), task('b', [], ['docs/x.md'])], []);
+    const result = stored([task('a', [], ['docs/x.md']), task('b', [], ['docs/x.md'])], new Map());
+    expect(result.depends).toEqual({ a: [], b: ['a'] });
+  });
+
+  it('ties no part of one repository to a part of another that names the same file', () => {
+    const docs = docsOf({ web: [], api: [] });
+    const result = stored([task('a', [], ['web/README.md']), task('b', [], ['api/README.md'])], docs);
+    expect(result.depends).toEqual({ a: [], b: [] });
+  });
+
+  it('ties two parts that name the same file of one repository, and the decision names the file', () => {
+    const docs = docsOf({ web: [], api: [] });
+    const result = stored([task('a', [], ['web/README.md']), task('b', [], ['web/README.md'])], docs);
+    expect(result.depends).toEqual({ a: [], b: ['a'] });
+    expect(result.contract).toContain('b depends on a: both change web/README.md');
+  });
+
+  it('chains a part with an unnamed entry behind a part of each repository', () => {
+    const docs = docsOf({ web: [], api: [] });
+    const files = [task('a', [], ['web/README.md']), task('b', [], ['api/README.md']), task('c', [], ['README.md'])];
+    expect(stored(files, docs).depends).toEqual({ a: [], b: [], c: ['b', 'a'] });
+  });
+
+  it('ties parts through a doc file of the one repository that does not list it', () => {
+    const docs = docsOf({ web: ['docs/'], api: [] });
+    const result = stored([task('a', [], ['docs/x.md']), task('b', [], ['docs/x.md'])], docs);
     expect(result.depends).toEqual({ a: [], b: ['a'] });
   });
 
   it('leaves two started tasks that share a file as they are', () => {
     const [a, b] = [plain('a', ['x.ts']), plain('b', ['x.ts'])];
-    expect(chainSharedFiles([a, b], [], new Set(['a', 'b']))).toEqual([]);
+    expect(chainSharedFiles([a, b], new Map(), new Set(['a', 'b']))).toEqual([]);
     expect(b.depends).toEqual([]);
   });
 
@@ -358,7 +390,7 @@ describe('shared files', () => {
         task('c', ['b'], ['z.ts']),
         task('d', [], ['w.ts']),
       ]),
-      [],
+      new Map(),
     ).tasks;
     expect(reaches(tasks, 'b', 'a')).toBe(true);
     expect(reaches(tasks, 'c', 'a')).toBe(true);
@@ -375,7 +407,7 @@ describe('keep lines', () => {
   const line = { capability: 'login works', proof: 'login.spec.ts', tasks: ['a', 'b'] };
 
   it('stores a valid line as the keep document, and keeps it out of the stored contract', () => {
-    const graph = buildGraph(answer(tasks, { keep: [line] }), []);
+    const graph = buildGraph(answer(tasks, { keep: [line] }), new Map());
     expect(taskErrors(answer(tasks, { keep: [line] }), limits)).toEqual([]);
     expect(graph.keep).toEqual([line]);
     expect(splitOutputs(graph).find((out) => out.artifact === ARTIFACTS.keep)?.value).toEqual([line]);
@@ -400,7 +432,7 @@ describe('keep lines', () => {
 
 describe('withAddedTasks', () => {
   const stored = () => {
-    const graph = buildGraph(answer([column, api]), []);
+    const graph = buildGraph(answer([column, api]), new Map());
     return {
       contract: graph.contract,
       tasks: graph.tasks.map((task) => ({ ...task, status: 'running' as const })),
@@ -424,11 +456,20 @@ describe('withAddedTasks', () => {
       ...stored(),
       tasks: stored().tasks.map((task) => ({ ...task, files: ['docs/x.md'] })),
     };
-    const ties = withAddedTasks(base, added([doc]), limits, []).graph;
-    const free = withAddedTasks(base, added([doc]), limits, ['docs/']).graph;
+    const ties = withAddedTasks(base, added([doc]), limits, new Map()).graph;
+    const free = withAddedTasks(base, added([doc]), limits, docsOf({ web: ['docs/'] })).graph;
     expect(ties?.tasks.find((task) => task.id === 'notes')?.depends.length).toBeGreaterThan(0);
     expect(free?.tasks.find((task) => task.id === 'notes')?.depends).toEqual([]);
     expect(free?.decisions).toEqual([]);
+  });
+
+  it('ties an added part only to a stored part of the same repository', () => {
+    const docs = docsOf({ web: [], api: [] });
+    const base = { ...stored(), tasks: stored().tasks.map((task) => ({ ...task, files: ['web/README.md'] })) };
+    const dependsOf = (part: SplitTask) =>
+      withAddedTasks(base, added([part]), limits, docs).graph?.tasks.find((task) => task.id === part.id)?.depends;
+    expect(dependsOf({ ...test, id: 'api-notes', files: ['api/README.md'] })).toEqual([]);
+    expect(dependsOf({ ...test, id: 'web-notes', files: ['web/README.md'] })?.length).toBeGreaterThan(0);
   });
 
   it('appends the tasks, contract entries and keep lines and leaves the stored tasks as they are', () => {
@@ -436,7 +477,7 @@ describe('withAddedTasks', () => {
       stored(),
       added([test], { keep: [{ capability: 'old', proof: 'o.spec.ts', tasks: ['docs'] }] }),
       limits,
-      [],
+      new Map(),
     );
 
     expect(errors).toEqual([]);
@@ -453,7 +494,7 @@ describe('withAddedTasks', () => {
   it('chains an added task that shares a file with a stored one, and changes the stored task in no way', () => {
     const sharing = { ...test, files: ['c.ts'] };
 
-    const { graph } = withAddedTasks(stored(), added([sharing]), limits, []);
+    const { graph } = withAddedTasks(stored(), added([sharing]), limits, new Map());
 
     expect(graph?.tasks.find((task) => task.id === 'docs')?.depends).toEqual(['api']);
     expect(graph?.tasks.find((task) => task.id === 'api')).toEqual(stored().tasks[1]);
@@ -465,7 +506,7 @@ describe('withAddedTasks', () => {
     const orphan = { capability: 'orphan', proof: 'o.spec.ts', tasks: ['lost'] };
     const dropped = { ...stored(), keep: [{ ...line, tasks: ['api', 'gone'] }, orphan] };
 
-    const { graph, errors, gone } = withAddedTasks(dropped, added([test]), limits, []);
+    const { graph, errors, gone } = withAddedTasks(dropped, added([test]), limits, new Map());
 
     expect(errors).toEqual([]);
     expect(graph?.keep).toEqual([{ ...line, tasks: ['api'] }]);
@@ -473,11 +514,11 @@ describe('withAddedTasks', () => {
   });
 
   it('lets an added task depend on a stored task', () => {
-    expect(withAddedTasks(stored(), added([{ ...test, depends: ['api'] }]), limits, []).errors).toEqual([]);
+    expect(withAddedTasks(stored(), added([{ ...test, depends: ['api'] }]), limits, new Map()).errors).toEqual([]);
   });
 
   it('refuses an existing id, an unknown dependency, a cycle and a missing proof, and builds no graph', () => {
-    const refused = (task: SplitTask) => withAddedTasks(stored(), added([task]), limits, []);
+    const refused = (task: SplitTask) => withAddedTasks(stored(), added([task]), limits, new Map());
     expect(refused({ ...test, id: 'api' }).errors).toContain('duplicate task id api');
     expect(refused({ ...test, depends: ['nope'] }).errors).toContain('task docs depends on unknown task nope');
     expect(refused({ ...test, depends: ['docs'] }).errors.join()).toContain('dependency cycle');
@@ -489,7 +530,7 @@ describe('withAddedTasks', () => {
   it('counts a task as started once its status is not the pending of a plan', () => {
     const tasks = stored().tasks;
     expect(startedTasks(tasks)).toHaveLength(2);
-    expect(startedTasks(buildGraph(answer([column]), []).tasks)).toEqual([]);
+    expect(startedTasks(buildGraph(answer([column]), new Map()).tasks)).toEqual([]);
     expect(startedTasks(tasks.map((task) => ({ ...task, status: 'waiting' as const })))).toEqual([]);
   });
 });

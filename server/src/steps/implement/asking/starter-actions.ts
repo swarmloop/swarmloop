@@ -9,6 +9,7 @@ import { withDecision } from '../../shared/visits/handoff';
 import type { Need } from '../../shared/subtasks/needs';
 import { coverageProblems } from '../../shared/requirement-reads/requirement-coverage';
 import { refusal } from './need-refusal';
+import type { DocsLists } from '../../shared/subtasks/file-overlap';
 
 /** What the actions of an answer act on: the contract and the task list of the parent, and the task that asked. */
 export interface StarterState {
@@ -20,8 +21,8 @@ export interface StarterState {
   /** The run's mechanisms: an added task names only these. */
   mechanisms: MechanismName[];
   asker: string;
-  /** The docs list of the parent's repositories: a file under it orders no tasks. */
-  docs: readonly string[];
+  /** The docs list of each of the parent's repositories, by name: a file under its repository's own list orders no tasks. */
+  docs: DocsLists;
 }
 
 /** The part of the state that the task list, the requirements, the kept capabilities and the mechanisms give. */

@@ -7,7 +7,7 @@ import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/de
 import { isPartId, PART_ID_MAX_LENGTH } from '../../core/errors/pipeline-result';
 import type { SwarmloopEnv } from '../../config/env/env';
 import { keepAfter, keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
-import { sharedFiles } from '../shared/subtasks/file-overlap';
+import { sharedFiles, type DocsLists, type TaskFiles } from '../shared/subtasks/file-overlap';
 
 interface TaskGraph {
   contract: string;
@@ -66,7 +66,7 @@ export function taskErrors(value: SplitFields, limits: TaskLimits): string[] {
 }
 
 /** The task graph of a checked split answer, with the dependencies the server adds for shared files. */
-export function buildGraph(value: SplitFields, docs: readonly string[]): TaskGraph {
+export function buildGraph(value: SplitFields, docs: DocsLists): TaskGraph {
   const tasks: Subtask[] = value.tasks.map((task) => ({
     id: task.id,
     title: task.title,
@@ -105,7 +105,7 @@ export function withAddedTasks(
   stored: StoredGraph,
   added: SplitFields,
   limits: TaskLimits,
-  docs: readonly string[],
+  docs: DocsLists,
 ): { graph: TaskGraph | null; errors: string[]; gone: KeepLine[] } {
   const errors = taskErrors(
     {
@@ -260,11 +260,12 @@ export function decisionLine(edge: SharedFileEdge): string {
  * Chains tasks whose files overlap (a folder entry covers the files under it, see `filesOverlap`) with no dependency
  * path between them: the later task in a topological order depends on the earlier one, so no cycle can appear. The
  * tasks in `started` go before the others, so a started task counts as earlier than every task that has not started,
- * and no edge is ever added to one. A file the `docs` list names ties nothing. Returns the added edges.
+ * and no edge is ever added to one. A file the docs list of its repository names ties nothing (`sharedFiles`).
+ * Returns the added edges.
  */
 export function sharedFileEdges(
-  tasks: Subtask[],
-  docs: readonly string[],
+  tasks: (Subtask & TaskFiles)[],
+  docs: DocsLists,
   started: ReadonlySet<string> = new Set(),
 ): SharedFileEdge[] {
   const ordered = topologicalOrder([
@@ -275,7 +276,7 @@ export function sharedFileEdges(
   ordered.forEach((later, position) => {
     if (started.has(later.id)) return;
     for (const earlier of ordered.slice(0, position).reverse()) {
-      const [file] = sharedFiles(later.files, earlier.files, docs);
+      const [file] = sharedFiles(later, earlier, docs);
       if (file && !reaches(tasks, later.id, earlier.id) && !reaches(tasks, earlier.id, later.id)) {
         later.depends.push(earlier.id);
         edges.push({ later: later.id, earlier: earlier.id, file });
@@ -287,8 +288,8 @@ export function sharedFileEdges(
 
 /** The edges of `sharedFileEdges` as one decisions line each. */
 export function chainSharedFiles(
-  tasks: Subtask[],
-  docs: readonly string[],
+  tasks: (Subtask & TaskFiles)[],
+  docs: DocsLists,
   started: ReadonlySet<string> = new Set(),
 ): string[] {
   return sharedFileEdges(tasks, docs, started).map(decisionLine);

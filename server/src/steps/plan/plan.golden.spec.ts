@@ -37,7 +37,7 @@ async function plan(agent: jest.Mock, questions: string, split = false) {
     golden.sandbox,
     golden.door,
     new FakeScreenCapture(golden.config),
-    { of: async () => [], ofRun: async () => [] } as unknown as RepositoryDocs,
+    { of: async () => new Map(), ofRun: async () => new Map() } as unknown as RepositoryDocs,
   );
   return { golden, step };
 }

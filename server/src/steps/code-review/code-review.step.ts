@@ -222,7 +222,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       onReportStart: () => this.openRounds?.reportStarted(key),
     };
     const prepared = await ctx.activity('Preparing', () => prepareReview(this.prepareDeps(), notes, ctx));
-    const { requirements, thirdParty, mounts, fresh, retry, exchanges, returned, diff, fingerprint } = prepared;
+    const { requirements, thirdParty, mounts, repos, fresh, retry, exchanges, returned, diff, fingerprint } = prepared;
     const answered = await this.answers.settle(ctx, prepared);
     if ('closed' in answered) {
       return answered.closed;
@@ -293,6 +293,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
         key,
         { files: await this.briefing.ownFiles(opened.run) },
         diff.files,
+        repos,
       ),
       auto: options.auto,
       fresh,
