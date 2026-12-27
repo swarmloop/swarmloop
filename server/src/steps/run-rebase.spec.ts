@@ -244,7 +244,7 @@ function movingRun(
     { refreshAfterRebase: async () => undefined },
     { backToDraft } as never,
     { gitAccessFor: async () => ({ readerFor: () => null }) } as never,
-    { branchOf: async () => 'feature/x', commitMessageOf: async () => 'msg' } as never,
+    { branchOf: async () => 'feature/x', squashMessageOf: async () => 'msg' } as never,
     { of: async () => ({}) } as never,
     publisher as never,
     { originOf: async () => null } as never,

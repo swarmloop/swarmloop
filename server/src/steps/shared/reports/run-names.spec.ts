@@ -119,7 +119,7 @@ describe('RunNames.commitMessage', () => {
     expect(await names().service.commitMessage(run, 'api')).toBe('feat(PROJ-7): Ship the field');
   });
 
-  it("uses the change of the plan, and implement's change over it", async () => {
+  it("names the first commit by the plan's change, not by implement's change after a return", async () => {
     tree('api', CONVENTIONAL);
     const plan = { summary: ['x'], plan: ['one'], change: { type: 'feat', subject: 'Plan subject' } };
     const implemented = { implementation: ['x'], summary: ['y'], change };
@@ -127,7 +127,7 @@ describe('RunNames.commitMessage', () => {
       'feat: Plan subject',
     );
     const both = names({ plan_result: JSON.stringify(plan), implementation_result: JSON.stringify(implemented) });
-    expect(await both.service.commitMessage(run, 'api')).toBe('fix(api): Stop the loop');
+    expect(await both.service.commitMessage(run, 'api')).toBe('feat: Plan subject');
   });
 
   it('makes a follow-up commit a fix unless implement named a type', async () => {
@@ -138,6 +138,55 @@ describe('RunNames.commitMessage', () => {
     const implemented = { implementation: ['x'], summary: ['y'], change: { type: 'feat', subject: 'Own' } };
     const named = names({ implementation_result: JSON.stringify(implemented), pipeline_ref: 'ref\n' }).service;
     expect(await named.commitMessage(run, 'api')).toBe('feat: Own');
+    const both = names({
+      plan_result: JSON.stringify(plan),
+      implementation_result: JSON.stringify({ implementation: ['x'], summary: ['y'], change }),
+      pipeline_ref: 'ref\n',
+    }).service;
+    expect(await both.commitMessage(run, 'api')).toBe('fix(api): Stop the loop');
+  });
+
+  it('names a commit after the push by the plan when implement named no change, with the plan’s type as a fix', async () => {
+    tree('api', CONVENTIONAL);
+    const plan = { summary: ['x'], plan: ['one'], change: { type: 'feat', subject: 'Plan subject' } };
+    expect(
+      await names({ plan_result: JSON.stringify(plan), pipeline_ref: 'ref\n' }).service.commitMessage(run, 'api'),
+    ).toBe('fix: Plan subject');
+  });
+});
+
+describe('RunNames.squashMessageOf and RunNames.partMessageOf', () => {
+  const plan = { summary: ['x'], plan: ['one'], change: { type: 'feat', subject: 'Plan subject' } };
+  const implemented = { implementation: ['x'], summary: ['y'], change };
+  const stored = { plan_result: JSON.stringify(plan), implementation_result: JSON.stringify(implemented) };
+  const pushed = { ...stored, pipeline_ref: 'ref\n' };
+
+  it("names a rebase after the push by the plan's change, which is not forced to a fix", async () => {
+    tree('api', CONVENTIONAL);
+    const message = await names(pushed).service.squashMessageOf(run, ['api']);
+    expect(message('api')).toBe('feat: Plan subject');
+  });
+
+  it('names a rebase with no change anywhere after the push as a fix of the title', async () => {
+    tree('api', CONVENTIONAL);
+    const message = await names({ pipeline_ref: 'ref\n' }).service.squashMessageOf(run, ['api']);
+    expect(message('api')).toBe('fix: Ship the field');
+  });
+
+  it("names an epic's own edits by implement's change, before and after the push", async () => {
+    tree('api', CONVENTIONAL);
+    const before = await names(stored).service.partMessageOf(run, ['api']);
+    expect(before('api')).toBe('fix(api): Stop the loop');
+    const after = await names(pushed).service.partMessageOf(run, ['api']);
+    expect(after('api')).toBe('fix(api): Stop the loop');
+  });
+
+  it('gives each repository its own format, from one change', async () => {
+    tree('api', CONVENTIONAL);
+    tree('web', manifest({ commit: '[{ticket} ]{subject}' }));
+    const message = await names(stored).service.squashMessageOf(run, ['api', 'web']);
+    expect(message('api')).toBe('feat: Plan subject');
+    expect(message('web')).toBe('PROJ-7 Plan subject');
   });
 });
 
@@ -175,6 +224,17 @@ describe('RunNames after a host refusal', () => {
     });
     expect(await service.commitMessage(run, 'api')).toBe('chore: Allowed subject');
     expect(await service.renderedBranch(run, 'api')).toBe('chore/allowed-subject');
+  });
+
+  it("names a title by the answer over the plan's change", async () => {
+    tree('api');
+    const plan = { summary: ['x'], plan: ['one'], change: { type: 'feat', subject: 'Plan subject' } };
+    const answer = { change: { type: 'chore' as const, subject: 'Allowed subject' } };
+    const { service } = names({
+      plan_result: JSON.stringify(plan),
+      git_refusal: formatRefusal(refusalKey('api', 'title'), answer),
+    });
+    expect(await service.title(run, 'api')).toBe('Allowed subject');
   });
 });
 
@@ -269,5 +329,62 @@ describe('RunNames of a run with a change', () => {
     const child = { ...ukrainian, parentRunId: 1, taskId: 'a' } as RunEntity;
     const { service } = names(stored, UKRAINIAN, { key: 'parent' });
     expect(await service.title(child, 'api')).toBe('Add the export');
+  });
+
+  it("names a part by its own plan over its parent's task, and the parent's task over its own implement", async () => {
+    tree('api');
+    const task = {
+      id: 'a',
+      title: 'Add it',
+      files: ['a.ts'],
+      proof: 'a.spec.ts',
+      description: 'Adds it.',
+      change: { type: 'feat', subject: 'Parent task' },
+    };
+    const child = { ...run, parentRunId: 1, taskId: 'a' } as RunEntity;
+    const own = {
+      plan_result: JSON.stringify({ summary: [], change: { type: 'feat', subject: 'Own plan' }, tasks: [task] }),
+    };
+    expect(await names(own, REQUIREMENTS, { key: 'parent' }).service.title(child, 'api')).toBe('Own plan');
+    const implemented = { implementation: ['x'], summary: ['y'], change };
+    const parented = {
+      plan_result: JSON.stringify({ summary: [], tasks: [task] }),
+      implementation_result: JSON.stringify(implemented),
+    };
+    expect(await names(parented, REQUIREMENTS, { key: 'parent' }).service.title(child, 'api')).toBe('Parent task');
+  });
+
+  it("names the title by the plan's change over implement's, and by implement's when the plan gave none", async () => {
+    tree('api');
+    const implemented = { implementation: ['x'], summary: ['y'], change };
+    const withPlan = names({ ...planned, implementation_result: JSON.stringify(implemented) }).service;
+    expect(await withPlan.title(run, 'api')).toBe('Export runs as CSV');
+    const noChange = { plan_result: JSON.stringify({ summary: ['x'], plan: ['one'] }) };
+    const withoutPlan = names({ ...noChange, implementation_result: JSON.stringify(implemented) }).service;
+    expect(await withoutPlan.title(run, 'api')).toBe('Stop the loop');
+  });
+
+  it("names a split run's merge title by the run's change, in the repository's own format", async () => {
+    tree('api', manifest({ title: '{type}: {subject}' }));
+    tree('web');
+    const implemented = { implementation: ['x'], summary: ['y'], change };
+    const { service } = names({ ...planned, implementation_result: JSON.stringify(implemented) });
+    expect(await service.taskTitle(run, 'api', 'Add it')).toBe('feat: Export runs as CSV');
+    expect(await service.taskTitle(run, 'web', 'Add it')).toBeNull();
+  });
+
+  it("stores a branch named by implement's change, as before, when the plan's is stored too", async () => {
+    tree('api', manifest({ branch: '{type}/{slug}' }));
+    const implemented = { implementation: ['x'], summary: ['y'], change };
+    const { service, bodies } = names({ ...planned, implementation_result: JSON.stringify(implemented) });
+    await service.store(run, ['api']);
+    expect(bodies[ARTIFACTS.branchNames.kind]).toBe('api fix/stop-the-loop\n');
+  });
+
+  it('names the run by a plan-improve result stored after the plan', async () => {
+    tree('api');
+    const improved = { summary: ['x'], plan: ['one'], change: { type: 'fix', subject: 'Changed plan' } };
+    const { service } = names({ ...planned, plan_improve_result: JSON.stringify(improved) });
+    expect(await service.title(run, 'api')).toBe('Changed plan');
   });
 });
