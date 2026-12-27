@@ -208,6 +208,12 @@ describe('the plan skill and the architecture files', () => {
     expect(raw).toContain('touches no architecture file');
     expect(raw).not.toMatch(/`Today`/);
   });
+
+  it('holds no fix-only coverage sentence and keeps the epic-part rule', () => {
+    expect(raw).not.toContain('A fix covers every path of its mechanism');
+    expect(skillInstructions('plan')).not.toContain('A fix covers every path of its mechanism');
+    expect(raw).toContain('You plan one task of an epic. Change only what this task owns.');
+  });
 });
 
 describe('the planner prompts that carry the rule', () => {

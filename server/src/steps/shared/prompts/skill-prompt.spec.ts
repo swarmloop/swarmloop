@@ -537,6 +537,11 @@ describe('shared skill files', () => {
     'gives the %s skill the task scope and the linked context once',
     (name) => {
       expect(skillInstructions(name).split(sharedSkillText('plan/task-scope.md').trim())).toHaveLength(2);
+      expect(
+        skillInstructions(name).split(
+          'What the result of the task depends on is part of the task, wherever in the code it lies.',
+        ),
+      ).toHaveLength(2);
     },
   );
 });
