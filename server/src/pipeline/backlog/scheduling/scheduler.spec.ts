@@ -662,6 +662,21 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
       expect(calls).toEqual(['pass', 'pass']);
     }));
 
+  it('resumes the removal of a backlog marked for deletion on the pass, and gives its place to the next backlog', () =>
+    withBacklogHarness(async (h) => {
+      const one = await activeBacklog(h, 'one');
+      const two = await activeBacklog(h, 'two');
+      await h.seedTask(one.id, 'a', { milestoneId: one.milestoneId });
+      await h.seedTask(two.id, 'b', { milestoneId: two.milestoneId });
+      await h.deletes.mark('ada', 'one');
+
+      await h.tick();
+      await backgroundWork.settled();
+
+      expect(h.started()).toEqual(['b']);
+      expect(await h.backlogs.storedBacklog('one')).toBeNull();
+    }, 1));
+
   describe('a pass that fails', () => {
     beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }));
     afterEach(() => jest.useRealTimers());
@@ -671,7 +686,7 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
         const { id, milestoneId } = await activeBacklog(h);
         await h.seedTask(id, 'a', { milestoneId });
         const broken = jest
-          .spyOn(h.backlogs, 'listBacklogs')
+          .spyOn(h.backlogs, 'storedBacklogs')
           .mockRejectedValue(new Error('proof.join is not a function'));
         expect(h.health.current()).toBeNull();
 

@@ -2,6 +2,7 @@
 
 import { type ReactElement, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
@@ -24,6 +25,7 @@ import { ProjectPicker, useRemoteList } from '../run';
 
 export function NewBacklogDialog({ open, onClose }: { open: boolean; onClose: () => void }): ReactElement {
   const router = useRouter();
+  const client = useQueryClient();
   const [name, setName] = useState('');
   const [available, setAvailable] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
@@ -51,6 +53,13 @@ export function NewBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
     setError(null);
     const sent = name.trim();
     createBacklog({ name: sent, repositories: picked, mergeMode })
+      // The new backlog is in the figures and the list before the page opens it, or the page would send it away.
+      .then(() =>
+        Promise.all([
+          client.invalidateQueries({ queryKey: ['backlog-figures'] }),
+          client.invalidateQueries({ queryKey: ['backlogs'] }),
+        ]),
+      )
       .then(() => {
         onClose();
         router.push(backlogPath(sent));

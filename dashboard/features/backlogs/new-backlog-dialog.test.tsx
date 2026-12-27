@@ -7,6 +7,7 @@ import { createBacklog } from '../../lib/endpoints/backlog-endpoints';
 import { createRepository, listProjects, listRemote, refreshRemote } from '../../lib/endpoints/endpoints';
 import { itemsPart } from '../../test/fixtures/backlog-fixtures';
 import { receive } from '../../test/environment/fake-socket';
+import { QueryWrapper } from '../../test/render/query-wrapper';
 import { LiveBridgeProvider } from '../shell';
 import { NewBacklogDialog } from './new-backlog-dialog';
 
@@ -19,7 +20,14 @@ vi.mock('../../lib/endpoints/endpoints', () => ({
 }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
-const render = (ui: ReactElement) => renderInto(ui, { wrapper: LiveBridgeProvider });
+const render = (ui: ReactElement) =>
+  renderInto(ui, {
+    wrapper: ({ children }) => (
+      <QueryWrapper>
+        <LiveBridgeProvider>{children}</LiveBridgeProvider>
+      </QueryWrapper>
+    ),
+  });
 
 let user: UserEvent;
 

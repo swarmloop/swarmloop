@@ -1,10 +1,12 @@
 'use client';
 
 import { type ReactElement, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
 import type { StatusCounts } from '@contract/steps/status-counts';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import { backlogPath } from '../../lib/endpoints/backlog-path';
 import { BacklogTabs } from './backlog-tabs';
 import { BoardPlaceholder } from './first-paint';
 import { BacklogHeading } from './head/backlog-heading';
@@ -14,7 +16,7 @@ import { milestonesByNumber, shownTaskCount } from './milestones/milestone-words
 import { useBacklog } from './data/use-backlog';
 import { useBacklogChat } from './data/use-backlog-chat';
 import type { TaskSelection } from './tasks/section-tasks';
-import { useBacklogFigures, usePanelPage, useSidePanel } from '../shell';
+import { defaultBacklog, useBacklogFigures, usePanelPage, useSidePanel } from '../shell';
 
 /** The page lays the heading and the card side by side by the width of its own area, so the side panel's narrowed area stacks like a phone. */
 const PAGE_SX = {
@@ -78,7 +80,7 @@ function BacklogBoard({ name, scope, pick, items, selectedItems, onSelect }: Bac
         itemsPicked={selectedItems}
         onSelect={onSelect}
       />
-      <BacklogHeading view={view} owner={owner} onItems={onItems} />
+      <BacklogHeading view={view} owner={owner} onItems={onItems} chat={chat} scope={scope} />
       <BacklogTabs
         view={view}
         chat={chat}
@@ -94,6 +96,7 @@ function BacklogBoard({ name, scope, pick, items, selectedItems, onSelect }: Bac
 }
 
 export function BacklogScreen({ name }: { name: string }): ReactElement {
+  const router = useRouter();
   const { figures, error } = useBacklogFigures();
   usePanelPage({ backlog: name, task: null });
   const entry = figures?.backlogs.find((item) => item.backlog === name) ?? null;
@@ -104,14 +107,19 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
     items: selectedItems,
     setMilestone,
   } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null, items !== null);
+  // A name the list does not hold goes to the default backlog, or to the list when there is none.
+  const missing = figures !== null && entry === null;
+  const fallback = figures === null ? null : defaultBacklog(figures.backlogs);
+  useEffect(() => {
+    if (missing) {
+      router.replace(fallback === null ? '/backlogs' : backlogPath(fallback));
+    }
+  }, [missing, fallback, router]);
   if (error) {
     return <Alert severity="error">{error}</Alert>;
   }
-  if (!figures) {
+  if (!figures || !entry) {
     return <BoardPlaceholder />;
-  }
-  if (!entry) {
-    return <Alert severity="error">The figures of this backlog are not known yet.</Alert>;
   }
   return (
     <BacklogBoard

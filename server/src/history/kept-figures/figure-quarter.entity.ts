@@ -9,6 +9,7 @@ type Counts = Record<string, number>;
  */
 @Entity('figure_quarters')
 @Index('IDX_figure_quarters_at', ['at'])
+@Index('IDX_figure_quarters_backlog_id', ['backlogId'])
 @Index('IDX_figure_quarters_split', ['at', 'backlogId', 'milestoneId', 'step', 'runtime', 'model', 'effort'], {
   unique: true,
 })
