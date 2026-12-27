@@ -43,7 +43,7 @@ describe('a learned git rule is written with the work', () => {
     expect(git(flow.tree, ['show', '--name-only', '--format=%s', 'HEAD'])).toContain(FILE);
     expect(git(flow.tree, ['log', '-1', '--format=%s'])).toBe('feat: Ship the field');
     expect(git(flow.tree, ['rev-parse', 'HEAD'])).toBe(git(flow.tree, ['rev-parse', '@{u}']));
-    expect(readGitFormat(flow.tree).commit).toBe(RULES.commit);
+    expect((await readGitFormat(flow.tree, null, [], 'demo')).commit).toBe(RULES.commit);
   }
 
   it('adds the rule to the .swarmloop.json of the repository before checks and commits it', async () => {

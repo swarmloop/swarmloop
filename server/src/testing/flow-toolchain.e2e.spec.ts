@@ -1,16 +1,13 @@
 import 'reflect-metadata';
-import { createHash } from 'crypto';
-import { EventEmitter } from 'events';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
-import { PassThrough } from 'stream';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { REBASE_CONFLICT } from '../git/rebase';
-import type { SandboxMount } from '../core/files/sandbox-mount';
-import type { ProjectLaunch, SandboxLaunch } from '../sandbox/launch/launch';
+import type { ProjectLaunch } from '../sandbox/launch/launch';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
+import { fakeDocker } from './fake-docker.spec-helpers';
 import { approvedRun, conflictingRebase } from './implement-flow.spec-helpers';
 import { BlockAgentRunner } from './result-answer';
 import { git } from './runs.spec-helpers';
@@ -21,39 +18,6 @@ const NEW_IMAGE = 'node:24-bookworm';
 const manifest = (value: object) => ({
   '.swarmloop.json': JSON.stringify({ version: 1, image: OLD_IMAGE, setup: 'npm ci', cache: [], ...value }),
 });
-
-/** A docker that knows every image and a container that ends at once; it notes the containers it was asked for. */
-function fakeDocker() {
-  const spawned: SandboxLaunch[] = [];
-  return {
-    spawned,
-    calls: {
-      run: (args: string[]) => {
-        const last = args.at(-1) ?? '';
-        if (args[0] === 'image' && args.includes('{{.Id}}'))
-          return Promise.resolve(`sha256:${createHash('sha256').update(last).digest('hex')}\n`);
-        if (args[0] === 'image' && args.includes('{{json .Config.Env}}'))
-          return Promise.resolve('["PATH=/usr/bin:/bin"]');
-        if (args[0] === 'run' && args.includes('-c') && last.includes('certs='))
-          return Promise.resolve('certs=no\nv1\n');
-        if (args[0] === 'run' && last.startsWith('test -f')) return Promise.resolve('yes\n');
-        return Promise.resolve('');
-      },
-      spawn: (launch: SandboxLaunch) => {
-        spawned.push(launch);
-        const child = Object.assign(new EventEmitter(), {
-          stdout: new PassThrough(),
-          stderr: new PassThrough(),
-          containerName: 'swarmloop-flow-toolchain',
-        });
-        setImmediate(() => child.emit('close', 0));
-        return Promise.resolve(child);
-      },
-      stats: () => Promise.resolve({ cpuPercent: 1, rssBytes: 1024 }),
-      withDaemonPaths: (mounts: SandboxMount[]) => Promise.resolve(mounts),
-    },
-  };
-}
 
 describe('a run that changes its toolchain or its dependencies, on the real implement and checks steps', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;

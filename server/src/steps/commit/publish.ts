@@ -19,6 +19,10 @@ import { RunNames } from '../shared/reports/run-names';
 import type { StepContext } from '../step-core';
 import { deniedIndexPaths, PlannedPath, stageSelection } from '../../git/commit-paths';
 import { gitAt, status, Tree } from './git';
+import type { LearnedRules } from '../../git/naming/learned-rules';
+
+/** The message of a repository's commit, named with the learned rules that the commit is made with. */
+type CommitMessage = (repo: string, learned: LearnedRules[]) => Promise<string>;
 
 /** Commits the planned paths and pushes them, or starts CI again for a branch that is already pushed. */
 @Injectable()
@@ -34,11 +38,14 @@ export class CommitPublish {
   async publish(
     trees: Tree[],
     planned: PlannedPath[],
-    message: (repo: string) => Promise<string>,
+    message: CommitMessage,
     run: RunEntity,
+    learned: LearnedRules[],
   ): Promise<boolean> {
     const author = await this.runAuthor.of(run);
-    const pushed = await Promise.all(trees.map((tree) => this.publishTree(tree, planned, message, [], run, author)));
+    const pushed = await Promise.all(
+      trees.map((tree) => this.publishTree(tree, planned, message, [], run, author, learned)),
+    );
     return pushed.some(Boolean);
   }
 
@@ -54,6 +61,7 @@ export class CommitPublish {
     heads: string[],
     started: StartedAttempt[],
     ctx: StepContext,
+    learned: LearnedRules[],
   ): Promise<boolean> {
     let again = false;
     for (const tree of trees) {
@@ -69,7 +77,7 @@ export class CommitPublish {
         again = true;
       } else {
         // The lock is taken inside the work guard runs, never around guard: guard may ask the implement agent.
-        await this.guarded(tree, run, origin, () => this.runAuthor.of(run));
+        await this.guarded(tree, run, origin, () => this.runAuthor.of(run), learned);
       }
       heads.push(
         `${tree.repo} ${await withWorktree(tree.path, () => gitAt(tree, ['rev-parse', 'HEAD'], 'branch failed'))}`,
@@ -100,13 +108,14 @@ export class CommitPublish {
   private publishTree(
     tree: Tree,
     planned: PlannedPath[],
-    message: (repo: string) => Promise<string>,
+    message: CommitMessage,
     denied: string[],
     run: RunEntity,
     author: CommitAuthor | null,
+    learned: LearnedRules[],
   ): Promise<boolean> {
-    return this.refusal.guard({ run, repo: tree.repo, repos: [tree.repo] }, 'commit', () =>
-      this.commitAndPush(tree, planned, message, denied, run, author),
+    return this.refusal.guard({ run, repo: tree.repo, repos: [tree.repo] }, 'commit', learned, (rules) =>
+      this.commitAndPush(tree, planned, (repo) => message(repo, rules), denied, run, author),
     );
   }
 
@@ -159,8 +168,14 @@ export class CommitPublish {
   }
 
   /** The push of a tree's branch. A host rule that refuses the commit message is answered once, then the push runs again. */
-  private guarded(tree: Tree, run: RunEntity, origin: string, identity: IdentityOf): Promise<boolean> {
-    return this.refusal.guard({ run, repo: tree.repo, repos: [tree.repo] }, 'commit', () =>
+  private guarded(
+    tree: Tree,
+    run: RunEntity,
+    origin: string,
+    identity: IdentityOf,
+    learned: LearnedRules[],
+  ): Promise<boolean> {
+    return this.refusal.guard({ run, repo: tree.repo, repos: [tree.repo] }, 'commit', learned, () =>
       this.pushHead(tree, run, origin, identity),
     );
   }

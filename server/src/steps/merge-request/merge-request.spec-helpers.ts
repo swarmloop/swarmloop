@@ -122,8 +122,18 @@ export async function seed(
   }
 }
 
-/** A pushed feature branch with one commit its target does not have, or with none when `ahead` is false. */
-export function featureTree(root: string, key: string, repo = 'demo', pushed = true, ahead = true): string {
+/**
+ * A pushed feature branch with one commit its target does not have, or with none when `ahead` is false. The commit holds
+ * `files` beside the feature, so a manifest given there is committed, not left in the worktree.
+ */
+export function featureTree(
+  root: string,
+  key: string,
+  repo = 'demo',
+  pushed = true,
+  ahead = true,
+  files: Record<string, string> = {},
+): string {
   const { clone } = copyMainWithOrigin(root, repo);
   const tree = join(root, 'worktrees', key, repo);
   const branch = `feature/${key}-ship-the-field`;
@@ -132,7 +142,10 @@ export function featureTree(root: string, key: string, repo = 'demo', pushed = t
   git(clone, ['worktree', 'add', '-b', branch, tree, 'main']);
   if (ahead) {
     writeFileSync(join(tree, 'src', 'feature.ts'), 'export const feature = 1;\n');
-    git(tree, ['add', 'src/feature.ts']);
+    for (const [name, text] of Object.entries(files)) {
+      writeFileSync(join(tree, name), text);
+    }
+    git(tree, ['add', '-A']);
     git(tree, ['commit', '-m', 'Ship the field']);
   }
   if (pushed) {

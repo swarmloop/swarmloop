@@ -4,6 +4,9 @@ import { FetchFailed, MergeConflict, SwarmloopError } from '../../../core/errors
 import { decideMerge, type MergeFacts, type MergeTarget } from './merge-rules';
 import { MergedFilesRecord } from './merged-files-record';
 import { RepositoryHost } from '../git-work/repository-host';
+import { RunNames } from '../reports/run-names';
+import type { LearnedRules } from '../../../git/naming/learned-rules';
+import { readOnce } from '../../../core/runtime/read-once';
 
 /** One merge request of an item, with the branch of the run in its repository. */
 interface LandingRequest {
@@ -34,6 +37,11 @@ export interface LandingItem {
   requests: LandingRequest[];
   /** What is already merged, by repository. */
   merged: Record<string, string>;
+  /**
+   * The learned rules of the host run, which name the merge title. A caller that offers many items of one host run passes one
+   * read shared by all of them; by default the host run's rules are read at the first merge of the item, and never for a hold.
+   */
+  learned?: () => Promise<LearnedRules[]>;
   queue: LandingQueue;
 }
 
@@ -62,6 +70,7 @@ export class MergeLanding {
   constructor(
     private readonly host: RepositoryHost,
     private readonly files: MergedFilesRecord,
+    private readonly names: RunNames,
   ) {}
 
   /**
@@ -73,9 +82,11 @@ export class MergeLanding {
     const merged = { ...item.merged };
     const heads: Record<string, string> = {};
     const holds: Hold[] = [];
+    // The learned rules are read once for the item, at its first merge, and every request of it is named by them.
+    const learned = readOnce(item.learned ?? (() => this.names.learnedRules(item.hostRun)));
     for (const request of item.requests) {
       if (request.repo in merged) continue;
-      const step = await this.landOne(item, request);
+      const step = await this.landOne(item, request, learned);
       if ('sha' in step) {
         merged[request.repo] = step.sha;
         heads[request.repo] = step.head;
@@ -116,7 +127,11 @@ export class MergeLanding {
     });
   }
 
-  private async landOne(item: LandingItem, request: LandingRequest): Promise<Step> {
+  private async landOne(
+    item: LandingItem,
+    request: LandingRequest,
+    learned: () => Promise<LearnedRules[]>,
+  ): Promise<Step> {
     const { queue } = item;
     const gate = await this.host.gate(item.hostRun, request, request.branch);
     const facts: MergeFacts = {
@@ -127,7 +142,7 @@ export class MergeLanding {
     const decision = decideMerge(facts);
     if (decision.kind === 'rebase') return this.rebase(item, request, gate.head);
     if (decision.kind === 'merged') return { sha: decision.sha, head: gate.head };
-    if (decision.kind === 'merge') return this.merge(item, request, decision.head);
+    if (decision.kind === 'merge') return this.merge(item, request, decision.head, learned);
     return { hold: decision };
   }
 
@@ -138,9 +153,15 @@ export class MergeLanding {
   }
 
   /** Merges with the head as guard. A conflict is a request that is behind; a refusal of the host is held and told to the queue. */
-  private async merge(item: LandingItem, request: LandingRequest, head: string): Promise<Step> {
+  private async merge(
+    item: LandingItem,
+    request: LandingRequest,
+    head: string,
+    learned: () => Promise<LearnedRules[]>,
+  ): Promise<Step> {
     try {
-      return { sha: await this.host.merge(item.hostRun, request.repo, item.title, request, head), head };
+      const rules = await learned();
+      return { sha: await this.host.merge(item.hostRun, request.repo, item.title, request, head, rules), head };
     } catch (error) {
       if (error instanceof MergeConflict) return this.rebase(item, request, head);
       if (!(error instanceof FetchFailed)) throw error;

@@ -3,6 +3,7 @@ import type { AttemptFacts } from '../../../contract/steps/step-events';
 import type { ImplementationResult } from '../../../agent-result/definitions/implementation/implementation';
 import { legacyImplementation } from '../../../agent-result/legacy/implementation';
 import { REASON } from '../../../contract/states/run-state';
+import type { LearnedRules } from '../../../git/naming/learned-rules';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
@@ -87,4 +88,9 @@ export function implementFacts(checks: string | null): AttemptFacts | undefined 
 /** The git_rules_note document of a visit: only when the writer left lines for a person to add. */
 export function gitRulesNoteOutputs(note: string): ArtifactValue[] {
   return note ? [{ artifact: ARTIFACTS.gitRulesNote, value: note }] : [];
+}
+
+/** The learned_git_rules document of a visit: only when the visit learned rules. */
+export function learnedRulesOutputs(record: LearnedRules | null): ArtifactValue[] {
+  return record ? [{ artifact: ARTIFACTS.learnedGitRules, value: record }] : [];
 }

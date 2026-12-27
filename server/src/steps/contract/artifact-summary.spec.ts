@@ -46,6 +46,7 @@ const JSON_BODIES: Record<string, string> = {
   planner_changes: '[{"key":"m1","at":"t","source":"A person asked","answer":{"decision":"x"}}]\n',
   part_start: '{"type":"answer","key":"k","by":"planner","level":null}\n',
   rebase_resolution_result: '{"summary":["kept both sides"]}\n',
+  learned_git_rules: '{"rules":{"commit":"{type}: {subject}"},"was":{"api":{"commit":"{subject}"}}}\n',
   requirement_list: '[{"id":"R1","text":"first"}]\n',
   requirement_coverage: '[{"id":"R1","text":"first","items":["item"]}]\n',
   subtask_answer_result: '{"answer":"use the shared helper"}\n',

@@ -21,6 +21,9 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { PASTE_READER } from '../../integrations/linked-pages/paste-page.reader';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { ARTIFACTS } from '../contract/artifacts';
+import { installOriginHook } from '../../testing/fakes/fake-host-rules';
+import { resultAnswer } from '../../testing/result-answer';
+import { result } from '../plan/plan.step.spec-helpers';
 
 describe('branch step', () => {
   it('creates the feature branch only in the repos document', async () => {
@@ -57,6 +60,25 @@ describe('branch step', () => {
       expect(again.exitCode).toBe(0);
       expect(git(demoTree, ['branch', '--show-current'])).toBe('feature/vendor-api-add-plot-types');
       expect((await app.get(RunRepository).findRun('vendor-api'))?.currentStep).toBe('implement');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('names the refused branch of the second repository of a split run with the rule the first answer gave', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-branch-rule-'));
+    const demo = repoWithMain(root, 'demo');
+    const other = repoWithMain(root, 'other');
+    const demoTree = addDetached(demo, join(root, 'worktrees', 'PROJ-40', 'demo'));
+    addDetached(other, join(root, 'worktrees', 'PROJ-40', 'other'));
+    installOriginHook(join(root, 'demo.git'), 'main', { branch: WORK_RULE });
+    installOriginHook(join(root, 'other.git'), 'main', { branch: FEATURE_RULE });
+    const app = await boot(root, answering(answerWith({ branch: 'work/{slug}' }), answerWith({})));
+    try {
+      await seed(app, 'PROJ-40', 'demo\nother\n', 'Ship the field');
+      await asEpic(app, 'PROJ-40');
+      await app.get(PipelineService).step('branch', 'PROJ-40');
+      expect(git(demoTree, ['branch', '--show-current'])).toBe('work/ship-the-field');
     } finally {
       await app.close();
     }
@@ -212,7 +234,44 @@ describe('branch step', () => {
   });
 });
 
-async function boot(root: string): Promise<TestingModule> {
+const WORK_RULE = { pattern: '^work/', message: 'branch name must start with work/' };
+const FEATURE_RULE = { pattern: '^feature/', message: 'branch name must start with feature/' };
+
+const SUBTASKS = JSON.stringify([
+  {
+    id: 'T1',
+    title: 'Task',
+    description: 'Do it.',
+    depends: [],
+    files: ['src/a.ts'],
+    proof: 'a.spec.ts',
+    status: 'waiting',
+  },
+]);
+
+/** The implement agent's answer to a refusal: the change again, and the rule the refusal names. */
+function answerWith(gitRules: Record<string, string>): string {
+  return resultAnswer('Answered.', { change: { type: 'feat', subject: 'Ship the field' }, gitRules });
+}
+
+/** The implement agent answers each question with the next of the given answers, in the order they are asked. */
+function answering(...answers: string[]): { run: () => Promise<unknown> } {
+  return { run: () => Promise.resolve(result(answers.shift() ?? '')) };
+}
+
+/** Makes the run an epic with one planned subtask, so its branch step pushes every repository before the subtask starts. */
+async function asEpic(app: TestingModule, key: string): Promise<void> {
+  const runs = app.get(RunRepository);
+  const run = (await runs.findRun(key))!;
+  run.epicAt = '2026-01-01T00:00:00.000Z';
+  await storeRun(runs, run);
+  await app.get(DocumentRepository).putDocument(run, ARTIFACTS.subtasks.kind, SUBTASKS);
+}
+
+async function boot(
+  root: string,
+  runner: { run: () => Promise<unknown> } = { run: jest.fn() },
+): Promise<TestingModule> {
   await writeEnvOverrides(root, {
     REQUIREMENTS_VIA: 'direct',
     GITLAB_BASE_URL: '',
@@ -231,7 +290,7 @@ async function boot(root: string): Promise<TestingModule> {
     .overrideProvider(PASTE_READER)
     .useValue({ read: jest.fn() })
     .overrideProvider(AGENT_RUNNER)
-    .useValue({ run: jest.fn() })
+    .useValue(runner)
     .compile();
   await storeOrigins(app, root);
   return app;
