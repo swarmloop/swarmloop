@@ -9,7 +9,7 @@ import { withDecision } from '../../shared/visits/handoff';
 import type { Need } from '../../shared/subtasks/needs';
 import { coverageProblems } from '../../shared/requirement-reads/requirement-coverage';
 import { refusal } from './need-refusal';
-import type { DocsLists } from '../../shared/subtasks/file-overlap';
+import { listsFile, type DocsLists } from '../../shared/subtasks/file-overlap';
 
 /** What the actions of an answer act on: the contract and the task list of the parent, and the task that asked. */
 export interface StarterState {
@@ -60,13 +60,18 @@ export function decisionErrors(answer: StarterAnswerResult, mayAct: boolean): st
   ];
 }
 
-/** True when a change gives the task a file and takes nothing from it: only its files, with every current file kept. */
-function addsFilesOnly(task: Subtask, change: TaskChange): boolean {
+/**
+ * True when a change gives the task a file and takes nothing from it: only its files, with every current file still
+ * covered by the change, and a file it gives that the current list does not cover (see `listsFile`, with the parent's
+ * repositories).
+ */
+function addsFilesOnly(task: Subtask, change: TaskChange, repos: string[]): boolean {
   const kept = (change.files ?? []).map((file) => file.trim());
+  const current = task.files.map((file) => file.trim());
   return (
     Object.keys(change).every((field) => ['id', 'reason', 'files'].includes(field)) &&
-    task.files.every((file) => kept.includes(file.trim())) &&
-    kept.some((file) => !task.files.some((current) => current.trim() === file))
+    current.every((file) => listsFile(kept, file, repos)) &&
+    kept.some((file) => !listsFile(current, file, repos))
   );
 }
 
@@ -74,7 +79,7 @@ function addsFilesOnly(task: Subtask, change: TaskChange): boolean {
  * The refusals of the changes and drops: a task that does not exist, a task that has started (it may only gain
  * files, with changeTask) and a change with no reason.
  */
-function changeErrors(tasks: Subtask[], answer: StarterAnswerResult): string[] {
+function changeErrors(tasks: Subtask[], answer: StarterAnswerResult, repos: string[]): string[] {
   const changes = [
     ...(answer.changeTask ?? []).map((change) => ({ ...change, gain: change, verb: 'changeTask' })),
     ...(answer.dropTask ?? []).map(({ id, reason }) => ({ gain: null, verb: 'dropTask', id, reason })),
@@ -82,7 +87,7 @@ function changeErrors(tasks: Subtask[], answer: StarterAnswerResult): string[] {
   return changes.flatMap(({ gain, verb, id, reason }) => {
     const task = tasks.find((item) => item.id === id);
     if (!task) return [`${verb}: no task has the id ${id}`];
-    if (hasStarted(task) && !(gain && addsFilesOnly(task, gain))) {
+    if (hasStarted(task) && !(gain && addsFilesOnly(task, gain, repos))) {
       return [
         `${id} has started: changeTask may only add files to it, and dropTask is only for tasks that have not started`,
       ];
@@ -130,7 +135,9 @@ export function applyStarterAnswer(
     waitFor: [],
     changes: [],
   });
-  const early = [...decisionErrors(answer, true), ...changeErrors(state.tasks, answer)];
+  // The parent's repositories are the names its docs lists are keyed by.
+  const repos = [...state.docs.keys()];
+  const early = [...decisionErrors(answer, true), ...changeErrors(state.tasks, answer, repos)];
   if (early.length > 0) return refused(early);
   const changed = changedTasks(state.tasks, answer);
   const limits = { maySplit: true, maxTasks: Number.POSITIVE_INFINITY };

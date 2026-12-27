@@ -38,23 +38,44 @@ interface EntryPair {
 }
 
 /** The repository that an entry names with its name or `<name>/`, when the map holds several. */
-function namedRepository(entry: string, names: string[]): string | undefined {
+function namedRepository(entry: string, names: readonly string[]): string | undefined {
   return names.find((name) => entry === name || entry.startsWith(`${name}/`));
 }
 
 /**
- * The pairs of one side: a named entry belongs to its repository, and any other counts for each repository of the side.
+ * The pairs of an entry in a map with no repository or one: one for each reading of `fileReadings`, except the empty one
+ * a folder named by the repository leaves. When a reading is a doc of that repository, the entry ties nothing.
  */
+function soleRepositoryPairs(entry: string, names: string[], docs: DocsLists): EntryPair[] {
+  const repository = names[0] ?? '';
+  const readings = fileReadings(entry, names).filter((path) => path !== '');
+  if (readings.some((path) => isDoc(path, docs.get(repository) ?? []))) return [];
+  return readings.map((path) => ({ repository, path, entry }));
+}
+
+/**
+ * The pairs of an entry in a map with several repositories: a named entry belongs to its repository, and any other counts
+ * for each repository of its side. A pair that is a doc of its own repository is dropped.
+ */
+function severalRepositoryPairs(entry: string, side: TaskFiles, names: string[], docs: DocsLists): EntryPair[] {
+  const named = namedRepository(entry, names);
+  const pairs: EntryPair[] =
+    named !== undefined
+      ? [{ repository: named, path: entry.slice(named.length + 1), entry }]
+      : (side.repositories?.length ? side.repositories : names).map((repository) => ({
+          repository,
+          path: entry,
+          entry,
+        }));
+  return pairs.filter(({ repository, path }) => !isDoc(path, docs.get(repository) ?? []));
+}
+
+/** The pairs of one side, read with the repositories of the map. */
 function pairsOf(side: TaskFiles, docs: DocsLists): EntryPair[] {
   const names = [...docs.keys()];
-  const pairs = side.files.flatMap((entry): EntryPair[] => {
-    if (names.length <= 1) return [{ repository: names[0] ?? '', path: entry, entry }];
-    const named = namedRepository(entry, names);
-    if (named !== undefined) return [{ repository: named, path: entry.slice(named.length + 1), entry }];
-    const owners = side.repositories?.length ? side.repositories : names;
-    return owners.map((repository) => ({ repository, path: entry, entry }));
-  });
-  return pairs.filter(({ repository, path }) => !isDoc(path, docs.get(repository) ?? []));
+  return side.files.flatMap((entry) =>
+    names.length <= 1 ? soleRepositoryPairs(entry, names, docs) : severalRepositoryPairs(entry, side, names, docs),
+  );
 }
 
 /** Whether two pairs overlap: one repository, and their paths overlap or one names the whole repository. */
@@ -73,8 +94,9 @@ function narrowerEntry(left: EntryPair, right: EntryPair): string {
  * For every overlapping pair of entries of the two sides, the narrower entry (the longer path, the left one when equal);
  * each once, in the order of `left`. An entry is compared with its repository: with several repositories an entry
  * starts with its repository's name (`web/README.md`), and an entry that names none counts for each repository of its
- * side (every repository of the map when the side names none). An entry the docs list of its own repository names ties
- * nothing.
+ * side (every repository of the map when the side names none). With one repository, an entry is compared both as written
+ * and with its name in front read away (`fileReadings`), so `web/x.ts`, `x.ts` and the folder `web` tie. An entry that
+ * the docs list of its own repository names under any of these readings ties nothing.
  */
 export function sharedFiles(left: TaskFiles, right: TaskFiles, docs: DocsLists): string[] {
   const others = pairsOf(right, docs);
@@ -86,15 +108,30 @@ export function sharedFiles(left: TaskFiles, right: TaskFiles, docs: DocsLists):
 
 /**
  * The ways an entry names a file of a run. A run with one repository may name the file with that repository's name in
- * front, while its merged files carry none; with several, every entry names its repository, so it is read as written.
+ * front, while its merged files carry none. With several, an entry that names its repository is read as written, and an
+ * entry that names none is read as written and under each repository's name, as the merged files of a repository carry it.
  */
 export function fileReadings(entry: string, repos: readonly string[]): string[] {
   const [only] = repos;
-  return repos.length === 1 && entry.startsWith(`${only}/`) ? [entry, entry.slice(only.length + 1)] : [entry];
+  if (repos.length === 1) return entry.startsWith(`${only}/`) ? [entry, entry.slice(only.length + 1)] : [entry];
+  if (namedRepository(entry, repos) !== undefined) return [entry];
+  return [entry, ...repos.map((repository) => `${repository}/${entry}`)];
 }
 
 /** Whether two entries of a run name the same file, under one of the readings of `fileReadings`. */
 export function sameFile(left: string, right: string, repos: readonly string[]): boolean {
   const rightReadings = fileReadings(right, repos);
   return fileReadings(left, repos).some((path) => rightReadings.includes(path));
+}
+
+/**
+ * Whether a list of a run's files covers a file, read as the run's files are named. With one repository that is
+ * `sameFile` against the list. With several, a file that names no repository stands for each of them, so the list covers
+ * it only when it holds it unnamed or names it under every repository; a file that names its repository is covered by
+ * itself or by the unnamed entry.
+ */
+export function listsFile(list: readonly string[], file: string, repos: readonly string[]): boolean {
+  const listed = (path: string) => list.some((entry) => sameFile(entry, path, repos));
+  if (repos.length < 2 || namedRepository(file, repos) !== undefined) return listed(file);
+  return list.includes(file) || repos.every((repository) => listed(`${repository}/${file}`));
 }
