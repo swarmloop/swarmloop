@@ -63,7 +63,7 @@
       "name": "dashboard browser",
       "cores": 2,
       "paths": ["dashboard/", "server/src/contract"],
-      "browserCores": 4,
+      "browserCores": 2,
       "browser": true,
       "artifacts": "dashboard/test-results/"
     }
