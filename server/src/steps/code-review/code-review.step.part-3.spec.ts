@@ -17,6 +17,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import type { AgentRunInput } from '../../agent/run/runner';
 
 import { resultAnswer } from '../../testing/result-answer';
+import type { ReviewResult } from '../../agent-result/definitions/review';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
@@ -71,6 +72,7 @@ describe('code-review step', () => {
   ) {
     gitWorktree(join(root, 'worktrees', key, 'billing-api'));
     let again: 'ok' | 'return' = 'return';
+    let laterFields: Partial<ReviewResult> = {};
     const agent = jest.fn(async (input: AgentRunInput) =>
       result(
         input.step.endsWith('report')
@@ -79,6 +81,7 @@ describe('code-review step', () => {
               input.step,
               input.step.endsWith('requirements') ? again : 'ok',
               input.prompt.includes('Give that one line in `reason`') ? reason : undefined,
+              input.step.endsWith('requirements') ? laterFields : {},
             ),
       ),
     );
@@ -111,6 +114,7 @@ describe('code-review step', () => {
       );
     }
     again = decision;
+    laterFields = decision === 'return' ? { review: 'The new finding' } : {};
     const waiting = await runs.findRun(key);
     waiting!.currentStep = 'code-review';
     waiting!.status = 'waiting';
@@ -134,11 +138,13 @@ describe('code-review step', () => {
     const waiting = await runs.findRun('PROJ-98');
     expect(waiting?.currentStep).toBe('code-review');
     expect(waiting?.status).toBe('waiting');
-    expect(await documents.latestBody('PROJ-98', 'review_questions')).toContain(
-      'requirements still returns: code-review-requirements Implement answered: nothing. Which holds?',
+    const questions = await documents.latestBody('PROJ-98', 'review_questions');
+    expect(questions).toContain(
+      'requirements still returns: The new finding Implement answered the finding before: nothing. Which holds?',
     );
+    expect(questions).not.toContain('still returns: code-review-requirements');
     expect(await documents.latestBody('PROJ-98', 'review_requirements')).toBe(
-      'code-review-requirements\ndecision: return\nreason: It still holds.\n',
+      'The new finding\ndecision: return\nreason: It still holds.\n',
     );
     expect(run.attemptsReview).toBe(0);
   });
@@ -158,10 +164,11 @@ describe('code-review step', () => {
         from: 'code-review-requirements',
         state: 'pending',
         text: expect.stringContaining(
-          'requirements still returns: code-review-requirements Implement answered: nothing.',
+          'requirements still returns: The new finding Implement answered the finding before: nothing.',
         ),
       }),
     ]);
+    expect(chat.entries[0].text).not.toContain('still returns: code-review-requirements');
   });
 
   it('puts the answer of implement and the decision of the person into the next round', async () => {
@@ -174,7 +181,10 @@ describe('code-review step', () => {
     );
     expect(sent('code-review-requirements')?.prompt).toContain('Implement answered: The plan removes it.');
     const question = (await documents.latestBody('PROJ-96', 'review_questions'))!.replace(/^- /, '').trim();
-    expect(question).toContain('Implement answered: The plan removes it.');
+    expect(question).toContain('still returns: The new finding');
+    expect(question).toContain('Implement answered the finding before: The plan removes it.');
+    const parts = JSON.parse((await documents.latestBody('PROJ-96', 'question_parts')) ?? '[]');
+    expect(parts[0].parts.full).toBe('The new finding');
     await app.get(PipelineService).step('code-review', 'PROJ-96');
     expect((await runs.findRun('PROJ-96'))?.currentStep).toBe('code-review');
     await documents.putDocument(run, 'answers', `question: ${question}\nanswer: Keep the catch-up\n`);
@@ -182,8 +192,14 @@ describe('code-review step', () => {
     expect(settled.exitCode).toBe(0);
     expect((await runs.findRun('PROJ-96'))?.currentStep).toBe('implement');
     expect(await documents.latestBody('PROJ-96', 'review_questions')).toBe('');
-    expect(await documents.latestBody('PROJ-96', 'return')).toContain('The person decided: Keep the catch-up');
-    expect(await documents.latestBody('PROJ-96', 'requirements')).toContain('A person decided on the code review');
+    const returned = (await documents.latestBody('PROJ-96', 'return')) ?? '';
+    expect(returned).toContain('The person decided: Keep the catch-up');
+    expect(returned).toContain('still returns: The new finding');
+    expect(returned).not.toContain('still returns: code-review-requirements');
+    const requirements = (await documents.latestBody('PROJ-96', 'requirements')) ?? '';
+    expect(requirements).toContain('A person decided on the code review');
+    expect(requirements).toContain('still returns: The new finding');
+    expect(requirements).not.toContain('still returns: code-review-requirements');
     const again = await runs.findRun('PROJ-96');
     again!.currentStep = 'code-review';
     again!.status = 'waiting';

@@ -2,16 +2,21 @@ import 'reflect-metadata';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 
 import { mkdtemp } from 'fs/promises';
-import { rmSync, writeFileSync } from 'fs';
+import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
 import type { AgentRunInput } from '../../../agent/run/runner';
+import type { ReviewResult } from '../../../agent-result/definitions/review';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
+import { sessionHome } from '../../../history/accounts/session-group';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { PipelineService } from '../../../pipeline/pipeline.service';
+import { agentStateDir } from '../../../sandbox/launch/launch';
 import { gitWorktree } from '../../../testing/git-worktree.spec-helpers';
+import { seedSession } from '../../../testing/memory-agent-steps';
 import { boot, reply, reportReply, result, seed, writeEnv } from '../code-review.step.spec-helpers';
 
 const AT = '2026-01-01T00:00:00.000Z';
@@ -21,6 +26,7 @@ describe('a code-review round settled by the answers of the planner', () => {
   let app: Awaited<ReturnType<typeof boot>>;
   let current: jest.Mock;
   let decisions: Record<string, 'ok' | 'return'>;
+  let extra: Record<string, Partial<ReviewResult>>;
   let counter = 0;
 
   beforeAll(async () => {
@@ -42,24 +48,37 @@ describe('a code-review round settled by the answers of the planner', () => {
 
   /**
    * A run whose reviewers returned its tree once; the requirements reviewer returns it again after implement's pass
-   * (and so asks the run's planner), while `decisions` says what the others decide. It waits for the planner.
+   * (and so asks the run's planner), while `decisions` says what the others decide. `later` sets fields of the second
+   * round's replies by reviewer name: the requirements review is a new finding unless `later` says otherwise. A
+   * reviewer asks its own question only when the run has a planner chat, which `later` with a question gets it.
+   * It waits for the planner.
    */
-  async function asked(others: Record<string, 'ok' | 'return'> = {}) {
+  async function asked(
+    others: Record<string, 'ok' | 'return'> = {},
+    later: Record<string, Partial<ReviewResult>> = {},
+  ) {
     counter += 1;
     const key = `ANS-${counter}`;
     const tree = join(root, 'worktrees', key, 'billing-api');
     gitWorktree(tree);
+    if (Object.values(later).some((fields) => fields.question)) {
+      mkdirSync(agentStateDir(root, key, sessionHome('plan')), { recursive: true });
+      await seedSession(app.get(AgentStepRepository), key, 'plan', { runtime: 'cursor', chatId: 'chat-plan' });
+    }
     decisions = { requirements: 'return' };
+    extra = {};
     const launched: string[] = [];
     current = jest.fn(async (input: AgentRunInput) => {
       launched.push(input.step);
+      const name = input.step.replace('code-review-', '');
       return result(
         input.step.endsWith('report')
           ? reportReply()
           : reply(
               input.step,
-              decisions[input.step.replace('code-review-', '')] ?? 'ok',
+              decisions[name] ?? 'ok',
               input.prompt.includes('Give that one line in `reason`') ? 'It still holds.' : undefined,
+              extra[name],
             ),
       );
     });
@@ -73,15 +92,20 @@ describe('a code-review round settled by the answers of the planner', () => {
     );
     await app.get(PipelineService).step('code-review', key);
     decisions = { requirements: 'return', ...others };
+    extra = { ...later, requirements: { review: 'The new finding', ...later.requirements } };
     if (Object.keys(others).length > 0) {
       // A new head: the reviewers that passed the first one judge it again.
       writeFileSync(join(tree, 'fix.txt'), 'fixed\n');
     }
     await again(key);
-    const [question] = (await chat().read(key)).entries.filter((entry) => entry.kind === 'question');
+    const question = (await chat().read(key)).entries.find(
+      (entry) => entry.kind === 'question' && entry.from === 'code-review-requirements',
+    );
     expect(question).toMatchObject({ about: 'finding', from: 'code-review-requirements', state: 'pending' });
+    expect(question?.text).toContain('still returns: The new finding');
+    expect(question?.text).not.toContain('still returns: code-review-requirements');
     launched.length = 0;
-    return { key, question, launched, documents };
+    return { key, question: question!, launched, documents };
   }
 
   async function again(key: string, status: 'waiting' | 'failed' = 'waiting') {
@@ -116,7 +140,7 @@ describe('a code-review round settled by the answers of the planner', () => {
     expect(launched).toEqual([]);
     expect((await runs().findRun(key))?.currentStep).toBe('implement');
     const notes = await documents.latestBody(key, 'return');
-    expect(notes).toContain('code-review-requirements');
+    expect(notes).toContain('The new finding');
     expect(notes).toContain('The planner answered: Fix the parser first.');
     expect((await chat().read(key)).entries.find((entry) => entry.kind === 'answer')?.state).toBe('taken');
   });
@@ -212,5 +236,20 @@ describe('a code-review round settled by the answers of the planner', () => {
     await again(key);
 
     expect(launched).toContain('code-review-requirements');
+  });
+
+  it('sends the finding of a reviewer that also asks its own question once, and of the other one with its question', async () => {
+    const { key } = await asked(
+      { code: 'return' },
+      { requirements: { question: 'Which is meant?' }, code: { question: 'Why this way?' } },
+    );
+
+    const questions = (await chat().read(key)).entries.filter((entry) => entry.kind === 'question');
+    const text = (from: string) => questions.find((entry) => entry.from === from)?.text ?? '';
+    expect(text('code-review-requirements')).toContain('Which is meant?');
+    expect(text('code-review-requirements').match(/The new finding/g)).toHaveLength(1);
+    expect(text('code-review-requirements')).not.toContain('Its finding:');
+    expect(text('code-review-code')).toContain('Why this way?');
+    expect(text('code-review-code')).toContain('Its finding: code-review-code');
   });
 });

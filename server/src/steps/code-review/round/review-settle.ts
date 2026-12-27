@@ -53,8 +53,9 @@ interface SettleInput {
 }
 
 /**
- * What the planner is asked, one question for each reviewer: its own question followed by its finding, and the
- * disagreement that implement and the reviewer did not settle. A reviewer with both sends both texts.
+ * What the planner is asked, one question for each reviewer: its own question, and the disagreement that implement and
+ * the reviewer did not settle. The finding of a reviewer that asked is sent once: in its disagreement when one is sent,
+ * else after its own question.
  */
 function plannerQuestions(
   finished: Finished[],
@@ -64,9 +65,13 @@ function plannerQuestions(
   const add = (reviewer: string, ...parts: string[]): void => {
     texts.set(reviewer, [...(texts.get(reviewer) ?? []), ...parts]);
   };
+  const disagreeing = new Set(disagreed.map((item) => askedReviewer(item.question) ?? 'code-review'));
   for (const item of finished) {
     if (!item.asked) continue;
-    const finding = item.parsed?.decision === 'return' ? `Its finding: ${item.parsed.result.review.trim()}` : null;
+    const finding =
+      item.parsed?.decision === 'return' && !disagreeing.has(item.reviewer.name)
+        ? `Its finding: ${item.parsed.result.review.trim()}`
+        : null;
     add(item.reviewer.name, item.asked.trim(), ...(finding ? [finding] : []));
   }
   for (const item of disagreed) add(askedReviewer(item.question) ?? 'code-review', item.question);
