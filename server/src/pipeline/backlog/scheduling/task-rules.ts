@@ -53,7 +53,7 @@ export function checkNotStartedForChange(task: Pick<BacklogTaskRecord, 'slug' | 
   }
 }
 
-/** The fields of a change besides `depends`, which a change that only adds a dependency leaves out. */
+/** The fields of a change besides `depends`, which a change that gives `depends` alone leaves out, whichever entries it adds or removes. */
 const OTHER_FIELDS = [
   'title',
   'description',
