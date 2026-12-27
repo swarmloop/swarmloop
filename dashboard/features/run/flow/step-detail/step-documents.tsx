@@ -46,7 +46,6 @@ export function StepDocuments({
   role,
   commands,
   now = 0,
-  restarted = false,
   planRevision = null,
 }: {
   runKey: string;
@@ -71,8 +70,6 @@ export function StepDocuments({
   /** The check commands of the visit, for the checks step. */
   commands?: CheckCommandView[];
   now?: number;
-  /** The server restarted while the visit's agent kept running: nothing samples its container. */
-  restarted?: boolean;
   /** For the plan step: the latest plan change, whose added and changed items the plan checklist marks. */
   planRevision?: PlanRevision | null;
 }): ReactElement {
@@ -92,7 +89,6 @@ export function StepDocuments({
         role={role}
         commands={commands}
         now={now}
-        restarted={restarted}
       />
       {legacy && logs.length > 0 ? <LegacyLog messages={logs} /> : null}
       {document ? <MarkdownBody text={document} /> : null}

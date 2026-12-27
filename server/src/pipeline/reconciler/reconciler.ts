@@ -13,7 +13,6 @@ import { PlaceKeeper } from '../places/place-keeper';
 import { markedInterval } from '../../core/output/entered-marks';
 import { Clock } from '../../core/clock';
 import { failedAttemptLaunches, loopMark } from '../../core/errors/pipeline-result';
-import { AwakeTime } from '../../core/runtime/awake-time';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { passRegister, type RegisteredPass } from '../../core/runtime/pass-register';
@@ -54,11 +53,8 @@ export class Reconciler implements OnModuleDestroy {
   private readonly registered: RegisteredPass;
   /** The pass a tick started, until it ends. A tick that finds it set does not queue another. */
   private tick: Promise<void> | null = null;
-  private awake: AwakeTime | null = null;
   /** When the merge watch last ran. Null before its first pass. */
   private watchedAt: number | null = null;
-  /** Host suspensions seen by the timer, so a wait that began before one does not count it. */
-  private readonly slept: { at: number; ms: number }[] = [];
 
   constructor(
     private readonly runs: RunRepository,
@@ -164,7 +160,6 @@ export class Reconciler implements OnModuleDestroy {
   /** Starts the timer. Only the API server calls it. */
   schedule(): void {
     this.stop();
-    this.awake = new AwakeTime(this.clock, this.config.env.RECONCILE_MS);
     this.timer = markedInterval(
       'reconciler pass',
       () => {
@@ -188,8 +183,6 @@ export class Reconciler implements OnModuleDestroy {
 
   /** A tick while an earlier tick's pass runs or waits is skipped. A failed tick is logged and the next one runs. */
   private tickOnce(): Promise<void> {
-    const gap = this.awake?.observe() ?? 0;
-    if (gap > 0) this.slept.push({ at: this.clock.now(), ms: gap });
     if (this.tick) return Promise.resolve();
     const tick = this.work.track(
       this.reconcileAll()
@@ -226,7 +219,7 @@ export class Reconciler implements OnModuleDestroy {
     return this.exclusive(() => this.reconcileRunsNow());
   }
 
-  /** The runs in `running`, `stopping` or `recovering`: all three are a `running` status. */
+  /** The runs in `running`, whatever their reason: a Stop in flight is a `running` status too. */
   private async reconcileRunsNow(): Promise<void> {
     for (const run of await this.runs.listRuns({ status: 'running' })) {
       try {
@@ -265,19 +258,21 @@ export class Reconciler implements OnModuleDestroy {
   }
 
   async reconcile(seen: RunEntity): Promise<void> {
+    if (this.runs.leaving()) return;
     const run = await this.runs.findRun(seen.key);
     if (run?.status !== 'running') return;
     if (this.ownedHere(run)) return;
     if (await releaseLegacyChatLock(this.runs, this.documents, this.sandbox, run)) return;
     if (await this.settler.settleRebase(run)) return;
     const deadAttempt = run.activeAttempt;
-    const decision = await this.settler.settleAttempt(run, this.slept, () => this.relaunchDecision(run, deadAttempt));
+    const decision = await this.settler.settleAttempt(run, () => this.relaunchDecision(run, deadAttempt));
     if (decision?.relaunch) await this.commands.runAccepted(run.key);
   }
 
   /**
    * Whether the attempt a restart cut is started again, under the same `MAX_LAUNCHES` rule as the driver. A run with
-   * a Stop pending or halted is not. The key names the dead attempt, so two passes over it make one command and two
+   * a Stop pending or halted is not. The attempt a planned restart cut (a run with the leave mark) does not count
+   * toward the limit. The key names the dead attempt, so two passes over it make one command and two
    * attempts never share one.
    */
   private async relaunchDecision(run: RunEntity, deadAttempt: string | null): Promise<RelaunchDecision> {
@@ -288,7 +283,10 @@ export class Reconciler implements OnModuleDestroy {
     if (deadAttempt === null || run.currentStep === 'done') return { relaunch: false, cause: null };
     const mark = loopMark(await this.documents.latestBody(run.key, 'loop_mark'));
     const stats = await this.visits.listStats(run.id);
-    if (failedAttemptLaunches(stats, run.currentStep, mark, deadAttempt) >= this.config.env.MAX_LAUNCHES) {
+    if (
+      failedAttemptLaunches(stats, run.currentStep, mark, run.leftAt ? null : deadAttempt) >=
+      this.config.env.MAX_LAUNCHES
+    ) {
       return { relaunch: false, cause: 'limit' };
     }
     return { relaunch: true, idempotencyKey: relaunchKey(deadAttempt) };

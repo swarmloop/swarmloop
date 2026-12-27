@@ -68,7 +68,6 @@ export function documentsOf({
 
 interface VisitFacts {
   latest: boolean;
-  restartWait: boolean;
   label: string;
   shownDuration: number;
   shownAttempt: number;
@@ -79,7 +78,6 @@ export function visitFacts({
   view,
   visit,
   attempt,
-  restartedAt,
   boardStatus,
   runStatus,
   step,
@@ -89,7 +87,6 @@ export function visitFacts({
   view: StepView;
   visit: Visit | undefined;
   attempt: number;
-  restartedAt?: string;
   boardStatus?: string;
   runStatus?: string;
   step: string;
@@ -97,11 +94,9 @@ export function visitFacts({
   revision: string;
 }): VisitFacts {
   const latest = attempt === view.visits.length - 1;
-  const restartWait = Boolean(restartedAt) && latest && visit?.status === 'running';
   return {
     latest,
-    restartWait,
-    label: windowLabel(restartWait, boardStatus, visit, latest, runStatus, step),
+    label: windowLabel(boardStatus, visit, latest, runStatus, step),
     // A running visit is counted up to now.
     shownDuration: visit?.status === 'running' ? Math.max(0, now - Date.parse(revision)) : (visit?.durationMs ?? 0),
     shownAttempt: visit?.attempt ?? 0,

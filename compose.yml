@@ -156,7 +156,6 @@ services:
       - STOP_GRACE_S
       - RECONCILE_MS
       - MERGE_WATCH_MIN
-      - RECOVER_WAIT_MS
       - RETAIN_DONE_DAYS
       - MIN_FREE_GB
       - DOCKER_PRUNE

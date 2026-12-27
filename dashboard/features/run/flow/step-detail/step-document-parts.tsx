@@ -137,7 +137,6 @@ export function VisitFeed({
   role,
   commands,
   now,
-  restarted,
 }: {
   runKey: string;
   events: StepEvent[] | null;
@@ -149,7 +148,6 @@ export function VisitFeed({
   role?: AgentRole | null;
   commands?: CheckCommandView[];
   now: number;
-  restarted: boolean;
 }): ReactElement {
   const recorded = events !== null && events.length > 0;
   const agentStep = Boolean(visit?.model) || (visit?.exchanges.length ?? 0) > 0;
@@ -169,7 +167,7 @@ export function VisitFeed({
           now={now}
           activities={commands === undefined}
           waitsForSlot={waitsForSlot(commands)}
-          note={startedNoContainer(visit, restarted) ? NO_CONTAINER : undefined}
+          note={startedNoContainer(visit) ? NO_CONTAINER : undefined}
         />
       ) : null}
       {recorded && agentStep && !launched ? <AgentLogPanel agent={agent} tools={false} open /> : null}

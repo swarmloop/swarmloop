@@ -44,6 +44,7 @@ export const KEPT_RUN_FIELDS = [
 @Index('IDX_runs_open_tasks', ['backlogId'], {
   where: `"task_status" IS NULL OR "task_status" NOT IN ('merged', 'skipped')`,
 })
+@Index('IDX_runs_running_owner', ['ownerInstance'], { where: `"status" = 'running'` })
 @Index('IDX_runs_workspace_kept', ['createdAt', 'id'], { where: `"workspace" IS NULL` })
 @Index('IDX_runs_files_kept', ['createdAt', 'id'], { where: `"files_removed_at" IS NULL` })
 @Index('IDX_runs_wakeable', ['createdAt', 'id'], {
@@ -181,6 +182,10 @@ export class RunEntity {
 
   @Column({ name: 'owner_instance', type: 'text', nullable: true })
   ownerInstance!: string | null;
+
+  /** When the server that owned the run got a stop signal and left it. A claim clears it. Null for any other run. */
+  @Column({ name: 'left_at', type: 'text', nullable: true })
+  leftAt!: string | null;
 
   /** The honest state of the run. Null on a row written before it existed; the row-only derivation in run-state.ts reads those. */
   @Column({ type: 'text', nullable: true })

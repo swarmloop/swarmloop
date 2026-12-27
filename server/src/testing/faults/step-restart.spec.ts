@@ -1,5 +1,14 @@
 import { waitsOnMerge } from '../../contract/states/waits';
 import 'reflect-metadata';
+import { mkdirSync } from 'fs';
+import { sessionHome } from '../../history/accounts/session-group';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
+import { agentStateDir } from '../../sandbox/launch/launch';
+import { StepEventLog } from '../../history/documents/step-event.log';
+import type { StepName } from '../../contract/steps/steps';
+import type { RunEntity } from '../../history/entities';
+import { holdRelaunches } from '../relaunch-hold.spec-helpers';
+import { seedSession } from '../memory-agent-steps';
 import { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -87,6 +96,135 @@ describe('a server restart inside a step: the new process takes the run over thr
       expect(await relaunchKeys(flow.app)).toEqual([`relaunch-${attemptId}`]);
       expect(await settledAt(flow.app)).toBe('ready');
       await assertSettled(flow.app);
+    });
+  });
+
+  describe('the one rule for a container a stopped server left', () => {
+    let flow: Awaited<ReturnType<typeof createFlowHarness>>;
+    beforeEach(async () => {
+      flow = await createFlowHarness(KEY);
+    });
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    /** An implement attempt of the run with a stored chat, as a visit that was cut after it opened its chat. */
+    async function cutAttempt(): Promise<RunEntity> {
+      await approvedRun(flow, KEY, 'implement');
+      const begun = await flow.app.app.get(RunRepository).begin(KEY, 'implement');
+      mkdirSync(agentStateDir(flow.app.root, KEY, sessionHome('implement')), { recursive: true });
+      await seedSession(flow.app.app.get(AgentStepRepository), KEY, 'implement', {
+        chatId: 'cut-chat',
+        runtime: begun.runtime,
+      });
+      return begun;
+    }
+
+    /** The chat each implement launch of the new process was asked to resume. */
+    function resumedChats(): (string | null | undefined)[] {
+      const chats: (string | null | undefined)[] = [];
+      const run = flow.app.blocks.run.bind(flow.app.blocks);
+      jest.spyOn(flow.app.blocks, 'run').mockImplementation((input) => {
+        if (input.step === 'implement') chats.push(input.resumeChatId);
+        return run(input);
+      });
+      return chats;
+    }
+
+    it('ends the container the cut visit left and starts the step again in the first pass, in the chat the visit had', async () => {
+      const begun = await cutAttempt();
+      flow.sandbox.leave(begun.activeAttempt!);
+      const chats = resumedChats();
+
+      await flow.restart();
+
+      expect(await flow.sandbox.calls.attemptRunning(begun.activeAttempt!)).toBe(false);
+      expect((await visitsOf(flow.app, KEY))[0]).toEqual(['implement', 'failed', 'process died']);
+      expect(await relaunchKeys(flow.app)).toEqual([`relaunch-${begun.activeAttempt}`]);
+      await settle(flow.app);
+      expect(chats).toEqual(['cut-chat']);
+    });
+
+    it('ends the container of a visit whose result was stored before the restart, and settles the visit', async () => {
+      const begun = await cutAttempt();
+      flow.sandbox.leave(begun.activeAttempt!);
+      await flow.app.app.get(StepEventLog).append([
+        {
+          payloadVersion: 1,
+          eventId: 'result-1',
+          runId: begun.id,
+          attemptId: begun.activeAttempt!,
+          step: begun.currentStep as StepName,
+          occurredAt: flow.app.clock.iso(),
+          parentSpanId: null,
+          kind: 'agent.block',
+          block: 'result',
+          type: 'result',
+          text: '',
+        },
+      ]);
+      holdRelaunches(() => Promise.resolve(undefined));
+
+      await flow.restart();
+
+      expect(await flow.sandbox.calls.attemptRunning(begun.activeAttempt!)).toBe(false);
+      expect((await visitsOf(flow.app, KEY))[0]).toEqual(['implement', 'failed', 'process died']);
+      expect((await flow.app.app.get(RunRepository).findRun(KEY))!.activeAttempt).toBeNull();
+      expect(await relaunchKeys(flow.app)).toEqual([`relaunch-${begun.activeAttempt}`]);
+    });
+
+    it('stores a visit cut by a planned restart as interrupted and starts the step again', async () => {
+      const begun = await cutAttempt();
+      flow.sandbox.leave(begun.activeAttempt!);
+
+      await flow.restart({ planned: true });
+
+      expect(await flow.sandbox.calls.attemptRunning(begun.activeAttempt!)).toBe(false);
+      expect((await visitsOf(flow.app, KEY))[0]).toEqual(['implement', 'interrupted', 'process died']);
+      expect(await relaunchKeys(flow.app)).toEqual([`relaunch-${begun.activeAttempt}`]);
+    });
+  });
+
+  describe('the launch limit across restarts', () => {
+    let flow: Awaited<ReturnType<typeof createFlowHarness>>;
+    beforeEach(async () => {
+      flow = await createFlowHarness(KEY, { env: { MAX_LAUNCHES: '3' } });
+      holdRelaunches(() => Promise.resolve(undefined));
+    });
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    /** Claims the step and restarts the server `count` times; returns the attempt each restart cut. */
+    async function restarts(count: number, planned: boolean): Promise<string[]> {
+      await approvedRun(flow, KEY, 'implement');
+      const attempts: string[] = [];
+      for (let launch = 0; launch < count; launch += 1) {
+        attempts.push((await flow.app.app.get(RunRepository).begin(KEY, 'implement')).activeAttempt!);
+        await flow.restart({ planned });
+      }
+      return attempts;
+    }
+
+    it('starts the step again after each of four planned restarts and leaves the run not failed', async () => {
+      const attempts = await restarts(4, true);
+
+      expect((await visitsOf(flow.app, KEY)).map(([, status]) => status)).toEqual(Array(4).fill('interrupted'));
+      expect((await relaunchKeys(flow.app)).sort()).toEqual(attempts.map((attempt) => `relaunch-${attempt}`).sort());
+      expect((await flow.app.app.get(RunRepository).findRun(KEY))!.status).not.toBe('failed');
+    });
+
+    it('stops at MAX_LAUNCHES after deaths without a signal', async () => {
+      const attempts = await restarts(4, false);
+
+      expect((await visitsOf(flow.app, KEY)).map(([, status]) => status)).toEqual(Array(4).fill('failed'));
+      expect((await relaunchKeys(flow.app)).sort()).toEqual(
+        attempts
+          .slice(0, 2)
+          .map((attempt) => `relaunch-${attempt}`)
+          .sort(),
+      );
+      expect((await flow.app.app.get(RunRepository).findRun(KEY))!.status).toBe('failed');
     });
   });
 

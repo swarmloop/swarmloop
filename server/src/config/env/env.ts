@@ -32,7 +32,6 @@ export interface SwarmloopEnv extends CodeHostServerEnv, CodeHostLoginEnv, Runti
   STOP_GRACE_S: number;
   RECONCILE_MS: number;
   MERGE_WATCH_MIN: number;
-  RECOVER_WAIT_MS: number;
   /** The retired RETAIN_DONE_DAYS as the environment gives it, read only by the one-time import of the retention setting. */
   LEGACY_RETAIN_DONE_DAYS: number | null;
   MIN_FREE_GB: number;
@@ -155,6 +154,16 @@ function warnRetiredRunLimits(config: ConfigService): void {
   );
 }
 
+/** After a restart the server ends the containers a stopped server left at once, so there is no wait to set. */
+function warnRetiredRecoverWait(config: ConfigService): void {
+  if (config.get('RECOVER_WAIT_MS') === undefined) {
+    return;
+  }
+  new Logger('Config').warn(
+    'RECOVER_WAIT_MS is no longer read: after a restart the server ends the containers it left at once and starts the step again',
+  );
+}
+
 function readStrings<Key extends string>(config: ConfigService, keys: readonly Key[]): Record<Key, string> {
   return Object.fromEntries(keys.map((key) => [key, config.getOrThrow<string>(key)])) as Record<Key, string>;
 }
@@ -179,6 +188,7 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys, adapterKey
   warnRetiredBudgets(config);
   warnRetiredReadList(config);
   warnRetiredRunLimits(config);
+  warnRetiredRecoverWait(config);
   const root = config.get<string>('SWARMLOOP_ROOT');
   const checkoutsRoot = config.get<string>('CHECKOUTS_ROOT');
   const env = {
@@ -197,7 +207,6 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys, adapterKey
     STOP_GRACE_S: config.getOrThrow<number>('STOP_GRACE_S'),
     RECONCILE_MS: config.getOrThrow<number>('RECONCILE_MS'),
     MERGE_WATCH_MIN: config.getOrThrow<number>('MERGE_WATCH_MIN'),
-    RECOVER_WAIT_MS: config.getOrThrow<number>('RECOVER_WAIT_MS'),
     LEGACY_RETAIN_DONE_DAYS: optionalLimit(config.get('RETAIN_DONE_DAYS')),
     MIN_FREE_GB: config.getOrThrow<number>('MIN_FREE_GB'),
     DOCKER_PRUNE: config.getOrThrow<boolean>('DOCKER_PRUNE'),

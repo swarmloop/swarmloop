@@ -381,9 +381,9 @@ describe('the visits of a step', () => {
 void describe('windowLabel', () => {
   void it('says a relaunched step that has run before will run again, and one that has not is not started', () => {
     const done = visit({ status: 'done' });
-    assert.equal(windowLabel(false, 'again', done, true, 'waiting', 'commit'), 'Will run again');
-    assert.equal(windowLabel(false, 'idle', done, true, 'waiting', 'commit'), 'Not started');
-    assert.equal(windowLabel(false, 'done', done, true, 'waiting', 'commit'), 'done');
+    assert.equal(windowLabel('again', done, true, 'waiting', 'commit'), 'Will run again');
+    assert.equal(windowLabel('idle', done, true, 'waiting', 'commit'), 'Not started');
+    assert.equal(windowLabel('done', done, true, 'waiting', 'commit'), 'done');
   });
 });
 

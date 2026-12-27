@@ -114,7 +114,6 @@ describe('actionsFor codes that did not change', () => {
     expect(actionsFor('stopped', REASON.stopped)).toEqual(['resume', 'replay', 'rebase']);
     expect(actionsFor('working')).toEqual(['stop', 'replay']);
     expect(actionsFor('working', REASON.stopping)).toEqual(['stop']);
-    expect(actionsFor('working', REASON.recovering)).toEqual([]);
   });
 
   it('offers a run that waits for a place Stop and Replay while it starts, and none while it is queued', () => {
@@ -141,7 +140,6 @@ describe('the sweep of every reason code', () => {
   /** Codes that name a state or an internal refusal, not a stop that needs a person or an automatic next try. */
   const NEITHER: readonly string[] = [
     REASON.returned,
-    REASON.recovering,
     REASON.mergeWatchUnavailable,
     REASON.mergeWatchStopped,
     REASON.readyToMerge,

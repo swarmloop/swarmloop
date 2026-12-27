@@ -69,7 +69,6 @@ function shellLaunch(args: ShellLaunchInput): Parameters<SandboxService['spawn']
     userId,
     project: { ...launch, shell: command },
     tmp,
-    resultLost: true,
     ...(network !== undefined ? { network } : {}),
     ...(input.env !== undefined ? { env: input.env } : {}),
     ...(place !== undefined ? { checkPlace: place } : {}),

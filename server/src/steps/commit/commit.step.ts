@@ -183,7 +183,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
       return false;
     }
     const last = [...opened.stats].reverse().find((item) => item.step === 'commit');
-    return last?.status === 'waiting' || last?.status === 'failed';
+    return last?.status === 'waiting' || last?.status === 'failed' || last?.killReason === 'process died';
   }
 
   private async assertBranch(trees: Tree[], branch: (repo: string) => string): Promise<void> {
