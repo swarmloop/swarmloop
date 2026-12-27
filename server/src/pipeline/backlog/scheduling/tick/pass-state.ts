@@ -50,11 +50,22 @@ function looksAtRun(task: BacklogTaskRecord): boolean {
   return !settled(task) || (task.status === 'merged' && !task.repositories.every((repo) => repo in task.merged));
 }
 
-/** Reads the backlogs in scope with their milestones, tasks, the runs of the unsettled tasks and their parts: one statement for each kind of fact. */
-async function readViews(backlogs: BacklogRepository, scope: PassScope): Promise<Map<number, BacklogView>> {
-  const found = scope === 'all' ? await backlogs.listBacklogs() : await backlogs.backlogsOf(scope);
+/**
+ * Reads the backlogs in scope with their milestones, tasks, the runs of the unsettled tasks and their parts: one statement
+ * for each kind of fact. A backlog the owner marked as deleted gets no view; it is given back in `deleting`.
+ */
+async function readViews(
+  backlogs: BacklogRepository,
+  scope: PassScope,
+): Promise<{ views: Map<number, BacklogView>; deleting: BacklogRecord[] }> {
+  const stored =
+    scope === 'all'
+      ? await backlogs.storedBacklogs()
+      : (await backlogs.backlogsOf(scope)).map((record) => ({ record, deleting: false }));
+  const deleting = stored.filter((row) => row.deleting).map((row) => row.record);
+  const found = stored.filter((row) => !row.deleting).map((row) => row.record);
   const views = new Map<number, BacklogView>();
-  if (found.length === 0) return views;
+  if (found.length === 0) return { views, deleting };
   const milestones = await backlogs.milestonesIn(scope);
   const openMilestones = [...milestones.values()].flatMap((list) =>
     list.filter((milestone) => milestone.status !== 'accepted').map((milestone) => milestone.id as number),
@@ -78,7 +89,7 @@ async function readViews(backlogs: BacklogRepository, scope: PassScope): Promise
       milestones: milestones.get(id) ?? [],
     });
   }
-  return views;
+  return { views, deleting };
 }
 
 /** The latest documents of the kinds the pass looks at, for every run the views read, in one statement. */
@@ -116,18 +127,24 @@ export class PassState {
   private constructor(
     private readonly views: Map<number, BacklogView>,
     private readonly bodies: Bodies,
+    private readonly marked: BacklogRecord[],
   ) {}
 
   /** Reads the backlogs in scope; the documents are read with all backlogs only. */
   static async read(repositories: PassRepositories, scope: PassScope = 'all'): Promise<PassState> {
-    const views = await readViews(repositories.backlogs, scope);
+    const { views, deleting } = await readViews(repositories.backlogs, scope);
     const bodies = scope === 'all' ? await readBodies(repositories.documents, views.values()) : new Map();
-    return new PassState(views, bodies);
+    return new PassState(views, bodies, deleting);
   }
 
-  /** The backlogs, paused or not, in id order. */
+  /** The backlogs, paused or not, in id order; a backlog being deleted is in none of them. */
   backlogs(): BacklogRecord[] {
     return [...this.views.values()].map(({ backlog }) => backlog);
+  }
+
+  /** The backlogs the owner marked as deleted, whose removal the pass resumes. */
+  deleting(): BacklogRecord[] {
+    return this.marked;
   }
 
   /** The tasks of a backlog in plan order, as stored when the state was read, a saved one in place of its old record. */
@@ -196,13 +213,13 @@ export class PassState {
    */
   async reread(repositories: PassRepositories): Promise<PassState> {
     if (this.changedIds.size === 0) return this;
-    const fresh = await readViews(
+    const { views: fresh } = await readViews(
       repositories.backlogs,
       [...this.changedIds].sort((a, b) => a - b),
     );
     const views = new Map([...this.views].filter(([id]) => !this.changedIds.has(id)));
     for (const [id, view] of fresh) views.set(id, view);
-    return new PassState(new Map([...views].sort(([a], [b]) => a - b)), this.bodies);
+    return new PassState(new Map([...views].sort(([a], [b]) => a - b)), this.bodies, this.marked);
   }
 
   private viewOf(backlogId: number): BacklogView | undefined {

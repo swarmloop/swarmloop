@@ -163,7 +163,7 @@ const settledGroupSql = (inMilestone: boolean, scoped: boolean): string => {
         WHERE milestone.status <> 'active' AND kept.count > 0${scoped ? ' AND milestone.id IN (:...scopeMilestones)' : ''}`
     : `SELECT backlog.id AS backlog_id, NULL::integer AS milestone_id, kept.status, kept.count
         FROM backlogs backlog JOIN figure_totals total ON total.scope = 'items:' || backlog.id ${kept}
-        WHERE kept.count > 0${scoped ? ' AND backlog.id IN (:...scopeBacklogs)' : ''}`;
+        WHERE NOT backlog.deleting AND kept.count > 0${scoped ? ' AND backlog.id IN (:...scopeBacklogs)' : ''}`;
   return `SELECT g.backlog_id AS "backlogId", g.milestone_id AS "milestoneId", g.status, g.count,
       ${seek('created_at', 'ASC', ` AND NOT ${plannedRunSql('first')}`)} AS "startedAt",
       CASE WHEN g.status = 'merged' THEN ${seek('done_at', 'DESC', ' AND first.done_at IS NOT NULL')} END AS "mergedAt"

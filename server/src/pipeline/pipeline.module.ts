@@ -90,6 +90,7 @@ import { BacklogScopeActions } from './backlog/actions/scope-actions';
 import { BacklogTaskActions } from './backlog/actions/task-actions';
 import { TaskAttachments } from './backlog/actions/task-attachments';
 import { MilestoneDeletes } from './backlog/actions/milestone-deletes';
+import { BacklogDeletes } from './backlog/actions/backlog-deletes';
 import { MilestoneMoves } from './backlog/actions/milestone-moves';
 import { TaskMoves } from './backlog/actions/task-moves';
 import { TaskRunSkip } from './backlog/actions/task-run-skip';
@@ -243,6 +244,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     TaskMoves,
     MilestoneMoves,
     MilestoneDeletes,
+    BacklogDeletes,
     TaskRunSkip,
     BacklogActions,
     BacklogQueries,

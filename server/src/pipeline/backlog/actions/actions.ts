@@ -32,6 +32,7 @@ import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogActionSupport, outcome, type Milestone, type Outcome, type PlannerContext } from './action-support';
 import { BacklogQueries } from '../queries';
 import { MilestoneDeletes } from './milestone-deletes';
+import { BacklogDeletes } from './backlog-deletes';
 import { MilestoneMoves } from './milestone-moves';
 import { BacklogRequirementActions } from './requirement-actions';
 import { BacklogScopeActions } from './scope-actions';
@@ -51,7 +52,13 @@ export class BacklogActions {
     private readonly requirementActions: BacklogRequirementActions,
     private readonly milestoneMoves: MilestoneMoves,
     private readonly milestoneDeletes: MilestoneDeletes,
+    private readonly backlogDeletes: BacklogDeletes,
   ) {}
+
+  /** The owner's delete of a backlog: it answers once the mark is written; the removal follows in the passes. */
+  deleteBacklog(actor: string | null, name: string): Promise<void> {
+    return this.backlogDeletes.mark(actor, name);
+  }
 
   async createBacklog(actor: string | null, body: CreateBacklogBody): Promise<BacklogItemsPart> {
     return this.scope.createBacklog(actor, checkInput<CreateBacklogBody>(createBacklogBody, body));

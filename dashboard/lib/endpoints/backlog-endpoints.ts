@@ -43,6 +43,7 @@ export const getBacklogSubtasks = (name: string, slug: string): Promise<BacklogS
   api<BacklogSubtaskView[]>(`${task(name, slug)}/subtasks`);
 export const createBacklog = (body: CreateBacklogBody): Promise<BacklogItemsPart> =>
   api<BacklogItemsPart>('/backlogs', post(body));
+export const deleteBacklog = (name: string): Promise<void> => api<void>(backlog(name), { method: 'DELETE' });
 export const getBacklogChat = (name: string): Promise<BacklogChatView> =>
   api<BacklogChatView>(`${backlog(name)}/messages`);
 /** Posts a message with the ids of its uploaded files; the key makes a repeated send count once. */

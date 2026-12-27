@@ -19,7 +19,7 @@ export {
   useLiveWatch,
 } from './use-live-bridge';
 export { useBacklogFigures } from './use-backlog-figures';
-export { backlogHref, useSelectedBacklog } from './use-selected-backlog';
+export { backlogHref, defaultBacklog, useSelectedBacklog } from './use-selected-backlog';
 export { useOnReconnect } from './live/use-on-reconnect';
 export { SidePanelHost, SidePanelProvider, SidePanelSlot } from './side-panel/side-panel';
 export { usePageHold } from './use-page-hold';

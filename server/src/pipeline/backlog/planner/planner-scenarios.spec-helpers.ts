@@ -20,7 +20,8 @@ import { TaskAttachments } from '../actions/task-attachments';
 import { MilestoneDeletes } from '../actions/milestone-deletes';
 import { MilestoneMoves } from '../actions/milestone-moves';
 import { TaskMoves } from '../actions/task-moves';
-import { docsFake } from '../main/backlog.spec-helpers';
+import { deletesOver, docsFake } from '../main/backlog.spec-helpers';
+import { PlaceKeeper } from '../../places/place-keeper';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { TaskRunSkip } from '../actions/task-run-skip';
 import { DocumentRepository } from '../../../history/documents/document.repository';
@@ -83,6 +84,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
     requirementActions,
     milestoneMoves,
     new MilestoneDeletes(queries, support, moves, milestoneMoves, attachments),
+    deletesOver(app, config, support, commands, new PlaceKeeper(runs, config)),
   );
   const { holds, passOn } = holdServices(app, clock);
   const rules = new PlannerRules(backlogs, runs, holds, chat);

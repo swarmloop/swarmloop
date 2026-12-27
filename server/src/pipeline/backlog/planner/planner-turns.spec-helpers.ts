@@ -10,6 +10,7 @@ import { root } from '../../../history/files/run-paths';
 import { leaveSession } from '../../../testing/leave-session';
 import { RunStop } from '../../../agent/run/stop';
 import { AppConfig } from '../../../config/env/env';
+import type { SandboxService } from '../../../sandbox/sandbox.service';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { LiveBacklog } from '../../../contract/backlog/chat';
 import type { StateReason } from '../../../contract/states/run-state';
@@ -322,6 +323,10 @@ export async function plannerTurnsHarness(
       h.scheduler(),
       db.clock,
       takes,
+      runStop,
+      { stopRun: async () => 'gone' } as unknown as SandboxService,
+      config,
+      h.deletes,
       live,
     );
   const started = planner();

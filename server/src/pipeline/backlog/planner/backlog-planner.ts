@@ -13,11 +13,15 @@ import { chatNamed } from '../../../contract/backlog/chat-names';
 import { emptyChange } from '../../../live/change';
 import { LiveHub } from '../../../live/live.hub';
 import { BacklogQueries } from '../queries';
+import { AppConfig } from '../../../config/env/env';
+import { RunStop } from '../../../agent/run/stop';
+import { SandboxService } from '../../../sandbox/sandbox.service';
 import { BacklogScheduler } from '../scheduling/scheduler';
 import { PlannerTurnActions } from './actions';
 import { messageView, turnView } from './views';
-import { BacklogTurnRunner } from './turns/turn-runner';
+import { BacklogTurnRunner, TURN_STEP } from './turns/turn-runner';
 import { TurnTakes } from './turns/turn-takes';
+import { BacklogDeletes } from '../actions/backlog-deletes';
 import { failedKeys, holdsBacklog, resumeTarget, waitsForTry } from './turns/turn-hold';
 import { waitOf } from './turns/turn-wait';
 import type { TurnOutcome } from './turns/turn-wait';
@@ -49,6 +53,10 @@ export class BacklogPlanner implements OnModuleDestroy {
   private readonly timers = new Map<number, NodeJS.Timeout>();
   /** The turn of each backlog whose timer fired while other work of the backlog ran; its loop runs it next. */
   private readonly due = new Map<number, { backlog: BacklogRecord; turnKey: string }>();
+  /** The turn of each backlog whose agent is launched now: a halt stops it. */
+  private readonly launching = new Map<number, string>();
+  /** The backlogs being deleted: no turn starts for them again, so nothing is armed or woken for them. */
+  private readonly halted = new Set<number>();
   private unsubscribe: (() => void) | null = null;
   private closed = false;
 
@@ -61,8 +69,14 @@ export class BacklogPlanner implements OnModuleDestroy {
     private readonly scheduler: BacklogScheduler,
     private readonly clock: Clock,
     private readonly takes: TurnTakes,
+    private readonly runStop: RunStop,
+    private readonly sandbox: SandboxService,
+    private readonly config: AppConfig,
+    deletes: BacklogDeletes,
     @Optional() private readonly live?: LiveHub,
-  ) {}
+  ) {
+    deletes.onHalt((backlogId) => this.halt(backlogId));
+  }
 
   /** Starts the planner of the API server: it subscribes to the events pass and recovers the turns a stop left. */
   async start(): Promise<void> {
@@ -80,9 +94,27 @@ export class BacklogPlanner implements OnModuleDestroy {
     await this.work.settled();
   }
 
+  /**
+   * Stops the planner of a backlog that is being deleted: no turn starts for it again, its timer and its wake go, and
+   * the turn under way is stopped, so it applies nothing. The work it started ends before this resolves.
+   */
+  async halt(backlogId: number): Promise<void> {
+    this.halted.add(backlogId);
+    this.woken.delete(backlogId);
+    this.due.delete(backlogId);
+    clearTimeout(this.timers.get(backlogId));
+    this.timers.delete(backlogId);
+    const turnKey = this.launching.get(backlogId);
+    if (turnKey !== undefined) {
+      this.runStop.halt(turnKey);
+      await this.sandbox.stopRun(turnKey, TURN_STEP, this.config.env.STOP_GRACE_S);
+    }
+    await this.running.get(backlogId)?.catch(() => undefined);
+  }
+
   /** A person's message: a turn takes what waits. A running turn takes it into itself; while one waits for a limit or a code host, one next turn follows it. */
   wake(backlogId: number): void {
-    if (this.closed) return;
+    if (this.closed || this.halted.has(backlogId)) return;
     // A running turn takes what came into itself; only what it does not take starts one next turn.
     if (!this.takes.take(backlogId)) this.woken.add(backlogId);
     if (!this.running.has(backlogId) && !this.timers.has(backlogId)) this.begin(backlogId, () => Promise.resolve());
@@ -212,11 +244,13 @@ export class BacklogPlanner implements OnModuleDestroy {
   /** Runs the turn with its take window open: what comes meanwhile is taken into it. The window closes before the turn waits, fails or ends. */
   private async runTaking(backlog: BacklogRecord, turnKey: string, by: StartBy): Promise<void> {
     this.takes.open(backlog.id as number, turnKey, () => this.publishTurn(backlog, turnKey));
+    this.launching.set(backlog.id as number, turnKey);
     try {
       const outcome = await this.runner.run(backlog.name, turnKey, by);
       await this.takes.close(turnKey);
       if (outcome.status === 'waiting') await this.waitFor(backlog, turnKey, outcome);
     } finally {
+      this.launching.delete(backlog.id as number);
       await this.takes.close(turnKey);
     }
   }
@@ -278,6 +312,7 @@ export class BacklogPlanner implements OnModuleDestroy {
   private arm(backlog: BacklogRecord, turnKey: string, nextTryAt: string | null): void {
     if (this.closed) return;
     const id = backlog.id as number;
+    if (this.halted.has(id)) return;
     clearTimeout(this.timers.get(id));
     const wait = Math.min(MAX_DELAY_MS, Math.max(0, Date.parse(nextTryAt ?? '') - this.clock.now() || 0));
     const timer = setTimeout(() => {

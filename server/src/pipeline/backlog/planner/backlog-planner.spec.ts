@@ -143,6 +143,26 @@ describe('BacklogPlanner', () => {
       expect(await h.lines(id)).toEqual(['person: first', 'person: second', 'planner: Second answer, with both.']);
     }));
 
+  it('stops the planner of a backlog marked for deletion: the turn under way applies nothing, and no turn starts for it after', () =>
+    withTurns(async (h) => {
+      const id = await backlogOf(h);
+      h.agent.script = [turnResult('First answer.', addTask('a')), turnResult('Never sent.')];
+      let release = (): void => undefined;
+      h.agent.gate = new Promise<void>((resolve) => (release = resolve));
+      await h.say(id, 'first');
+      await launched(h, 1);
+      await h.deletes.mark('ada', 'one');
+      h.planner.wake(id);
+      h.agent.gate = null;
+      release();
+      await backgroundWork.settled();
+      h.planner.wake(id);
+      await backgroundWork.settled();
+
+      expect(h.agent.launches).toHaveLength(1);
+      expect(await h.backlogs.tasks(id)).toEqual([]);
+    }));
+
   it('starts a next turn for a message that comes after the follow-up was sent', () =>
     withTurns(async (h) => {
       const id = await backlogOf(h);
