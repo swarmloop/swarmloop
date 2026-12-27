@@ -123,7 +123,11 @@ describe('a backlog with one milestone carries every task to the default branch'
     for (let round = 0; round < ROUNDS; round++) {
       await scheduler.tick();
       const tasks = await backlogs().tasks(id);
-      if (tasks.every((task) => task.status === 'merged')) return;
+      if (tasks.every((task) => task.status === 'merged')) {
+        // The pass that merged the last task reads its main while the new head is pending; the next pass reads it green.
+        await scheduler.tick();
+        return;
+      }
       for (const task of tasks) {
         if (task.runKey === null || delivered.has(task.runKey) || !(await runs().findRun(task.runKey))) continue;
         await deliver(task.slug, task.runKey);
