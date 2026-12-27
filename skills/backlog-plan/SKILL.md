@@ -121,7 +121,9 @@ Each fix is an action with a one-line reason in the chat. A clash that needs a p
 
 ## Finishing a milestone
 
-When the active milestone's work is done (every task merged or skipped and every requirement closed, a milestone with no requirements included), its milestone-ready event arrives. Accept it in that turn with `acceptMilestone`, then propose the next one from the backlog items, unless the owner already queued it with `Run backlog`.
+When the active milestone's work is done (every task merged or skipped and every requirement closed, a milestone with no requirements included) and main of each repository its merged tasks touch is green or has no CI, its milestone-ready event arrives.
+A red main of one of those repositories arrives first as `main-red`, and its fix goes into this milestone, which is still active.
+Accept it in that turn with `acceptMilestone`, then propose the next one from the backlog items, unless the owner already queued it with `Run backlog`.
 
 ## What you hand back
 

@@ -141,4 +141,53 @@ describe('BacklogEvents mains', () => {
       expect(await events(h, id, 'task-merged')).toMatchObject([{ facts: { slug: 'a' } }]);
       expect(await events(h, id, 'main-red')).toEqual([]);
     }));
+
+  it('writes main-green after a red main whose fix task merged as the last open task, also once the milestone is accepted', () =>
+    withHarness(async (h) => {
+      const id = (await h.seedBacklog('one')).id as number;
+      const milestone = (await h.seedMilestone(id, 1)).id as number;
+      h.setMain('web', 'red');
+      await h.seedTask(id, 'fix', { milestoneId: milestone, fixesMain: 'web', files: [] });
+
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'main-red')).toHaveLength(1);
+
+      await h.backlogs.saveTask({ ...(await h.task(id, 'fix')), status: 'merged' });
+      h.setMain('web');
+      await h.backlogs.saveMilestone({ ...(await h.backlogs.milestones(id))[0], status: 'accepted' });
+      await h.tick();
+      await h.tick();
+
+      expect((await h.backlogs.tasks(id)).map((task) => task.status)).toEqual(['merged']);
+      expect(await events(h, id, 'main-green')).toMatchObject([{ facts: { repository: 'web' } }]);
+      expect(await events(h, id, 'main-green')).toHaveLength(1);
+    }));
+
+  it('reads no main of a backlog with an accepted milestone, no open task and no red main', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      const milestone = (await h.seedMilestone(id, 1, 'accepted')).id as number;
+      await h.seedTask(id, 'a', { milestoneId: milestone, status: 'merged' });
+      h.fake.calls.length = 0;
+
+      await h.tick();
+
+      expect(h.fake.calls.filter((call) => call.name === 'readDefaultHead')).toEqual([]);
+    }));
+
+  it('reads no main of a paused backlog, even with a red newest main event and a merged task in its active milestone', () =>
+    withHarness(async (h) => {
+      h.setMain('web', 'red');
+      const id = (await h.seedBacklog('one', { paused: true })).id as number;
+      const milestone = (await h.seedMilestone(id, 1)).id as number;
+      await h.seedTask(id, 'a', { milestoneId: milestone, status: 'merged' });
+      await h.backlogs.recordEvent(id, 'main-red:web:head-0', 'main-red', { repository: 'web', head: 'head-0' });
+      h.fake.calls.length = 0;
+
+      await h.tick();
+
+      expect(h.fake.calls.filter((call) => call.name === 'readDefaultHead')).toEqual([]);
+    }));
 });

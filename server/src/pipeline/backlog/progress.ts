@@ -25,11 +25,13 @@ interface Progress {
  * A requirement is ready when at least one task covers it, every covering task is merged or skipped, and at least one is merged;
  * one that no task covers never is. A milestone is ready when it is active and its work is done (`milestoneWorkDone`) once these writes count:
  * every task of it merged or skipped and every requirement of it closed; one with no tasks and no requirements never is.
+ * And every repository a merged task of the milestone names passes (`passes`: green or no CI); a skipped task is not looked at.
  */
 export function backlogProgress(
   requirements: RequirementFacts[],
   milestones: MilestoneFacts[],
-  tasks: Pick<BacklogTaskRecord, 'covers' | 'status' | 'milestoneId'>[],
+  tasks: Pick<BacklogTaskRecord, 'covers' | 'status' | 'milestoneId' | 'repositories'>[],
+  passes: (repository: string) => boolean,
 ): Progress {
   const ready = requirements.filter((requirement) => {
     if (requirement.status === 'closed') return false;
@@ -42,12 +44,12 @@ export function backlogProgress(
     const own = requirements
       .filter((requirement) => requirement.milestoneId === milestone.id)
       .map((requirement) => (closing.has(requirement.ref) ? { status: 'closed' as const } : requirement));
+    const ownTasks = tasks.filter((task) => task.milestoneId === milestone.id);
+    const mergedRepositories = ownTasks.filter((task) => task.status === 'merged').flatMap((task) => task.repositories);
     return (
       milestone.status === 'active' &&
-      milestoneWorkDone(
-        tasks.filter((task) => task.milestoneId === milestone.id),
-        own,
-      )
+      milestoneWorkDone(ownTasks, own) &&
+      mergedRepositories.every((repository) => passes(repository))
     );
   });
   return {
