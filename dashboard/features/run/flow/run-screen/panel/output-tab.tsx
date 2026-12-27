@@ -83,7 +83,6 @@ function StepOutput({
               role={loaded.view.descriptor.agent}
               commands={loaded.commands}
               now={now}
-              restarted={loaded.facts.restartWait}
               planRevision={planRevision}
             />
           </LoadEarlier>

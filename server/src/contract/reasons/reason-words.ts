@@ -50,7 +50,6 @@ export const REASON = {
   queued: 'QUEUED',
   stopping: 'STOPPING',
   readyToMerge: 'READY_TO_MERGE',
-  recovering: 'RECOVERING',
   mergeWatchUnavailable: 'MERGE_WATCH_UNAVAILABLE',
   mergeWatchStopped: 'MERGE_WATCH_STOPPED',
   skipped: 'SKIPPED',

@@ -3,13 +3,17 @@ import { backgroundWork } from './core/runtime/background-work';
 import { KeyedQueue } from './core/runtime/keyed-queue';
 import { closeOnStop } from './server-close';
 
-function setup(closeResult: 'resolve' | 'reject' = 'resolve') {
+function setup(closeResult: 'resolve' | 'reject' = 'resolve', leaveFails = false) {
   const entries: string[] = [];
   const codes: number[] = [];
   const emitter = new EventEmitter();
   let exited!: () => void;
   const exit = new Promise<void>((resolve) => {
     exited = resolve;
+  });
+  let started!: () => void;
+  const closeStarted = new Promise<void>((resolve) => {
+    started = resolve;
   });
   let settle!: () => void;
   const pending = new Promise<void>((resolve, reject) => {
@@ -18,8 +22,15 @@ function setup(closeResult: 'resolve' | 'reject' = 'resolve') {
   const app = {
     close: () => {
       entries.push('close');
+      started();
       return pending;
     },
+  };
+  const leave = async () => {
+    entries.push('leave');
+    await Promise.resolve();
+    if (leaveFails) throw new Error('db down');
+    entries.push('left');
   };
   const logger = {
     log: (message: string) => void entries.push(message),
@@ -33,8 +44,8 @@ function setup(closeResult: 'resolve' | 'reject' = 'resolve') {
       exited();
     },
   };
-  closeOnStop(app, logger, target);
-  return { entries, codes, emitter, exit, settle };
+  closeOnStop(app, leave, logger, target);
+  return { entries, codes, emitter, exit, settle, closeStarted };
 }
 
 describe('closeOnStop', () => {
@@ -43,19 +54,20 @@ describe('closeOnStop', () => {
     emitter.emit('SIGTERM');
     settle();
     await exit;
-    expect(entries).toEqual(['Closing: SIGTERM', 'close', 'Closed']);
+    expect(entries).toEqual(['Closing: SIGTERM', 'leave', 'left', 'close', 'Closed']);
     expect(codes).toEqual([143]);
   });
 
   it('closes the process owners after the app has closed: their work during the close runs, later work is refused', async () => {
     const queue = new KeyedQueue({ owner: 'ServerCloseProcessQueue', ownedByProcess: true });
-    const { entries, emitter, exit, settle } = setup();
+    const { entries, emitter, exit, settle, closeStarted } = setup();
     emitter.emit('SIGTERM');
+    await closeStarted;
     const during = queue.run('a', async () => void entries.push('process work'));
     settle();
     await exit;
     await during;
-    expect(entries).toEqual(['Closing: SIGTERM', 'close', 'process work', 'Closed']);
+    expect(entries).toEqual(['Closing: SIGTERM', 'leave', 'left', 'close', 'process work', 'Closed']);
     await expect(queue.run('a', async () => 'late')).rejects.toThrow('ServerCloseProcessQueue is closed');
     expect(backgroundWork.left()).toEqual([]);
   });
@@ -76,6 +88,7 @@ describe('closeOnStop', () => {
     settle();
     await exit;
     expect(entries.filter((entry) => entry === 'close')).toHaveLength(1);
+    expect(entries.filter((entry) => entry === 'leave')).toHaveLength(1);
     expect(codes).toEqual([143]);
   });
 
@@ -84,8 +97,17 @@ describe('closeOnStop', () => {
     emitter.emit('SIGTERM');
     settle();
     await exit;
-    expect(entries).toEqual(['Closing: SIGTERM', 'close', 'Close failed: db busy']);
+    expect(entries).toEqual(['Closing: SIGTERM', 'leave', 'left', 'close', 'Close failed: db busy']);
     expect(codes).toEqual([1]);
+  });
+
+  it('logs a mark that fails to store and closes all the same', async () => {
+    const { entries, codes, emitter, exit, settle } = setup('resolve', true);
+    emitter.emit('SIGTERM');
+    settle();
+    await exit;
+    expect(entries).toEqual(['Closing: SIGTERM', 'leave', 'Leave mark failed: db down', 'close', 'Closed']);
+    expect(codes).toEqual([143]);
   });
 
   it('starts no close on SIGHUP or SIGSEGV', () => {

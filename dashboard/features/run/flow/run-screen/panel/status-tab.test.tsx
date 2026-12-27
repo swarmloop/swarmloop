@@ -6,7 +6,6 @@ import { getRunLogPage, getStep, getStepEvents } from '../../../../../lib/endpoi
 import type { CheckCommandView } from '@contract/api';
 import { runFilesView, stepView, visitView } from '../../../../../test/fixtures/fixtures';
 import { localTime } from '../../../../../lib/format/format';
-import { restartWaitSentence, NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 import { LOG_CHUNK } from '../../../logs/paged-log';
 
 vi.mock('../../../../../lib/endpoints/endpoints', () => ({
@@ -59,15 +58,6 @@ describe('StatusTab', () => {
     expect(await screen.findByText(/Interrupted at .* by a server restart/)).toBeInTheDocument();
   });
 
-  it('keeps the restart wait sentence beside the words of a return', async () => {
-    const restartedAt = '2026-01-01T10:00:00.000Z';
-    vi.mocked(getStep).mockResolvedValue(stepView({ visits: [visitView({ status: 'running', samples: [] })] }));
-    detail({ step: 'checks', runStatus: 'running', restartedAt, returnWords: 'Checks sent it back: lint' });
-
-    expect(await screen.findByText(restartWaitSentence(restartedAt, localTime))).toBeInTheDocument();
-    expect(screen.getByText('Checks sent it back')).toBeInTheDocument();
-  });
-
   it('says nothing about a return for a step that sent none', async () => {
     detail();
 
@@ -105,23 +95,11 @@ describe('StatusTab', () => {
     expect(screen.queryByText(/"relaunched"/)).not.toBeInTheDocument();
   });
 
-  it('says the restart wait in place of running when the server restarted under a live agent', async () => {
-    const restartedAt = '2026-01-01T10:00:00.000Z';
-    vi.mocked(getStep).mockResolvedValue(stepView({ visits: [visitView({ status: 'running', samples: [] })] }));
-    detail({ runStatus: 'running', restartedAt });
-
-    expect(await screen.findByText(restartWaitSentence(restartedAt, localTime))).toBeInTheDocument();
-    expect(screen.getByText('waiting')).toBeInTheDocument();
-    expect(screen.queryByText('running')).toBeNull();
-    expect(screen.getByText(NO_SAMPLES_AFTER_RESTART)).toBeInTheDocument();
-  });
-
-  it('keeps the plain running label with no restart wait', async () => {
+  it('shows the plain running label for a running visit', async () => {
     vi.mocked(getStep).mockResolvedValue(stepView({ visits: [visitView({ status: 'running' })] }));
     detail({ runStatus: 'running' });
 
     expect(await screen.findByText('running')).toBeInTheDocument();
-    expect(screen.queryByText(/The server restarted at/)).toBeNull();
   });
 
   describe('the resource chart of a step window', () => {

@@ -162,6 +162,8 @@ export class RunDriver {
       }
       const after = await this.reads.nextHop(step, key, result, stepOptions, refusal, hop, stats);
       if ('end' in after) return after.end;
+      // A server that left its runs on a stop signal opens no next step: it ends the drive as a drive with none does.
+      if (this.runs.leaving()) return result;
       if ('again' in after) {
         stepOptions = after.again;
         continue;

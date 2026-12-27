@@ -47,16 +47,24 @@ describe('RunSettler.settleRebase', () => {
 });
 
 describe('RunSettler.settleAttempt with a stored result', () => {
-  it('settles an attempt whose agent stored a final result as interrupted, with no container probe and no output file', async () => {
+  it('ends the running container of an attempt whose agent stored a final result, then settles it as interrupted', async () => {
     const nothing = null as never;
-    const attemptRunning = jest.fn();
-    const finalize = jest.fn();
+    const order: string[] = [];
+    const attemptRunning = jest.fn(async () => {
+      order.push('probe');
+      return true;
+    });
+    const killAttempt = jest.fn(async () => {
+      order.push('kill');
+      return true;
+    });
+    const finalize = jest.fn(async () => void order.push('finalize'));
     const hasResult = jest.fn().mockResolvedValue(true);
     const settler = new RunSettler(
       nothing,
       nothing,
       { finalize } as never,
-      { attemptRunning } as never,
+      { attemptRunning, killAttempt } as never,
       new AppConfig(testEnv()),
       { iso: () => '2026-01-01T00:00:00.000Z', now: () => 0 },
       { hasResult, lastOfAttempt: async () => ({ kind: 'attempt.finished' }) } as never,
@@ -77,9 +85,10 @@ describe('RunSettler.settleAttempt with a stored result', () => {
       spentUsd: 1,
     } as RunEntity;
     const decision = { relaunch: false as const, cause: null };
-    expect(await settler.settleAttempt(attempt, [], async () => decision)).toEqual(decision);
+    expect(await settler.settleAttempt(attempt, async () => decision)).toEqual(decision);
     expect(hasResult).toHaveBeenCalledWith(5, 'implement', 'a1');
-    expect(attemptRunning).not.toHaveBeenCalled();
+    expect(killAttempt).toHaveBeenCalledWith('a1');
+    expect(order).toEqual(['probe', 'kill', 'finalize']);
     expect(finalize).toHaveBeenCalledWith(
       'a1',
       attempt,

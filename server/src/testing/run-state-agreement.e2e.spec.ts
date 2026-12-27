@@ -21,7 +21,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { FigureReads } from '../history/kept-figures/figure-reads';
 import { RunRepository } from '../history/runs/run.repository';
 import { StatsRepository } from '../history/stats/stats.repository';
-import { recoveringSince, storedState, writeRunState, type RunStateChange } from '../history/run-state';
+import { storedState, writeRunState, type RunStateChange } from '../history/run-state';
 import { backlogHarness } from '../pipeline/backlog/main/backlog.spec-helpers';
 import { MergeWatch } from '../pipeline/merges/merge-watch';
 import { RunRemoval } from '../history/runs/run-removal';
@@ -35,7 +35,6 @@ interface Readings {
   column: { state: RunState; code: string | undefined };
   flow: { state: RunState; code: string | undefined; actions: string[] };
   list: { state: RunState; code: string | undefined };
-  recovering: boolean;
   /** The status a task shows for this run's state, and whether the phase of its estimate is a person. */
   task: string;
   phase: string;
@@ -99,7 +98,6 @@ async function readings(setup: Setup): Promise<Readings> {
     column: { state: column.state, code: column.reason?.code },
     flow: { state: flow.state, code: flow.stateReason?.code, actions: flow.actions },
     list: { state: row.state, code: row.stateReason?.code },
-    recovering: recoveringSince(stored) !== null,
     task: runTaskStatus(taskRunState(stored)),
     phase: etaPhase(column.state, column.reason),
     stats: { merged: stats.totals.merged, closed: stats.totals.closed },
@@ -185,23 +183,6 @@ describe('every reader of a run state agrees with the stored state', () => {
     });
     expectAgreement(read, 'done', undefined, 'merged');
     expect(read.task).toBe('merged');
-  });
-
-  it('shows a run that waits for the container of a dead owner as working with the reason recovering', async () => {
-    const since = '2026-01-01T00:00:00.000Z';
-    const read = await readings({
-      change: {
-        status: 'running',
-        currentStep: 'implement',
-        reason: { code: REASON.recovering, message: since },
-        facts: { recovering: true },
-      },
-    });
-    // The run page and the list show a recovering run as working with no reason; the column says why.
-    expect(read.column).toEqual({ state: 'working', code: REASON.recovering });
-    expect(read.flow).toMatchObject({ state: 'working', code: undefined, actions: ['stop', 'replay'] });
-    expect(read.list).toEqual({ state: 'working', code: undefined });
-    expect(read.recovering).toBe(true);
   });
 
   it('tells the merge watch the state the column holds when a stopped run ends on the host', async () => {

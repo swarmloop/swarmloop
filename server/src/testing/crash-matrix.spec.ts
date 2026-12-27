@@ -17,6 +17,7 @@ import { StepEventLog } from '../history/documents/step-event.log';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { CommandRepository } from '../history/commands/command.repository';
 import { RunRepository } from '../history/runs/run.repository';
+import { writeRunState } from '../history/run-state';
 import { CommandService } from '../pipeline/commands/command.service';
 import { Reconciler } from '../pipeline/reconciler/reconciler';
 import { BlockAgentRunner } from './result-answer';
@@ -197,45 +198,28 @@ describe('crash matrix', () => {
     expect(await app.app.get(RunRepository).findRun(KEY)).toEqual(run);
   });
 
-  it('after-container-create: a container that runs without a result puts the run in recovering, then it is killed', async () => {
+  it('after-container-create: a container that runs without a result is killed in the first pass and the step relaunched', async () => {
     holdRelaunches(endsAtOnce);
     const killAttempt = jest.fn().mockResolvedValue(true);
     app = await createTestApp({ sandbox: { attemptRunning: () => Promise.resolve(true), killAttempt } });
     const run = await orphan(app);
-    const reconciler = app.app.get(Reconciler);
 
-    await reconciler.reconcile(run);
-    const waiting = await app.app.get(RunRepository).findRun(KEY);
-    expect(waiting).toMatchObject({
-      status: 'running',
-      state: 'working',
-      stateReason: expect.stringContaining('RECOVERING'),
-    });
+    await app.app.get(Reconciler).reconcile(run);
 
-    app.clock.advance(599_000);
-    await reconciler.reconcile(run);
-    expect(killAttempt).not.toHaveBeenCalled();
-    expect((await app.app.get(RunRepository).findRun(KEY))?.stateReason).toContain('RECOVERING');
-
-    app.clock.advance(1_000);
-    await reconciler.reconcile(run);
     expect(killAttempt).toHaveBeenCalledWith(run.activeAttempt);
-    expect(await app.app.get(RunRepository).findRun(KEY)).toMatchObject({ status: 'waiting', activeAttempt: null });
+    const stored = await app.app.get(RunRepository).findRun(KEY);
+    expect(stored).toMatchObject({ status: 'waiting', activeAttempt: null });
+    expect(stored?.stateReason ?? '').not.toContain('RECOVERING');
     expect(await visits(app)).toMatchObject([
       { status: 'failed', killReason: 'process died', attemptId: run.activeAttempt },
     ]);
+    expect(await relaunchKeys(app)).toEqual([`relaunch-${run.activeAttempt}`]);
   });
 
-  it('a container whose result is lost is killed at once and settled without a wait', async () => {
+  it('a checks attempt whose container runs is killed in the first pass by the same rule', async () => {
     holdRelaunches(endsAtOnce);
     const killAttempt = jest.fn().mockResolvedValue(true);
-    app = await createTestApp({
-      sandbox: {
-        attemptRunning: () => Promise.resolve(true),
-        attemptAwaited: () => Promise.resolve(false),
-        killAttempt,
-      },
-    });
+    app = await createTestApp({ sandbox: { attemptRunning: () => Promise.resolve(true), killAttempt } });
     const run = await orphan(app, 'checks');
 
     await app.app.get(Reconciler).reconcile(run);
@@ -250,10 +234,28 @@ describe('crash matrix', () => {
     expect(await relaunchKeys(app)).toEqual([`relaunch-${run.activeAttempt}`]);
   });
 
+  it('a run stored as recovering by an older server is settled and relaunched in one pass', async () => {
+    holdRelaunches(endsAtOnce);
+    app = await createTestApp({ sandbox: { attemptRunning: () => Promise.resolve(false) } });
+    const run = await orphan(app);
+    const repository = app.app.get(RunRepository);
+    await repository.change(KEY, (row) => {
+      row.stateReason = JSON.stringify({ code: 'RECOVERING', message: app.clock.iso() });
+    });
+
+    await app.app.get(Reconciler).reconcile(run);
+
+    expect(await repository.findRun(KEY)).toMatchObject({ status: 'waiting', activeAttempt: null });
+    expect(await visits(app)).toMatchObject([
+      { status: 'failed', killReason: 'process died', attemptId: run.activeAttempt },
+    ]);
+    expect(await relaunchKeys(app)).toEqual([`relaunch-${run.activeAttempt}`]);
+  });
+
   it('after a settled cut attempt no check row of it is without an end', async () => {
     holdRelaunches(endsAtOnce);
     app = await createTestApp({
-      sandbox: { attemptRunning: () => Promise.resolve(true), attemptAwaited: () => Promise.resolve(false) },
+      sandbox: { attemptRunning: () => Promise.resolve(true) },
     });
     const run = await orphan(app, 'checks');
     const rows = app.app.get(CheckCommandRepository);
@@ -301,7 +303,7 @@ describe('crash matrix', () => {
     expect((await app.app.get(RunRepository).findRun(KEY))?.status).toBe('waiting');
   });
 
-  it('a final result in the output file is finalized while the container still runs', async () => {
+  it('a container that runs after its final result was stored is ended, and the visit is settled', async () => {
     const killAttempt = jest.fn().mockResolvedValue(true);
     app = await createTestApp({ sandbox: { attemptRunning: () => Promise.resolve(true), killAttempt } });
     const run = await orphan(app);
@@ -309,7 +311,7 @@ describe('crash matrix', () => {
 
     await app.app.get(Reconciler).reconcile(run);
 
-    expect(killAttempt).not.toHaveBeenCalled();
+    expect(killAttempt).toHaveBeenCalledWith(run.activeAttempt);
     expect(await visits(app)).toMatchObject([{ status: 'failed', attemptId: run.activeAttempt }]);
   });
 
@@ -353,6 +355,19 @@ describe('crash matrix', () => {
     expect(await runs.findRun(KEY)).toEqual(settled);
     expect(await visits(app)).toEqual(stored);
     expect(await eventCount(app)).toBe(events);
+  });
+
+  it('a server that left its runs takes none of them up again in its closing pass', async () => {
+    app = await createTestApp();
+    await orphan(app);
+    const runs = app.app.get(RunRepository);
+    await runs.leaveOwned();
+    const marked = await runs.findRun(KEY);
+
+    await app.app.get(Reconciler).reconcileRuns();
+
+    expect(await runs.findRun(KEY)).toEqual(marked);
+    expect(await visits(app)).toEqual([]);
   });
 
   it('a run owned by this process with its step in flight is left alone', async () => {
@@ -402,42 +417,6 @@ describe('crash matrix', () => {
     expect(run?.status).toBe('waiting');
     const stored = await app.app.get(CommandRepository).listForRun(run!.id);
     expect(stored.map((command) => command.idempotencyKey)).toEqual([`relaunch-${begun.activeAttempt}`]);
-  });
-
-  it('the recovery wait does not count the time the host slept between two timer ticks', async () => {
-    const killAttempt = jest.fn().mockResolvedValue(true);
-    fakeIntervalOnly();
-    app = await createTestApp({
-      env: { RECONCILE_MS: '100' },
-      reconcilerTimer: true,
-      sandbox: { attemptRunning: () => Promise.resolve(true), killAttempt },
-    });
-    const reconciler = app.app.get(Reconciler);
-    const original = reconciler.reconcile.bind(reconciler);
-    let ticks = 0;
-    let settle: () => void = () => undefined;
-    jest.spyOn(reconciler, 'reconcile').mockImplementation(async (run) => {
-      await original(run);
-      ticks += 1;
-      settle();
-    });
-    const nextTicks = (count: number): Promise<void> => {
-      const target = ticks + count;
-      return new Promise((done) => {
-        settle = () => ticks >= target && done();
-      });
-    };
-    const runs = app.app.get(RunRepository);
-    const entering = nextTicks(1);
-    await orphan(app);
-    await tickUntil(entering, 100);
-    expect((await runs.findRun(KEY))?.stateReason).toContain('RECOVERING');
-
-    app.clock.advance(600_000);
-    await tickUntil(nextTicks(2), 100);
-
-    expect(killAttempt).not.toHaveBeenCalled();
-    expect((await runs.findRun(KEY))?.stateReason).toContain('RECOVERING');
   });
 
   it('after-push: a merge request the host already has is stored and never opened again', async () => {
@@ -553,7 +532,8 @@ describe('crash matrix', () => {
     expect((await relaunchKeys(app)).filter((key) => key === `relaunch-${dead.attemptId}`)).toHaveLength(1);
   });
 
-  it('a reviewer killed after it sent a valid block still counts, and the next pass runs no reviewer again', async () => {
+  /** A code review whose reviewer sent its block and was killed; `cutByRestart` then stores the visit as the restart left it. The next pass reads the sent review and runs no reviewer again. */
+  async function reviewSentThenCut(cutByRestart: () => Promise<void>): Promise<void> {
     const blocks = new BlockAgentRunner();
     app = await createTestApp({ realReview: true, blocks });
     const runs = app.app.get(RunRepository);
@@ -584,6 +564,7 @@ describe('crash matrix', () => {
     expect(killed.message).toContain('process killed');
     expect(await documents.latestBody(KEY, 'review_code')).toBeNull();
 
+    await cutByRestart();
     jest.restoreAllMocks();
     blocks.steps.length = 0;
     const done = await app.pipeline.step('code-review', KEY);
@@ -592,5 +573,20 @@ describe('crash matrix', () => {
     expect(blocks.steps).toEqual(['code-review-report']);
     expect(JSON.parse((await documents.latestBody(KEY, 'review_code_result')) ?? '{}').decision).toBe('ok');
     expect((await runs.findRun(KEY))?.currentStep).toBe('commit');
+  }
+
+  it('a reviewer killed after it sent a valid block still counts, and the next pass runs no reviewer again', async () => {
+    await reviewSentThenCut(async () => undefined);
+  });
+
+  it('a reviewer cut by a planned restart after it sent a valid block still counts, and the next pass runs no reviewer again', async () => {
+    await reviewSentThenCut(async () => {
+      await app.app
+        .get<Repository<StepStatEntity>>(getRepositoryToken(StepStatEntity))
+        .update({ step: 'code-review' }, { status: 'interrupted', killReason: 'process died' });
+      await app.app.get(RunRepository).change(KEY, (row) => {
+        writeRunState(row, { status: 'waiting', ownerPid: null });
+      });
+    });
   });
 });

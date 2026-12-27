@@ -8,6 +8,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Per step:** `STEP_USD_MAX`, `STEP_TOKEN_MAX` and a timeout for each step.
 - **Per agent:** `IDLE_TIMEOUT_MS`, `MAX_LAUNCHES` and `LOOP_REPEAT`.
   The loop guards (`MAX_RETURNS`, `MAX_PIPELINE_RETURNS`, `MAX_LAUNCHES`, `LOOP_REPEAT`, the same-input refusal) are not budgets.
+  A visit cut by a planned restart (a stop signal) is stored as interrupted and does not count toward `MAX_LAUNCHES`.
+  A death without a signal still counts.
 - **Stored values:** a stored value is worked out and written only when something happened; time that passes is counted by the one who shows it.
   A repeating timer only looks at what sends no event (a code host, a container, the disk, the end of a limit), and a look that finds nothing new writes nothing and tells nobody.
 

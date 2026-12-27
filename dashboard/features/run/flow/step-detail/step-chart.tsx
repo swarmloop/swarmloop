@@ -118,28 +118,25 @@ function Resources({
   );
 }
 
-/** The step ran, started no container and is not the restart case: it has nothing to draw. */
-export function startedNoContainer(visit: StepView['visits'][number] | undefined, restarted: boolean): boolean {
+/** The step ran, started no container and was not cut by a restart: it has nothing to draw. */
+export function startedNoContainer(visit: StepView['visits'][number] | undefined): boolean {
   if (!visit) {
     return false;
   }
   const samples = visit.samples.filter((sample) => sample.source !== 'server');
-  return samples.length === 0 && visit.killReason !== 'process died' && !restarted && visit.status !== 'running';
+  return samples.length === 0 && visit.killReason !== 'process died' && visit.status !== 'running';
 }
 
 /** The resources of the containers the visit started. The server process itself is not a container. */
 export function StepChart({
   visit,
   total = false,
-  restarted = false,
   feed = false,
   filesRemoved = false,
 }: {
   visit: StepView['visits'][number] | undefined;
   /** Draw the step total only, not a line for each source. */
   total?: boolean;
-  /** The server restarted while the visit's agent kept running. */
-  restarted?: boolean;
   /** The transcript is shown: it carries the no-container sentence in its top line. */
   feed?: boolean;
   /** The run's old files were removed, and the samples with them. */
@@ -152,10 +149,10 @@ export function StepChart({
   if (samples.length === 0 && filesRemoved) {
     return <SamplesRemoved />;
   }
-  if (samples.length === 0 && (visit.killReason === 'process died' || restarted)) {
+  if (samples.length === 0 && visit.killReason === 'process died') {
     return <NoSamplesLine />;
   }
-  if (startedNoContainer(visit, restarted)) {
+  if (startedNoContainer(visit)) {
     return feed ? null : (
       <Typography color="text.secondary" sx={{ mt: 2, fontSize: 13 }}>
         {NO_CONTAINER}

@@ -1,7 +1,5 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { RunQueriesService } from '../api/run-queries/run-queries.service';
-import { restartWaitSentence } from '../contract/states/restart-wait';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { storedState, writeRunState } from '../history/run-state';
 import { CheckCommandRepository } from '../history/commands/check-command.repository';
@@ -128,7 +126,7 @@ describe('a passing outage or a restart heals on the reconciler ticks', () => {
       startedAt: flow.app.clock.iso(),
     });
     await rows.add({ ...base, command: 'npm run lint', commandIndex: 1 });
-    flow.sandbox.leave(attempt, { lost: true });
+    flow.sandbox.leave(attempt);
 
     holdRelaunches(held);
     await flow.restart();
@@ -150,31 +148,24 @@ describe('a passing outage or a restart heals on the reconciler ticks', () => {
     expect(stored.map((command) => command.idempotencyKey)).toEqual([`relaunch-${attempt}`]);
   });
 
-  it("a restart in the middle of an agent visit keeps today's wait and shows the waiting sentence", async () => {
+  it('a restart in the middle of an agent visit ends its container and starts the step again in the first pass', async () => {
     jest.restoreAllMocks();
     const begun = await flow.app.app.get(RunRepository).begin(KEY, 'implement');
     const attempt = begun.activeAttempt!;
-    flow.sandbox.leave(attempt, { lost: false });
+    flow.sandbox.leave(attempt);
 
     holdRelaunches(held);
     await flow.restart();
     await flow.reconcile();
     await assertInvariants(flow.app);
 
-    const waiting = await find();
-    expect(waiting.stateReason).toContain('RECOVERING');
-    const view = await flow.app.app.get(RunQueriesService).flow(KEY);
-    const chip = view.phases.flatMap((phase) => phase.steps).find((step) => step.name === 'implement');
-    expect(chip).toMatchObject({ status: 'waiting' });
-    expect(restartWaitSentence(chip!.restartedAt!, (iso) => iso)).toBe(
-      `The server restarted at ${chip!.restartedAt}. Waiting for the agent it had started to finish; then this step goes on by itself.`,
-    );
-    expect(view.actions).toEqual(['stop', 'replay']);
-    expect(await flow.sandbox.calls.attemptRunning(attempt)).toBe(true);
-
-    await tickFor(11, () => flow.reconcile());
     expect(await flow.sandbox.calls.attemptRunning(attempt)).toBe(false);
-    const stored = await flow.app.app.get(CommandRepository).listForRun(waiting.id);
+    const cut = await find();
+    expect(cut).toMatchObject({ status: 'waiting', activeAttempt: null });
+    expect(cut.stateReason ?? '').not.toContain('RECOVERING');
+    const [visit] = await flow.app.app.get(VisitRepository).listStats(cut.id);
+    expect(visit).toMatchObject({ step: 'implement', status: 'failed', killReason: 'process died' });
+    const stored = await flow.app.app.get(CommandRepository).listForRun(cut.id);
     expect(stored.map((command) => command.idempotencyKey)).toEqual([`relaunch-${attempt}`]);
   });
 });

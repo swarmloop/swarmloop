@@ -4,6 +4,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'f
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { DataSource } from 'typeorm';
+import { StepStatEntity } from '../../history/entities';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -244,6 +246,41 @@ describe('commit step', () => {
       expect(again.exitCode).toBe(0);
       expect(git(tree, ['rev-list', '--count', 'HEAD'])).toBe('2');
       expect(git(tree, ['rev-parse', 'HEAD'])).toBe(git(tree, ['rev-parse', 'origin/feature/PROJ-107-ship-the-field']));
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('retries its own path list when a planned restart cut it and stored the visit interrupted', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-commit-planned-'));
+    const tree = featureTree(root, 'PROJ-108');
+    writeFileSync(join(tree, 'src', 'field.ts'), 'export const field = 1;\n');
+    const app = await boot(root);
+    try {
+      await seed(app, 'PROJ-108');
+      const remote = git(tree, ['remote', 'get-url', 'origin']);
+      git(tree, ['remote', 'set-url', 'origin', join(root, 'missing.git')]);
+      const failed = await app.get(PipelineService).step('commit', 'PROJ-108');
+      expect(failed.exitCode).toBe(1);
+      git(tree, ['remote', 'set-url', 'origin', remote]);
+      const runs = app.get(RunRepository);
+      const run = await runs.findRun('PROJ-108');
+      if (!run) {
+        throw new Error('run is missing');
+      }
+      run.status = 'waiting';
+      await storeRun(runs, run);
+      await app
+        .get(DataSource)
+        .getRepository(StepStatEntity)
+        .update({ runId: run.id, step: 'commit' }, { status: 'interrupted', killReason: 'process died' });
+      await app.get(DocumentRepository).putDocument(run, 'commit', 'demo\tsrc/field.ts\n');
+      writeFileSync(join(tree, 'src', 'extra.ts'), 'export const extra = 1;\n');
+
+      const again = await app.get(PipelineService).step('commit', 'PROJ-108');
+
+      expect(again.exitCode).toBe(0);
+      expect(git(tree, ['rev-list', '--count', 'HEAD'])).toBe('2');
     } finally {
       await app.close();
     }

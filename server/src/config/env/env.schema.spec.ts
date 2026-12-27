@@ -24,7 +24,6 @@ const complete = {
   STOP_GRACE_S: 10,
   RECONCILE_MS: 60_000,
   MERGE_WATCH_MIN: 5,
-  RECOVER_WAIT_MS: 600_000,
   MAX_RUN_USD: 50,
   IDLE_TIMEOUT_MS: 900_000,
   TICK_MS: 15_000,
@@ -371,6 +370,24 @@ describe('env schema', () => {
       expect(old.env).toEqual(plain.env);
       expect(warnings).toEqual([
         'AGENTS_BACKLOG_READ is no longer read: the reader list is AGENTS_READ and READ_ROLES names the roles that get it',
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('RECOVER_WAIT_MS changes nothing and produces one warning that the containers are ended at once', async () => {
+    const warnings: string[] = [];
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => {
+      warnings.push(String(message));
+    });
+    try {
+      const plain = await compileWith(complete);
+      expect(warnings).toEqual([]);
+      const old = await compileWith({ ...complete, RECOVER_WAIT_MS: '600000' });
+      expect(old.env).toEqual(plain.env);
+      expect(warnings).toEqual([
+        'RECOVER_WAIT_MS is no longer read: after a restart the server ends the containers it left at once and starts the step again',
       ]);
     } finally {
       warn.mockRestore();

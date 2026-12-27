@@ -69,7 +69,6 @@ export const envSchema = Joi.object({
   STOP_GRACE_S: Joi.number().integer().min(1),
   RECONCILE_MS: Joi.number().integer().min(1),
   MERGE_WATCH_MIN: Joi.number().integer().min(1),
-  RECOVER_WAIT_MS: Joi.number().integer().min(1),
   MIN_FREE_GB: Joi.number().min(0),
   DOCKER_PRUNE: Joi.boolean(),
   MAX_RUN_USD: Joi.number(),

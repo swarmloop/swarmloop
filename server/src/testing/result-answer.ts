@@ -181,6 +181,7 @@ export class BlockAgentRunner {
     sessionFile?: SessionSlot;
     root?: string;
     resultName?: string;
+    resumeChatId?: string | null;
     runKey?: string;
     chatKey?: string;
     epicKeys?: string[];

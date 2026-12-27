@@ -84,7 +84,8 @@ export function retrying(opened: OpenedStep): boolean {
     return true;
   }
   const last = [...opened.stats].reverse().find((item) => item.step === 'code-review');
-  return last?.status === 'failed';
+  // A visit a restart cut counts alike whether it was stored failed (a death) or interrupted (a planned restart).
+  return last?.status === 'failed' || last?.killReason === 'process died';
 }
 
 /** The attempt of the code-review visit that was interrupted: its reviewer files are the only ones a recovery may read. */
