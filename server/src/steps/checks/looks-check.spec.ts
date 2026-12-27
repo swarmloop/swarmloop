@@ -134,14 +134,27 @@ async function check(
   committed: CommittedScreens[] = COMMITTED,
   rounds = ROUNDS,
   run = RUN,
+  repos = ['billing-api'],
 ): Promise<void> {
-  return checkLooks(deps, run, mounts, committed, rounds, await heldLooks(deps, run, mounts));
+  return checkLooks(deps, run, mounts, committed, rounds, await heldLooks(deps, run, mounts, repos));
 }
 
 describe('checkLooks', () => {
   it('checks no look of a design task, whose files are the design rules file only', async () => {
     const { mounts, deps } = await setup([DRAWN]);
     await expect(check(deps, mounts, COMMITTED, ROUNDS, { ...RUN, files: '["DESIGN.md"]' })).resolves.toBeUndefined();
+  });
+
+  it('reads each design rules file with its repository in front, when the run has several', async () => {
+    const { mounts, deps } = await setup([DRAWN]);
+    mounts.push({ hostPath: mkdtempSync(join(tmpdir(), 'swarmloop-looks-api-')), containerPath: '/work/api' });
+    const repos = ['billing-api', 'api'];
+    await expect(
+      check(deps, mounts, COMMITTED, ROUNDS, { ...RUN, files: '["billing-api/DESIGN.md"]' }, repos),
+    ).resolves.toBeUndefined();
+    await expect(check(deps, mounts, COMMITTED, ROUNDS, { ...RUN, files: '["api/DESIGN.md"]' }, repos)).rejects.toThrow(
+      STATE,
+    );
   });
 
   it('fails a state look whose screenshot the browser test did not save, naming the file and the artifacts folder', async () => {

@@ -44,7 +44,7 @@ function setup(stored: { changes?: PlannerChange[]; taken?: string[] } = {}) {
   const resume = jest.fn(async (): Promise<'accepted' | 'replayed' | 'stopped'> => 'accepted');
   const changes = new EpicChanges(
     documents as unknown as DocumentRepository,
-    { ofRun: async () => [] } as unknown as RepositoryDocs,
+    { ofRun: async () => new Map() } as unknown as RepositoryDocs,
     { resume } as unknown as StartGate,
   );
   const storedChanges = () => ARTIFACTS.plannerChanges.parse(bodies.get(ARTIFACTS.plannerChanges.kind) ?? '[]');

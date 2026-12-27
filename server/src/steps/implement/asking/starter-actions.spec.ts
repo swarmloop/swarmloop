@@ -29,7 +29,7 @@ const state = (more: Partial<StarterState> = {}): StarterState => ({
   keep: [],
   mechanisms: [],
   asker: 'a',
-  docs: [],
+  docs: new Map(),
   ...more,
 });
 
@@ -134,7 +134,7 @@ describe('applyStarterAnswer', () => {
     });
 
     it('adds no edge for a task that shares only a doc file with a stored task, and one for a shared code file too', () => {
-      const docs = ['docs/'];
+      const docs = new Map([['web', ['docs/']]]);
       const tasks = [
         task('a', 'running', { covers: ['R1'], files: ['docs/x.md', 'a.ts'] }),
         task('b', 'waiting', { covers: ['R2'], files: ['b.ts'] }),
@@ -219,6 +219,57 @@ describe('applyStarterAnswer', () => {
         expect(applied.tasks).toEqual(state().tasks);
         expect(applied.changes).toEqual([]);
       }
+    });
+
+    it('adds files to a started task that names a file it has with the repository in front', () => {
+      const applied = applyStarterAnswer(
+        state({ docs: new Map([['web', []]]) }),
+        answer({
+          changeTask: [{ id: 'a', reason: 'its CI fails in that test', files: ['web/a.ts', 'web/run.spec.ts'] }],
+        }),
+        AT,
+      );
+
+      expect(applied.errors).toEqual([]);
+      expect(applied.tasks.find((item) => item.id === 'a')?.files).toEqual(['web/a.ts', 'web/run.spec.ts']);
+    });
+
+    it('adds files to a started task of several repositories that names its file in each of them', () => {
+      const docs = new Map([
+        ['web', []],
+        ['api', []],
+      ]);
+      const applied = applyStarterAnswer(
+        state({ docs }),
+        answer({
+          changeTask: [
+            { id: 'a', reason: 'its CI fails in that test', files: ['web/a.ts', 'api/a.ts', 'web/run.spec.ts'] },
+          ],
+        }),
+        AT,
+      );
+
+      expect(applied.errors).toEqual([]);
+      expect(applied.tasks.find((item) => item.id === 'a')?.files).toEqual(['web/a.ts', 'api/a.ts', 'web/run.spec.ts']);
+    });
+
+    it('refuses a started task whose unnamed file it narrows to one of several repositories', () => {
+      const docs = new Map([
+        ['web', []],
+        ['api', []],
+      ]);
+      const applied = applyStarterAnswer(
+        state({ docs }),
+        answer({
+          changeTask: [{ id: 'a', reason: 'its CI fails in that test', files: ['web/a.ts', 'web/run.spec.ts'] }],
+        }),
+        AT,
+      );
+
+      expect(applied.errors).toEqual([
+        'a has started: changeTask may only add files to it, and dropTask is only for tasks that have not started',
+      ]);
+      expect(applied.tasks).toEqual(state().tasks);
     });
 
     it('adds files to a task that has started', () => {

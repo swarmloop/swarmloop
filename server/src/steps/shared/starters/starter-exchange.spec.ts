@@ -164,6 +164,7 @@ describe('StarterExchange', () => {
       contract: null,
       record: [],
       tasks: [],
+      repos: [],
       ...over,
     });
     const answer = (asker: string, decide: string, reply: string): AnsweredQuestion => ({
@@ -233,6 +234,15 @@ describe('StarterExchange', () => {
       const tasks = [task('t1', ['server/a.ts']), task('t2', ['server/wiring.ts']), task('t3', ['server/wiring.ts'])];
       const outOfScope = [{ what: 'the wiring', needed: false, files: [' server/wiring.ts ', 'server/a.ts'] }];
       expect(exchange.check(run, { outOfScope }, facts({ tasks }), 'plan')).toEqual([
+        "outOfScope: server/wiring.ts is t2's; that work is t2's, leave it out",
+      ]);
+    });
+
+    it('refuses an outOfScope file that a sibling lists with the one repository of the epic in front', () => {
+      const { run, exchange } = world();
+      const tasks = [task('t1', ['web/server/a.ts']), task('t2', ['web/server/wiring.ts'])];
+      const outOfScope = [{ what: 'the wiring', needed: false, files: ['server/wiring.ts'] }];
+      expect(exchange.check(run, { outOfScope }, facts({ tasks, repos: ['web'] }), 'plan')).toEqual([
         "outOfScope: server/wiring.ts is t2's; that work is t2's, leave it out",
       ]);
     });

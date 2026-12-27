@@ -103,7 +103,7 @@ function setup(options: { chat?: boolean; split?: boolean; epic?: boolean; env?:
     ),
     new FakeClock(),
     store as never,
-    { of: async () => [], ofRun: async () => [] } as unknown as RepositoryDocs,
+    { of: async () => new Map(), ofRun: async () => new Map() } as unknown as RepositoryDocs,
   );
   const relaunch = jest.fn();
   const ctx = {

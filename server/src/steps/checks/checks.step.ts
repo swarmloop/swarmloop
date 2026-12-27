@@ -90,7 +90,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     const peaks = new WorkPeaks();
     const looksDeps = { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents };
     const pages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
-    const held = await heldLooks(looksDeps, opened.run, mounts);
+    const held = await heldLooks(looksDeps, opened.run, mounts, repos);
     const place = {
       run: opened.run,
       key,

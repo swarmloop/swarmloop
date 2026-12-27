@@ -118,7 +118,8 @@ describe('backlog turn result', () => {
       repositories: 'The repositories of the backlog the task changes',
       covers: 'The requirements the task covers, like M1.R2',
       depends: 'The tasks or requirements it waits for;',
-      files: 'The files it changes',
+      files:
+        'The files it changes; with several repositories, start each file with its repository: <repository>/README.md',
       proof: "The tests or checks that prove it, each one something the task's own run can check",
       attachments:
         'The ids of the files that go on the task, as the chat message or the task shows them; an id may also be a picture of a run,',

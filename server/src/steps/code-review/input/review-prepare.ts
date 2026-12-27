@@ -11,6 +11,7 @@ import type { CheckoutService } from '../../shared/git-work/checkout.service';
 import { checkoutFingerprint, gateCounts, worktreesFingerprint } from '../../shared/visits/gate';
 import { returnedNotes } from '../../shared/visits/handoff';
 import { ARTIFACTS } from '../../contract/artifacts';
+import { runRepoNames } from '../../shared/subtasks/repository-docs';
 import { reviewDiffSection } from './review-diff';
 import { detachForeign, foreignReview, interruptedAttempt, pathMount, repoMounts, retrying } from './review-input';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
@@ -36,6 +37,8 @@ interface Preparation {
   requirements: string;
   thirdParty: boolean;
   mounts: SandboxMount[];
+  /** The repository names of the run, which its mounts are made from. */
+  repos: string[];
   fresh: boolean;
   retry: boolean;
   exchanges: Map<string, Exchange>;
@@ -68,7 +71,8 @@ export async function prepareReview(deps: PrepareDeps, notes: string | null, ctx
   if (!thirdParty && !requirements.trim()) {
     throw new SwarmloopError('requirements is missing');
   }
-  const mounts = checkout ? pathMount(checkout) : await repoMounts(deps.runs, deps.documents, root(deps.config), key);
+  const repos = await runRepoNames(deps.documents, key);
+  const mounts = checkout ? pathMount(checkout) : await repoMounts(deps.runs, root(deps.config), key, repos);
   const fresh = ((await ctx.reread(ARTIFACTS.rebaseConflict)) ?? '').trim() === 'review';
   const retry = fresh ? false : retrying(opened);
   const attemptId = retry ? interruptedAttempt(opened) : null;
@@ -89,6 +93,7 @@ export async function prepareReview(deps: PrepareDeps, notes: string | null, ctx
     requirements,
     thirdParty,
     mounts,
+    repos,
     fresh,
     retry,
     exchanges: await reviewExchanges(deps.documents, opened.run.id, returned),

@@ -75,11 +75,14 @@ export class MergeLook {
     if (due.length === 0) return { contract, tasks, requirements, keep, looks: null };
     const looks = [...stored];
     const docs = await this.deps.docs.ofRun(run.key);
+    const found = await Promise.all(
+      due.map(async (task) => ({ task, child: await this.deps.subtasks.find(run, task.id) })),
+    );
+    const names = await this.deps.docs.namesOfRuns(found.flatMap(({ child }) => (child ? [child.key] : [])));
     let current = { contract, tasks, requirements, keep };
     let limits: TaskLimits | undefined;
-    for (const task of due) {
-      const child = await this.deps.subtasks.find(run, task.id);
-      const marks = child ? await this.deps.marks.subtaskMarks(child.key, task) : [];
+    for (const { task, child } of found) {
+      const marks = child ? await this.deps.marks.subtaskMarks(child.key, task, names.get(child.key) ?? []) : [];
       if (marks.length > 0 || this.deps.config.env.EPIC_REPLAN_EVERY_MERGE) {
         const state = { ...current, mechanisms: plan.mechanisms, asker: task.id, docs };
         limits ??= await this.deps.conversation?.limits(run);

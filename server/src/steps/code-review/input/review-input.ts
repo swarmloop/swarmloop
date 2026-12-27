@@ -14,7 +14,7 @@ import { renderImplementation } from '../../implement/state/record';
 import { storedProjects } from '../../../config/agents/checkout-path';
 import type { CheckoutService } from '../../shared/git-work/checkout.service';
 import { handoffSection } from '../../shared/visits/handoff';
-import { mountsForStep, repoNames } from '../../../git/repo-names';
+import { mountsForStep } from '../../../git/repo-names';
 import { approvedChecklist } from '../code-review.prompts';
 import type { CoveredRequirement } from '../../../contract/documents/requirement-list';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -22,11 +22,10 @@ import { renderKeep, type KeepLine } from '../../shared/prompts/keep-lines';
 
 export async function repoMounts(
   runs: RunRepository,
-  documents: DocumentRepository,
   root: string,
   key: string,
+  names: string[],
 ): Promise<SandboxMount[]> {
-  const names = repoNames((await documents.latestBody(key, ARTIFACTS.repos.kind)) ?? '');
   const run = await runs.findRun(key);
   return mountsForStep(root, key, names, run?.targetPath ?? null).map((mount) => ({
     ...mount,

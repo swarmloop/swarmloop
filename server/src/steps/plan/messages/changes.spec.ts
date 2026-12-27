@@ -33,7 +33,7 @@ async function read(extra: Record<string, unknown> = {}) {
   };
   const ctx = context(stored);
   const graph = { tasks: stored[ARTIFACTS.subtasks.kind] as never[], contract: '- store UTC', keep: [] };
-  return readMessageState(ctx, 'PROJ-1', graph, [], AT);
+  return readMessageState(ctx, 'PROJ-1', graph, new Map(), AT);
 }
 
 const reply = (value: Partial<PlanReplyResult>): PlanReplyResult => ({ reply: 'Done.', ...value });
