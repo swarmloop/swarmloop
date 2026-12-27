@@ -188,6 +188,15 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   It records a `delete milestone` action with the milestone and its tasks, removes the attachments of the tasks after the commit, and reaches every open page as the change of that transaction: the milestone's number leaves the order of the items part, and its tasks are removed.
   A milestone number is never given again: `backlogs.last_milestone_number` holds the highest number the backlog gave, and a new milestone takes one above it (or above the highest milestone it holds, when that is more) in one statement, so an old chat message that proposed the deleted milestone offers no start for the next one.
   A pass that finds more than one active milestone (an old backlog) keeps the lowest-numbered and queues each later one, in number order, behind the end of the chain so far, followed by its own existing chain, so the result is one chain, before anything starts.
+- **Delete a backlog.**
+  `DELETE /backlogs/:name` is the owner's only (`BacklogActions.deleteBacklog`), and the dashboard asks for it through the confirm dialog, as a dangerous action.
+  The delete writes nothing to the code host or to git: it removes only what swarmloop keeps on this machine.
+  The mark (`backlogs.deleting`) is written at once: the backlog leaves every list, lookup and open check, and its name stays taken until it is gone, so a new backlog under it is refused as still being deleted.
+  The planner halts with the mark: a turn under way is stopped, and no turn starts for the backlog again.
+  Each pass sees the mark and resumes the removal, which runs until its last row is gone: it stops every top-level run that runs or waits (an epic's stop reaches its parts), removes each top-level run with its parts and closes no merge request, removes the folders of the planner's turns, its chat and its messages, and then purges the rows and figures in one transaction.
+  The purge refuses while a run row of the backlog remains, so the next pass tries the removal again from what is left.
+  The purge takes the planner's cost out of the totals of `all`, and removes the figures of the backlog's own totals, so the other backlogs keep theirs.
+  The mark and the purge each send the list the removal, so an open page drops the backlog's entry at once, and a page at the address of a backlog the list does not hold goes to the default backlog.
 - **Order by position.**
   Tasks start in their stored `position` order within the start rules (files named, the file chain, one active milestone): position decides only among tasks the dependencies and the rules already allow, and never starts a task before them.
   A change of a task with a `position` (`PATCH /backlogs/:name/tasks/:slug`) puts it at that 0-based place of its group (its milestone, or the items with none), renumbers the group in one write, and runs the file chain again.

@@ -126,6 +126,16 @@ export class BacklogsController {
     return this.actions.pause(actor, name);
   }
 
+  /** The owner deletes the backlog: the answer comes once it is marked, and its removal follows in the passes. */
+  @Delete(':name')
+  async deleteBacklog(
+    @Actor() actor: string | null,
+    @Param('name', input(backlogName)) name: string,
+  ): Promise<{ name: string }> {
+    await this.actions.deleteBacklog(actor, name);
+    return { name };
+  }
+
   @Delete(':name/pause')
   unpause(@Actor() actor: string | null, @Param('name', input(backlogName)) name: string): Promise<BacklogItemsPart> {
     return this.actions.unpause(actor, name);

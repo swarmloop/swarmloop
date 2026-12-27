@@ -6,19 +6,23 @@ import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
+import type { OverviewScope } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
-import type { BacklogItemsPart } from '@contract/backlog/chat';
+import type { BacklogChatView, BacklogItemsPart } from '@contract/backlog/chat';
 import { AddRepositoryDialog } from '../add-repository-dialog';
+import { BacklogDelete } from './backlog-delete';
 import { RepositoryChip } from './repository-chip';
 
 interface BacklogHeadingProps {
   view: BacklogView;
   owner: boolean;
   onItems: (items: BacklogItemsPart) => void;
+  chat: BacklogChatView;
+  scope: OverviewScope;
 }
 
-/** The backlog's repositories under a divider, with the owner's way to add one. */
-export function BacklogHeading({ view, owner, onItems }: BacklogHeadingProps): ReactElement {
+/** The backlog's repositories under a divider, with the owner's way to add one and to delete the backlog. */
+export function BacklogHeading({ view, owner, onItems, chat, scope }: BacklogHeadingProps): ReactElement {
   const [adding, setAdding] = useState(false);
   return (
     <Box component="section" aria-label="Repositories" sx={{ display: 'grid', gap: 1.5, minWidth: 0 }}>
@@ -45,6 +49,7 @@ export function BacklogHeading({ view, owner, onItems }: BacklogHeadingProps): R
             onClick={() => setAdding(true)}
           />
         ) : null}
+        {owner ? <BacklogDelete view={view} chat={chat} scope={scope} /> : null}
       </Box>
       {owner ? (
         <AddRepositoryDialog open={adding} view={view} onClose={() => setAdding(false)} onItems={onItems} />

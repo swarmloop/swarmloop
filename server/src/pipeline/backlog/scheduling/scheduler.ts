@@ -7,6 +7,7 @@ import { backgroundWork } from '../../../core/runtime/background-work';
 import { passRegister, type RegisteredPass } from '../../../core/runtime/pass-register';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import type { BacklogRecord } from '../../../history/backlog/writers';
 import type { RunEntity } from '../../../history/entities';
 import { taskRunState } from '../../../steps/shared/subtasks/task-run-state';
 import { placeWaitNote, settled, type TaskRunState } from '../../../contract/steps/subtask';
@@ -27,6 +28,7 @@ import { PassState, type PassRepositories } from './tick/pass-state';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { PlaceGrant } from '../../../steps/shared/epics/epic-places';
 import { PlaceKeeper } from '../../places/place-keeper';
+import { BacklogDeletes } from '../actions/backlog-deletes';
 import { backlogTurn, orderEntries, type PlaceEntry, type PlaceOffer } from '../../places/place-line';
 import {
   backlogTasks,
@@ -94,6 +96,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     private readonly checksReports: ChecksReportPass,
     private readonly documents: DocumentRepository,
     private readonly keeper: PlaceKeeper,
+    private readonly deletes: BacklogDeletes,
   ) {
     // tick() recorded and logged a failure of the pass.
     this.registered = passRegister.register({ name: 'backlog pass', run: () => this.tick().catch(() => undefined) });
@@ -171,7 +174,12 @@ export class BacklogScheduler implements OnModuleDestroy {
 
   private async run(): Promise<void> {
     const start = await PassState.read(this.repositories);
-    if (start.backlogs().length === 0) return;
+    this.deletes.resume(start.deleting());
+    const freed = emptyOffers(start.deleting());
+    if (start.backlogs().length === 0) {
+      if (freed.length > 0) await this.keeper.take(freed);
+      return;
+    }
     await this.oneActive.run(start);
     await this.taskRun.endSkipped(start);
     const mains = new Map<string, MainReading>();
@@ -197,7 +205,7 @@ export class BacklogScheduler implements OnModuleDestroy {
       );
     }
     // A paused backlog offers nothing, so its entries leave the line.
-    const grants = await this.keeper.take(passes.map((pass) => this.offerOf(pass)));
+    const grants = await this.keeper.take([...passes.map((pass) => this.offerOf(pass)), ...freed]);
     const unserved = new Map(open.map((pass) => [pass, grants.get(backlogTurn(pass.id)) as PlaceGrant]));
     try {
       for (const [pass, grant] of unserved) {
@@ -386,4 +394,12 @@ export class BacklogScheduler implements OnModuleDestroy {
       await this.noteFailedStart(pass, task.id, `could not start: ${reason}; next try on the next tick`);
     }
   }
+}
+
+/** A backlog being deleted offers no entry, so the places it held and its line entries go back to the other backlogs. */
+function emptyOffers(deleting: BacklogRecord[]): PlaceOffer[] {
+  return deleting.map((backlog) => {
+    const source = backlogTurn(backlog.id as number);
+    return { source, turn: source, entries: [] };
+  });
 }

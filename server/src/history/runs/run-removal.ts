@@ -13,6 +13,7 @@ import { UnitReads } from '../kept-figures/units/unit-reads';
 import { removeTreeAsync, root } from '../files/run-paths';
 import { CiJobEntity } from '../checks-figures/ci-job.entity';
 import { ChecksPendingRunEntity } from '../checks-figures/checks-pending-run.entity';
+import { FlakyTestEntity } from '../stats/flaky-test.entity';
 import { RunWaitEntity } from '../waits/run-wait.entity';
 import { RunDependencyRepository } from './dependencies/run-dependency.repository';
 import {
@@ -96,6 +97,7 @@ export class RunRemoval {
       await manager.delete(CheckCommandEntity, { runId: run.id });
       await manager.delete(CiJobEntity, { runId: run.id });
       await manager.delete(ChecksPendingRunEntity, { runId: run.id });
+      await manager.delete(FlakyTestEntity, { runId: run.key });
       await manager.delete(RunWaitEntity, { runId: run.id });
       await manager.delete(RunEntity, { id: run.id });
     });

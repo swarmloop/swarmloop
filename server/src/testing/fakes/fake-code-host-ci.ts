@@ -11,6 +11,8 @@ export abstract class FakeCodeHostCi {
   readonly reruns: { project: string; id: number }[] = [];
   /** The reason put on the request's timeline with each nudge. */
   readonly nudgeNotes: string[] = [];
+  /** Every call that writes on the host, in order, with the request it names: a delete that writes nothing adds none. */
+  readonly writes: string[] = [];
 
   /** Throws the outage of the host while one is switched on, as every call of the host does. */
   protected abstract guard(): void;
@@ -32,6 +34,7 @@ export abstract class FakeCodeHostCi {
 
   startPipeline(ref: PipelineRef, reason: string): Answer<'startPipeline'> {
     this.guard();
+    this.writes.push('startPipeline');
     this.nudged.push(ref);
     this.nudgeNotes.push(reason);
     this.ci.nudge(ref.sha);
@@ -45,12 +48,14 @@ export abstract class FakeCodeHostCi {
 
   rerunFailedJobs(project: string, id: number): Answer<'rerunFailedJobs'> {
     this.guard();
+    this.writes.push('rerunFailedJobs');
     this.reruns.push({ project, id });
     return Promise.resolve({ attempt: this.ci.rerunRequested() });
   }
 
   cancelPipeline(): Answer<'cancelPipeline'> {
     this.guard();
+    this.writes.push('cancelPipeline');
     return Promise.resolve();
   }
 

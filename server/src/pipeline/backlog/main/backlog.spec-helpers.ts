@@ -78,6 +78,9 @@ import { PassState } from '../scheduling/tick/pass-state';
 import { BacklogPassHealth } from '../scheduling/pass-health';
 import { BacklogStartPort, type BacklogStart } from '../scheduling/start-port';
 import { PlaceKeeper } from '../../places/place-keeper';
+import { BacklogDeletes } from '../actions/backlog-deletes';
+import type { RunFolders } from '../../lifecycle/run-folders';
+import type { Type } from '@nestjs/common';
 
 const NOW = '2026-11-12T10:00:00Z';
 
@@ -129,13 +132,34 @@ export function docsFake() {
   return { fake, docs: fake as unknown as RepositoryDocs };
 }
 
-/** The action service over a database, with a command door that only records the stops it is asked for. */
+/** The removals of deleted backlogs over a database; the run folders are a fake, the removals of runs are the command door's. */
+export function deletesOver(
+  app: { get<T>(token: Type<T>): T },
+  config: AppConfig,
+  support: BacklogActionSupport,
+  commands: CommandService,
+  keeper: PlaceKeeper,
+): BacklogDeletes {
+  const folders = { remove: async () => undefined } as unknown as RunFolders;
+  return new BacklogDeletes(
+    app.get(BacklogRepository),
+    support,
+    app.get(RunRepository),
+    commands,
+    folders,
+    keeper,
+    config,
+  );
+}
+
+/** The action service over a database, with a command door that records the stops and removals it is asked for, and removes a run's row on remove. */
 function actionParts(
   db: Awaited<ReturnType<typeof repositoryDatabase>>,
   config: AppConfig,
   remote: RemoteRepositories,
 ) {
   const backlogs = db.app.get(BacklogRepository);
+  const runs = db.app.get(RunRepository);
   const queries = backlogQueriesOn(db.app, db.clock);
   const hub = db.app.get(LiveHub);
   const support = new BacklogActionSupport(backlogs, db.clock);
@@ -143,9 +167,12 @@ function actionParts(
   const commands = {
     submit: async (type: string, key: string) => {
       stops.push(`${type} ${key}`);
+      if (type === 'remove') await runs.remove((await runs.findRun(key)) as RunEntity);
       return { value: undefined, receipt: {} };
     },
   } as unknown as CommandService;
+  const keeper = new PlaceKeeper(db.app.get(RunRepository), config);
+  const deletes = deletesOver(db.app, config, support, commands, keeper);
   const taskRun = new TaskRunSkip(
     db.app.get(RunRepository),
     db.app.get(DocumentRepository),
@@ -167,6 +194,7 @@ function actionParts(
     taskRun,
     files,
     epicFiles: new EpicFiles(backlogs, support, moves),
+    deletes,
     actions: new BacklogActions(
       backlogs,
       queries,
@@ -177,6 +205,7 @@ function actionParts(
       requirementActions,
       milestoneMoves,
       new MilestoneDeletes(queries, support, moves, milestoneMoves, attachments),
+      deletes,
     ),
   };
 }
@@ -328,7 +357,7 @@ export async function backlogHarness(parallel = 3) {
     return 'started';
   });
   let position = 0;
-  const { actions, stops, taskRun, epicFiles } = actionParts(db, config, remoteOf(null, []));
+  const { actions, stops, taskRun, epicFiles, deletes } = actionParts(db, config, remoteOf(null, []));
 
   const health = new BacklogPassHealth(db.clock);
   // A restart makes a new keeper with the scheduler, as a restarted server would.
@@ -361,6 +390,7 @@ export async function backlogHarness(parallel = 3) {
       ),
       documents,
       keeper,
+      deletes,
     );
     return { scheduler, keeper };
   };
@@ -389,6 +419,8 @@ export async function backlogHarness(parallel = 3) {
     epicFiles,
     /** The action service over the same database. */
     actions,
+    /** The removals of deleted backlogs, the one the actions and the scheduler share. */
+    deletes,
     /** The stop commands the actions asked for, as `stop <run key>`. */
     stops,
     /** The commands the merge asked for, in order. */

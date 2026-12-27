@@ -52,24 +52,27 @@ export interface LastMerge {
   doneAt: string;
 }
 
+/** The backlogs the owner has not deleted: a marked one is in no list and no lookup. */
 export async function listBacklogs(manager: EntityManager): Promise<BacklogRecord[]> {
-  return (await manager.find(BacklogEntity, { order: { id: 'ASC' } })).map(toBacklog);
+  return (await manager.find(BacklogEntity, { where: { deleting: false }, order: { id: 'ASC' } })).map(toBacklog);
 }
 
 /** The backlogs with these ids in id order, in one statement; none for an empty list. */
 export async function backlogsOf(manager: EntityManager, ids: readonly number[]): Promise<BacklogRecord[]> {
   if (ids.length === 0) return [];
-  return (await manager.find(BacklogEntity, { where: { id: In([...ids]) }, order: { id: 'ASC' } })).map(toBacklog);
+  return (
+    await manager.find(BacklogEntity, { where: { id: In([...ids]), deleting: false }, order: { id: 'ASC' } })
+  ).map(toBacklog);
 }
 
 export async function findBacklog(manager: EntityManager, name: string): Promise<BacklogRecord | null> {
-  const row = await manager.findOne(BacklogEntity, { where: { name } });
+  const row = await manager.findOne(BacklogEntity, { where: { name, deleting: false } });
   return row ? toBacklog(row) : null;
 }
 
 /** Whether the backlog exists and is not paused, as stored now: the read a step makes right before it changes something. */
 export async function isOpen(manager: EntityManager, id: number): Promise<boolean> {
-  const row = await manager.findOne(BacklogEntity, { where: { id } });
+  const row = await manager.findOne(BacklogEntity, { where: { id, deleting: false } });
   return row !== null && !row.paused;
 }
 
@@ -220,7 +223,10 @@ export async function acceptedMilestoneRuns(manager: EntityManager): Promise<Acc
   });
   if (accepted.length === 0) return [];
   const backlogs = new Map(
-    (await manager.find(BacklogEntity, { select: { id: true, name: true } })).map((row) => [row.id, row.name]),
+    (await manager.find(BacklogEntity, { select: { id: true, name: true }, where: { deleting: false } })).map((row) => [
+      row.id,
+      row.name,
+    ]),
   );
   const runs = await manager.find(RunEntity, {
     select: {
@@ -248,7 +254,10 @@ export async function acceptedMilestoneRuns(manager: EntityManager): Promise<Acc
 
 /** Which of the given milestones of a backlog (by name and numbers) are accepted: their status columns only, no run or task. */
 export async function acceptedAmong(manager: EntityManager, backlog: string, numbers: number[]): Promise<number[]> {
-  const found = await manager.findOne(BacklogEntity, { select: { id: true }, where: { name: backlog } });
+  const found = await manager.findOne(BacklogEntity, {
+    select: { id: true },
+    where: { name: backlog, deleting: false },
+  });
   if (found === null || numbers.length === 0) return [];
   const milestones = await manager.find(MilestoneEntity, {
     select: { number: true },
@@ -381,6 +390,7 @@ export function lastMerges(manager: EntityManager): Promise<LastMerge[]> {
                AND run.parent_run_id IS NULL AND run.done_at IS NOT NULL AND ${mergedRunSql('run')}
              OFFSET 0) open)
          ) merges WHERE merges.done_at IS NOT NULL ORDER BY merges.done_at DESC LIMIT 1) latest
+       WHERE NOT backlog.deleting
        ORDER BY backlog.id`,
   );
 }
@@ -392,6 +402,7 @@ export function allMilestones(manager: EntityManager): Promise<MilestoneOfBacklo
     `SELECT backlog.name AS "backlogName", backlog.id AS "backlogId", milestone.id AS id, milestone.number AS number,
          milestone.title AS title, milestone.goal AS goal, milestone.status AS status
        FROM backlog_milestones milestone JOIN backlogs backlog ON backlog.id = milestone.backlog_id
+       WHERE NOT backlog.deleting
        ORDER BY backlog.id, milestone.number, milestone.id`,
   );
 }
