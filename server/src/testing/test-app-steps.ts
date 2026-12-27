@@ -98,8 +98,9 @@ interface ScriptedMilestone {
 }
 
 /**
- * A fake agent whose `backlog-plan` turns follow the prompt: the turn that reads a person's message and no milestone yet
- * proposes `milestone`; the turn that reads a ready milestone accepts it; every other turn does nothing.
+ * A fake agent whose `backlog-plan` turns follow the prompt: the first turn proposes `milestone`, once; a turn that reads
+ * a ready milestone accepts it; every other turn does nothing. A resumed chat's prompt holds only what changed, so the
+ * proposal is not told apart by the milestone's title.
  */
 export function scriptedBacklogTurns(milestone: ScriptedMilestone): BlockAgentRunner {
   const proposal: BacklogTurnResult = {
@@ -114,15 +115,18 @@ export function scriptedBacklogTurns(milestone: ScriptedMilestone): BlockAgentRu
     say: 'Every requirement is closed, so the milestone is accepted.',
     actions: [{ action: 'acceptMilestone', milestone: 1, reason: 'every requirement is closed' }],
   };
+  let proposed = false;
   return new (class extends BlockAgentRunner {
     override run(input: Parameters<BlockAgentRunner['run']>[0]) {
       if (input.step !== 'backlog-plan') return super.run(input);
       const prompt = input.prompt ?? '';
-      const answer = prompt.includes('milestone ready at')
-        ? acceptance
-        : prompt.includes(milestone.title)
-          ? { say: '', actions: [] }
-          : proposal;
+      let answer: BacklogTurnResult = { say: '', actions: [] };
+      if (prompt.includes('milestone ready at')) {
+        answer = acceptance;
+      } else if (!proposed) {
+        proposed = true;
+        answer = proposal;
+      }
       return new BlockAgentRunner({ 'backlog-plan': [{ block: answer }] }).run(input);
     }
   })();
