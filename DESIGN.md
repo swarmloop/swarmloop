@@ -65,6 +65,7 @@ Chart colors, checked for colour-blind separation and contrast against each mode
 
 - Spacing is MUI's default 8 px unit: `1` is 8 px, `0.5` is 4 px, `2` is 16 px.
   Gaps and padding use the spacing scale, never a raw pixel value.
+- A field with a label on its border stands at least `2` (16 px) below what is above it.
 - The radius is 10 px (the theme's `shape.borderRadius`).
 - Below the `md` breakpoint a touch target (button, icon button, tab, toggle, list and menu item) is at least 40 px tall.
 - The theme turns off the accordion expand icon's rotation under `prefers-reduced-motion`; any motion a new screen adds does the same.

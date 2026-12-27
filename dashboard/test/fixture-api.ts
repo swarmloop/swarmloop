@@ -304,6 +304,7 @@ function stepAnswer(
 }
 
 async function settingsAnswer(pathname: string): Promise<Answer | undefined> {
+  if (pathname === '/tokens') return ok((await import('./fixtures/settings-fixtures')).tokensView());
   if (pathname !== '/settings') return undefined;
   return ok((await import('./fixtures/settings-fixtures')).settingsView());
 }
