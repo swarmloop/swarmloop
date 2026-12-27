@@ -170,6 +170,8 @@ export type FakeAgentInput = AgentRunInput & { outputFile: string; root: string 
 
 interface TestAppOptions {
   root?: string;
+  /** The app's clock: a new one that stands at 2026-01-01 unless a spec gives its own. `restart` gives the new app the old app's. */
+  clock?: FakeClock;
   runner?: FakeAgentRunner;
   /** The agent of the real research, plan, plan-improve, implement and code-review steps: it answers in result blocks. Without one it answers the defaults of `BlockAgentRunner`. */
   blocks?: BlockAgentRunner;
@@ -222,7 +224,10 @@ export interface TestApp {
   /** Resolves when the app's background work has ended, work it queued meanwhile included. */
   settled(): Promise<void>;
   close(): Promise<void>;
-  /** A restart: this app stops and a new one starts on the same root and database. The new app owns the root. */
+  /**
+   * A restart: this app stops and a new one starts on the same root, database and clock. The new app owns the root, and
+   * time goes on from this app's instant, so its boot works out what the process that stood here would.
+   */
   restart(): Promise<TestApp>;
 }
 
@@ -266,7 +271,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   mkdirSync(root, { recursive: true });
   const environment = await prepareAppEnvironment(root, options);
   const { isolation, envFile } = environment;
-  const clock = new FakeClock();
+  const clock = options.clock ?? new FakeClock();
   const runner = options.runner ?? new ScriptedFakeAgentRunner();
   const blocks = options.blocks ?? new BlockAgentRunner();
   const codeHost = new FakeCodeHost();
@@ -390,7 +395,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       // A restart is a new process: the work the process that died still counts is not owed to the new one.
       backgroundWork.abandon();
       await app.close();
-      return createTestApp({ ...options, root, runner, blocks, ownsRoot });
+      return createTestApp({ ...options, root, runner, blocks, clock, ownsRoot });
     },
   };
 }

@@ -268,9 +268,7 @@ async function bootFlowHarness(
     },
     restart: async ({ planned = false } = {}) => {
       if (planned) await harness.app.app.get(RunRepository).leaveOwned();
-      const before = harness.app.clock.now();
       harness.app = await harness.app.restart();
-      harness.app.clock.advance(before - harness.app.clock.now());
       wire(harness, key, options.taskWorktrees);
       if (backlogWired) wireBacklog(harness);
       if (diskBytes !== null) useDisk(harness, diskBytes);
