@@ -65,6 +65,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A job that failed in a step of the project reads red at once, as before, and sends `main-red` with its fix task.
   A main reading is kept for a head only when it is green or has no CI.
   A pending or red main is read again on each backlog pass, so a re-run that passes on the same commit is seen within one pass.
+  For a backlog that is not paused, a pass reads the mains of its open tasks, of the merged tasks of its active milestone and of the repositories whose newest main event is `main-red`.
+  A green after a red is told in the first pass that sees it, with or without an open task.
 - **A pass reads its state once.**
   A pass reads its state at its start, one statement for each kind of fact for all backlogs: the backlogs, their tasks with their dependencies (the tasks not merged or skipped, the closed ones of a milestone that is not accepted, and any task they depend on; the tasks of an accepted milestone are no part of the read), the runs of the tasks that are not settled, their parts, the milestones, and the latest documents the pass looks at.
   Every sub-pass takes them from that state, and a task a sub-pass saves goes into the state, so no sub-pass reads tasks, runs, milestones or dependencies again.
@@ -170,7 +172,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The task-merged facts carry the report, the requirement statuses, the marks and the commit note, and no reviewer notes.
   The planner adds a task only by the cases of the backlog skill's `When a task is added`: a red main, an environment on main that does not build, a run that cannot go on for a cause no task fixes, a merged task that missed what its brief or a requirement asked, and a requirement no task covers.
   A milestone's work is done when every task is merged or skipped and every requirement is closed (`milestoneWorkDone`, one rule for the server and the dashboard); a milestone with no requirements is included, one with no work at all is not.
-  The pass that sees the active milestone's work done raises `milestone-ready` for the planner in the same pass, before the planner wakes.
+  The pass that sees the active milestone's work done, and the mains of its merged tasks green or with no CI, raises `milestone-ready` for the planner in the same pass, before the planner wakes.
+  A pending or unreadable main leaves it for a later pass; a red one is told as `main-red`, so its fix joins the milestone that is still active.
+  A repository a merged task names that the backlog does not hold has no main the pass reads, so it does not hold the milestone.
+  Requirements close with the merge, not with main's CI, and the owner's Accept does not wait for main.
 - **One active milestone.**
   Run milestone and Run backlog use one queue rule: with no active milestone the first chosen becomes active and the others queue in a chain behind it; with an active one every chosen milestone queues behind the last of its chain.
   The chosen ones go in their stored order (`queued_after_id`, set by the move milestone action; unlinked ones by number), so queued milestones start in the order the owner put them in, and Run backlog queues the proposed ones in theirs.

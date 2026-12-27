@@ -84,10 +84,34 @@ export function chatEvents(slug: string, runKey: string, log: PlanChatLog): Pend
   return events;
 }
 
-/** The repositories of a backlog whose main one look reads: those of its unsettled tasks, none while it is paused. */
-function mainRepositories(backlog: BacklogRecord, open: BacklogTaskRecord[]): string[] {
-  const touched = new Set(open.flatMap((task) => task.repositories));
-  return backlog.paused ? [] : backlog.repositories.filter((repository) => touched.has(repository));
+/** The key of the newest main event of a repository of a backlog, in the map `latestMainEvents` fills. */
+function latestKey(backlogId: number, repository: string): string {
+  return `${backlogId}\n${repository}`;
+}
+
+/**
+ * The repositories of a backlog whose main one look reads, none while it is paused: those of its unsettled tasks, those of
+ * the merged tasks of its active milestone (so a red main after the last merge is told), and those whose newest main event is a red one.
+ */
+function mainRepositories(
+  backlog: BacklogRecord,
+  records: BacklogTaskRecord[],
+  active: ReadonlySet<number>,
+  latest: ReadonlyMap<string, 'main-red' | 'main-green'>,
+): string[] {
+  if (backlog.paused) return [];
+  const touched = new Set(
+    records
+      .filter(
+        (task) =>
+          !settled(task) || (task.status === 'merged' && task.milestoneId !== null && active.has(task.milestoneId)),
+      )
+      .flatMap((task) => task.repositories),
+  );
+  const id = backlog.id as number;
+  return backlog.repositories.filter(
+    (repository) => touched.has(repository) || latest.get(latestKey(id, repository)) === 'main-red',
+  );
 }
 
 /** The key a red main is told under (once per head), and the key of the green after it, which only follows a red. */
@@ -126,7 +150,11 @@ export interface Look {
   repositories: string[];
 }
 
-function lookOf(state: PassState, backlog: BacklogRecord): Look {
+function lookOf(
+  state: PassState,
+  backlog: BacklogRecord,
+  latest: ReadonlyMap<string, 'main-red' | 'main-green'>,
+): Look {
   const id = backlog.id as number;
   const records = state.tasksOf(id);
   const runs = state.runsOf(id);
@@ -137,7 +165,8 @@ function lookOf(state: PassState, backlog: BacklogRecord): Look {
     return run ? [{ record, run }] : [];
   });
   const active = new Set(milestones.filter((found) => found.status === 'active').map((found) => found.id as number));
-  return { backlog, records, open, started, runs, milestones, active, repositories: mainRepositories(backlog, open) };
+  const repositories = mainRepositories(backlog, records, active, latest);
+  return { backlog, records, open, started, runs, milestones, active, repositories };
 }
 
 /** What one look reads besides the pass state. */
@@ -195,7 +224,7 @@ function candidateKeys(
     for (const repository of look.repositories) {
       const { red, green } = mainKeys(repository, mains.get(repository));
       if (red) keys.push(red);
-      if (green && latest.get(`${backlogId}\n${repository}`) === 'main-red') keys.push(green);
+      if (green && latest.get(latestKey(backlogId, repository)) === 'main-red') keys.push(green);
     }
     const bare = bareTasks(look.open, look.active);
     if (bare.length > 0) keys.push(filesKey(bare));
@@ -220,7 +249,13 @@ export class ObserveReads {
   ) {}
 
   static async read(sources: ObserveSources, state: PassState, mains: Map<string, MainReading>): Promise<ObserveReads> {
-    const looks = state.backlogs().map((backlog) => lookOf(state, backlog));
+    const latest = new Map(
+      (await sources.backlogs.latestMainEvents()).map((event) => [
+        latestKey(event.backlogId, event.repository),
+        event.kind,
+      ]),
+    );
+    const looks = state.backlogs().map((backlog) => lookOf(state, backlog, latest));
     for (const { backlog, repositories } of looks) {
       await readMains(sources.host, repositories, backlog.owner, mains);
     }
@@ -230,13 +265,6 @@ export class ObserveReads {
     const visits = await sources.visits.latestVisits(waiting.map((run) => run.id));
     const visitIds = new Map([...visits].map(([runId, visit]) => [runId, visit.id]));
     const held = await sources.holds.heldOf(waiting);
-    const greens = looks.some((look) => look.repositories.some((repo) => mainKeys(repo, mains.get(repo)).green));
-    const latest = new Map(
-      (greens ? await sources.backlogs.latestMainEvents() : []).map((event) => [
-        `${event.backlogId}\n${event.repository}`,
-        event.kind,
-      ]),
-    );
     const asks = new Map(
       waiting.map((run) => [
         run.id,
@@ -267,7 +295,7 @@ export class ObserveReads {
 
   /** The kind of the newest main event of a repository of a backlog, or null when there is none. */
   latestMain(backlogId: number, repository: string): 'main-red' | 'main-green' | null {
-    return this.latest.get(`${backlogId}\n${repository}`) ?? null;
+    return this.latest.get(latestKey(backlogId, repository)) ?? null;
   }
 
   /** Whether the event key is stored already. */
