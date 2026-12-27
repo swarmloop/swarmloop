@@ -100,6 +100,19 @@ export function openItems(
   return itemsOut;
 }
 
+/**
+ * The answered questions of a run, when the person answered every question the run holds open; null while one has no
+ * answer or none is answered. A start after such answers has an input the step has not read yet.
+ */
+export function answeredQuestions(
+  run: Pick<RunEntity, 'key' | 'taskId' | 'currentStep' | 'parentRunId' | 'epicAt'>,
+  documents: DocumentEntity[],
+): FlowItem[] | null {
+  const questions = openItems(run, documents, []).filter((item) => item.kind === 'question');
+  const answered = questions.filter((item) => item.answer.trim() !== '');
+  return answered.length > 0 && answered.length === questions.length ? answered : null;
+}
+
 function pendingUrl(body: string | null): string | null {
   if (!body?.trim()) {
     return null;

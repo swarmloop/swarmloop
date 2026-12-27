@@ -9,7 +9,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { renderQuestions } from '../../steps/research/record';
-import { openQuestions, withoutPlannerAnswer } from '../../steps/shared/questions/answers';
+import { answered, openQuestions, withoutPlannerAnswer } from '../../steps/shared/questions/answers';
 import type { HoldFacts, QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { askPerson, type PersonAsk } from '../../steps/shared/questions/person-questions';
 import {
@@ -67,6 +67,12 @@ export function escalationLine(escalation: PlanChatEntry): string {
   const text = escalation.text.trim().replace(/\s*\n\s*/g, ' ');
   const images = escalation.attachments?.length ? ` with ${escalation.attachments.length} image(s)` : '';
   return `${step} asks${images}: ${text} (asked ${escalation.at})`;
+}
+
+/** The ones of the waiting escalations `pending` whose question the answers document `answersBody` gives an answer to. */
+export function answeredAmong(pending: PlanChatEntry[], answersBody: string): PlanChatEntry[] {
+  const given = answered(answersBody);
+  return pending.filter((entry) => (given.get(escalationLine(entry)) ?? '').trim() !== '');
 }
 
 /** True when the escalated question is among the run's open questions. */

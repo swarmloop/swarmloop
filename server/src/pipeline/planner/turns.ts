@@ -15,6 +15,7 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { readPlan } from '../../steps/plan/record';
 import { messageTurn } from './plan-chat-route';
 import {
+  answeredAmong,
   closeEscalation,
   escalateToPerson,
   escalationLine,
@@ -38,8 +39,16 @@ export interface PlannerTurn {
   text: string;
 }
 
-/** What a taken turn left: nothing to do, a reply that keeps the plan, or a plan that plan-improve has to check. */
+/**
+ * What a take left: 'none' when the planner took nothing (no message waits, or its visit gave no usable reply); 'kept'
+ * when the reply keeps the plan, or when the turn that ran before took the messages; 'changed' when plan-improve checks the plan.
+ */
 type TurnOutcome = 'none' | 'kept' | 'changed';
+
+/** The turn of one waiting entry: its key names it, so a held turn with the same key is the same turn. */
+function turnOf(entry: PlanChatEntry): PlannerTurn {
+  return { id: entry.key, at: entry.at, text: entry.text };
+}
 
 /**
  * The planner's turns of each run, one at a time, in the order the entries came.
@@ -52,6 +61,8 @@ export class PlannerTurns implements OnModuleDestroy {
   private readonly running = new Map<string, PlannerTurn>();
   private readonly work = backgroundWork.owner('PlannerTurns');
   private readonly released: (() => void)[] = [];
+  /** How many turns of each run have ended, so a read taken before a turn ended is read again. */
+  private readonly ended = new Map<string, number>();
 
   constructor(
     @Optional() private readonly chat?: PlanChatStore,
@@ -74,31 +85,42 @@ export class PlannerTurns implements OnModuleDestroy {
 
   /**
    * Takes the person's messages of the run that wait, in one turn: `visit` runs the planner's reply and applies it.
-   * Messages that stay pending after the visit are added to `declined`, so the caller does not ask for them again
-   * in the same drive, and the reason is logged.
+   * A turn of the run that runs first is waited for, and the messages it took are not taken again. Messages that stay
+   * pending after the visit are added to `declined`, so the caller does not ask for them again in the same drive, and
+   * the reason is logged.
    */
   async take(key: string, visit: () => Promise<PipelineResult>, declined: Set<string>): Promise<TurnOutcome> {
-    const waiting = ((await this.chat?.pending(key)) ?? []).filter((entry) => !declined.has(entry.key));
-    if (waiting.length === 0) return 'none';
-    for (const entry of waiting) this.offer(key, { id: entry.key, at: entry.at, text: entry.text });
-    if (!this.begin(key)) return 'none';
-    try {
-      const result = await visit();
-      const left = new Set(((await this.chat?.pending(key)) ?? []).map((entry) => entry.key));
-      this.drop(key, left);
-      const stayed = waiting.filter((entry) => left.has(entry.key));
-      if (result.exitCode !== 0 || stayed.length > 0) {
-        for (const entry of stayed) declined.add(entry.key);
-        this.logger.warn(`${key}: the planner took no message yet: ${result.message}`);
-        return 'none';
-      }
-      const requirements = await this.documents?.latestBody(key, ARTIFACTS.requirements.kind);
-      return readPlan(requirements ?? null)?.decision === 'approve' && !(await this.storedChange(key, waiting))
-        ? 'kept'
-        : 'changed';
-    } finally {
-      this.end(key);
-    }
+    const readAt = this.endedOf(key);
+    const pending = await this.pendingMessages(key, declined);
+    const first = pending[0];
+    if (!first) return 'none';
+    return this.exclusive(
+      key,
+      turnOf(first),
+      async (waited) => {
+        const messages = waited ? await this.pendingMessages(key, declined) : pending;
+        if (messages.length === 0) return 'kept';
+        const result = await visit();
+        const left = new Set(((await this.chat?.pending(key)) ?? []).map((entry) => entry.key));
+        this.drop(key, left);
+        const stayed = messages.filter((entry) => left.has(entry.key));
+        if (result.exitCode !== 0 || stayed.length > 0) {
+          for (const entry of stayed) declined.add(entry.key);
+          this.logger.warn(`${key}: the planner took no message yet: ${result.message}`);
+          return 'none';
+        }
+        const requirements = await this.documents?.latestBody(key, ARTIFACTS.requirements.kind);
+        return readPlan(requirements ?? null)?.decision === 'approve' && !(await this.storedChange(key, messages))
+          ? 'kept'
+          : 'changed';
+      },
+      readAt,
+    );
+  }
+
+  /** The person's messages of the run that `declined` does not hold, in the order they came. */
+  private async pendingMessages(key: string, declined: ReadonlySet<string>): Promise<PlanChatEntry[]> {
+    return ((await this.chat?.pending(key)) ?? []).filter((entry) => !declined.has(entry.key));
   }
 
   /** True when the visit stored a change of the parts for one of the messages: a reply that leaves the plan approved still has work for the pass. */
@@ -138,24 +160,34 @@ export class PlannerTurns implements OnModuleDestroy {
    * to `declined`, and the reason is logged: the step keeps waiting.
    */
   async answer(key: string, declined: Set<string>): Promise<boolean> {
-    const question = ((await this.chat?.pendingQuestions(key)) ?? []).find((entry) => !declined.has(entry.key));
-    if (!question) return false;
-    declined.add(question.key);
-    const run = await this.runs?.findRun(key);
-    if (!run || !this.chat || !this.conversation || !this.clock || !this.documents) return false;
-    this.offer(key, { id: question.key, at: question.at, text: question.text });
-    if (!this.begin(key)) return false;
-    try {
-      const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock, documents: this.documents };
-      const outcome = await askPlanner(deps, run, question);
-      if (outcome.kind === 'answered') declined.delete(question.key);
-      else if (outcome.kind === 'escalated') await this.escalate(run, outcome.escalation);
-      else if (outcome.kind === 'refused' && outcome.sameInput) await this.escalateRefused(deps, run, question);
-      else this.logger.warn(`${key}: the planner did not answer the question of ${question.from ?? 'a step'}`);
-      return outcome.kind === 'answered';
-    } finally {
-      this.end(key);
-    }
+    const readAt = this.endedOf(key);
+    const first = await this.oldestQuestion(key, declined);
+    if (!first) return false;
+    return this.exclusive(
+      key,
+      turnOf(first),
+      async (waited) => {
+        // The turn this one waited for may have answered it, so the oldest open question is read again.
+        const question = waited ? await this.oldestQuestion(key, declined) : first;
+        if (!question) return false;
+        const run = await this.runs?.findRun(key);
+        declined.add(question.key);
+        if (!run || !this.chat || !this.conversation || !this.clock || !this.documents) return false;
+        const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock, documents: this.documents };
+        const outcome = await askPlanner(deps, run, question);
+        if (outcome.kind === 'answered') declined.delete(question.key);
+        else if (outcome.kind === 'escalated') await this.escalate(run, outcome.escalation);
+        else if (outcome.kind === 'refused' && outcome.sameInput) await this.escalateRefused(deps, run, question);
+        else this.logger.warn(`${key}: the planner did not answer the question of ${question.from ?? 'a step'}`);
+        return outcome.kind === 'answered';
+      },
+      readAt,
+    );
+  }
+
+  /** The oldest question of the run that waits and that `declined` does not hold. */
+  private async oldestQuestion(key: string, declined: ReadonlySet<string>): Promise<PlanChatEntry | undefined> {
+    return ((await this.chat?.pendingQuestions(key)) ?? []).find((entry) => !declined.has(entry.key));
   }
 
   /**
@@ -235,7 +267,7 @@ export class PlannerTurns implements OnModuleDestroy {
   async raise(run: RunEntity): Promise<boolean> {
     if (isSubtask(run) || !this.documents) return false;
     const pending = (await this.chat?.pendingEscalations(run.key)) ?? [];
-    const given = await this.answeredAmong(run, pending);
+    const { answered: given } = await this.answeredAmong(run, pending);
     let raised = false;
     for (const entry of pending) {
       if (given.some((item) => item.key === entry.key) || (await isAsked(this.documents, run, entry))) continue;
@@ -247,14 +279,21 @@ export class PlannerTurns implements OnModuleDestroy {
 
   /** The escalations that wait whose question the person answered, oldest first. */
   private async answeredEscalations(run: RunEntity): Promise<PlanChatEntry[]> {
-    return this.answeredAmong(run, (await this.chat?.pendingEscalations(run.key)) ?? []);
+    const pending = (await this.chat?.pendingEscalations(run.key)) ?? [];
+    return (await this.answeredAmong(run, pending)).answered;
   }
 
-  /** The ones of the waiting escalations `pending` whose question the person answered. */
-  private async answeredAmong(run: RunEntity, pending: PlanChatEntry[]): Promise<PlanChatEntry[]> {
-    if (pending.length === 0) return [];
-    const given = answered((await this.documents?.latestBody(run.key, ARTIFACTS.answers.kind)) ?? '');
-    return pending.filter((entry) => (given.get(escalationLine(entry)) ?? '').trim() !== '');
+  /**
+   * The ones of the waiting escalations `pending` whose question the person answered, with the `answers` body they were
+   * matched against. The body is read only when there is an escalation to match.
+   */
+  private async answeredAmong(
+    run: RunEntity,
+    pending: PlanChatEntry[],
+  ): Promise<{ answered: PlanChatEntry[]; body: string }> {
+    if (pending.length === 0) return { answered: [], body: '' };
+    const body = (await this.documents?.latestBody(run.key, ARTIFACTS.answers.kind)) ?? '';
+    return { answered: answeredAmong(pending, body), body };
   }
 
   /** Holds a turn for each escalation the person answered, so it is ordered with the other turns of the run. */
@@ -270,35 +309,51 @@ export class PlannerTurns implements OnModuleDestroy {
    * `declined`, and the reason is logged: the next drive or the next answer tries again.
    */
   async settle(key: string, declined: Set<string>): Promise<boolean> {
+    const readAt = this.endedOf(key);
     const run = await this.runs?.findRun(key);
-    const escalation = run
-      ? (await this.answeredEscalations(run)).find((entry) => !declined.has(entry.key))
-      : undefined;
-    if (!run || !escalation || !this.chat || !this.conversation || !this.clock || !this.documents) return false;
-    declined.add(escalation.key);
-    this.offer(key, { id: escalation.key, at: escalation.at, text: escalation.text });
-    if (!this.begin(key)) return false;
-    try {
-      const line = escalationLine(escalation);
-      const person = answered((await this.documents.latestBody(key, ARTIFACTS.answers.kind)) ?? '').get(line) ?? '';
-      const asked = escalation.key.slice('escalate-'.length);
-      const { entries } = await this.chat.read(key);
-      const question = entries.find((entry) => entry.key === asked) ?? { ...escalation, key: asked, text: '' };
-      const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock, documents: this.documents };
-      const outcome = await readPersonAnswer(deps, run, escalation, question, person);
-      if (outcome.kind !== 'answered') {
-        this.logger.warn(
-          `${key}: the planner did not read the answer to the question of ${escalation.from ?? 'a step'}`,
-        );
-        return false;
-      }
-      await closeEscalation(this.documents, run, escalation);
-      await this.chat.markTaken(key, [escalation.key]);
-      declined.delete(escalation.key);
-      return true;
-    } finally {
-      this.end(key);
-    }
+    const first = run ? await this.oldestAnswered(run, declined) : undefined;
+    if (!run || !first) return false;
+    return this.exclusive(
+      key,
+      turnOf(first.escalation),
+      async (waited) => {
+        // The turn this one waited for may have settled the escalation, so the answers are read again.
+        const found = waited ? await this.oldestAnswered(run, declined) : first;
+        if (!found) return false;
+        const { escalation, body } = found;
+        declined.add(escalation.key);
+        if (!this.chat || !this.conversation || !this.clock || !this.documents) return false;
+        const line = escalationLine(escalation);
+        const person = answered(body).get(line) ?? '';
+        const asked = escalation.key.slice('escalate-'.length);
+        const { entries } = await this.chat.read(key);
+        const question = entries.find((entry) => entry.key === asked) ?? { ...escalation, key: asked, text: '' };
+        const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock, documents: this.documents };
+        const outcome = await readPersonAnswer(deps, run, escalation, question, person);
+        if (outcome.kind !== 'answered') {
+          this.logger.warn(
+            `${key}: the planner did not read the answer to the question of ${escalation.from ?? 'a step'}`,
+          );
+          return false;
+        }
+        await closeEscalation(this.documents, run, escalation);
+        await this.chat.markTaken(key, [escalation.key]);
+        declined.delete(escalation.key);
+        return true;
+      },
+      readAt,
+    );
+  }
+
+  /** The oldest answered escalation of the run that `declined` does not hold, with the `answers` body it was matched against. */
+  private async oldestAnswered(
+    run: RunEntity,
+    declined: ReadonlySet<string>,
+  ): Promise<{ escalation: PlanChatEntry; body: string } | undefined> {
+    const pending = (await this.chat?.pendingEscalations(run.key)) ?? [];
+    const { answered: given, body } = await this.answeredAmong(run, pending);
+    const escalation = given.find((entry) => !declined.has(entry.key));
+    return escalation ? { escalation, body } : undefined;
   }
 
   /** True while a step's question waits for the planner, or an escalated question for the person's answer. */
@@ -324,9 +379,14 @@ export class PlannerTurns implements OnModuleDestroy {
 
   /** Drops the held turns whose messages are no longer pending. */
   private drop(key: string, pending: ReadonlySet<string>): void {
-    const kept = (this.waiting.get(key) ?? []).filter((turn) => pending.has(turn.id));
-    if (kept.length > 0) this.waiting.set(key, kept);
-    else this.waiting.delete(key);
+    this.keepHeld(key, (turn) => pending.has(turn.id));
+  }
+
+  /** Keeps the held turns that `keep` accepts; a run with none left has no queue. */
+  private keepHeld(runKey: string, keep: (turn: PlannerTurn) => boolean): void {
+    const kept = (this.waiting.get(runKey) ?? []).filter(keep);
+    if (kept.length > 0) this.waiting.set(runKey, kept);
+    else this.waiting.delete(runKey);
   }
 
   /** Holds the turn after every held turn that is not later. A turn that is held or running is held once. */
@@ -360,15 +420,32 @@ export class PlannerTurns implements OnModuleDestroy {
   /** Ends the running turn, so the next one can begin. */
   end(runKey: string): void {
     this.running.delete(runKey);
+    this.ended.set(runKey, this.endedOf(runKey) + 1);
     for (const wake of this.released.splice(0)) wake();
   }
 
-  /** Runs `work` as a turn of the run once no other turn of it runs; turns that wait go in the order they asked. */
-  async exclusive<T>(runKey: string, turn: PlannerTurn, work: () => Promise<T>): Promise<T> {
+  /** How many turns of the run have ended. A caller that reads the run's entries notes it first, to know whether it waited. */
+  private endedOf(runKey: string): number {
+    return this.ended.get(runKey) ?? 0;
+  }
+
+  /**
+   * Runs `work` as a turn of the run once no other turn of it runs; turns that wait go in the order they asked. The held
+   * turn with the same id is taken out of the queue, because this turn runs it. `work` is told whether the call waited:
+   * it had to wait for a turn that ran, or one ended since `readAt`, the count the caller noted before it read.
+   */
+  async exclusive<T>(
+    runKey: string,
+    turn: PlannerTurn,
+    work: (waited: boolean) => Promise<T>,
+    readAt = this.endedOf(runKey),
+  ): Promise<T> {
+    const waited = this.running.has(runKey) || this.endedOf(runKey) !== readAt;
     while (this.running.has(runKey)) await new Promise<void>((wake) => this.released.push(wake));
+    this.keepHeld(runKey, (held) => held.id !== turn.id);
     this.running.set(runKey, turn);
     try {
-      return await work();
+      return await work(waited);
     } finally {
       this.end(runKey);
     }

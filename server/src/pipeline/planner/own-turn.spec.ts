@@ -234,6 +234,15 @@ describe('PlannerOwnTurn', () => {
     expect(chat.entries[1]).toMatchObject({ key: `reply-${AT}`, text: 'Going on.' });
   });
 
+  it('sends no resume when a drive took the run while the turn ran, and leaves the messages to that drive', async () => {
+    const { own, chat, submit } = setup({ reply: { reply: 'Going on.', resume: true } });
+    const busy = jest.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    await own.take('run-1', busy);
+    expect(submit).not.toHaveBeenCalled();
+    expect(chat.entries[0].state).toBe('pending');
+    expect(chat.entries.some((entry) => entry.text.includes('was refused'))).toBe(false);
+  });
+
   it('replays from the step with its instruction as the prompt, and takes the messages', async () => {
     const { own, chat, submit, free } = setup({
       reply: { reply: 'Again.', replay: { step: 'implement', instruction: 'Fix the flag.' } },
