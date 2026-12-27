@@ -23,20 +23,7 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import type { ArtifactValue } from '../../contract/step-contract';
 import type { ModelStepContext } from '../../model-step-context';
 import { planFields, readPlan, renderSummary, withPlan } from '../../plan/record';
-import { coverageUnits } from '../../plan/coverage';
-import {
-  addTasksCheck,
-  buildGraph,
-  isSplit,
-  mergedGraph,
-  planItemsFromTasks,
-  splitLimits,
-  splitOutputs,
-  startedTasks,
-  withTasksOf,
-  type StoredGraph,
-  type TaskLimits,
-} from '../../plan/tasks';
+import { buildGraph, isSplit, planItemsFromTasks, splitLimits, splitOutputs, type TaskLimits } from '../../plan/tasks';
 import { improveUnits } from '../../plan-improve/coverage';
 import type { OpenedStep } from '../../step-run';
 import { agentFailure } from '../agent-start/agent-result';
@@ -47,7 +34,6 @@ import { requirementsBrief } from '../requirement-reads/requirements-brief';
 import { StartRefused } from '../agent-start/start-refused';
 import { correctCoverage } from './coverage-correction';
 import { currentChange, currentPlan } from './current-plan';
-import { storedGraph } from '../subtasks/stored-graph';
 import { modelVisit } from '../prompts/model-visit';
 import { HOST_VISIT, ModelHostUnavailable } from '../limits/model-host-unavailable';
 import { keptOf } from './kept-launch';
@@ -55,8 +41,7 @@ import { planInstructions } from './plan-instructions';
 import { answerErrorsDocument } from '../questions/stored-answer-errors';
 import { planErrors } from './answer-checks/plan-errors';
 import type { MechanismName } from './answer-checks/mechanism-errors';
-import { buildRevision, keepGoneRevisions } from './plan-revision';
-import type { KeepLine } from '../prompts/keep-lines';
+import { buildRevision } from './plan-revision';
 import { withAdditions } from '../requirement-reads/requirement-additions';
 import { implementedWithoutTasks } from './amendment';
 import { coverageOf } from '../requirement-reads/requirement-coverage';
@@ -263,8 +248,7 @@ export class PlanConversation {
       await this.record(ctx, reply, reason, null);
       return { outputs: [] };
     }
-    const stored = await this.startedGraph(ctx);
-    const coverage = grown.length > 0 ? await this.checkedCoverage(ctx, reply, grown, stored, mechanisms) : null;
+    const coverage = grown.length > 0 ? await this.checkedCoverage(ctx, reply, grown, mechanisms) : null;
     const final = coverage?.value ?? reply;
     const kept = [
       ...(grew ? [{ artifact: ARTIFACTS.requirementList, value: grown }] : []),
@@ -279,8 +263,13 @@ export class PlanConversation {
     const planned = completePlan(final);
     // A reply that gives no change keeps the one the run was planned with: its names come from it.
     const change = planned.change ?? (await currentChange(this.documents, ctx.opened.run.key));
-    const changed = await this.changedPlan(ctx, change ? { ...planned, change } : planned, reply, reason, stored);
+    const changed = await this.changedPlan(ctx, change ? { ...planned, change } : planned, reply, reason);
     return { outputs: [...changed.outputs, ...kept], handoff: changed.handoff };
+  }
+
+  /** Records the reply of a person's message as an entry of the chat, once, and changes no plan. */
+  async recordReply(ctx: ModelStepContext, reply: PlanReplyResult, reason: string): Promise<void> {
+    await this.record(ctx, reply, reason, null);
   }
 
   /** Records the revision of a reply that holds a plan, and gives the plan outputs of the plan step. */
@@ -289,23 +278,21 @@ export class PlanConversation {
     result: PlanResult,
     reply: PlanReplyResult,
     reason: string,
-    stored: StoredGraph | null,
   ): Promise<Required<AppliedReply>> {
     const run = ctx.opened.run;
     const docs = await this.docs.ofRun(run.key);
-    const added = stored ? mergedGraph(stored, result, docs) : null;
-    const graph = added?.graph ?? (isSplit(result) ? buildGraph(result, docs) : null);
+    const graph = isSplit(result) ? buildGraph(result, docs) : null;
     const body = (await ctx.reread(ARTIFACTS.requirements)) ?? '';
     const before = readPlan(body);
     const fields = graph
       ? planFields(planItemsFromTasks(graph.tasks), before?.name, before?.overview)
       : planFields(result.plan, before?.name, before?.overview);
     const prior = (await currentPlan(this.documents, run.key))?.items ?? [];
-    await this.record(ctx, reply, reason, { before: prior, after: fields.items }, added?.gone);
+    await this.record(ctx, reply, reason, { before: prior, after: fields.items });
     return {
       outputs: [
         { artifact: ARTIFACTS.requirements, value: withPlan(body, fields) },
-        { artifact: ARTIFACTS.planResult, value: graph && stored ? withTasksOf(result, graph.tasks) : result },
+        { artifact: ARTIFACTS.planResult, value: result },
         ...((await this.limits(run)).maySplit ? splitOutputs(graph) : []),
       ],
       handoff: renderSummary(result.summary, fields.items),
@@ -317,7 +304,6 @@ export class PlanConversation {
     ctx: ModelStepContext,
     reply: PlanReplyResult,
     grown: Requirement[],
-    stored: StoredGraph | null,
     mechanisms: MechanismName[],
   ) {
     const run = ctx.opened.run;
@@ -325,46 +311,30 @@ export class PlanConversation {
     const subtask = isSubtask(run);
     const coverage = (await ctx.reread(ARTIFACTS.requirementCoverage)) ?? [];
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
-    const docs = await this.docs.ofRun(run.key);
     const mounts = mountsForStep(root(this.config), run.key, names, run.targetPath);
     return correctCoverage(
       ctx,
       {
         mounts,
         instructionsFor: await planInstructions(names, mounts, limits.maySplit),
-        result: planReplyFor({ split: limits.maySplit, subtask, ...(stored ? { addTasksOnly: true } : {}) }),
-        check: stored
-          ? addTasksCheck(stored, limits, docs, mechanisms)
-          : (value) => planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms),
+        result: planReplyFor({ split: limits.maySplit, subtask }),
+        check: (value) => planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms),
         read: (value) => ({ ...(value as PlanReplyResult), requirements: reply.requirements }),
         listOf: () => grown,
-        unitsOf: (value) =>
-          stored
-            ? coverageUnits({ ...completePlan({}), tasks: mergedGraph(stored, completePlan(value), docs).graph.tasks })
-            : improveUnits(completePlan(value), coverage),
+        unitsOf: (value) => improveUnits(completePlan(value), coverage),
       },
       reply,
     );
   }
 
-  /** The stored graph of a split run whose tasks started: a reply to it only adds tasks. Null for any other run. */
-  private async startedGraph(ctx: ModelStepContext): Promise<StoredGraph | null> {
-    const run = ctx.opened.run;
-    if (!(await this.limits(run)).maySplit) return null;
-    const stored = await storedGraph(ctx);
-    return startedTasks(stored.tasks).length > 0 ? stored : null;
-  }
-
   /**
-   * The reply entry, and the revision when the plan items changed, then one revision for each kept capability that
-   * went. A reply of an event that was recorded is not written again.
+   * The reply entry, and the revision when the plan items changed. A reply of an event that was recorded is not written again.
    */
   private async record(
     ctx: ModelStepContext,
     reply: PlanReplyResult,
     reason: string,
     items: { before: string[]; after: string[] } | null,
-    gone: KeepLine[] = [],
   ): Promise<void> {
     const key = ctx.opened.run.key;
     const entryKey = `reply-${ctx.opened.startedAt}`;
@@ -373,9 +343,7 @@ export class PlanConversation {
     const at = this.clock.iso();
     const changed = items && JSON.stringify(items.before) !== JSON.stringify(items.after);
     const revision = changed ? buildRevision({ ...items, reason, known: log.revisions, at }) : null;
-    const known = revision ? [...log.revisions, revision] : log.revisions;
-    const revisions = [...(revision ? [revision] : []), ...keepGoneRevisions(gone, known, at)];
-    for (const next of revisions) await this.chat.appendRevision(key, next);
+    if (revision) await this.chat.appendRevision(key, revision);
     await this.chat.appendEntry(key, {
       key: entryKey,
       role: 'planner',

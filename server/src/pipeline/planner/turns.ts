@@ -93,10 +93,19 @@ export class PlannerTurns implements OnModuleDestroy {
         return 'none';
       }
       const requirements = await this.documents?.latestBody(key, ARTIFACTS.requirements.kind);
-      return readPlan(requirements ?? null)?.decision === 'approve' ? 'kept' : 'changed';
+      return readPlan(requirements ?? null)?.decision === 'approve' && !(await this.storedChange(key, waiting))
+        ? 'kept'
+        : 'changed';
     } finally {
       this.end(key);
     }
+  }
+
+  /** True when the visit stored a change of the parts for one of the messages: a reply that leaves the plan approved still has work for the pass. */
+  private async storedChange(key: string, waiting: readonly PlanChatEntry[]): Promise<boolean> {
+    const body = await this.documents?.latestBody(key, ARTIFACTS.plannerChanges.kind);
+    const changes = body ? ARTIFACTS.plannerChanges.parse(body) : [];
+    return changes.some((change) => waiting.some((entry) => entry.key === change.key));
   }
 
   /**

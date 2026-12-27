@@ -1,6 +1,10 @@
 import { CONTRACT_KIND, SUBTASKS_KIND, type Subtask } from '../../contract/steps/subtask';
 import { subtaskAnswer, type SubtaskAnswerResult } from '../../agent-result/definitions/starter/subtask-answer';
-import { starterAnswer, type StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
+import {
+  starterAnswer,
+  type PlannerChange,
+  type StarterAnswerResult,
+} from '../../agent-result/definitions/starter/answer';
 import { resultArtifactCodec } from '../../agent-result/result-codec';
 import { artifact, firstLine, jsonArrayCodec, listSummary, type Artifact } from './artifact';
 
@@ -52,6 +56,18 @@ export const SPLIT_ARTIFACTS = {
     readers: [],
     external: true,
     summarize: firstLine,
+  }),
+  /**
+   * The changes a turn of the epic's planner made outside the pass, each `{ key, at, source, answer }`, kept until the
+   * pass takes them. Written inside the planner's turn: by the plan step for a person's message, and through
+   * `documents.putDocument` by the own and held turns, outside any step. The implement pass takes them and rereads it, as it does `starterTaken`.
+   */
+  plannerChanges: artifact('planner_changes', {
+    writers: ['plan', 'implement'],
+    readers: [],
+    external: true,
+    codec: jsonArrayCodec<PlannerChange>(),
+    summarize: (changes) => listSummary(changes.length, 'planner changes', changes[0]?.source),
   }),
   /** The starter's look at a merged task. */
   mergeLook: artifact('merge_look', {

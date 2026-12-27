@@ -74,11 +74,6 @@ export function planChatAmends(messages: readonly { text: string }[], resultText
   );
 }
 
-/** What the planner is told in its own chat when a person wrote to a split run whose tasks started. */
-export function planChatAddsTasks(messages: readonly { text: string }[], resultText: string): string {
-  return planChatFollowUp(messages, [skillSection('plan', 'Add tasks to a started split'), resultText].join('\n\n'));
-}
-
 /** The tasks of the run with their state, as the planner is shown them when it may act on them. */
 export function taskLines(tasks: Subtask[]): string {
   return tasks

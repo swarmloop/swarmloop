@@ -157,7 +157,7 @@ const DESCRIPTIONS = {
   repositories: 'The repositories of the backlog the task changes',
   covers: 'The requirements the task covers, like M1.R2',
   depends:
-    'The tasks or requirements it waits for; a task that has started takes a changeTask that gives depends alone, with all its current depends and the new one, and its run waits for that task',
+    'The tasks or requirements it waits for; a task that has started takes a changeTask that gives depends alone, as the whole list it keeps, and its run waits for each task of it that is not settled',
   files: 'The files it changes',
   proof:
     "The tests or checks that prove it, each one something the task's own run can check (a test, a check command or a CI job of its repository); never git, which a planner turn does not have",

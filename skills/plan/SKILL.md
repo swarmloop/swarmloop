@@ -108,30 +108,35 @@ You plan one task of an epic. Change only what this task owns. Send anything abo
 
 ## No step runs
 
-No step runs now. You may only answer; or resume, and the run takes the change this message asks for before its next step; or replay from a step with an instruction, which is the replay prompt (to plan again, replay from plan). Give resume or replay only when the message asks for work, never both.
+No step runs now.
+When parts of the epic have started, you act on the task list as `Act on the task list` says, in the same answer, and a change needs no resume of its own: the server takes it in the next pass.
+You may also answer; or resume, and the run goes on; or replay from a step with an instruction, which is the replay prompt (to plan again, replay from plan).
+Give resume or replay only when the message asks for work, never both.
 
 ## Amend an implemented plan
 
 The run already implemented part of this plan. Items already done stay done. In `plan`, give the whole checklist: keep every done item as it is, and add or change items only for what the message asks. Do not split the run into tasks.
 
-## Add tasks to a started split
-
-The tasks of this run already started or merged. Started and merged tasks and the decisions of the contract stay as they are. In `tasks`, give only the tasks to add, with their `contract` entries and `keep` lines, and no `plan`. A task you add may depend on a task that is already there.
-
 ## Answer a subtask
 
-Answer each question as a decision the subtask follows, in `decision`. When the tasks of the run are listed, you may act on the task list as `Act on the task list` says. When they are not listed, do not change the task list: send the decision only, or escalate what you cannot settle.
+Answer each question as a decision the subtask follows, in `decision`.
+When the tasks of the run are listed, decide it and change the parts it touches in the same answer, as `Act on the task list` says.
+When they are not listed, do not change the task list: send the decision only, or escalate what you cannot settle.
 
 ## Act on the task list
 
+This section holds for every turn of an epic whose parts have started: a part's question, the look after a merge, a message while a step drives the run, a message while none does, and a held stop.
+Decide it, and change the parts it touches in the same answer with `addTask`, `changeTask`, `dropTask` and `decision`.
+Never tell the person that this form cannot change a part.
 Every change to the task list needs its reason:
-- `waitFor`: the tasks the asking task must wait for, when it needs their code before it can go on.
+- `waitFor`, only when a part asks: the tasks the asking task must wait for, when it needs their code before it can go on.
 - `addTask`: a new task, added at the end of the list.
 - `changeTask`: a change to a task that has not started, or to a started task that only gains files. `dropTask`: a task that has not started is dropped, with the reason.
 
 A started or merged task is never dropped, and changed only to add files.
 When a part's checks or CI fail in a file that no task of the epic lists, give that file to the part with `changeTask` `files` (its files with the new one): the part fixes the cause there, never by loosening an assertion, raising a timeout or adding a retry.
 When the subtask hands a part back, never drop it: assign the part to a sibling that has not started (`changeTask`) or add a task for it (`addTask`), and give `waitFor` when the asking task needs it (the line says so).
+When a held part is to be replaced, skip it, add its replacement and point the waiting parts at it with `changeTask` `depends`, all in one answer.
 
 ## Answer a step
 

@@ -2,6 +2,9 @@ import type { Requirement } from '../../../contract/documents/requirement-list';
 import { hasStarted, type Subtask } from '../../../contract/steps/subtask';
 import type { StarterAnswerResult, TaskChange } from '../../../agent-result/definitions/starter/answer';
 import { planItemsFromTasks, withAddedTasks, withDecisions } from '../../plan/tasks';
+import type { KeepLine } from '../../shared/prompts/keep-lines';
+import { mechanismErrors, type MechanismName } from '../../shared/planning/answer-checks/mechanism-errors';
+import { withAdditions } from '../../shared/requirement-reads/requirement-additions';
 import { withDecision } from '../../shared/visits/handoff';
 import type { Need } from '../../shared/subtasks/needs';
 import { coverageProblems } from '../../shared/requirement-reads/requirement-coverage';
@@ -12,13 +15,17 @@ export interface StarterState {
   contract: string;
   tasks: Subtask[];
   requirements: Requirement[];
+  /** The kept capabilities of the plan, carried as they are and grown by the lines of added tasks. */
+  keep: KeepLine[];
+  /** The run's mechanisms: an added task names only these. */
+  mechanisms: MechanismName[];
   asker: string;
   /** The docs list of the parent's repositories: a file under it orders no tasks. */
   docs: readonly string[];
 }
 
-/** The part of the state that the task list and the requirements give. */
-export type StarterPlan = Pick<StarterState, 'tasks' | 'requirements'>;
+/** The part of the state that the task list, the requirements, the kept capabilities and the mechanisms give. */
+export type StarterPlan = Pick<StarterState, 'tasks' | 'requirements' | 'keep' | 'mechanisms'>;
 
 /** One change of the task list with its reason, as the plan items of the task before and after it. */
 export interface PlanChange {
@@ -28,11 +35,13 @@ export interface PlanChange {
   after: string[];
 }
 
-/** What an answer did: the refusals, or the new contract and tasks, the tasks the asker waits for, and the plan changes. */
-interface AppliedAnswer {
+/** What an answer did: the refusals, or the new contract, tasks, requirements and kept capabilities, the tasks the asker waits for, and the plan changes. */
+export interface AppliedAnswer {
   errors: string[];
   contract: string;
   tasks: Subtask[];
+  requirements: Requirement[];
+  keep: KeepLine[];
   waitFor: Need[];
   changes: PlanChange[];
 }
@@ -41,7 +50,9 @@ const lineOf = (task: Subtask): string => planItemsFromTasks([task])[0];
 
 /** What is wrong with the decision of an answer, and with actions where the answer may not act. */
 export function decisionErrors(answer: StarterAnswerResult, mayAct: boolean): string[] {
-  const acts = answer.waitFor?.length || answer.addTask?.length || answer.changeTask?.length || answer.dropTask?.length;
+  const acts = [answer.waitFor, answer.addTask, answer.changeTask, answer.dropTask, answer.requirements].some(
+    (given) => given?.length,
+  );
   return [
     ...(answer.decision.trim() ? [] : ['decision: give the decision']),
     ...(acts && !mayAct ? ['actions are not allowed here: send the decision only'] : []),
@@ -113,6 +124,8 @@ export function applyStarterAnswer(
     errors,
     contract: decided,
     tasks: state.tasks,
+    requirements: state.requirements,
+    keep: state.keep,
     waitFor: [],
     changes: [],
   });
@@ -120,13 +133,18 @@ export function applyStarterAnswer(
   if (early.length > 0) return refused(early);
   const changed = changedTasks(state.tasks, answer);
   const limits = { maySplit: true, maxTasks: Number.POSITIVE_INFINITY };
+  // The stored keep lines are carried as they are: the pass brings them in line with the tasks that went.
   const stored = { contract: state.contract, tasks: changed.tasks, keep: [] };
   const added = answer.addTask ?? [];
-  const { graph, errors } = withAddedTasks(stored, { contract: [], tasks: added, keep: [] }, limits, state.docs);
+  const given = { contract: answer.contract ?? [], tasks: added, keep: answer.keep ?? [] };
+  const { graph, errors } = withAddedTasks(stored, given, limits, state.docs);
   if (!graph) return refused(errors);
-  const touched = added.length + changed.changes.length > 0;
+  const mechanisms = mechanismErrors({ plan: [], mechanism: [], tasks: added }, state.mechanisms);
+  if (mechanisms.length > 0) return refused(mechanisms);
+  const requirements = withAdditions(state.requirements, answer.requirements ?? []);
+  const touched = added.length + changed.changes.length + (requirements.length - state.requirements.length) > 0;
   const units = graph.tasks.map((task) => ({ item: lineOf(task), covers: task.covers ?? [] }));
-  const uncovered = touched && state.requirements.length > 0 ? coverageProblems(state.requirements, units) : [];
+  const uncovered = touched && requirements.length > 0 ? coverageProblems(requirements, units) : [];
   const waits = (answer.waitFor ?? []).flatMap((need) => {
     const asker = graph.tasks.find((task) => task.id === state.asker);
     const reason = asker ? refusal(asker, need, graph.tasks) : `no task has the id ${state.asker}`;
@@ -137,8 +155,10 @@ export function applyStarterAnswer(
   const appended = graph.tasks.slice(stored.tasks.length);
   return {
     errors: [],
-    contract: withDecisions(decided, graph.decisions),
+    contract: withDecisions(withDecision(graph.contract, state.asker, answer.decision, at), graph.decisions),
     tasks: graph.tasks,
+    requirements,
+    keep: [...state.keep, ...graph.keep],
     waitFor: answer.waitFor ?? [],
     changes: [
       ...changed.changes,
