@@ -12,7 +12,7 @@ describe('composerHint', () => {
     ]).toEqual([
       'goes into the plan',
       'amends the plan when the current step ends',
-      'adds tasks to the epic',
+      'changes the parts that have not started and adds new ones',
       'reopens this run and updates its merge request',
       'starts a follow-up run',
     ]);

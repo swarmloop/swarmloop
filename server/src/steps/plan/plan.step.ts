@@ -32,7 +32,7 @@ import { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { PlanConversation } from '../shared/planning/plan-conversation';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { splitFacts } from './task-depth';
-import { answerMessages, type MessageDeps } from './messages';
+import { answerMessages, type MessageDeps } from './messages/answer';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { planInstructions } from '../shared/planning/plan-instructions';
@@ -77,6 +77,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     ARTIFACTS.checkPages,
     ARTIFACTS.requirementCoverage,
     ARTIFACTS.requirementList,
+    ARTIFACTS.plannerChanges,
   ];
 
   constructor(

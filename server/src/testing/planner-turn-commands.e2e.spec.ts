@@ -67,10 +67,16 @@ const improved = block({
   summary: ['checked'],
   change: PLAN_CHANGE,
   contract: standing,
-  tasks: [...STANDING, SPLIT_R('d', 'R3')],
+  tasks: STANDING,
   keep: [],
 });
-const adds = block({ reply: 'Added d.', summary: ['d'], contract, tasks: [SPLIT_R('d', 'R3')], keep: [] });
+const adds = block({
+  reply: 'Added d.',
+  decision: 'd closes R3',
+  addTask: [SPLIT_R('d', 'R3')],
+  contract,
+  keep: [],
+});
 
 describe('a backlog planner turn sends its commands to a run that waits on a question', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
@@ -118,7 +124,7 @@ describe('a backlog planner turn sends its commands to a run that waits on a que
     return asked;
   }
 
-  it('lands the answer and then takes the message as tasks to add, and the added task starts', async () => {
+  it('lands the answer and then takes the message as part actions, and the added task starts', async () => {
     await waitingEpic();
     flow.app.clock.advance(1000);
 

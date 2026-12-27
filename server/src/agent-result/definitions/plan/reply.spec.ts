@@ -38,7 +38,7 @@ describe('plan reply result', () => {
   });
 
   it('asks a reply for contract items, and refuses a string entry', () => {
-    const asked = planReplyFor({ split: true, subtask: false, addTasksOnly: true });
+    const asked = planReplyFor({ split: true, subtask: false });
     expect(readResult(asked, block({ reply: 'x', contract: ['old'], tasks: [TASK] })).ok).toBe(false);
     const item = { id: 'api', text: 'rule', owner: 'a' };
     expect(readResult(asked, block({ reply: 'x', contract: [item], tasks: [{ ...TASK, change: CHANGE }] })).ok).toBe(
@@ -47,7 +47,7 @@ describe('plan reply result', () => {
   });
 
   it('asks the change of each task it adds, and leaves the change of the plan optional', () => {
-    const asked = planReplyFor({ split: true, subtask: false, addTasksOnly: true });
+    const asked = planReplyFor({ split: true, subtask: false });
     const refused = readResult(asked, block({ reply: 'x', tasks: [TASK] }));
     expect(refused.ok === false && refused.errors).toEqual([expect.stringContaining('tasks.0.change')]);
     expect(readResult(asked, block({ reply: 'x', tasks: [{ ...TASK, change: CHANGE }] })).ok).toBe(true);
@@ -70,12 +70,6 @@ describe('plan reply result', () => {
     expect(fields({ split: true, subtask: false })).toEqual(expect.arrayContaining(['tasks', 'contract', 'keep']));
     expect(fields({ split: true, subtask: false })).not.toContain('needs');
     expect(fields({ split: true, subtask: true })).toContain('needs');
-  });
-
-  it('says the tasks are only the added ones for addTasksOnly', () => {
-    expect(resultPrompt(planReplyFor({ split: true, subtask: false, addTasksOnly: true }))).toContain(
-      'Only the tasks to add',
-    );
   });
 
   describe('partActions', () => {

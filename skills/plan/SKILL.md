@@ -114,10 +114,6 @@ No step runs now. You may only answer; or resume, and the run takes the change t
 
 The run already implemented part of this plan. Items already done stay done. In `plan`, give the whole checklist: keep every done item as it is, and add or change items only for what the message asks. Do not split the run into tasks.
 
-## Add tasks to a started split
-
-The tasks of this run already started or merged. Started and merged tasks and the decisions of the contract stay as they are. In `tasks`, give only the tasks to add, with their `contract` entries and `keep` lines, and no `plan`. A task you add may depend on a task that is already there.
-
 ## Answer a subtask
 
 Answer each question as a decision the subtask follows, in `decision`. When the tasks of the run are listed, you may act on the task list as `Act on the task list` says. When they are not listed, do not change the task list: send the decision only, or escalate what you cannot settle.

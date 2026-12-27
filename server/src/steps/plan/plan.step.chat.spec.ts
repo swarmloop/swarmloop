@@ -246,20 +246,8 @@ describe('plan step with a person message on a split run', () => {
     change: { type: 'feat', subject: 'Add the b task' },
   };
 
-  async function splitRun(status: string) {
-    const flow = await planned(
-      [
-        reply({
-          reply: 'Added b.',
-          summary: ['b'],
-          contract: [{ id: 'item-1', text: 'b uses a', owner: 'a' }],
-          tasks: [added],
-          keep: [],
-          covers: [['R1']],
-        }),
-      ],
-      { split: true },
-    );
+  async function splitRun(status: string, answer: Record<string, unknown>) {
+    const flow = await planned([reply({ reply: 'Done.', ...answer })], { split: true });
     const run = (await flow.runs.findRun(KEY))!;
     await flow.documents.putDocument(run, 'subtasks', `${JSON.stringify([task('a', status)])}\n`);
     await flow.documents.putDocument(run, 'contract', '- store UTC\n');
@@ -267,28 +255,48 @@ describe('plan step with a person message on a split run', () => {
     return flow;
   }
 
-  it('asks for added tasks only once a task started, and takes a reply that depends on a stored task', async () => {
-    const flow = await splitRun('running');
+  it('asks for the part actions once a task started, and keeps the checked change for the pass that follows', async () => {
+    const flow = await splitRun('running', { decision: 'b follows a', addTask: [added] });
     try {
       await flow.step();
       const prompt = flow.launched(0).prompt;
-      expect(prompt).toContain('give only the tasks to add');
-      expect(prompt).toContain('Only the tasks to add');
+      expect(prompt).toContain('- addTask (array of object, optional)');
+      expect(prompt).not.toContain('- plan (array of string');
       expect(await flow.store.pending(KEY)).toEqual([]);
       const tasks = JSON.parse((await flow.documents.latestBody(KEY, 'subtasks')) ?? '[]') as { id: string }[];
-      expect(tasks.map((item) => item.id)).toEqual(['a', 'b']);
+      expect(tasks.map((item) => item.id)).toEqual(['a']);
+      const changes = JSON.parse((await flow.documents.latestBody(KEY, 'planner_changes')) ?? '[]');
+      expect(changes).toMatchObject([
+        { key: 'message-1', source: 'The planner answered ana', answer: { decision: 'b follows a' } },
+      ]);
+      expect((await flow.store.read(KEY)).entries.map((entry) => entry.role)).toEqual(['person', 'planner']);
+    } finally {
+      await flow.app.close();
+    }
+  });
+
+  it('stores nothing for a reply without actions', async () => {
+    const flow = await splitRun('running', {});
+    try {
+      await flow.step();
+      expect(await flow.documents.latestBody(KEY, 'planner_changes')).toBeNull();
     } finally {
       await flow.app.close();
     }
   });
 
   it("keeps today's follow-up and definition while every task is only planned", async () => {
-    const flow = await splitRun('pending');
+    const flow = await splitRun('pending', {
+      summary: ['b'],
+      tasks: [added],
+      contract: [{ id: 'item-1', text: 'b uses a', owner: 'a' }],
+      keep: [],
+      covers: [['R1']],
+    });
     try {
       await flow.step();
       const prompt = flow.launched(0).prompt;
-      expect(prompt).not.toContain('give only the tasks to add');
-      expect(prompt).not.toContain('Only the tasks to add');
+      expect(prompt).not.toContain('- addTask (array of object, optional)');
       expect(prompt).toContain('- tasks (array of object, optional)');
     } finally {
       await flow.app.close();
