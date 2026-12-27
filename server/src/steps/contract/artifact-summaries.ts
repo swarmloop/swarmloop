@@ -1,7 +1,17 @@
 import type { ReviewResult } from '../../agent-result/definitions/review';
 import { legacyReview } from '../../agent-result/legacy/review';
 import { requirementsView } from '../../contract/documents/requirements-view';
+import { parsePipelineRefs } from '../pipeline/report/report';
 import { firstLine, listSummary } from './artifact';
+
+/** The summary of a pipeline_ref document: each watched ref, with the first 7 of its commit when it has one. */
+export function pipelineRefSummary(body: string): string {
+  const refs = parsePipelineRefs(body);
+  if (refs.length === 0) {
+    return firstLine(body);
+  }
+  return refs.map((item) => (item.sha ? `${item.ref} at ${item.sha.slice(0, 7)}` : item.ref)).join(', ');
+}
 
 /** The title of the requirements, or the first line of a body that is not a requirements record. */
 export function summarizeRequirements(body: string): string {

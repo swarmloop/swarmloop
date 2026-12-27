@@ -301,7 +301,8 @@ export async function backlogHarness(parallel = 3) {
       }
     },
   } as unknown as MergedFilesRecord;
-  const landing = new MergeLanding(host, record);
+  const names = { learnedRules: async () => [] } as unknown as RunNames;
+  const landing = new MergeLanding(host, record, names);
   const merge = new BacklogMerge(backlogs, runs, repositoryOrigins, host, commands, events, landing);
   const epics = { held: new Set<string>() };
   const rebases = new MainRebaseSend(commands, commandRows, events, db.clock);

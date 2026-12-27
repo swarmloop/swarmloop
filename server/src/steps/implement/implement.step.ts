@@ -86,6 +86,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     ARTIFACTS.questionParts,
     ARTIFACTS.needs,
     ARTIFACTS.gitRulesNote,
+    ARTIFACTS.learnedGitRules,
     ARTIFACTS.starterTaken,
     ARTIFACTS.requirementList,
     ARTIFACTS.plannerChanges,
@@ -186,7 +187,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     if ('stop' in work) {
       return work.stop;
     }
-    return concluded(this.gitRules, input, ctx, start, work.followed, work.assumed);
+    return concluded(this.gitRules, this.runNames, input, ctx, start, work.followed, work.assumed);
   }
 
   /** Every agent launch of the visit: the first, its answers, the render follow-up and the reruns after red checks. */

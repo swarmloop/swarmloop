@@ -25,6 +25,7 @@ import { RunReport } from '../shared/reports/run-report';
 import { StaleReview } from '../shared/review-rounds/stale-review';
 import { MergeRequestTemplate, type Summary } from './template';
 import { mergeRequestTrees, type Tree } from './trees';
+import type { LearnedRules } from '../../git/naming/learned-rules';
 import { deliveredList } from './delivery';
 import { deliveryOf, toPublish } from '../contract/delivery-list';
 import type { RunEntity } from '../../history/entities';
@@ -85,6 +86,7 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
       return nothingToMergeResult(opened.startedAt, await this.implementation(ctx));
     }
     const branch = await this.runNames.branchOf(opened.run, repos);
+    const learned = await this.runNames.learnedRules(opened.run);
     const trees = await mergeRequestTrees(
       {
         config: this.config,
@@ -97,6 +99,7 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
       branch,
       baseBranch(opened.run.prompt),
       client,
+      learned,
     );
     // The review judged every repository of the run, so its gate is checked against all of them, read ones too.
     const built = await this.summary(
@@ -113,10 +116,11 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
     const { opened: done, unavailable } = await ctx.activity(
       'Open merge request',
       () =>
-        this.ensure(bodies.trees, (repo) => this.runNames.title(opened.run, repo), {
+        this.ensure(bodies.trees, (repo, rules) => this.runNames.title(opened.run, repo, rules), {
           skip,
           client,
           run: opened.run,
+          learned,
         }),
       ({ opened: items }) =>
         items.map(({ tree, record }) => `!${record.iid} ${tree.existing ? 'reused' : 'created'}`).join(', '),
@@ -193,8 +197,8 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
 
   private async ensure(
     trees: Tree[],
-    title: (repo: string) => Promise<string>,
-    { skip, client, run }: { skip: boolean; client: CodeHost; run: RunEntity },
+    title: (repo: string, learned: LearnedRules[]) => Promise<string>,
+    { skip, client, run, learned }: { skip: boolean; client: CodeHost; run: RunEntity; learned: LearnedRules[] },
   ): Promise<{ opened: { tree: Tree; record: MergeRequestRecord }[]; unavailable: boolean }> {
     const results = await Promise.all(
       trees.map(async (tree) => {
@@ -211,15 +215,19 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
         }
         try {
           // A title the host refuses is answered once: the title is rendered again from the answer for the second try.
-          const created = await this.refusal.guard({ run, repo: tree.repo, repos: [tree.repo] }, 'title', async () =>
-            client.openMergeRequest({
-              project: tree.project,
-              source: tree.branch,
-              target: tree.target,
-              title: await title(tree.repo),
-              summary: tree.summary,
-              draft: true,
-            }),
+          const created = await this.refusal.guard(
+            { run, repo: tree.repo, repos: [tree.repo] },
+            'title',
+            learned,
+            async (rules) =>
+              client.openMergeRequest({
+                project: tree.project,
+                source: tree.branch,
+                target: tree.target,
+                title: await title(tree.repo, rules),
+                summary: tree.summary,
+                draft: true,
+              }),
           );
           return {
             tree,

@@ -1,8 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
+import { commitFiles } from '../../../git/repo.spec-helpers';
+import { formatLearned } from '../../../git/naming/learned-rules';
 import type { RunEntity } from '../../../history/entities';
 import { git } from '../../../testing/git-fixture';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -26,13 +28,12 @@ beforeEach(() => {
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+/** A repository whose files are committed: naming reads the commit its worktree stands on. */
 function tree(repo: string, files: Record<string, string> = {}, branch = 'main', key = KEY): void {
   const path = join(dir, 'worktrees', key, repo);
   mkdirSync(path, { recursive: true });
   git(path, ['init', '-b', branch]);
-  for (const [name, body] of Object.entries(files)) {
-    writeFileSync(join(path, name), body);
-  }
+  commitFiles(path, { 'README.md': 'x\n', ...files });
 }
 
 function names(
@@ -47,6 +48,7 @@ function names(
       latestBody: async (_key: string, kind: string) => bodies[kind] ?? null,
       latestDocument: async (_key: string, kind: string) =>
         kind in bodies ? { id: Object.keys(bodies).indexOf(kind), body: bodies[kind] } : null,
+      bodiesOfKind: async (_runId: number, kind: string) => (kind in bodies ? [bodies[kind]] : []),
       putDocument: async (_run: RunEntity, kind: string, body: string) => {
         bodies[kind] = body;
       },
@@ -128,6 +130,18 @@ describe('RunNames.commitMessage', () => {
     );
     const both = names({ plan_result: JSON.stringify(plan), implementation_result: JSON.stringify(implemented) });
     expect(await both.service.commitMessage(run, 'api')).toBe('feat: Plan subject');
+  });
+
+  it('names the commit by a learned rule that the commit does not hold yet', async () => {
+    tree('api', CONVENTIONAL);
+    const learned = formatLearned({ rules: { commit: '[{ticket} ]{subject}' }, was: { api: {} } });
+    expect(await names({ learned_git_rules: learned }).service.commitMessage(run, 'api')).toBe('PROJ-7 Ship the field');
+  });
+
+  it('does not name the commit by a learned rule once the committed value moved on', async () => {
+    tree('api', { ...CONVENTIONAL, ...manifest({ commit: '{subject}!' }) });
+    const learned = formatLearned({ rules: { commit: '[{ticket} ]{subject}' }, was: { api: {} } });
+    expect(await names({ learned_git_rules: learned }).service.commitMessage(run, 'api')).toBe('Ship the field!');
   });
 
   it('makes a follow-up commit a fix unless implement named a type', async () => {

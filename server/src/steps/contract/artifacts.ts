@@ -32,9 +32,14 @@ import { reviewReportCodec } from '../../agent-result/review-report-codec';
 import { reviewDefinition, reviewStoredDefinition, type ReviewResult } from '../../agent-result/definitions/review';
 import { resultArtifactCodec } from '../../agent-result/result-codec';
 import { PLAN_CHAT_KIND, readPlanChat, type PlanChatLog } from '../../contract/backlog/plan-chat';
-import { pipelineRefSummary } from './pipeline-ref-summary';
 import { deliverySummary, formatDelivery, parseDelivery } from './delivery-list';
-import { summarizePipeline, summarizeRequirements, summarizeReviewResult } from './artifact-summaries';
+import {
+  pipelineRefSummary,
+  summarizePipeline,
+  summarizeRequirements,
+  summarizeReviewResult,
+} from './artifact-summaries';
+import { GIT_ARTIFACTS } from './artifacts-git';
 import {
   artifact,
   artifactFamily,
@@ -208,26 +213,7 @@ export const ARTIFACTS = {
     codec: jsonArrayCodec<KeepLine>(),
     summarize: (lines) => listSummary(lines.length, 'kept capabilities', lines[0]?.capability),
   }),
-  // The branch name of each repository, stored by the branch step (which declares it when it writes it); every later step reads it.
-  branchNames: artifact('branch_names', {
-    writers: [],
-    external: true,
-    readers: ['implement', 'implement-improve', 'commit', 'merge-request', 'pipeline'],
-    summarize: firstLine,
-  }),
-  // What a host said when it refused a push or a title, and the refused name; the implement step answers it once.
-  gitRefusal: artifact('git_refusal', {
-    writers: [],
-    external: true,
-    readers: ['implement'],
-    summarize: firstLine,
-  }),
-  // The git rules the agent learned and the server could not write into the repository; the merge request ends with them.
-  gitRulesNote: artifact('git_rules_note', {
-    writers: ['implement', 'implement-improve'],
-    readers: ['merge-request'],
-    summarize: firstLine,
-  }),
+  ...GIT_ARTIFACTS,
   pipelineRef: artifact('pipeline_ref', {
     writers: ['commit', 'implement'],
     readers: ['branch', 'commit', 'implement', 'pipeline'],

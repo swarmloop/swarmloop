@@ -15,10 +15,11 @@ import { ciState, projectHasCi, readCi } from '../publishing/ci-reading';
 import { mergeHow } from '../publishing/merge-method';
 import { RepositoryOrigins } from './repository-origins';
 import { RunNames } from '../reports/run-names';
+import type { LearnedRules } from '../../../git/naming/learned-rules';
 
 type MergeRequestRef = Pick<MergeRequestRecord, 'project' | 'iid'>;
 type HostRun = { codeHost: string; startedBy: string | null };
-type MergeRun = HostRun & Pick<RunEntity, 'key' | 'parentRunId' | 'taskId' | 'title'>;
+type MergeRun = HostRun & Pick<RunEntity, 'id' | 'key' | 'parentRunId' | 'taskId' | 'title'>;
 
 /** A failed job of a main: its name, its log and where the whole run is on the host. */
 interface FailedJob {
@@ -149,9 +150,16 @@ export class RepositoryHost {
   }
 
   /** Merges a request of a task, guarded by its head commit, with the method the repository allows; the commit it made. */
-  async merge(run: MergeRun, repo: string, taskTitle: string, request: MergeRequestRef, head: string): Promise<string> {
+  async merge(
+    run: MergeRun,
+    repo: string,
+    taskTitle: string,
+    request: MergeRequestRef,
+    head: string,
+    learned?: LearnedRules[],
+  ): Promise<string> {
     const host = await this.hosts.hostFor(run);
-    const how = await mergeHow(host, request.project, await this.names.taskTitle(run, repo, taskTitle));
+    const how = await mergeHow(host, request.project, await this.names.taskTitle(run, repo, taskTitle, learned));
     return (await host.mergeMergeRequest(request.project, request.iid, head, how)).sha;
   }
 
