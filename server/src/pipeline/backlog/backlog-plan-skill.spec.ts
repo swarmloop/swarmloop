@@ -157,10 +157,12 @@ describe('the backlog-plan skill', () => {
       'A rule broken a second time gets first a check task that lists every place it finds, and the fix covers them all.',
       'The first proposal for a new project follows the order of the planner core',
       'For an existing repository the map task is written from the code as it stands',
+      'each mechanism names every place that does its job today, its owner first.',
       "Every other task of that repository depends on it, except the repository's environment task, which the map task of a new repository depends on.",
     ]) {
       expect(skill).toContain(sentence);
     }
+    expect(skill).not.toContain('`finding:`');
   });
 
   it.each(['implement', 'implement-improve'])('%s holds the brief rules once, for every task', (name) => {
