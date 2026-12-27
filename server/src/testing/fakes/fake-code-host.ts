@@ -146,6 +146,7 @@ export class FakeCodeHost extends FakeCodeHostCi {
 
   openMergeRequest(draft: MergeRequestDraft): Answer<'openMergeRequest'> {
     this.guard();
+    this.writes.push('openMergeRequest');
     this.openAsks += 1;
     if (this.refusal) {
       return Promise.reject(new FetchFailed(this.refusal));
@@ -169,12 +170,14 @@ export class FakeCodeHost extends FakeCodeHostCi {
 
   setDraft(_project: string, iid: number, draft: boolean): Answer<'setDraft'> {
     this.guard();
+    this.writes.push(`setDraft !${iid}`);
     this.request(iid).draft = draft;
     return Promise.resolve();
   }
 
   updateMergeRequest(_project: string, iid: number, summary: string): Answer<'updateMergeRequest'> {
     this.guard();
+    this.writes.push(`updateMergeRequest !${iid}`);
     this.request(iid).summary = summary;
     return Promise.resolve();
   }
@@ -245,6 +248,7 @@ export class FakeCodeHost extends FakeCodeHostCi {
    */
   mergeMergeRequest(_project: string, iid: number, _head?: string, how?: MergeHow): Answer<'mergeMergeRequest'> {
     this.guard();
+    this.writes.push(`mergeMergeRequest !${iid}`);
     const method = how?.method ?? 'squash';
     if (!(this.settings.mergeMethods ?? DEFAULT_MERGE_METHODS).includes(method)) {
       return Promise.reject(new FetchFailed(`the repository does not allow a ${method} merge`));
@@ -314,15 +318,15 @@ export class FakeCodeHost extends FakeCodeHostCi {
     this.landed.push({ iid, head, tip, testedOnTop: testedOnTop && this.ci.passed(head, source) });
   }
 
-  /** The request is closed on the host, as the code host answers a close. */
   closeMergeRequest(_project: string, iid: number): Answer<'closeMergeRequest'> {
     this.guard();
-    this.closeRequest(iid);
+    this.writes.push(`closeMergeRequest !${iid}`);
     return Promise.resolve();
   }
 
   deleteBranch(): Answer<'deleteBranch'> {
     this.guard();
+    this.writes.push('deleteBranch');
     return Promise.resolve();
   }
 

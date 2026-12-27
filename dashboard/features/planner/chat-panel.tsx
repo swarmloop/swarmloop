@@ -1,11 +1,11 @@
 'use client';
 
-import type { ReactElement } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { BacklogChat, useBacklog, useBacklogChat, useBacklogs, useDecisions } from '../backlogs';
-import { SidePanelSlot } from '../shell';
+import { SidePanelSlot, useSidePanel } from '../shell';
 import { BacklogSwitch } from './backlog-switch';
 import { usePlannerTarget } from './use-planner-dot';
 
@@ -21,10 +21,19 @@ export function PlannerPanel(): ReactElement {
 
 function PlannerContent({ about }: { about: string | null }): ReactElement {
   const name = usePlannerTarget();
-  const { backlogs } = useBacklogs();
+  const { backlogs, loaded } = useBacklogs();
+  const { panel, openPlanner } = useSidePanel();
+  const names = backlogs.map((backlog) => backlog.name);
+  const opened = panel?.kind === 'planner' ? panel.backlog : null;
+  const unlisted = loaded && opened !== null && !names.includes(opened);
+  // A panel that names a backlog the list does not hold (a deleted one) moves to the target in its address, so the
+  // header chip and the chat show the same backlog as the address does. A task of the deleted backlog stays behind.
+  useEffect(() => {
+    if (unlisted) openPlanner({ backlog: name, about: null }, { replace: true });
+  }, [unlisted, name, openPlanner]);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, height: '100%', p: 2, minWidth: 0 }}>
-      {name === null ? null : <BacklogSwitch names={backlogs.map((backlog) => backlog.name)} selected={name} />}
+      {name === null ? null : <BacklogSwitch names={names} selected={name} />}
       {name === null ? (
         <Typography color="text.secondary">There is no backlog to talk to yet.</Typography>
       ) : (

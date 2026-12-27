@@ -42,7 +42,7 @@ import { TaskWriteLog, touching, type TaskWriteListener } from './task-writes';
 export type { BacklogTaskRecord };
 
 /** A backlog as stored, with its deletion mark: what the pass and a new name's check read, marked or not. */
-export interface StoredBacklog {
+interface StoredBacklog {
   record: BacklogRecord;
   deleting: boolean;
 }

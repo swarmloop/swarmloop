@@ -1,9 +1,10 @@
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
-/** One time a test failed and then passed on the same code. A record is never changed or removed. */
+/** One time a test failed and then passed on the same code. A record is never changed; it goes only with its run, when the run is removed. */
 @Entity('flaky_tests')
 @Index('IDX_flaky_tests_project_test', ['project', 'test'])
 @Index('IDX_flaky_tests_repository_created', ['repository', 'createdAt'])
+@Index('IDX_flaky_tests_run_id', ['runId'])
 export class FlakyTestEntity {
   @PrimaryGeneratedColumn()
   id!: number;

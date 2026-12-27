@@ -196,6 +196,27 @@ describe('RunRemoval', () => {
     }
   });
 
+  it('remove deletes the flaky-test records of the run and leaves those of another run', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const removed = await seed(db, 'run-1');
+      const kept = await seed(db, 'run-2');
+      const data = db.app.get(DataSource);
+      for (const run of [removed, kept]) {
+        await data.query(
+          `INSERT INTO flaky_tests (run_id, project, repository, test, ref, seed, failed_log, passed_log, created_at)
+           VALUES ($1, 'org/web', 'web', 'a flaky check', 'main', NULL, 'failed', 'passed', '2026-12-20T10:00:00.000Z')`,
+          [run.key],
+        );
+      }
+      await db.app.get(RunRemoval).remove(removed);
+      const rows: Array<{ run_id: string }> = await data.query('SELECT run_id FROM flaky_tests');
+      expect(rows.map((row) => row.run_id)).toEqual([kept.key]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('remove deletes the ci_jobs rows of the run and leaves those of another run', async () => {
     const db = await repositoryDatabase();
     try {

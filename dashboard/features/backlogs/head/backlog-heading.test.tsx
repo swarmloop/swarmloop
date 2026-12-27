@@ -8,7 +8,7 @@ import { deleteBacklog, getBacklogFigures } from '../../../lib/endpoints/backlog
 import { backlogFiguresView } from '../../../test/fixtures/backlog-figures-fixtures';
 import { backlogChatView, backlogView, milestone } from '../../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
-import { LiveBridgeProvider, useBacklogFigures } from '../../shell';
+import { LiveBridgeProvider, SidePanelProvider, useBacklogFigures } from '../../shell';
 import { BacklogHeading } from './backlog-heading';
 
 vi.mock('./repository-chip', () => ({
@@ -55,7 +55,9 @@ function Wrapper({ children }: { children: ReactNode }) {
   return (
     <QueryWrapper>
       <LiveBridgeProvider>
-        <ListHeld>{children}</ListHeld>
+        <SidePanelProvider>
+          <ListHeld>{children}</ListHeld>
+        </SidePanelProvider>
       </LiveBridgeProvider>
     </QueryWrapper>
   );
@@ -110,7 +112,7 @@ describe('BacklogHeading', () => {
     expect(screen.getByText('Delete backlog swarmloop?')).toBeTruthy();
     expect(
       screen.getByText(
-        'Deleting swarmloop also deletes 2 milestones, 14 tasks with their runs, the planner chat with 5 messages and the $12.50 all-time cost in the totals. 2 runs are at work now and will be stopped. Merged code stays in the repositories. This cannot be undone.',
+        "Deleting swarmloop also deletes 2 milestones, 14 tasks with their runs, the planner chat with 5 messages and the $12.50 all-time cost in the totals. 2 runs are at work now and will be stopped. Only swarmloop's own data on this machine is deleted; the repositories, branches and merge requests on the code host stay as they are. This cannot be undone.",
       ),
     ).toBeTruthy();
   });
@@ -120,7 +122,7 @@ describe('BacklogHeading', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete backlog' }));
     expect(
       screen.getByText(
-        'Deleting swarmloop also deletes 2 milestones, 14 tasks with their runs, the planner chat with 5 messages and the $0 all-time cost in the totals. Merged code stays in the repositories. This cannot be undone.',
+        "Deleting swarmloop also deletes 2 milestones, 14 tasks with their runs, the planner chat with 5 messages and the $0 all-time cost in the totals. Only swarmloop's own data on this machine is deleted; the repositories, branches and merge requests on the code host stay as they are. This cannot be undone.",
       ),
     ).toBeTruthy();
   });
@@ -136,6 +138,14 @@ describe('BacklogHeading', () => {
     const list = backlogFiguresView();
     await deleteWithListLeft({ ...list, backlogs: list.backlogs.filter((entry) => entry.backlog !== view.name) });
     await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs/inshop-crm-legacy-rewrite'));
+  });
+
+  it('moves an open planner of the deleted backlog to the default one, in the same address', async () => {
+    window.history.replaceState(null, '', `/backlogs/${view.name}?planner=${view.name}`);
+    const list = backlogFiguresView();
+    await deleteWithListLeft({ ...list, backlogs: list.backlogs.filter((entry) => entry.backlog !== view.name) });
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs/inshop-crm-legacy-rewrite'));
+    expect(window.location.search).toBe('?planner=inshop-crm-legacy-rewrite');
   });
 
   it('opens the backlog list after the confirm when none is left', async () => {

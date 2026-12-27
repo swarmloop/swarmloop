@@ -17,7 +17,13 @@ export const BACKLOG = 'shop';
 const ROUNDS = 40;
 
 /** The files each task writes: a and c change the same one. */
-export const FILES: Record<string, string> = { a: 'src/shared.ts', b: 'src/b.ts', c: 'src/shared.ts', d: 'src/d.ts' };
+export const FILES: Record<string, string> = {
+  a: 'src/shared.ts',
+  b: 'src/b.ts',
+  c: 'src/shared.ts',
+  d: 'src/d.ts',
+  e: 'src/e.ts',
+};
 
 /** A whole-flow world: the flow harness, the project of the demo origin and the default branch the demo repository merges to. */
 export interface FlowWorld {

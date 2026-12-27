@@ -208,10 +208,11 @@ export class RunCommandsService {
   }
 
   /**
-   * Removes a run and everything of it. With `closeRequests`, its open merge requests, and those of its parts, close
-   * first and strictly: a close that fails keeps the run, so the removal is tried again. Without it they stay open.
+   * Removes a run and everything of it. An epic's parts go with it, and their open merge requests close first, as a
+   * removal always closed them. With `keepRequests` no merge request closes: the parts go without the close, and the
+   * run's own requests stay open.
    */
-  async remove(key: string, closeRequests = false): Promise<RemovedRunView> {
+  async remove(key: string, keepRequests = false): Promise<RemovedRunView> {
     try {
       assertKey(key);
     } catch (error) {
@@ -222,11 +223,9 @@ export class RunCommandsService {
     if (stopped.exitCode !== 0) {
       throw new ConflictException(stopped.message);
     }
-    if (closeRequests) {
-      await this.closing.closeOwn(run);
-    }
     if (isEpic(run)) {
-      await this.closing.removeAll(run, closeRequests);
+      if (keepRequests) await this.subtasks.removeAll(run);
+      else await this.closing.removeAll(run);
     }
     await this.folders.remove(key);
     await this.runs.remove(run);

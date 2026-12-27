@@ -7,7 +7,8 @@ import type { BacklogRecord } from '../../../history/backlog/writers';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import type { CommandService } from '../../commands/command.service';
 import { PlaceKeeper } from '../../places/place-keeper';
-import { activeBacklog, backlogHarness, deletesOver, withBacklogHarness } from '../main/backlog.spec-helpers';
+import { activeBacklog, deletesOver, withBacklogHarness } from '../main/backlog.spec-helpers';
+import type { backlogHarness } from '../main/backlog.spec-helpers';
 import { BacklogActionSupport } from './action-support';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;
@@ -53,7 +54,7 @@ describe('BacklogDeletes', () => {
       await expect(deletes.mark('ada', 'one')).rejects.toThrow(NotFoundException);
     }));
 
-  it('stops the running run, then removes it with its merge requests closed first, and purges the backlog', () =>
+  it('stops the running run, then removes it with its merge requests kept open, and purges the backlog', () =>
     withBacklogHarness(async (h) => {
       const { id } = await activeBacklog(h);
       await runOf(h, 'run-a', id, true);
@@ -63,8 +64,27 @@ describe('BacklogDeletes', () => {
       deletes.resume(await markedOf(h));
       await backgroundWork.settled();
 
-      expect(calls).toEqual(['stop run-a {}', 'remove run-a {"closeRequests":true}']);
+      expect(calls).toEqual(['stop run-a {}', 'remove run-a {"keepRequests":true}']);
       expect(await h.backlogs.storedBacklog('one')).toBeNull();
+    }));
+
+  it('stops a waiting run and an epic waiting on its running part before the first removal', () =>
+    withBacklogHarness(async (h) => {
+      const { id } = await activeBacklog(h);
+      await runOf(h, 'run-w', id, false);
+      await runOf(h, 'epic-d', id, false);
+      const epic = (await h.runs.findRun('epic-d')) as RunEntity;
+      await h.runs.openSubtask('part-d', epic.id, 'd', 'ada');
+      await h.runs.change('part-d', (row) => (row.status = 'running'));
+      const calls: string[] = [];
+      const deletes = removals(h, calls);
+      await deletes.mark('ada', 'one');
+      deletes.resume(await markedOf(h));
+      await backgroundWork.settled();
+
+      const firstRemove = calls.findIndex((call) => call.startsWith('remove'));
+      expect(calls.slice(0, firstRemove).sort()).toEqual(['stop epic-d {}', 'stop run-w {}']);
+      expect(calls.filter((call) => call.startsWith('remove'))).toHaveLength(2);
     }));
 
   it('leaves the mark when a removal fails, and the next resume finishes the removal', () =>

@@ -7,7 +7,6 @@ import { rows } from '../../database/raw-query';
 import { transaction } from '../../database/transaction';
 import { addToQuarter, addToTotals, PLANNER_STEP, scopesOf } from '../../kept-figures/figure-writes';
 import { AgentStepEntity } from '../../visits/agent-step.entity';
-import { AgentExchangeEntity } from '../../agent-calls/agent-exchange.entity';
 import { NOW, seedBacklog, task, withBacklogs } from '../backlog.repository.spec-helpers';
 import type { BacklogRepository } from '../backlog.repository';
 import type { repositoryDatabase } from '../../repository.spec-helpers';
@@ -198,7 +197,7 @@ describe('purgeBacklog', () => {
     }));
 
   it('refuses while a run of the backlog is stored, and removes nothing', () =>
-    withBacklogs(async (backlogs, db) => {
+    withBacklogs(async (backlogs) => {
       const shop = await seedBacklog(backlogs, 'shop');
       const saved = await backlogs.saveTask(task(shop.id as number, 'one'));
       const stored = await backlogs.storedBacklog('shop');
