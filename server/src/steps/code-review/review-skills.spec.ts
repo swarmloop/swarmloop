@@ -186,6 +186,24 @@ describe('the review skills and the architecture standard', () => {
     expect(text).toContain('a difference of kind `security` has a new-code test that shows the refusal');
   });
 
+  it('has the requirements reviewer judge a point the requirements replace by them, never as missing', () => {
+    const text = skill('requirements');
+    expect(text).toContain('check every point against the diff');
+    expect(text).toContain('naming each missing point in a return');
+    expect(text).toContain(
+      'A point that the requirements replace (another way to run or host the project, no containers at all, no license) is judged by what the requirements say and is never returned as missing.',
+    );
+  });
+
+  it('points the requirements reviewer to a base that holds the compose run points it returns when missing', () => {
+    const base = readFileSync(join(__dirname, '../../../../skills/implement/project-base.md'), 'utf8');
+    expect(base).toContain('an image that runs it in production mode and not as root');
+    expect(base).toContain('with a health check and a volume for what it keeps');
+    expect(base).toContain('one CI job starts the compose file and checks that the project answers');
+    expect(base).toContain('with `docker compose up` as the first way to run it');
+    expect(base).toContain('`docker compose --profile domain up` and one setting, `DOMAIN`');
+  });
+
   it('has the code review check access against closed-by-default and access-matrix, not the neighbours', () => {
     const text = skill('code');
     expect(text).toContain(`against the rules \`closed-by-default\` and \`access-matrix\` of ${standard}`);
