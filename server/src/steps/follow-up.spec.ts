@@ -234,6 +234,17 @@ describe('return follow-ups', () => {
       '\nFiles outside the plan:\nparser.test.ts',
     );
     expect(reviewResume('code', '', '')).not.toContain('Files outside the plan');
+    const decided = [
+      { heading: 'Findings the planner ruled out', body: '- requirements, 2026-01-01: It does not hold.' },
+    ];
+    expect(reviewResume('code', '', '', undefined, null, null, undefined, [], decided)).toContain(
+      '\nFindings the planner ruled out:\n- requirements, 2026-01-01: It does not hold.',
+    );
+    expect(reviewResume('code', '', '')).not.toContain('Findings the planner ruled out');
+    expect(reviewContinue('code', undefined, decided)).toContain(
+      '\nFindings the planner ruled out:\n- requirements, 2026-01-01: It does not hold.',
+    );
+    expect(reviewContinue('code')).not.toContain('Findings the planner ruled out');
     expect(reviewContinue('code')).toContain('You were interrupted before the decision');
     expect(reviewContinue('code')).toContain('Do not start over');
     expect(reviewContinue('code')).not.toContain('Do not run git');

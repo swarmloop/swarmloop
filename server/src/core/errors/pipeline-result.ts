@@ -1,6 +1,6 @@
 import { ERROR_CODES, type ErrorCode } from '../../contract/reasons/error-codes';
 import type { PhaseName, StepName } from '../../contract/steps/steps';
-import { PHASES, PHASE_STEPS, STEPS } from '../../contract/steps/steps';
+import { PHASES, PHASE_STEPS, STEPS, STORED_REVIEW_STEPS } from '../../contract/steps/steps';
 
 export interface PipelineResult {
   exitCode: number;
@@ -102,8 +102,23 @@ export function loopMark(body: string | null | undefined): number {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
+/**
+ * Visits of `step` from the mark onward that count against its limit. A code-review visit counts only when it ran a
+ * reviewer: the reviewers' rows come before the visit's own row, so a visit that only took the planner's answers has none.
+ */
 export function countedVisits(stats: { id: number; step: string }[], step: string, mark: number): number {
-  return stats.filter((item) => item.step === step && item.id > mark).length;
+  let counted = 0;
+  let ranReviewer = false;
+  for (const item of stats) {
+    if (STORED_REVIEW_STEPS.includes(item.step)) {
+      ranReviewer = true;
+    } else if (item.step === step) {
+      const ran = step !== 'code-review' || ranReviewer;
+      if (ran && item.id > mark) counted += 1;
+      ranReviewer = false;
+    }
+  }
+  return counted;
 }
 
 /** Failed visits of this step from the mark onward. The visit recorded as the mark still counts. */

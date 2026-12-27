@@ -78,6 +78,8 @@ interface RoundInput {
   keep: KeepLine[] | null;
   /** The files the change touches outside the task's own files or its plan; the prompt lists them. */
   outside: string[];
+  /** The findings the run's planner ruled out, which every reviewer prompt lists as decided. */
+  decided: { heading: string; body: string }[];
   /** True while an epic's resolution of its own rebase conflict is being judged. */
   round?: boolean;
   auto: boolean | undefined;
@@ -247,6 +249,7 @@ function reviewJob(
                 ...planSection,
                 ...(changes ? [changes] : []),
                 ...outsideSection(input.outside),
+                ...input.decided,
                 ...starterSection,
               ],
               input.returned,
@@ -301,5 +304,6 @@ function reviewJob(
     outside: input.outside,
     check,
     mayAsk: asks,
+    decided: input.decided,
   };
 }
