@@ -121,12 +121,10 @@ describe('the live figures equal those of a server just started on the same data
   /** The live views against those of the app started again on the same database at the same instant. */
   async function expectFresh(): Promise<void> {
     const held = new Map(live.views);
-    const instant = app.clock.now();
     live.close();
     // The runs the scenario holds are held by fake claims: the startup pass would settle them as the runs of a dead process.
     jest.spyOn(Reconciler.prototype, 'start').mockResolvedValue(undefined);
     app = await app.restart();
-    app.clock.advance(instant - app.clock.now());
     jest.spyOn(app.pipeline, 'claimed').mockImplementation((key) => scenario.held.has(key));
     await app.settled();
     const reads = new RouteReads(app);
