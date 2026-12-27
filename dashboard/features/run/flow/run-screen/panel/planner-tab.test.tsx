@@ -257,4 +257,11 @@ describe('PlannerTab', () => {
     expect(screen.getByText('split it')).toBeInTheDocument();
     expect(getConversation).toHaveBeenCalledTimes(1);
   });
+
+  it('leaves 16 px between the feed and the message box, so the field label touches nothing above it', async () => {
+    render(planner(flowWith({ entries: [entry('m1', 'person', 'split it')] })), { wrapper: Wrapper });
+    await screen.findByRole('textbox', { name: 'Message to the planner' });
+
+    expect(screen.getByRole('log').parentElement?.parentElement).toHaveStyle({ gap: '16px' });
+  });
 });

@@ -426,6 +426,8 @@ describe('BacklogChat message box', () => {
       />,
     );
     expect(screen.getByText('about b04')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Chat' })).toHaveStyle({ gap: '16px' });
+    expect(screen.getByText('about b04').parentElement?.parentElement).toHaveStyle({ marginBottom: '8px' });
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Message to the planner' }), {
       target: { value: 'Split it' },

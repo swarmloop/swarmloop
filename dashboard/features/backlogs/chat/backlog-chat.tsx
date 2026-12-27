@@ -99,7 +99,7 @@ export function BacklogChat({
     <Box
       component="section"
       aria-label="Chat"
-      sx={{ height: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}
+      sx={{ height: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}
     >
       <FeedLog count={rows.length}>{rows.map(draw)}</FeedLog>
       {error ? (

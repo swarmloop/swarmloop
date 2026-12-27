@@ -36,7 +36,7 @@ const reason = (cause: unknown, fallback: string): string => (cause instanceof E
 
 /** A form's fields and its button: one column on a phone, one row from 900 px. */
 const formSx = (phone: boolean): SxProps<Theme> =>
-  phone ? { display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 1 } : { display: 'flex', gap: 1 };
+  phone ? { display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 2 } : { display: 'flex', gap: 1 };
 
 /** The submit button in a row that wraps, so a row of buttons that does not fit wraps as a row. */
 function ButtonRow({ children }: { children: ReactNode }): ReactElement {

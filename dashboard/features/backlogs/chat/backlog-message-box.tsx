@@ -57,7 +57,7 @@ export function BacklogMessageBox({
   return (
     <Box sx={{ display: 'grid', gap: 1 }}>
       {about !== null && chip ? (
-        <Box>
+        <Box sx={{ mb: 1 }}>
           <Chip size="small" label={`about ${about}`} onDelete={() => setChip(false)} />
         </Box>
       ) : null}
