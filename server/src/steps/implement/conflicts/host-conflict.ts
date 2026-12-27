@@ -12,7 +12,7 @@ import type { StepResult } from '../../contract/step-contract';
 import type { ModelStepContext } from '../../agent-step';
 import { hostConflictPrompt } from '../implement.prompts';
 import { resolvedResult, type RebaseDeps } from './rebase-resolved';
-import { takeAnswer } from '../asking/question';
+import { takeAnswers } from '../asking/question';
 
 /** The base tips the run recorded as `<repo>@<sha>`, sorted, or 'unknown' when none is recorded. */
 function baseText(tips: Record<string, string> | null): string {
@@ -30,7 +30,7 @@ export async function settleHostConflict(
   ctx: ModelStepContext,
   names: string[],
   text: string,
-  answer: PlanChatEntry | null = null,
+  answers: PlanChatEntry[] = [],
 ): Promise<StepResult> {
   const { run } = ctx.opened;
   const mounts = mountsForStep(root(deps.config), run.key, names, run.targetPath);
@@ -47,7 +47,7 @@ export async function settleHostConflict(
   const workplace = await agentWorkplace(
     deps.environments,
     place,
-    `${hostConflictPrompt({ repos: names, conflict: text, requirements, base: baseText(run.baseTips), answer })}\n`,
+    `${hostConflictPrompt({ repos: names, conflict: text, requirements, base: baseText(run.baseTips), answers })}\n`,
   );
   const resolved = await ctx.launch({
     ...workplace,
@@ -56,7 +56,7 @@ export async function settleHostConflict(
     resume: false,
     result: rebaseResolution,
   });
-  await takeAnswer(deps.chat, run.key, answer);
+  await takeAnswers(deps.chat, run.key, answers);
   await ctx.write(ARTIFACTS.rebaseResolutionResult, resolved.resultValue as RebaseResolutionResult);
   return resolvedResult(deps, ctx, mounts, '- resolved the conflict the code host reported\n');
 }

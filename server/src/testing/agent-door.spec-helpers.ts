@@ -3,6 +3,7 @@ import { memoryAgentSteps } from './memory-agent-steps';
 import { RunStop } from '../agent/run/stop';
 import { AppConfig } from '../config/env/env';
 import { Clock } from '../core/clock';
+import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { AgentStepRepository } from '../history/visits/agent-step.repository';
 import { RunRepository } from '../history/runs/run.repository';
@@ -39,6 +40,7 @@ export function doorAround(
     app.get(AgentCallTextRepository),
     app.get(AgentStepRepository),
     app.get(QuestionHolds),
+    app.get(PlanChatStore),
   );
 }
 

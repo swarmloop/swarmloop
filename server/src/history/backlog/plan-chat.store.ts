@@ -28,6 +28,13 @@ export function pendingQuestionsOf(log: Pick<PlanChatLog, 'entries'>): PlanChatE
     .sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/** The questions the planner escalated that wait for the person's answer in a read chat, oldest first. */
+export function pendingEscalationsOf(log: Pick<PlanChatLog, 'entries'>): PlanChatEntry[] {
+  return log.entries
+    .filter((entry) => entry.kind === 'escalation' && entry.state === 'pending')
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
 /** The plan chat of a run: its entries and plan revisions, written one after another per run. */
 @Injectable()
 export class PlanChatStore {
@@ -94,16 +101,15 @@ export class PlanChatStore {
 
   /** The questions the planner escalated that wait for the person's answer, oldest first. */
   async pendingEscalations(key: string): Promise<PlanChatEntry[]> {
-    const { entries } = await this.read(key);
-    return entries
-      .filter((entry) => entry.kind === 'escalation' && entry.state === 'pending')
-      .sort((a, b) => a.at.localeCompare(b.at));
+    return pendingEscalationsOf(await this.read(key));
   }
 
-  /** The planner's answer to the step's question that the step did not read yet, if there is one. */
-  async answerFor(key: string, step: string): Promise<PlanChatEntry | null> {
+  /** The planner's answers to the step's questions that the step did not read yet, oldest first. */
+  async answersFor(key: string, step: string): Promise<PlanChatEntry[]> {
     const { entries } = await this.read(key);
-    return entries.find((entry) => entry.kind === 'answer' && entry.from === step && entry.state === 'pending') ?? null;
+    return entries
+      .filter((entry) => entry.kind === 'answer' && entry.from === step && entry.state === 'pending')
+      .sort((a, b) => a.at.localeCompare(b.at));
   }
 
   /**

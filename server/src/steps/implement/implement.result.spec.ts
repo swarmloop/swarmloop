@@ -156,13 +156,19 @@ describe('implement step answer to a checks return', () => {
     expect(out.done.message).toContain('the files are unchanged since the checks return');
   });
 
-  it('lets the visit that carries the planner answer to its question end without a file change', async () => {
+  it('lets the visit that carries the planner answer to its question end without a file change, and offers it no question', async () => {
     const key = 'PROJ-472';
     const tree = once.tree(key, 'billing-api');
     once.use(async () =>
-      result(implAnswer(['left the files as they are'], ['the planner said to run the check again'])),
+      result(
+        implAnswer(['left the files as they are'], ['the planner said to run the check again'], {
+          question: 'Which check?',
+        }),
+      ),
     );
+    mkdirSync(join(once.root(), 'data', 'runs', key, 'agent-state', 'plan'), { recursive: true });
     const app = once.app();
+    await seedSession(app.get(AgentStepRepository), key, 'plan', { runtime: 'cursor', chatId: 'plan-chat' });
     await seed(app, key, 'approve');
     const run = (await app.get(RunRepository).findRun(key))!;
     const documents = app.get(DocumentRepository);
@@ -183,5 +189,25 @@ describe('implement step answer to a checks return', () => {
     expect(done.exitCode).toBe(0);
     expect(once.agent.mock.calls).toHaveLength(1);
     expect((once.agent.mock.calls[0][0] as AgentRunInput).prompt).toContain('The check is flaky: run it again.');
+    expect(await app.get(PlanChatStore).pendingQuestions(key)).toEqual([]);
+  });
+
+  it('lets a visit with no answer ask its planner through `question`', async () => {
+    const key = 'PROJ-473';
+    const root = once.root();
+    once.tree(key, 'billing-api');
+    once.use(async () =>
+      result(implAnswer(['left the files as they are'], ['asked the planner'], { question: 'Which check?' })),
+    );
+    mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'plan'), { recursive: true });
+    const app = once.app();
+    await seedSession(app.get(AgentStepRepository), key, 'plan', { runtime: 'cursor', chatId: 'plan-chat' });
+    await seed(app, key, 'approve');
+
+    await app.get(PipelineService).step('implement', key);
+
+    expect(await app.get(PlanChatStore).pendingQuestions(key)).toMatchObject([
+      { from: 'implement', text: 'Which check?' },
+    ]);
   });
 });

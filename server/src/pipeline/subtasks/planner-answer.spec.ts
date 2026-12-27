@@ -22,10 +22,10 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
     const taken: string[] = [];
     const chat = {
       read: async () => ({ entries: [...entries, ...appended], revisions: [] }),
-      answerFor: async (_key: string, step: string) =>
-        [...entries, ...appended].find(
-          (entry) => entry.kind === 'answer' && entry.from === step && entry.state === 'pending',
-        ) ?? null,
+      answersFor: async (_key: string, step: string) =>
+        [...entries, ...appended]
+          .filter((entry) => entry.kind === 'answer' && entry.from === step && entry.state === 'pending')
+          .sort((a, b) => a.at.localeCompare(b.at)),
       appendEntry: async (_key: string, entry: PlanChatEntry) => void appended.push(entry),
       markTaken: async (_key: string, keys: string[]) => void taken.push(...keys),
     };
@@ -235,6 +235,16 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
 
     it('is not asking for the answer when its plan escalation was closed as the chain handed it up', async () => {
       expect(await answerer({}, [closedPlanEscalation, pendingAnswer]).planner.asking(run)).toBe(false);
+    });
+
+    it('names the start by the newest answer the step waits for, and the same delivery again by the same name', async () => {
+      const { planner, resume } = answerer({}, [pendingAnswer, escalation]);
+
+      await planner.deliver(run, 'The planner decided: Use a cursor.');
+      await planner.deliver(run, 'The planner decided: Use a cursor.');
+
+      const events = resume.mock.calls.map(([, request]) => request.event);
+      expect(events).toEqual(['subtask-answer-escalate-ask-1', 'subtask-answer-escalate-ask-1']);
     });
 
     it('asks the epic with the text of the escalation for the starter, never with no text', async () => {
