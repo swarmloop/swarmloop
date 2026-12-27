@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { MilestoneStatus } from '../../../contract/backlog/backlog';
 import {
+  checkMilestoneOrder,
   checkRepositories,
   checkTransition,
   nextRequirementRefs,
@@ -155,5 +156,59 @@ describe('backlog rules', () => {
       { id: 2, status: 'queued', queuedAfterId: 1 },
       { id: 3, status: 'queued', queuedAfterId: 4 },
     ]);
+  });
+
+  describe('checkMilestoneOrder', () => {
+    type Extra = { covers?: string[]; chained?: string[]; status?: 'merged' | 'skipped' };
+    const task = (slug: string, milestoneId: number | null, depends: string[] = [], extra: Extra = {}) => ({
+      slug,
+      milestoneId,
+      depends,
+      covers: extra.covers ?? [],
+      chained: extra.chained ?? [],
+      status: extra.status ?? ('pending' as const),
+    });
+
+    it('refuses a start that puts a milestone ahead of a proposed one its task needs, with the sentence that names it', () => {
+      const milestones = [milestone(1, 'proposed'), milestone(2, 'proposed')];
+      expect(() => checkMilestoneOrder(milestones, [task('one', 1), task('two', 2, ['one'])], [2])).toThrow(
+        'M2 cannot start before M1, whose unfinished tasks it needs: put M1 first, then use Run backlog',
+      );
+    });
+
+    it('refuses a need on a milestone queued behind it, directly and through a requirement ref', () => {
+      const milestones = [milestone(1, 'active'), milestone(2, 'queued', 1), milestone(3, 'queued', 2)];
+      expect(() => checkMilestoneOrder(milestones, [task('two', 2, ['three']), task('three', 3)], [2])).toThrow(
+        ConflictException,
+      );
+      const covered = [task('two', 2, ['M3.R1']), task('three', 3, [], { covers: ['M3.R1'] })];
+      expect(() => checkMilestoneOrder(milestones, covered, [2])).toThrow('M2 cannot start before M3');
+    });
+
+    it('allows a need on the active milestone, or on one queued before the milestone that needs it', () => {
+      const milestones = [milestone(1, 'active'), milestone(2, 'queued', 1), milestone(3, 'queued', 2)];
+      expect(() => checkMilestoneOrder(milestones, [task('one', 1), task('two', 2, ['one'])], [2])).not.toThrow();
+      expect(() => checkMilestoneOrder(milestones, [task('two', 2), task('three', 3, ['two'])], [3])).not.toThrow();
+    });
+
+    it('allows a need that is merged or skipped, a requirement no task covers, and a need that is only a chain edge', () => {
+      const milestones = [milestone(1, 'proposed'), milestone(2, 'proposed')];
+      for (const status of ['merged', 'skipped'] as const) {
+        const tasks = [task('one', 1, [], { status }), task('two', 2, ['one'])];
+        expect(() => checkMilestoneOrder(milestones, tasks, [2])).not.toThrow();
+      }
+      expect(() => checkMilestoneOrder(milestones, [task('one', 1), task('two', 2, ['M9.R1'])], [2])).not.toThrow();
+      const chained = [task('one', 1), task('two', 2, ['one'], { chained: ['one'] })];
+      expect(() => checkMilestoneOrder(milestones, chained, [2])).not.toThrow();
+    });
+
+    it('with the order a move starts from, refuses only a break the move makes', () => {
+      const before = [milestone(1, 'active'), milestone(2, 'queued', 1), milestone(3, 'queued', 2)];
+      const after = [milestone(1, 'active'), milestone(2, 'queued', 3), milestone(3, 'queued', 1)];
+      const tasks = [task('x', 2, ['y']), task('y', 3), task('p', 3, ['q']), task('q', 2)];
+      expect(() => checkMilestoneOrder(before, tasks, [2, 3])).toThrow('M2 cannot start before M3');
+      expect(() => checkMilestoneOrder(before, tasks, [2, 3], before)).not.toThrow();
+      expect(() => checkMilestoneOrder(after, tasks, [2, 3], before)).toThrow('M3 cannot start before M2');
+    });
   });
 });

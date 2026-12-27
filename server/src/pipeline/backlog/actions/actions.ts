@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { BacklogItemsPart } from '../../../contract/backlog/chat';
 import type {
   AddItemBody,
@@ -28,8 +28,7 @@ import {
   recordDecisionBody,
 } from '../../../core/input/backlog-inputs';
 import { checkInput } from '../../../core/input/check-input';
-import { BacklogRepository } from '../../../history/backlog/backlog.repository';
-import { BacklogActionSupport, outcome, type Milestone, type Outcome, type PlannerContext } from './action-support';
+import { BacklogActionSupport, outcome, type Outcome, type PlannerContext } from './action-support';
 import { BacklogQueries } from '../queries';
 import { MilestoneDeletes } from './milestone-deletes';
 import { BacklogDeletes } from './backlog-deletes';
@@ -37,13 +36,12 @@ import { MilestoneMoves } from './milestone-moves';
 import { BacklogRequirementActions } from './requirement-actions';
 import { BacklogScopeActions } from './scope-actions';
 import { BacklogTaskActions } from './task-actions';
-import { checkTransition, checkWorkDone, queueMilestones } from '../scheduling/rules';
+import { checkTransition, checkWorkDone } from '../scheduling/rules';
 
 /** The only writer of backlogs: it validates, writes in one transaction and records who did it and when. */
 @Injectable()
 export class BacklogActions {
   constructor(
-    private readonly backlogs: BacklogRepository,
     private readonly queries: BacklogQueries,
     private readonly clock: Clock,
     private readonly support: BacklogActionSupport,
@@ -156,47 +154,12 @@ export class BacklogActions {
 
   /** Starts the milestone when none is active; while one is active it queues behind the end of the queue, by the rule Run backlog uses. */
   async runMilestone(actor: string | null, name: string, number: number): Promise<BacklogItemsPart> {
-    const { who, backlog } = await this.support.owned(actor, name);
-    const milestones = await this.backlogs.milestones(backlog.id as number);
-    const milestone = this.support.milestone(milestones, number);
-    checkTransition(milestone.status, 'active');
-    const change = await this.writeQueue(name, who, backlog.id as number, milestones, [milestone], 'run milestone', {
-      milestone: `M${number}`,
-    });
-    return outcome<undefined>(this.queries, change);
+    return this.milestoneMoves.runMilestone(actor, name, number);
   }
 
   /** Queues every proposed milestone in number order: the first starts when none is active, the others wait behind it or behind the queue. */
   async runBacklog(actor: string | null, name: string): Promise<BacklogItemsPart> {
-    const { who, backlog } = await this.support.owned(actor, name);
-    const milestones = await this.backlogs.milestones(backlog.id as number);
-    const proposed = milestones.filter((milestone) => milestone.status === 'proposed');
-    if (proposed.length === 0) throw new ConflictException('the backlog has no proposed milestone to run');
-    const change = await this.writeQueue(name, who, backlog.id as number, milestones, proposed, 'run backlog', {
-      milestones: String(proposed.length),
-    });
-    return outcome<undefined>(this.queries, change);
-  }
-
-  /** The moves of the queue rule for `chosen`, written with the action that asked for them in one transaction. */
-  private async writeQueue(
-    name: string,
-    who: string,
-    backlogId: number,
-    milestones: Milestone[],
-    chosen: Milestone[],
-    action: string,
-    facts: Record<string, string>,
-  ) {
-    const queueable = (list: Milestone[]) => list.map((m) => ({ ...m, id: m.id as number }));
-    const moves = queueMilestones(queueable(chosen), queueable(milestones));
-    return this.support.change(undefined, name, async (writers) => {
-      for (const move of moves) {
-        const milestone = milestones.find((other) => other.id === move.id) as Milestone;
-        await writers.saveMilestone({ ...milestone, status: move.status, queuedAfterId: move.queuedAfterId });
-      }
-      await this.support.record(writers, backlogId, who, action, facts);
-    });
+    return this.milestoneMoves.runBacklog(actor, name);
   }
 
   async addRequirements<Context extends PlannerContext | undefined = undefined>(

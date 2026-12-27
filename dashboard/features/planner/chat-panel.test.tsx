@@ -215,7 +215,7 @@ describe('PlannerPanel', () => {
     show(<Page backlog="shop" />);
     const user = await open();
 
-    await user.click(await screen.findByRole('button', { name: 'Run milestone' }));
+    await user.click(await screen.findByRole('button', { name: 'Run M1' }));
 
     expect(runMilestone).toHaveBeenCalledWith('shop', 1);
   });
