@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 import { settledPage } from '@contract/settled/page';
 import { test } from '../../test/renderer.spec-helpers';
+import { scrollToEnd } from '../../test/scroll-box.spec-helpers';
 import { saveLook } from '../../test/state-looks.spec-helpers';
 import { gotoAtSize, openInWindowOfItsOwn } from '../../test/worker-start.spec-helpers';
 
@@ -162,21 +163,62 @@ for (const size of SIZES) {
 }
 
 /**
- * The fixture backlog belongs to another person; the look of a queued milestone is the owner's, who has Delete. The
- * answer changes in the page, where the browser asks for it: the test runs on a host that does not know the app's name.
+ * The fixture backlog belongs to another person; the looks of a queued milestone and of the planner are the owner's, who has
+ * Delete and writes to the planner. The answer changes in the page, where the browser asks for it: the test runs on a host
+ * that does not know the app's name. The backlog's view has a query only when a milestone is shown, so the query is optional.
  */
 async function ownTheBacklog(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const read = window.fetch.bind(window);
-    window.fetch = async (input, init) => {
-      const response = await read(input, init);
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (!/\/swarmloop-api\/backlogs\/swarmloop\?/.test(url)) return response;
-      const view = (await response.json()) as Record<string, unknown>;
-      return new Response(JSON.stringify({ ...view, owner: 'fixture' }), response);
-    };
-  });
+  await answerSwarmloopRead(page, '/backlogs/swarmloop(\\?|$)', { owner: 'fixture' });
 }
+
+/**
+ * Answers the reads of the swarmloop backlog whose address matches the route with the given fields replaced. The rewrite runs
+ * in the page, where the browser asks for it: the test runs on a host that does not know the app's name.
+ */
+async function answerSwarmloopRead(page: Page, route: string, fields: Record<string, unknown>): Promise<void> {
+  await page.addInitScript(
+    ({ route, fields }) => {
+      const read = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const response = await read(input, init);
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (!new RegExp(`/swarmloop-api${route}`).test(url)) return response;
+        const body = (await response.json()) as Record<string, unknown>;
+        return new Response(JSON.stringify({ ...body, ...fields }), response);
+      };
+    },
+    { route, fields },
+  );
+}
+
+/**
+ * The planner's conversation for the planner-panel looks: filler first and the drawn exchange last, so that once the log is
+ * scrolled to its end the reply stands right above the field or the chip. The fixture's single message is replaced by these.
+ */
+const PLANNER_CONVERSATION = [
+  ['person', 'Start with the checkout page.', '2026-01-01T10:05:00.000Z'],
+  ['planner', 'I can start with the cart summary. Which step comes first for a guest?', '2026-01-01T10:06:00.000Z'],
+  ['person', 'Guests check out without an account, so the address step comes first.', '2026-01-01T10:20:00.000Z'],
+  ['planner', 'Noted. The guest path needs an email address and a delivery address.', '2026-01-01T10:21:00.000Z'],
+  ['person', 'Keep the saved addresses for signed-in people only.', '2026-01-01T10:35:00.000Z'],
+  ['planner', 'Agreed. Saved addresses wait until the account tasks are done.', '2026-01-01T10:36:00.000Z'],
+  ['person', 'Which payment methods do we take at launch?', '2026-01-01T10:50:00.000Z'],
+  ['planner', 'Cards first. Wallets can follow once the card flow is proven.', '2026-01-01T10:51:00.000Z'],
+  ['person', 'Plan the checkout: card payments first, then the saved addresses.', '2026-01-01T11:00:00.000Z'],
+  [
+    'planner',
+    'I propose milestone M3 with six tasks. The card form and the payment request come first, because every later task uses them.',
+    '2026-01-01T11:01:00.000Z',
+  ],
+].map(([author, text, createdAt], index) => ({
+  id: index + 1,
+  author,
+  kind: 'message',
+  text,
+  proposes: null,
+  offers: [],
+  createdAt,
+}));
 
 for (const size of SIZES) {
   for (const scheme of SCHEMES) {
@@ -201,6 +243,43 @@ for (const size of SIZES) {
       await page.getByRole('button', { name: 'Delete M2' }).click();
       await expect(page.getByText('Delete M2 · The rewrite?')).toBeVisible();
       await saveLook(page, testInfo, { page: 'backlogs', state: 'delete-dialog', scheme, ...size });
+    });
+  }
+}
+
+for (const size of SIZES) {
+  for (const scheme of SCHEMES) {
+    test(`the planner panel of a backlog, saved as a look on a ${size.name} in ${scheme}`, async ({
+      page,
+    }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await ownTheBacklog(page);
+      await answerSwarmloopRead(page, '/backlogs/swarmloop/messages(\\?|$)', { messages: PLANNER_CONVERSATION });
+      await gotoAtSize(page, '/backlogs/swarmloop?planner=swarmloop', { width: size.width, height: size.height });
+      await settledPage(page);
+      await expect(page.getByRole('textbox', { name: 'Message to the planner' })).toBeVisible();
+      const reply = page.getByText('I propose milestone M3');
+      await scrollToEnd(reply);
+      await expect(reply).toBeVisible();
+      await saveLook(page, testInfo, { page: 'backlogs', state: 'planner-panel', scheme, ...size });
+    });
+
+    test(`the planner panel about a task, saved as a look on a ${size.name} in ${scheme}`, async ({
+      page,
+    }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await ownTheBacklog(page);
+      await answerSwarmloopRead(page, '/backlogs/swarmloop/messages(\\?|$)', { messages: PLANNER_CONVERSATION });
+      await gotoAtSize(page, '/backlogs/swarmloop?planner=swarmloop&about=f125', {
+        width: size.width,
+        height: size.height,
+      });
+      await settledPage(page);
+      await expect(page.getByText('about f125')).toBeVisible();
+      const reply = page.getByText('I propose milestone M3');
+      await scrollToEnd(reply);
+      await expect(reply).toBeVisible();
+      await saveLook(page, testInfo, { page: 'backlogs', state: 'planner-panel-about-task', scheme, ...size });
     });
   }
 }

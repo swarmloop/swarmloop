@@ -34,7 +34,7 @@ export function PlannerTab({
   return (
     <TabBody loading={loading} error={error} retry={retry} skeleton={<PlannerSkeleton />}>
       {view ? (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           <ConversationFeed
             flow={flow}
             view={view}
