@@ -477,6 +477,18 @@ describe('the rewrite method', () => {
       "The closing task of milestones 3 and 4 lists in its account, for its merge request, the behaviors recorded, those that hold and each named difference, with the numbers of the parity report's verdict.",
     );
   });
+
+  it('keeps the paths of an old API that other systems call, and reaches each target through its own base address', () => {
+    expect(method).toContain(
+      'The paths of an old API that other systems call stay as they are, unless the requirements name another address.',
+    );
+    expect(method).toContain(
+      "For paths that stay, this takes the place of the project base's `/api`, and the entry service sends them to the API.",
+    );
+    expect(method).toContain(
+      'When the requirements name another address, the harness reaches each target through its own base address, so the new prefix is not a difference of any row.',
+    );
+  });
 });
 
 describe('the architecture standard in the plan', () => {

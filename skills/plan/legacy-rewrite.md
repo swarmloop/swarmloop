@@ -57,6 +57,9 @@ The harness lives in the new repository.
 
 - It reaches a target only through what the outside sees: HTTP and every other protocol the legacy serves, the browser, the command line, queues, reads of the database and files, and what its stubs received.
   A setting picks the target, legacy or new.
+- The paths of an old API that other systems call stay as they are, unless the requirements name another address.
+  For paths that stay, this takes the place of the project base's `/api`, and the entry service sends them to the API.
+  When the requirements name another address, the harness reaches each target through its own base address, so the new prefix is not a difference of any row.
 - A golden is written only by its record mode on the legacy target, never by hand and never to make the new code pass.
 - One normaliser makes values that cannot be fixed comparable the same way for both targets: ids, times, tokens, and the order of a list the legacy does not define, which is compared as a set.
   - A value is fixed before it is replaced: with the fixed clock, seeds and snapshot, dates and ids that come out the same on both targets are compared as they are.
