@@ -13,6 +13,11 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   It deletes a proposed or a queued milestone (`deleteMilestone`, with its requirements and its tasks that have not started) only when the person asked for it in the chat, and never sends the person to a button the page does not have.
   A turn that fails does not hold the backlog: its failure stays in the chat, the next message or event starts a new turn that takes over its items, and only Resume runs its own input again.
   One planner of a level runs at a time.
+  A person's message, a step's question and an answered escalation wait for a running turn of their run, and are declined only when the planner was asked and gave nothing.
+  A stop the planner holds is not asked for while another turn of the run runs.
+  A resume reply of a message turn sends nothing while a drive holds the run, and that drive takes the message.
+  The reconciler's pass starts a waiting run whose open questions all have their answers, escalated or not, and that no step or turn holds, once per set of answers.
+  A machine's start on the same input is not refused when every open question of the run has its answer and one came after the step's last start, since those answers are input the step has not read.
   A turn takes the messages and events that arrive while it runs and gets them in one follow-up in the same chat before its answer is applied; only what comes after starts the next turn.
   It keeps one chat for the backlog, which every turn resumes, so a short message costs a short call; the database stays the truth, and a resumed turn's prompt holds only what changed since the chat's last turn.
   The chat is renewed, with a line in the log and nothing in the chat, when it is gone, when the turn runs on another agent than the chat's, or when its last request passed a share of the model's context.

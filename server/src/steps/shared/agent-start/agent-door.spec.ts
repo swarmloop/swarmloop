@@ -30,6 +30,8 @@ import type { LaunchResult } from '../visits/result-exchange';
 import { refusedRoute, StartRefused, WRITE_REFUSAL } from './start-refused';
 import type { OutsideStart } from './start-refused';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
+import { renderQuestions } from '../../research/record';
+import { renderAnswers } from '../questions/answers';
 
 type App = Awaited<ReturnType<typeof seededBoot>>;
 
@@ -333,6 +335,67 @@ describe('AgentDoor', () => {
         const text = refused.kind === 'refused' ? (refused.question?.text ?? '') : '';
         expect(text).toContain('The answer was refused for:\n- last visit error');
         expect(text).not.toMatch(/implement error|earlier plan error/);
+      } finally {
+        await app.close();
+      }
+    });
+  });
+
+  describe("a machine's hop on the same review input, once the person answered the run's questions", () => {
+    /**
+     * A code review whose last visit was on the input the next hop starts on, with the questions of its review and the
+     * person's answer to them. The answer came after the visit, or the visit started after the answer.
+     */
+    async function reviewAfterAnswer(answeredAfterVisit: boolean) {
+      const ctx = await setup();
+      const { app, run, runs, door } = ctx;
+      await mkdir(join(root(app.get(AppConfig)), 'worktrees', run.key), { recursive: true });
+      writeRunState(run, { status: 'waiting', currentStep: 'code-review' });
+      await storeRun(runs, run);
+      const options = { startBy: 'machine' } as const;
+      const first = await door.admitStep(run.key, 'code-review', options, true);
+      if (first.kind !== 'admitted') throw new Error('the first hop was not admitted');
+      const stat = await saveVisit(app, run, { step: 'code-review', attemptId: 'attempt-1', status: 'done' });
+      const hour = 60 * 60_000;
+      await app.get(VisitStartRepository).note({
+        runId: run.id,
+        step: 'code-review',
+        attemptId: 'attempt-1',
+        startedBy: 'machine',
+        level: null,
+        inputDigest: first.start.digest,
+        startReason: null,
+        rerunUnfinished: false,
+        statId: stat.id,
+        createdAt: new Date(Date.now() + (answeredAfterVisit ? -hour : hour)).toISOString(),
+      });
+      const documents = app.get(DocumentRepository);
+      await documents.putDocument(
+        (await runs.findRun(run.key))!,
+        ARTIFACTS.reviewQuestions.kind,
+        renderQuestions(['Which cache do you want?']),
+      );
+      await documents.putDocument(
+        (await runs.findRun(run.key))!,
+        ARTIFACTS.answers.kind,
+        renderAnswers([['Which cache do you want?', 'Redis']]),
+      );
+      return { ...ctx, again: () => door.admitStep(run.key, 'code-review', options, true) };
+    }
+
+    it('admits the same review input when the answer came after the visit, since the step has not read it', async () => {
+      const { app, again } = await reviewAfterAnswer(true);
+      try {
+        expect(await again()).toMatchObject({ kind: 'admitted' });
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('refuses the same review input when the visit started after the answer, since it has read the answer', async () => {
+      const { app, again } = await reviewAfterAnswer(false);
+      try {
+        expect(await again()).toMatchObject({ kind: 'refused' });
       } finally {
         await app.close();
       }
