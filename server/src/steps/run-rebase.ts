@@ -319,7 +319,7 @@ export class RunRebase {
       branch: await this.names.branchOf(run, names),
       prompt: run.prompt,
       denied: [],
-      message: await this.names.commitMessageOf(run, names),
+      message: await this.names.squashMessageOf(run, names),
       author,
       hosts,
       originOf: (repo) => this.checkouts.originOf(repo),
