@@ -165,9 +165,13 @@ describe('PlannerTurns taking a turn', () => {
     expect(await turns.take('run-1', () => Promise.reject(new Error('must not run')), new Set())).toBe('none');
   });
 
-  it('takes one turn at a time: a second take while the visit runs does nothing', async () => {
+  it('takes one turn at a time: a second take while the visit runs waits, then ends kept without its visit', async () => {
     const { turns, take } = amending([message('a', '2026-01-01T00:00:00.000Z')], 'approve');
     let release: () => void = () => undefined;
+    let started: () => void = () => undefined;
+    const visitStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     const first = turns.take(
       'run-1',
       () =>
@@ -176,14 +180,36 @@ describe('PlannerTurns taking a turn', () => {
             take();
             resolve(ok);
           };
+          started();
         }),
       new Set(),
     );
-    await Promise.resolve();
+    await visitStarted;
     expect(turns.replying('run-1')).toBe(true);
-    expect(await turns.take('run-1', () => Promise.reject(new Error('must not run')), new Set())).toBe('none');
+    const second = turns.take('run-1', () => Promise.reject(new Error('must not run')), new Set());
     release();
     expect(await first).toBe('kept');
+    expect(await second).toBe('kept');
+    expect(turns.replying('run-1')).toBe(false);
+  });
+
+  it('waits for the turn that runs, then takes the messages', async () => {
+    const { turns, take } = amending([message('a', '2026-01-01T00:00:00.000Z')], 'approve');
+    turns.begin('run-1');
+    const taking = turns.take('run-1', async () => (take(), ok), new Set());
+    turns.end('run-1');
+    expect(await taking).toBe('kept');
+  });
+
+  it('ends kept without a visit when the turn that ran before took the messages, and declines nothing', async () => {
+    const { turns, take } = amending([message('a', '2026-01-01T00:00:00.000Z')], 'approve');
+    const declined = new Set<string>();
+    turns.begin('run-1');
+    const taking = turns.take('run-1', () => Promise.reject(new Error('must not run')), declined);
+    take();
+    turns.end('run-1');
+    expect(await taking).toBe('kept');
+    expect([...declined]).toEqual([]);
   });
 
   it('keeps a message pending when the planner gave no usable reply, and does not ask for it again in the same drive', async () => {
@@ -369,6 +395,36 @@ describe('PlannerTurns answering a step question', () => {
     expect(turns.replying('run-1')).toBe(false);
   });
 
+  it('waits for the turn that runs, then answers the question and declines nothing', async () => {
+    const { turns, held, prompts } = asked([question('ask-1', '2026-01-01T00:00:05.000Z')], {
+      reply: 'Cursor, as in the brief.',
+    });
+    const declined = new Set<string>();
+    turns.begin('run-1');
+    const answering = turns.answer('run-1', declined);
+    turns.end('run-1');
+
+    expect(await answering).toBe(true);
+    expect(held.find((entry) => entry.key === 'ask-1')?.state).toBe('taken');
+    expect(prompts).toHaveLength(1);
+    expect([...declined]).toEqual([]);
+  });
+
+  it('ends with no visit when the turn that ran before answered the question, and declines nothing', async () => {
+    const { turns, chat, prompts } = asked([question('ask-1', '2026-01-01T00:00:05.000Z')], {
+      reply: 'Cursor, as in the brief.',
+    });
+    const declined = new Set<string>();
+    turns.begin('run-1');
+    const answering = turns.answer('run-1', declined);
+    await chat.markTaken('run-1', ['ask-1']);
+    turns.end('run-1');
+
+    expect(await answering).toBe(false);
+    expect(prompts).toHaveLength(0);
+    expect([...declined]).toEqual([]);
+  });
+
   it('writes an escalated question for the person and leaves the run waiting for the answer', async () => {
     const { turns, held, stored, released } = asked([question('ask-1', '2026-01-01T00:00:05.000Z')], {
       reply: 'This is a product decision.',
@@ -507,6 +563,46 @@ describe('PlannerTurns answering a step question', () => {
       expect(held.find((entry) => entry.kind === 'answer')).toMatchObject({ key: 'answer-message-1', state: 'taken' });
       expect(held.filter((entry) => entry.state === 'pending')).toEqual([]);
       expect(stored.questions).toBe('');
+    });
+
+    it('waits for the turn that runs, then reads the answer, and declines nothing', async () => {
+      const { turns, held } = asked(
+        [{ ...question('ask-1', '2026-01-01T00:00:05.000Z'), state: 'taken' }, escalate()],
+        { reply: 'Use the cursor, the person decided.' },
+        open('Cursor'),
+      );
+      const declined = new Set<string>();
+      turns.begin('run-1');
+      const settling = turns.settle('run-1', declined);
+      turns.end('run-1');
+
+      expect(await settling).toBe(true);
+      expect(held.find((entry) => entry.key === 'escalate-ask-1')?.state).toBe('taken');
+      expect([...declined]).toEqual([]);
+    });
+
+    it('ends with no visit when the turn that ran before settled the escalation, and declines nothing', async () => {
+      const { turns, chat, prompts, held } = asked(
+        [{ ...question('ask-1', '2026-01-01T00:00:05.000Z'), state: 'taken' }, escalate()],
+        { reply: 'Use the cursor, the person decided.' },
+        open('Cursor'),
+      );
+      const declined = new Set<string>();
+      let finish!: () => void;
+      const gate = new Promise<void>((resolve) => (finish = resolve));
+      // The running turn takes the escalation only after settle has read it, so settle waits behind a turn that took it.
+      const running = turns.exclusive('run-1', turn('running', '2026-01-01T00:00:00.000Z'), async () => {
+        await gate;
+        await chat.markTaken('run-1', ['escalate-ask-1']);
+      });
+      const settling = turns.settle('run-1', declined);
+      finish();
+      await running;
+
+      expect(await settling).toBe(false);
+      expect(held.find((entry) => entry.key === 'escalate-ask-1')?.state).toBe('taken');
+      expect(prompts).toHaveLength(0);
+      expect([...declined]).toEqual([]);
     });
 
     it('keeps the escalation, writes nothing and declines it when the door refuses reading the answer', async () => {
