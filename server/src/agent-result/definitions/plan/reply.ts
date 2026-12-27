@@ -30,8 +30,6 @@ export interface PlanReplyResult extends Partial<Omit<PlanResult, 'questions'>>,
 interface ReplyShape {
   split: boolean;
   subtask: boolean;
-  /** The tasks in the reply are only the ones to add. */
-  addTasksOnly?: boolean;
   /** The reply answers and changes nothing: no requirements and no plan. */
   answerOnly?: boolean;
   /** The answer-only reply decides a reviewer's finding: it says whether it holds and what implement does now. */
@@ -78,7 +76,7 @@ const findingKeys = {
 };
 
 /** The plan fields of a reply are all optional: a reply without them changes nothing. */
-function planPart(addTasksOnly: boolean, stored: boolean): Record<string, Joi.Schema> {
+function planPart(onlyAdds: boolean, stored: boolean): Record<string, Joi.Schema> {
   const optional = Object.fromEntries(Object.entries(PLAN_SCHEMAS).map(([name, schema]) => [name, schema.optional()]));
   // The tasks of a reply a run is asked for each give their change; the change of the plan itself stays optional.
   const tasks = stored ? PLAN_SCHEMAS.tasks : splitKeys(true).tasks;
@@ -89,7 +87,7 @@ function planPart(addTasksOnly: boolean, stored: boolean): Record<string, Joi.Sc
     plan: PLAN_SCHEMAS.plan.description(
       'The whole checklist as it is now, one item per entry; leave out when the plan stays',
     ),
-    ...(addTasksOnly
+    ...(onlyAdds
       ? { tasks: tasks.description('Only the tasks to add; the tasks already there stay as they are') }
       : {}),
   };
@@ -129,12 +127,12 @@ const heldActKeys = (part: boolean): Record<string, Joi.Schema> => ({
 
 function schemaOf(
   hidden: string[],
-  shape: Pick<ReplyShape, 'addTasksOnly' | 'finding' | 'acts' | 'held' | 'partActions'>,
+  shape: Pick<ReplyShape, 'finding' | 'acts' | 'held' | 'partActions'>,
   stored = false,
 ): Joi.ObjectSchema {
   const keys = {
     ...ownKeys,
-    ...planPart(Boolean(shape.addTasksOnly || shape.held?.part), stored),
+    ...planPart(Boolean(shape.held?.part), stored),
     ...(shape.finding ? findingKeys : {}),
     ...(shape.acts ? actKeys : {}),
     ...(shape.held ? { ...actKeys, ...heldActKeys(shape.held.part) } : {}),

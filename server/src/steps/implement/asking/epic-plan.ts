@@ -7,7 +7,7 @@ import type { PlannerChange } from './planner-changes';
 export type EpicPlan = Pick<StarterState, 'requirements' | 'keep' | 'mechanisms'>;
 
 /** The epic's plan documents as stored: the requirement list, the kept capabilities and the mechanisms of its research. */
-export async function readEpicPlan(reader: InputReader, key: string): Promise<EpicPlan> {
+export async function readEpicPlan(reader: Pick<InputReader, 'reread'>, key: string): Promise<EpicPlan> {
   const research = await reader.reread(key, ARTIFACTS.researchResult);
   return {
     requirements: (await reader.reread(key, ARTIFACTS.requirementList)) ?? [],

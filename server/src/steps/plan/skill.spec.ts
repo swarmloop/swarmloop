@@ -5,7 +5,6 @@ import { skillInstructions, skillSection } from '../shared/prompts/skill-prompt'
 import type { Subtask } from '../../contract/steps/subtask';
 import {
   planAnswersStep,
-  planChatAddsTasks,
   planChatAmends,
   planChatFollowUp,
   planChatTakes,
@@ -24,7 +23,6 @@ const sections = {
   subtask: skillSection('plan', 'Plan one task of an epic'),
   noStepRuns: skillSection('plan', 'No step runs'),
   amend: skillSection('plan', 'Amend an implemented plan'),
-  addTasks: skillSection('plan', 'Add tasks to a started split'),
   subtaskAnswer: skillSection('plan', 'Answer a subtask'),
   actions: skillSection('plan', 'Act on the task list'),
   step: skillSection('plan', 'Answer a step'),
@@ -264,9 +262,8 @@ describe('the planner prompts that carry the rule', () => {
     expect(planChatAmends([{ text: 'hi' }], 'RESULT', true)).toContain(sections.subtask);
   });
 
-  it('gives the amendment and the added tasks their sections', () => {
+  it('gives the amendment its section', () => {
     expect(planChatAmends([{ text: 'hi' }], 'RESULT')).toContain(sections.amend);
-    expect(planChatAddsTasks([{ text: 'hi' }], 'RESULT')).toContain(sections.addTasks);
   });
 
   it('gives a subtask question the decide rule and the escalate section, with and without the task list', () => {

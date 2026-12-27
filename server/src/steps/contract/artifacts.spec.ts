@@ -64,11 +64,15 @@ describe('artifact catalog', () => {
     expect(ARTIFACTS.requirementCoverage.summarize([])).toBe('0 requirements');
   });
 
-  it('registers the planner changes once, listed by implement, and round-trips them through their codec', () => {
+  it('registers the planner changes once, written by plan and implement, and round-trips them through their codec', () => {
     const changes = [
       { key: 'message-1', at: '2026-01-01T00:00:00Z', source: 'A person asked', answer: { decision: 'x' } },
     ];
-    expect(ARTIFACTS.plannerChanges).toMatchObject({ kind: 'planner_changes', writers: ['implement'], external: true });
+    expect(ARTIFACTS.plannerChanges).toMatchObject({
+      kind: 'planner_changes',
+      writers: ['plan', 'implement'],
+      external: true,
+    });
     expect(ARTIFACTS.plannerChanges.parse(ARTIFACTS.plannerChanges.format(changes))).toEqual(changes);
     expect(ARTIFACTS.plannerChanges.summarize(changes)).toBe('1 planner changes: A person asked');
   });

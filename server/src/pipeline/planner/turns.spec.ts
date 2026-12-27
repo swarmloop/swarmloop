@@ -100,7 +100,9 @@ function amending(pending: PlanChatEntry[], decision: 'approve' | null) {
   const left = [...pending];
   const chat = { pending: () => Promise.resolve([...left]) } as unknown as PlanChatStore;
   const body = JSON.stringify({ plan: { name: '', overview: '', items: ['a'], decision } });
-  const documents = { latestBody: () => Promise.resolve(body) } as unknown as DocumentRepository;
+  const documents = {
+    latestBody: (_key: string, kind: string) => Promise.resolve(kind === 'planner_changes' ? '[]' : body),
+  } as unknown as DocumentRepository;
   return { turns: new PlannerTurns(chat, documents), take: () => left.splice(0) };
 }
 
@@ -133,6 +135,29 @@ describe('PlannerTurns taking a turn', () => {
     const changed = amending([message('a', '2026-01-01T00:00:00.000Z')], null);
     expect(await changed.turns.take('run-1', async () => (changed.take(), ok), new Set())).toBe('changed');
     expect(changed.turns.replying('run-1')).toBe(false);
+  });
+
+  it('tells a change when the visit stored a change of the parts and left the plan approved', async () => {
+    const left = [message('a', '2026-01-01T00:00:00.000Z')];
+    let stored = '[]';
+    const approved = JSON.stringify({ plan: { name: '', overview: '', items: ['a'], decision: 'approve' } });
+    const chat = { pending: () => Promise.resolve([...left]) } as unknown as PlanChatStore;
+    const documents = {
+      latestBody: (_key: string, kind: string) => Promise.resolve(kind === 'planner_changes' ? stored : approved),
+    } as unknown as DocumentRepository;
+    const turns = new PlannerTurns(chat, documents);
+
+    const outcome = await turns.take(
+      'run-1',
+      async () => {
+        left.splice(0);
+        stored = '[{"key":"a","at":"t","source":"s","answer":{"decision":"d"}}]';
+        return ok;
+      },
+      new Set(),
+    );
+
+    expect(outcome).toBe('changed');
   });
 
   it('does nothing when no message waits', async () => {
