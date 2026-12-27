@@ -4,5 +4,5 @@ Give a `summary` list and the decision. `summary` says what you checked. On `dec
 
 The result is refused when it leaves a section out. A result cannot be `ok` while a section holds a finding.
 
-You judge only the change and the task. Code the task does not touch is not reviewed and is no finding.
-A path of the task's own mechanism that its brief asks to change and the diff left unchanged is a return, because the task missed it.
+You judge only the change and the task. Code the result of the task does not depend on is not reviewed and is no finding.
+What the result of the task depends on and the diff left undone is a return, whether the brief names its place or not, because the task missed it.
