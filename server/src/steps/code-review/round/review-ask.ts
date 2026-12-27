@@ -21,16 +21,17 @@ import type { EventRepository } from '../../../history/documents/event.repositor
 import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { reviewAnswerKey } from '../../shared/review-rounds/review-answer-key';
 import { closeReview, type ReportCall } from '../report/review-report';
-import type { Finished, Usage } from '../report/reviewer';
+import type { Finished, Reviewer, Usage } from '../report/reviewer';
+import { stampGate } from '../../shared/visits/gate';
+import { oneLine } from '../../shared/reports/report-text';
 
 /**
  * One line for the person: the reviewer, its finding of this round and the answer of implement to the finding before.
  * `askedAt` makes the ask its own event.
  */
 function questionFor(reviewer: string, finding: string, answer: string | null, askedAt: string): string {
-  const line = (text: string): string => text.trim().replace(/\s*\n\s*/g, ' ');
-  const given = answer?.trim() ? line(answer) : 'nothing';
-  return `${reviewer} still returns: ${line(finding)} Implement answered the finding before: ${given}. Which holds? (asked ${askedAt})`;
+  const given = answer?.trim() ? oneLine(answer) : 'nothing';
+  return `${reviewer} still returns: ${oneLine(finding)} Implement answered the finding before: ${given}. Which holds? (asked ${askedAt})`;
 }
 
 /**
@@ -133,24 +134,28 @@ export async function settleAsked(
   );
 }
 
-/** What a subtask's review settles with besides the person's answers: the chat of its planner's typed answers, and the events. */
+/**
+ * What a subtask's review settles with besides the person's answers: the chat of its planner's typed answers, the
+ * events, and the chat as the round read it, with the reviewers whose stored review counts for this tree.
+ */
 interface SubtaskPlanner {
   chat: PlanChatStore;
   events: EventRepository;
+  entries: PlanChatEntry[];
+  counted: string[];
+  fingerprint: string;
 }
 
 /** The epic planner's typed answer to these questions, when it gave one that is not taken yet. */
-async function typedAnswer(key: string, askId: number, chat?: PlanChatStore): Promise<PlanChatEntry | null> {
-  if (!chat) return null;
+function typedAnswer(entries: PlanChatEntry[], askId: number): PlanChatEntry | null {
   const answerKey = reviewAnswerKey(askId);
-  const { entries } = await chat.read(key);
   return entries.find((entry) => entry.key === answerKey && entry.state === 'pending' && entry.finding) ?? null;
 }
 
 /**
  * The planner ruled out the findings it was asked about: those returns stand as ok reviews with its reason and the
  * questions close. A return of a reviewer that asked nothing stays a return and goes to implement; with none left the
- * round goes on as an ok round.
+ * round goes on as an ok round. A ruled-out review that counts for this tree is stamped for it, as the run's planner's are.
  */
 async function closeRuledOut(
   ctx: StepContext,
@@ -161,14 +166,16 @@ async function closeRuledOut(
 ): Promise<PipelineResult> {
   const { key } = ctx.opened.run;
   const opinions: Opinion[] = [];
+  const ruled: Reviewer[] = [];
   for (const reviewer of REVIEWERS) {
     const review = await latestReview(documents, key, reviewer.name);
     if (!review) continue;
-    opinions.push(
-      review.decision === 'return' && asked.has(reviewer.name)
-        ? ruledOutOpinion(reviewer.kind, review, answer.text)
-        : opinionOf(reviewer.kind, review),
-    );
+    if (review.decision === 'return' && asked.has(reviewer.name)) {
+      ruled.push(reviewer);
+      opinions.push(ruledOutOpinion(reviewer.kind, review, answer.text));
+    } else {
+      opinions.push(opinionOf(reviewer.kind, review));
+    }
   }
   const closed = await routeReview(
     planner.events,
@@ -179,6 +186,11 @@ async function closeRuledOut(
     false,
     { tokensIn: 0, tokensOut: 0, usd: 0, samples: [] },
   );
+  for (const reviewer of ruled) {
+    if (planner.counted.includes(reviewer.name)) {
+      await stampGate(documents, ctx.opened.run, reviewer.kind, planner.fingerprint);
+    }
+  }
   await planner.chat.markTaken(key, [answer.key]);
   return closed;
 }
@@ -208,7 +220,7 @@ async function settleAnswers(
       null,
     );
   }
-  const typed = await typedAnswer(ctx.opened.run.key, asked.id, planner?.chat);
+  const typed = planner ? typedAnswer(planner.entries, asked.id) : null;
   if (typed?.finding === 'ruled-out' && planner) {
     return closeRuledOut(ctx, documents, planner, typed, new Set(questions.map((question) => askedReviewer(question))));
   }

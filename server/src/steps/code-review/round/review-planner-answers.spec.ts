@@ -252,4 +252,69 @@ describe('a code-review round settled by the answers of the planner', () => {
     expect(text('code-review-code')).toContain('Why this way?');
     expect(text('code-review-code')).toContain('Its finding: code-review-code');
   });
+
+  it('stores a ruled-out return as an ok review, stamped for the tree it judged, when another reviewer sends the run to implement', async () => {
+    const { key, question, launched, documents } = await asked({ code: 'return' });
+    await answer(key, question, { finding: 'ruled-out', text: 'The brief removes it.' });
+
+    await again(key);
+
+    expect(launched).toEqual([]);
+    expect((await runs().findRun(key))?.currentStep).toBe('implement');
+    expect(await documents.latestBody(key, 'review_requirements')).toContain(
+      'reason: The planner ruled the finding out: The brief removes it.',
+    );
+    expect(await documents.latestBody(key, 'review_requirements')).toContain('decision: ok');
+    expect(await documents.latestStamp(key, 'review_requirements')).not.toBeNull();
+    expect(await documents.latestBody(key, 'return')).not.toContain('## requirements');
+  });
+
+  it('stores a ruled-out return as an ok review, stamped, when the planner also gives an instruction', async () => {
+    const { key, question, documents } = await asked();
+    await answer(key, question, {
+      finding: 'ruled-out',
+      text: 'The brief removes it.',
+      instruction: 'Drop the catch-up too.',
+    });
+
+    await again(key);
+
+    expect((await runs().findRun(key))?.currentStep).toBe('implement');
+    expect(await documents.latestBody(key, 'return')).toContain('Drop the catch-up too.');
+    expect(await documents.latestBody(key, 'review_requirements')).toContain('decision: ok');
+    expect(await documents.latestStamp(key, 'review_requirements')).not.toBeNull();
+  });
+
+  /**
+   * Rules the requirements finding out, sends the run to implement, then judges a changed tree: the prompt the
+   * requirements reviewer gets next, which is the one that lists the decision.
+   */
+  async function nextPromptAfterRuledOut(others: Record<string, 'ok' | 'return'>, fields: object): Promise<string> {
+    const { key, question } = await asked(others);
+    await answer(key, question, { finding: 'ruled-out', text: 'The brief removes it.', ...fields });
+    await again(key);
+    decisions.requirements = 'ok';
+    writeFileSync(join(root, 'worktrees', key, 'billing-api', 'changed.txt'), 'changed\n');
+    current.mockClear();
+    await again(key);
+    const prompt = current.mock.calls
+      .map((call) => call[0] as AgentRunInput)
+      .find((input) => input.step === 'code-review-requirements');
+    return prompt?.prompt ?? '';
+  }
+
+  const nextPromptCases: [string, Record<string, 'ok' | 'return'>, object][] = [
+    ['another reviewer returns', { code: 'return' }, {}],
+    ['the planner also gives an instruction', { code: 'return' }, { instruction: 'Drop the catch-up too.' }],
+  ];
+  it.each(nextPromptCases)(
+    'lists the ruled-out finding in the next prompt of its reviewer, with no last finding, when %s',
+    async (_, others, fields) => {
+      const prompt = await nextPromptAfterRuledOut(others, fields);
+
+      expect(prompt).toContain('Findings the planner ruled out');
+      expect(prompt).toContain(`- requirements, ${AT}: The brief removes it.`);
+      expect(prompt).not.toContain('Your last finding');
+    },
+  );
 });

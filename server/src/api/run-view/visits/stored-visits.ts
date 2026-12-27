@@ -4,7 +4,7 @@ import type { AppConfig } from '../../../config/env/env';
 import type { ExchangeLog } from '../../../history/agent-calls/agent-call';
 import type { DocumentEntity, ResourceSampleEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import { visitLogSize } from '../../run-queries/log';
-import { angleVerdict, decisionLine, decisionStatus } from '../flow/chips';
+import { decisionLine, decisionStatus, visitVerdict } from '../flow/chips';
 import { belongsToVisit, documentView, interruptionOf, visitLogMessages, visitLogReader } from './documents';
 import { effortOf, exchangesOf, samplesOf } from './visit-parts';
 
@@ -36,7 +36,7 @@ export async function storedVisits({
   return Promise.all(
     stats.map(async (stat, index) => {
       const owned = documents.filter((document) => document.stepStatId === stat.id);
-      const verdict = name === 'code-review' ? angleVerdict(owned) : null;
+      const verdict = name === 'code-review' ? visitVerdict(owned) : null;
       const interruption = interruptionOf(owned, stat.id);
       const shown = documents
         .filter((document) => belongsToVisit(document, stat.id, kinds, index === stats.length - 1))

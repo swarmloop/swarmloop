@@ -4,6 +4,10 @@ Order of authority: the input says what must be true, the plan says how, impleme
 
 The Files outside the plan section lists the files the change touches outside the task's own files.
 
+A finding that the change breaks a rule, or carries it out only partly, names every place where the change does so, found by a search of the rule's callers in the same round, and names no place the change does not concern.
+
+What the "Findings the planner ruled out" section lists is decided and is not returned again.
+
 Do not edit files. Do not run git. Do not open .git.
 [shared: plan/no-runs.md]
 [shared: code-review/no-hosts.md]

@@ -35,6 +35,7 @@ import type { HeldInputs } from '../contract/input-reader';
 import { approvedPlan, foreignReviewOf, storedCheckout } from './input/review-input';
 import { closeReview } from './report/review-report';
 import { reportDue, runRound } from './round/review-round';
+import { ruledOutSection } from './code-review.prompts';
 import type { ReviewDeps } from './report/reviewer';
 import { settleAsked } from './round/review-ask';
 import { ReviewPlannerAnswers } from './round/review-planner-answers';
@@ -227,7 +228,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     if ('closed' in answered) {
       return answered.closed;
     }
-    const { kept, pending, recovered } = answered;
+    const { kept, pending, recovered, entries, counted } = answered;
     this.openRounds?.open(key, {
       reviewers: pending.map((item) => item.name),
       reportDue: reportDue(kept, pending),
@@ -236,7 +237,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     const settled = await settleAsked(
       ctx,
       this.documents,
-      this.planChat ? { chat: this.planChat, events: this.events } : undefined,
+      this.planChat ? { chat: this.planChat, events: this.events, entries, counted, fingerprint } : undefined,
     );
     if (settled) {
       return settled;
@@ -296,6 +297,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
         diff.files,
         repos,
       ),
+      decided: ruledOutSection(entries),
       auto: options.auto,
       fresh,
       retry,
