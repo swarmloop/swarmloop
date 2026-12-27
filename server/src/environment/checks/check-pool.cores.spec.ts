@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { CheckEntry } from '../image/manifest-types';
 import type { BrowserRunner } from './browser/check-run';
 import { coreListText } from '../../sandbox/limits/core-slices';
 import { rendererSamples } from './browser/renderer-samples';
@@ -257,6 +260,58 @@ describe('CheckPool', () => {
       expect(big.results[1]?.tail).toContain('[4,5,6]');
       expect(sandbox.events).toEqual(['hold 4,5,6', 'release 4,5,6']);
       expect(alive.max).toBeLessThanOrEqual(3);
+    });
+
+    it("leaves four cores to a younger run's checks while the dashboard browser check of this repository runs", async () => {
+      const own = JSON.parse(readFileSync(join(__dirname, '../../../../.swarmloop.json'), 'utf8')) as {
+        checks: CheckEntry[];
+      };
+      const dashboard = own.checks.find((entry) => typeof entry === 'object' && entry.name === 'dashboard browser');
+      if (typeof dashboard !== 'object') throw new Error('the repository has no dashboard browser check');
+      const sandbox = holds();
+      const younger = ['a', 'b', 'c', 'd'];
+      let launched = 0;
+      let fourStarted: () => void = () => undefined;
+      const all = new Promise<void>((resolve) => (fourStarted = resolve));
+      /** Holds the browser check's command until the four checks are placed, or a fixed number of turns pass. */
+      const turns = async () => {
+        for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+      };
+      const untilPlaced = () => Promise.race([all, turns()]);
+      const seen: { held: number[]; placed: number }[] = [];
+      const browser: BrowserRunner = async (_input, _repo, _entry, run) => {
+        const outcome = await run({ network: 'swarmloop-check-r1-1', env: [] });
+        seen.push({ held: [...sandbox.held], placed: launched });
+        return outcome;
+      };
+      const { pool, inputOf, repoOf, spawned } = setup({
+        exits: () => 0,
+        readCores: eight,
+        holdCores: sandbox.holdCores,
+        browser,
+        limit: { value: 8 },
+        holdClose: (launch) => {
+          if (launch.project?.shell === dashboard.run) return untilPlaced();
+          launched += 1;
+          if (launched === younger.length) fourStarted();
+          return undefined;
+        },
+      });
+      const older = repoOf([dashboard.run], [dashboard]);
+      const youngerRepo = repoOf(
+        younger,
+        younger.map((run) => ({ run, cores: 1 })),
+      );
+      await Promise.all([
+        pool.runAll(inputOf('r1'), 'a1', [older]),
+        pool.runAll(inputOf('r2', '2026-01-01T00:00:01.000Z'), 'a2', [youngerRepo]),
+      ]);
+      const placed = spawned
+        .filter((launch) => younger.includes(launch.project?.shell ?? ''))
+        .flatMap((launch) => launch.cpuSlice?.cores ?? []);
+      expect(seen[0]?.placed).toBe(younger.length);
+      expect(seen[0]?.held).toHaveLength(2);
+      expect(placed.filter((core) => seen[0]?.held.includes(core))).toEqual([]);
     });
 
     it('runs the renderer of a browser check on the cores its place holds, and no other place takes them while it runs', async () => {
