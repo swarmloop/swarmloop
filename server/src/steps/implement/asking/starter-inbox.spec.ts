@@ -71,7 +71,7 @@ function world(options: {
     },
   };
   const chat = { appendEntry: async (_key: string, entry: { key: string; text: string }) => void lines.push(entry) };
-  const deps = { subtasks, reader, docs: { ofRun: async () => [] }, chat };
+  const deps = { subtasks, reader, docs: { ofRun: async () => new Map() }, chat };
   return { inbox: new StarterInbox(deps as never), asked, revisions, lines };
 }
 

@@ -115,7 +115,7 @@ export async function launchPlan(
       ...exchange.check(ctx.opened.run, read, facts, deps.step),
       // A question the person answered before is not asked again: the agent is told the answer.
       ...(subtask ? [] : askedAgain(read.questions, facts.record, askerOf(ctx.opened.run, deps.step))),
-      ...(await looksErrors(read, ctx.opened.run, deps.looks, visit.environment?.screens)),
+      ...(await looksErrors(read, ctx.opened.run, deps.looks, visit.environment?.screens, visit.names)),
       ...drawingErrors(read, visit.drawing.pages),
     ];
     if (errors.length > 0) return errors;

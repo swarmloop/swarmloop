@@ -25,15 +25,7 @@ import { skillMessage } from '../shared/prompts/skill-prompt';
 import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { renderSummary, withPlan } from '../plan/record';
-import {
-  buildGraph,
-  isSplit,
-  planItemsFromTasks,
-  splitLimits,
-  splitOutputs,
-  taskErrors,
-  type TaskLimits,
-} from '../plan/tasks';
+import { isSplit, planItemsFromTasks, splitLimits, splitOutputs, taskErrors, type TaskLimits } from '../plan/tasks';
 import { splitFacts } from '../plan/task-depth';
 import { mergeTasks, planImproveContinue, planImproveFollowUp } from './plan-improve.prompts';
 import {
@@ -52,7 +44,7 @@ import type { Requirement } from '../../contract/documents/requirement-list';
 import { correctCoverage, gapLines, requirementsSection } from '../shared/planning/coverage-correction';
 import { coverageOf, mergeRequirements, type CoverageUnit } from '../shared/requirement-reads/requirement-coverage';
 import { improveUnits, mergedList } from './coverage';
-import { addedTasksErrors, keepStored } from './tasks';
+import { addedTasksErrors, plannedGraph } from './tasks';
 import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
 import type { ImproveStart } from './visit-state';
 
@@ -119,7 +111,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
 
   protected async produce(input: StepInput<typeof INPUTS>, ctx: ModelStepContext): Promise<StepResult> {
     const start = await this.startOf(ctx);
-    const { tasks, contract, limits, list, mechanisms } = start;
+    const { tasks, contract, limits, list, mechanisms, names } = start;
     const asked = planImproveFor(limits.maySplit);
     const prompts = await this.promptsOf(input, ctx, start, asked);
     const check = (raw: unknown): string[] =>
@@ -127,6 +119,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
         tasks,
         contract,
         mechanisms,
+        names,
       });
     const agentResult = await ctx.launch({
       prompt: prompts.first,
@@ -271,9 +264,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const { plan, tasks, list } = start;
     const { coverage, value } = answer;
     // A split answer is written back as tasks. A plan answer turns a split back into one plan, and an empty one keeps it.
-    const graph = isSplit(value)
-      ? keepStored(tasks, buildGraph(value, await this.repositoryDocs.of(start.names)))
-      : null;
+    const graph = isSplit(value) ? plannedGraph(tasks, value, await this.repositoryDocs.of(start.names)) : null;
     const items = graph ? planItemsFromTasks(graph.tasks) : value.plan;
     const next = { ...plan, items: items.length > 0 ? items : plan.items, decision: 'approve' as const };
     const route = this.epicRoute(
@@ -332,10 +323,10 @@ function improveErrors(
   value: PlanImproveResult,
   limits: TaskLimits,
   list: Requirement[] | null | undefined,
-  stored: { tasks: Subtask[]; contract: string; mechanisms: Mechanism[] },
+  stored: { tasks: Subtask[]; contract: string; mechanisms: Mechanism[]; names: string[] },
 ): string[] {
   return [
-    ...addedTasksErrors(stored.tasks, stored.contract, value),
+    ...addedTasksErrors(stored.tasks, stored.contract, value, stored.names),
     ...(isSplit(value) ? taskErrors(value, limits) : []),
     ...mechanismErrors(value, stored.mechanisms),
     ...(list ? mergeRequirements(list, value.requirements ?? []).problems : []),

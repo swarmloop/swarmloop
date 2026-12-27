@@ -108,7 +108,7 @@ describe('the backlog-plan skill', () => {
   it('says a server link between tasks that share a file is a sign of a change several tasks need, not an order to keep', () => {
     expect(skill).not.toContain('The server orders tasks that share a file');
     expect(skill).toContain(
-      'The server links two tasks that share a file, so that one waits for the other. Such a link is a sign of a change several tasks need, which the plan moves into a first task (as `Shared changes first` says) so the tasks after it run side by side; it is not an order to keep.',
+      'The server links two tasks that share a file of one repository, so that one waits for the other. Such a link is a sign of a change several tasks need, which the plan moves into a first task (as `Shared changes first` says) so the tasks after it run side by side; it is not an order to keep. Set `depends` yourself for an order that the files do not show, such as the tasks that depend on that first task, or an order between tasks of different repositories.',
     );
   });
 

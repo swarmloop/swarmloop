@@ -197,7 +197,7 @@ describe('heldLooks', () => {
       },
       { 'EPIC-1-a': ['backlogs'] },
     );
-    expect((await heldLooks(deps, WORKER, [])).map((look) => look.page)).toEqual(['backlogs']);
+    expect((await heldLooks(deps, WORKER, [], [])).map((look) => look.page)).toEqual(['backlogs']);
   });
 
   it('holds a part its own looks, whatever its brief names', async () => {
@@ -205,7 +205,7 @@ describe('heldLooks', () => {
       { 'EPIC-1-a': ['own.png'] },
       { 'EPIC-1-a': [{ page: 'cart', picture: '/work/brief/attachments/own.png' }] },
     );
-    expect((await heldLooks(deps, WORKER, [])).map((look) => look.page)).toEqual(['cart']);
+    expect((await heldLooks(deps, WORKER, [], [])).map((look) => look.page)).toEqual(['cart']);
   });
 
   it('holds an epic every look of its own, whatever its brief names', async () => {
@@ -218,7 +218,7 @@ describe('heldLooks', () => {
         ],
       },
     );
-    expect((await heldLooks(deps, EPIC_RUN, [])).map((look) => look.page)).toEqual(['backlogs', 'cart']);
+    expect((await heldLooks(deps, EPIC_RUN, [], [])).map((look) => look.page)).toEqual(['backlogs', 'cart']);
   });
 });
 

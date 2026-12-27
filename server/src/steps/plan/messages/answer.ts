@@ -29,6 +29,7 @@ import type { StarterExchange } from '../../shared/starters/starter-exchange';
 import { startedTasks, type TaskLimits } from '../tasks';
 import { planChatAmends, planChatFollowUp } from '../plan.prompts';
 import type { EpicRead } from '../../implement/asking/epic-plan';
+import type { DocsLists } from '../../shared/subtasks/file-overlap';
 import { messageCheck, messageOutputs, onceReads, readMessageState } from './changes';
 import { readPlan } from '../record';
 import { handUpReply, tellParent } from './subtask-reply';
@@ -62,7 +63,7 @@ async function replyRoute(
   limits: TaskLimits,
   subtask: boolean,
   facts: ExchangeFacts,
-  docs: readonly string[],
+  docs: DocsLists,
   mechanisms: MechanismName[],
   source: string,
 ) {

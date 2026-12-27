@@ -9,7 +9,7 @@ const parent = { key: 'f1', startedBy: 'ada', codeHost: 'gitlab' } as RunEntity;
 const task = (id: string, files: string[] = []) => ({ id, status: 'waiting', files, note: '' }) as unknown as Subtask;
 
 /** Fakes of the part runs: which keep their wait, which conflict, and the moves they were sent. */
-function setup(options: { keeps: string[]; conflicting: string[]; docs?: string[]; named?: string[] }) {
+function setup(options: { keeps: string[]; conflicting: string[]; docs?: Record<string, string[]>; named?: string[] }) {
   const moved: { key: string; event?: RebaseEvent }[] = [];
   const subtasks = {
     find: (_parent: RunEntity, id: string) => Promise.resolve({ key: id } as RunEntity),
@@ -25,7 +25,9 @@ function setup(options: { keeps: string[]; conflicting: string[]; docs?: string[
   const hosts = {
     hostFor: () => Promise.resolve({ readMergeRequest: () => Promise.resolve({ conflicts: true }) }),
   } as unknown as CodeHostRegistry;
-  const docs = { ofRun: () => Promise.resolve(options.docs ?? []) } as unknown as RepositoryDocs;
+  const docs = {
+    ofRun: () => Promise.resolve(new Map(Object.entries(options.docs ?? {}))),
+  } as unknown as RepositoryDocs;
   return { moved, rebase: new SplitRebase(subtasks, hosts, docs) };
 }
 
@@ -66,21 +68,35 @@ describe('SplitRebase.afterMerge', () => {
   });
 
   it('has no conflict list in the note when the tasks share only a doc file and git names none', async () => {
-    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'], docs: ['docs/'] });
+    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'], docs: { web: ['docs/'] } });
     const tasks = [task('a', ['docs/x.md']), task('b', ['docs/x.md'])];
     await rebase.afterMerge(parent, tasks, tasks[0], 'web@tip');
     expect(moved[0].event?.note).toBe('rebased onto the epic after a merged');
   });
 
   it('names only the code file when the tasks share a doc file and a code file', async () => {
-    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'], docs: ['docs/'] });
+    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'], docs: { web: ['docs/'] } });
     const tasks = [task('a', ['docs/x.md', 'x.ts']), task('b', ['docs/x.md', 'x.ts'])];
     await rebase.afterMerge(parent, tasks, tasks[0], 'web@tip');
     expect(moved[0].event?.note).toBe('rebased onto the epic after a merged (conflict in x.ts)');
   });
 
+  it('lists a shared file only of the same repository', async () => {
+    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'], docs: { web: [], api: [] } });
+    const tasks = [task('a', ['web/x.ts']), task('b', ['api/x.ts'])];
+    await rebase.afterMerge(parent, tasks, tasks[0], 'web@tip');
+    expect(moved[0].event?.note).toBe('rebased onto the epic after a merged');
+  });
+
+  it('lists a shared file of the same repository by its name in that repository', async () => {
+    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'], docs: { web: [], api: [] } });
+    const tasks = [task('a', ['web/x.ts']), task('b', ['web/x.ts'])];
+    await rebase.afterMerge(parent, tasks, tasks[0], 'web@tip');
+    expect(moved[0].event?.note).toBe('rebased onto the epic after a merged (conflict in web/x.ts)');
+  });
+
   it('names the doc file that git names, as for any conflict', async () => {
-    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'], docs: ['docs/'], named: ['docs/x.md'] });
+    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'], docs: { web: ['docs/'] }, named: ['docs/x.md'] });
     const tasks = [task('a', ['docs/x.md']), task('b', ['docs/x.md'])];
     await rebase.afterMerge(parent, tasks, tasks[0], 'web@tip');
     expect(moved[0].event?.note).toBe('rebased onto the epic after a merged (conflict in docs/x.md)');

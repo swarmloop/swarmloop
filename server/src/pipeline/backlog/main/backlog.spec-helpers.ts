@@ -126,9 +126,12 @@ function remoteOf(checkouts: string | null, known: string[]): RemoteRepositories
   } as unknown as RemoteRepositories;
 }
 
-/** A stand-in for the docs lists of a backlog's repositories: a spec sets `list`, which is empty by default. */
+/** A stand-in for the docs lists of a backlog's repositories: a spec sets `list`, which every repository gets, and is empty by default. */
 export function docsFake() {
-  const fake = { list: [] as string[], of: async () => fake.list };
+  const fake = {
+    list: [] as string[],
+    of: async (names: readonly string[]) => new Map(names.map((name) => [name, fake.list] as const)),
+  };
   return { fake, docs: fake as unknown as RepositoryDocs };
 }
 
@@ -189,6 +192,7 @@ function actionParts(
   return {
     hub,
     docs: docs.fake,
+    moves,
     queries,
     stops,
     taskRun,
@@ -356,7 +360,7 @@ export async function backlogHarness(parallel = 3) {
     return 'started';
   });
   let position = 0;
-  const { actions, stops, taskRun, epicFiles, deletes } = actionParts(db, config, remoteOf(null, []));
+  const { actions, stops, taskRun, epicFiles, deletes, moves } = actionParts(db, config, remoteOf(null, []));
 
   const health = new BacklogPassHealth(db.clock);
   // A restart makes a new keeper with the scheduler, as a restarted server would.
@@ -429,6 +433,8 @@ export async function backlogHarness(parallel = 3) {
     health,
     /** What a pass reads of the stored backlogs, to hand to a sub-pass a spec calls on its own. */
     passState: () => PassState.read({ backlogs, documents }),
+    /** The task moves, whose start hook chains every backlog once. */
+    moves,
     /** The scheduler that tick() drives. */
     scheduler: () => current.scheduler,
     /** The place keeper of that scheduler. */

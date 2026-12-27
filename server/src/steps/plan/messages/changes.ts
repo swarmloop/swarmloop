@@ -7,6 +7,7 @@ import { readEpic, type EpicRead } from '../../implement/asking/epic-plan';
 import { replyAnswer, withPendingChange } from '../../implement/asking/planner-changes';
 import { applyStarterAnswer, type StarterState } from '../../implement/asking/starter-actions';
 import type { StoredGraph } from '../tasks';
+import type { DocsLists } from '../../shared/subtasks/file-overlap';
 
 /** The reads of one visit: a document of one kind that two callers ask for is read once. */
 export function onceReads(ctx: Pick<ModelStepContext, 'reread'>): Pick<ModelStepContext, 'reread'> {
@@ -25,7 +26,7 @@ export function readMessageState(
   reads: Pick<ModelStepContext, 'reread'>,
   key: string,
   graph: StoredGraph,
-  docs: readonly string[],
+  docs: DocsLists,
   at: string,
 ): Promise<EpicRead> {
   const start: Pick<StarterState, 'tasks' | 'contract' | 'docs'> = {

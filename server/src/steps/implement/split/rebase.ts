@@ -70,7 +70,7 @@ export class SplitRebase {
     merged: Subtask,
     tip: string,
   ): Promise<Subtask> {
-    const listed = sharedFiles(merged.files, task.files, await this.docs.ofRun(parent.key));
+    const listed = sharedFiles(merged, task, await this.docs.ofRun(parent.key));
     const found = await this.subtasks.conflictFiles(parent, child);
     const note = rebasedNote(merged.id, found.length > 0 ? found : listed);
     return (await this.subtasks.rebase(child, { tip, note })) ? { ...task, status: 'running', note } : task;

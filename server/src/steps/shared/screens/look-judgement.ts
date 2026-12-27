@@ -68,12 +68,13 @@ export async function judgedLooks(
   deps: LookDeps,
   run: RunEntity,
   mounts: SandboxMount[],
+  repos: string[],
   pageNames: string[],
 ): Promise<LookPage[]> {
   if (pageNames.length === 0) {
     return [];
   }
-  const pictured = await heldLooks(deps, run, mounts);
+  const pictured = await heldLooks(deps, run, mounts, repos);
   const looks: LookPage[] = [];
   for (const mount of mounts) {
     const environment = (await repositoryScreens(mount.hostPath))?.environment;

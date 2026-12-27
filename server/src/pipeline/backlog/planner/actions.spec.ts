@@ -365,13 +365,13 @@ describe('PlannerTurnActions', () => {
       const { backlogId, milestoneId } = await harness.seed(['web']);
       for (const slug of ['a', 'b', 'c']) await harness.task(backlogId, milestoneId, slug);
       const readDocs = harness.docs.of;
-      harness.docs.of = async () => {
+      harness.docs.of = async (names) => {
         harness.docs.of = readDocs;
         // A remake that commits on its own connection: a transaction of the service would wait for the turn's.
         await harness.app
           .get(DataSource)
           .query(`UPDATE runs SET position = 7 WHERE backlog_id = ${backlogId} AND task_id = 'b'`);
-        return readDocs();
+        return readDocs(names);
       };
       const change: BacklogTurnAction = { action: 'changeTask', task: 'b', revision: 0, title: 'New' };
 

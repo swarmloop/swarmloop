@@ -108,7 +108,7 @@ function setup(options: {
         bodies.set(kind, body);
       },
     } as unknown as DocumentRepository,
-    { ofRun: async () => [] } as unknown as RepositoryDocs,
+    { ofRun: async () => new Map() } as unknown as RepositoryDocs,
     { resume } as unknown as StartGate,
   );
   const stored = () => ARTIFACTS.plannerChanges.parse(bodies.get(ARTIFACTS.plannerChanges.kind) ?? '[]');

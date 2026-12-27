@@ -2,7 +2,7 @@ import type { Clock } from '../../../core/clock';
 import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import type { RunEntity } from '../../../history/entities';
 import { REASON } from '../../../contract/states/run-state';
-import { isSubtask, type Subtask } from '../../../contract/steps/subtask';
+import { isSubtask } from '../../../contract/steps/subtask';
 import type { Need } from '../../../agent-result/definitions/plan/research';
 import type { OutOfScope, StarterDecision } from '../../../agent-result/definitions/starter/fields';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -12,6 +12,7 @@ import { waitForPlanner } from '../../implement/asking/question';
 import { renderQuestions } from '../../research/record';
 import { readContract } from '../planning/contract-items';
 import { askedAgain, askerOf } from '../questions/question-parts';
+import { sameFile } from '../subtasks/file-overlap';
 import { needsWait } from '../subtasks/needs';
 import { handBackLine } from '../visits/hand-back';
 import type { ExchangeFacts } from './exchange-facts';
@@ -82,7 +83,7 @@ export class StarterExchange {
     return [
       ...askedAgain(askedLines(value), facts.record, askerOf(run, step)),
       ...this.decisionErrors(run, value, facts.contract),
-      ...this.outOfScopeErrors(run, value, facts.tasks),
+      ...this.outOfScopeErrors(run, value, facts),
     ];
   }
 
@@ -97,12 +98,12 @@ export class StarterExchange {
   }
 
   /** A file of a part left out that another task of the epic lists is that task's work. */
-  private outOfScopeErrors(run: RunEntity, value: StarterFields, tasks: Subtask[]): string[] {
+  private outOfScopeErrors(run: RunEntity, value: StarterFields, facts: ExchangeFacts): string[] {
     if (!isSubtask(run)) return [];
-    const others = tasks.filter((task) => task.id !== run.taskId);
+    const others = facts.tasks.filter((task) => task.id !== run.taskId);
     return (value.outOfScope ?? []).flatMap(({ files }) =>
       files.flatMap((file) => {
-        const owner = others.find((task) => task.files.includes(file.trim()))?.id;
+        const owner = others.find((task) => task.files.some((entry) => sameFile(entry, file.trim(), facts.repos)))?.id;
         return owner ? [`outOfScope: ${file.trim()} is ${owner}'s; that work is ${owner}'s, leave it out`] : [];
       }),
     );

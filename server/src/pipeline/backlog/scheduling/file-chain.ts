@@ -1,6 +1,7 @@
 import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { decisionLine, sharedFileEdges, type SharedFileEdge } from '../../../steps/plan/tasks';
+import type { DocsLists, TaskFiles } from '../../../steps/shared/subtasks/file-overlap';
 import type { BacklogWriters, MilestoneRecord } from '../../../history/backlog/writers';
 import { holdOrRefuse } from '../actions/task-claim';
 import { milestoneStartOrder } from './rules';
@@ -33,8 +34,11 @@ function fixesMain(record: BacklogTaskRecord): boolean {
   return record.fixesMain !== null;
 }
 
-/** The record as the chain reads it: a task that has not started, or that fixes main, loses its chain edges, which the chain makes again. */
-function copyOf(record: BacklogTaskRecord, slugs: ReadonlySet<string>): Subtask {
+/**
+ * The record as the chain reads it: a task that has not started, or that fixes main, loses its chain edges, which the
+ * chain makes again. Its repositories go with its files, so the chain compares each file with its repository.
+ */
+function copyOf(record: BacklogTaskRecord, slugs: ReadonlySet<string>): Subtask & TaskFiles {
   const held = isStarted(record) && !fixesMain(record) ? [] : chainEdges(record);
   return {
     id: record.slug,
@@ -42,6 +46,7 @@ function copyOf(record: BacklogTaskRecord, slugs: ReadonlySet<string>): Subtask 
     description: record.description,
     depends: record.depends.filter((id) => slugs.has(id) && !held.includes(id)),
     files: record.files,
+    repositories: record.repositories,
     proof: '',
     status: 'pending',
   };
@@ -63,8 +68,9 @@ function remade(record: BacklogTaskRecord, edges: SharedFileEdge[]): BacklogTask
  * A task that may start now (the owner asked to run it, or its milestone is active) ranks first, also when no milestone is
  * active, ahead of every milestone that has not started.
  * So a task never waits for one that cannot start before it, and no edge is added to a started task.
- * A file that the docs list of the backlog's repositories names ties nothing, while every other file counts, and a
- * folder entry covers the files under it; a task still keeps its doc files in its files. The chain edges of every task that has not
+ * A file that the docs list of its own repository names ties nothing, while every other file counts, and a folder entry
+ * covers the files under it; an entry is compared with its repository (`sharedFiles`), so a file of one repository ties
+ * no task of another unless the entry names none. A task still keeps its doc files in its files. The chain edges of every task that has not
  * started, and of a task that fixes main, are dropped and made again from this order, so an edge never outlives the order it was made in; what a person
  * or a planner wrote stays. A settled task holds nothing up: it gains no edge and gives none; nor does a started task
  * whose run failed or stopped, which moves onto main as after any merge when it goes on again. Requirement refs among
@@ -73,7 +79,7 @@ function remade(record: BacklogTaskRecord, edges: SharedFileEdge[]): BacklogTask
 export function chainBacklog(
   records: BacklogTaskRecord[],
   milestones: MilestoneRecord[],
-  docs: readonly string[],
+  docs: DocsLists,
 ): ChainedBacklog {
   const starts = milestoneStartOrder(milestones.map((milestone) => ({ ...milestone, id: milestone.id as number })));
   const active = new Set(milestones.filter((milestone) => milestone.status === 'active').map((m) => m.id as number));
