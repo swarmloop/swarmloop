@@ -11,6 +11,7 @@ import type { StepName } from '../../../contract/steps/steps';
 import { Clock } from '../../../core/clock';
 import type { StartBy, StepOptions } from '../../../core/errors/pipeline-result';
 import { AgentCallTextRepository } from '../../../history/agent-calls/agent-call-text.repository';
+import { PlanChatStore, pendingEscalationsOf, pendingQuestionsOf } from '../../../history/backlog/plan-chat.store';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -29,45 +30,10 @@ import { refusalLine, refusalQuestion, refusalWho, sameInput, sameInputCode } fr
 import { QuestionHolds } from '../questions/question-holds';
 import { SpendLimit } from '../limits/spend-limit';
 import { StartRefused } from './start-refused';
-import type { ChainRefusal } from './start-refused';
+import type { Admission, AdmittedStart, ChainRefusal, OutsideStart } from './start-refused';
 import { TurnInput } from '../visits/turn-input';
 import type { TurnStart } from '../visits/turn-input';
 import { readVisitInput, startInput } from '../visits/visit-input';
-import type { StartInputParts } from '../visits/visit-input';
-
-/** What the driver records of a start that was admitted. */
-export interface AdmittedStart {
-  /** The step runs an agent: its start is recorded and compared with the visits before it. */
-  agent: boolean;
-  /** The digest of the input the start runs on; null when the step is no agent or the input cannot be read. */
-  digest: string | null;
-  /** The start runs again a visit of the step that did not finish. */
-  rerunUnfinished: boolean;
-  /** The code of the run's stored reason when the start was made. */
-  reason: string | null;
-}
-
-/** What the door says of a hop's start: it may go on, a limit or a stop holds it back, or the step already had this input. */
-export type Admission =
-  | { kind: 'admitted'; start: AdmittedStart }
-  | { kind: 'blocked'; message: string }
-  | ({ kind: 'refused' } & ChainRefusal);
-
-/** A start that is not a step's visit: a planner turn, a reviewer, a chat. */
-export interface OutsideStart {
-  /** The name the start is recorded and compared under. */
-  step: string;
-  by: StartBy;
-  /** The level of the planner that asks. Set only with `by: 'planner'`. */
-  level?: number | null;
-  /** The level of the planner this start runs, when it starts a planner: a refusal is never asked of it again. */
-  plannerLevel?: number;
-  input: StartInputParts;
-  /** Called with the start's id before the launch, so a caller that stores the visit can link it with `linkVisit`. */
-  admitted?: (startId: string) => void;
-  /** The round this start belongs to was admitted whole by `admitRound`: the spend limit is not asked again. */
-  round?: boolean;
-}
 
 /** The visit a same-input check found: its number, its stored stat and the errors its answer was refused for. */
 type SameDecision = { visit: number; statId: number; answerErrors?: readonly string[] };
@@ -103,6 +69,7 @@ export class AgentDoor {
     private readonly callTexts: AgentCallTextRepository,
     readonly agentSteps: AgentStepRepository,
     private readonly holds: QuestionHolds,
+    private readonly chat: PlanChatStore,
   ) {}
 
   /**
@@ -126,13 +93,7 @@ export class AgentDoor {
       return { kind: 'admitted', start: { agent: false, digest: null, rerunUnfinished: false, reason } };
     }
     const digest = await this.inputOf(run, step, options);
-    const code = sameInputCode(storedState(run).reason);
-    const decision = await this.hopDecision(
-      run,
-      step,
-      digest,
-      by === 'machine' && code === REASON.asksPlanner && isSubtask(run) ? null : code,
-    );
+    const decision = await this.hopDecision(run, step, digest, await this.comparedCode(run, by));
     if (decision.kind === 'new' || by === 'person') {
       const rerunUnfinished = decision.kind === 'new' && decision.rerunUnfinished;
       return { kind: 'admitted', start: { agent: true, digest, rerunUnfinished, reason } };
@@ -303,6 +264,19 @@ export class AgentDoor {
     const message = `${run.key} is over the spend limit. ${step} was not started: ${why}`;
     await this.documents.putDocument(run, 'spend', `${message}\n`);
     return StartRefused.limit(message);
+  }
+
+  /**
+   * The reason code the same-input check reads for a hop's start. A machine's start of a part that waits for its planner
+   * is a retry while the part's own chat holds a question or an escalation, which its planner takes before the step runs;
+   * with neither there, the start is compared with the last visit like any other.
+   */
+  private async comparedCode(run: RunEntity, by: StartBy): Promise<string | null> {
+    const code = sameInputCode(storedState(run).reason);
+    if (by !== 'machine' || code !== REASON.asksPlanner || !isSubtask(run)) return code;
+    const log = await this.chat.read(run.key);
+    const waits = pendingQuestionsOf(log).length > 0 || pendingEscalationsOf(log).length > 0;
+    return waits ? code : null;
   }
 
   /** Whether the start has the input of the same step's last visit that a hop started. */

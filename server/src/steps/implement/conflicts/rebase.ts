@@ -28,7 +28,7 @@ import { settleHostConflict } from './host-conflict';
 import { hostConflictOf } from '../../shared/git-work/host-conflict-marker';
 import { ownConflictOf } from './own-conflict-marker';
 import { ownConflictPrompt, rebaseConflictPrompt } from '../implement.prompts';
-import { plannerWait, takeAnswer } from '../asking/question';
+import { plannerWait, takeAnswers } from '../asking/question';
 
 type Conflict = Extract<RebaseStop, { kind: 'conflict' }>;
 
@@ -38,11 +38,11 @@ async function conflictPrompt(
   own: string | null,
   outcome: Conflict,
   requirements: string,
-  answer: PlanChatEntry | null,
+  answers: PlanChatEntry[],
 ): Promise<string> {
   const { repo, files } = outcome;
   if (own === null) {
-    return rebaseConflictPrompt({ repo, files, requirements, base: outcome.base, commit: outcome.commit, answer });
+    return rebaseConflictPrompt({ repo, files, requirements, base: outcome.base, commit: outcome.commit, answers });
   }
   return ownConflictPrompt({
     repo,
@@ -50,7 +50,7 @@ async function conflictPrompt(
     conflict: own,
     requirements,
     handoff: await ctx.reread(ARTIFACTS.handoff),
-    answer,
+    answers,
   });
 }
 
@@ -73,19 +73,19 @@ export async function settleRebase(
   names: string[],
   branch: PerRepo<string>,
   storedStderr: string,
-  answer: PlanChatEntry | null = null,
+  answers: PlanChatEntry[] = [],
 ): Promise<StepResult | null> {
   const { key } = ctx.opened.run;
   if (marker !== 'pending' && marker !== 'pending-implement') {
     return null;
   }
-  // On every path the conflict agent takes only the answer to the question askConflict asked; any other answer stays pending for the visit that asked it.
-  const conflictAnswer = answersConflict(answer, deps.step) ? answer : null;
+  // On every path the conflict agent takes only the answers to the question askConflict asked; any other answer stays pending for the visit that asked it.
+  const conflictAnswers = answers.filter((answer) => answersConflict(answer, deps.step));
   // The conflict of a parent's own edits is the same loop; only its prompt and the continue of the parked rebase differ.
   const own = marker === 'pending' ? ownConflictOf(storedStderr) : null;
   const host = hostConflictOf(storedStderr);
   if (marker === 'pending' && host !== null) {
-    return settleHostConflict(deps, requirements, ctx, names, host, conflictAnswer);
+    return settleHostConflict(deps, requirements, ctx, names, host, conflictAnswers);
   }
   const bases = new Map<string, string>();
   const input = {
@@ -134,7 +134,7 @@ export async function settleRebase(
   });
   const seen = new Set<string>();
   let launched = false;
-  let carried = conflictAnswer;
+  let carried = conflictAnswers;
   while (outcome.kind === 'conflict') {
     if (!outcome.stderr.trim() && storedStderr) {
       outcome = { ...outcome, stderr: storedStderr };
@@ -167,8 +167,8 @@ export async function settleRebase(
       resume: false,
       result: rebaseResolution,
     });
-    await takeAnswer(deps.chat, key, carried);
-    carried = null;
+    await takeAnswers(deps.chat, key, carried);
+    carried = [];
     await ctx.write(ARTIFACTS.rebaseResolutionResult, resolved.resultValue as RebaseResolutionResult);
     const cwd = worktreePath(root(deps.config), key, outcome.repo);
     const { repo } = outcome;

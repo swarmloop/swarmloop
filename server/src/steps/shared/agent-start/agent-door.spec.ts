@@ -11,6 +11,7 @@ import { StepStopped } from '../../../agent/run/step-stopped';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { REASON, STOP_NOTE } from '../../../contract/states/run-state';
 import { ARTIFACTS } from '../../contract/artifacts';
+import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { seedCall, seedTexts, seedTurnCall } from '../../../history/agent-calls/agent-call.spec-helpers';
 import { AgentExchangeEntity, DocumentEntity, StepStatEntity } from '../../../history/entities';
@@ -23,10 +24,11 @@ import { VisitStartRepository } from '../../../history/visits/visit-start.reposi
 import { doorAround } from '../../../testing/agent-door.spec-helpers';
 import { save } from '../../../testing/runs.spec-helpers';
 import type { OpenedStep } from '../../step-run';
-import type { AgentDoor, OutsideStart } from './agent-door';
+import type { AgentDoor } from './agent-door';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import type { LaunchResult } from '../visits/result-exchange';
 import { refusedRoute, StartRefused, WRITE_REFUSAL } from './start-refused';
+import type { OutsideStart } from './start-refused';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 
 type App = Awaited<ReturnType<typeof seededBoot>>;
@@ -331,6 +333,93 @@ describe('AgentDoor', () => {
         const text = refused.kind === 'refused' ? (refused.question?.text ?? '') : '';
         expect(text).toContain('The answer was refused for:\n- last visit error');
         expect(text).not.toMatch(/implement error|earlier plan error/);
+      } finally {
+        await app.close();
+      }
+    });
+  });
+
+  describe("a machine's start of a part that waits for its planner, on the input of its last visit", () => {
+    /**
+     * A part of an epic whose implement visit had the input the next start runs on, and that waits for its planner. The
+     * part's own chat holds a pending entry of the given kind, or none.
+     */
+    async function partAfterVisit(kind: 'question' | 'escalation' | null) {
+      const ctx = await setup();
+      const { app, run, runs } = ctx;
+      await mkdir(join(root(app.get(AppConfig)), 'worktrees', run.key), { recursive: true });
+      run.parentRunId = (await save(runs, 'epic-1', 'implement', 'waiting')).id;
+      await storeRun(runs, run);
+      const options = { startBy: 'machine' } as const;
+      const first = await ctx.door.admitStep(run.key, 'implement', options, true);
+      if (first.kind !== 'admitted') throw new Error('the first start was not admitted');
+      const stat = await saveVisit(app, run, { step: 'implement', attemptId: 'attempt-1', status: 'done' });
+      await app.get(VisitStartRepository).note({
+        runId: run.id,
+        step: 'implement',
+        attemptId: 'attempt-1',
+        startedBy: 'machine',
+        level: null,
+        inputDigest: first.start.digest,
+        startReason: null,
+        rerunUnfinished: false,
+        statId: stat.id,
+        createdAt: new Date().toISOString(),
+      });
+      writeRunState(run, {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: REASON.asksPlanner, message: 'waits for the planner' },
+      });
+      await storeRun(runs, run);
+      if (kind) {
+        await app.get(PlanChatStore).appendEntry(run.key, {
+          key: `${kind}-1`,
+          role: 'planner',
+          kind,
+          from: 'implement',
+          text: 'Which retry policy?',
+          at: new Date().toISOString(),
+          state: 'pending',
+        });
+      }
+      return { ...ctx, again: () => ctx.door.admitStep(run.key, 'implement', options, true) };
+    }
+
+    it('admits the start while its own chat holds a question, so its planner takes the question first', async () => {
+      const { app, again } = await partAfterVisit('question');
+      try {
+        expect(await again()).toMatchObject({ kind: 'admitted', start: { rerunUnfinished: true } });
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('admits the start while its own chat holds an escalation its planner passed on', async () => {
+      const { app, again } = await partAfterVisit('escalation');
+      try {
+        expect(await again()).toMatchObject({ kind: 'admitted', start: { rerunUnfinished: true } });
+      } finally {
+        await app.close();
+      }
+    });
+
+    it("refuses the start on the same input while its own chat holds neither, as a part waiting for the epic's planner", async () => {
+      const { app, again } = await partAfterVisit(null);
+      try {
+        expect(await again()).toMatchObject({ kind: 'refused' });
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('blocks a part a person stopped, though its own chat holds a question', async () => {
+      const { app, run, runs, again } = await partAfterVisit('question');
+      try {
+        writeRunState(run, { status: 'stopped', reason: { code: REASON.stopped, message: STOP_NOTE } });
+        await storeRun(runs, run);
+
+        expect(await again()).toMatchObject({ kind: 'blocked' });
       } finally {
         await app.close();
       }

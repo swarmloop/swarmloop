@@ -94,8 +94,8 @@ export async function resolvedResult(
 const CONFLICT_ASK = 'conflict-';
 
 /** Whether the planner's answer is to a question askConflict asked, and so belongs to the conflict agent. */
-export function answersConflict(answer: PlanChatEntry | null, step: string): answer is PlanChatEntry {
-  return answer !== null && answer.key.startsWith(`answer-ask-${step}-${CONFLICT_ASK}`);
+export function answersConflict(answer: PlanChatEntry, step: string): boolean {
+  return answer.key.startsWith(`answer-ask-${step}-${CONFLICT_ASK}`);
 }
 
 /**

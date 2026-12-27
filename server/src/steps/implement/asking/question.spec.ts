@@ -9,6 +9,7 @@ import type { AgentStepRepository } from '../../../history/visits/agent-step.rep
 import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import { agentStateDir } from '../../../sandbox/launch/launch';
 import type { RunEntity } from '../../../history/entities';
+import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -18,8 +19,8 @@ import {
   answerSection,
   assumedLine,
   mayAsk,
-  readAnswer,
-  takeAnswer,
+  readAnswers,
+  takeAnswers,
   waitForPlanner,
   withAssumed,
 } from './question';
@@ -91,7 +92,7 @@ describe('a step that asks the planner', () => {
     }
   });
 
-  it('reads the planner answer once, after the step took it', async () => {
+  it('reads the planner answers once, after the step took them', async () => {
     const { db, run, chat } = await asking();
     try {
       await chat.appendEntry(run.key, {
@@ -104,12 +105,42 @@ describe('a step that asks the planner', () => {
         state: 'pending',
       });
 
-      const answer = await readAnswer(chat, run.key, 'implement');
-      expect(answer?.text).toBe('Cursor, as in the brief.');
-      expect(await readAnswer(chat, run.key, 'implement')).not.toBeNull();
-      await takeAnswer(chat, run.key, answer);
-      expect(await readAnswer(chat, run.key, 'implement')).toBeNull();
-      expect(await readAnswer(undefined, run.key, 'implement')).toBeNull();
+      const answers = await readAnswers(chat, run.key, 'implement');
+      expect(answers.map((answer) => answer.text)).toEqual(['Cursor, as in the brief.']);
+      expect(await readAnswers(chat, run.key, 'implement')).toHaveLength(1);
+      await takeAnswers(chat, run.key, answers);
+      expect(await readAnswers(chat, run.key, 'implement')).toEqual([]);
+      expect(await readAnswers(undefined, run.key, 'implement')).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads every waiting answer oldest first, and takes them together', async () => {
+    const { db, run, chat } = await asking();
+    try {
+      const answer = (key: string, text: string, at: string): PlanChatEntry => ({
+        key,
+        role: 'planner',
+        kind: 'answer',
+        from: 'implement',
+        text,
+        at,
+        state: 'pending',
+      });
+      await chat.appendEntry(
+        run.key,
+        answer('answer-ask-implement-attempt-2', 'The page number.', '2026-01-01T00:00:05.000Z'),
+      );
+      await chat.appendEntry(
+        run.key,
+        answer('answer-ask-implement-attempt-1', 'Cursor, as in the brief.', '2026-01-01T00:00:00.000Z'),
+      );
+
+      const answers = await readAnswers(chat, run.key, 'implement');
+      expect(answers.map((item) => item.text)).toEqual(['Cursor, as in the brief.', 'The page number.']);
+      await takeAnswers(chat, run.key, answers);
+      expect(await readAnswers(chat, run.key, 'implement')).toEqual([]);
     } finally {
       await db.close();
     }
@@ -170,14 +201,25 @@ describe('a step that asks the planner', () => {
 });
 
 describe('the prompt after an answer', () => {
-  const answer = { text: ' Cursor, as in the brief. ' } as Parameters<typeof answerSection>[0];
+  const answer = { text: ' Cursor, as in the brief. ' } as PlanChatEntry;
 
   it('names the planner answer and tells the step to decide any further choice itself', () => {
-    const text = answerFollowUp(answer, 'RESULT TEXT');
+    const text = answerFollowUp([answer], 'RESULT TEXT');
     expect(text).toMatch(/^Answer from the planner:\nCursor, as in the brief\./);
     expect(text).toContain('Decide any further open choice yourself');
     expect(text.endsWith('RESULT TEXT')).toBe(true);
-    expect(answerSection(answer).heading).toBe('Answer from the planner');
+    expect(answerSection([answer]).heading).toBe('Answer from the planner');
+  });
+
+  it('lists several answers oldest first, and says the later one holds where two differ', () => {
+    const later = { text: 'The page number.' } as PlanChatEntry;
+    const { body } = answerSection([answer, later]);
+    expect(
+      body.startsWith(
+        'Cursor, as in the brief.\n\nThe page number.\n\nWhere two of these answers differ, the later one holds.\n\n',
+      ),
+    ).toBe(true);
+    expect(body).toContain('Decide any further open choice yourself');
   });
 
   it('writes a further question as one assumed: line of the handoff, and nothing without one', () => {
