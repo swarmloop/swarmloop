@@ -95,7 +95,7 @@ export async function settleRebase(
     branch,
     prompt: ctx.opened.run.prompt,
     denied: [],
-    message: await deps.names.commitMessageOf(ctx.opened.run, names),
+    message: await deps.names.squashMessageOf(ctx.opened.run, names),
     author: await deps.author.of(ctx.opened.run),
     hosts: await deps.publisher.hostsFor(ctx.opened.run),
     originOf: (repo: string) => deps.checkouts.originOf(repo),

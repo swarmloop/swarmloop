@@ -30,9 +30,21 @@ interface ChangeResult {
   tasks?: { id: string; change?: GitChange }[];
 }
 
+/** The words of a name: the change that gives them, and the summary of that same change. */
+interface Words {
+  requirements: string;
+  change: GitChange | undefined;
+  summary: string;
+}
+
 /** What the names of a run are made of: the subject of its change, which is in English, else the ticket, the title or the prompt. */
 function summaryOf(requirements: string, run: Run, change: GitChange | undefined): string {
   return change?.subject.trim() || summaryForBranch(requirements, run.key, run.title);
+}
+
+/** On a pushed branch, a commit that implement named no change for is a fix of the plan's change, or of the summary. */
+function followUp({ change, summary, implemented }: Words & { implemented: boolean }): GitChange | undefined {
+  return implemented ? change : { ...(change ?? { subject: summary }), type: 'fix' as const };
 }
 
 /** The one place that knows which name a run's branch, commits and merge request carry. */
@@ -62,9 +74,7 @@ export class RunNames {
     if (missing.length === 0) {
       return lines;
     }
-    const requirements = await this.requirements(run);
-    const change = (await this.change(run)).change;
-    const summary = summaryOf(requirements, run, change);
+    const { requirements, change, summary } = await this.lastChange(run);
     const before = summaryForBranch(requirements, run.key);
     let shared = split ? ([...lines.values()][0] ?? null) : null;
     for (const repo of missing) {
@@ -85,13 +95,38 @@ export class RunNames {
     return (repo) => names.get(repo) ?? '';
   }
 
-  /** The commit message of each repository, rendered from its own format. */
-  async commitMessageOf(run: Run, repos: string[]): Promise<(repo: string) => string> {
-    const messages = new Map<string, string>();
-    for (const repo of repos) {
-      messages.set(repo, await this.commitMessage(run, repo));
+  /**
+   * The commit message of a repository. Its first commit and any commit before a push are named by the run as a whole;
+   * a commit after the push answers a return, so implement's last change names it.
+   */
+  async commitMessage(run: Run, repo: string): Promise<string> {
+    if (!(await this.pushed(run))) {
+      const { change, summary } = await this.wholeRun(run);
+      return this.render(run, repo, change, summary);
     }
-    return (repo) => messages.get(repo) ?? '';
+    const words = await this.lastChange(run);
+    return this.render(run, repo, followUp(words), words.summary);
+  }
+
+  /**
+   * The commit of the run's work that a rebase makes, in each repository's format. The run as a whole names it, also
+   * after the push; only a run with no change anywhere is a fix once pushed.
+   */
+  async squashMessageOf(run: Run, repos: string[]): Promise<(repo: string) => string> {
+    const pushed = await this.pushed(run);
+    const { change, summary } = await this.wholeRun(run);
+    const named = change ?? (pushed ? { type: 'fix' as const, subject: summary } : undefined);
+    return this.messagesOf(run, repos, named, summary);
+  }
+
+  /**
+   * The commit of each repository's own edits, in each repository's format, as implement named them: a commit after the
+   * push that implement named no type for is a fix.
+   */
+  async partMessageOf(run: Run, repos: string[]): Promise<(repo: string) => string> {
+    const pushed = await this.pushed(run);
+    const words = await this.lastChange(run);
+    return this.messagesOf(run, repos, pushed ? followUp(words) : words.change, words.summary);
   }
 
   /** Makes `name` the stored branch of the repository, and of every repository that shared its old name. */
@@ -123,38 +158,25 @@ export class RunNames {
 
   /** The branch the repository's current format gives for the run's latest change, which may differ from the stored one. */
   async renderedBranch(run: Run, repo: string): Promise<string> {
-    const { change } = await this.change(run);
+    const { change, summary } = await this.lastChange(run);
     const template = this.format(run, repo).branch;
-    return branchName(run.key, await this.summary(run), { template, change });
+    return branchName(run.key, summary, { template, change });
   }
 
-  /** The commit message; a commit on a branch already pushed follows a return, and is a fix unless implement named a type. */
-  async commitMessage(run: Run, repo: string): Promise<string> {
-    const { change, implemented } = await this.change(run);
-    const summary = await this.summary(run);
-    const pushed = (await this.kernel.documents.latestBody(run.key, ARTIFACTS.pipelineRef.kind)) !== null;
-    const followed = pushed && !implemented ? { ...(change ?? { subject: summary }), type: 'fix' as const } : change;
-    return commitMessage(run.key, summary, { template: this.format(run, repo).commit, change: followed });
-  }
-
+  /** The title of a repository's merge request, named by the run as a whole. */
   async title(run: Run, repo: string): Promise<string> {
-    const { change } = await this.change(run);
-    return mergeRequestTitle(run.key, await this.summary(run), {
-      template: this.format(run, repo).title,
-      change,
-    });
+    const { change, summary } = await this.wholeRun(run);
+    return mergeRequestTitle(run.key, summary, { template: this.format(run, repo).title, change });
   }
 
   /** The title of a task that merges into the feature branch, or null when the repository has no title format. */
   async taskTitle(run: Run, repo: string, task: string): Promise<string | null> {
     const template = this.format(run, repo).title;
-    return template === null
-      ? null
-      : mergeRequestTitle(run.key, await this.summary(run), {
-          template,
-          task,
-          change: (await this.change(run)).change,
-        });
+    if (template === null) {
+      return null;
+    }
+    const { change, summary } = await this.wholeRun(run);
+    return mergeRequestTitle(run.key, summary, { template, task, change });
   }
 
   /** The branch merge requests aim at, when the repository names one. */
@@ -166,6 +188,29 @@ export class RunNames {
     return readGitFormat(worktreePath(root(this.kernel.config), run.key, repo));
   }
 
+  private render(run: Run, repo: string, change: GitChange | undefined, summary: string): string {
+    return commitMessage(run.key, summary, { template: this.format(run, repo).commit, change });
+  }
+
+  /** Each repository's message, rendered from its own format; one change and one summary serve every repository. */
+  private messagesOf(
+    run: Run,
+    repos: string[],
+    change: GitChange | undefined,
+    summary: string,
+  ): (repo: string) => string {
+    const messages = new Map<string, string>();
+    for (const repo of repos) {
+      messages.set(repo, this.render(run, repo, change, summary));
+    }
+    return (repo) => messages.get(repo) ?? '';
+  }
+
+  /** Whether the run's branch has been pushed, which a pipeline ref stored by the push shows. */
+  private async pushed(run: Run): Promise<boolean> {
+    return (await this.kernel.documents.latestBody(run.key, ARTIFACTS.pipelineRef.kind)) !== null;
+  }
+
   private async requirements(run: Run): Promise<string> {
     const requirements = await this.kernel.documents.latestBody(run.key, ARTIFACTS.requirements.kind);
     if (!requirements) {
@@ -174,8 +219,58 @@ export class RunNames {
     return requirements;
   }
 
-  private async summary(run: Run): Promise<string> {
-    return summaryOf(await this.requirements(run), run, (await this.change(run)).change);
+  /** The words a name made of `change` has: the summary of that same change. */
+  private async wordsOf(run: Run, change: GitChange | undefined): Promise<Words> {
+    const requirements = await this.requirements(run);
+    return { requirements, change, summary: summaryOf(requirements, run, change) };
+  }
+
+  /**
+   * The words of the run as a whole, which name the request's title, the first commit, a rebase and a part's merge title:
+   * the refused name's answer, else the newest plan's change, else the change the parent's plan gave this part, else
+   * implement's newest change.
+   */
+  private async wholeRun(run: Run): Promise<Words> {
+    const change =
+      (await this.answered(run)) ??
+      (await this.planOf(run.key))?.change ??
+      (await this.taskChange(run)) ??
+      (await this.implementOf(run.key))?.change;
+    return this.wordsOf(run, change);
+  }
+
+  /**
+   * The words of the run's last change, which name a commit after a push, an epic's own edits and branch names: the
+   * refused name's answer, else implement's newest change, else the plan's, else the change the parent's plan gave this
+   * part. `implemented` is true when the answer or implement gave the change.
+   */
+  private async lastChange(run: Run): Promise<Words & { implemented: boolean }> {
+    const own = (await this.answered(run)) ?? (await this.implementOf(run.key))?.change;
+    const change = own ?? (await this.planOf(run.key))?.change ?? (await this.taskChange(run));
+    return { ...(await this.wordsOf(run, change)), implemented: own !== undefined };
+  }
+
+  /** The change of the host's answer to a refused name, when the host refused one. */
+  private async answered(run: Run): Promise<GitChange | undefined> {
+    const refusal = await this.kernel.documents.latestBody(run.key, ARTIFACTS.gitRefusal.kind);
+    return parseRefusal(refusal ?? '')?.answer.change;
+  }
+
+  private planOf(key: string): Promise<ChangeResult | null> {
+    return this.latestResult(key, [ARTIFACTS.planResult, ARTIFACTS.planImproveResult]);
+  }
+
+  private implementOf(key: string): Promise<ChangeResult | null> {
+    return this.latestResult(key, [ARTIFACTS.implementationResult, ARTIFACTS.implementationImproveResult]);
+  }
+
+  private async taskChange(run: Run): Promise<GitChange | undefined> {
+    const parent = run.parentRunId === null ? null : await this.kernel.runs.findById(run.parentRunId);
+    if (!parent) {
+      return undefined;
+    }
+    const plan = await this.planOf(parent.key);
+    return plan?.tasks?.find((task) => task.id === run.taskId)?.change;
   }
 
   /** `before` is the summary a run had before titles named it: a worktree already on its name keeps it. */
@@ -194,32 +289,6 @@ export class RunNames {
       }
     }
     return branchName(run.key, summary, { template: readGitFormat(tree).branch, change });
-  }
-
-  /** The meaning of the run's change: the host refusal's answer, else implement's own, else the plan's, else the one the parent's plan gave this task. */
-  private async change(run: Run): Promise<{ change: GitChange | undefined; implemented: boolean }> {
-    const refused = parseRefusal((await this.kernel.documents.latestBody(run.key, ARTIFACTS.gitRefusal.kind)) ?? '');
-    if (refused) {
-      return { change: refused.answer.change, implemented: true };
-    }
-    const implemented = await this.latestResult(run.key, [
-      ARTIFACTS.implementationResult,
-      ARTIFACTS.implementationImproveResult,
-    ]);
-    if (implemented?.change) {
-      return { change: implemented.change, implemented: true };
-    }
-    const planned = await this.latestResult(run.key, [ARTIFACTS.planResult, ARTIFACTS.planImproveResult]);
-    return { change: planned?.change ?? (await this.taskChange(run)), implemented: false };
-  }
-
-  private async taskChange(run: Run): Promise<GitChange | undefined> {
-    const parent = run.parentRunId === null ? null : await this.kernel.runs.findById(run.parentRunId);
-    if (!parent) {
-      return undefined;
-    }
-    const plan = await this.latestResult(parent.key, [ARTIFACTS.planResult, ARTIFACTS.planImproveResult]);
-    return plan?.tasks?.find((task) => task.id === run.taskId)?.change;
   }
 
   /** The newest stored result among the kinds, or null. A result that no longer reads is none. */
