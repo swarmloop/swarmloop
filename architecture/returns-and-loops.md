@@ -21,3 +21,6 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A second failure returns the run to implement with the reason, as before.
 - A finding that implement refuses comes back to the reviewer with implement's reason.
   If the two still disagree, it goes to the planner and then to the person.
+- A finding the planner ruled out is closed and not returned again.
+- A code-review visit that starts no reviewer does not count against `MAX_RETURNS`.
+  A visit counts only when a reviewer's row comes before its own row, so a visit that only takes the planner's answers does not count.

@@ -14,7 +14,7 @@ export interface PlanReplyResult extends Partial<Omit<PlanResult, 'questions'>>,
   requirements?: string[];
   /** Whether the reviewer's finding holds. Only an answer to a question about a finding has it. */
   finding?: 'holds' | 'ruled-out';
-  /** What implement does now, a change of the plan included. Only an answer to a question about a finding has it. */
+  /** What implement has to change, a change of the plan included. Only an answer to a question about a finding has it, and only when implement has something to change. */
   instruction?: string;
   /** The run starts again, and takes the message's change before its next step. Only a turn with no step running has it. */
   resume?: boolean;
@@ -71,7 +71,7 @@ const findingKeys = {
     .required()
     .description("Whether the reviewer's finding holds: holds, or ruled-out when it does not"),
   instruction: Joi.string().description(
-    'What implement does now, a change of the plan included; leave out when the finding alone is enough',
+    'What implement has to change, a change of the plan included. Give it only when implement has something to change: a ruled-out finding with nothing to change closes without one, and a finding that holds needs none when the finding alone is enough',
   ),
 };
 

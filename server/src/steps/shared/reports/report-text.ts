@@ -66,7 +66,7 @@ function pathLines(facts: ReportFacts): string {
   return facts.path.length > 0 ? facts.path.map(pathText).join(' → ') : MISSING;
 }
 
-const oneLine = (text: string): string => text.trim().replace(/\s*\n\s*/g, ' ');
+export const oneLine = (text: string): string => text.trim().replace(/\s*\n\s*/g, ' ');
 
 /** One line of a reviewer: its mark and note, and under it the finding implement did not fix with the answers to it. */
 function reviewerLines(reviewer: ReviewerFact, note: string): string[] {

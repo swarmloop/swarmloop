@@ -104,6 +104,15 @@ describe('plan reply result', () => {
     });
   });
 
+  it('says in the result text that an instruction is only for what implement has to change, and that a ruled-out finding closes without one', () => {
+    const text = resultPrompt(planReplyFor({ split: false, subtask: false, answerOnly: true, finding: true }));
+    expect(text).toContain(
+      '- instruction (string, optional): What implement has to change, a change of the plan included.',
+    );
+    expect(text).toContain('Give it only when implement has something to change');
+    expect(text).toContain('a ruled-out finding with nothing to change closes without one');
+  });
+
   it('shows only reply and escalate for answerOnly', () => {
     expect(fields({ split: true, subtask: false, answerOnly: true })).toEqual(['reply', 'escalate']);
   });

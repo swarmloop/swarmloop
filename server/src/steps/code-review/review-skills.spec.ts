@@ -11,14 +11,31 @@ const FAILED_JOB =
 const FILES_OUTSIDE_THE_PLAN =
   "The Files outside the plan section lists the files the change touches outside the task's own files.";
 
+const NAMES_EVERY_PLACE = 'names every place where the change does so';
+
+const RULED_OUT_DECIDED = 'is decided and is not returned again';
+
 describe('code-review skills', () => {
-  it('has the requirements reviewer return each test outside the plan unless it was approved', () => {
+  it('has the requirements reviewer return a weakened test outside the plan unless it was approved', () => {
     const text = skill('requirements');
     expect(text).toContain(
-      'Return each test file of the Files outside the plan section, by name, unless the plan names it',
+      'A test file of the Files outside the plan section is returned, by name, when its edit removes, loosens, skips or changes an expectation, raises a time limit, or replaces what the test proves by a fake, unless the plan names it',
     );
     expect(text).toContain("a planner's or a person's answer approved that change");
-    expect(text).toContain('an edit that keeps the expected value is no exception');
+    expect(text).not.toContain('an edit that keeps the expected value is no exception');
+  });
+
+  it('names a harmless test edit in the summary, with no return and no question', () => {
+    expect(skill('requirements')).toContain(
+      'An edit that adds a case, passes a new argument, or renames or moves a test unchanged is named in `summary` and is no return and no question.',
+    );
+  });
+
+  it('states the two shared reviewer rules once in each reviewer skill', () => {
+    for (const name of ['requirements', 'code', 'behavior']) {
+      expect(skill(name).split(NAMES_EVERY_PLACE)).toHaveLength(2);
+      expect(skill(name).split(RULED_OUT_DECIDED)).toHaveLength(2);
+    }
   });
 
   it('tells every reviewer that gets the list what Files outside the plan means, once', () => {
