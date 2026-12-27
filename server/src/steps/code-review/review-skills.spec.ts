@@ -201,9 +201,30 @@ describe('the review skills and the architecture standard', () => {
     const base = readFileSync(join(__dirname, '../../../../skills/implement/project-base.md'), 'utf8');
     expect(base).toContain('an image that runs it in production mode and not as root');
     expect(base).toContain('with a health check and a volume for what it keeps');
-    expect(base).toContain('one CI job starts the compose file and checks that the project answers');
+    expect(base).toContain('one CI job starts the compose file and opens the project at two host names');
+    expect(base).toContain(
+      'with no new build and no changed setting: a page answers, the API answers under `/api`, and a live channel connects when there is one',
+    );
+    expect(base).toContain(
+      'Then it starts the profile `domain` once (`--profile domain`) with a test domain and a self-signed certificate and checks the same',
+    );
     expect(base).toContain('with `docker compose up` as the first way to run it');
-    expect(base).toContain('`docker compose --profile domain up` and one setting, `DOMAIN`');
+    expect(base).toContain('`docker compose --profile domain up` and the one setting `DOMAIN`');
+    expect(base).toContain('The project has one public address: its pages are at `/`, its API under `/api`');
+    expect(base).toContain('a live channel under `/api` too (for example `/api/socket.io`)');
+    expect(base).toContain('The API itself answers under `/api` in every way it is started');
+    expect(base).toContain('no image holds an address');
+    expect(base).toContain('only where something outside a page needs it');
+    expect(base).toContain('one entry service, Traefik, always runs and is the only one that publishes a port');
+    expect(base).toContain('It sends `/api` to the API and the rest to the pages, WebSockets included.');
+    expect(base).toContain('It reads its routes from a file of the repository, so it never gets the Docker socket.');
+    expect(base).toContain('A project with one public part publishes its own port and has no entry service.');
+    expect(base).toContain(
+      "gets and renews the certificate from Let's Encrypt, keeps it in a volume and sends HTTP to HTTPS",
+    );
+    expect(base).toContain('Without the profile the project answers plain HTTP');
+    expect(base).toContain("The project's `README.md` names both ways.");
+    expect(base).not.toContain('at its own address under');
   });
 
   it('has the code review check access against closed-by-default and access-matrix, not the neighbours', () => {
