@@ -1,15 +1,21 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { PlanChatStore } from '../history/backlog/plan-chat.store';
+import type { PlanChatEntry } from '../contract/backlog/plan-chat';
 import { parseSubtasks } from '../contract/steps/subtask';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
+import { VisitStartRepository } from '../history/visits/visit-start.repository';
 import { StartGate } from '../pipeline/commands/start-gate';
 import { PlannerRunPort } from '../pipeline/backlog/planner/run-port';
+import { PlannerTurns } from '../pipeline/planner/turns';
+import { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import { createFlowHarness } from './flow-harness';
 import { gapEpic, missing } from './gap-epic.spec-helpers';
 import { PLAN_CHANGE, BlockAgentRunner, type ScriptedAnswer } from './result-answer';
+import { remember } from './runs.spec-helpers';
+import { withPlan } from '../steps/plan/record';
 import { writeChat } from '../steps/plan/plan.step.spec-helpers';
 
 const KEY = 'PROJ-481';
@@ -162,5 +168,90 @@ describe('a backlog planner turn sends its commands to a run that waits on a que
       expect.objectContaining({ text: 'Also add d', state: 'pending' }),
     ]);
     expect(await documents().latestBody(KEY, 'answers')).toBeFalsy();
+  });
+});
+
+describe('an answer and a message to a run that waits at implement with an escalated question', () => {
+  let flow: Awaited<ReturnType<typeof createFlowHarness>>;
+
+  beforeEach(async () => {
+    const blocks = new BlockAgentRunner({
+      'plan-turn': [block({ reply: 'Noted.' })],
+      plan: [block({ reply: 'Use the cursor.' })],
+    });
+    flow = await createFlowHarness(KEY, { blocks, realImplement: 'all', env: { RUNS_PARALLEL: '4' } });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('lets the planner read the answer while its message turn runs, then starts implement and takes the message', async () => {
+    const runs = flow.app.app.get(RunRepository);
+    const documents = flow.app.app.get(DocumentRepository);
+    const store = flow.app.app.get(PlanChatStore);
+    const run = await remember(runs, documents, KEY, 'implement', 'waiting');
+    await writeChat(flow.app.app, flow.app.root, KEY, 'claude');
+    const requirements = (await documents.latestBody(KEY, 'requirements')) ?? '';
+    await documents.putDocument(
+      run,
+      'requirements',
+      withPlan(requirements, { name: '', overview: '', items: ['Use the cursor'], decision: 'approve' }),
+    );
+    const escalation: PlanChatEntry = {
+      key: 'escalate-ask-1',
+      role: 'planner',
+      kind: 'escalation',
+      from: 'implement',
+      text: 'Which pagination do you want?',
+      at: flow.app.clock.iso(),
+      state: 'pending',
+    };
+    // The planner escalates the question to the person, as its own turn does: the run waits for the answer.
+    await store.appendEntry(KEY, escalation);
+    await flow.app.app.get(PlannerTurns).escalate(run, escalation);
+
+    // The message turn of the planner waits until the test releases it, so the answer reaches the run while it runs.
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const visit = Reflect.get<PlanConversation, 'visit'>(PlanConversation.prototype, 'visit');
+    jest.spyOn(PlanConversation.prototype, 'visit').mockImplementationOnce(async function (
+      this: PlanConversation,
+      ...args
+    ) {
+      await released;
+      return visit.apply(this, args);
+    });
+    let reached!: () => void;
+    const settleReached = new Promise<void>((resolve) => (reached = resolve));
+    const settle = Reflect.get<PlannerTurns, 'settle'>(PlannerTurns.prototype, 'settle');
+    jest.spyOn(PlannerTurns.prototype, 'settle').mockImplementation(function (this: PlannerTurns, ...args) {
+      reached();
+      return settle.apply(this, args);
+    });
+
+    flow.app.clock.advance(1000);
+    await flow.app.app
+      .get(PlannerRunPort)
+      .send({ type: 'planChat', run: KEY, message: 'Going on, please.' }, OWNER, 'turn-message');
+    await flow.app.app
+      .get(PlannerRunPort)
+      .send(
+        { type: 'answer', run: KEY, answers: [{ body: 'Use the cursor.' }], source: 'planner' },
+        OWNER,
+        'turn-answer',
+      );
+    await settleReached;
+    release();
+    await flow.app.settled();
+    await flow.settle();
+    await flow.app.settled();
+
+    const { entries } = await store.read(KEY);
+    expect(entries.find((entry) => entry.key === escalation.key)?.state).toBe('taken');
+    expect(await store.pending(KEY)).toEqual([]);
+    expect(entries.some((entry) => entry.text.includes('was refused'))).toBe(false);
+    const started = await flow.app.app.get(VisitStartRepository).forRun(run.id);
+    expect(started.map((row) => row.step)).toContain('implement');
   });
 });

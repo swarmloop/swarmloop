@@ -21,6 +21,7 @@ import { storedState } from '../../../history/run-state';
 import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import { VisitStartRepository } from '../../../history/visits/visit-start.repository';
+import type { VisitStartEntity } from '../../../history/visits/visit-start.entity';
 import type { OpenedStep } from '../../step-run';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { AgentLauncher } from './agent-launcher';
@@ -28,12 +29,17 @@ import type { LaunchResult } from '../visits/result-exchange';
 import { answerErrorsOf } from '../questions/stored-answer-errors';
 import { refusalLine, refusalQuestion, refusalWho, sameInput, sameInputCode } from '../visits/same-input';
 import { QuestionHolds } from '../questions/question-holds';
+import { answeredQuestions, OPEN_ITEM_KINDS } from '../questions/open-items';
+import { ARTIFACTS } from '../../contract/artifacts';
 import { SpendLimit } from '../limits/spend-limit';
 import { StartRefused } from './start-refused';
 import type { Admission, AdmittedStart, ChainRefusal, OutsideStart } from './start-refused';
 import { TurnInput } from '../visits/turn-input';
 import type { TurnStart } from '../visits/turn-input';
 import { readVisitInput, startInput } from '../visits/visit-input';
+
+/** The starts of a run that a hop started, as the same-input check reads them. */
+type HopStarts = VisitStartEntity[];
 
 /** The visit a same-input check found: its number, its stored stat and the errors its answer was refused for. */
 type SameDecision = { visit: number; statId: number; answerErrors?: readonly string[] };
@@ -75,7 +81,8 @@ export class AgentDoor {
   /**
    * The check before a hop's agent start. A person's start goes on, past the spend limit too. A start of the machine
    * or a planner is held back by the spend limit, is not made on a run a person stopped, nor on the input the step's
-   * last finished visit had: the run waits, and the step's last words go up the planners' chain as a question.
+   * last finished visit had, unless the person answered every open question of the run: the run waits, and the step's
+   * last words go up the planners' chain as a question.
    */
   async admitStep(key: string, step: StepName, options: StepOptions, agent: boolean): Promise<Admission> {
     const by = options.startBy ?? 'person';
@@ -93,8 +100,10 @@ export class AgentDoor {
       return { kind: 'admitted', start: { agent: false, digest: null, rerunUnfinished: false, reason } };
     }
     const digest = await this.inputOf(run, step, options);
-    const decision = await this.hopDecision(run, step, digest, await this.comparedCode(run, by));
-    if (decision.kind === 'new' || by === 'person') {
+    const starts = await this.hopStarts(run);
+    const decision = await this.hopDecision(run, step, digest, await this.comparedCode(run, by), starts);
+    const answered = by === 'machine' && decision.kind === 'same' && (await this.answeredSinceStart(run, step, starts));
+    if (decision.kind === 'new' || by === 'person' || answered) {
       const rerunUnfinished = decision.kind === 'new' && decision.rerunUnfinished;
       return { kind: 'admitted', start: { agent: true, digest, rerunUnfinished, reason } };
     }
@@ -132,7 +141,7 @@ export class AgentDoor {
       if (run) {
         const reason = storedState(run).reason?.code ?? null;
         const digest = await this.inputOf(run, step, options);
-        const decision = await this.hopDecision(run, step, digest, reason);
+        const decision = await this.hopDecision(run, step, digest, reason, await this.hopStarts(run));
         if (decision.kind === 'same' && by !== 'person') {
           await this.refuse(request, run, step, by, options.level, undefined, decision);
         }
@@ -279,13 +288,37 @@ export class AgentDoor {
     return waits ? code : null;
   }
 
+  /**
+   * True when the person answered every open question of the run after the step's last start: those answers are input
+   * the step has not read, so a machine's start on the same input goes on. A start with no new answer is refused. The
+   * documents are read only for a start the check would refuse; the starts are the ones admitStep already read.
+   */
+  private async answeredSinceStart(run: RunEntity, step: string, starts: HopStarts): Promise<boolean> {
+    const documents = await this.documents.latestDocuments([run.id], OPEN_ITEM_KINDS);
+    if (answeredQuestions(run, documents) === null) return false;
+    const last = starts.filter((start) => start.step === step).at(-1);
+    const answers = documents.find((document) => document.kind === ARTIFACTS.answers.kind);
+    return (answers?.createdAt ?? '') > (last?.createdAt ?? '');
+  }
+
+  /** The starts of the run that a hop started, read once for a check of the hop's start. */
+  private async hopStarts(run: Pick<RunEntity, 'id'>): Promise<HopStarts> {
+    return (await this.starts.forRun(run.id)).filter((start) => !start.outside);
+  }
+
   /** Whether the start has the input of the same step's last visit that a hop started. */
-  private async hopDecision(run: RunEntity, step: string, digest: string | null, reason: string | null) {
+  private async hopDecision(
+    run: RunEntity,
+    step: string,
+    digest: string | null,
+    reason: string | null,
+    starts: HopStarts,
+  ) {
     return sameInput({
       step,
       digest,
       stats: await this.statsWithErrors(run.id, step, await this.visits.listStats(run.id)),
-      starts: (await this.starts.forRun(run.id)).filter((start) => !start.outside),
+      starts,
       reasonCode: reason,
     });
   }

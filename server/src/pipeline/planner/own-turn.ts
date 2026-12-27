@@ -75,7 +75,7 @@ export class PlannerOwnTurn {
     if (outage) this.outages.add(outage);
     const mine = this.queue.run(key, async () => {
       if (outage && !(await this.waitsFor(key, outage))) return;
-      if (!(await busy())) await this.takeNow(key);
+      if (!(await busy())) await this.takeNow(key, busy);
     });
     try {
       await mine;
@@ -120,14 +120,14 @@ export class PlannerOwnTurn {
     return !!first?.wait && `host-${first.key}-${first.wait.retryAt}` === outage;
   }
 
-  private async takeNow(key: string): Promise<void> {
+  private async takeNow(key: string, busy: () => Promise<boolean>): Promise<void> {
     const first = (await this.chat.pending(key))[0];
     if (!first) return;
     const left = await this.turns.exclusive(key, { id: first.key, at: first.at, text: first.text }, () =>
       this.turn(key),
     );
     // The turn ended before the command, so the resumed run's own planner pass can begin its turn.
-    if (left) await this.send(key, left);
+    if (left) await this.send(key, left, busy);
   }
 
   /** One visit of the planner for the pending messages and what the reply leaves: the chat lines, and the act to send. */
@@ -269,8 +269,10 @@ export class PlannerOwnTurn {
    * run. A refused command is written in the chat, its messages are taken, and the stored change is woken instead. A stopped
    * epic refuses the wake and keeps the change for the person's Resume.
    */
-  private async send(key: string, left: TurnAct): Promise<void> {
+  private async send(key: string, left: TurnAct, busy: () => Promise<boolean>): Promise<void> {
     const { act, stored } = left;
+    // A drive that took the run while this turn ran goes on with its messages, so its resume is not sent.
+    if (act?.command === 'resume' && (await busy())) return;
     const why = act ? await sendAct(this.commands, this.logger, key, act) : null;
     if (act && why !== null) {
       await this.chat.markTaken(key, left.messages);
