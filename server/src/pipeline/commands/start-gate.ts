@@ -5,7 +5,7 @@ import type { StartBy, StepOptions } from '../../core/errors/pipeline-result';
 import type { RunEntity } from '../../history/entities';
 import { refusedAsBusy } from '../../history/commands/run-busy';
 import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
-import type { Admission } from '../../steps/shared/agent-start/agent-door';
+import type { Admission } from '../../steps/shared/agent-start/start-refused';
 import { StepRegistry } from '../../steps/step.registry';
 import { RedMainWait } from '../backlog/main/red-main-wait';
 import { PartNeedsHold } from '../subtasks/needs-hold';

@@ -225,12 +225,13 @@ export class SubtaskPlannerAnswer {
 
   /**
    * Records the answer in the subtask's own chat, where its step reads it, closes what the step asked and starts the step
-   * again, as the start of the planner of `level` that answered. A start that the door refuses as held is stored on the
-   * child, and one that the gate holds back for a run a person stopped is not sent: the answer stays recorded either way.
+   * again, as the start of the planner of `level` that answered. The start is named by the newest answer the step waits
+   * for. A start that the door refuses as held is stored on the child, and one that the gate holds back for a run a
+   * person stopped is not sent: the answer stays recorded either way.
    */
   private async resume(child: RunEntity, text: string, level = 0): Promise<Delivery> {
     await this.close(child, text);
-    const answer = await this.chat.answerFor(child.key, child.currentStep);
+    const answer = (await this.chat.answersFor(child.key, child.currentStep)).at(-1);
     const key = `subtask-${answer?.key ?? child.key}`;
     const record = { type: 'resume', key, by: 'planner', level } as const;
     return this.deliveries.start(child, record, () =>

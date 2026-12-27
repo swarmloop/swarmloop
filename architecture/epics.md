@@ -68,6 +68,10 @@ An entry with a file that another task of the epic lists in the parent's `subtas
 An entry whose files no task lists is a hand-back to the epic's planner.
 Only the escalations of a part's implement and implement-improve wait in the part's chat for the epic's planner.
 The chain closes the part's other escalations (plan, research, code review) as taken when it hands their questions up, so the epic's questions carry them and the part's own drive is not held by them.
+A machine's start of a part that waits for its planner goes through while the part's own chat holds its question or an escalation, so its own planner takes that first.
+With neither in the chat, the start is refused on the same input as any other.
+The start after an answer is named by the newest answer that waits for the step.
+Implement and implement-improve read and take every answer that waits for them, oldest first, and the later one holds where two differ.
 It never does an unfinished sibling's work, and the code reviewers hold the same line: they return a change to another task's file only when that task is not merged.
 An answer to a checks return that changes nothing and asks nothing is refused ([returns and loops](returns-and-loops.md)).
 

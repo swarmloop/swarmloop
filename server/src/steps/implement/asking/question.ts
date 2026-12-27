@@ -16,6 +16,8 @@ const ANSWER_HEADING = 'Answer from the planner';
 const DECIDE_LINE =
   'This answers the question you asked. Decide any further open choice yourself, and do not ask again: name the choice in `summary` as an assumption.';
 
+const LATER_HOLDS_LINE = 'Where two of these answers differ, the later one holds.';
+
 /** The steps of a subtask whose questions the planner of its parent takes when its own planner escalates them. */
 export const SUBTASK_ASKING_STEPS: readonly string[] = ['implement', 'implement-improve'];
 
@@ -35,32 +37,41 @@ export async function mayAsk(
   return Boolean(got?.chatId);
 }
 
-/** The planner's answer to this step's question that the step did not read yet, or null. */
-export async function readAnswer(
+/** The planner's answers to this step's questions that the step did not read yet, oldest first; none without a chat. */
+export async function readAnswers(
   chat: PlanChatStore | undefined,
   key: string,
   step: string,
-): Promise<PlanChatEntry | null> {
-  return (await chat?.answerFor(key, step)) ?? null;
+): Promise<PlanChatEntry[]> {
+  return (await chat?.answersFor(key, step)) ?? [];
 }
 
-/** The answer is read once: the step marks it taken after its launch returned, so a launch that died reads it again. */
-export async function takeAnswer(
+/** The answers are read once: the step marks them taken after its launch returned, so a launch that died reads them again. */
+export async function takeAnswers(
   chat: PlanChatStore | undefined,
   key: string,
-  answer: PlanChatEntry | null,
+  answers: PlanChatEntry[],
 ): Promise<void> {
-  if (answer) await chat?.markTaken(key, [answer.key]);
+  if (answers.length > 0)
+    await chat?.markTaken(
+      key,
+      answers.map((answer) => answer.key),
+    );
 }
 
-/** The answer as a section of a first prompt. */
-export function answerSection(answer: PlanChatEntry): { heading: string; body: string } {
-  return { heading: ANSWER_HEADING, body: `${answer.text.trim()}\n\n${DECIDE_LINE}` };
+/**
+ * The answers as a section of a first prompt. One answer is its text; several are their texts, oldest first, with a line
+ * that the later one holds where two differ.
+ */
+export function answerSection(answers: PlanChatEntry[]): { heading: string; body: string } {
+  const texts = answers.map((answer) => answer.text.trim());
+  const lines = texts.length > 1 ? [...texts, LATER_HOLDS_LINE] : texts;
+  return { heading: ANSWER_HEADING, body: `${lines.join('\n\n')}\n\n${DECIDE_LINE}` };
 }
 
-/** The prompt that continues the step's own chat with the planner's answer. */
-export function answerFollowUp(answer: PlanChatEntry, resultText: string): string {
-  const { heading, body } = answerSection(answer);
+/** The prompt that continues the step's own chat with the planner's answers. */
+export function answerFollowUp(answers: PlanChatEntry[], resultText: string): string {
+  const { heading, body } = answerSection(answers);
   return [`${heading}:`, body, '', resultText].join('\n');
 }
 

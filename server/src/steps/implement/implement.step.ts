@@ -42,7 +42,7 @@ import { unchangedSincePipeline } from '../pipeline/report/report';
 import { implementAsk, planAmendment } from './implement.prompts';
 import { amendmentOf } from '../shared/planning/amendment';
 import { implementExchange } from './asking/asks';
-import { answerSection, readAnswer } from './asking/question';
+import { answerSection, readAnswers } from './asking/question';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { withReturnNotes } from './state/record';
 import { retryUnchangedPipeline } from './returns/pipeline-return';
@@ -247,7 +247,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       start.names,
       start.branch,
       storedStderr,
-      await readAnswer(this.planChat, start.key, this.name),
+      await readAnswers(this.planChat, start.key, this.name),
     );
   }
 
@@ -257,12 +257,12 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     start: VisitStart,
   ): Promise<VisitPrompt> {
     const { key } = start;
-    const answer = await readAnswer(this.planChat, key, this.name);
+    const answers = await readAnswers(this.planChat, key, this.name);
     const sections = withMechanisms(
       [
         ...withHandoff(withReturnNotes([{ heading: 'Plan', body: start.plan }], start.notes), start.handoff),
         ...start.merged,
-        ...(answer ? [answerSection(answer)] : []),
+        ...(answers.length > 0 ? [answerSection(answers)] : []),
       ],
       start.mechanisms,
     );
@@ -284,7 +284,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     const design = await designRulesOf(start.mounts, pages);
     return visitPrompt({ agentSteps: this.door.agentSteps, config: this.config, reread: ctx.reread }, start, {
       requirements: input.requirements,
-      answer,
+      answers,
       sections,
       ask,
       design,

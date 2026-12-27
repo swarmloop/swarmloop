@@ -104,7 +104,10 @@ describe('the planner’s answer in a conflict prompt', () => {
   const own = { repo: 'demo', files: ['src/shared.ts'], conflict: 'c', requirements: 'r', handoff: null };
 
   it('is carried as the answer section by the rebase prompt and by the own-edits prompt', () => {
-    for (const prompt of [rebaseConflictPrompt({ ...rebase, answer }), ownConflictPrompt({ ...own, answer })]) {
+    for (const prompt of [
+      rebaseConflictPrompt({ ...rebase, answers: [answer] }),
+      ownConflictPrompt({ ...own, answers: [answer] }),
+    ]) {
       expect(prompt).toContain('Answer from the planner:');
       expect(prompt).toContain(answer.text);
     }
@@ -145,7 +148,7 @@ describe('the prompt for a conflict only the code host reports', () => {
       at: '2026-01-01T00:00:00.000Z',
       state: 'pending',
     } as const;
-    expect(hostConflictPrompt({ ...input, answer })).toContain('Keep the base version.');
+    expect(hostConflictPrompt({ ...input, answers: [answer] })).toContain('Keep the base version.');
   });
 });
 
