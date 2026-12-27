@@ -3,9 +3,10 @@ import { defineResult, type ResultDefinition } from '../../result-definition';
 import { planKeys, STARTER_FIELDS, type PlanResult } from './plan';
 import { STEPS } from '../../../contract/steps/steps';
 import { keysFor, splitKeys, storedContractKey } from './split-fields';
+import { actionKeys, type PartActions } from '../starter/answer';
 
 /** What the planner hands back to a person: a short answer, and when the plan changes, the plan itself. */
-export interface PlanReplyResult extends Partial<Omit<PlanResult, 'questions'>> {
+export interface PlanReplyResult extends Partial<Omit<PlanResult, 'questions'>>, Partial<PartActions> {
   reply: string;
   /** What whoever started the run must decide, when the planner cannot settle it. */
   escalate?: string;
@@ -29,8 +30,6 @@ export interface PlanReplyResult extends Partial<Omit<PlanResult, 'questions'>> 
 interface ReplyShape {
   split: boolean;
   subtask: boolean;
-  /** The tasks in the reply are only the ones to add. */
-  addTasksOnly?: boolean;
   /** The reply answers and changes nothing: no requirements and no plan. */
   answerOnly?: boolean;
   /** The answer-only reply decides a reviewer's finding: it says whether it holds and what implement does now. */
@@ -39,6 +38,8 @@ interface ReplyShape {
   acts?: boolean;
   /** The reply of a held run: the planner acts on it or passes it on. `part` is true for a part, which may also be skipped. */
   held?: { part: boolean };
+  /** The reply changes the parts with the actions of a part's answer, and carries no plan and no tasks: the run has parts that started. */
+  partActions?: true;
 }
 
 /** The actions a reply may give, one at a time. */
@@ -75,7 +76,7 @@ const findingKeys = {
 };
 
 /** The plan fields of a reply are all optional: a reply without them changes nothing. */
-function planPart(addTasksOnly: boolean, stored: boolean): Record<string, Joi.Schema> {
+function planPart(stored: boolean): Record<string, Joi.Schema> {
   const optional = Object.fromEntries(Object.entries(PLAN_SCHEMAS).map(([name, schema]) => [name, schema.optional()]));
   // The tasks of a reply a run is asked for each give their change; the change of the plan itself stays optional.
   const tasks = stored ? PLAN_SCHEMAS.tasks : splitKeys(true).tasks;
@@ -86,9 +87,6 @@ function planPart(addTasksOnly: boolean, stored: boolean): Record<string, Joi.Sc
     plan: PLAN_SCHEMAS.plan.description(
       'The whole checklist as it is now, one item per entry; leave out when the plan stays',
     ),
-    ...(addTasksOnly
-      ? { tasks: tasks.description('Only the tasks to add; the tasks already there stay as they are') }
-      : {}),
   };
 }
 
@@ -126,17 +124,17 @@ const heldActKeys = (part: boolean): Record<string, Joi.Schema> => ({
 
 function schemaOf(
   hidden: string[],
-  shape: Pick<ReplyShape, 'addTasksOnly' | 'finding' | 'acts' | 'held'>,
+  shape: Pick<ReplyShape, 'finding' | 'acts' | 'held' | 'partActions'>,
   stored = false,
 ): Joi.ObjectSchema {
   const keys = {
     ...ownKeys,
-    ...planPart(Boolean(shape.addTasksOnly || shape.held?.part), stored),
+    ...planPart(stored),
     ...(shape.finding ? findingKeys : {}),
     ...(shape.acts ? actKeys : {}),
     ...(shape.held ? { ...actKeys, ...heldActKeys(shape.held.part) } : {}),
   };
-  return Joi.object(keysFor(keys, hidden))
+  return Joi.object({ ...keysFor(keys, hidden), ...(shape.partActions ? actionKeys : {}) })
     .unknown(hidden.length > 0)
     .custom((value: PlanReplyResult, helpers) =>
       value.plan?.length && value.tasks?.length
@@ -145,8 +143,6 @@ function schemaOf(
     )
     .custom((value: PlanReplyResult, helpers) => {
       const given: string[] = ACTS.filter((name) => value[name]);
-      // Tasks are an action too: a held reply that adds tasks and resumes the run would drop one of them.
-      if (value.tasks?.length) given.push('tasks');
       if (given.length < 2) return value;
       const text =
         given.length === 2 ? `${given[0]} and ${given[1]} cannot both be given` : 'only one action can be given';
@@ -160,21 +156,19 @@ const planReply = defineResult('plan_reply', schemaOf(['name', 'overview', 'ques
 /**
  * The plan reply a run is asked for: a run that may not split is not told about tasks, one that is not a subtask is not
  * told about `needs`, `question`, `decisions` and `outOfScope`, an answer-only reply is told of nothing but the reply and the escalation,
- * and a held reply is told of the reply, the actions and, for a part, the tasks to add. The kind is the same.
+ * and a held reply is told of the reply and the actions, with the part actions for a part. The kind is the same.
  */
 export function planReplyFor(shape: ReplyShape): ResultDefinition {
+  const noPlan = shape.partActions ? [...PLAN_KEYS, ...SPLIT_KEYS] : [];
   if (shape.held) {
     // A held reply passes the run on instead of escalating, so it is told of no escalation.
-    const hiddenHeld = [
-      ...PLAN_KEYS.filter((name) => name !== 'tasks' || !shape.held?.part),
-      'requirements',
-      'escalate',
-    ];
+    const hiddenHeld = [...PLAN_KEYS, ...noPlan, 'requirements', 'escalate'];
     return { ...planReply, schema: schemaOf(hiddenHeld, shape) };
   }
   const hidden = shape.answerOnly
-    ? [...PLAN_KEYS, 'requirements']
+    ? [...PLAN_KEYS, ...noPlan, 'requirements']
     : [
+        ...noPlan,
         'name',
         'overview',
         'questions',

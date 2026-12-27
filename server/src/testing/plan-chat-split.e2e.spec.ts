@@ -43,24 +43,7 @@ const improved = block({
   tasks: FIRST,
   keep: [],
 });
-const withD = [...FIRST, NEW];
-const improvedWithD = block({
-  summary: ['checked'],
-  change: PLAN_CHANGE,
-  contract: [
-    { id: 'item-1', text: 'store UTC', owner: 'a' },
-    { id: 'item-2', text: 'd uses c', owner: 'a' },
-  ],
-  tasks: withD,
-  keep: [],
-});
-const adds = block({
-  reply: 'Added d.',
-  summary: ['d'],
-  contract: [{ id: 'item-1', text: 'd uses c', owner: 'a' }],
-  tasks: [NEW],
-  keep: [],
-});
+const adds = block({ reply: 'Added d.', decision: 'd follows c', addTask: [NEW] });
 
 describe('a person writes to the planner of a split run after its tasks started', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
@@ -107,8 +90,8 @@ describe('a person writes to the planner of a split run after its tasks started'
       state: 'pending',
     });
 
-  it('asks for added tasks only, and the new task joins the scheduler while the started tasks stay', async () => {
-    await start({ plan: [adds], improve: [improvedWithD] });
+  it('answers with the part actions, and the new task joins the scheduler at the following pass while the started tasks stay', async () => {
+    await start({ plan: [adds], improve: [improved] });
     expect(await statuses()).toMatchObject({ a: 'running', b: 'running' });
     app().clock.advance(1000);
     await message('Also add d');
@@ -116,8 +99,7 @@ describe('a person writes to the planner of a split run after its tasks started'
     await app().pipeline.runThrough(KEY, { auto: true });
 
     const ask = blocks.prompts.filter((launch) => launch.step === 'plan').at(-1)?.prompt ?? '';
-    expect(ask).toContain('give only the tasks to add');
-    expect(ask).toContain('Only the tasks to add');
+    expect(ask).toContain('- addTask (array of object, optional)');
     expect(await store().pending(KEY)).toEqual([]);
     expect(await tasks()).toMatchObject([
       { id: 'a', status: 'running' },
@@ -136,14 +118,11 @@ describe('a person writes to the planner of a split run after its tasks started'
     const rewritten = block({
       summary: ['checked'],
       change: PLAN_CHANGE,
-      contract: [
-        { id: 'item-1', text: 'store UTC', owner: 'a' },
-        { id: 'item-2', text: 'd uses c', owner: 'a' },
-      ],
-      tasks: [{ ...FIRST[0], title: 'Another title' }, ...withD.slice(1)],
+      contract: [{ id: 'item-1', text: 'store UTC', owner: 'a' }],
+      tasks: [{ ...FIRST[0], title: 'Another title' }, ...FIRST.slice(1)],
       keep: [],
     });
-    await start({ plan: [adds], improve: [rewritten, improvedWithD] });
+    await start({ plan: [adds], improve: [rewritten, improved] });
     app().clock.advance(1000);
     await message('Also add d');
 
@@ -167,10 +146,11 @@ describe('a person writes to the planner of a split run after its tasks started'
     expect(await store().pending(KEY)).toEqual([]);
     expect((await tasks()).map((task) => task.id)).toEqual(['a', 'b', 'c']);
     expect((await store().read(KEY)).revisions).toEqual([]);
+    expect(await app().app.get(DocumentRepository).latestBody(KEY, 'planner_changes')).toBeNull();
   });
 
-  it('reopens a done run with an open merge request for a reply that adds tasks, and it is done again after the new task', async () => {
-    await start({ plan: [adds], improve: [improvedWithD] });
+  it('reopens a done run with an open merge request for an added task, and it is done again after the new task', async () => {
+    await start({ plan: [adds], improve: [improved] });
     const run = (await runOf())!;
     const documents = app().app.get(DocumentRepository);
     const merged = (await tasks()).map((task) => ({ ...task, status: 'merged' as const }));

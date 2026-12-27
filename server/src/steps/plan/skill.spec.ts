@@ -5,7 +5,6 @@ import { skillInstructions, skillSection } from '../shared/prompts/skill-prompt'
 import type { Subtask } from '../../contract/steps/subtask';
 import {
   planAnswersStep,
-  planChatAddsTasks,
   planChatAmends,
   planChatFollowUp,
   planChatTakes,
@@ -24,7 +23,6 @@ const sections = {
   subtask: skillSection('plan', 'Plan one task of an epic'),
   noStepRuns: skillSection('plan', 'No step runs'),
   amend: skillSection('plan', 'Amend an implemented plan'),
-  addTasks: skillSection('plan', 'Add tasks to a started split'),
   subtaskAnswer: skillSection('plan', 'Answer a subtask'),
   actions: skillSection('plan', 'Act on the task list'),
   step: skillSection('plan', 'Answer a step'),
@@ -253,7 +251,9 @@ describe('the planner prompts that carry the rule', () => {
     for (const part of [answer, section, sections.noStepRuns, "The person's words:\nfirst\n\nsecond", 'RESULT'])
       expect(prompt).toContain(part);
     carriesRule(prompt);
-    expect(prompt).toContain('No step runs now. You may only answer; or resume,');
+    expect(prompt).toContain(
+      'You may also answer; or resume, and the run goes on; or replay from a step with an instruction',
+    );
     expect(prompt).not.toContain(sections.subtask);
     expect(planChatTakes([{ text: 'hi' }], 'RESULT', true)).toContain(sections.subtask);
   });
@@ -264,9 +264,8 @@ describe('the planner prompts that carry the rule', () => {
     expect(planChatAmends([{ text: 'hi' }], 'RESULT', true)).toContain(sections.subtask);
   });
 
-  it('gives the amendment and the added tasks their sections', () => {
+  it('gives the amendment its section', () => {
     expect(planChatAmends([{ text: 'hi' }], 'RESULT')).toContain(sections.amend);
-    expect(planChatAddsTasks([{ text: 'hi' }], 'RESULT')).toContain(sections.addTasks);
   });
 
   it('gives a subtask question the decide rule and the escalate section, with and without the task list', () => {
@@ -498,5 +497,66 @@ describe('the architecture standard in the plan', () => {
       `An item that adds a route, a table, a job or a page names the rules of ${standard} it meets and the data it gives their tests.`,
     );
     expect(raw).toContain('When two rules pull apart, the plan names the case and the rule that won.');
+  });
+});
+
+describe('the plan skill, one rule for every turn of an epic whose parts have started', () => {
+  const task = { id: 'a', title: 'A', description: 'Do a', status: 'waiting', depends: [] } as unknown as Subtask;
+  const rule = [
+    'Decide it, and change the parts it touches in the same answer with `addTask`, `changeTask`, `dropTask` and `decision`.',
+    'Never tell the person that this form cannot change a part.',
+  ];
+
+  it('says the rule once, in Act on the task list, for each of the five turns', () => {
+    for (const line of rule) expect(sections.actions).toContain(line);
+    expect(sections.actions).toContain(
+      "a part's question, the look after a merge, a message while a step drives the run, a message while none does, and a held stop",
+    );
+    expect(sections.actions).toContain('- `waitFor`, only when a part asks:');
+    for (const line of rule) expect(raw.split(line)).toHaveLength(2);
+  });
+
+  it('tells the planner of a run no step drives to change the parts in the same answer, with no resume of its own', () => {
+    expect(sections.noStepRuns).toContain(
+      'you act on the task list as `Act on the task list` says, in the same answer',
+    );
+    expect(sections.noStepRuns).toContain('a change needs no resume of its own');
+    expect(sections.noStepRuns).toContain('Give resume or replay only when the message asks for work, never both.');
+  });
+
+  it('answers a subtask by deciding and changing the parts it touches in the same answer', () => {
+    expect(sections.subtaskAnswer).toContain(
+      'decide it and change the parts it touches in the same answer, as `Act on the task list` says',
+    );
+  });
+
+  it('skips a held part to replace it, adds its replacement and points the waiting parts at it in one answer', () => {
+    expect(sections.actions).toContain(
+      'When a held part is to be replaced, skip it, add its replacement and point the waiting parts at it with `changeTask` `depends`, all in one answer.',
+    );
+  });
+
+  it('gives the holder of a stop the part actions beside resume, replay, skip and pass on', () => {
+    const hold = plannerCoreSection('Hold a stop');
+    for (const line of [
+      '- resume, for a cause that passed or was fixed;',
+      '- skip, for a part that is not needed;',
+      '- pass on, with your line, as said below;',
+      '- the part actions `addTask`, `changeTask`, `dropTask` and `decision`',
+    ])
+      expect(hold).toContain(line);
+    expect(hold).not.toContain('add a task, for work that is missing');
+  });
+
+  it('says in no section that a message may only add tasks or that a change needs the planner own resume', () => {
+    for (const text of [...Object.values(sections), plannerCoreSection('Hold a stop')]) {
+      expect(text).not.toMatch(/may only add tasks|only add tasks|only answer; or resume/);
+    }
+    expect(raw).not.toContain('Add tasks to a started split');
+  });
+
+  it('quotes the rule in the prompts of the turns that carry the task list', () => {
+    expect(subtaskAsks(task, 'Which?', '- c', null, [task])).toContain(rule[0]);
+    expect(planChatTakes([{ text: 'hi' }], 'RESULT')).toContain(sections.noStepRuns);
   });
 });

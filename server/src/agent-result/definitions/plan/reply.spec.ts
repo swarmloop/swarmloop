@@ -38,7 +38,7 @@ describe('plan reply result', () => {
   });
 
   it('asks a reply for contract items, and refuses a string entry', () => {
-    const asked = planReplyFor({ split: true, subtask: false, addTasksOnly: true });
+    const asked = planReplyFor({ split: true, subtask: false });
     expect(readResult(asked, block({ reply: 'x', contract: ['old'], tasks: [TASK] })).ok).toBe(false);
     const item = { id: 'api', text: 'rule', owner: 'a' };
     expect(readResult(asked, block({ reply: 'x', contract: [item], tasks: [{ ...TASK, change: CHANGE }] })).ok).toBe(
@@ -47,7 +47,7 @@ describe('plan reply result', () => {
   });
 
   it('asks the change of each task it adds, and leaves the change of the plan optional', () => {
-    const asked = planReplyFor({ split: true, subtask: false, addTasksOnly: true });
+    const asked = planReplyFor({ split: true, subtask: false });
     const refused = readResult(asked, block({ reply: 'x', tasks: [TASK] }));
     expect(refused.ok === false && refused.errors).toEqual([expect.stringContaining('tasks.0.change')]);
     expect(readResult(asked, block({ reply: 'x', tasks: [{ ...TASK, change: CHANGE }] })).ok).toBe(true);
@@ -72,10 +72,36 @@ describe('plan reply result', () => {
     expect(fields({ split: true, subtask: true })).toContain('needs');
   });
 
-  it('says the tasks are only the added ones for addTasksOnly', () => {
-    expect(resultPrompt(planReplyFor({ split: true, subtask: false, addTasksOnly: true }))).toContain(
-      'Only the tasks to add',
-    );
+  describe('partActions', () => {
+    const actions = ['decision', 'addTask', 'changeTask', 'dropTask', 'requirements', 'contract', 'keep'];
+
+    it('shows the action keys and hides the plan keys and the tasks', () => {
+      const shown = fields({ split: true, subtask: false, partActions: true });
+      expect(shown).toEqual(expect.arrayContaining(['reply', 'escalate', ...actions]));
+      expect(shown).not.toEqual(expect.arrayContaining(['plan']));
+      expect(shown).not.toEqual(expect.arrayContaining(['tasks']));
+    });
+
+    it('combines with the own turn and with a held turn', () => {
+      expect(fields({ split: true, subtask: false, answerOnly: true, acts: true, partActions: true })).toEqual([
+        'reply',
+        'escalate',
+        'resume',
+        'replay',
+        ...actions,
+      ]);
+      const held = fields({ split: true, subtask: true, held: { part: true }, partActions: true });
+      expect(held).toEqual(expect.arrayContaining(['reply', 'skip', 'passOn', ...actions]));
+      expect(held).not.toEqual(expect.arrayContaining(['tasks', 'plan', 'escalate']));
+    });
+
+    it('reads a decision with an added task, and leaves every other shape without the action keys', () => {
+      const asked = planReplyFor({ split: true, subtask: false, partActions: true });
+      const given = { reply: 'Added.', decision: 'go', addTask: [{ ...TASK, change: CHANGE }] };
+      expect(readResult(asked, block(given)).ok).toBe(true);
+      expect(fields({ split: true, subtask: false })).not.toContain('addTask');
+      expect(fields({ split: true, subtask: false, answerOnly: true })).toEqual(['reply', 'escalate']);
+    });
   });
 
   it('shows only reply and escalate for answerOnly', () => {
@@ -97,15 +123,12 @@ describe('plan reply result', () => {
     const part = planReplyFor({ split: true, subtask: true, held: { part: true } });
     const run = planReplyFor({ split: false, subtask: false, held: { part: false } });
 
-    it('shows the four acts and the add-only tasks of a part, and no plan, requirements or escalation', () => {
+    it('shows the four acts of a part, and no plan, tasks, requirements or escalation', () => {
       const names = fields({ split: true, subtask: true, held: { part: true } });
-      expect(names).toEqual(expect.arrayContaining(['reply', 'resume', 'replay', 'skip', 'passOn', 'tasks']));
-      for (const hidden of ['plan', 'escalate', 'requirements', 'needs', 'contract', 'keep']) {
+      expect(names).toEqual(expect.arrayContaining(['reply', 'resume', 'replay', 'skip', 'passOn']));
+      for (const hidden of ['plan', 'tasks', 'escalate', 'requirements', 'needs', 'contract', 'keep']) {
         expect(names).not.toContain(hidden);
       }
-      expect(resultPrompt(planReplyFor({ split: true, subtask: true, held: { part: true } }))).toContain(
-        'Only the tasks to add',
-      );
     });
 
     it('shows no skip and no tasks for a run that is not a part', () => {
@@ -120,11 +143,6 @@ describe('plan reply result', () => {
       expect(readResult(part, block({ reply: 'Not needed.', skip: 'backlog-screen' })).ok).toBe(true);
       const passed = readResult(run, block({ reply: 'Cannot go on.', passOn: 'The tests need the person.' }));
       expect(passed.ok && passed.value).toMatchObject({ passOn: 'The tests need the person.' });
-    });
-
-    it('refuses tasks together with another action, so no task is dropped', () => {
-      const withTasks = readResult(part, block({ reply: 'x', resume: true, tasks: [{ ...TASK, change: CHANGE }] }));
-      expect(withTasks.ok === false && withTasks.errors).toEqual(['result: resume and tasks cannot both be given']);
     });
 
     it('refuses a blank skip or passOn line', () => {

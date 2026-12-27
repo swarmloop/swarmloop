@@ -204,6 +204,36 @@ describe('subtask questions', () => {
     await pass(app);
 
     expect(await documents.latestBody(KEY, 'keep')).toBeNull();
+    expect(await documents.latestBody(KEY, 'requirement_list')).toBeNull();
+  });
+
+  it('takes a change the planner stored: it adds a requirement, a task and a keep line, once, with no question asked', async () => {
+    const { documents, parent } = await questionWorld(() => ({ text: '' }));
+    const change = {
+      key: 'message-1',
+      at: '2026-01-01T00:00:00.000Z',
+      source: 'A person asked',
+      answer: {
+        decision: 'Docs get their own task.',
+        requirements: ['The docs are written'],
+        addTask: [{ ...task('docs'), covers: ['R1'] }],
+        keep: [{ capability: 'login', proof: 'login.spec.ts', tasks: ['docs'] }],
+      },
+    };
+    await documents.putDocument(parent, 'planner_changes', `${JSON.stringify([change])}\n`);
+
+    await pass(app);
+
+    expect((await tasksOf(app)).map((item) => item.id)).toEqual(['a', 'b', 'docs']);
+    expect(JSON.parse((await documents.latestBody(KEY, 'requirement_list')) ?? '[]')).toEqual([
+      { id: 'R1', text: 'The docs are written' },
+    ]);
+    expect(JSON.parse((await documents.latestBody(KEY, 'keep')) ?? '[]')).toHaveLength(1);
+    expect(JSON.parse((await documents.latestBody(KEY, 'starter_taken')) ?? '[]')).toEqual(['message-1']);
+    const chat = JSON.parse((await documents.latestBody(KEY, 'plan_chat')) ?? '{}') as {
+      revisions: { reason: string }[];
+    };
+    expect(chat.revisions.map((revision) => revision.reason)).toEqual(['A person asked: Docs get their own task.']);
   });
 
   it('does not apply the change of a task that has started, and asks whoever started the run when the planner keeps it', async () => {

@@ -47,9 +47,11 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
     ARTIFACTS.rebaseConflict,
     ARTIFACTS.contract,
     ARTIFACTS.keep,
+    ARTIFACTS.requirementList,
     ARTIFACTS.subtaskQuestions,
     ARTIFACTS.questionParts,
     ARTIFACTS.starterTaken,
+    ARTIFACTS.plannerChanges,
     ARTIFACTS.mergeLook,
   ];
 
@@ -68,7 +70,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
   ) {
     super(kernel);
     this.needs = new SplitNeeds(subtasks);
-    this.inbox = new StarterInbox({ subtasks, reader: this.reader, docs });
+    this.inbox = new StarterInbox({ subtasks, reader: this.reader, docs, chat: conversation?.chat });
     this.look = new MergeLook({
       subtasks,
       reader: this.reader,

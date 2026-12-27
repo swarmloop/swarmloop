@@ -7,6 +7,7 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import type { Escalated } from '../../shared/subtasks/subtask-ops';
 import { StarterInbox } from './starter-inbox';
 import type { PlanChange } from './starter-actions';
+import type { PlannerChange } from './planner-changes';
 
 const AT = '2026-01-01T00:00:00.000Z';
 const parent = { key: 'epic' } as RunEntity;
@@ -34,9 +35,13 @@ function world(options: {
   held?: string[];
   answers?: (task: Subtask) => StarterAnswerResult | Escalated | null;
   taken?: string[];
+  changes?: PlannerChange[];
 }) {
   const documents: Record<string, string> = {
     [`epic/${ARTIFACTS.starterTaken.kind}`]: JSON.stringify(options.taken ?? []),
+    ...(options.changes
+      ? { [`epic/${ARTIFACTS.plannerChanges.kind}`]: ARTIFACTS.plannerChanges.format(options.changes) }
+      : {}),
     [`epic/${ARTIFACTS.requirementList.kind}`]: ARTIFACTS.requirementList.format([{ id: 'R1', text: 'one' }]),
     ...Object.fromEntries(
       Object.entries(options.reports ?? {}).map(([id, report]) => [
@@ -46,6 +51,7 @@ function world(options: {
     ),
   };
   const asked: string[] = [];
+  const lines: { key: string; text: string }[] = [];
   const revisions: PlanChange[][] = [];
   const subtasks = {
     find: async (_run: RunEntity, id: string) => ({ key: `epic-${id}`, currentStep: 'implement' }),
@@ -64,7 +70,9 @@ function world(options: {
       return body === undefined ? null : artifact.parse(body);
     },
   };
-  return { inbox: new StarterInbox({ subtasks, reader, docs: { ofRun: async () => [] } } as never), asked, revisions };
+  const chat = { appendEntry: async (_key: string, entry: { key: string; text: string }) => void lines.push(entry) };
+  const deps = { subtasks, reader, docs: { ofRun: async () => [] }, chat };
+  return { inbox: new StarterInbox(deps as never), asked, revisions, lines };
 }
 
 const tasks = (): Subtask[] => [task('a', 'running', { covers: ['R1'] }), task('b', 'waiting'), task('c', 'running')];
@@ -210,5 +218,66 @@ describe('StarterInbox asks', () => {
 
     expect(pass.tasks).toEqual(tasks());
     expect(revisions).toEqual([[]]);
+  });
+});
+
+describe('StarterInbox planner changes', () => {
+  const added = {
+    id: 'docs',
+    title: 'Docs',
+    depends: [],
+    files: ['docs.md'],
+    proof: 'docs.spec.ts',
+    description: 'd',
+    covers: ['R2'],
+  };
+  const change = (key: string, answer: StarterAnswerResult): PlannerChange => ({
+    key,
+    at: AT,
+    source: 'A person asked',
+    answer,
+  });
+
+  it('takes a pending change once at the pass start, records its revision with its source and its key', async () => {
+    const changes = [change('message-1', { decision: 'Docs get a task.', requirements: ['two'], addTask: [added] })];
+    const { inbox, revisions, lines } = world({ changes });
+
+    const pass = await inbox.take(ctx, tasks(), '- api (owner a): the api\n', []);
+
+    expect(pass.tasks.map((item) => item.id)).toEqual(['a', 'b', 'c', 'docs']);
+    expect(pass.requirements.map((item) => item.id)).toEqual(['R1', 'R2']);
+    expect(pass.stored.requirements.map((item) => item.id)).toEqual(['R1']);
+    expect(pass.taken).toEqual(['message-1']);
+    expect(revisions).toEqual([
+      [expect.objectContaining({ taskId: 'docs', reason: 'A person asked: Docs get a task.' })],
+    ]);
+    expect(lines).toEqual([]);
+
+    const again = world({ changes, taken: ['message-1'] });
+    const second = await again.inbox.take(ctx, tasks(), '', []);
+    expect(second.tasks).toEqual(tasks());
+    expect(second.taken).toBeNull();
+  });
+
+  it('writes one chat line for a change that is refused, and applies only its decision', async () => {
+    const changes = [change('message-2', { decision: 'Drop it.', dropTask: [{ id: 'zz', reason: 'gone' }] })];
+    const { inbox, revisions, lines } = world({ changes });
+
+    const pass = await inbox.take(ctx, tasks(), '- api (owner a): the api\n', []);
+
+    expect(pass.tasks).toEqual(tasks());
+    expect(readContract(pass.contract).decisions).toEqual([{ task: 'planner', at: AT, text: 'Drop it.' }]);
+    expect(pass.taken).toEqual(['message-2']);
+    expect(revisions).toEqual([[]]);
+    expect(lines).toEqual([
+      expect.objectContaining({ text: 'A person asked: the change was not made: dropTask: no task has the id zz' }),
+    ]);
+  });
+
+  it('has a pass to run while a change waits, and none once it is taken', async () => {
+    const changes = [change('message-1', { decision: 'x' })];
+
+    expect(await world({ changes }).inbox.pending(parent, tasks())).toBe(true);
+    expect(await world({ changes, taken: ['message-1'] }).inbox.pending(parent, tasks())).toBe(false);
   });
 });

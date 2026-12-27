@@ -87,6 +87,8 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     ARTIFACTS.needs,
     ARTIFACTS.gitRulesNote,
     ARTIFACTS.starterTaken,
+    ARTIFACTS.requirementList,
+    ARTIFACTS.plannerChanges,
     ARTIFACTS.mergeLook,
     ARTIFACTS.epicRound,
   ];

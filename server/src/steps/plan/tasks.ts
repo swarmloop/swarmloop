@@ -4,13 +4,10 @@ import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { ArtifactValue } from '../contract/step-contract';
 import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/plan/split-fields';
-import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import type { PlanResult } from '../../agent-result/definitions/plan/plan';
 import { isPartId, PART_ID_MAX_LENGTH } from '../../core/errors/pipeline-result';
 import type { SwarmloopEnv } from '../../config/env/env';
 import { keepAfter, keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
 import { sharedFiles } from '../shared/subtasks/file-overlap';
-import { mechanismErrors, type MechanismName } from '../shared/planning/answer-checks/mechanism-errors';
 
 interface TaskGraph {
   contract: string;
@@ -130,64 +127,6 @@ export function withAddedTasks(
   const followed = keepAfter(stored.keep, stored.tasks, tasks);
   const graph = { contract, tasks, decisions, keep: [...followed.keep, ...added.keep] };
   return { graph, errors, gone: followed.gone };
-}
-
-/** The stored graph with the tasks of a checked reply appended, and the kept capabilities that no task carries any more. */
-export function mergedGraph(
-  stored: StoredGraph,
-  reply: PlanResult,
-  docs: readonly string[],
-): { graph: TaskGraph; gone: KeepLine[] } {
-  const { graph, errors, gone } = withAddedTasks(
-    stored,
-    reply,
-    { maySplit: true, maxTasks: Number.POSITIVE_INFINITY },
-    docs,
-  );
-  if (!graph) throw new SwarmloopError(`added tasks are not valid: ${errors.join('; ')}`);
-  return { graph, gone };
-}
-
-/** The plan result with the whole task list of a merged graph, as the planner writes tasks. */
-export function withTasksOf<T extends { tasks: SplitTask[] }>(result: T, tasks: Subtask[]): T {
-  return {
-    ...result,
-    tasks: tasks.map(({ id, title, depends, files, proof, description, covers }) => ({
-      id,
-      title,
-      depends,
-      files,
-      proof,
-      description,
-      covers,
-    })),
-  };
-}
-
-/**
- * The check of a reply that adds tasks to a stored graph: no error means the merged graph is valid, and the added
- * tasks name only listed mechanisms.
- */
-export function addTasksCheck(
-  stored: StoredGraph,
-  limits: TaskLimits,
-  docs: readonly string[],
-  mechanisms: MechanismName[],
-): (value: unknown) => string[] {
-  return (value) => {
-    const given = value as Partial<SplitFields> & { plan?: string[] };
-    const refused = given.plan?.length ? ['plan is not allowed: give only the tasks to add in `tasks`'] : [];
-    const added = completeSplit(given);
-    return [
-      ...refused,
-      ...withAddedTasks(stored, added, unbounded(limits), docs).errors,
-      ...mechanismErrors({ plan: [], mechanism: [], tasks: added.tasks }, mechanisms),
-    ];
-  };
-}
-
-function completeSplit(value: Partial<SplitFields>): SplitFields {
-  return { contract: value.contract ?? [], tasks: value.tasks ?? [], keep: value.keep ?? [] };
 }
 
 /**

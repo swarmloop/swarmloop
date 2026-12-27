@@ -85,7 +85,7 @@ export class ConflictAgent extends BlockAgentRunner {
 }
 
 /** One whole-flow world: the real pipeline driver and reconciler on a fake code host, a fake sandbox and a fake clock. */
-interface FlowHarness {
+export interface FlowHarness {
   app: TestApp;
   /** The worktree of the feature branch, pushed to the bare origin. */
   tree: string;

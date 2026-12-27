@@ -5,6 +5,12 @@ import type { RunRepository } from '../../../history/runs/run.repository';
 import type { Clock } from '../../../core/clock';
 import type { PlanConversation } from '../../../steps/shared/planning/plan-conversation';
 import { plannerCoreSection } from '../../../steps/shared/planning/planner-core';
+import type { Subtask } from '../../../contract/steps/subtask';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import { ARTIFACTS } from '../../../steps/contract/artifacts';
+import type { RepositoryDocs } from '../../../steps/shared/subtasks/repository-docs';
+import type { StartGate } from '../../commands/start-gate';
+import { EpicChanges } from '../epic-changes';
 import type { CommandService } from '../../commands/command.service';
 import type { QuestionPassOn } from '../question-pass-on';
 import { HeldTurn, pendingStops, pendingStopsOf } from './held-turn';
@@ -52,6 +58,23 @@ const run = (key: string, state = 'failed', endedAt = AT) =>
     endedAt,
   }) as unknown as RunEntity;
 
+const part = (id: string, status: Subtask['status'], depends: string[] = []): Subtask => ({
+  id,
+  title: `Task ${id}`,
+  description: `Does ${id}`,
+  depends,
+  files: [`${id}.ts`],
+  proof: `${id}.spec.ts`,
+  status,
+});
+
+/** The epic's parts: the held part, which ran, and two parts that wait for it. */
+const EPIC_PARTS = [
+  part('task-of-part-1', 'blocked'),
+  part('waiter-1', 'waiting', ['task-of-part-1']),
+  part('waiter-2', 'waiting', ['task-of-part-1']),
+];
+
 function setup(options: {
   reply?: unknown;
   visit?: 'none' | 'refused';
@@ -73,15 +96,35 @@ function setup(options: {
   });
   const submit = jest.fn(options.submit ?? (async () => ({})));
   const passStop = jest.fn(async () => undefined);
+  const bodies = new Map<string, string>([
+    [ARTIFACTS.subtasks.kind, ARTIFACTS.subtasks.format(EPIC_PARTS)],
+    [ARTIFACTS.contract.kind, '- api (owner a): the api\n'],
+  ]);
+  const resume = jest.fn(async () => 'accepted' as const);
+  const changes = new EpicChanges(
+    {
+      latestBody: async (_key: string, kind: string) => bodies.get(kind) ?? null,
+      putDocument: async (_run: RunEntity, kind: string, body: string) => {
+        bodies.set(kind, body);
+      },
+    } as unknown as DocumentRepository,
+    { ofRun: async () => [] } as unknown as RepositoryDocs,
+    { resume } as unknown as StartGate,
+  );
+  const stored = () => ARTIFACTS.plannerChanges.parse(bodies.get(ARTIFACTS.plannerChanges.kind) ?? '[]');
   const held = new HeldTurn(
     chat as unknown as PlanChatStore,
-    { visit } as unknown as PlanConversation,
+    {
+      visit,
+      ordered: async (_key: string, _turn: unknown, work: () => Promise<unknown>) => work(),
+    } as unknown as PlanConversation,
     { iso: () => AT, now: () => new Date(AT) } as unknown as Clock,
     { findRun: async (key: string) => runs.get(key) ?? null } as unknown as RunRepository,
     { submit } as unknown as CommandService,
     { passStop } as unknown as QuestionPassOn,
+    changes,
   );
-  return { held, entries, visit, submit, passStop, stopEntry: entries[0] };
+  return { held, entries, visit, submit, passStop, resume, stored, stopEntry: entries[0] };
 }
 
 /** The reply's text of a stop turn, read as the planner's chat shows it. */
@@ -180,24 +223,49 @@ describe('HeldTurn', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
-  it('turns tasks alone into a replay from plan on the epic, whose prompt lists each task', async () => {
-    const { held, submit, stopEntry } = setup({});
-    const tasks = [
-      {
-        id: 'fix-flaky',
-        title: 'Fix the flaky test',
-        depends: [],
-        files: ['a.ts'],
-        proof: 'a.spec.ts',
-        description: 'Seeds it.',
-      },
-    ];
-    await held.act('epic-1', stopEntry, { reply: 'Added.', tasks });
-    const [command, target, payload] = submit.mock.calls[0] as unknown as [string, string, Record<string, unknown>];
-    expect([command, target]).toEqual(['replay', 'epic-1']);
-    expect(payload).toMatchObject({ by: 'planner', level: 0, step: 'plan' });
-    expect(String(payload.prompt)).toEqual(expect.stringContaining('fix-flaky'));
-    expect(String(payload.prompt)).toEqual(expect.stringContaining('a.spec.ts'));
+  const REPLACEMENT_ANSWER = {
+    reply: 'Replaced.',
+    skip: 'task-of-part-1',
+    addTask: [{ ...part('part-1b', 'waiting'), covers: [] }],
+    changeTask: ['waiter-1', 'waiter-2'].map((id) => ({
+      id,
+      reason: 'The replacement makes it',
+      depends: ['part-1b'],
+    })),
+  };
+
+  it('stores a skip, the replacement and the new links of the waiting parts as one change, and sends only the skip', async () => {
+    const { held, submit, resume, stored, stopEntry } = setup({});
+    await held.act('epic-1', stopEntry, REPLACEMENT_ANSWER);
+    expect(stored()).toHaveLength(1);
+    expect(stored()[0]).toMatchObject({ key: stopEntry.key, source: 'The planner held task-of-part-1' });
+    expect(stored()[0].answer.changeTask?.map((change) => change.id)).toEqual(['waiter-1', 'waiter-2']);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit).toHaveBeenCalledWith('skip', 'epic-1', { taskId: 'task-of-part-1' }, expect.anything());
+    expect(resume).not.toHaveBeenCalled();
+  });
+
+  it('wakes the epic for a change given with a resume', async () => {
+    const { held, resume, stored, stopEntry } = setup({});
+    const reply = { reply: 'On it.', resume: true, changeTask: REPLACEMENT_ANSWER.changeTask.slice(0, 1) };
+    await held.act('epic-1', stopEntry, reply);
+    expect(stored()).toHaveLength(1);
+    expect(resume).toHaveBeenCalledWith(
+      { key: 'epic-1' },
+      { by: 'machine', event: `planner-change-epic-1-${stopEntry.key}` },
+    );
+  });
+
+  it('asks again in the same visit for a change the one apply refuses, and for a pass-on with changes', async () => {
+    const { held, visit, stopEntry } = setup({});
+    await held.ask('epic-1', stopEntry);
+    const check = (visit.mock.calls[0] as unknown as [unknown, unknown, unknown, (value: unknown) => string[]])[3];
+    const drop = { reply: 'x', skip: 'task-of-part-1', dropTask: [{ id: 'task-of-part-1', reason: 'Gone' }] };
+    expect(check(drop)[0]).toContain('task-of-part-1 has started');
+    expect(check({ ...drop, skip: undefined, passOn: 'Yours.' })).toEqual([
+      'passOn: give it alone, with no change of the parts',
+    ]);
+    expect(check(REPLACEMENT_ANSWER)).toEqual([]);
   });
 
   it('passes the run on with the refusal in its line when the command is refused', async () => {
@@ -280,7 +348,7 @@ describe('HeldTurn', () => {
     const { held, visit, stopEntry } = setup({});
     await held.ask('epic-1', stopEntry);
     const check = (visit.mock.calls[0] as unknown[])[3] as (value: unknown) => string[];
-    expect(check({ reply: 'Only words.' })).toEqual(['resume, replay, skip, passOn or tasks: give one action']);
+    expect(check({ reply: 'Only words.' })).toEqual(['resume, replay, skip or passOn: give one action']);
     expect(check({ reply: 'On it.', resume: true })).toEqual([]);
   });
 });
