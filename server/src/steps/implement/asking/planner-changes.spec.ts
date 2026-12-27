@@ -1,5 +1,5 @@
 import type { Subtask } from '../../../contract/steps/subtask';
-import { untaken, withPending, withPendingChange, type PlannerChange } from './planner-changes';
+import { replyAnswer, untaken, withPending, withPendingChange, type PlannerChange } from './planner-changes';
 import type { StarterState } from './starter-actions';
 
 const AT = '2026-01-01T00:00:00.000Z';
@@ -84,5 +84,22 @@ describe('planner changes', () => {
     expect(folded.taken[0].applied.errors).toEqual(['dropTask: no task has the id zz']);
     expect(folded.state.tasks).toEqual(state.tasks);
     expect(folded.state.contract).toContain('drop a');
+  });
+});
+
+describe('replyAnswer', () => {
+  it('gives no answer to a reply that decides and changes nothing', () => {
+    expect(replyAnswer({ reply: 'Fine.' })).toBeNull();
+    expect(replyAnswer({ reply: 'Fine.', decision: '  ' })).toBeNull();
+  });
+
+  it('gives a decision alone as an answer', () => {
+    expect(replyAnswer({ reply: 'Done.', decision: ' Dates are UTC. ' })).toMatchObject({ decision: 'Dates are UTC.' });
+  });
+
+  it('takes the reply text as the decision of actions given without one', () => {
+    const answer = replyAnswer({ reply: ' Done. ', dropTask: [{ id: 'b', reason: 'Needless' }] });
+
+    expect(answer).toMatchObject({ decision: 'Done.', dropTask: [{ id: 'b' }] });
   });
 });

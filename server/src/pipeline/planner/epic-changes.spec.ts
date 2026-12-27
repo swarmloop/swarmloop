@@ -89,13 +89,6 @@ describe('EpicChanges', () => {
     expect(resume).toHaveBeenCalledWith(epic, { by: 'machine', event: 'planner-change-epic-1-message-1' });
   });
 
-  it('gives the actions of a reply as an answer, and none for a reply that changes nothing', () => {
-    const { changes } = setup();
-    expect(changes.actionsOf({ reply: 'Fine.' })).toBeNull();
-    const reply = { reply: 'Done.', dropTask: [{ id: 'b', reason: 'Needless' }] } as PlanReplyResult;
-    expect(changes.actionsOf(reply)).toMatchObject({ decision: 'Done.', dropTask: [{ id: 'b' }] });
-  });
-
   it('refuses a change of a started part with the words of the one apply', async () => {
     const { changes } = setup();
     const read = await changes.stateOf(epic, AT);

@@ -12,6 +12,7 @@ import { PlanConversation } from '../../../steps/shared/planning/plan-conversati
 import { plannerCoreSection } from '../../../steps/shared/planning/planner-core';
 import { CommandService } from '../../commands/command.service';
 import { sendAct, type Act } from '../act-sender';
+import { replyAnswer } from '../../../steps/implement/asking/planner-changes';
 import { EpicChanges } from '../epic-changes';
 import { openedFor } from '../question';
 import { QuestionPassOn } from '../question-pass-on';
@@ -114,7 +115,7 @@ export class HeldTurn {
     // A part's reply may change the epic's parts: what the one apply refuses against the epic goes back in the same visit.
     const read = part ? await this.changes.stateOf(chatRun, now) : null;
     const changeErrors = (reply: PlanReplyResult): string[] => {
-      if (reply.passOn && this.changes.actionsOf(reply)) return ['passOn: give it alone, with no change of the parts'];
+      if (reply.passOn && replyAnswer(reply)) return ['passOn: give it alone, with no change of the parts'];
       return read ? this.changes.errorsOf(read, reply, now, sourceOf(held)) : [];
     };
     const visit = await this.conversation.visit(
@@ -190,7 +191,7 @@ export class HeldTurn {
 
   /** Stores the reply's changes of the parts on the epic, in its planner's order. False when the reply gives none. */
   private async storeChanges(chatKey: string, entry: PlanChatEntry, reply: PlanReplyResult, held: RunEntity) {
-    const answer = this.changes.actionsOf(reply);
+    const answer = replyAnswer(reply);
     const epic = answer ? await this.runs.findRun(chatKey) : null;
     if (!answer || !epic) return false;
     const turn = { id: entry.key, at: entry.at, text: entry.text };

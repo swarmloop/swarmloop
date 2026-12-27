@@ -37,7 +37,8 @@ async function read(extra: Record<string, unknown> = {}) {
 }
 
 const reply = (value: Partial<PlanReplyResult>): PlanReplyResult => ({ reply: 'Done.', ...value });
-const event = { key: 'message-1', source: 'The planner answered ana', at: AT };
+const SOURCE = 'The planner answered ana';
+const event = { key: 'message-1', source: SOURCE, at: AT };
 
 describe('a message to an epic with started parts', () => {
   it('accepts a change that takes a dependency off a part that has not started, and stores it once', async () => {
@@ -47,7 +48,7 @@ describe('a message to an epic with started parts', () => {
       changeTask: [{ id: 'b', depends: [], reason: 'no shared file' }],
     });
 
-    expect(messageCheck(state, AT)(answer)).toEqual([]);
+    expect(messageCheck(state, AT, SOURCE)(answer)).toEqual([]);
     const [output] = messageOutputs(state, answer, event);
     expect(output.artifact).toBe(ARTIFACTS.plannerChanges);
     expect(output.value).toMatchObject([{ key: 'message-1', source: 'The planner answered ana' }]);
@@ -56,25 +57,35 @@ describe('a message to an epic with started parts', () => {
   it('stores nothing and checks nothing for a reply with no actions', async () => {
     const state = await read();
 
-    expect(messageCheck(state, AT)(reply({}))).toEqual([]);
-    expect(messageOutputs(state, reply({ decision: 'only words' }), event)).toEqual([]);
+    expect(messageCheck(state, AT, SOURCE)(reply({}))).toEqual([]);
+    expect(messageOutputs(state, reply({}), event)).toEqual([]);
+  });
+
+  it('stores a decision given alone, so that the pass writes it to the contract', async () => {
+    const state = await read();
+    const answer = reply({ decision: 'Dates are stored in UTC.' });
+
+    expect(messageCheck(state, AT, SOURCE)(answer)).toEqual([]);
+    const [output] = messageOutputs(state, answer, event);
+    expect(output.value).toMatchObject([{ key: 'message-1', answer: { decision: 'Dates are stored in UTC.' } }]);
   });
 
   it('asks again with the words of the apply when a started part is changed', async () => {
     const state = await read();
     const answer = reply({ decision: 'x', changeTask: [{ id: 'a', title: 'New', reason: 'r' }] });
 
-    expect(messageCheck(state, AT)(answer)).toEqual([
+    expect(messageCheck(state, AT, SOURCE)(answer)).toEqual([
       'a has started: changeTask may only add files to it, and dropTask is only for tasks that have not started',
     ]);
   });
 
-  it('asks for the decision when the reply acts without one', async () => {
+  it('takes the reply text as the decision when the reply acts without one', async () => {
     const state = await read();
+    const answer = reply({ dropTask: [{ id: 'b', reason: 'r' }] });
 
-    expect(messageCheck(state, AT)(reply({ dropTask: [{ id: 'b', reason: 'r' }] }))).toEqual([
-      'decision: give the decision',
-    ]);
+    expect(messageCheck(state, AT, SOURCE)(answer)).toEqual([]);
+    const [output] = messageOutputs(state, answer, event);
+    expect(output.value).toMatchObject([{ answer: { decision: 'Done.' } }]);
   });
 
   it('checks a second message against the tasks the stored change leaves', async () => {
@@ -86,7 +97,7 @@ describe('a message to an epic with started parts', () => {
 
     expect(second.pending).toHaveLength(1);
     expect(
-      messageCheck(second, AT)(reply({ decision: 'x', changeTask: [{ id: 'b', depends: [], reason: 'r' }] })),
+      messageCheck(second, AT, SOURCE)(reply({ decision: 'x', changeTask: [{ id: 'b', depends: [], reason: 'r' }] })),
     ).toEqual(['changeTask: no task has the id b']);
   });
 
@@ -101,7 +112,7 @@ describe('a message to an epic with started parts', () => {
     });
 
     expect(
-      messageCheck(second, AT)(reply({ decision: 'x', changeTask: [{ id: 'b', depends: [], reason: 'r' }] })),
+      messageCheck(second, AT, SOURCE)(reply({ decision: 'x', changeTask: [{ id: 'b', depends: [], reason: 'r' }] })),
     ).toEqual([]);
   });
 });

@@ -72,6 +72,7 @@ describe('every turn of the planner of an epic with started parts', () => {
         items: [API, 'item-d (d): d is stored'],
       },
     ],
+    ['decides alone', {}, { tasks: [A, Z, B, C], decisions: [DECISION], items: [API] }],
   ];
 
   describe.each(changes)('%s', (_name, actions, expected) => {
