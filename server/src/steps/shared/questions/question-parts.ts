@@ -40,19 +40,14 @@ const NO_ANSWER = 'Implement did not answer this point';
 /** What a planner's line says when it gave no words. */
 export const NO_PLANNER_WORDS = 'The planner gave no answer.';
 
-/** One reviewer's last finding and what implement answered to it. */
-interface Disagreement {
-  finding: string;
-  answer: string | null;
-}
-
 /**
  * The parts of a review disagreement. The reviewer side comes from the structured result only: the marks that are
- * not met as `<id> is <missing|partial>: <note>`, else the reviewer's reason. The implement side is the exchange answer.
+ * not met as `<id> is <missing|partial>: <note>`, else the reviewer's reason. The implement side is the answer of
+ * implement to the finding before. The full text is the review of this round.
  */
 export function reviewParts(
   reviewer: string,
-  exchange: Disagreement,
+  answer: string | null,
   result: ReviewResult,
   askedAt: string,
 ): QuestionParts {
@@ -64,9 +59,9 @@ export function reviewParts(
     decide: `Is the ${reviewer} review right that ${point.join(', ')}?`,
     sides: [
       { who: reviewer, text: reviewerSide.join('\n') },
-      { who: 'implement', text: exchange.answer?.trim() || NO_ANSWER },
+      { who: 'implement', text: answer?.trim() || NO_ANSWER },
     ],
-    full: exchange.finding.trim(),
+    full: result.review.trim(),
     askedAt,
     asker: `code-review-${reviewer}`,
   };

@@ -23,11 +23,14 @@ import { reviewAnswerKey } from '../../shared/review-rounds/review-answer-key';
 import { closeReview, type ReportCall } from '../report/review-report';
 import type { Finished, Usage } from '../report/reviewer';
 
-/** One line for the person: the reviewer, its finding and the answer of implement side by side. `askedAt` makes the ask its own event. */
-function questionFor(reviewer: string, exchange: Exchange, askedAt: string): string {
+/**
+ * One line for the person: the reviewer, its finding of this round and the answer of implement to the finding before.
+ * `askedAt` makes the ask its own event.
+ */
+function questionFor(reviewer: string, finding: string, answer: string | null, askedAt: string): string {
   const line = (text: string): string => text.trim().replace(/\s*\n\s*/g, ' ');
-  const answer = exchange.answer?.trim() ? line(exchange.answer) : 'nothing';
-  return `${reviewer} still returns: ${line(exchange.finding)} Implement answered: ${answer}. Which holds? (asked ${askedAt})`;
+  const given = answer?.trim() ? line(answer) : 'nothing';
+  return `${reviewer} still returns: ${line(finding)} Implement answered the finding before: ${given}. Which holds? (asked ${askedAt})`;
 }
 
 /**
@@ -45,8 +48,8 @@ export function reviewAsks(
     return exchange && result
       ? [
           {
-            question: questionFor(item.reviewer.name, exchange, askedAt),
-            parts: reviewParts(item.reviewer.name, exchange, result, askedAt),
+            question: questionFor(item.reviewer.name, result.review, exchange.answer, askedAt),
+            parts: reviewParts(item.reviewer.name, exchange.answer, result, askedAt),
           },
         ]
       : [];
