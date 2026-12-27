@@ -53,7 +53,7 @@ export function checkNotStartedForChange(task: Pick<BacklogTaskRecord, 'slug' | 
   }
 }
 
-/** The fields of a change besides `depends`, which a change that only adds a dependency leaves out. */
+/** The fields of a change besides `depends`, which a change that gives `depends` alone leaves out, whichever entries it adds or removes. */
 const OTHER_FIELDS = [
   'title',
   'description',
@@ -67,24 +67,16 @@ const OTHER_FIELDS = [
 ] as const satisfies readonly (keyof ChangeTaskBody)[];
 
 /**
- * A change that only adds to a task's `depends`: the list is given, holds every current dependency, and no other field
- * or position is given. It is the one change a started task takes, for a run that needs what another task makes.
+ * A change that gives `depends` alone: the list is given, whole, and no other field or position is given. It is the one
+ * change a started task takes, to add or to take off a dependency of its run.
  */
-export function addsDependsOnly(task: Pick<BacklogTaskRecord, 'depends'>, body: ChangeTaskBody): boolean {
-  const { depends } = body;
-  return (
-    Array.isArray(depends) &&
-    task.depends.every((id) => depends.includes(id)) &&
-    OTHER_FIELDS.every((field) => body[field] === undefined)
-  );
+export function givesDependsOnly(body: ChangeTaskBody): boolean {
+  return Array.isArray(body.depends) && OTHER_FIELDS.every((field) => body[field] === undefined);
 }
 
-/** A started task takes a change that adds to its depends alone; any other change of it is refused. */
-export function checkChangeAllowed(
-  task: Pick<BacklogTaskRecord, 'slug' | 'runKey' | 'depends'>,
-  body: ChangeTaskBody,
-): void {
-  if (!addsDependsOnly(task, body)) checkNotStartedForChange(task);
+/** A started task takes a change that gives its depends alone; any other change of it is refused. */
+export function checkChangeAllowed(task: Pick<BacklogTaskRecord, 'slug' | 'runKey'>, body: ChangeTaskBody): void {
+  if (!givesDependsOnly(body)) checkNotStartedForChange(task);
 }
 
 /** A delete is refused for a started task; skipping is the way out. */

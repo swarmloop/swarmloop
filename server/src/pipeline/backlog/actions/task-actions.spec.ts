@@ -134,12 +134,32 @@ describe('task actions', () => {
       expect(after.revision).toBeGreaterThan(before.revision ?? 0);
 
       const refused = 'two has started: its run takes changes through its own planner';
-      await expect(harness.actions.changeTask('ada', 'shop', 'two', { depends: [] })).rejects.toThrow(refused);
       await expect(harness.actions.changeTask('ada', 'shop', 'two', { title: 'No' })).rejects.toThrow(refused);
-      await expect(
-        harness.actions.changeTask('ada', 'shop', 'two', { depends: ['fix', 'base'], position: 0 }),
-      ).rejects.toThrow(refused);
+      for (const other of [{ title: 'No' }, { files: ['a.ts'] }, { position: 0 }, { milestone: 1 }]) {
+        await expect(
+          harness.actions.changeTask('ada', 'shop', 'two', { depends: ['fix', 'base'], ...other }),
+        ).rejects.toThrow(refused);
+      }
       expect((await tasksOf(harness)).find((record) => record.slug === 'two')!.depends).toEqual(['fix']);
+    }));
+
+  it('takes one of two dependencies off a started task, keeps the other, and refuses a stale revision', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('fix', { files: ['fix.ts'] }), task('base')]);
+      await started(harness, 'two');
+      await harness.actions.changeTask('ada', 'shop', 'two', { depends: ['fix', 'base'] });
+      const read = (await tasksOf(harness)).find((record) => record.slug === 'two')!;
+
+      await harness.actions.changeTask('ada', 'shop', 'two', { depends: ['base'], expectedRevision: read.revision });
+      expect((await tasksOf(harness)).find((record) => record.slug === 'two')!.depends).toEqual(['base']);
+
+      await expect(
+        harness.actions.changeTask('ada', 'shop', 'two', { depends: [], expectedRevision: read.revision }),
+      ).rejects.toThrow();
+      expect((await tasksOf(harness)).find((record) => record.slug === 'two')!.depends).toEqual(['base']);
+      await expect(harness.actions.changeTask('ada', 'shop', 'two', { depends: ['ghost'] })).rejects.toThrow(
+        BadRequestException,
+      );
     }));
 
   it('deletes a task that has not started, and refuses a started one, which is skipped instead', () =>

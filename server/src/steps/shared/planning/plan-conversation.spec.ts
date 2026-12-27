@@ -371,14 +371,6 @@ describe('PlanConversation.applyReply for a split run whose tasks started', () =
     covers: ['R1'],
     status,
   });
-  const reply = {
-    reply: 'Added.',
-    summary: ['d'],
-    contract: [{ id: '', text: 'd uses c', owner: '' }],
-    tasks: [{ ...task('d', 'pending', ['c']), covers: ['R1'] }],
-    keep: [],
-  };
-
   function started(options: { split?: boolean; epic?: boolean } = { split: true }) {
     const made = setup(options);
     made.stored[ARTIFACTS.subtasks.kind] = [task('a', 'merged'), task('c', 'running', ['a'])];
@@ -392,57 +384,6 @@ describe('PlanConversation.applyReply for a split run whose tasks started', () =
     });
     return made;
   }
-
-  it('appends the added tasks to the stored ones, and the revision lists only the added item', async () => {
-    const { conversation, ctx, log } = started();
-
-    const applied = await conversation.applyReply(ctx, reply, 'also d', []);
-
-    const written = Object.fromEntries(applied.outputs.map((output) => [output.artifact.kind, output.value]));
-    const tasks = written[ARTIFACTS.subtasks.kind] as { id: string; status: string }[];
-    expect(tasks.map((item) => [item.id, item.status])).toEqual([
-      ['a', 'merged'],
-      ['c', 'running'],
-      ['d', 'pending'],
-    ]);
-    expect(written[ARTIFACTS.contract.kind]).toBe('- store UTC\n\n- d uses c');
-    expect((written[ARTIFACTS.planResult.kind] as { tasks: unknown[] }).tasks).toHaveLength(3);
-    expect(log.revisions).toMatchObject([{ added: ['Task d - files: d.ts - proof: d.spec.ts'] }]);
-  });
-
-  it('accepts a reply when a stored keep line names a dropped task, and writes keep lines that name only listed tasks', async () => {
-    const { conversation, ctx, stored, log } = started();
-    const line = { capability: 'login works', proof: 'l.spec.ts' };
-    stored[ARTIFACTS.keep.kind] = [
-      { ...line, tasks: ['c', 'dropped'] },
-      { capability: 'gone', proof: 'g.spec.ts', tasks: ['dropped'] },
-    ];
-
-    const applied = await conversation.applyReply(ctx, reply, 'also d', []);
-
-    const written = Object.fromEntries(applied.outputs.map((output) => [output.artifact.kind, output.value]));
-    const ids = (written[ARTIFACTS.subtasks.kind] as { id: string }[]).map((item) => item.id);
-    expect(written[ARTIFACTS.keep.kind]).toEqual([{ ...line, tasks: ['c'] }]);
-    expect(ids).toEqual(['a', 'c', 'd']);
-    expect(log.revisions).toMatchObject([
-      { version: 2, added: ['Task d - files: d.ts - proof: d.spec.ts'] },
-      {
-        version: 3,
-        reason: 'Kept capability "gone" goes: its tasks were dropped and no task left covers their requirements',
-        dropped: ['gone - proof: g.spec.ts'],
-      },
-    ]);
-  });
-
-  it('still appends added tasks to an epic when the server SPLIT is off', async () => {
-    const { conversation, ctx } = started({ split: false, epic: true });
-
-    const applied = await conversation.applyReply(ctx, reply, 'also d', []);
-
-    const written = Object.fromEntries(applied.outputs.map((output) => [output.artifact.kind, output.value]));
-    const tasks = written[ARTIFACTS.subtasks.kind] as { id: string }[];
-    expect(tasks.map((item) => item.id)).toEqual(['a', 'c', 'd']);
-  });
 
   it('changes nothing for a reply without tasks', async () => {
     const { conversation, ctx } = started();

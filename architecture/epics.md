@@ -18,7 +18,9 @@ A task has:
 
 A task **has not started** while its status is `pending` (as planned) or `waiting` (as the split pass stores it); `hasStarted` (`contract/steps/subtask.ts`) is the one test.
 Only a task that has not started may change or go: the plan review, a plan reply, a starter answer and merge look all use it.
-The one exception is a starter answer's `changeTask` that only adds files to a started task, as the failed job of a part needs.
+The one exception is a `changeTask` that only adds files to a started task, as the failed job of a part needs.
+Every planner turn of an epic with started parts uses one action set and `applyStarterAnswer`: a part's question, the look after a merge, a message while a step drives the run, a message while none does, and a held stop.
+A turn outside the pass stores a pending planner change, and the pass the server starts takes it.
 Every other status (running, green, blocked, merged, skipped) is started, and is only taken as stored.
 
 **An epic's Stop and Resume.**
@@ -34,7 +36,7 @@ One removal path serves all three, with the task ids to keep.
 
 **When a run may split, and what marks an epic.**
 A run may split when it is not a subtask and either the server's `SPLIT` is `auto` or the run is already an epic (`splitLimits`, `steps/plan/tasks.ts`); there is no per-run flag, and no start, create body or row decides it.
-An epic keeps its tasks and may add tasks whatever `SPLIT` is now.
+An epic keeps its tasks and may add tasks whatever `SPLIT` is now, and its planner changes them with the part actions in every turn.
 An epic is a run whose plan split: plan-improve marks it with `epicAt` when the plan becomes a split and clears the mark when the improved plan does not split.
 Every check of an epic (stop, remove, rebase, branch names, implement, code review, wakes, epic leftovers, task figures, open items) reads that mark through `isEpic` (`contract/steps/subtask.ts`); a run whose plan did not split is no epic, whoever made its row and whatever `SPLIT` was.
 

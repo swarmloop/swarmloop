@@ -362,6 +362,29 @@ describe('MainWaitWake', () => {
         expect(new Set(rebases(h).map((sent) => sent.idempotencyKey)).size).toBe(2);
       }));
 
+    it('sends one rebase once the dependency is taken off, and none for a run that was not held', () =>
+      withHarness(async (h) => {
+        const id = await startedRun(h);
+        await h.seedTask(id, 'fix');
+        await h.actions.changeTask('ada', 'one', 's', { depends: ['fix'] });
+        await h.hold.holdOnDependency('s-run');
+        await h.tick();
+        expect(rebases(h)).toEqual([]);
+
+        await h.actions.changeTask('ada', 'one', 's', { depends: [] });
+        await h.tick();
+        expect(rebases(h)).toHaveLength(1);
+        await h.tick();
+        expect(rebases(h)).toHaveLength(1);
+
+        await h.moveRun('s-run', { status: 'running', currentStep: 'implement' });
+        await h.seedTask(id, 'other');
+        await h.actions.changeTask('ada', 'one', 's', { depends: ['other'] });
+        await h.actions.changeTask('ada', 'one', 's', { depends: [] });
+        await h.tick();
+        expect(rebases(h)).toHaveLength(1);
+      }));
+
     it('wakes an epic that the epic main move does not take, once the task merges', () =>
       withHarness(async (h) => {
         const id = await startedRun(h);

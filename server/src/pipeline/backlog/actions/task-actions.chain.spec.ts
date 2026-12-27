@@ -151,6 +151,20 @@ describe('task actions chain', () => {
       expect((await tasksOf(harness))[0].revision).toBe(0);
     }));
 
+  it('takes an edge off a started task, and the chain does not put it back', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [
+        task('early', { files: ['x.ts'] }),
+        task('late', { files: ['x.ts'] }),
+      ]);
+      const late = (await tasksOf(harness))[1];
+      expect(late.depends).toEqual(['early']);
+      await startRun(harness, late.key);
+      await harness.actions.changeTask('ada', 'shop', 'late', { depends: [] });
+      await harness.actions.addTasks('ada', 'shop', [task('third', { files: ['x.ts'] })]);
+      expect((await tasksOf(harness)).find((record) => record.slug === 'late')!.depends).toEqual([]);
+    }));
+
   it('remakes the chain from a move, keeps what a person wrote, and lets a task move above a started task', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [

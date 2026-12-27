@@ -104,8 +104,12 @@ export class SplitPass {
     const { tasks: merged, refusal, unfetched, unmoved: mergeNote } = await this.deps.merges.run(run, followed.tasks);
     // A conflict of the own edits waits in the worktree, uncommitted, while a task is open: the pass goes on as with none.
     const unmoved = [followed.unmoved, mergeNote, ownConflictNote(own)].filter(Boolean).join('; ') || null;
-    const requirements = (await ctx.reread(ARTIFACTS.requirementList)) ?? [];
-    const looked = await this.deps.look.run(ctx, merged, needed.contract, requirements);
+    const { stored: planRead } = gapped;
+    const looked = await this.deps.look.run(ctx, merged, needed.contract, {
+      requirements: gapped.requirements,
+      keep: gapped.keep,
+      mechanisms: planRead.mechanisms,
+    });
     // A refused look holds the dependents back: they start after the planner has seen the merge.
     const starting = looked.refused ? await this.hold(run, looked.tasks) : await this.start(run, looked.tasks);
     const tasks = await this.explain(run, starting.tasks, starting.held);
@@ -133,10 +137,13 @@ export class SplitPass {
     const parts = placed.parts;
     const taken =
       gapped.taken === null ? [] : [{ artifact: ARTIFACTS.starterTaken, value: JSON.stringify(gapped.taken) }];
-    const kept = await followKeep(ctx, stored, tasks);
+    const kept = followKeep(stored, tasks, looked.keep, planRead.keep);
     await this.deps.subtasks.recordRevisions(run, kept.changes, startedAt);
     const outputs: StepResult['outputs'] = [
       ...(JSON.stringify(tasks) === before ? [] : [{ artifact: ARTIFACTS.subtasks, value: tasks }]),
+      ...(JSON.stringify(looked.requirements) === JSON.stringify(planRead.requirements)
+        ? []
+        : [{ artifact: ARTIFACTS.requirementList, value: looked.requirements }]),
       ...kept.outputs,
       ...(placed.contract === read ? [] : [{ artifact: ARTIFACTS.contract, value: placed.contract }]),
       ...(looked.looks === null ? [] : [{ artifact: ARTIFACTS.mergeLook, value: looked.looks }]),
@@ -228,12 +235,12 @@ export class SplitPass {
       ? await gapOf(this.deps.documents, this.deps.subtasks, run, answered.tasks, stored)
       : null;
     if (!gap) return answered;
-    const requirements = (await ctx.reread(ARTIFACTS.requirementList)) ?? [];
     const gapped = takeGap(
       {
         contract: answered.contract,
         tasks: answered.tasks,
-        requirements,
+        requirements: answered.requirements,
+        keep: answered.keep,
         docs: await this.deps.docs.ofRun(run.key),
       },
       gap,
@@ -242,6 +249,7 @@ export class SplitPass {
     );
     await this.deps.subtasks.recordRevisions(run, gapped.changes, startedAt);
     return {
+      ...answered,
       contract: gapped.contract,
       tasks: gapped.tasks,
       asks: [...answered.asks, ...gapped.asks],
