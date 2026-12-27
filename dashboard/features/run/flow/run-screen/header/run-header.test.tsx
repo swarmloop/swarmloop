@@ -431,8 +431,35 @@ describe('RunHeader dependencies', () => {
   });
 });
 
+function expectDependencySpace(): void {
+  const depends = screen.getByText('Depends on').parentElement as HTMLElement;
+  const chips = depends.parentElement as HTMLElement;
+  expect(chips.parentElement?.parentElement).toHaveStyle({ gap: '16px' });
+  expect(chips).toHaveStyle({ marginTop: '16px', columnGap: '16px', rowGap: '8px' });
+  expect(depends).toHaveStyle({ gap: '8px' });
+}
+
+function headerWithDependencies(): void {
+  header('waiting', {
+    flow: flowView({
+      state: 'waiting',
+      stateReason: NOT_STARTED,
+      actions: [],
+      brief: { planned: true },
+      dependsOn: [{ key: 'run-3', slug: 'f95', merged: false }],
+      neededBy: [{ key: 'run-4', slug: 'f121', merged: false }],
+    }),
+  });
+}
+
 describe('RunHeader at 375 px', () => {
   mediaWidth(375);
+
+  it('keeps 16 px between the rows and the chips, 8 px between two chips and two lines', () => {
+    headerWithDependencies();
+
+    expectDependencySpace();
+  });
 
   it('stacks the title and its buttons, and keeps the chips whole', () => {
     header('done', { flow: flowView({ status: 'done', workspace: 'removed', projects: ['acme/demo'] }) });
@@ -447,6 +474,12 @@ describe('RunHeader at 375 px', () => {
 
 describe('RunHeader at 1280 px', () => {
   mediaWidth(1280);
+
+  it('keeps 16 px between the rows and the chips, 8 px between two chips and two lines', () => {
+    headerWithDependencies();
+
+    expectDependencySpace();
+  });
 
   it('keeps the title and the buttons in a row', () => {
     header('done');

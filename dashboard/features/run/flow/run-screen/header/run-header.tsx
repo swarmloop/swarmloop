@@ -30,7 +30,7 @@ export function RunHeader({
   const phone = usePhone();
   const [rebaseOpen, setRebaseOpen] = useState(false);
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <RunChips flow={flow} />
       <Box
         sx={{
