@@ -8,7 +8,7 @@ import { Clock, SystemClock } from '../core/clock';
 import { RuntimeName } from '../integrations/agent-runtime/agent-runtime.registry';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { SwarmloopError } from '../core/errors/swarmloop-error';
-import { unlessHalted, untilHalted, untilSignal } from '../core/errors/halted-runs';
+import { unlessHalted, untilSignal, untilStartedOrHalted } from '../core/errors/halted-runs';
 import type { SandboxMount } from '../core/files/sandbox-mount';
 import { agentImage, prepareStateDir, sandboxArgs, SandboxLaunch, sandboxUserId } from './launch/launch';
 import { resolveLaunch, startContainer } from './launch/start-container';
@@ -249,15 +249,7 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
     prepared: T,
     signal: AbortSignal | undefined,
   ): ReturnType<typeof withEgress<T>> {
-    const pending = withEgress(egress, prepared);
-    if (!signal) return pending;
-    return untilHalted(pending, signal).catch((error: unknown) => {
-      void pending.then(
-        (acquired) => acquired.release(),
-        () => undefined,
-      );
-      throw error;
-    });
+    return untilStartedOrHalted(withEgress(egress, prepared), signal, (acquired) => acquired.release());
   }
 
   /** Counts a started container in the running work under its start, linked to its need. Returns its name, or '' for a container that is not counted. */

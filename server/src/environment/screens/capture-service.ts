@@ -102,39 +102,46 @@ export class CaptureService implements ScreenCapture {
     }
     const lease = leaseHosts(screens.hosts, prepared.origins ?? []);
     const target = { ...input, screens, extra: lease.allowed, fonts: screens.fonts ?? [] };
+    const signal = this.haltedRuns.signal(key);
     try {
-      const served = await this.networks.withNetwork(key, place.runtime, (network) =>
-        this.services.withServices(
-          {
-            ...checkServicesInput({
-              key,
-              step: place.step,
-              attemptId: place.run?.activeAttempt ?? '',
-              prepared,
-              mount,
-              cpuSlice: null,
-            }),
-            network,
-          },
-          (scope) =>
-            serveOn(
-              network,
-              {
-                root: root(this.config),
-                clock: this.clock,
-                sandbox: this.sandbox,
-                input: place,
-                launch: prepared.launch,
+      const served = await this.networks.withNetwork(
+        key,
+        place.runtime,
+        (network) =>
+          this.services.withServices(
+            {
+              ...checkServicesInput({
+                key,
+                step: place.step,
+                attemptId: place.run?.activeAttempt ?? '',
+                prepared,
                 mount,
-                screens,
-                round: input.round,
-                halted: (runKey) => this.haltedRuns.halted(runKey),
-                services: scope ? serviceNames(prepared) : undefined,
-              },
-              (app) =>
-                this.renderPages({ ...target, extra: [...(scope?.addresses ?? []), ...target.extra] }, pages, app),
-            ),
-        ),
+                cpuSlice: null,
+              }),
+              network,
+            },
+            (scope) =>
+              serveOn(
+                network,
+                {
+                  root: root(this.config),
+                  clock: this.clock,
+                  sandbox: this.sandbox,
+                  input: place,
+                  launch: prepared.launch,
+                  mount,
+                  screens,
+                  round: input.round,
+                  halted: (runKey) => this.haltedRuns.halted(runKey),
+                  services: scope ? serviceNames(prepared) : undefined,
+                  signal,
+                },
+                (app) =>
+                  this.renderPages({ ...target, extra: [...(scope?.addresses ?? []), ...target.extra] }, pages, app),
+              ),
+          ),
+        undefined,
+        signal,
       );
       if (!served.ok) {
         return { ok: false, images: [], log: [...unknownLine, ...lease.refused, served.log].join('\n') };
@@ -192,17 +199,21 @@ export class CaptureService implements ScreenCapture {
     }
     const images: RunImageView[] = [];
     const lines = [...lease.refused];
+    const signal = this.haltedRuns.signal(key);
     let ok = true;
     for (const scheme of screenSchemes(screens)) {
       const outputs = this.outputs(input, `drawing-${input.name}`, sizes, scheme);
-      const done = await this.renderer.render({
-        run: key,
-        source: { htmlFile: input.htmlFile },
-        sizes: outputs.map((item) => ({ ...item.size, output: item.output })),
-        scheme,
-        hosts: lease.allowed,
-        fonts: fonts.files,
-      });
+      const done = await this.renderer.render(
+        {
+          run: key,
+          source: { htmlFile: input.htmlFile },
+          sizes: outputs.map((item) => ({ ...item.size, output: item.output })),
+          scheme,
+          hosts: lease.allowed,
+          fonts: fonts.files,
+        },
+        signal,
+      );
       lines.push(done.log);
       ok &&= done.ok;
       if (done.ok) {
@@ -227,20 +238,24 @@ export class CaptureService implements ScreenCapture {
     }
     const images: RunImageView[] = [];
     const lines = [app.log(), signedIn.log];
+    const signal = this.haltedRuns.signal(target.key);
     let ok = true;
     for (const page of pages) {
       for (const scheme of screenSchemes(target.screens)) {
         const outputs = this.outputs(target, page.name, page.sizes, scheme);
-        const done = await this.renderer.render({
-          run: target.key,
-          source: { url: new URL(page.path, app.base).toString() },
-          sizes: outputs.map((item) => ({ ...item.size, output: item.output })),
-          scheme,
-          hosts: [app.address, ...target.extra],
-          fonts: fonts.files,
-          ...(signedIn.form ? { signIn: signedIn.form } : {}),
-          ...(signedIn.session ? { session: signedIn.session } : {}),
-        });
+        const done = await this.renderer.render(
+          {
+            run: target.key,
+            source: { url: new URL(page.path, app.base).toString() },
+            sizes: outputs.map((item) => ({ ...item.size, output: item.output })),
+            scheme,
+            hosts: [app.address, ...target.extra],
+            fonts: fonts.files,
+            ...(signedIn.form ? { signIn: signedIn.form } : {}),
+            ...(signedIn.session ? { session: signedIn.session } : {}),
+          },
+          signal,
+        );
         lines.push(`${page.name}, ${scheme}: ${done.log}`);
         ok &&= done.ok;
         if (done.ok) {

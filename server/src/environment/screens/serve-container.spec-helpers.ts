@@ -21,6 +21,17 @@ export const screens: ScreensConfig = {
 
 export const BUILD = 'npm run build';
 
+/** A build container that never exits; its spawn's signal ends it with the signal's reason, after the spawn returns. */
+function hangingBuild(signal: AbortSignal | undefined) {
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    containerName: 'swarmloop-r1-checks-0',
+  });
+  signal?.addEventListener('abort', () => setImmediate(() => child.emit('error', signal.reason)), { once: true });
+  return child;
+}
+
 /** A build container that prints its output, lets the clock pass and exits. */
 function buildChild(build: NonNullable<ServingOptions['build']>, clock: FakeClock, stop: () => void) {
   const child = Object.assign(new EventEmitter(), {
@@ -51,7 +62,15 @@ export interface ServingOptions {
    * The project names this build: it prints its output, takes this long on the clock and exits with the code. It runs
    * under a memory cap when `memoryCapBytes` is set, and a person stops the run while it runs when `stopped` is set.
    */
-  build?: { output: string; code: number; takesMs?: number; memoryCapBytes?: number; stopped?: boolean };
+  build?: {
+    output: string;
+    code: number;
+    takesMs?: number;
+    memoryCapBytes?: number;
+    stopped?: boolean;
+    /** The build never exits on its own: an abort of the spawn's signal ends it with the signal's reason, as docker's kill does. */
+    hangs?: boolean;
+  };
   /** The spawn rejects with this, or the child emits it as an 'error' event. */
   spawnFails?: Error;
   childError?: Error;
@@ -74,6 +93,10 @@ export function setupServing(options: ServingOptions = {}) {
   const exit = new Promise<void>((resolve) => {
     exitSeen = resolve;
   });
+  let startBuild = () => undefined as void;
+  const buildStarted = new Promise<void>((resolve) => {
+    startBuild = resolve;
+  });
   const child = Object.assign(new EventEmitter(), {
     stdout: new PassThrough(),
     stderr: new PassThrough(),
@@ -81,9 +104,13 @@ export function setupServing(options: ServingOptions = {}) {
   });
   const sandbox = {
     stats: jest.fn().mockResolvedValue({ cpuPercent: 1, rssBytes: 1024 }),
-    spawn: jest.fn((launch: SandboxLaunch) => {
+    spawn: jest.fn((launch: SandboxLaunch, _hold?: unknown, signal?: AbortSignal) => {
       launches.push(launch);
       if (options.build && launch.project?.shell === BUILD) {
+        startBuild();
+        if (options.build.hangs) {
+          return Promise.resolve(hangingBuild(signal));
+        }
         return Promise.resolve(
           buildChild(options.build, clock, () => {
             stoppedRun = true;
@@ -117,6 +144,7 @@ export function setupServing(options: ServingOptions = {}) {
       });
       return options.killFails ? Promise.reject(options.killFails) : Promise.resolve();
     }),
+    remove: jest.fn(() => Promise.resolve()),
     assertReady: jest.fn(() => (options.dockerDown ? Promise.reject(options.dockerDown) : Promise.resolve())),
     run: jest.fn((args: string[]) => {
       calls.push(args);
@@ -172,5 +200,5 @@ export function setupServing(options: ServingOptions = {}) {
       return new Promise((resolve) => setImmediate(resolve));
     },
   };
-  return { deps, network, sandbox, launches, calls, events, root, clock, mount, halted };
+  return { deps, network, sandbox, launches, calls, events, root, clock, mount, halted, buildStarted };
 }
