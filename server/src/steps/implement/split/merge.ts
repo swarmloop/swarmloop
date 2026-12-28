@@ -2,8 +2,10 @@ import { Injectable } from '@nestjs/common';
 import type { Subtask } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
 import { FetchFailed } from '../../../core/errors/swarmloop-error';
+import { readOnce } from '../../../core/runtime/read-once';
 import { MergeLanding, type Landing, type LandingQueue } from '../../shared/publishing/merge-landing';
 import { RepositoryHost } from '../../shared/git-work/repository-host';
+import { RunNames } from '../../shared/reports/run-names';
 import { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { SplitRebase } from './rebase';
 
@@ -33,11 +35,14 @@ export class SplitMerge {
     private readonly landing: MergeLanding,
     private readonly host: RepositoryHost,
     private readonly rebases: SplitRebase,
+    private readonly names: RunNames,
   ) {}
 
   async run(parent: RunEntity, tasks: Subtask[]): Promise<MergeOutcome> {
     let current = tasks;
     const unmoved: string[] = [];
+    // The parent's learned rules name every subtask's merge title: one read for the pass, sent at its first merge.
+    const parentRules = readOnce(() => this.names.learnedRules(parent));
     const replace = (next: Subtask) => current.map((item) => (item.id === next.id ? next : item));
     const outcome = (stop: Pick<MergeOutcome, 'refusal' | 'unfetched'>): MergeOutcome => ({
       tasks: current,
@@ -56,6 +61,7 @@ export class SplitMerge {
         landing = await this.landing.land({
           hostRun: parent,
           run: child,
+          learned: parentRules,
           title: task.title,
           requests: requests.map((request) => ({ ...request, branch })),
           merged: task.merged ?? {},

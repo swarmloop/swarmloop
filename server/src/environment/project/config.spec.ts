@@ -180,10 +180,30 @@ describe('fromSwarmloop', () => {
     expect(() => fromSwarmloop(JSON.stringify(raw))).toThrow(SwarmloopError);
   });
 
-  it('rejects text that is not JSON', () => {
-    expect(() => fromSwarmloop('{')).toThrow('.swarmloop.json: is not valid JSON');
+  it("rejects text that is not JSON after an edit, with its line and the parser's words", () => {
+    const text = '{\n  "version": 1,\n  "checks": ["a",]\n}';
+    expect(() => fromSwarmloop(text)).toThrow(
+      `.swarmloop.json: is not valid JSON after an edit, line 3: ${parserWords(text)}`,
+    );
+  });
+
+  it("says a conflict is still in the file, with the marker line and the parser's words", () => {
+    const text = '{\n  "version": 1,\n<<<<<<< HEAD\n  "checks": ["a"]\n=======\n  "checks": ["b"]\n>>>>>>> main\n}';
+    expect(() => fromSwarmloop(text)).toThrow(
+      `.swarmloop.json: still holds the markers of a merge conflict at line 3: ${parserWords(text)}`,
+    );
   });
 });
+
+/** The message JSON.parse gives for a text that is not JSON, which the error repeats. */
+function parserWords(text: string): string {
+  try {
+    JSON.parse(text);
+  } catch (error) {
+    return (error as SyntaxError).message;
+  }
+  throw new Error('the text parses');
+}
 
 describe('browser checks of the manifest', () => {
   const screens = {

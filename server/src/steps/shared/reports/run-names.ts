@@ -3,7 +3,8 @@ import { existsSync } from 'fs';
 import type { GitChange } from '../../../agent-result/definitions/implementation/git-change';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { git } from '../../../git/git';
-import { readGitFormat, type GitFormat } from '../../../git/naming/git-format';
+import { readGitFormat, readGitSection, type GitFormat } from '../../../git/naming/git-format';
+import type { GitSection } from '../../../environment/image/manifest-types';
 import {
   branchName,
   canNameBranch,
@@ -11,6 +12,7 @@ import {
   mergeRequestTitle,
   summaryForBranch,
 } from '../../../git/naming/git-names';
+import { parseLearned, type LearnedRules } from '../../../git/naming/learned-rules';
 import { formatBranchNames, parseBranchNames, storedBranch } from '../../../git/naming/stored-branch';
 import { worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
@@ -21,7 +23,10 @@ import type { Artifact } from '../../contract/artifact';
 import { StepKernel } from '../../step-kernel';
 import { parseRefusal } from '../git-work/git-refusal-answer';
 
-type Run = Pick<RunEntity, 'key' | 'parentRunId' | 'taskId' | 'title'>;
+type Run = Pick<RunEntity, 'id' | 'key' | 'parentRunId' | 'taskId' | 'title'> & {
+  /** The base commit of each repository, which names are read from when a commit does not parse. */
+  baseTips?: Record<string, string> | null;
+};
 type StoredResult = Pick<Artifact<unknown>, 'kind' | 'parse'>;
 
 /** What a stored implement or plan result may say of the change: its own, and a split plan's per task. */
@@ -63,12 +68,23 @@ export class RunNames {
     return storedBranch(stored, repo, run.key, requirements ? summaryForBranch(requirements, run.key) : '');
   }
 
+  /** The git rules the run learned, read once per naming call. */
+  async learnedRules(run: Run): Promise<LearnedRules[]> {
+    return (await this.kernel.documents.bodiesOfKind(run.id, ARTIFACTS.learnedGitRules.kind)).map(parseLearned);
+  }
+
   /**
    * Stores the branch of each repository that has none, and returns every line. A repository keeps the name it has;
    * a worktree already on today's name keeps it; each repository gets the name of its own format, except in a run that
    * splits: its subtasks name one base branch, so every repository shares the name of the first repository's format.
+   * `learned` gives the run's learned rules, read only when a name is missing; a caller that reads them already passes its read.
    */
-  async store(run: RunEntity, repos: string[], split = false): Promise<Map<string, string>> {
+  async store(
+    run: RunEntity,
+    repos: string[],
+    split = false,
+    learned: () => Promise<LearnedRules[]> = () => this.learnedRules(run),
+  ): Promise<Map<string, string>> {
     const lines = parseBranchNames(await this.kernel.documents.latestBody(run.key, ARTIFACTS.branchNames.kind));
     const missing = repos.filter((repo) => !lines.has(repo));
     if (missing.length === 0) {
@@ -76,9 +92,10 @@ export class RunNames {
     }
     const { requirements, change, summary } = await this.lastChange(run);
     const before = summaryForBranch(requirements, run.key);
+    const rules = await learned();
     let shared = split ? ([...lines.values()][0] ?? null) : null;
     for (const repo of missing) {
-      const name = shared ?? (await this.fresh(run, repo, summary, before, change));
+      const name = shared ?? (await this.fresh(run, repo, { summary, before, change, learned: rules }));
       shared = split ? name : null;
       lines.set(repo, name);
     }
@@ -99,13 +116,14 @@ export class RunNames {
    * The commit message of a repository. Its first commit and any commit before a push are named by the run as a whole;
    * a commit after the push answers a return, so implement's last change names it.
    */
-  async commitMessage(run: Run, repo: string): Promise<string> {
+  async commitMessage(run: Run, repo: string, learned?: LearnedRules[]): Promise<string> {
+    const rules = learned ?? (await this.learnedRules(run));
     if (!(await this.pushed(run))) {
       const { change, summary } = await this.wholeRun(run);
-      return this.render(run, repo, change, summary);
+      return this.render(run, repo, { change, summary, learned: rules });
     }
     const words = await this.lastChange(run);
-    return this.render(run, repo, followUp(words), words.summary);
+    return this.render(run, repo, { change: followUp(words), summary: words.summary, learned: rules });
   }
 
   /**
@@ -156,22 +174,30 @@ export class RunNames {
     return lines.size === 0 ? [await this.branch(run, null)] : [...new Set(lines.values())];
   }
 
-  /** The branch the repository's current format gives for the run's latest change, which may differ from the stored one. */
-  async renderedBranch(run: Run, repo: string): Promise<string> {
+  /**
+   * The branch the repository's current format gives for the run's latest change, which may differ from the stored one.
+   * `learned` are the run's learned rules when the caller has read them already.
+   */
+  async renderedBranch(run: Run, repo: string, learned?: LearnedRules[]): Promise<string> {
     const { change, summary } = await this.lastChange(run);
-    const template = this.format(run, repo).branch;
+    const template = (await this.gitSection(run, repo, learned ?? (await this.learnedRules(run))))?.branch ?? null;
     return branchName(run.key, summary, { template, change });
   }
 
   /** The title of a repository's merge request, named by the run as a whole. */
-  async title(run: Run, repo: string): Promise<string> {
+  async title(run: Run, repo: string, learned?: LearnedRules[]): Promise<string> {
+    const rules = learned ?? (await this.learnedRules(run));
     const { change, summary } = await this.wholeRun(run);
-    return mergeRequestTitle(run.key, summary, { template: this.format(run, repo).title, change });
+    const template = (await this.format(run, repo, rules)).title;
+    return mergeRequestTitle(run.key, summary, { template, change });
   }
 
-  /** The title of a task that merges into the feature branch, or null when the repository has no title format. */
-  async taskTitle(run: Run, repo: string, task: string): Promise<string | null> {
-    const template = this.format(run, repo).title;
+  /**
+   * The title of a task that merges into the feature branch, or null when the repository has no title format. `learned` are
+   * the run's learned rules when the caller has read them already.
+   */
+  async taskTitle(run: Run, repo: string, task: string, learned?: LearnedRules[]): Promise<string | null> {
+    const template = (await this.format(run, repo, learned ?? (await this.learnedRules(run)))).title;
     if (template === null) {
       return null;
     }
@@ -180,28 +206,49 @@ export class RunNames {
   }
 
   /** The branch merge requests aim at, when the repository names one. */
-  target(run: Run, repo: string): string | null {
-    return this.format(run, repo).target;
+  async target(run: Run, repo: string, learned?: LearnedRules[]): Promise<string | null> {
+    return (await this.gitSection(run, repo, learned ?? (await this.learnedRules(run))))?.target ?? null;
   }
 
-  private format(run: Run, repo: string): GitFormat {
-    return readGitFormat(worktreePath(root(this.kernel.config), run.key, repo));
+  /** The `git` section in force for the repository: the names that need no tool file read from it. */
+  private gitSection(run: Run, repo: string, learned: LearnedRules[]): Promise<GitSection | null> {
+    return readGitSection(
+      worktreePath(root(this.kernel.config), run.key, repo),
+      run.baseTips?.[repo] ?? null,
+      learned,
+      repo,
+    );
   }
 
-  private render(run: Run, repo: string, change: GitChange | undefined, summary: string): string {
-    return commitMessage(run.key, summary, { template: this.format(run, repo).commit, change });
+  private format(run: Run, repo: string, learned: LearnedRules[]): Promise<GitFormat> {
+    return readGitFormat(
+      worktreePath(root(this.kernel.config), run.key, repo),
+      run.baseTips?.[repo] ?? null,
+      learned,
+      repo,
+    );
+  }
+
+  private async render(
+    run: Run,
+    repo: string,
+    words: { change: GitChange | undefined; summary: string; learned: LearnedRules[] },
+  ): Promise<string> {
+    const template = (await this.format(run, repo, words.learned)).commit;
+    return commitMessage(run.key, words.summary, { template, change: words.change });
   }
 
   /** Each repository's message, rendered from its own format; one change and one summary serve every repository. */
-  private messagesOf(
+  private async messagesOf(
     run: Run,
     repos: string[],
     change: GitChange | undefined,
     summary: string,
-  ): (repo: string) => string {
+  ): Promise<(repo: string) => string> {
+    const learned = await this.learnedRules(run);
     const messages = new Map<string, string>();
     for (const repo of repos) {
-      messages.set(repo, this.render(run, repo, change, summary));
+      messages.set(repo, await this.render(run, repo, { change, summary, learned }));
     }
     return (repo) => messages.get(repo) ?? '';
   }
@@ -273,22 +320,24 @@ export class RunNames {
     return plan?.tasks?.find((task) => task.id === run.taskId)?.change;
   }
 
-  /** `before` is the summary a run had before titles named it: a worktree already on its name keeps it. */
+  /**
+   * `before` is the summary a run had before titles named it: a worktree already on its name keeps it. `learned` are the
+   * run's learned git rules, read once by the caller.
+   */
   private async fresh(
     run: Run,
     repo: string,
-    summary: string,
-    before: string,
-    change: GitChange | undefined,
+    words: { summary: string; before: string; change: GitChange | undefined; learned: LearnedRules[] },
   ): Promise<string> {
     const tree = worktreePath(root(this.kernel.config), run.key, repo);
-    if (canNameBranch(before) && existsSync(tree)) {
-      const earlier = branchName(run.key, before);
+    if (canNameBranch(words.before) && existsSync(tree)) {
+      const earlier = branchName(run.key, words.before);
       if ((await withWorktree(tree, () => git(['-C', tree, 'branch', '--show-current']))) === earlier) {
         return earlier;
       }
     }
-    return branchName(run.key, summary, { template: readGitFormat(tree).branch, change });
+    const template = (await this.gitSection(run, repo, words.learned))?.branch ?? null;
+    return branchName(run.key, words.summary, { template, change: words.change });
   }
 
   /** The newest stored result among the kinds, or null. A result that no longer reads is none. */

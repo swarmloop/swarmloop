@@ -87,17 +87,19 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     assertNotStopped(this.runStop, key);
     const heads: string[] = [];
     const started: StartedAttempt[] = [];
-    const message = await this.runNames.commitMessage(opened.run, names[0]);
+    const learned = await this.runNames.learnedRules(opened.run);
+    const message = await this.runNames.commitMessage(opened.run, names[0], learned);
     const pushed = await ctx.activity(
       `Commit ${planned.length} files`,
       () =>
         rerun
-          ? this.commitPublish.republish(trees, branch, opened.run, heads, started, ctx)
+          ? this.commitPublish.republish(trees, branch, opened.run, heads, started, ctx, learned)
           : this.commitPublish.publish(
               trees,
               planned,
-              (repo) => this.runNames.commitMessage(opened.run, repo),
+              (repo, rules) => this.runNames.commitMessage(opened.run, repo, rules),
               opened.run,
+              learned,
             ),
       () => message.split('\n')[0],
     );

@@ -3,16 +3,18 @@ import type { ModelStepContext } from '../agent-step';
 import { ARTIFACTS } from '../contract/artifacts';
 import { textDocument } from '../shared/visits/handoff';
 import type { GitRulesWriter } from '../shared/git-work/git-rules-writer';
+import type { RunNames } from '../shared/reports/run-names';
 import { correctedPlan, renderSummary } from '../plan/record';
 import { worktreeStatus } from '../../git/worktree-git';
 import { withAssumptions } from './asking/asks';
-import { gitRulesNoteOutputs, renderCause, renderImplementation } from './state/record';
+import { gitRulesNoteOutputs, learnedRulesOutputs, renderCause, renderImplementation } from './state/record';
 import type { Followed, VisitStart } from './state/produce-state';
 import type { INPUTS } from './inputs';
 
 /** The result of a finished implement visit: its checklist, its summary and the git rules it wrote. */
 export async function concluded(
   gitRules: GitRulesWriter,
+  names: RunNames,
   input: StepInput<typeof INPUTS>,
   ctx: ModelStepContext,
   start: VisitStart,
@@ -24,7 +26,12 @@ export async function concluded(
   const change = correctedPlan(input.requirements, corrected, current?.items ?? []);
   const reasons = renderSummary(value.summary, value.implementation);
   const why = change ? `${reasons.trimEnd()}\n${change.handoff}` : reasons;
-  const note = await gitRules.write(mounts, value.gitRules);
+  const written = await gitRules.write(
+    mounts,
+    value.gitRules,
+    await names.learnedRules(ctx.opened.run),
+    ctx.opened.run.baseTips,
+  );
   const summary = withAssumptions(value.cause?.length ? `${renderCause(value.cause)}${why}` : why, assumed);
   const status = await worktreeStatus(mounts);
   return {
@@ -34,7 +41,8 @@ export async function concluded(
       { artifact: ARTIFACTS.implementation, value: body },
       // The checklist in force goes with the result, so a later result without a correction keeps it for `currentPlan`.
       { artifact: ARTIFACTS.implementationResult, value: { ...value, plan: corrected ?? current?.items } },
-      ...gitRulesNoteOutputs(note),
+      ...gitRulesNoteOutputs(written.note),
+      ...learnedRulesOutputs(written.learned),
     ],
     handoff: summary,
     visit: change ? { documents: [textDocument(ARTIFACTS.requirements.kind, change.requirements)] } : undefined,
