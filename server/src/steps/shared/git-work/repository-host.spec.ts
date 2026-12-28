@@ -38,7 +38,15 @@ function failedRun(before: boolean, ...jobIds: number[]): PipelineSnapshot {
   return { ...pipelineOf('failed', checks), jobs, runs: [{ id: 9, status: 'failed', url: '', jobs }] };
 }
 
-const run = { codeHost: 'backlog-fake', startedBy: 'ada', key: 'PROJ-1', parentRunId: null, taskId: null, title: null };
+const run = {
+  id: 1,
+  codeHost: 'backlog-fake',
+  startedBy: 'ada',
+  key: 'PROJ-1',
+  parentRunId: null,
+  taskId: null,
+  title: null,
+};
 const request = { project: 'acme/web', iid: 7 };
 
 function setup(title: string | null = null) {

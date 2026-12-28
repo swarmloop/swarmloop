@@ -1,6 +1,9 @@
-import { existsSync, readFileSync, realpathSync, statSync } from 'fs';
-import { join, sep } from 'path';
+import { existsSync } from 'fs';
+import { join } from 'path';
+import { committedFiles, committedRegularFile, unrecordedRead } from '../../environment/image/committed-file';
+import type { GitSection } from '../../environment/image/manifest-types';
 import { fromSwarmloop, SWARMLOOP_FILE } from '../../environment/project/config';
+import { inForce, type LearnedRules } from './learned-rules';
 
 /** Conventional Commits, the format that commitlint and commitizen enforce. */
 const CONVENTIONAL = '{type}[({scope})]: {subject}';
@@ -21,22 +24,34 @@ export interface GitFormat {
   target: string | null;
 }
 
-/** The text of a regular file inside the tree. A link out of the tree, or anything that is not a file, reads as no file. */
-function readText(tree: string, name: string): string | null {
+/** The `git` section of a manifest text; no text is no section. */
+function sectionOf(text: string | null): GitSection {
+  return text === null ? {} : (fromSwarmloop(text).git ?? {});
+}
+
+/**
+ * The `git` section a repository's HEAD commits. When HEAD's manifest does not parse, the one at the run's base commit
+ * is read instead; when that one does not parse either, the error of HEAD is thrown.
+ */
+export async function readCommittedRules(tree: string, base: string | null): Promise<GitSection> {
+  const head = await committedRegularFile(tree, SWARMLOOP_FILE, 'HEAD');
   try {
-    const real = realpathSync(join(tree, name));
-    if (!real.startsWith(realpathSync(tree) + sep) || !statSync(real).isFile()) {
-      return null;
+    return sectionOf(head);
+  } catch (error) {
+    if (base === null) {
+      throw error;
     }
-    return readFileSync(real, 'utf8');
-  } catch {
-    return null;
+    try {
+      return sectionOf(await committedRegularFile(tree, SWARMLOOP_FILE, base));
+    } catch {
+      throw error;
+    }
   }
 }
 
-function hasToolKeyInPackage(tree: string): boolean {
-  const text = readText(tree, 'package.json');
-  if (!text) {
+async function hasToolKeyInPackage(tree: string): Promise<boolean> {
+  const text = await committedRegularFile(tree, 'package.json', 'HEAD');
+  if (text === null) {
     return false;
   }
   try {
@@ -47,17 +62,44 @@ function hasToolKeyInPackage(tree: string): boolean {
   }
 }
 
-function hasConventionalTool(tree: string): boolean {
-  return (
-    [...COMMITLINT_FILES, ...COMMITIZEN_FILES].some((name) => existsSync(join(tree, name))) || hasToolKeyInPackage(tree)
-  );
+async function hasConventionalTool(tree: string): Promise<boolean> {
+  const files = await committedFiles(tree, [...COMMITLINT_FILES, ...COMMITIZEN_FILES], 'HEAD', unrecordedRead);
+  return files.size > 0 || (await hasToolKeyInPackage(tree));
 }
 
-/** The format of a working tree, strongest first, key by key: the manifest, then the tools' own config, then the built-in one. */
-export function readGitFormat(tree: string): GitFormat {
-  const text = readText(tree, SWARMLOOP_FILE);
-  const manifest = text ? (fromSwarmloop(text).git ?? {}) : {};
-  const conventional = hasConventionalTool(tree) ? CONVENTIONAL : null;
+/**
+ * The `git` section in force for a repository: the rules its HEAD commits, with the learned rules in force for `repo` laid
+ * over them. Null for a tree that is not a repository. Nothing is read from the worktree's files.
+ */
+export async function readGitSection(
+  tree: string,
+  base: string | null,
+  learned: LearnedRules[],
+  repo: string,
+): Promise<GitSection | null> {
+  if (!existsSync(join(tree, '.git'))) {
+    return null;
+  }
+  return inForce(await readCommittedRules(tree, base), learned, repo);
+}
+
+/**
+ * The format of a repository, strongest first, key by key: the rules its HEAD commits with the learned rules in force for
+ * `repo`, then the tools' own config, then the built-in one. A tree that is not a repository has the built-in format.
+ */
+export async function readGitFormat(
+  tree: string,
+  base: string | null,
+  learned: LearnedRules[],
+  repo: string,
+): Promise<GitFormat> {
+  const manifest = await readGitSection(tree, base, learned, repo);
+  if (manifest === null) {
+    return { branch: null, commit: null, title: null, target: null };
+  }
+  // The tools are read only when a name the manifest leaves open needs them.
+  const open = manifest.commit === undefined || manifest.title === undefined;
+  const conventional = open && (await hasConventionalTool(tree)) ? CONVENTIONAL : null;
   return {
     branch: manifest.branch ?? null,
     commit: manifest.commit ?? conventional,

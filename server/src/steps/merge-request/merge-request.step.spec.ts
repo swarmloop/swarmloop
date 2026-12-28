@@ -421,8 +421,9 @@ describe('merge-request step', () => {
   describe('with a git target in the manifest', () => {
     async function targetOf(prompt: string | null): Promise<string | undefined> {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-manifest-target-'));
-      const tree = featureTree(root, 'PROJ-212');
-      writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify({ version: 1, git: { target: 'release' } }));
+      featureTree(root, 'PROJ-212', 'demo', true, true, {
+        '.swarmloop.json': JSON.stringify({ version: 1, git: { target: 'release' } }),
+      });
       const open = jest.fn(async (_draft: MergeRequestDraft) => ({
         record: { project: 'group/demo', iid: 4, url: 'https://gitlab.example/mr/4', summary: '', draft: true },
       }));

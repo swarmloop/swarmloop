@@ -8,6 +8,8 @@ import { StepContext } from '../step-core';
 import { BranchCheckout } from '../shared/git-work/branch-checkout';
 import { RunNames } from '../shared/reports/run-names';
 import { RunAuthor } from '../shared/reports/run-author';
+import { readOnce } from '../../core/runtime/read-once';
+import type { LearnedRules } from '../../git/naming/learned-rules';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import type { RunEntity } from '../../history/entities';
@@ -42,7 +44,9 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
     const { key } = run;
     const repos = checkedRepoNames(input.repos ?? []);
     const splits = await this.splits(ctx);
-    const lines = await this.names.store(run, repos, splits);
+    // The learned rules are read once for the step, and only when a name is stored or a branch is pushed.
+    const learned = readOnce(() => this.names.learnedRules(run));
+    const lines = await this.names.store(run, repos, splits, learned);
     const branchOf = (repo: string): string => lines.get(repo) ?? '';
     let name = [...new Set(repos.map(branchOf))].join(', ');
     // A run that has committed owns the commits of its branch. Before that, a branch of the same name was left by
@@ -60,10 +64,10 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
     if (splits) {
       await ctx.activity(
         `Push ${name}`,
-        () => this.push(key, repos, run),
+        () => this.push(key, repos, run, learned),
         () => 'to origin',
       );
-      const pushed = await this.names.store(run, repos, splits);
+      const pushed = await this.names.store(run, repos, splits, learned);
       name = [...new Set(repos.map((repo) => pushed.get(repo) ?? ''))].join(', ');
     }
     return {
@@ -80,15 +84,31 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
   }
 
   /** The subtasks of a split run start from the feature branch, so it reaches origin before they do. A refused name is answered once. */
-  private async push(key: string, repos: string[], run: RunEntity): Promise<void> {
+  private async push(
+    key: string,
+    repos: string[],
+    run: RunEntity,
+    learned: () => Promise<LearnedRules[]>,
+  ): Promise<void> {
+    // A rule that one repository's refusal learned names the pushes of the repositories after it, so each guard gets the
+    // rules the one before it handed back. The rules are read only when a repository has an origin to push to.
+    let rules: LearnedRules[] | null = null;
     for (const tree of this.publisher.trees(key, repos)) {
       const origin = await this.publisher.origin(tree);
       if (origin) {
-        await this.refusal.guard({ run, repo: tree.repo, repos }, 'branch', async () =>
-          this.publisher.pushRef(tree, await this.names.branch(run, tree.repo), null, run, origin, 'branch', () =>
-            this.author.of(run),
-          ),
-        );
+        rules ??= await learned();
+        await this.refusal.guard({ run, repo: tree.repo, repos }, 'branch', rules, async (current) => {
+          rules = current;
+          return this.publisher.pushRef(
+            tree,
+            await this.names.branch(run, tree.repo),
+            null,
+            run,
+            origin,
+            'branch',
+            () => this.author.of(run),
+          );
+        });
       }
     }
   }

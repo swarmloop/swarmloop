@@ -79,7 +79,7 @@ describe('GitRefusal', () => {
   it('asks once with only the host message and the name, renames the branch and tries again', async () => {
     const { refusal, asked, stored, names } = setup([{ value: { ...answer, gitRules: { branch: 'work/{slug}' } } }]);
     const seen: string[] = [];
-    const result = await refusal.guard(scope, 'branch', async () => {
+    const result = await refusal.guard(scope, 'branch', [], async () => {
       seen.push(git(tree, ['branch', '--show-current']));
       if (seen.length === 1) throw refused('branch', FEATURE);
       return 'pushed';
@@ -103,7 +103,7 @@ describe('GitRefusal', () => {
     const { refusal } = setup([{ value: { ...answer, gitRules: { commit: '{type}: {subject}' } } }]);
     git(tree, ['commit', '--allow-empty', '-m', 'feat(PROJ-9): Ship the field']);
     let tries = 0;
-    await refusal.guard(scope, 'commit', async () => {
+    await refusal.guard(scope, 'commit', [], async () => {
       tries += 1;
       if (tries === 1) throw refused('commit', 'feat(PROJ-9): Ship the field');
       return true;
@@ -113,11 +113,30 @@ describe('GitRefusal', () => {
     expect(git(tree, ['log', '-1', '--format=%ae %ce'])).toBe(`${RUN_AUTHOR.email} ${RUN_AUTHOR.email}`);
   });
 
+  it('hands the commit made after a rule was put into the repository the message of that rule', async () => {
+    const { refusal, names } = setup([{ value: answer }]);
+    // The head commit holds a file, so the amend that the first answer makes is not an empty commit.
+    writeFileSync(join(tree, 'field.ts'), 'export const field = 1;\n');
+    git(tree, ['add', 'field.ts']);
+    git(tree, ['commit', '-m', 'feat(PROJ-9): Ship the field']);
+    await expect(
+      refusal.guard(scope, 'commit', [], async () => {
+        throw refused('commit', 'feat(PROJ-9): Ship the field');
+      }),
+    ).rejects.toThrow(GitRulesError);
+    writeFileSync(join(tree, '.swarmloop.json'), '{"version":1,"git":{"commit":"{type}: {subject}"}}\n');
+    const messages: string[] = [];
+    await refusal.guard(scope, 'commit', await names.learnedRules(run), async (rules) => {
+      messages.push(await names.commitMessage(run, 'demo', rules));
+    });
+    expect(messages).toEqual(['feat: Ship it']);
+  });
+
   it('asks no agent and writes no rule for a push refused for its author address', async () => {
     const { refusal, asked, stored } = setup([{ value: answer }]);
     const error = new GitAuthorRefused('host says no', 'demo', 'abc123', 'dev@example.com');
     await expect(
-      refusal.guard(scope, 'commit', async () => {
+      refusal.guard(scope, 'commit', [], async () => {
         throw error;
       }),
     ).rejects.toBe(error);
@@ -131,7 +150,7 @@ describe('GitRefusal', () => {
       { value: { change: { type: 'fix', subject: 'Stop it' }, gitRules: { title: '{type}: {subject}' } } },
     ]);
     const titles: string[] = [];
-    await refusal.guard(scope, 'title', async () => {
+    await refusal.guard(scope, 'title', [], async () => {
       titles.push(await names.title(run, 'demo'));
       if (titles.length === 1) throw refused('title', titles[0]);
     });
@@ -143,8 +162,8 @@ describe('GitRefusal', () => {
     const work = async () => {
       throw refused('title', 'Ship the field');
     };
-    await expect(refusal.guard(scope, 'title', work)).rejects.toThrow(GitRulesError);
-    await expect(refusal.guard(scope, 'title', work)).rejects.toThrow('rule says no refuses Ship the field');
+    await expect(refusal.guard(scope, 'title', [], work)).rejects.toThrow(GitRulesError);
+    await expect(refusal.guard(scope, 'title', [], work)).rejects.toThrow('rule says no refuses Ship the field');
     expect(asked).toHaveLength(1);
   });
 
@@ -152,7 +171,7 @@ describe('GitRefusal', () => {
     const { refusal } = setup([{ error: 'the implement agent gave no git_refusal' }]);
     let tries = 0;
     await expect(
-      refusal.guard(scope, 'branch', async () => {
+      refusal.guard(scope, 'branch', [], async () => {
         tries += 1;
         throw refused('branch', FEATURE);
       }),
@@ -163,14 +182,14 @@ describe('GitRefusal', () => {
   it('renders the name again before the work when a rule was put into the repository after the block', async () => {
     const { refusal, asked } = setup([{ value: answer }]);
     await expect(
-      refusal.guard(scope, 'branch', async () => {
+      refusal.guard(scope, 'branch', [], async () => {
         throw refused('branch', FEATURE);
       }),
     ).rejects.toThrow(GitRulesError);
     expect(existsSync(join(tree, '.swarmloop.json'))).toBe(false);
     writeFileSync(join(tree, '.swarmloop.json'), '{"version":1,"git":{"branch":"work/{slug}"}}\n');
     let seen = '';
-    await refusal.guard(scope, 'branch', async () => {
+    await refusal.guard(scope, 'branch', [], async () => {
       seen = git(tree, ['branch', '--show-current']);
     });
     expect(seen).toBe('work/ship-it');
@@ -180,7 +199,7 @@ describe('GitRefusal', () => {
   it('does not ask for a failure that is not a rule refusal', async () => {
     const { refusal, asked } = setup([]);
     await expect(
-      refusal.guard(scope, 'commit', async () => {
+      refusal.guard(scope, 'commit', [], async () => {
         throw new Error('disk gone');
       }),
     ).rejects.toThrow('disk gone');
