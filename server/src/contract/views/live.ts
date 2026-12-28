@@ -1,16 +1,15 @@
 import type { ConversationView } from '../backlog/plan-chat';
 import type { RunBriefView } from './run-brief';
-import type { FlowView, RemoteEntry, RemoteListView, RepositoryOwner, RunSummary, StatsView, StepView } from '../api';
+import type { FlowView, RemoteEntry, RemoteListView, RepositoryOwner, RunSummary, StepView } from '../api';
 import type { CommandView } from '../commands/command';
 import type { LiveBacklog } from '../backlog/chat';
 import type { BacklogFiguresView } from '../backlog/figures';
-import type { ChecksView } from './stats';
+import type { ChecksView, StatsPage, StatsRangeWord } from './stats';
 import type { StepEvent } from '../steps/step-events';
 import type { SignInView } from '../people/connections';
 import type { RawLogEvent } from '../readable-log/raw-page';
 import type { ListChanges } from './list-changes';
-import type { DoneLatelyItem } from './overview/done';
-import type { OverviewRange, OverviewView } from './overview/period';
+import type { OverviewView } from './overview/period';
 import type { ReadinessPart } from './readiness';
 import type { RunsPage, RunsQuery } from './run-list';
 import type { ServerState } from '../states/server-pause';
@@ -85,8 +84,9 @@ export const remoteEntryKey = (entry: RemoteEntry): string => `${entry.host}\u00
 /** The key of an owner in a remote list: its host and login. */
 export const remoteOwnerKey = (owner: RepositoryOwner): string => `${owner.host}\u0000${owner.login}`;
 
-/** What a Stats watcher is sent: a part of the report for its days, or why the report could not be worked out. */
-export type LiveStats = { days: number; part: ViewPart<StatsView> } | { days: number; failed: string };
+/** What a Stats watcher is sent: a part of the page for its range, or why the page could not be worked out. */
+export type LiveStats =
+  { range: StatsRangeWord; part: ViewPart<StatsPage> } | { range: StatsRangeWord; failed: string };
 
 /** The events a step appended, as the part of its step events read that adds them. */
 export interface LiveEvents {
@@ -116,11 +116,9 @@ export type ServerToClientEvents = {
   events: (entry: LiveEvents) => void;
   server: (entry: { part: ViewPart<ServerState> }) => void;
   backlog: (entry: LiveBacklog) => void;
-  /** Done lately: the whole list on connect, then only the items that changed. */
-  done: (part: ListPart<DoneLatelyItem>) => void;
-  /** The Overview for the range the socket asked for; sent when it differs from the last one sent. */
-  overview: (entry: { range: OverviewRange; part: ViewPart<OverviewView> }) => void;
-  /** The Stats report for the days the socket asked for: the whole report first, then its changed parts; or why it could not be worked out. */
+  /** The Overview the socket asked for: the whole answer first, then its changed parts. */
+  overview: (entry: { part: ViewPart<OverviewView> }) => void;
+  /** The Stats page for the range the socket asked for: the whole page first, then its changed parts; or why it could not be worked out. */
   stats: (entry: LiveStats) => void;
   command: (entry: LiveCommand) => void;
   /** A watched step view: the whole view first, then its changed parts. */
@@ -143,10 +141,10 @@ export type ServerToClientEvents = {
 
 export type ClientToServerEvents = {
   watch: (key: string, ack?: WatchAcknowledge) => void;
-  /** The range and time zone offset (`getTimezoneOffset()`) of the Overview the client shows; null when it shows none any more. */
-  overview: (query: { range: OverviewRange; tz: number } | null, ack?: WatchAcknowledge) => void;
-  /** The days and time zone offset of the Stats the client shows; null when it shows none any more. */
-  stats: (query: { days: number; tz: number } | null, ack?: WatchAcknowledge) => void;
+  /** The time zone offset (`getTimezoneOffset()`) of the Overview the client shows; null when it shows none any more. */
+  overview: (query: { tz: number } | null, ack?: WatchAcknowledge) => void;
+  /** The range and time zone offset of the Stats the client shows; null when it shows none any more. */
+  stats: (query: { range: StatsRangeWord; tz: number } | null, ack?: WatchAcknowledge) => void;
   /** Every step view the client shows; an empty list stops them. */
   step: (queries: { key: string; step: string }[], ack?: WatchAcknowledge) => void;
   transcript: (query: { key: string; step: string; attempt: string } | null, ack?: WatchAcknowledge) => void;

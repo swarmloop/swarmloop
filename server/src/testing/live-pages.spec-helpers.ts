@@ -4,8 +4,7 @@ import type { BacklogSubtaskView } from '../contract/backlog/backlog';
 import type { BacklogChatView, BacklogItemsPart, LiveBacklog } from '../contract/backlog/chat';
 import type { ViewPart } from '../contract/views/live';
 import { applyListPart, applyViewPart } from '../contract/views/live-parts';
-import type { DoneLatelyItem } from '../contract/views/overview/done';
-import type { StatsView } from '../contract/views/stats';
+import type { StatsPage as StatsPageView } from '../contract/views/stats';
 import type { OverviewView } from '../contract/views/overview/period';
 import { BACKLOG, EPIC } from './live-pages-scenario.spec-helpers';
 import {
@@ -23,10 +22,10 @@ import {
 import { RouteReads } from './route-reads.spec-helpers';
 import { shownBacklog, shownBacklogs, type ShownBacklog } from './shown-backlog.spec-helpers';
 import { shownRunPage, shownRuns } from './shown-runs.spec-helpers';
-import { shownDone, shownOverview, shownStats, TZ, type ShownDone, type ShownStats } from './shown-views.spec-helpers';
+import { shownOverview, shownStats, TZ, type ShownStats } from './shown-views.spec-helpers';
 import type { TestApp } from './test-app';
 
-export type PageName = 'backlog' | 'backlogs' | 'overview' | 'stats' | 'done' | 'active' | 'all' | 'epic';
+export type PageName = 'backlog' | 'backlogs' | 'overview' | 'stats' | 'active' | 'all' | 'epic';
 
 /**
  * One page a person has open, with its own socket. Like every page of the dashboard it carries the header's planner
@@ -223,7 +222,7 @@ class BacklogsPage extends OpenPage {
   }
 }
 
-/** The Overview of the range all: the view the socket sends. */
+/** The Overview: the view the socket sends. */
 class OverviewPage extends OpenPage {
   private view: OverviewView | null = null;
 
@@ -234,7 +233,7 @@ class OverviewPage extends OpenPage {
     });
     this.follow(socket);
     await connect(socket);
-    await askOverview(socket, { range: 'all', tz: TZ });
+    await askOverview(socket, { tz: TZ });
   }
 
   held(): OverviewView | null {
@@ -242,18 +241,18 @@ class OverviewPage extends OpenPage {
   }
 
   shown(): Promise<OverviewView> {
-    return shownOverview(new RouteReads(this.app), 'all');
+    return shownOverview(new RouteReads(this.app));
   }
 
   override async reopen(): Promise<() => Promise<void>> {
     const answered = new Promise<void>((resolve) => this.socket.once('overview', () => resolve()));
-    this.socket.once('connect', () => this.socket.emit('overview', { range: 'all', tz: TZ }));
+    this.socket.once('connect', () => this.socket.emit('overview', { tz: TZ }));
     await connect(this.socket);
     return () => answered;
   }
 
   protected override async remount(): Promise<void> {
-    await Promise.all([super.remount(), shownOverview(this.reads, 'all')]);
+    await Promise.all([super.remount(), shownOverview(this.reads)]);
   }
 }
 
@@ -279,39 +278,13 @@ class ListPage extends OpenPage {
   }
 }
 
-/** Done lately: the items of the `done` events, each with the merge request link it carries. */
-class DonePage extends OpenPage {
-  private readonly list: HeldList;
-
-  constructor(app: TestApp, sockets: Socket[]) {
-    super(app, sockets);
-    this.list = new HeldList(app, 'active', '');
-  }
-
-  async open(): Promise<void> {
-    this.follow(await open(this.app, this.sockets, this.list), true);
-    this.list.onDone({ items: await this.reads.json<DoneLatelyItem[]>('/overview/done') });
-  }
-
-  held(): ShownDone {
-    return {
-      items: this.list.done,
-      firstMergeRequests: Object.fromEntries(this.list.done.map((item) => [item.key, item.mergeRequest])),
-    };
-  }
-
-  shown(): Promise<ShownDone> {
-    return shownDone(new RouteReads(this.app));
-  }
-}
-
 /**
  * The Stats page with its glance: the figures from the `stats` messages, applied as parts, and the active runs from the
  * live list. Nothing is read again on a change; a reconnect watches again and gets the whole view.
  */
 class StatsPage extends OpenPage {
   private readonly rows: HeldList;
-  private stats: StatsView | null = null;
+  private stats: StatsPageView | null = null;
 
   constructor(app: TestApp, sockets: Socket[]) {
     super(app, sockets);
@@ -321,13 +294,13 @@ class StatsPage extends OpenPage {
   async open(): Promise<void> {
     const socket = await newSocket(this.app, this.sockets);
     socket.on('runs', (entry: RunsEntry) => this.rows.onRuns(entry));
-    socket.on('stats', (entry: { part: ViewPart<StatsView> }) => {
+    socket.on('stats', (entry: { part: ViewPart<StatsPageView> }) => {
       this.stats = applyViewPart(this.stats, entry.part) ?? this.stats;
     });
     this.follow(socket);
     await connect(socket);
     await this.rows.watch(socket);
-    await askStats(socket, { days: 0, tz: TZ });
+    await askStats(socket, { range: 'all', tz: TZ });
   }
 
   held(): ShownStats | null {
@@ -341,7 +314,7 @@ class StatsPage extends OpenPage {
   override async reopen(): Promise<() => Promise<void>> {
     const answered = new Promise<void>((resolve) => this.socket.once('stats', () => resolve()));
     this.socket.once('connect', () => {
-      this.socket.emit('stats', { days: 0, tz: TZ });
+      this.socket.emit('stats', { range: 'all', tz: TZ });
       void this.rows.watch(this.socket);
     });
     await connect(this.socket);
@@ -415,7 +388,6 @@ export class LivePages {
       backlogs: new BacklogsPage(app, this.sockets),
       overview: new OverviewPage(app, this.sockets),
       stats: new StatsPage(app, this.sockets),
-      done: new DonePage(app, this.sockets),
       active: new ListPage(app, this.sockets, 'active'),
       all: new ListPage(app, this.sockets, 'all'),
       epic: this.epic,

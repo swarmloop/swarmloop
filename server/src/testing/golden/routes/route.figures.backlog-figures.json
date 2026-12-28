@@ -110,23 +110,6 @@
   },
   "backlogs": [
     {
-      "active": {
-        "backlog": "swarmloop",
-        "blocked": 1,
-        "cost": {
-          "plannerUsd": 0.25,
-          "tasksUsd": 1.76,
-          "usd": 2.01
-        },
-        "merged": 0,
-        "number": 2,
-        "percent": 0,
-        "running": 2,
-        "title": "Milestone 2",
-        "total": 3,
-        "upNext": [],
-        "waiting": 0
-      },
       "backlog": "swarmloop",
       "changedAt": "2026-11-30T10:00:00Z",
       "group": "working",

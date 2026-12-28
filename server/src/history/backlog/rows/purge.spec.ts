@@ -5,7 +5,8 @@ import { ChecksBaselineEntity } from '../../checks-figures/checks-baseline.entit
 import { ChecksReportEntity } from '../../checks-figures/checks-report.entity';
 import { rows } from '../../database/raw-query';
 import { transaction } from '../../database/transaction';
-import { addToQuarter, addToTotals, PLANNER_STEP, scopesOf } from '../../kept-figures/figure-writes';
+import { PLANNER_STEP } from '../../../contract/steps/steps';
+import { addToQuarter, addToTotals, scopesOf } from '../../kept-figures/figure-writes';
 import { AgentStepEntity } from '../../visits/agent-step.entity';
 import { NOW, seedBacklog, task, withBacklogs } from '../backlog.repository.spec-helpers';
 import type { BacklogRepository } from '../backlog.repository';

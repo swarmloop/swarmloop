@@ -17,7 +17,7 @@ const BATCH_MS = 100;
 /**
  * Collects changes into batches and publishes one batch at a time. The window starts at the first change; when it
  * ends while a publish still runs, the batch waits for that publish, and the changes that came meanwhile are the next
- * batch. A backlog change starts the window too, since it can accept a milestone and move Done lately.
+ * batch. A backlog change starts the window too, since it can accept a milestone and move the Overview's scopes.
  */
 export class LiveBatches {
   private batch: LiveChange[] = [];

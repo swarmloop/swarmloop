@@ -8,8 +8,7 @@ import { seedTurnCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../history/backlog/chat.repository';
 import { PlanChatStore } from '../history/backlog/plan-chat.store';
-import type { BacklogTaskInput } from '../history/backlog/task-rows';
-import { FigureReads } from '../history/kept-figures/figure-reads';
+import { isPlannedRun, type BacklogTaskInput } from '../history/backlog/task-rows';
 import { isPersonPrompt, keepPersonMessage } from '../history/kept-figures/person-messages';
 import { mergeRequirements } from '../pipeline/merges/merge-watch';
 import { CommandRepository } from '../history/commands/command.repository';
@@ -191,9 +190,9 @@ async function stepEvents(app: TestApp, runKey: string, step: string): Promise<v
  * run, so they are kept here as that command keeps them: one person message at the run's creation.
  */
 async function keepStartedPrompts(app: TestApp): Promise<void> {
-  const started = new Map((await app.app.get(RunRepository).listRuns()).map((run) => [run.id, run.startedBy] as const));
-  const prompted = (await app.app.get(FigureReads).runRows(null)).filter((run) =>
-    isPersonPrompt({ parentRunId: run.parentRunId, planned: run.planned, startedBy: started.get(run.id) ?? null }),
+  const runs = await app.app.get(RunRepository).listRuns();
+  const prompted = runs.filter((run) =>
+    isPersonPrompt({ parentRunId: run.parentRunId, planned: isPlannedRun(run) ? 1 : 0, startedBy: run.startedBy }),
   );
   await app.app.get(DataSource).transaction(async (manager) => {
     for (const run of prompted) await keepPersonMessage(manager, run.createdAt, { runId: run.id });
@@ -245,9 +244,7 @@ export async function readRecordedRoutes(
   const read = async (name: string, path: string) => {
     answers[name] = await reads.json(path);
   };
-  for (const range of ['day', 'week', '30d', 'all']) {
-    await read(`overview.${range}`, `/overview?range=${range}&tz=${TZ}`);
-  }
+  await read('overview.all', `/overview?tz=${TZ}`);
   await read('backlogs', '/backlogs');
   await read('backlog', '/backlogs/swarmloop?milestone=all');
   answers['backlog-page'] = await shownBacklog(reads, 'swarmloop');
@@ -268,8 +265,8 @@ export async function readRecordedRoutes(
     await read(`run.${key}.events`, `/runs/${key}/events`);
     for (const id of callsOf[key]) await read(`run.${key}.call-${id}`, `/runs/${key}/calls/${id}/texts`);
   }
-  await read('stats', `/stats?days=0&tz=${TZ}`);
-  await read('done-lately', '/overview/done');
+  await read('stats', `/stats?range=all&tz=${TZ}`);
+  await read('stats-runs', `/stats/runs?range=all&all=true&tz=${TZ}`);
   return answers;
 }
 
@@ -461,14 +458,12 @@ export async function readFigureRoutes(app: TestApp): Promise<Record<string, unk
   const read = async (name: string, path: string) => {
     answers[`figures.${name}`] = await reads.json(path);
   };
-  for (const range of ['day', 'week', '30d', 'all']) {
-    await read(`overview.${range}`, `/overview?range=${range}&tz=${FIGURES_TZ}`);
-  }
-  await read('overview.week-ist', `/overview?range=week&tz=${IST_TZ}`);
+  await read('overview.all', `/overview?tz=${FIGURES_TZ}`);
+  await read('overview.week-ist', `/overview?tz=${IST_TZ}`);
   await read('backlog-figures', `/backlog-figures?tz=${FIGURES_TZ}`);
   await read('backlog-figures.ist', `/backlog-figures?tz=${IST_TZ}`);
-  await read('stats.all-ist', `/stats?days=0&tz=${IST_TZ}`);
-  await read('stats.week-ist', `/stats?days=7&tz=${IST_TZ}`);
+  await read('stats.all-ist', `/stats?range=all&tz=${IST_TZ}`);
+  await read('stats.week-ist', `/stats?range=7d&tz=${IST_TZ}`);
   await read('runs', '/runs?part=all&q=');
   await read('run.epic', `/runs/${EPIC}`);
   await read('run.subtask', `/runs/${REVIEWED_SUBTASK}`);

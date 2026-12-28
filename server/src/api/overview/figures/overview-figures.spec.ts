@@ -1,23 +1,13 @@
-import type { OverviewRange, RunsView } from '../../../contract/api';
 import type { QuarterRow } from '../../../history/kept-figures/figure-reads';
-import type { RangeRunFigures } from '../../../history/kept-figures/units/unit-reads';
-import { PLANNER_STEP } from '../../../history/kept-figures/figure-writes';
-import { localDay } from '../../done-lately/local-day';
-import { localHour } from '../../stats/counting';
+import type { MilestoneRunFigures } from '../../../history/kept-figures/units/unit-reads';
+import { PLANNER_STEP } from '../../../contract/steps/steps';
+import { localDay } from '../../../core/runtime/local-day';
 import { MICRO } from '../milestones/milestone-sums';
 import { taskRow } from '../milestones/task-rows.spec-helpers';
-import { NO_BACKLOGS } from '../overview.spec-helpers';
-import type { AllTimeFacts } from '../period/facts';
 import { OverviewFigures, type FiguresReading } from './overview-figures';
 
 const NOW = Date.parse('2026-11-10T11:30:00.000Z');
 const WARSAW = -60;
-const VIEW: RunsView = { runs: [] };
-const ALL_TIME = {
-  firstTry: { merged: 4, firstTry: 2 },
-  epics: { epicCount: 0, taskCount: 0, averageEpicUsd: 0, averageTaskUsd: 0 },
-  times: { taskMs: null, epicMs: null },
-} as unknown as AllTimeFacts;
 
 /** What a quarter row holds, with the milestone 7 of the runs below unless told otherwise. */
 interface Seed {
@@ -30,14 +20,13 @@ interface Seed {
   milestoneId?: number | null;
 }
 
-/** The quarter rows of the seeds with the local key of their start for the unit of the range, as the read gives them. */
-function quartersOf(seeds: Seed[], range: OverviewRange): QuarterRow[] {
-  const keyOf = range === 'day' ? localHour : localDay;
+/** The quarter rows of the seeds with the local day of their start, as the read gives them. */
+function quartersOf(seeds: Seed[]): QuarterRow[] {
   return seeds.map(
     ({ at, step = '', usd = 0, merged: count = 0, returns = {}, reasons = {}, milestoneId = 7 }) =>
       ({
         at,
-        key: keyOf(at, WARSAW),
+        key: localDay(at, WARSAW),
         step,
         usd,
         merged: count,
@@ -64,11 +53,7 @@ const SEEDS: Seed[] = [
 ];
 
 /** What the database counts of the one epic with its subtask and the other task of milestone 7, as `UnitReads` gives it. */
-const FIGURES: Pick<RangeRunFigures, 'units' | 'milestones'> = {
-  units: {
-    tasks: { count: 1, usd: 1.5, firstTry: 0, medianCents: 150, medianMs: 90_000 },
-    epics: { count: 1, usd: 2, medianCents: 200, medianMs: 88_200_000, medianTasks: 1 },
-  },
+const FIGURES: { milestones: MilestoneRunFigures[] } = {
   milestones: [
     {
       milestoneId: 7,
@@ -79,56 +64,25 @@ const FIGURES: Pick<RangeRunFigures, 'units' | 'milestones'> = {
   ],
 };
 
-function reading(range: OverviewRange, extra: Partial<FiguresReading> = {}): FiguresReading {
+function reading(extra: Partial<FiguresReading> = {}): FiguresReading {
   return {
     first: { firstRunAt: '2026-11-01T08:00:00.000Z', plannerAt: '2026-11-08T10:00:00.000Z' },
-    quarters: quartersOf(SEEDS, range),
+    quarters: quartersOf(SEEDS),
     figures: FIGURES,
     sentBack: new Map([
       ['epic', 1],
       ['epic-task', 1],
     ]),
-    spent: new Map(),
     tasks: [],
     settled: [],
     ...extra,
   };
 }
 
-const figuresOf = (range: OverviewRange, extra: Partial<FiguresReading> = {}): OverviewFigures =>
-  OverviewFigures.of(reading(range, extra), { range, tzOffset: WARSAW }, NOW);
-
-const answerOf = (figures: OverviewFigures) => figures.answer(VIEW, ALL_TIME, NO_BACKLOGS, NOW);
+const figuresOf = (extra: Partial<FiguresReading> = {}): OverviewFigures =>
+  OverviewFigures.of(reading(extra), WARSAW, NOW);
 
 describe('OverviewFigures', () => {
-  it('gives Day the spend, merges and returns of today, and the groups of the money add up to the period', () => {
-    const { period, money, returns } = answerOf(figuresOf('day'));
-
-    expect(period).toMatchObject({ usd: 1.625, merged: 1, returns: 1 });
-    expect(money).toEqual({ reviewers: 0.25, code: 1.375, planning: 0, backlogPlanner: 0 });
-    expect(Math.round(Object.values(money).reduce((sum, usd) => sum + usd, 0) * MICRO)).toBe(
-      Math.round(period.usd * MICRO),
-    );
-    expect(returns.find((source) => source.name === 'Checks')?.count).toBe(1);
-  });
-
-  it('gives the week and all time what the quarter rows of their days hold, a planner turn in its own group', () => {
-    for (const range of ['week', 'all'] as const) {
-      const { period, money } = answerOf(figuresOf(range));
-
-      expect(period).toMatchObject({ usd: 2.425, merged: 1, returns: 1 });
-      expect(money).toEqual({ reviewers: 0.25, code: 1.375, planning: 0.5, backlogPlanner: 0.3 });
-    }
-  });
-
-  it('gives the units the database counted for the range, and the first-try share of its tasks', () => {
-    const { units, facts } = answerOf(figuresOf('week'));
-
-    expect(units.tasks).toEqual({ count: 1, averageUsd: 1.5, medianUsd: 1.5, medianMs: 90_000 });
-    expect(units.epics).toEqual({ count: 1, medianTasks: 1, averageUsd: 2, medianUsd: 2, medianMs: 88_200_000 });
-    expect(facts.firstTry).toMatchObject({ merged: 1, firstTry: 0 });
-  });
-
   describe('the figures of a milestone', () => {
     const READS = {
       milestones: [7, 8].map((id) => ({ id, status: 'active' as const, backlogName: 'main' })),
@@ -151,7 +105,7 @@ describe('OverviewFigures', () => {
     const blockOf = (figures: OverviewFigures) => figures.blocksByMilestone(NOW, READS).get(7);
 
     it('counts the returns, units and shape of the runs of the milestone', () => {
-      const block = blockOf(figuresOf('all', { tasks }));
+      const block = blockOf(figuresOf({ tasks }));
 
       expect(block?.tasks).toMatchObject({ merged: 1, running: 1, total: 2, percent: 50, epics: 1, subtasks: 1 });
       expect(block?.sentBack).toEqual({ review: 0, checks: 1, pipeline: 0, total: 1 });
@@ -162,13 +116,12 @@ describe('OverviewFigures', () => {
     });
 
     it('leaves out the rows of no milestone and the figures of a milestone that has none', () => {
-      const loose = reading('all', { tasks, figures: { ...FIGURES, milestones: [] } });
+      const loose = reading({ tasks, figures: { milestones: [] } });
       loose.quarters = loose.quarters.map((row) => ({ ...row, milestoneId: null }));
-      const figures = OverviewFigures.of(loose, { range: 'all', tzOffset: WARSAW }, NOW);
+      const figures = OverviewFigures.of(loose, WARSAW, NOW);
 
       expect(blockOf(figures)?.sentBack.total).toBe(0);
       expect(blockOf(figures)?.money.epic).toBeNull();
-      expect(answerOf(figures).units).toEqual(answerOf(figuresOf('all', { tasks })).units);
     });
 
     it('counts the settled tasks outside an active milestone in the block, and starts its time at the earliest of them', () => {
@@ -183,38 +136,20 @@ describe('OverviewFigures', () => {
         },
         { backlogId: 1, milestoneId: 7, status: 'skipped' as const, count: 2, startedAt: null, mergedAt: null },
       ];
-      const block = blockOf(figuresOf('all', { tasks, settled }));
+      const block = blockOf(figuresOf({ tasks, settled }));
 
       expect(block?.tasks).toMatchObject({ merged: 4, running: 1, total: 5, percent: 80 });
       expect(block?.time.startedAt).toBe('2026-11-02T08:00:00.000Z');
     });
 
     it('gives a milestone with no task rows a zero block, and a run the returns kept for it and its subtasks', () => {
-      const figures = figuresOf('all', { tasks });
+      const figures = figuresOf({ tasks });
 
       expect(figures.blocksByMilestone(NOW, READS).get(8)?.tasks).toMatchObject({ total: 0, percent: 0 });
       expect(figures.sentBackOf('epic')).toBe(1);
       expect(figures.sentBackOf('epic-task')).toBe(1);
       expect(figures.sentBackOf('other')).toBe(0);
       expect(figures.sentBackOf('unknown')).toBe(0);
-    });
-
-    it('gives the returns of the days of the range only', () => {
-      const day = blockOf(figuresOf('day', { tasks }));
-      const old = reading('day', { tasks });
-      old.quarters = quartersOf(
-        [
-          {
-            at: '2026-11-02T07:30:00.000Z',
-            returns: { review: 1 },
-            reasons: { [JSON.stringify(['review', 'code'])]: 1 },
-          },
-        ],
-        'day',
-      );
-
-      expect(day?.sentBack.checks).toBe(1);
-      expect(blockOf(OverviewFigures.of(old, { range: 'day', tzOffset: WARSAW }, NOW))?.sentBack.total).toBe(0);
     });
 
     it('gives a task with no milestone no block', () => {
@@ -227,10 +162,10 @@ describe('OverviewFigures', () => {
           milestoneStatus: null,
         }),
       ];
-      const figures = figuresOf('all', { tasks: withLoose });
+      const figures = figuresOf({ tasks: withLoose });
 
       expect([...figures.blocksByMilestone(NOW, READS).keys()]).toEqual([7, 8]);
-      expect(figures.blocksByMilestone(NOW, READS)).toEqual(figuresOf('all', { tasks }).blocksByMilestone(NOW, READS));
+      expect(figures.blocksByMilestone(NOW, READS)).toEqual(figuresOf({ tasks }).blocksByMilestone(NOW, READS));
     });
   });
 });

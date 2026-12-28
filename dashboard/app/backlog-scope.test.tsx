@@ -15,7 +15,6 @@ import {
   listBacklogs,
 } from '../lib/endpoints/backlog-endpoints';
 import {
-  getDoneLately,
   getFlow,
   getOverview,
   getReadiness,
@@ -29,7 +28,6 @@ import { mediaWidth } from '../test/environment/viewport';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { backlogChatView, backlogView, summaryOf } from '../test/fixtures/backlog-fixtures';
 import { runSummary } from '../test/fixtures/fixtures';
-import { overviewView } from '../test/fixtures/overview-fixtures';
 import { overviewScopes } from '../test/fixtures/overview-scopes';
 import { listRunsFrom } from '../test/fixtures/runs-page';
 import { QueryWrapper } from '../test/render/query-wrapper';
@@ -47,7 +45,6 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   logout: vi.fn(),
   getReadiness: vi.fn(),
   getFlow: vi.fn(),
-  getDoneLately: vi.fn(),
   getOverview: vi.fn(),
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({
@@ -97,7 +94,6 @@ beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });
   vi.mocked(getFlow).mockReset();
-  vi.mocked(getDoneLately).mockResolvedValue([]);
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });
   vi.mocked(listRemote).mockResolvedValue({
     repositories: [],
@@ -114,7 +110,7 @@ beforeEach(() => {
       runOf('sw-1', 'Tune the ring', 'swarmloop'),
     ]),
   );
-  vi.mocked(getOverview).mockResolvedValue({ ...overviewView(), range: 'all', scopes: overviewScopes() });
+  vi.mocked(getOverview).mockResolvedValue({ scopes: overviewScopes() });
   vi.mocked(listBacklogs).mockResolvedValue(
     figures.backlogs.map((entry) => summaryOf(backlogView({ name: entry.backlog }))),
   );

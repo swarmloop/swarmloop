@@ -15,10 +15,10 @@ import { ClientToServerEvents, LiveCommand, LiveEvents, ServerToClientEvents, Wa
 import { EventWindow } from './live-event-window';
 import { appendPartOf } from '../contract/views/live-parts';
 import type { StepEvent } from '../contract/steps/step-events';
+import type { StatsRangeWord } from '../contract/views/stats';
 import { RunQueriesService } from './run-queries/run-queries.service';
 import { movesStepView } from './run-queries/watches/step-watch';
 import { LiveFlowRooms, room } from './live-flow-rooms';
-import { DoneLatelyService } from './done-lately/done-lately.service';
 import { BacklogLive } from './backlogs/backlog-live';
 import { LivePublisher } from './live-publisher';
 import { LivePush } from './overview/live-push';
@@ -29,7 +29,6 @@ import { StatsPush } from './stats/push';
 import { statsQuery } from './stats/stats.controller';
 import { InputRefusal } from './request/input-refusal';
 import { RunListRows } from './run-queries/run-list/rows';
-import type { OverviewRange, RunsView } from '../contract/api';
 import { Clock } from '../core/clock';
 import { backgroundWork } from '../core/runtime/background-work';
 import { inOperation } from '../core/runtime/operation';
@@ -89,7 +88,6 @@ export class LiveGateway
     private readonly rows: RunListRows,
     clock: Clock,
     usage: RunUsageReader,
-    private readonly doneLately: DoneLatelyService,
     private readonly overviewPush: LivePush,
     private readonly stats: StatsPush,
     backlogLive: BacklogLive,
@@ -102,7 +100,6 @@ export class LiveGateway
       rows,
       clock,
       usage,
-      doneLately,
       overviewPush,
       stats,
       this.flows,
@@ -173,24 +170,12 @@ export class LiveGateway
     client.emit('server', { part: { view: { paused: this.gate.paused() } } });
     const { view } = await this.rows.read();
     this.publisher.setBaseline(view);
-    await this.sendDone(client, view);
   }
 
   handleDisconnect(client: Socket<ClientToServerEvents, ServerToClientEvents>): void {
     this.overviewPush.forget(client.id);
     this.stats.forget(client.id);
     this.watches.forget(client.id);
-  }
-
-  /** The Done lately items to a new socket; the first connect sets what later changes are compared with. */
-  private async sendDone(client: Socket<ClientToServerEvents, ServerToClientEvents>, view: RunsView): Promise<void> {
-    try {
-      const { items, accepted } = await this.doneLately.baseline(view);
-      this.publisher.setDoneBaseline(items, accepted);
-      client.emit('done', { items });
-    } catch (error) {
-      this.logger.error(error instanceof Error ? error.message : 'done lately failed');
-    }
   }
 
   /**
@@ -232,15 +217,15 @@ export class LiveGateway
   @SubscribeMessage('overview')
   async overview(
     @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    @MessageBody(input(overviewMessage)) query: { range: OverviewRange; tz: number } | null,
+    @MessageBody(input(overviewMessage)) query: { tz: number } | null,
   ): Promise<WatchAck> {
     if (query === null) {
       this.overviewPush.forget(client.id);
       return { answered: true };
     }
-    const { range, tz } = query;
+    const { tz } = query;
     return this.acknowledge('overview', async () => {
-      await this.overviewPush.watch(client, { range, tz }, (await this.rows.read()).view);
+      await this.overviewPush.watch(client, { tz }, (await this.rows.read()).view);
       return true;
     });
   }
@@ -252,7 +237,7 @@ export class LiveGateway
   @SubscribeMessage('stats')
   async statsOf(
     @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    @MessageBody(input(statsMessage)) query: { days: number; tz: number } | null,
+    @MessageBody(input(statsMessage)) query: { range: StatsRangeWord; tz: number } | null,
   ): Promise<WatchAck> {
     if (query === null) {
       this.stats.forget(client.id);

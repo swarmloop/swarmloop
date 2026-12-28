@@ -31,18 +31,17 @@ function openedOnDemand(answer: unknown): string[] {
 
 /**
  * What the first load of each page that opens things on demand holds of them: the backlog page and its chat, the
- * backlogs list, Done lately and the run lists. The Overview and Stats show running epics and figures of their own.
+ * backlogs list and the run lists. The Overview and Stats show running epics and figures of their own.
  */
 export async function firstLoadsHold(app: TestApp): Promise<Record<string, string[]>> {
   const reads = new RouteReads(app);
-  const [backlog, chat, list, done, active, all] = await Promise.all([
+  const [backlog, chat, list, active, all] = await Promise.all([
     reads.json(`/backlogs/${BACKLOG}`),
     reads.json(`/backlogs/${BACKLOG}/messages`),
     shownBacklogs(reads),
-    reads.json('/overview/done'),
     reads.json('/runs?part=active&q='),
     reads.json('/runs?part=all&q='),
   ]);
-  const loads = { backlog, chat, list, done, active, all };
+  const loads = { backlog, chat, list, active, all };
   return Object.fromEntries(Object.entries(loads).map(([name, answer]) => [name, openedOnDemand(answer)]));
 }

@@ -17,28 +17,8 @@ import type { LogMessage } from './readable-log/readable-log';
 
 export type { SettingsBody, StoredAgents } from './views/settings';
 export type { ConnectionView, ConnectionsView, TokenSignInView, ProvidersView } from './people/host-login';
-export type {
-  RunOutcome,
-  StatsCiReturns,
-  StatsDay,
-  StatsReason,
-  StatsRun,
-  StatsShare,
-  StatsTotals,
-  StatsUnit,
-  StatsView,
-} from './views/stats';
-export type { OverviewMilestone, OverviewRun, OverviewRunTask } from './views/overview/progress';
-export type {
-  OverviewBucket,
-  OverviewFacts,
-  OverviewMoney,
-  OverviewPeriod,
-  OverviewRange,
-  OverviewReturnSource,
-  OverviewUnits,
-  OverviewView,
-} from './views/overview/period';
+export type { StatsReason } from './views/stats';
+export type { OverviewView } from './views/overview/period';
 export type {
   OverviewBlock,
   OverviewMain,

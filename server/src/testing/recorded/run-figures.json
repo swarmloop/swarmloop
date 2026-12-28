@@ -1,75 +1,5 @@
 {
   "overview": {
-    "facts": {
-      "epicInTasks": null,
-      "firstTry": {
-        "allTimeOneIn": null,
-        "firstTry": 0,
-        "merged": 0
-      },
-      "priciestEpic": null
-    },
-    "milestones": [],
-    "money": {
-      "backlogPlanner": 0,
-      "code": 2.25,
-      "planning": 1.5,
-      "reviewers": 2
-    },
-    "period": {
-      "buckets": [
-        {
-          "future": false,
-          "label": "1 Jan",
-          "merged": 0,
-          "start": "<t>",
-          "usd": 5.75
-        }
-      ],
-      "busiest": 0,
-      "from": "<t>",
-      "merged": 0,
-      "returns": 0,
-      "returnsPerTask": 0,
-      "usd": 5.75
-    },
-    "range": "week",
-    "returns": [
-      {
-        "count": 0,
-        "kind": "reviewer",
-        "name": "behavior",
-        "retired": false
-      },
-      {
-        "count": 0,
-        "kind": "check",
-        "name": "Checks",
-        "retired": false
-      },
-      {
-        "count": 0,
-        "kind": "check",
-        "name": "CI",
-        "retired": false
-      },
-      {
-        "count": 0,
-        "kind": "reviewer",
-        "name": "code",
-        "retired": false
-      },
-      {
-        "count": 0,
-        "kind": "reviewer",
-        "name": "requirements",
-        "retired": false
-      }
-    ],
-    "running": {
-      "more": 0,
-      "runs": []
-    },
     "scopes": [
       {
         "activeMilestone": null,
@@ -127,22 +57,7 @@
           "runs": []
         }
       }
-    ],
-    "units": {
-      "epics": {
-        "averageUsd": 0,
-        "count": 0,
-        "medianMs": 0,
-        "medianTasks": 0,
-        "medianUsd": 0
-      },
-      "tasks": {
-        "averageUsd": 0,
-        "count": 0,
-        "medianMs": 0,
-        "medianUsd": 0
-      }
-    }
+    ]
   },
   "run": {
     "metrics": {
@@ -441,226 +356,355 @@
     }
   },
   "stats": {
-    "agents": [
-      {
-        "count": 1,
-        "name": "claude",
-        "tokens": 5885,
-        "usd": 5.75
-      }
-    ],
-    "ciReturns": {
-      "jobs": [],
-      "only": 0,
-      "withChecks": 0
+    "back": {
+      "checks": [],
+      "ci": [],
+      "ciPassedChecks": 0,
+      "who": [
+        {
+          "count": 0,
+          "kind": "reviewer",
+          "name": "behavior",
+          "retired": false,
+          "top": null
+        },
+        {
+          "count": 0,
+          "kind": "check",
+          "name": "Checks",
+          "retired": false,
+          "top": null
+        },
+        {
+          "count": 0,
+          "kind": "check",
+          "name": "CI",
+          "retired": false,
+          "top": null
+        },
+        {
+          "count": 0,
+          "kind": "reviewer",
+          "name": "code",
+          "retired": false,
+          "top": null
+        },
+        {
+          "count": 0,
+          "kind": "reviewer",
+          "name": "requirements",
+          "retired": false,
+          "top": null
+        }
+      ]
     },
-    "days": [
-      {
-        "active": 0,
-        "closed": 0,
-        "day": "2026-01-01",
-        "done": 1,
-        "epics": {
-          "active": 0,
-          "done": 0,
-          "failed": 0
-        },
-        "failed": 0,
-        "medianToMergeMs": null,
-        "merged": 0,
-        "returns": 0,
-        "stalledMs": 0,
-        "stalls": {
-          "host-paused": 0,
-          "server-blocked": 0
-        },
-        "tasks": {
-          "active": 0,
-          "done": 1,
-          "failed": 0
-        },
-        "usd": 5.75
-      }
-    ],
-    "efforts": [
-      {
-        "count": 9,
-        "name": "high",
-        "tokens": 135,
-        "usd": 4.5
-      },
-      {
-        "count": 1,
-        "name": "runtime default",
-        "tokens": 5750,
-        "usd": 1.25
-      }
-    ],
+    "buckets": {
+      "epics": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "firstTry": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        1
+      ],
+      "keys": [
+        "2025-12-03",
+        "2025-12-04",
+        "2025-12-05",
+        "2025-12-06",
+        "2025-12-07",
+        "2025-12-08",
+        "2025-12-09",
+        "2025-12-10",
+        "2025-12-11",
+        "2025-12-12",
+        "2025-12-13",
+        "2025-12-14",
+        "2025-12-15",
+        "2025-12-16",
+        "2025-12-17",
+        "2025-12-18",
+        "2025-12-19",
+        "2025-12-20",
+        "2025-12-21",
+        "2025-12-22",
+        "2025-12-23",
+        "2025-12-24",
+        "2025-12-25",
+        "2025-12-26",
+        "2025-12-27",
+        "2025-12-28",
+        "2025-12-29",
+        "2025-12-30",
+        "2025-12-31",
+        "2026-01-01"
+      ],
+      "spent": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5.75],
+      "stalls": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "taskCost": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        5.75
+      ],
+      "taskTime": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        282000
+      ],
+      "tasks": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+    },
+    "busiest": {
+      "key": "2026-01-01",
+      "usd": 5.75
+    },
+    "cameBack": [1, 0, 0, 0, 0],
+    "compared": false,
+    "dearest": {
+      "key": "PROJ-472",
+      "kind": "run",
+      "ms": 282000,
+      "returns": 0,
+      "tasks": 0,
+      "title": "PROJ-472 Ship the field",
+      "usd": 5.75
+    },
     "epics": {
       "active": 0,
+      "averageUsd": null,
       "back": 0,
       "failed": 0,
       "finished": 0,
+      "firstTry": null,
       "medianMs": null,
       "medianReturns": null,
-      "medianUsd": 0
+      "medianUsd": null
     },
-    "from": "2026-01-01",
-    "models": [
-      {
-        "count": 7,
-        "name": "claude-opus-5-5",
-        "tokens": 105,
-        "usd": 3.5
+    "figures": {
+      "epics": {
+        "previous": null,
+        "value": 0
       },
-      {
-        "count": 2,
-        "name": "claude-sonnet-5-5",
-        "tokens": 30,
-        "usd": 1
+      "first-try": {
+        "previous": null,
+        "value": 1
+      },
+      "spent": {
+        "previous": null,
+        "value": 5.75
+      },
+      "stalls": {
+        "previous": null,
+        "value": 0
+      },
+      "task-cost": {
+        "previous": null,
+        "value": 5.75
+      },
+      "task-time": {
+        "previous": null,
+        "value": 282000
+      },
+      "tasks": {
+        "previous": null,
+        "value": 1
       }
-    ],
-    "reasons": [],
-    "returnsPerRun": [
-      {
-        "returns": "0",
-        "runs": 1
-      },
-      {
-        "returns": "1",
-        "runs": 0
-      },
-      {
-        "returns": "2",
-        "runs": 0
-      },
-      {
-        "returns": "3",
-        "runs": 0
-      },
-      {
-        "returns": "4+",
-        "runs": 0
+    },
+    "from": "2025-12-03",
+    "money": {
+      "agent": [
+        {
+          "name": "claude",
+          "usd": 5.75
+        }
+      ],
+      "effort": [
+        {
+          "name": "high",
+          "usd": 4.5
+        },
+        {
+          "name": "runtime default",
+          "usd": 1.25
+        }
+      ],
+      "model": [
+        {
+          "name": "claude-opus-5-5",
+          "usd": 3.5
+        },
+        {
+          "name": "claude-sonnet-5-5",
+          "usd": 1
+        }
+      ],
+      "step": [
+        {
+          "name": "checks",
+          "usd": 1.25
+        },
+        {
+          "name": "code-review",
+          "usd": 0.5
+        },
+        {
+          "name": "code-review-behavior",
+          "usd": 0.5
+        },
+        {
+          "name": "code-review-code",
+          "usd": 0.5
+        },
+        {
+          "name": "code-review-requirements",
+          "usd": 0.5
+        },
+        {
+          "name": "implement",
+          "usd": 0.5
+        },
+        {
+          "name": "implement-improve",
+          "usd": 0.5
+        },
+        {
+          "name": "plan",
+          "usd": 0.5
+        },
+        {
+          "name": "plan-improve",
+          "usd": 0.5
+        },
+        {
+          "name": "research",
+          "usd": 0.5
+        }
+      ],
+      "work": {
+        "backlogPlanner": 0,
+        "code": 2.25,
+        "planning": 1.5,
+        "reviewers": 2
       }
-    ],
-    "runs": [
-      {
-        "createdAt": "<t>",
-        "key": "PROJ-472",
-        "kind": "task",
-        "name": "PROJ-472",
-        "outcome": "done",
-        "returns": 0,
-        "shellEdits": 0,
-        "status": "done",
-        "timeMs": 282000,
-        "title": "PROJ-472 Ship the field",
-        "usd": 5.75
-      }
-    ],
-    "steps": [
-      {
-        "count": 1,
-        "name": "checks",
-        "tokens": 5750,
-        "usd": 1.25
-      },
-      {
-        "count": 1,
-        "name": "code-review",
-        "tokens": 15,
-        "usd": 0.5
-      },
-      {
-        "count": 1,
-        "name": "code-review-behavior",
-        "tokens": 15,
-        "usd": 0.5
-      },
-      {
-        "count": 1,
-        "name": "code-review-code",
-        "tokens": 15,
-        "usd": 0.5
-      },
-      {
-        "count": 1,
-        "name": "code-review-requirements",
-        "tokens": 15,
-        "usd": 0.5
-      },
-      {
-        "count": 1,
-        "name": "implement",
-        "tokens": 15,
-        "usd": 0.5
-      },
-      {
-        "count": 1,
-        "name": "implement-improve",
-        "tokens": 15,
-        "usd": 0.5
-      },
-      {
-        "count": 1,
-        "name": "plan",
-        "tokens": 15,
-        "usd": 0.5
-      },
-      {
-        "count": 1,
-        "name": "plan-improve",
-        "tokens": 15,
-        "usd": 0.5
-      },
-      {
-        "count": 1,
-        "name": "research",
-        "tokens": 15,
-        "usd": 0.5
-      }
-    ],
-    "subtasks": [],
+    },
+    "range": "30d",
+    "rows": {
+      "rows": [
+        {
+          "createdAt": "<t>",
+          "key": "PROJ-472",
+          "kind": "run",
+          "ms": 282000,
+          "returns": 0,
+          "shellEdits": 0,
+          "status": "done",
+          "title": "PROJ-472 Ship the field",
+          "usd": 5.75
+        }
+      ],
+      "total": 1
+    },
+    "runs": {
+      "active": 0,
+      "agentMs": 372000,
+      "done": 1,
+      "doneUsd": 5.75,
+      "failed": 0,
+      "limits": 0,
+      "medianMs": 282000,
+      "merged": 0,
+      "total": 1
+    },
     "tasks": {
       "active": 0,
+      "averageUsd": 5.75,
       "back": 0,
       "failed": 0,
       "finished": 1,
+      "firstTry": 1,
       "medianMs": 282000,
       "medianReturns": 0,
       "medianUsd": 5.75
     },
     "to": "2026-01-01",
-    "totals": {
-      "active": 0,
-      "agentMs": 372000,
-      "caughtAndFixed": 0,
-      "closed": 0,
-      "done": 1,
-      "failed": 0,
-      "firstPass": 1,
-      "limits": 0,
-      "medianDoneMs": 282000,
-      "medianToMergeMs": null,
-      "merged": 0,
-      "personMessages": 0,
-      "pipelineReturns": 0,
-      "requirementsMet": 0,
-      "requirementsTotal": 0,
-      "returnsByKind": [],
-      "reviewReturns": 0,
-      "runs": 1,
-      "stalls": {
-        "byKind": {
-          "host-paused": 0,
-          "server-blocked": 0
-        },
-        "count": 0,
-        "stalledMs": 0
-      },
-      "tokensIn": 5590,
-      "tokensOut": 295,
-      "usd": 5.75
-    }
+    "unit": "day"
   }
 }

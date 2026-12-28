@@ -14,7 +14,7 @@ import { UnitReads } from '../../history/kept-figures/units/unit-reads';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import type { ViewPart } from '../../contract/views/live';
 import { applyViewPart } from '../../contract/views/live-parts';
-import type { BacklogFiguresView } from '../../contract/backlog/figures';
+import type { BacklogFigures, BacklogFiguresView } from '../../contract/backlog/figures';
 import { isSpendOnly, type BacklogChange, type LiveChange } from '../../live/change';
 import { taskFiguresOn } from '../../pipeline/backlog/queries.spec-helpers';
 import type { ReadinessService } from '../../readiness/readiness.service';
@@ -24,7 +24,7 @@ import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { countQueries, operationEnded } from '../../testing/query-count.spec-helpers';
 import { createTestApp } from '../../testing/test-app';
-import { MAX_TZ_OFFSET } from '../stats/stats';
+import { MAX_TZ_OFFSET } from '../stats/counting';
 import {
   NOW,
   overviewOn,
@@ -131,6 +131,11 @@ function serviceOn(app: App, watches?: LiveWatches) {
   return { service, batch, readiness };
 }
 
+/** The task total of a backlog's active milestone, as its scope's block counts it; null with no active milestone. */
+function activeTotal(figures: BacklogFigures | undefined): number | null {
+  return figures?.scope.milestones.find(({ status }) => status === 'active')?.block.tasks.total ?? null;
+}
+
 describe('BacklogFiguresService', () => {
   it('gives each backlog its group, the Overview scope, the proposed blocks, the blocked count and the change time', () =>
     withApp(async (app) => {
@@ -138,8 +143,8 @@ describe('BacklogFiguresService', () => {
       const rows = app.get(RunListRows);
       try {
         const view = await serviceOn(app).service.read();
-        const overview = await overviewOn(app).answer((await rows.read()).view, 'all', 0);
-        const [shop, idle, blog] = view.backlogs;
+        const overview = await overviewOn(app).answer((await rows.read()).view, 0);
+        const [shop, , blog] = view.backlogs;
 
         expect(view.backlogs.map(({ backlog, group, shown }) => [backlog, group, shown])).toEqual([
           ['shop', 'working', 1],
@@ -150,14 +155,11 @@ describe('BacklogFiguresService', () => {
           expect(figures.scope).toEqual(overview.scopes.find(({ backlog }) => backlog === figures.backlog));
         }
         expect(view.all).toEqual(overview.scopes.find(({ backlog }) => backlog === null));
-        expect(shop.active).toMatchObject({ backlog: 'shop', merged: 1, running: 1, blocked: 1, total: 4 });
         expect(shop.proposed.map(({ number, status, block }) => [number, status, block.tasks.total])).toEqual([
           [2, 'proposed', 1],
         ]);
         expect(shop.scope.milestones.map(({ number }) => number)).toEqual([1]);
         expect(shop.scope.milestones[0].block.sentBack).toEqual({ review: 1, checks: 1, pipeline: 1, total: 3 });
-        expect(idle.active).toBeNull();
-        expect(blog.active).toBeNull();
         expect(blog.proposed).toEqual([]);
         expect(shop.changedAt).toEqual(expect.stringMatching(/^\d{4}-\d\d-\d\dT/));
         expect((await app.get(BacklogRepository).findBacklog('shop'))?.changedAt).toEqual(shop.changedAt);
@@ -188,7 +190,7 @@ describe('BacklogFiguresService', () => {
         expect(quarters(first.sources)).toEqual([]);
         expect(quarters(later.sources)).toEqual([]);
         expect(quarters(whole.sources)).toEqual([]);
-        const overview = await overviewOn(app).answer((await rows.read()).view, 'all', 0);
+        const overview = await overviewOn(app).answer((await rows.read()).view, 0);
         expect(whole.result.all).toEqual(overview.scopes.find(({ backlog }) => backlog === null));
         for (const figures of whole.result.backlogs) {
           expect(figures.scope).toEqual(overview.scopes.find(({ backlog }) => backlog === figures.backlog));
@@ -401,7 +403,7 @@ describe('BacklogFiguresService', () => {
       const shown = shownTo(watches);
       try {
         await watches.watch('socket-1', 'figures', { tz: 0 });
-        const before = shown.view?.backlogs[0].active?.total;
+        const before = activeTotal(shown.view?.backlogs[0]);
         const runs = data.getRepository(RunEntity);
         await runs.delete({ key: 'epic-a' });
         await runs.delete({ key: 'epic' });
@@ -415,7 +417,7 @@ describe('BacklogFiguresService', () => {
           [],
         );
 
-        expect(shown.view?.backlogs[0].active?.total).toBe((before as number) - 1);
+        expect(activeTotal(shown.view?.backlogs[0])).toBe((before as number) - 1);
         expect(shown.view).toEqual(fresh);
       } finally {
         rows.onModuleDestroy();
@@ -456,7 +458,7 @@ describe('GET /backlog-figures', () => {
       });
 
       const shown = (await counted.result.answer.json()) as BacklogFiguresView;
-      expect(shown.backlogs.map(({ backlog, active }) => [backlog, active?.total])).toEqual([['shop', 3]]);
+      expect(shown.backlogs.map((figures) => [figures.backlog, activeTotal(figures)])).toEqual([['shop', 3]]);
       // The two open tasks wait on each other, so the estimate is worked out over their chain of dependencies.
       expect(shown.backlogs[0].scope.milestones[0].block.time).toMatchObject({ leftMs: 9_600_000, noEstimate: null });
       expect(counted.result.report.statements.length).toBeLessThanOrEqual(8);

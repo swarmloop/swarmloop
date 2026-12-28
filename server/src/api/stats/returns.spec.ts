@@ -1,5 +1,5 @@
 import { returnFigures, type Counts } from '../../history/kept-figures/figure-writes';
-import { keptKindsOf, keptReasonsOf, returnsOf } from './returns';
+import { keptKindsOf, returnsOf } from './returns';
 
 type Loop = Parameters<typeof returnFigures>[0];
 
@@ -49,9 +49,12 @@ const LOOPS: Loop[] = [
 
 const KEPT = keptReasonsOfLoops(LOOPS.filter(({ counter }) => counter !== 'merge-watch'));
 
-describe('keptReasonsOf', () => {
+/** The reasons of one quarter row holding these kept counts. */
+const reasonsOf = (reasons: Counts) => returnsOf([{ reasons, ciReturns: {} }]).reasons;
+
+describe('returnsOf reasons of kept counts', () => {
   it('gives the reasons of the kept counts, with the failed commands under the checks', () => {
-    expect(keptReasonsOf(KEPT)).toEqual(REASONS);
+    expect(reasonsOf(KEPT)).toEqual(REASONS);
   });
 
   it('counts a key with a command for that command only', () => {
@@ -61,7 +64,7 @@ describe('keptReasonsOf', () => {
       [JSON.stringify(['checks', 'lint', 'build'])]: 1,
     };
 
-    expect(keptReasonsOf(reasons)).toEqual([
+    expect(reasonsOf(reasons)).toEqual([
       {
         name: 'checks',
         returns: 2,
@@ -102,16 +105,8 @@ describe('returnsOf', () => {
     ]);
 
     expect(returns).toEqual({
-      review: 3,
-      pipeline: 1,
-      kinds: [
-        { kind: 'review', returns: 3 },
-        { kind: 'checks', returns: 2 },
-        { kind: 'pipeline', returns: 1 },
-        { kind: 'plan', returns: 1 },
-      ],
       reasons: REASONS,
-      ci: { only: 1, withChecks: 0, jobs: [{ name: 'unit', returns: 1 }] },
+      ci: { only: 1, jobs: [{ name: 'unit', returns: 1 }] },
     });
   });
 
@@ -122,7 +117,6 @@ describe('returnsOf', () => {
 
     expect(returns.ci).toEqual({
       only: 1,
-      withChecks: 1,
       jobs: [
         { name: 'lint', returns: 1 },
         { name: 'unit', returns: 1 },
@@ -132,11 +126,8 @@ describe('returnsOf', () => {
 
   it('gives nothing for no rows', () => {
     expect(returnsOf([])).toEqual({
-      review: 0,
-      pipeline: 0,
-      kinds: [],
       reasons: [],
-      ci: { only: 0, withChecks: 0, jobs: [] },
+      ci: { only: 0, jobs: [] },
     });
   });
 });

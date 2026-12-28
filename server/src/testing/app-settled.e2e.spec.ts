@@ -9,9 +9,12 @@ import { HELD_BY_PLANNER } from '../contract/views/eta';
 import { applyViewPart } from '../contract/views/live-parts';
 import { backgroundWork } from '../core/runtime/background-work';
 import { readFinalFigures } from '../history/figures/final-figures';
+import { BacklogFacts } from '../api/overview/scopes/backlog-facts';
+import type { LiveChange } from '../live/change';
 import { FinalFiguresStore } from '../history/figures/final-figures.store';
 import { writeRunState } from '../history/run-state';
 import { RunEntity } from '../history/runs/run.entity';
+import { BacklogRepository, type BacklogTaskRecord } from '../history/backlog/backlog.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { RunWaitEntity } from '../history/waits/run-wait.entity';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
@@ -19,8 +22,9 @@ import { featureWorktree } from './runs.spec-helpers';
 import { createTestApp, ScriptedFakeAgentRunner, type TestApp } from './test-app';
 
 const KEY = 'SETTLED-1';
-const QUERY: OverviewQuery = { range: 'day', tz: 0 };
+const QUERY: OverviewQuery = { tz: 0 };
 const MERGED = { merged: { shop: { sha: null, by: null, at: '2026-02-02T10:00:00.000Z', url: null } } };
+const MERGE: LiveChange = { kind: 'run', key: KEY, columns: ['state', 'mergeOutcome'] };
 
 /** A socket that keeps the overview parts it is sent, in order. */
 function stubSocket(id: string): { socket: OverviewSocket; parts: ViewPart<OverviewView>[] } {
@@ -44,6 +48,49 @@ async function runToEnd(app: TestApp): Promise<void> {
   expect(response.status).toBe(202);
   await response.json();
   await app.settled();
+}
+
+/** Puts the run on a backlog task, so the Overview's scopes count the run and its merge. */
+async function onBacklog(app: TestApp): Promise<BacklogTaskRecord> {
+  const backlogs = app.app.get(BacklogRepository);
+  const backlog = await backlogs.saveBacklog({
+    name: 'swarmloop',
+    owner: 'ada',
+    repositories: ['demo'],
+    mergeMode: 'ok',
+    paused: false,
+    createdAt: '2026-02-01T00:00:00.000Z',
+  });
+  const task: BacklogTaskRecord = {
+    key: KEY,
+    attachmentsOwner: null,
+    backlogId: backlog.id as number,
+    milestoneId: null,
+    slug: 'ship',
+    title: 'Ship the field',
+    description: '',
+    repositories: ['demo'],
+    covers: [],
+    depends: [],
+    files: [],
+    proof: [],
+    attachments: [],
+    manual: false,
+    fixesMain: null,
+    tunesChecks: null,
+    status: 'running',
+    runKey: KEY,
+    runState: 'working',
+    note: '',
+    runNow: false,
+    mergeOk: false,
+    merged: {},
+    madeBy: 'planner',
+    position: 1,
+    createdAt: '2026-02-01T00:00:00.000Z',
+  };
+  await backlogs.saveTask(task);
+  return task;
 }
 
 /** Each test has its own app: the repository copy of a run's root is made once, so no test depends on another's order. */
@@ -85,18 +132,28 @@ describe('the app settles one state', () => {
 
   it('answers the overview again once a merge is counted, before settled() returns', () =>
     withApp(async (app) => {
+      await runToEnd(app);
+      const task = await onBacklog(app);
       const overview = stubSocket('overview-1');
       await app.app.get(LivePush).watch(overview.socket, QUERY, (await app.app.get(RunListRows).read()).view);
-      await runToEnd(app);
-      await app.app.get(RunRepository).change(KEY, (run) => writeRunState(run, { status: 'done', merge: MERGED }));
+      await app.app.get(RunRepository).change(KEY, (run) => {
+        writeRunState(run, { status: 'done', merge: MERGED });
+        // A merge counts at the time the run is done.
+        run.doneAt = app.clock.iso();
+      });
+      // The merge also saves the task as merged, as the backlog's merge step does.
+      await app.app.get(BacklogRepository).saveTask({ ...task, status: 'merged', merged: { demo: '' }, note: '' });
+      // The publisher lays the batch's changes over the held backlog facts before the Overview is answered.
+      await app.app.get(BacklogFacts).apply([MERGE], []);
       const view: RunsView = (await app.app.get(RunListRows).read()).view;
       const beforeRefresh = heldView(overview.parts);
 
       // The refresh is not awaited here: settled() is the only wait, so a pass left off the register would show.
-      void app.app.get(LivePush).refresh(view, [{ kind: 'run', key: KEY, columns: ['state', 'mergeOutcome'] }], []);
+      void app.app.get(LivePush).refresh(view, [MERGE], []);
       await app.settled();
 
       expect(backgroundWork.left()).toEqual([]);
+      // The run's merge is in a backlog's scopes, so the answer that counts it is sent again.
       expect(heldView(overview.parts)).not.toEqual(beforeRefresh);
       const second = stubSocket('overview-2');
       await app.app.get(LivePush).watch(second.socket, QUERY, view);

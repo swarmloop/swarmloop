@@ -1,19 +1,18 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
-import type { StatsView } from '../../contract/api';
+import type { StatsPage, StatsRangeWord } from '../../contract/views/stats';
 import type { LiveStats } from '../../contract/views/live';
 import { viewPartOf } from '../../contract/views/live-parts';
 import { backgroundWork } from '../../core/runtime/background-work';
 import type { BacklogChange, LiveChange } from '../../live/change';
-import { LiveHub } from '../../live/live.hub';
-import type { StatsMedians } from '../../history/stats/range-medians';
+import type { RunSummary } from '../../contract/views/run-summary';
 import { HeldRange } from '../overview/held-range';
-import { movesUnits } from '../overview/scopes/fact-changes';
 import { figureKeysOf } from '../overview/shown-changes';
-import { StatsReport } from './report';
+import { HeldPeriods } from './page/held';
+import { StatsPageReport } from './page/report';
 
 /** What a Stats watch asks for. */
 export interface StatsQuery {
-  days: number;
+  range: StatsRangeWord;
   tz: number;
 }
 
@@ -26,11 +25,11 @@ interface StatsSocket {
 interface Watching {
   socket: StatsSocket;
   query: StatsQuery;
-  /** The view last sent to this socket; null before the first one, so the first message is the whole view. */
-  last: StatsView | null;
+  /** The page last sent to this socket; null before the first one, so the first message is the whole page. */
+  last: StatsPage | null;
 }
 
-/** What a watcher is told when its report could not be worked out; it asks again by watching again. */
+/** What a watcher is told when its page could not be worked out; it asks again by watching again. */
 const NOT_WORKED_OUT = 'the report could not be worked out';
 
 /** A run write that sets or clears the end time: the run entered or left done. */
@@ -38,16 +37,19 @@ export function endsRun(change: LiveChange): boolean {
   return change.kind === 'run' && change.columns.includes('endedAt');
 }
 
-function queryKey({ days, tz }: StatsQuery): string {
-  return `${days}|${tz}`;
+/** A batch that can move the check names of a page: a check returned, or a run ended and its repository may have moved. */
+function movesNames(changes: LiveChange[]): boolean {
+  return changes.some((change) => change.kind === 'loop' || endsRun(change));
+}
+
+function queryKey({ range, tz }: StatsQuery): string {
+  return `${range}|${tz}`;
 }
 
 /**
- * Each socket's Stats query and the answer last sent it. A change that touches what Stats shows works each distinct
- * query out once and sends each socket the parts that differ from what it last got; any other change reads nothing.
- * A person's message to a planner is counted by Stats and reaches the hub only as a `backlog` event, so the push
- * listens for it, as LivePush listens for the figures it keeps. The medians of a range are held between changes and
- * read again only when a run that counts ended, moved or was taken back, as LivePush holds its units (`HeldRange`).
+ * Each socket's Stats query and the page last sent it. A change that touches what Stats shows works each distinct query
+ * out once and sends each socket the parts that differ from what it last got; any other change reads nothing. The periods
+ * of the page are held between changes, and a change reads again only the windows its runs fall in (`HeldPeriods`).
  */
 @Injectable()
 export class StatsPush implements OnModuleDestroy {
@@ -58,31 +60,19 @@ export class StatsPush implements OnModuleDestroy {
   private pass: Promise<void> = Promise.resolve();
   /** The pass that works the queries out again and has not started: a change that comes before it starts shares it. */
   private waiting: Promise<void> | null = null;
-  /** The medians of each query and range start, held until a change moves the runs that count. */
-  private readonly medians = new HeldRange<StatsMedians>((changes, backlogChanges) =>
-    this.movesMedians(changes, backlogChanges),
-  );
+  /** The periods of the pages, held until a live change moves the windows its runs fall in. */
+  private readonly periods = new HeldPeriods();
+  /** The check names of the pages, by the commands they name, held until a check returns or a run ends. */
+  private readonly names = new HeldRange<Map<string, string>>(movesNames);
 
-  private readonly stopListening: () => void;
+  constructor(private readonly report: StatsPageReport) {}
 
-  constructor(
-    private readonly report: StatsReport,
-    hub: LiveHub,
-  ) {
-    this.stopListening = hub.onBacklog((entry) => {
-      if (entry.message?.author === 'person') {
-        void this.answer();
-      }
-    });
-  }
-
-  /** Stops listening and waits for the passes that are running or waiting. */
+  /** Waits for the passes that are running or waiting. */
   async onModuleDestroy(): Promise<void> {
-    this.stopListening();
     await this.work.close();
   }
 
-  /** Records the socket's query, in place of an earlier one, and sends it the whole view. */
+  /** Records the socket's query, in place of an earlier one, and sends it the whole page. */
   watch(socket: StatsSocket, query: StatsQuery): Promise<void> {
     const watching: Watching = { socket, query, last: null };
     this.watching.set(socket.id, watching);
@@ -92,42 +82,22 @@ export class StatsPush implements OnModuleDestroy {
   /** The socket shows no Stats any more: it is no longer answered. */
   forget(socketId: string): void {
     this.watching.delete(socketId);
-    if (this.watching.size === 0) this.medians.clear();
+    if (this.watching.size === 0) {
+      this.periods.clear();
+      this.names.clear();
+    }
   }
 
   /**
    * Answers again only for a change Stats shows: a run's status or figure columns, a visit, a loop row, a removed run, or a
-   * backlog change that names milestones (a planner turn's cost).
+   * backlog change that names milestones (a planner turn's cost). `rows` are the run list's rows, which name each changed
+   * run's window.
    */
-  refresh(changes: LiveChange[], backlogChanges: BacklogChange[]): Promise<void> {
-    this.medians.observe(changes, backlogChanges);
+  refresh(changes: LiveChange[], backlogChanges: BacklogChange[], rows: RunSummary[]): Promise<void> {
+    this.periods.observe(changes, rows);
+    this.names.observe(changes, backlogChanges);
     const touched = figureKeysOf(changes).length > 0 || backlogChanges.some((change) => change.milestones.length > 0);
     return touched ? this.answer() : this.pass;
-  }
-
-  /**
-   * Whether the batch moves the runs the medians count: what `movesUnits` names, a run that entered or left done (its end
-   * time is written then, whether or not its done time is), and a figure of a run the views show done. A visit end adds
-   * the active time and returns of a run and announces itself as a visit change, and a spend as a change of the spend
-   * column. The spend, the estimate, the state or a visit of a running run moves none.
-   */
-  private movesMedians(changes: LiveChange[], backlogChanges: BacklogChange[]): boolean {
-    return (
-      movesUnits(changes, backlogChanges) ||
-      changes.some((change) => endsRun(change) || (this.addsFigures(change) && this.shownDone(change.key)))
-    );
-  }
-
-  /** A change that adds to the figures of a run: a visit end, or a spend write. */
-  private addsFigures(change: LiveChange): boolean {
-    return change.kind === 'visit' || (change.kind === 'run' && change.columns.includes('spentUsd'));
-  }
-
-  /** Whether a watched view lists the run as done: its figures then count in the medians. */
-  private shownDone(key: string): boolean {
-    return [...this.watching.values()].some(({ last }) =>
-      [...(last?.runs ?? []), ...(last?.subtasks ?? [])].some((run) => run.key === key && run.status === 'done'),
-    );
   }
 
   /**
@@ -154,7 +124,7 @@ export class StatsPush implements OnModuleDestroy {
     return this.pass;
   }
 
-  /** One report per distinct query, sent to every socket that watches it. */
+  /** One page per distinct query, sent to every socket that watches it. */
   private async answerAll(): Promise<void> {
     const groups = new Map<string, Watching[]>();
     for (const watching of this.watching.values()) {
@@ -164,24 +134,27 @@ export class StatsPush implements OnModuleDestroy {
     for (const group of groups.values()) {
       await this.answerGroup(group);
     }
-    this.medians.endPass();
+    this.periods.endPass();
+    this.names.endPass();
   }
 
   /** Works one query out and sends it to the sockets that watch it, or tells them it could not be worked out. */
   private async answerGroup(group: Watching[]): Promise<void> {
-    let view: StatsView;
+    let page: StatsPage;
     try {
-      const query = group[0].query;
-      view = await this.report.report(query, (since, read) => this.medians.of(`${queryKey(query)}|${since}`, read));
+      page = await this.report.report(group[0].query, {
+        period: this.periods.offer,
+        names: (commands, read) => this.names.of(commands.join('\n'), read),
+      });
     } catch (error) {
       this.logger.warn(`the stats were not answered: ${error instanceof Error ? error.message : String(error)}`);
       for (const watching of this.stillWatching(group)) {
-        watching.socket.emit('stats', { days: watching.query.days, failed: NOT_WORKED_OUT });
+        watching.socket.emit('stats', { range: watching.query.range, failed: NOT_WORKED_OUT });
       }
       return;
     }
     for (const watching of this.stillWatching(group)) {
-      this.send(watching, view);
+      this.send(watching, page);
     }
   }
 
@@ -190,11 +163,11 @@ export class StatsPush implements OnModuleDestroy {
     return group.filter((watching) => this.watching.get(watching.socket.id) === watching);
   }
 
-  private send(watching: Watching, view: StatsView): void {
-    const part = viewPartOf(watching.last, view);
+  private send(watching: Watching, page: StatsPage): void {
+    const part = viewPartOf(watching.last, page);
     if (part) {
-      watching.last = view;
-      watching.socket.emit('stats', { days: watching.query.days, part });
+      watching.last = page;
+      watching.socket.emit('stats', { range: watching.query.range, part });
     }
   }
 }

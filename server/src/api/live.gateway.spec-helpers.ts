@@ -3,9 +3,7 @@ import type { PhaseTimes } from '../core/output/phase-times';
 import type { LiveRunUsage } from './run-usage';
 import type { BacklogChange, LiveChange, WatchChange } from '../live/change';
 import { LiveWatches } from '../live/watch-registry';
-import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { BacklogLive } from './backlogs/backlog-live';
-import type { DoneLatelyService } from './done-lately/done-lately.service';
 import type { LiveGateway } from './live.gateway';
 import type { LivePush, OverviewQuery } from './overview/live-push';
 import type { BacklogFacts } from './overview/scopes/backlog-facts';
@@ -43,29 +41,6 @@ export function noUsage(): RunUsageReader {
 export function usageOf(entries: Array<Omit<LiveRunUsage, 'workedMs'> & { workedMs?: number }>): RunUsageReader {
   const full = entries.map((entry): LiveRunUsage => ({ workedMs: 0, ...entry }));
   return { entries: jest.fn().mockResolvedValue(full) } as unknown as RunUsageReader;
-}
-
-/** A Done lately service that gives no items, for specs that are not about Done lately. */
-export function noDone(): DoneLatelyService {
-  return doneOf([]).service;
-}
-
-/**
- * A Done lately service whose items and accepted milestones (by number, for every backlog) are set by the spec;
- * `fromView`, `baseline` and `latest` answer the current items, and `acceptedAmong` the accepted numbers asked for.
- */
-export function doneOf(first: DoneLatelyItem[]) {
-  const held = { items: first, accepted: new Set<number>() };
-  const service = {
-    fromView: jest.fn(async () => held.items),
-    baseline: jest.fn(async () => ({
-      items: held.items,
-      accepted: [...held.accepted].map((number) => `main/${number}`),
-    })),
-    acceptedAmong: jest.fn(async (_backlog: string, numbers: number[]) => numbers.filter((n) => held.accepted.has(n))),
-    latest: jest.fn(async () => held.items),
-  } as unknown as DoneLatelyService;
-  return { service, held };
 }
 
 /** A live push that records the queries watched, the views it was asked to answer again and the sockets forgotten. */
