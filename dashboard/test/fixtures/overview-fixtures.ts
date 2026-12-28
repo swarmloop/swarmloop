@@ -1,5 +1,4 @@
 import type { FlowView, OverviewBucket, OverviewView, RunSummary } from '@contract/api';
-import { DONE_SHOWN, type DoneLatelyItem } from '@contract/views/overview/done';
 import { WAITS_FOR_YOU } from '@contract/views/eta';
 import { NEEDS_ANSWERS } from '@contract/states/run-state';
 import { flowView, runSummary } from './fixtures';
@@ -21,11 +20,6 @@ export function epicRun(key: string, overrides: Partial<RunSummary> = {}): RunSu
     epic: { usd: 12.5, durationMs: 3_600_000 },
     ...overrides,
   });
-}
-
-/** A subtask of an epic. */
-export function subtaskRun(key: string, parentKey: string, overrides: Partial<RunSummary> = {}): RunSummary {
-  return run(key, { parentKey, ...overrides });
 }
 
 /** A run a backlog's milestone holds. */
@@ -68,34 +62,6 @@ export function returnsFlow(key: string, counts: number[], url = `https://exampl
     mergeRequests: url ? [{ repo: 'shop', url, state: 'merged' }] : [],
     returns: counts.map((count, index) => ({ counter: `counter-${index}`, count, from: 'checks', to: 'implement' })),
   });
-}
-
-/** The item Done lately shows for a finished run: it links to the run, holds one task and no fixes unless overridden. */
-export function doneItem(run: RunSummary, overrides: Partial<DoneLatelyItem> = {}): DoneLatelyItem {
-  return {
-    key: run.key,
-    title: run.title,
-    link: { run: run.key },
-    run,
-    runKeys: [run.key],
-    finishedAt: 0,
-    durationMs: run.durationMs,
-    usd: run.usd,
-    mergeRequest: null,
-    tasks: 1,
-    fixes: 0,
-    kind: 'task',
-    milestone: false,
-    ...overrides,
-  };
-}
-
-/** What the server's read answers for these runs: the first five finished top-level runs. */
-export function doneItemsOf(runs: RunSummary[]): DoneLatelyItem[] {
-  return runs
-    .filter((one) => one.status === 'done' && one.parentKey === undefined)
-    .slice(0, DONE_SHOWN)
-    .map((one) => doneItem(one));
 }
 
 const WEEK_USD = [4.2, 9.8, 6.1, 18.4, 7.5, 3.3, 5.9];

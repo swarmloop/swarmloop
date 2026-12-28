@@ -28,7 +28,6 @@ import type { CommandAccepted, CommandView } from '@contract/commands/command';
 import type { UploadView } from '@contract/documents/attachments';
 import type { ConnectionCard, IntegrationCardsView, SignInView } from '@contract/people/connections';
 import type { CreateTokenBody, CreatedTokenView, TokensView, UseTokenBody } from '@contract/people/people';
-import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { ReadinessView } from '@contract/views/readiness';
 import type { RunsPage, RunsQuery } from '@contract/views/run-list';
 import type { SettingsView } from '@contract/views/settings';
@@ -117,8 +116,6 @@ export const listRuns = (query: RunsQuery): Promise<RunsPage> => {
 /** The Overview of a range. `tz` is `getTimezoneOffset()`. */
 export const getOverview = (range: OverviewRange, tz: number): Promise<OverviewView> =>
   api<OverviewView>(`/overview?range=${range}&tz=${tz}`);
-/** The latest finished items of the Overview's Done lately, newest first. */
-export const getDoneLately = (): Promise<DoneLatelyItem[]> => api<DoneLatelyItem[]>('/overview/done');
 export const getFlow = (key: string): Promise<FlowView> => api<FlowView>(run(key));
 /** The conversation of a run: its plan chat with the questions and answers. */
 export const getConversation = (key: string): Promise<ConversationView> =>

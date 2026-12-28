@@ -1,8 +1,10 @@
 'use client';
 
 import type { ReactElement } from 'react';
+import Box from '@mui/material/Box';
 import { useSelectedBacklog } from '../../features/shell';
-import { AtAGlance, ChecksAndCi, StatsFrame, StatsSection } from '../../features/stats';
+import { ReadinessLine } from '../../features/readiness';
+import { ChecksAndCi, OverviewFooter, StatsFrame, StatsSection } from '../../features/stats';
 import { useViewUrl } from '../../lib/view-url';
 import { statsTabOf } from '../../lib/view-paths';
 
@@ -20,8 +22,12 @@ export default function StatsPage(): ReactElement {
         <ChecksTab />
       ) : (
         <>
-          <AtAGlance />
           <StatsSection />
+          <Box sx={{ mt: 'auto' }}>
+            <OverviewFooter>
+              <ReadinessLine />
+            </OverviewFooter>
+          </Box>
         </>
       )}
     </StatsFrame>

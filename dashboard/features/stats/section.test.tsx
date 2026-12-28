@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { emitted, receive, resetFakeSocket } from '../../test/environment/fake-socket';
 import { statsView } from '../../test/fixtures/fixtures';
 import { mediaWidth } from '../../test/environment/viewport';
-import { PartsWrapper } from './glance/test-wrapper.spec-helpers';
+import { PartsWrapper } from './test-wrapper.spec-helpers';
 import { StatsSection } from './section';
 import { TILE_COLUMNS } from './tiles/stat-tiles';
 import { big, hours, ticks, usd } from './format';
