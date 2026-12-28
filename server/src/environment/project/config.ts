@@ -1,6 +1,5 @@
 import { posix } from 'path';
 import Joi from 'joi';
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { committedFile } from '../image/committed-file';
 import { hostRefusal, remoteHost } from '../../sandbox/launch/hosts';
@@ -18,6 +17,7 @@ import { CACHE_ROOT, isCachePath } from '../image/cache-path';
 import { fromDevcontainer } from '../image/devcontainer-config';
 import { BROWSER_CORES, CHECK_CORES } from '../../sandbox/limits/core-slices';
 import { NETWORKS, hostsSchema, projectHosts } from './hosts';
+import { jsonErrorLine } from './json-error-line';
 import { designSchema, repoPath, resolvedDesign, screensSchema } from './sections/screens-schema';
 import { architectureSchema } from './sections/architecture-schema';
 import { servicesSchema } from './sections/services-schema';
@@ -199,9 +199,7 @@ function notJson(text: string, parserWords: string): SwarmloopJsonError {
       `${SWARMLOOP_FILE}: still holds the markers of a merge conflict at line ${marker + 1}: ${parserWords}`,
     );
   }
-  const errors: ParseError[] = [];
-  parseJsonc(text, errors, { disallowComments: true, allowTrailingComma: false });
-  const line = errors[0] ? text.slice(0, errors[0].offset).split('\n').length : 1;
+  const line = jsonErrorLine(text) ?? 1;
   return new SwarmloopJsonError(`${SWARMLOOP_FILE}: is not valid JSON after an edit, line ${line}: ${parserWords}`);
 }
 
