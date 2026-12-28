@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'child_process';
-import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const RESTART_TIMEOUT_MS = 120_000;

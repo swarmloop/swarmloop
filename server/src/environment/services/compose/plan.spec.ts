@@ -1,9 +1,9 @@
-import { serviceRunArgs } from '../../sandbox/launch/service-args';
-import type { ServiceRunContext } from '../../sandbox/launch/service-args';
-import { servicesNetworkName } from '../../sandbox/launch/service-names';
-import { planServices } from './compose-plan';
-import type { ComposeProject, ComposeService } from './compose-plan';
-import { ServicesFailed } from './failed';
+import { serviceRunArgs } from '../../../sandbox/launch/service-args';
+import type { ServiceRunContext } from '../../../sandbox/launch/service-args';
+import { servicesNetworkName } from '../../../sandbox/launch/service-names';
+import { planServices } from './plan';
+import type { ComposeProject, ComposeService } from './plan';
+import { ServicesFailed } from '../failed';
 
 const commit = 'b'.repeat(40);
 

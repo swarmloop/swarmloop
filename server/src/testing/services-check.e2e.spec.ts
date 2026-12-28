@@ -4,7 +4,7 @@ import { writeFileSync } from 'fs';
 import { request } from 'http';
 import { join, posix } from 'path';
 import { PassThrough } from 'stream';
-import type { openCallHandler as OpenCallHandler } from '../environment/services/call-handler';
+import type { openCallHandler as OpenCallHandler } from '../environment/services/call/handler';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import type { SandboxLaunch } from '../sandbox/launch/launch';
@@ -24,8 +24,8 @@ import { approvedRun } from './implement-flow.spec-helpers';
 import { BlockAgentRunner } from './result-answer';
 
 // The call handler of the services answers on the loopback address here, to the one caller this machine has.
-jest.mock('../environment/services/call-handler', () => {
-  const real = jest.requireActual<{ openCallHandler: typeof OpenCallHandler }>('../environment/services/call-handler');
+jest.mock('../environment/services/call/handler', () => {
+  const real = jest.requireActual<{ openCallHandler: typeof OpenCallHandler }>('../environment/services/call/handler');
   return {
     ...real,
     openCallHandler: (options: Parameters<typeof OpenCallHandler>[0]) =>

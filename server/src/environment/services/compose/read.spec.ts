@@ -1,7 +1,7 @@
-import { ServicesFailed } from './failed';
-import { readCompose } from './compose-read';
-import type { ComposeReadDeps } from './compose-read';
-import { fakeDocker, fakeSpawn } from './service-exec.spec-helpers';
+import { ServicesFailed } from '../failed';
+import { readCompose } from './read';
+import type { ComposeReadDeps } from './read';
+import { fakeDocker, fakeSpawn } from '../call/exec.spec-helpers';
 
 const PROJECT = '{"services":{"db":{"image":"postgres:16"}}}';
 const request = { repoPath: '/srv/checkouts/app', file: 'docker/compose.yaml', names: ['db', 'web'] };

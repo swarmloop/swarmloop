@@ -18,12 +18,12 @@ import { FaketimeVolume } from '../../sandbox/images/faketime-volume';
 import { ServiceVolumes } from '../../sandbox/images/service-volumes';
 import { WorkRoom } from '../../sandbox/limits/work-room';
 import type { SandboxService } from '../../sandbox/sandbox.service';
-import { openCallHandler } from './call-handler';
-import type { ComposeProject } from './compose-plan';
-import { readCompose } from './compose-read';
+import { openCallHandler } from './call/handler';
+import type { ComposeProject } from './compose/plan';
+import { readCompose } from './compose/read';
 import { pathKind, withFileTar, withFolderTar } from './repository-paths';
-import { FakeExecChild } from './service-exec.spec-helpers';
-import { imagesOf } from './service-images';
+import { FakeExecChild } from './call/exec.spec-helpers';
+import { imagesOf } from './compose/images';
 import type { ServicesInput } from './check-input';
 import { ProjectServices } from './with-services';
 

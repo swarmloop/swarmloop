@@ -1,9 +1,9 @@
 import { basename } from 'path';
-import { resolveProjectImage } from '../image/project-image';
-import type { DockerRunner } from '../../sandbox/sandbox.service';
-import type { ServicePlan } from '../../sandbox/launch/service-args';
-import { ServicesFailed } from './failed';
-import type { RepositoryAt } from './repository-paths';
+import { resolveProjectImage } from '../../image/project-image';
+import type { DockerRunner } from '../../../sandbox/sandbox.service';
+import type { ServicePlan } from '../../../sandbox/launch/service-args';
+import { ServicesFailed } from '../failed';
+import type { RepositoryAt } from '../repository-paths';
 
 /** A pull takes longer than the 30 s that quick docker calls get. */
 const PULL_MS = 20 * 60_000;

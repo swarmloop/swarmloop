@@ -1,9 +1,9 @@
 import { posix } from 'path';
-import { isSafeVolumeMount } from '../../sandbox/launch/args';
-import { SERVICE_NAME } from '../../sandbox/launch/service-names';
-import type { ServicePlan } from '../../sandbox/launch/service-args';
-import type { ServiceUse } from '../project/types';
-import { ServicesFailed } from './failed';
+import { isSafeVolumeMount } from '../../../sandbox/launch/args';
+import { SERVICE_NAME } from '../../../sandbox/launch/service-names';
+import type { ServicePlan } from '../../../sandbox/launch/service-args';
+import type { ServiceUse } from '../../project/types';
+import { ServicesFailed } from '../failed';
 
 /** A mount of a service as `docker-compose config --format json` prints it. */
 interface ComposeVolume {
