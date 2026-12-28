@@ -109,7 +109,7 @@ describe('FigureReads totals and run rows', () => {
     const { db, data, reads } = await database();
     try {
       const old = { key: 'old', status: 'done', currentStep: 'done', runtime: 'claude', codeHost: '' };
-      const [parent, recent] = await data.getRepository(RunEntity).save([
+      const [parent] = await data.getRepository(RunEntity).save([
         {
           ...old,
           key: 'parent',
@@ -131,20 +131,8 @@ describe('FigureReads totals and run rows', () => {
         expect.objectContaining({ scope: 'backlog:1', taskUsd: 2, merged: 1, plannerUsd: 0, priciestEpicKey: null }),
       ]);
       await expect(reads.totals([])).resolves.toEqual([]);
-      const since = await reads.runRows('2026-11-01T00:00:00.000Z');
-      expect(since.map((row) => row.key)).toEqual(['parent', 'recent']);
-      expect(since[0]).toMatchObject({
-        id: parent.id,
-        subtasksUsd: 1.5,
-        subtasksTokens: 3,
-        subtasksReturns: 1,
-        subtasksActiveMs: 40,
-        requirementsMet: null,
-      });
-      expect(since[1]).toMatchObject({ id: recent.id, spentUsd: 0 });
-      await expect(reads.runRows(null)).resolves.toHaveLength(3);
-      await data.query(`UPDATE runs SET runtimes = '["claude","codex"]' WHERE id = $1`, [parent.id]);
-      expect((await reads.runRows(null)).map((row) => row.runtimes)).toEqual([['claude', 'codex'], [], []]);
+      const stored = await data.getRepository(RunEntity).findOneByOrFail({ id: parent.id });
+      expect(stored).toMatchObject({ subtasksUsd: 1.5, subtasksTokens: 3, subtasksReturns: 1, subtasksActiveMs: 40 });
     } finally {
       await db.close();
     }
@@ -163,47 +151,8 @@ describe('FigureReads run rows of a backlog', () => {
       { ...base, key: 'elsewhere', ...at('2026-11-05'), backlogId: 2, milestoneId: null },
     ]);
     await data.getRepository(RunEntity).save({ ...base, key: 'late-sub', ...at('2026-11-06'), parentRunId: epic.id });
-    return { db, data, reads, epic };
+    return { db, data, reads };
   }
-
-  it('gives a subtask its epic backlog and milestone, and lists the subtasks of an epic done in the range', async () => {
-    const { db, reads, epic } = await seeded();
-    try {
-      const found = await reads.runRows('2026-11-01T00:00:00.000Z');
-
-      expect(found.map((row) => row.key)).toEqual(['epic', 'early-sub', 'elsewhere', 'late-sub']);
-      expect(found.find((row) => row.key === 'early-sub')).toMatchObject({
-        parentRunId: epic.id,
-        backlogId: 1,
-        milestoneId: 7,
-        status: 'done',
-        planned: 0,
-      });
-    } finally {
-      await db.close();
-    }
-  });
-
-  it('marks a planned run: waiting with the reason NOT_STARTED, and no other run', async () => {
-    const { db, data, reads } = await seeded();
-    try {
-      const reason = JSON.stringify({ code: 'NOT_STARTED', message: 'Waits for f95', on: 'backlog' });
-      await data.getRepository(RunEntity).save([
-        { ...base, key: 'planned', ...at('2026-11-05'), status: 'waiting', state: 'waiting', stateReason: reason },
-        { ...base, key: 'waiting', ...at('2026-11-05'), status: 'waiting', state: 'waiting', stateReason: null },
-      ]);
-
-      const found = (await reads.runRows(null)).filter(({ key }) => ['planned', 'waiting', 'elsewhere'].includes(key));
-
-      expect(found.map((row) => [row.key, row.planned])).toEqual([
-        ['elsewhere', 0],
-        ['planned', 1],
-        ['waiting', 0],
-      ]);
-    } finally {
-      await db.close();
-    }
-  });
 
   it('reads every quarter row from the first day on when no last day is given, and all of them when no first day is', async () => {
     const { db, data, reads } = await seeded();

@@ -59,19 +59,6 @@ export function medianSql(kind: 'task' | 'epic', expression: string, timed = fal
 }
 
 /**
- * The common table expression `in_range`: the ids of the runs created or done at `:since` or later, and of the subtasks of
- * the top-level runs done then, each found by its own index. Without a range, every run.
- */
-export function inRangeSql(ranged: boolean): string {
-  if (!ranged) return 'in_range AS (SELECT id FROM runs)';
-  return `in_range AS (
-        SELECT id FROM runs WHERE created_at >= :since
-        UNION SELECT id FROM runs WHERE done_at >= :since
-        UNION SELECT child.id FROM runs child WHERE child.parent_run_id IN (SELECT id FROM runs WHERE done_at >= :since)
-      )`;
-}
-
-/**
  * The shape of the runs of the milestones named `:...<param>`, one row for each: `epics`, the top-level runs with a
  * subtask, and `subtasks`. Found from the runs of the milestones by their index, never over every run.
  */

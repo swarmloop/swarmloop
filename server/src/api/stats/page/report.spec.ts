@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import type { ServerStallKind } from '../../../contract/states/server-stall';
 import type { StatsFigure, StatsRangeWord } from '../../../contract/views/stats';
 import { AppConfig } from '../../../config/env/env';
 import { Clock } from '../../../core/clock';
@@ -8,7 +9,13 @@ import { CheckCommandRepository } from '../../../history/commands/check-command.
 import { RunEntity } from '../../../history/entities';
 import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import type { CountedStatement } from '../../../history/database/query-count';
-import { addToQuarter, NO_SPLIT } from '../../../history/kept-figures/figure-writes';
+import {
+  addToQuarter,
+  LIMIT_VISIT,
+  limitKey,
+  NO_SPLIT,
+  PLANNER_STEP,
+} from '../../../history/kept-figures/figure-writes';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { run } from '../../../history/stats/page/page.spec-helpers';
 import { StatsPageRepository } from '../../../history/stats/page/repository';
@@ -384,6 +391,20 @@ function expectTable(actual: object, expected: UnitTable): void {
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
+/** The fixed history with one more write on top of it, so the expected numbers of the other cases hold. */
+function onTopOf(extra: (data: DataSource) => Promise<void>): (data: DataSource) => Promise<void> {
+  return async (data) => {
+    await seedHistory(data);
+    await extra(data);
+  };
+}
+
+/** The fixed history with one stall more, of the kind and at the time given. */
+const stallOn = (kind: ServerStallKind, startedAt: string) =>
+  onTopOf(async (data) => {
+    await data.getRepository(ServerStallEntity).save({ ...STALL, kind, startedAt });
+  });
+
 describe('StatsPageReport', () => {
   it.each(PARTS)('gives every figure and its previous figure of %s in time zone %i', async (range, tz) => {
     const { db, report } = await fixture();
@@ -601,6 +622,155 @@ describe('StatsPageReport', () => {
     } finally {
       await small.db.close();
       await large.db.close();
+    }
+  });
+
+  it.each(['server-blocked', 'host-paused'] as const)(
+    'counts a %s stall in the stalls like any other',
+    async (kind) => {
+      const { db, report } = await fixture(stallOn(kind, '2026-11-05T07:00:00.000Z'));
+      try {
+        const day = await report.report({ range: '1d', tz: UTC });
+
+        expect(day.figures.stalls.value).toBe(2);
+        expect(day.buckets.stalls[7]).toBe(1);
+      } finally {
+        await db.close();
+      }
+    },
+  );
+
+  it('counts a visit that ended at the runtime limit in the limits of the window', async () => {
+    const limit = { [limitKey(LIMIT_VISIT.status, LIMIT_VISIT.killReason)]: 1 };
+    const { db, report } = await fixture(
+      onTopOf((data) =>
+        data.transaction((manager) => addToQuarter(manager, '2026-11-05T10:45:00.000Z', NO_SPLIT, { limits: limit })),
+      ),
+    );
+    try {
+      const day = await report.report({ range: '1d', tz: UTC });
+
+      expect(day.runs.limits).toBe(1);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('counts spend with no visit and no agent time in the spend, and not in the agents time', async () => {
+    const { db, report } = await fixture(
+      onTopOf((data) =>
+        data.transaction((manager) => addToQuarter(manager, '2026-11-05T11:30:00.000Z', NO_SPLIT, { usd: 3 })),
+      ),
+    );
+    try {
+      const day = await report.report({ range: '1d', tz: UTC });
+
+      expect(day.figures.spent.value).toBeCloseTo(10);
+      expect(day.buckets.spent[11]).toBeCloseTo(4);
+      expect(day.runs.agentMs).toBe(7000);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("keeps a skipped subtask's spend in its epic's cost and in the spend", async () => {
+    const { db, report } = await fixture(
+      onTopOf(async (data) => {
+        const runs = data.getRepository(RunEntity);
+        const epic = await runs.findOneByOrFail({ key: 'yesterday-epic' });
+        await runs.save(
+          run('yesterday-skip-spend', '2026-11-04T09:30:00.000Z', {
+            parentRunId: epic.id,
+            mergeOutcome: null,
+            spentUsd: 4,
+          }),
+        );
+        await runs.update(epic.id, { subtasksUsd: 9 });
+        await data.transaction((manager) => addToQuarter(manager, '2026-11-04T09:40:00.000Z', NO_SPLIT, { usd: 4 }));
+      }),
+    );
+    try {
+      const month = await report.report({ range: '30d', tz: UTC });
+
+      expect(month.figures.spent.value).toBeCloseTo(30);
+      expect(month.tasks.finished).toBe(6);
+      expect(month.epics.averageUsd).toBeCloseTo(7.5);
+      expect(month.dearest).toMatchObject({ kind: 'epic', key: 'yesterday-epic', usd: 10 });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('counts a backlog planner turn in the spend, its hour and the planner money, and in no task or epic', async () => {
+    const { db, report } = await fixture(
+      onTopOf((data) =>
+        data.transaction((manager) =>
+          addToQuarter(manager, '2026-11-05T11:40:00.000Z', { ...NO_SPLIT, step: PLANNER_STEP }, { usd: 3 }),
+        ),
+      ),
+    );
+    try {
+      const day = await report.report({ range: '1d', tz: UTC });
+
+      expect(day.figures.spent.value).toBeCloseTo(10);
+      expect(day.buckets.spent[11]).toBeCloseTo(4);
+      expect(day.money.work.backlogPlanner).toBeCloseTo(3);
+      expect(day.tasks.finished).toBe(2);
+      expect(day.buckets.tasks[11]).toBe(0);
+      expect(day.epics.finished).toBe(0);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('starts the all-time buckets at a backlog planner turn before the first run', async () => {
+    const { db, report } = await fixture(
+      onTopOf((data) =>
+        data.transaction((manager) =>
+          addToQuarter(manager, '2026-08-10T12:00:00.000Z', { ...NO_SPLIT, step: PLANNER_STEP }, { usd: 2 }),
+        ),
+      ),
+    );
+    try {
+      const everything = await report.report({ range: 'all', tz: UTC });
+
+      expect(everything.buckets.keys[0]).toBe('2026-08-10');
+      expect(everything.buckets.keys).toHaveLength(88);
+      expect(everything.buckets.spent[0]).toBeCloseTo(2);
+      expect(everything.figures.spent.value).toBeCloseTo(29);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives one day and a null task cost for an empty database', async () => {
+    const { db, report } = await fixture(() => Promise.resolve());
+    try {
+      const everything = await report.report({ range: 'all', tz: UTC });
+
+      expect(everything.buckets.keys).toHaveLength(1);
+      expect(everything.tasks.finished).toBe(0);
+      expect(everything.figures['task-cost'].value).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('titles a run with no title and no requirements by the first line of its prompt', async () => {
+    const { db, report } = await fixture(async (data) => {
+      await data.getRepository(RunEntity).save(
+        run('untitled', '2026-11-05T09:00:00.000Z', {
+          prompt: 'Fix the login bug\nThe details follow.',
+          spentUsd: 1,
+        }),
+      );
+    });
+    try {
+      const day = await report.report({ range: '1d', tz: UTC });
+
+      expect(day.rows.rows[0].title).toBe('Fix the login bug');
+    } finally {
+      await db.close();
     }
   });
 });

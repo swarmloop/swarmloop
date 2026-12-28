@@ -1,4 +1,4 @@
-import { rangeDays } from '../../stats/stats';
+import { localDay } from '../../../core/runtime/local-day';
 
 /** What bounds the days of the figures: when the first run was created and the first quarter that holds a backlog planner turn. */
 export interface FirstTimes {
@@ -19,5 +19,9 @@ interface CountWindow {
  * often comes before the first run, so no spend is left out.
  */
 export function allTimeWindow(first: FirstTimes, now: number, tzOffset: number): CountWindow {
-  return { ...rangeDays(now, { days: 0, tzOffset }, first), tzOffset, unit: 'day' };
+  const to = localDay(now, tzOffset);
+  const firstDays = [first.firstRunAt, first.plannerAt]
+    .filter((at): at is string => at !== null)
+    .map((at) => localDay(at, tzOffset));
+  return { from: [to, ...firstDays].sort()[0], to, tzOffset, unit: 'day' };
 }

@@ -1,7 +1,13 @@
 import { PROMPT_FOR_TITLE } from '../../documents/title-marks';
 import { EPIC_MS, exactMedianSql } from '../../kept-figures/units/unit-sql';
 import { mergedRunSql, plannedRunSql, skippedRunSql } from '../../run-state';
-import { not, roundedMedian } from '../range-medians';
+
+/** The condition that holds when `condition` does not, also for a run with no state, whose condition is unknown. */
+export const not = (condition: string): string => `NOT COALESCE(${condition}, FALSE)`;
+
+/** A median rounded to a whole number half up, from the exact median of the aggregate `expression`. */
+const roundedMedian = (expression: string, filter = ''): string =>
+  `FLOOR(${exactMedianSql(expression)}${filter} + 0.5)`;
 
 /** The unit's bucket: the local day or hour its run started in, `:tzOffset` minutes behind UTC, in the text `:format` gives. */
 const BUCKET = `to_char((r.created_at::timestamptz AT TIME ZONE 'UTC') - CAST(:tzOffset AS integer) * interval '1 minute', :format)`;
