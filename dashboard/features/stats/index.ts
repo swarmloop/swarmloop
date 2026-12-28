@@ -1,4 +1,4 @@
-export { StatsSection } from './section';
+export { StatsOverview } from './period/page';
 export { OverviewFooter } from './footer';
 export { useOverview } from './use-overview';
 export { Placeholders } from './section-state';

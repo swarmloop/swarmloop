@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { acknowledge, emitted, fakeSocket, receive } from '../../test/environment/fake-socket';
 import { flowView, runSummary } from '../../test/fixtures/fixtures';
 import { overviewView } from '../../test/fixtures/overview-fixtures';
-import { statsView } from '../../test/fixtures/stats-fixtures';
+import { STATS_PAGE_30_DAYS } from '../../test/fixtures/stats-page-fixtures';
 import {
   LiveBridgeProvider,
   useBacklogEvents,
@@ -447,14 +447,14 @@ describe('useLiveBridge parts', () => {
     render(<Stats />, { wrapper: LiveBridgeProvider });
     expect(screen.getByText('no event')).toBeInTheDocument();
 
-    act(() => receive('stats', { days: 7, part: { view: statsView({ to: '2026-11-10' }) } }));
+    act(() => receive('stats', { range: '7d', part: { view: { ...STATS_PAGE_30_DAYS, to: '2026-11-10' } } }));
     expect(screen.getByText('to 2026-11-10')).toBeInTheDocument();
 
-    act(() => receive('stats', { days: 30, part: { changed: { to: '2026-11-11' }, removed: [] } }));
+    act(() => receive('stats', { range: '7d', part: { changed: { to: '2026-11-11' }, removed: [] } }));
     expect(screen.getByText('to 2026-11-11')).toBeInTheDocument();
   });
 
-  it('sends stats with the days and time zone at once and on every connect, and asks for none after unwatchStats', () => {
+  it('sends stats with the range and time zone at once and on every connect, and asks for none after unwatchStats', () => {
     let actions: ReturnType<typeof useLiveActions> | undefined;
     function Watcher() {
       actions = useLiveActions();
@@ -464,12 +464,12 @@ describe('useLiveBridge parts', () => {
     act(() => receive('connect'));
     expect(emitted).not.toHaveBeenCalledWith('stats', expect.anything());
 
-    act(() => actions?.watchStats(7, -60));
-    expect(emitted).toHaveBeenLastCalledWith('stats', { days: 7, tz: -60 });
+    act(() => actions?.watchStats('7d', -60));
+    expect(emitted).toHaveBeenLastCalledWith('stats', { range: '7d', tz: -60 });
 
     emitted.mockClear();
     act(() => receive('connect'));
-    expect(emitted).toHaveBeenCalledWith('stats', { days: 7, tz: -60 });
+    expect(emitted).toHaveBeenCalledWith('stats', { range: '7d', tz: -60 });
 
     act(() => actions?.unwatchStats());
     expect(emitted).toHaveBeenLastCalledWith('stats', null);

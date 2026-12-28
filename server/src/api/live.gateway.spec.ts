@@ -645,12 +645,12 @@ describe('LiveGateway', () => {
         const { gateway, watched } = statsSetup();
         const client = { id: 'a' } as never;
 
-        await gateway.statsOf(client, { days: 7, tz: -60 });
-        await gateway.statsOf(client, { days: 30, tz: -60 });
+        await gateway.statsOf(client, { range: '7d', tz: -60 });
+        await gateway.statsOf(client, { range: '30d', tz: -60 });
 
         expect(watched).toEqual([
-          { socket: 'a', query: { days: 7, tz: -60 } },
-          { socket: 'a', query: { days: 30, tz: -60 } },
+          { socket: 'a', query: { range: '7d', tz: -60 } },
+          { socket: 'a', query: { range: '30d', tz: -60 } },
         ]);
         gateway.onModuleDestroy();
       });

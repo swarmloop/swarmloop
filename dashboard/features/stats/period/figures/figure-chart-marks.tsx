@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react';
 import type { StatsFigure, StatsPage } from '@contract/views/stats';
-import { CHART, roundedTop } from '../../charts/chart-parts';
+import { CHART, roundedTop } from './chart-parts';
 import { dayMonth, hourLabel, ticks, tickSpan, wholeUsd } from '../../format';
 import { count, money } from '../../../../lib/format/format';
 import { FIGURES } from './figures';

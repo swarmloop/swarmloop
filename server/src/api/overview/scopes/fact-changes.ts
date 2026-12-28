@@ -267,14 +267,6 @@ async function applyBacklogChanges(
 /** The columns of a run row that move what the database counts over the runs: what ended, where it counts and what it belongs to. */
 const UNIT_COLUMNS = ['mergeOutcome', 'doneAt', 'parentRunId', 'milestoneId', 'backlogId', 'taskStatus'];
 
-/** Whether the batch moves the runs the database counts: a run that ended or is gone, a run that moved, a task or a milestone written. */
-export function movesUnits(live: readonly LiveChange[], backlogChanges: readonly BacklogChange[]): boolean {
-  return (
-    live.some((change) => change.kind === 'removed' || writes(change, ...UNIT_COLUMNS)) ||
-    backlogChanges.some(namesTasks)
-  );
-}
-
 /**
  * The task rows of the runs the batch names, laid over the held ones by key. A task that is settled outside an active
  * milestone is no row, and the keys that give no row leave the held rows. The estimate reads a task row's own

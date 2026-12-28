@@ -271,6 +271,25 @@ export interface StatsRowsQuery {
   unit?: 'tasks' | 'epics';
 }
 
+/** An hour `HH` from 00 to 23: the bucket of the `1d` range. */
+export function isStatsHour(key: string): boolean {
+  return /^\d{2}$/.test(key) && Number(key) < 24;
+}
+
+/** A local day `YYYY-MM-DD` that exists in the calendar: the bucket of the other ranges. */
+export function isStatsDay(key: string): boolean {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+  if (!day) return false;
+  const [year, month, date] = day.slice(1).map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, date));
+  return utc.getUTCFullYear() === year && utc.getUTCMonth() === month - 1 && utc.getUTCDate() === date;
+}
+
+/** The bucket a click picks for a range: an hour for `1d`, else a day. */
+export function isStatsBucket(key: string, range: StatsRangeWord): boolean {
+  return range === '1d' ? isStatsHour(key) : isStatsDay(key);
+}
+
 /** The runs started from `from` to `to` (local days, inclusive) and everything they did. */
 export interface StatsView {
   from: string;

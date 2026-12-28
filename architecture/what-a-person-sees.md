@@ -119,13 +119,14 @@ Its screens:
   the list on the left holds the backlog's milestones newest first, by number whatever their status, each with its status icon, and its `+ New` opens the Planner;
   picking a milestone in the list opens it without scrolling the list or the page, and the Planner chat's message box takes no focus on its own;
 - **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen as a drawer over the page, on one conversation; the chat's own read carries the backlog's latest events and the names of the tasks they and the messages name, so the panel never reads the task list, and a planner message sent live carries the names of the tasks it offers or proposes; a task's or a run's page adds that task to the message as a chip; the chat shows a turn at work and where each of the person's messages stands, and each decision as a small grey `planner decided:` line among the messages;
-- **Stats, Settings, Connections:** Stats has two tabs, `Overview` and `Checks and CI`, at `/stats` and `/stats/checks`, and a tab change keeps the query words, the header's `in` among them.
+- **Stats, Settings, Connections:** Stats has one period at `/stats`, and its `Checks and CI` tab is at `/stats/checks`, where a tab change keeps the query words, the header's `in` among them.
+  The `range` word of the URL (`1d`, `7d`, `30d` or `all`, `30d` by default) picks the period, and its seven figures show the period before beside them except for All time.
+  The figure, spend, back, sort, order and the picked day (`at`) are URL words too, and each choice is one history entry.
+  The page watches the live socket for its range and time zone, and the server answers with the whole page of that range, then sends only the parts that change.
+  The rows of All runs hold the first ten by cost on the page; any other choice reads `GET /stats/runs`, and reads again whenever the watched answer changes.
+  A watched answer holds the figures of each period in `HeldPeriods`, one copy for each window and slot, and a change of a run drops only the copies of the windows its times fall in.
+  A running run's spend, estimate or state reads no period again.
   The Checks and CI tab shows the backlog chosen in the header from the `checks` watch, which is sent again only when a run finishes.
-  The Overview tab opens with the range toggle, whose choice is the `range` word of the URL, and the dates the range covers, above the statistics.
-  The Stats medians (the median work and merge times of a range and of each day, and the median spend, time and returns of the tasks and of the epics) come from one database statement over the runs created in the range, one row for each day or unit.
-  A watched Stats answer holds those medians live until a run that counts ends (its end time is written, with or without a done time), moves or is taken back, or a visit ends or a spend is written for a run shown as done.
-  A running run's spend, estimate or state sends the changed table and counts with no median read.
-  The Stats runs table is read from the runs' own rows.
   Settings' Server section is read only except its Retention choice, which an admin changes; its groups, order and descriptions are those of `defaults.env`, read once through `DefaultsLayout`.
 
 **Brief & plan.**

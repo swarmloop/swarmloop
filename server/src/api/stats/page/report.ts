@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import type { StatsPage, StatsRangeWord } from '../../../contract/views/stats';
+import { Injectable, Logger } from '@nestjs/common';
+import type { StatsPage, StatsRangeWord, StatsRows, StatsRowsQuery } from '../../../contract/views/stats';
 import { Clock } from '../../../core/clock';
+import { PhaseTimes, SLOW_MS } from '../../../core/output/phase-times';
 import { localDay } from '../../../core/runtime/local-day';
 import { FigureReads, type QuarterRow } from '../../../history/kept-figures/figure-reads';
 import type { PeriodFigures } from '../../../history/stats/page/period-figures';
@@ -124,6 +125,8 @@ function titleOf(run: Named, requirements: Map<number, string>): string {
  */
 @Injectable()
 export class StatsPageReport {
+  private readonly logger = new Logger(StatsPageReport.name);
+
   constructor(
     private readonly figures: FigureReads,
     private readonly pages: StatsPageRepository,
@@ -135,30 +138,40 @@ export class StatsPageReport {
   /** The page of a range for a viewer `tz` minutes behind UTC; `hold` reads a period's figures, held or direct. */
   async report(query: { range: StatsRangeWord; tz: number }, hold: PeriodRead = READ_DIRECTLY): Promise<StatsPage> {
     const { range, tz } = query;
+    const phases = new PhaseTimes(this.clock);
     const now = this.clock.now();
     const windows = periodWindows(range, tz, now);
     const { current: window } = windows;
     const { firstRunAt, plannerAt } = await this.figures.firstTimes();
     const compared = comparedOf(windows, earliestOf([firstRunAt, plannerAt]));
-    const stalls = await this.stats.stallsSince(windows.from === null ? null : window.fromUtc);
+    const stalls = await phases.time('stalls', () =>
+      this.stats.stallsSince(windows.from === null ? null : window.fromUtc),
+    );
     const from =
       windows.from ??
       localDay(earliestOf([firstRunAt, plannerAt, ...stalls.map(({ startedAt }) => startedAt)]) ?? now, tz);
-    const period = await hold('current', window, () => this.pages.periodFigures(window));
-    const quarters = await this.figures.quarters({ from: windows.from ?? undefined, tzOffset: tz, unit: window.unit });
+    const period = await phases.time('period', () => hold('current', window, () => this.pages.periodFigures(window)));
+    const quarters = await phases.time('quarters', () =>
+      this.figures.quarters({ from: windows.from ?? undefined, tzOffset: tz, unit: window.unit }),
+    );
     const previousWindow = compared ? windows.previous : null;
     const before =
-      previousWindow && (await hold('previous', previousWindow, () => this.pages.periodFigures(previousWindow)));
+      previousWindow &&
+      (await phases.time('previous', () =>
+        hold('previous', previousWindow, () => this.pages.periodFigures(previousWindow)),
+      ));
     const spend = keptBucketsOf(quarters, { from, to: windows.to, unit: window.unit });
     const spent = totalOf(spend).usd;
     const buckets = bucketsOf(spend, period, stallCountsOf(stalls, tz, window.unit), window.unit);
-    const checks = await this.names.rename(checkCommandsOf(quarters));
-    const listed = await this.pages.runRows(
-      runRowsInputOf({ range, tz, sort: 'cost', order: 'desc', all: false }, now),
+    const checks = await phases.time('checks', () => this.names.rename(checkCommandsOf(quarters)));
+    const listed = await phases.time('runs', () =>
+      this.pages.runRows(runRowsInputOf({ range, tz, sort: 'cost', order: 'desc', all: false }, now)),
     );
     const dearest = period.dearestEpic ?? period.dearestRun;
-    const requirements = await this.requirementsOf([...listed.rows, ...(dearest ? [dearest] : [])]);
-    return {
+    const requirements = await phases.time('documents', () =>
+      this.requirementsOf([...listed.rows, ...(dearest ? [dearest] : [])]),
+    );
+    const page: StatsPage = {
       range,
       from,
       to: windows.to,
@@ -197,6 +210,16 @@ export class StatsPageReport {
       },
       rows: statsRowsOf(listed, requirements),
     };
+    if (phases.took() > SLOW_MS) {
+      this.logger.warn(`GET /stats took ${phases.took()} ms: ${phases.line()}`);
+    }
+    return page;
+  }
+
+  /** The run rows of a query: the sort and order asked, the first ten or all, and a picked bucket; titled as the run list titles them. */
+  async rows(query: StatsRowsQuery): Promise<StatsRows> {
+    const found = await this.pages.runRows(runRowsInputOf(query, this.clock.now()));
+    return statsRowsOf(found, await this.requirementsOf(found.rows));
   }
 
   /** The requirements of the runs whose titles are not stored, in one read; none is sent when every title is stored. */

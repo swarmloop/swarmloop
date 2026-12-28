@@ -1315,25 +1315,6 @@
         }
       }
     ],
-    [
-      "stats",
-      {
-        "days": 0,
-        "part": {
-          "changed": {
-            "agents": [
-              {
-                "count": 9,
-                "name": "claude",
-                "tokens": 15520,
-                "usd": 1.68
-              }
-            ]
-          },
-          "removed": []
-        }
-      }
-    ],
     ["delivered", null],
     ["delivered", null],
     ["delivered", null],

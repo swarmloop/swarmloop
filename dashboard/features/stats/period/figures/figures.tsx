@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
 import type { StatsFigure, StatsPage, StatsRangeWord } from '@contract/views/stats';
-import { CHART, MONO } from '../../charts/chart-parts';
+import { CHART, MONO } from './chart-parts';
 import { wholeShare, wholeUsd } from '../../format';
 import { count, hoursMinutes, money } from '../../../../lib/format/format';
 
@@ -44,7 +44,7 @@ export const FIGURES: Record<StatsFigure, FigureInfo> = {
   stalls: { label: 'Server stalls', color: CHART.failed, bucket: 'stalls', format: count, worse: 'higher' },
 };
 
-const ORDER: StatsFigure[] = ['spent', 'tasks', 'epics', 'task-cost', 'task-time', 'first-try', 'stalls'];
+export const FIGURE_ORDER: StatsFigure[] = ['spent', 'tasks', 'epics', 'task-cost', 'task-time', 'first-try', 'stalls'];
 
 /** The figure of the period before, under the value: `yesterday` for one day, else `previous N days`. */
 function previousLabel(range: StatsRangeWord): string {
@@ -106,7 +106,7 @@ export function Figures({
         gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)', lg: 'repeat(7, 1fr)' },
       }}
     >
-      {ORDER.map((figure) => {
+      {FIGURE_ORDER.map((figure) => {
         const info = FIGURES[figure];
         const { value, previous } = figures[figure];
         const isPicked = figure === selected;

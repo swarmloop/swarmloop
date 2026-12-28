@@ -73,11 +73,19 @@ export class LivePublisher {
       if (changes.length > 0 || backlogChanges.length > 0) {
         await phases.time('backlogs', () => this.publishBacklogs(batch));
       }
-      if (changes.length > 0 || backlogChanges.length > 0) {
-        await inOperation({ kind: 'live', name: 'live stats' }, () => this.statsPush.refresh(changes, backlogChanges));
-      }
-      if (this.changes.hasBaseline() && (keys.length > 0 || backlogChanges.length > 0)) {
-        await phases.time('overview', () => this.overviewPush.refresh(this.changes.view(), changes, backlogChanges));
+      const statsDue = changes.length > 0 || backlogChanges.length > 0;
+      const overviewDue = this.changes.hasBaseline() && (keys.length > 0 || backlogChanges.length > 0);
+      if (statsDue || overviewDue) {
+        // One view of the run list for the batch, shared by the Stats and the Overview refresh.
+        const view = this.changes.view();
+        if (statsDue) {
+          await inOperation({ kind: 'live', name: 'live stats' }, () =>
+            this.statsPush.refresh(changes, backlogChanges, view.runs),
+          );
+        }
+        if (overviewDue) {
+          await phases.time('overview', () => this.overviewPush.refresh(view, changes, backlogChanges));
+        }
       }
       if (phases.took() > SLOW_MS) {
         const named = movedKeys.join(', ');

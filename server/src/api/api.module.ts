@@ -37,7 +37,8 @@ import { SettingsController } from './system/settings.controller';
 import { SettingsService } from './system/settings.service';
 import { StatsController } from './stats/stats.controller';
 import { StatsPush } from './stats/push';
-import { StatsReport } from './stats/report';
+import { StatsPageReport } from './stats/page/report';
+import { CheckNames } from './stats/page/check-names';
 import { DoneFigures } from './overview/done-figures';
 import { LivePush } from './overview/live-push';
 import { OverviewController } from './overview/overview.controller';
@@ -114,7 +115,8 @@ import { RequestTiming } from './request/timing';
     SettingsService,
     CommandHandlers,
     RunUsageReader,
-    StatsReport,
+    StatsPageReport,
+    CheckNames,
     StatsPush,
     LiveGateway,
     RemoteListService,

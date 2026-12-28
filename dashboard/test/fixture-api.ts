@@ -7,6 +7,7 @@ import type { BacklogFiguresView } from '@contract/backlog/figures';
 import type { BacklogChatView } from '@contract/backlog/chat';
 import type { RepositoryMainView } from '@contract/views/repository-main';
 import type { ReadinessView } from '@contract/views/readiness';
+import type { StatsRangeWord } from '@contract/views/stats';
 import type * as RunFixtures from './fixtures/run-fixtures';
 import type * as RunSteps from './fixtures/run-steps';
 
@@ -24,19 +25,19 @@ const READINESS: ReadinessView = {
 const ME: MeView = { user: 'fixture', provider: 'fixture', avatarUrl: null, version: 'ae0a069', sourceUrl: null };
 
 async function buildFixtures() {
-  const [overview, picture, runs, base, { listedRuns }] = await Promise.all([
+  const [overview, picture, runs, { listedRuns }, stats] = await Promise.all([
     import('./fixtures/overview-fixtures'),
     import('./fixtures/overview-picture'),
     import('./fixtures/runs-page'),
-    import('./fixtures/fixtures'),
     import('./fixtures/listed-runs'),
+    import('./fixtures/stats-answers'),
   ]);
   const rows = [
     overview.workingRun('run-working'),
     overview.questionRun('run-question'),
     overview.mergedRun('run-merged'),
   ];
-  return { overview, picture, runs, base, rows, listed: listedRuns() };
+  return { overview, picture, runs, rows, listed: listedRuns(), stats };
 }
 
 let built: ReturnType<typeof buildFixtures> | undefined;
@@ -75,6 +76,11 @@ const ok = (body: unknown): Answer => ({ status: 200, body });
 
 type Fixtures = Awaited<ReturnType<typeof fixtures>>;
 
+/** The range a `stats` request names; the default range when it names none. */
+function rangeOf(search: URLSearchParams): StatsRangeWord {
+  return (search.get('range') ?? '30d') as StatsRangeWord;
+}
+
 function runsAnswer(runs: Fixtures['runs'], listed: Fixtures['listed'], search: URLSearchParams): Answer {
   return ok(runs.runsPage(listed, runs.queryOf(search)));
 }
@@ -82,13 +88,15 @@ function runsAnswer(runs: Fixtures['runs'], listed: Fixtures['listed'], search: 
 function overviewAnswer(
   pathname: string,
   search: URLSearchParams,
-  { overview, picture, runs, base, rows, listed }: Fixtures,
+  { overview, picture, runs, rows, listed, stats }: Fixtures,
 ): Answer | undefined {
   switch (pathname) {
     case '/runs':
       return runsAnswer(runs, listed, search);
     case '/stats':
-      return ok(base.statsView());
+      return ok(stats.statsPageOf(rangeOf(search)));
+    case '/stats/runs':
+      return ok(stats.statsRowsAnswer(search));
     case '/overview':
       return ok(picture.overviewPictureView());
     case `/runs/${rows[2].key}`:

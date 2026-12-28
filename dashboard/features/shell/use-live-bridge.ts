@@ -9,6 +9,7 @@ import type { LiveBacklog } from '@contract/backlog/chat';
 import type { LiveFlow, LiveLog, LiveStats, ViewPart, WatchAck } from '@contract/views/live';
 import { applyFlowPart, applyViewPart } from '@contract/views/live-parts';
 import type { OverviewView } from '@contract/views/overview/period';
+import type { StatsRangeWord } from '@contract/views/stats';
 import type { RunsQuery } from '@contract/views/run-list';
 import type { ServerState } from '@contract/states/server-pause';
 import { LiveContext, type LiveSnapshot, type LiveStore } from './live/bridge-hooks';
@@ -75,7 +76,7 @@ function createStore(): LiveStore {
   };
   let watched: string | null = null;
   let overviewQuery: { tz: number } | null = null;
-  let statsQuery: { days: number; tz: number } | null = null;
+  let statsQuery: { range: StatsRangeWord; tz: number } | null = null;
   const watches = new HeldWatches();
   const rows = new RunRowsLive((query) => watches.holds('runs', query));
   // The watches asked for and not answered yet: the document stays busy while any is left.
@@ -142,8 +143,8 @@ function createStore(): LiveStore {
       overviewQuery = null;
       send('overview', null);
     },
-    watchStats(days, tz) {
-      statsQuery = { days, tz };
+    watchStats(range, tz) {
+      statsQuery = { range, tz };
       update({ statsFailed: null });
       send('stats', statsQuery);
     },
