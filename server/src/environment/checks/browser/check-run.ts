@@ -11,9 +11,10 @@ import { leaseHosts } from '../../screens/lease-hosts';
 import { repositoryScreens } from '../../screens/repository-screens';
 import { serveOn, type Served } from '../../screens/serve-container';
 import { signInOf } from '../../screens/sign-in';
-import { checkServicesInput, serviceNames } from '../../services/check-input';
+import { checkServicesInput, selectedServices, serviceNames } from '../../services/check-input';
 import { ServicesFailed } from '../../services/failed';
 import type { ProjectServices, ServicesScope } from '../../services/with-services';
+import type { CheckEntry } from '../../image/manifest-types';
 import type { ShellInput } from '../../project/shell-launch';
 import type { CheckedRepo, CheckOutcome, EnvironmentInput } from '../../project/types';
 import { withBrowserEndpoint } from './cdp-endpoint';
@@ -34,6 +35,8 @@ export interface BrowserCheckDeps {
 export interface BrowserEntry {
   row: CheckCommandEntity;
   artifacts?: string;
+  /** The check's entry in the manifest, which names the services it selects. */
+  check: CheckEntry;
   /** The number of the check's place, which its app's build and serve containers run in. */
   place?: number;
   /** The cores of the check's place, which its services and its app run on. */
@@ -82,6 +85,7 @@ async function inContext(
               cpuSlice: entry.cpuSlice ?? null,
               start: entry.start,
               peaks: input.peaks,
+              selected: selectedServices(repo.prepared, entry.check),
             }),
             network,
           },
@@ -107,7 +111,10 @@ async function inContext(
             ...(entry.place !== undefined
               ? { checkPlace: { place: entry.place, cpuSlice: entry.cpuSlice ?? null } }
               : {}),
-            services: scope ? serviceNames(repo.prepared) : undefined,
+            // Only a service that started can answer for `screens.url`: a name the selection left out has no container.
+            services: scope
+              ? serviceNames(repo.prepared).filter((name) => scope.launch.hosts.includes(name))
+              : undefined,
           },
           (app) => inBrowser(deps, input, repo, screens, { app, hosts: lease.allowed, network, scope }, run),
         ),

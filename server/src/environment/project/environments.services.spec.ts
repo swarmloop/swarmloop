@@ -208,6 +208,43 @@ describe('ProjectEnvironments checks', () => {
       expect((recorded.commands as string[]).sort()).toEqual(['npm run lint', 'npm test']);
     });
 
+    it('starts for each check the services it selects, and a rerun starts those of its check', async () => {
+      const beside = servicesFakes();
+      const checks = [{ run: 'npm test', services: [] }, { run: 'npm run lint', services: ['cache'] }, 'npm run build'];
+      const config = { ...manifest, checks, services: { compose: 'compose.yaml', use: { db: {}, cache: {} } } };
+      const { service, input, spawned } = setup({ writes: true, beside, config });
+      const repo = basename(input.mounts[0].hostPath);
+      await service.prepare(input);
+      writeFiles(input.mounts[0].hostPath, manifestFile(config));
+      await service.check(input);
+      // The check with an empty list starts nothing; the listed one starts only its service, and the one without the key all.
+      expect(beside.started.map((item) => item.selected).sort()).toEqual([['cache'], ['db', 'cache']]);
+      expect(spawned.find((launch) => launch.project?.shell === 'npm test')?.network).toBeUndefined();
+      expect(spawned.find((launch) => launch.project?.shell === 'npm run lint')?.network).toBe('swarmloop-check-r1-1');
+      await service.rerun(input, [{ repo, command: 'npm run lint', tail: '' }]);
+      expect(beside.started.at(-1)?.selected).toEqual(['cache']);
+    });
+
+    it('says a services failure once for the checks that selected services, and not for a check that lists none', async () => {
+      const beside = servicesFakes(
+        (started) =>
+          new ServicesFailed('service cache did not start:\ndocker output', 'cache', {
+            repository: basename(started.repo.path),
+            commit: started.repo.commit,
+            path: 'compose.yaml',
+          }),
+      );
+      const checks = [{ run: 'npm test', services: [] }, { run: 'npm run lint', services: ['cache'] }, 'npm run build'];
+      const config = { ...manifest, checks, services: { compose: 'compose.yaml', use: { db: {}, cache: {} } } };
+      const { service, input } = setup({ writes: true, beside, config });
+      await service.prepare(input);
+      writeFiles(input.mounts[0].hostPath, manifestFile(config));
+      const error = (await service.check(input).catch((caught: unknown) => caught)) as RequiredCheckFailed;
+      expect(error).toBeInstanceOf(RequiredCheckFailed);
+      expect(error.failed?.map((item) => item.command).sort()).toEqual(['npm run build', 'npm run lint']);
+      expect(error.message.split('service cache did not start')).toHaveLength(2);
+    });
+
     it('runs a command that failed again beside the services of the changed files', async () => {
       const beside = servicesFakes();
       const { service, input, spawned } = setup({ writes: true, beside, config: { ...manifest, services } });

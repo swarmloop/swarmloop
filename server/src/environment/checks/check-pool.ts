@@ -51,14 +51,16 @@ interface PlaceAt {
 }
 
 /** The entry of the project's config that a row runs. */
-function entryOf(repo: CheckedRepo, row: CheckCommandEntity): CheckEntry | undefined {
+export function entryOf(repo: CheckedRepo, row: CheckCommandEntity): CheckEntry | undefined {
   return repo.prepared.record.config.checks.find((item) => checkRun(item) === row.command);
 }
 
 /** The browser entry of a row, or undefined for a check without `browser`. */
 function browserEntryOf(repo: CheckedRepo, row: CheckCommandEntity): BrowserEntry | undefined {
   const entry = entryOf(repo, row);
-  return typeof entry === 'object' && entry.browser === true ? { row, artifacts: entry.artifacts } : undefined;
+  return typeof entry === 'object' && entry.browser === true
+    ? { row, artifacts: entry.artifacts, check: entry }
+    : undefined;
 }
 
 /** Gigabytes with at most one decimal and no trailing `.0`. */
@@ -207,7 +209,7 @@ export class CheckPool {
     queued: Promise<void>,
     othersEnded?: Promise<unknown>,
   ): Promise<CheckOutcome | null> {
-    const memory = checkNeed(this.deps.needs, repo, row.name ?? row.command);
+    const memory = checkNeed(this.deps.needs, repo, { name: row.name ?? row.command, entry: entryOf(repo, row) });
     const inPlace = (ready?: Promise<unknown>) =>
       this.withPlace(
         input,
@@ -335,7 +337,7 @@ export class CheckPool {
             this.deps,
             input,
             attemptId,
-            { prepared: repo.prepared, mount: repo.mount, cpuSlice, start },
+            { prepared: repo.prepared, mount: repo.mount, cpuSlice, start, entry: entryOf(repo, row) },
             (on) => once(on && { network: on.network, services: on.services }),
           ));
     } catch (error) {

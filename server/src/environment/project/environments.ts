@@ -1,6 +1,6 @@
 import { basename } from 'path';
 import { besideServices } from '../checks/beside-services';
-import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore } from '../checks/check-pool';
+import { CheckPool, ChecksStopped, entryOf, outOfMemoryError, runOnceMore } from '../checks/check-pool';
 import { checkKeys, checkNeed } from '../checks/places/check-need';
 import { checkNames } from '../checks/check-names';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -197,7 +197,7 @@ export class ProjectEnvironments extends ProjectPreparation {
         repos.flatMap((repo) =>
           checkKeys(
             repo,
-            repo.rows.map((row) => row.name ?? row.command),
+            repo.rows.map((row) => ({ name: row.name ?? row.command, entry: entryOf(repo, row) })),
           ),
         ),
       );
@@ -245,12 +245,7 @@ export class ProjectEnvironments extends ProjectPreparation {
     const reruns = await this.rerunnable(input, failed, red);
     if (reruns.length > 0) {
       await this.deps.keptNeeds?.load(
-        reruns.flatMap(({ prepared, mount, commands }) =>
-          checkKeys(
-            { prepared, mount },
-            commands.map(({ name }) => name),
-          ),
-        ),
+        reruns.flatMap(({ prepared, mount, commands }) => checkKeys({ prepared, mount }, commands)),
       );
     }
     for (const at of reruns) {
@@ -310,10 +305,10 @@ export class ProjectEnvironments extends ProjectPreparation {
     const attemptId = input.run.activeAttempt ?? '';
     const result = await this.pool.withPlace(
       input,
-      { ...checkCores(entry), memory: checkNeed(this.deps.keptNeeds, at, name) },
+      { ...checkCores(entry), memory: checkNeed(this.deps.keptNeeds, at, { name, entry }) },
       (text) => this.live?.log({ key: input.key, step: input.step, body: `${text}\n` }),
       (place, cpuSlice, start) =>
-        besideServices(this.deps, input, attemptId, { prepared, mount, cpuSlice, start }, (on) =>
+        besideServices(this.deps, input, attemptId, { prepared, mount, cpuSlice, start, entry }, (on) =>
           runOnceMore(
             this.shellDeps(),
             { ...input, start, checkName: name, ...(on ? { network: on.network } : {}) },

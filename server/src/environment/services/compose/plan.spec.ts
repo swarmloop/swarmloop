@@ -271,6 +271,13 @@ describe('planServices', () => {
       expect(plans.map((plan) => plan.name)).toEqual(['db', 'legacy', 'nginx']);
       expect(plans[0]).not.toHaveProperty('code');
     });
+
+    it('plans the roots and the services they reach through depends_on, with the extras of use, and leaves out the rest', () => {
+      const plans = planServices(LEGACY, { legacy: { code: '/var/www', clock: true }, nginx: {} }, ['legacy']);
+      expect(plans.map((plan) => plan.name)).toEqual(['db', 'legacy']);
+      expect(plans[1]).toMatchObject({ code: '/var/www', clock: true });
+      expect(planServices(LEGACY, { nginx: {} }, [])).toEqual([]);
+    });
   });
 
   it('leaves out published host ports, networks, restart, container_name and profiles', () => {
@@ -510,7 +517,12 @@ describe('planServices', () => {
     });
 
     it('a service, even one only a dependency, whose name docker names and volumes cannot take', () => {
-      const project: ComposeProject = { services: { php_fpm: { image: 'x' }, web: { image: 'y' } } };
+      const project: ComposeProject = {
+        services: {
+          php_fpm: { image: 'x' },
+          web: { image: 'y', depends_on: { php_fpm: { condition: 'service_started' } } },
+        },
+      };
       expect(() => planServices(project, { web: {} })).toThrow(/^service php_fpm: "name" is not a service name/);
     });
 
