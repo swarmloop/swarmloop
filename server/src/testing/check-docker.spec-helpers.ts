@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
 import type { SandboxMount } from '../core/files/sandbox-mount';
-import { FakeExecChild } from '../environment/services/service-exec.spec-helpers';
+import { FakeExecChild } from '../environment/services/call/exec.spec-helpers';
 import { EGRESS_CONTAINER } from '../sandbox/containers/egress';
 import type { SandboxLaunch } from '../sandbox/launch/launch';
 import type { SandboxService } from '../sandbox/sandbox.service';

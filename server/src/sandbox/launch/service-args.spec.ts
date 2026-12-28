@@ -12,7 +12,6 @@ const context: ServiceRunContext = {
   runKey: 'PROJ-1',
   step: 'implement',
   attemptId: 'attempt-1',
-  faketimeVolume: 'swarmloop-faketime-0123456789ab',
   served: { cpuSlice: { cores: [2, 3, 4] }, cpuShares: 1024, memoryCapBytes: 2_000_000_000 },
 };
 const bare: Pick<ServicePlan, 'environment' | 'dependsOn' | 'repoMounts' | 'namedVolumes'> = {
@@ -34,7 +33,7 @@ const db: ServicePlan = {
 const legacy: ServicePlan = {
   ...bare,
   name: 'legacy',
-  source: { build: { context: '.', dockerfile: 'Dockerfile' } },
+  source: { build: { context: { path: '.' }, dockerfile: 'Dockerfile' } },
   ready: { kind: 'running' },
   code: '/var/www/html',
   clock: true,
@@ -145,6 +144,35 @@ describe.each<[string, typeof serviceRunArgs, string[]]>([
     expect(value(args, '--health-start-interval')).toBe('1s');
   });
 
+  it('gives each new key its docker flag: tmpfs once per entry, shm size, init, ulimits, platform and hostname', () => {
+    const plan: ServicePlan = {
+      ...cache,
+      tmpfs: ['/run', '/tmp:size=1m'],
+      shmSize: '64m',
+      init: true,
+      ulimits: [
+        { name: 'nofile', soft: 1024, hard: 2048 },
+        { name: 'core', soft: 0, hard: 0 },
+      ],
+      platform: 'linux/arm64',
+      hostname: 'api',
+    };
+    const args = build(plan, context);
+    expect(values(args, '--tmpfs')).toEqual(['/run', '/tmp:size=1m']);
+    expect(value(args, '--shm-size')).toBe('64m');
+    expect(args).toContain('--init');
+    expect(values(args, '--ulimit')).toEqual(['nofile=1024:2048', 'core=0:0']);
+    expect(value(args, '--platform')).toBe('linux/arm64');
+    expect(value(args, '--hostname')).toBe('api');
+  });
+
+  it('adds none of the new flags for a plan that sets none', () => {
+    const args = build(cache, context);
+    for (const flag of ['--tmpfs', '--shm-size', '--init', '--ulimit', '--platform', '--hostname']) {
+      expect(args).not.toContain(flag);
+    }
+  });
+
   it('adds --no-healthcheck when compose disables the healthcheck', () => {
     const args = build({ ...cache, healthcheck: { disabled: true } }, context);
     expect(args).toContain('--no-healthcheck');
@@ -173,18 +201,17 @@ describe.each<[string, typeof serviceRunArgs, string[]]>([
     ]);
   });
 
-  it('gives a clock service the clock file, libfaketime and both volumes read-only', () => {
+  it('gives a clock service the clock file and its FAKETIME settings, with the clock volume read-only and no library of its own', () => {
     const args = build(legacy, context);
-    expect(values(args, '--env').slice(-4)).toEqual([
+    expect(values(args, '--env').slice(-3)).toEqual([
       'FAKETIME_TIMESTAMP_FILE=/swarmloop/clock/now',
       'FAKETIME_NO_CACHE=1',
       'FAKETIME_DONT_FAKE_MONOTONIC=1',
-      'LD_PRELOAD=/swarmloop/faketime/libfaketime.so.1',
     ]);
+    expect(args.join(' ')).not.toMatch(/LD_PRELOAD|\/swarmloop\/faketime/);
     expect(values(args, '--mount')).toEqual([
       `type=volume,src=${network}-code-legacy,dst=/var/www/html,readonly=false`,
       `type=volume,src=${network}-clock,dst=/swarmloop/clock,readonly=true`,
-      'type=volume,src=swarmloop-faketime-0123456789ab,dst=/swarmloop/faketime,readonly=true',
     ]);
   });
 

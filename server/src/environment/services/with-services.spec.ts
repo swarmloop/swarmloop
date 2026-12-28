@@ -12,13 +12,16 @@ import { SERVICE_READY_WAIT_MS } from './service-start';
 import { REPO, world } from './with-services.spec-helpers';
 import { ServicesFailed } from './failed';
 import type { ServicesScope } from './with-services';
-import type { ComposeProject } from './compose-plan';
+import type { ComposeProject } from './compose/plan';
+import { imagesOf } from './compose/images';
 
-jest.mock('./call-handler');
-jest.mock('./compose-read');
+/** The first line of a services failure of the spec's start: its repository, commit and compose file, once. */
+const ORIGIN = `repository legacy, commit ${REPO.commit}, path docker-compose.yml`;
+
+jest.mock('./call/handler');
+jest.mock('./compose/read');
 jest.mock('./repository-paths');
-jest.mock('./service-images');
-jest.mock('../../sandbox/images/faketime-volume');
+jest.mock('./compose/images');
 jest.mock('../../sandbox/images/service-volumes');
 
 const NETWORK = 'swarmloop-check-PROJ-1-1';
@@ -67,13 +70,13 @@ describe('ProjectServices.withServices', () => {
         .withServices({ ...input(), network }, () => Promise.resolve())
         .catch((caught: unknown) => caught);
       expect((error as Error).message).toBe(
-        'service db did not start within 300 s\nthe end of its log:\ndatabase system is starting up',
+        `${ORIGIN}\nservice db did not start within 300 s\nthe end of its log:\ndatabase system is starting up`,
       );
       expect(elapsed()).toBeGreaterThanOrEqual(SERVICE_READY_WAIT_MS);
       expect(events.slice(-4)).toEqual([
-        `rm ${container('db')}`,
-        `rm ${container('app')}`,
-        `rm ${container('worker')}`,
+        `rm -f -v ${container('db')}`,
+        `rm -f -v ${container('app')}`,
+        `rm -f -v ${container('worker')}`,
         'volumes removed',
       ]);
     });
@@ -125,7 +128,7 @@ describe('ProjectServices.withServices', () => {
         }
         jest.advanceTimersByTime(60_000);
         expect(((await failed) as Error).message).toBe(
-          'service app did not start:\ncopying secrets/db.txt to /run/secrets/dbpass failed: docker cp did not end within 60 s and was stopped',
+          `${ORIGIN}\nservice app did not start:\ncopying secrets/db.txt to /run/secrets/dbpass failed: docker cp did not end within 60 s and was stopped`,
         );
         expect(events).toContain('cp killed');
       } finally {
@@ -179,20 +182,19 @@ describe('ProjectServices.withServices', () => {
         `named ${NETWORK}-volume-pgdata`,
         `copy ${NETWORK}-code-app of app:image:/var/www`,
         `clock ${STEADY_NOW}`,
-        'faketime ensured',
       ]) {
         expect(at(events, made)).toBeGreaterThanOrEqual(0);
         expect(at(events, made)).toBeLessThan(firstStart);
       }
     });
 
-    it('makes no faketime volume and no clock file when no service takes the clock', async () => {
+    it('makes no clock file when no service takes the clock', async () => {
       const { services, events, input, network } = world();
       const use = { db: {}, app: {}, worker: {} };
       await services.withServices({ ...input({ services: { compose: 'c.yml', use } }), network }, () =>
         Promise.resolve(),
       );
-      expect(events.some((event) => event.startsWith('clock') || event.startsWith('faketime'))).toBe(false);
+      expect(events.some((event) => event.startsWith('clock'))).toBe(false);
     });
   });
 
@@ -245,18 +247,26 @@ describe('ProjectServices.withServices', () => {
           .withServices({ ...input(), network }, () => Promise.resolve())
           .catch((caught: unknown) => caught);
         expect(error).toBeInstanceOf(ServicesFailed);
-        expect((error as Error).message).toBe(message);
+        expect((error as Error).message).toBe(`${ORIGIN}\n${message}`);
         expect(events).not.toContain(`create ${container('db')}`);
         expect(events.at(-1)).toBe('volumes removed');
       },
     );
 
-    it('is the service that did not start when the libfaketime volume cannot be made, before any volume', async () => {
-      const { services, events, input, network } = world({ faketimeFails: new SwarmloopError('image not found') });
-      await expect(services.withServices({ ...input(), network }, () => Promise.resolve())).rejects.toThrow(
-        'service app did not start:\nimage not found',
+    it('keeps the origin an image failure was given, so the line is named once', async () => {
+      const { services, input, network } = world();
+      const failed = new ServicesFailed('service db did not build:\nboom', 'db', {
+        repository: 'billing',
+        commit: 'b'.repeat(40),
+        path: 'Dockerfile',
+      });
+      jest.mocked(imagesOf).mockRejectedValueOnce(failed);
+      const error: unknown = await services
+        .withServices({ ...input(), network }, () => Promise.resolve())
+        .catch((caught: unknown) => caught);
+      expect((error as Error).message).toBe(
+        `repository billing, commit ${'b'.repeat(40)}, path Dockerfile\nservice db did not build:\nboom`,
       );
-      expect(events.filter((event) => /^(named|copy|clock|create)/.test(event))).toEqual([]);
     });
 
     it('is a failure of the call when the handler cannot bind', async () => {
@@ -265,7 +275,9 @@ describe('ProjectServices.withServices', () => {
         .withServices({ ...input(), network }, () => Promise.resolve())
         .catch((caught: unknown) => caught);
       expect(error).toBeInstanceOf(ServicesFailed);
-      expect((error as Error).message).toBe('the call into the services could not be opened:\nEADDRNOTAVAIL');
+      expect((error as Error).message).toBe(
+        `${ORIGIN}\nthe call into the services could not be opened:\nEADDRNOTAVAIL`,
+      );
       expect(events.at(-1)).toBe('volumes removed');
     });
   });
@@ -381,9 +393,9 @@ describe('ProjectServices.withServices', () => {
       const end = events.slice(at(events, 'door released'));
       expect(end).toEqual([
         ...removed,
-        `rm ${container('db')}`,
-        `rm ${container('app')}`,
-        `rm ${container('worker')}`,
+        `rm -f -v ${container('db')}`,
+        `rm -f -v ${container('app')}`,
+        `rm -f -v ${container('worker')}`,
         'volumes removed',
       ]);
     });
@@ -395,9 +407,9 @@ describe('ProjectServices.withServices', () => {
       ).rejects.toThrow('the test failed');
       expect(events.slice(at(events, 'door released'))).toEqual([
         ...removed,
-        `rm ${container('db')}`,
-        `rm ${container('app')}`,
-        `rm ${container('worker')}`,
+        `rm -f -v ${container('db')}`,
+        `rm -f -v ${container('app')}`,
+        `rm -f -v ${container('worker')}`,
         'volumes removed',
       ]);
     });
@@ -411,7 +423,7 @@ describe('ProjectServices.withServices', () => {
       );
       expect(events).not.toContain('door released');
       expect(events).not.toContain('handler closed');
-      expect(events).toContain(`rm ${container('db')}`);
+      expect(events).toContain(`rm -f -v ${container('db')}`);
       expect(events.at(-1)).toBe('volumes removed');
     });
 
@@ -452,6 +464,15 @@ describe('ProjectServices.withServices', () => {
     ])('starts nothing for %s and gives the work no scope', async (_name, config) => {
       const { services, events, input, network } = world();
       const seen = await services.withServices({ ...input({ services: config }), network }, (scope) =>
+        Promise.resolve(scope),
+      );
+      expect(seen).toBeUndefined();
+      expect(events).toEqual([]);
+    });
+
+    it('starts nothing for an empty selection, though the services are configured, and gives the work no scope', async () => {
+      const { services, events, input, network } = world();
+      const seen = await services.withServices({ ...input({ selected: [] }), network }, (scope) =>
         Promise.resolve(scope),
       );
       expect(seen).toBeUndefined();

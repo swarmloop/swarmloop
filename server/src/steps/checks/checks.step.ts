@@ -162,8 +162,10 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     const { run } = opened;
     run.attemptsChecks += 1;
     await recordReturnTree(this.documents, run, mounts);
+    // The commands the services stopped are not counted or named as the cause: the return says the services instead.
     await this.events.recordLoop(run, 'checks', run.attemptsChecks, 'required checks failed', {
-      commands: error.failed.map((failure) => failure.command),
+      commands: error.failed.filter((failure) => !failure.services).map((failure) => failure.command),
+      ...(error.failed.some((failure) => failure.services) ? { services: true } : {}),
     });
     const body = error.message;
     const issues = [issueOf('checks', 'required checks failed', body, error.failed)];

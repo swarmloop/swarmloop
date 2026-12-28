@@ -77,7 +77,7 @@ export class ServiceVolumes {
       'tar -x -C /out && chmod -R a+rwX /out',
     ]);
     const fed = await feedTar(child, tar, FILL_TIMEOUT_MS, () =>
-      this.deps.docker(['rm', '-f', fillContainer(volume)]),
+      this.deps.docker(['rm', '-f', '-v', fillContainer(volume)]),
     ).catch(async (error: unknown) => {
       if (error instanceof TarFeedTimeout) {
         throw await this.failure(

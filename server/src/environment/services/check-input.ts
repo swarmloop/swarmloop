@@ -6,6 +6,7 @@ import { CHECK_CPU_SHARES, SANDBOX_CPU_SHARES } from '../../sandbox/launch/launc
 import type { ServiceRunContext } from '../../sandbox/launch/service-args';
 import type { CpuSlice } from '../../sandbox/launch/types';
 import type { WorkNeed } from '../../sandbox/limits/work-room';
+import type { CheckEntry } from '../image/manifest-types';
 import type { PreparedEnvironment, ServicesConfig } from '../project/types';
 import type { RepositoryAt } from './repository-paths';
 
@@ -15,6 +16,8 @@ export interface ServicesInput {
   step: string;
   attemptId: string;
   services?: ServicesConfig;
+  /** The services to start, as the roots of the start: they and what they depend on. Without it, all of `services.use`. */
+  selected?: string[];
   /** The tree under test: the repository on the server and the commit its paths and builds are read at. */
   repo: RepositoryAt;
   /** The cores, weight and memory of what the services serve. They take none of their own. */
@@ -41,8 +44,10 @@ export function checkServicesInput(at: {
   start?: string;
   /** Where the samples of the service containers are noted for the visit. */
   peaks?: WorkPeaks;
+  /** The services to start, from `selectedServices`. Without it, all of them. */
+  selected?: string[];
 }): ServicesInput {
-  const { key, step, attemptId, prepared, mount, cpuSlice, start, peaks } = at;
+  const { key, step, attemptId, prepared, mount, cpuSlice, start, peaks, selected } = at;
   return {
     key,
     step,
@@ -52,6 +57,7 @@ export function checkServicesInput(at: {
     served: { cpuSlice, cpuShares: cpuSlice ? CHECK_CPU_SHARES : SANDBOX_CPU_SHARES },
     ...(start !== undefined ? { start } : {}),
     ...(peaks ? { peaks } : {}),
+    ...(selected ? { selected } : {}),
   };
 }
 
@@ -75,4 +81,14 @@ export function needWithServices(
 /** The names of the services a prepared environment starts beside a check: the hosts `screens.url` may name. */
 export function serviceNames(prepared: PreparedEnvironment): string[] {
   return Object.keys(prepared.services?.config.use ?? {});
+}
+
+/**
+ * The services a check's entry selects: the names of `services` it lists that `use` still holds, or all of `use` when
+ * the entry has no `services` key. A name the head has dropped from `use` is not selected.
+ */
+export function selectedServices(prepared: PreparedEnvironment, entry?: CheckEntry): string[] {
+  const names = serviceNames(prepared);
+  const listed = typeof entry === 'object' ? entry.services : undefined;
+  return listed === undefined ? names : names.filter((name) => listed.includes(name));
 }

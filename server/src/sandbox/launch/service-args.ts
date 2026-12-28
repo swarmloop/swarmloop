@@ -6,7 +6,6 @@ import { serviceVolumeMount } from './args';
 import { PROJECT_PIDS, runLabels } from './launch';
 import {
   CLOCK_PATH,
-  FAKETIME_LIBRARY,
   clockVolume,
   codeVolume,
   namedVolume,
@@ -16,11 +15,27 @@ import {
 } from './service-names';
 import type { CpuSlice } from './types';
 
+/** A build context: a path of the repository at the commit under test, or a git address with a full commit. */
+export type BuildSource = { path: string } | { address: string };
+
+/** A build as the plan takes it from compose: the main context and Dockerfile, and the build's named contexts. */
+export interface ServiceBuild {
+  context: BuildSource;
+  dockerfile: string;
+  args?: Record<string, string>;
+  target?: string;
+  /** Named contexts: a BuildSource, or the name of a docker image (`docker-image://`) without its scheme. */
+  contexts?: Record<string, BuildSource | { image: string }>;
+  /** The checkout whose files the build gets from `commit`, as a named context of the same name. */
+  repository?: string;
+  commit?: string;
+}
+
 /** What the launch of a service takes from the compose file and from its entry in `.swarmloop.json`. */
 export interface ServicePlan {
   name: string;
-  /** An image to pull, or a build: the context and Dockerfile as repository paths, in the repository at the commit when both are set. */
-  source: { image: string } | { build: { context: string; dockerfile: string; repository?: string; commit?: string } };
+  /** An image to pull, or a build of the repository under test at its commit. */
+  source: { image: string } | { build: ServiceBuild };
   environment: Record<string, string>;
   command?: string[];
   entrypoint?: string[];
@@ -49,6 +64,14 @@ export interface ServicePlan {
   code?: string;
   /** The service takes the clock file. */
   clock?: boolean;
+  /** tmpfs mounts, each `path[:options]`, one `--tmpfs` each. */
+  tmpfs?: string[];
+  shmSize?: string;
+  /** Run an init process as PID 1; set only when compose says so. */
+  init?: true;
+  ulimits?: { name: string; soft: number; hard: number }[];
+  platform?: string;
+  hostname?: string;
 }
 
 /** What the launch of a service takes from the step or check it serves. */
@@ -59,8 +82,6 @@ export interface ServiceRunContext {
   runKey: string;
   step: string;
   attemptId: string;
-  /** The volume that holds libfaketime. */
-  faketimeVolume: string;
   /** The cores, weight and memory of the check or step the service serves. A service takes none of its own. */
   served: { cpuSlice: CpuSlice | null; cpuShares: number; memoryCapBytes?: number };
 }
@@ -69,7 +90,6 @@ const CLOCK_ENV = [
   { name: 'FAKETIME_TIMESTAMP_FILE', value: CLOCK_PATH },
   { name: 'FAKETIME_NO_CACHE', value: '1' },
   { name: 'FAKETIME_DONT_FAKE_MONOTONIC', value: '1' },
-  { name: 'LD_PRELOAD', value: FAKETIME_LIBRARY },
 ];
 
 function serviceEnvArgs(service: ServicePlan): string[] {
@@ -79,6 +99,18 @@ function serviceEnvArgs(service: ServicePlan): string[] {
     ...(service.clock ? CLOCK_ENV : []),
   ];
   return env.flatMap((item) => ['--env', `${item.name}=${item.value}`]);
+}
+
+/** The flags of the compose keys that are plain docker flags: each is given only when the plan sets it. */
+function optionArgs(service: ServicePlan): string[] {
+  return [
+    ...(service.tmpfs ?? []).flatMap((mount) => ['--tmpfs', mount]),
+    ...(service.shmSize === undefined ? [] : ['--shm-size', service.shmSize]),
+    ...(service.init ? ['--init'] : []),
+    ...(service.ulimits ?? []).flatMap(({ name, soft, hard }) => ['--ulimit', `${name}=${soft}:${hard}`]),
+    ...(service.platform === undefined ? [] : ['--platform', service.platform]),
+    ...(service.hostname === undefined ? [] : ['--hostname', service.hostname]),
+  ];
 }
 
 /** The health flags of compose's healthcheck. A CMD test is quoted into the shell string `--health-cmd` takes. */
@@ -118,10 +150,7 @@ function serviceMountArgs(service: ServicePlan, ctx: ServiceRunContext): string[
     mounts.push(serviceVolumeMount(codeVolume(ctx.network, service.name), service.code, false));
   }
   if (service.clock) {
-    mounts.push(
-      serviceVolumeMount(clockVolume(ctx.network), posix.dirname(CLOCK_PATH), true),
-      serviceVolumeMount(ctx.faketimeVolume, posix.dirname(FAKETIME_LIBRARY), true),
-    );
+    mounts.push(serviceVolumeMount(clockVolume(ctx.network), posix.dirname(CLOCK_PATH), true));
   }
   return mounts.flatMap((mount) => ['--mount', mount]);
 }
@@ -156,6 +185,7 @@ function serviceArgs(verb: ['run', '-d'] | ['create'], service: ServicePlan, ctx
     ...(service.user === undefined ? [] : ['--user', service.user]),
     ...(service.workingDir === undefined ? [] : ['--workdir', service.workingDir]),
     ...(service.entrypoint === undefined ? [] : ['--entrypoint', service.entrypoint[0] ?? '']),
+    ...optionArgs(service),
     ...healthArgs(service.healthcheck),
     ...serviceEnvArgs(service),
     ...serviceMountArgs(service, ctx),

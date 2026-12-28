@@ -21,7 +21,7 @@ Give one of these; swarmloop reads the first it finds on the committed branch:
    | `image` | The image to work in. Give this or `dockerfile`, not both. |
    | `dockerfile` | A file under `.swarmloop/` that builds the image, with `.swarmloop/` as its build context. |
    | `setup` | One command that installs dependencies. Optional. |
-   | `checks` | Commands the agent must run and see pass before it finishes. Optional. Each entry is a command string, or `{ "run", "name"?, "paths"?, "browser"?, "artifacts"?, "cores"?, "browserCores"? }`: `name` is the short name the dashboard shows, `paths` are git pathspecs relative to the repository, and a command with `paths` runs only when the run's change touches them or the last return named it. A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`; so is a command without `paths` that passed earlier in the run on the very same tree. A change to `services` or to the compose file they name runs the command again, even when its `paths` are untouched. `"browser": true` makes it a browser check (see below); `artifacts` is the folder it writes screenshots, videos, traces and reports to, `test-results/` by default for a browser check; any check may name one. `cores` is the cores the command uses, four when absent, and all of Docker's CPUs when it is more than Docker has. `browserCores` is the cores a browser check's browser uses on the renderer while it runs, two when absent, and only for a check with `"browser": true`. |
+   | `checks` | Commands the agent must run and see pass before it finishes. Optional. Each entry is a command string, or `{ "run", "name"?, "paths"?, "browser"?, "artifacts"?, "cores"?, "browserCores"? }`: `name` is the short name the dashboard shows, `paths` are git pathspecs relative to the repository, and a command with `paths` runs only when the run's change touches them or the last return named it. A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`; so is a command without `paths` that passed earlier in the run on the very same tree. A change to `services` or to the compose file they name runs the command again, even when its `paths` are untouched. `"browser": true` makes it a browser check (see below); `artifacts` is the folder it writes screenshots, videos, traces and reports to, `test-results/` by default for a browser check; any check may name one. `cores` is the cores the command uses, four when absent, and all of Docker's CPUs when it is more than Docker has. `browserCores` is the cores a browser check's browser uses on the renderer while it runs, two when absent, and only for a check with `"browser": true`; `services` lists the services of `services.use` the command needs, `[]` starts none, and without the key all of them start. |
    | `docs` | Git pathspecs of the documentation files. Optional. |
    | `cache` | Absolute paths below `/home/sandbox/` that survive between runs, such as a package-manager cache. |
    | `network` | `registries` (default): the agent may install and upgrade packages itself. `setup`: only the setup reaches the registries, and the agent gets the model API alone. Choose `setup` when dependencies should change only by hand. Optional. |
@@ -56,6 +56,8 @@ How it runs:
   Checks and agents share one line order for the memory, so a large start gets its room though small ones keep coming.
   All of them run: a failure does not stop the others.
   When any failed, one return lists every failed command with its repository, exit code and the last lines of its output, and the run goes back to `implement`.
+  A services failure is said once, first in the return, with its service, its repository, its commit, its path (the Dockerfile of a build, else the compose file) and docker's output.
+  No command is named as its cause: each command that needed the services is in the return, and implement runs each of them again.
   The full output of every command is kept in the data volume under `data/`, and its CPU and memory are sampled like the agent's.
 - A command without a `name` is shown by a short label made from it (at most 24 characters), unique within the repository.
   A command with `paths` runs only when the run's diff against its base touches one of them; otherwise it is skipped with `no change under <paths>`, except when the last return named it.
@@ -225,32 +227,45 @@ The services are described in the repository's own compose file.
 }
 ```
 
-The server reads the file with `docker-compose config` in a container with no network, and starts only the services named in `use`.
+The server reads the file with `docker-compose config` in a container with no network, and starts only the services named in `use`, with the services they depend on, and a check starts only the ones its entry selects.
 `use` adds what compose has no word for: `code`, the path at which the service sees its throwaway copy, `clock`, which gives the service the clock file, and `repository` with `commit` for a system of another repository of the run, which the run's own repositories name and no other checkout of the server can be.
 
 When they start and end:
 
 - The services start before each check, browser check, screens capture and implementing agent, on a network of that step or check, under their names.
+- A check starts the services its entry names in `services`, and none when the list is empty; a check without the key starts all of `use`.
+- A screens capture and the implementing agent start all of `use`.
 - They are removed when it ends, also when it fails.
 
 What the server takes from the compose file:
 
 - `image` or `build`, `environment`, `command`, `entrypoint`, `user` and `working_dir`.
+- The build's `args`, `target` and `additional_contexts`, and the service's `platform` for its build and its pull.
+- A build runs with BuildKit (`docker buildx build --load`), so a server run outside its image needs the buildx plugin on its docker client.
+- A build's path context comes from the commit under test, a git address needs a full commit, `docker-image://` is allowed in `additional_contexts`, and anything else is refused.
+- With `repository` and `commit` in `use`, the named context of that repository is its checkout at that commit, in place of an `additional_contexts` entry of the same name, while the main context and the Dockerfile stay with the repository that holds the compose file.
 - The order of `depends_on`.
 - Readiness: a healthcheck that is healthy, else a container port of `ports` or `expose` that answers, else running and not exited.
 - A bind mount of the repository, which comes from the commit under test.
 - Named volumes, which are new for each step or check.
+- `tmpfs`, `shm_size`, `init`, `ulimits`, `platform` and `hostname`, each as its plain docker flag.
+- A mount, a tmpfs entry, a secret or a config exactly at the clock directory or the code path is left out, because the server mounts those itself.
+- A repository folder exactly at the code path stays, because it fills the copy, and a mount inside the code path stays too.
 
 What the server leaves out:
 
-- Published host ports, networks, `restart`, `container_name` and `profiles`.
+- Published host ports, `networks`, `restart`, `container_name`, `profiles`, `labels`, `logging`, `deploy`, `pull_policy` and `x-` keys.
+- `env_file` and `label_file`, which compose has already merged into `environment` and `labels`.
 
 What the server refuses, naming the service and the key:
 
 - A mount outside the repository and the Docker socket.
 - `privileged`, `cap_add`, `devices`, `network_mode`, `pid` and `ipc`.
 - `secrets` and `configs` outside the repository.
+- A mount inside the clock directory, which docker cannot create under the read-only clock.
+- A named volume's `subpath` or `nocopy` at any other path, which the run does not carry out.
 - A variable with neither a value nor a default.
+- Any other key with a value, and a build key other than `context`, `dockerfile`, `args`, `target` and `additional_contexts`.
 
 How a service runs:
 
@@ -283,5 +298,5 @@ A test changes a service's code by editing the copy and restarting the service.
 ### The clock
 
 `/swarmloop/clock/now` starts at `SWARMLOOP_NOW`, in the form `@YYYY-MM-DD HH:MM:SS`.
-The project's container writes it, and a service with `clock` reads it through libfaketime, with no change to its image.
+The project's container writes it, and a service with `clock` reads it through the faketime library of its own image: its Dockerfile installs the faketime package of its own distribution and sets `LD_PRELOAD`, and a `clock` service with no `LD_PRELOAD` in its image or compose file is refused.
 A program that does not take its time from the C library is not moved by it: a Go program, or a legacy that takes its time from its database.

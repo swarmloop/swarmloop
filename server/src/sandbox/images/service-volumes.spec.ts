@@ -229,7 +229,7 @@ describe('ServiceVolumes.fillFromTar', () => {
       jest.advanceTimersByTime(5 * 60_000);
       expect(child.killed).toBe(1);
       expect(((await failed) as SwarmloopError).message).toContain('did not end within 5 minutes');
-      expect(calls).toContainEqual(['rm', '-f', 'swarmloop-check-a-1-code-web-fill']);
+      expect(calls).toContainEqual(['rm', '-f', '-v', 'swarmloop-check-a-1-code-web-fill']);
     } finally {
       jest.useRealTimers();
     }

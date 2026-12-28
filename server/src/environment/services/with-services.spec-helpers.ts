@@ -14,22 +14,20 @@ import type { CheckoutRepository } from '../../history/accounts/checkout.reposit
 import type { CheckNetwork, CheckNetworks } from '../../sandbox/containers/check-network';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { RunningWork } from '../../sandbox/containers/running-work';
-import { FaketimeVolume } from '../../sandbox/images/faketime-volume';
 import { ServiceVolumes } from '../../sandbox/images/service-volumes';
 import { WorkRoom } from '../../sandbox/limits/work-room';
 import type { SandboxService } from '../../sandbox/sandbox.service';
-import { openCallHandler } from './call-handler';
-import type { ComposeProject } from './compose-plan';
-import { readCompose } from './compose-read';
+import { openCallHandler } from './call/handler';
+import type { ComposeProject } from './compose/plan';
+import { readCompose } from './compose/read';
 import { pathKind, withFileTar, withFolderTar } from './repository-paths';
-import { FakeExecChild } from './service-exec.spec-helpers';
-import { imagesOf } from './service-images';
+import { FakeExecChild } from './call/exec.spec-helpers';
+import { imagesOf } from './compose/images';
 import type { ServicesInput } from './check-input';
 import { ProjectServices } from './with-services';
 
 export const REPO = { path: '/work/checkouts/legacy', commit: 'a'.repeat(40) };
 export const SERVED = { cpuSlice: null, cpuShares: 1024 };
-const FAKETIME = 'swarmloop-faketime-0123456789ab';
 
 /** db is healthy after a probe, app answers on 8080 after db, worker has no port and runs after app. */
 export const PROJECT: ComposeProject = {
@@ -72,7 +70,7 @@ export interface WorldOptions {
   copyFails?: string;
   /** `docker cp` of a file never ends, until it is killed. */
   copyHangs?: boolean;
-  /** The `docker rm -f` of a container fails. */
+  /** The `docker rm -f -v` of a container fails. */
   removeFails?: boolean;
   /** AGENTS_PARALLEL: one by default. */
   parallel?: number;
@@ -86,8 +84,6 @@ export interface WorldOptions {
   repos?: string;
   /** This volume call fails with this error. */
   volumeFails?: { call: 'fillFromTar' | 'createNamed' | 'createCopy' | 'createClock'; error: Error };
-  /** The faketime volume cannot be made. */
-  faketimeFails?: Error;
   /** The call handler cannot bind. */
   handlerFails?: Error;
 }
@@ -137,7 +133,7 @@ export function world(options: WorldOptions = {}) {
     } else if (args[0] === 'exec') {
       events.push(`probe ${args.at(-2)} ${args.at(-1)}`);
     } else if (args[0] === 'rm') {
-      events.push(`rm ${container}`);
+      events.push(args.join(' '));
       return options.removeFails ? Promise.reject(new Error('busy')) : Promise.resolve('');
     }
     return Promise.resolve('');
@@ -206,18 +202,6 @@ export function world(options: WorldOptions = {}) {
     volumeDeps.push(deps);
     return volumes as unknown as ServiceVolumes;
   });
-  jest.mocked(FaketimeVolume).mockImplementation(
-    () =>
-      ({
-        ensure: () => {
-          if (options.faketimeFails) {
-            return Promise.reject(options.faketimeFails);
-          }
-          events.push('faketime ensured');
-          return Promise.resolve(FAKETIME);
-        },
-      }) as unknown as FaketimeVolume,
-  );
   const composeRequests: unknown[] = [];
   const composeDeps: { keep: TailKeeper }[] = [];
   jest.mocked(readCompose).mockImplementation((deps, request) => {

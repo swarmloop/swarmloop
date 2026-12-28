@@ -1,4 +1,4 @@
-import { parseExecRequest, parseRestartRequest } from './call-request';
+import { parseExecRequest, parseRestartRequest } from './request';
 
 const refusal = (result: ReturnType<typeof parseExecRequest>): string => (result.ok ? '' : result.error);
 

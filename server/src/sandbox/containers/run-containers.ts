@@ -67,7 +67,7 @@ export async function attemptRunning(docker: DockerRunner, attemptId: string): P
 export async function killAttempt(docker: DockerRunner, attemptId: string): Promise<boolean> {
   try {
     for (const id of await listed(docker, ['ps', '-aq', '--filter', `label=swarmloop.attempt=${attemptId}`])) {
-      await dockerAllowingGone(docker, ['rm', '-f', id], 30_000);
+      await dockerAllowingGone(docker, ['rm', '-f', '-v', id], 30_000);
     }
     return (await attemptRunning(docker, attemptId)) === false;
   } catch {

@@ -1,6 +1,7 @@
 import { basename } from 'path';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { ScreenPage } from '../../environment/image/manifest-types';
+import { servicesFailureBody } from '../../environment/checks/check-failures';
 import { RequiredCheckFailed } from '../../environment/project/environments';
 import { repositoryScreens } from '../../environment/screens/repository-screens';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
@@ -28,7 +29,7 @@ export async function captureScreens(
   mounts: SandboxMount[],
   names: string[],
 ): Promise<CommittedScreens[]> {
-  const failures: { repo: string; log: string }[] = [];
+  const failures: { repo: string; log: string; services: boolean }[] = [];
   const committed: CommittedScreens[] = [];
   for (const mount of mounts) {
     const environment = (await repositoryScreens(mount.hostPath))?.environment;
@@ -49,13 +50,26 @@ export async function captureScreens(
       pages: pages.map((page) => page.name),
     });
     if (!done.ok) {
-      failures.push({ repo: basename(mount.hostPath), log: done.log });
+      failures.push({ repo: basename(mount.hostPath), log: done.log, services: done.servicesFailed === true });
     }
   }
   if (failures.length > 0) {
+    // A services failure is said first, as the checks that needed the services say it.
+    const ordered = [...failures.filter((item) => item.services), ...failures.filter((item) => !item.services)];
     throw new RequiredCheckFailed(
-      failures.map((item) => `${item.repo}: the pages did not render (${SCREENS_CHECK}):\n${item.log}`).join('\n\n'),
-      failures.map((item) => ({ repo: item.repo, command: SCREENS_CHECK, tail: item.log })),
+      ordered
+        .map((item) =>
+          item.services
+            ? servicesFailureBody(item.repo, item.log)
+            : `${item.repo}: the pages did not render (${SCREENS_CHECK}):\n${item.log}`,
+        )
+        .join('\n\n'),
+      ordered.map((item) => ({
+        repo: item.repo,
+        command: SCREENS_CHECK,
+        tail: item.log,
+        ...(item.services ? { services: true } : {}),
+      })),
     );
   }
   return committed;

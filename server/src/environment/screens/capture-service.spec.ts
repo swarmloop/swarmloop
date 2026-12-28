@@ -306,6 +306,7 @@ describe('CaptureService', () => {
         expect(result.ok).toBe(false);
         expect(result.images).toEqual([]);
         expect(result.log).toContain('service web did not start:\nboom');
+        expect(result.servicesFailed).toBe(true);
         expect(render).not.toHaveBeenCalled();
         expect(gone(docker)).toBe(true);
       });
