@@ -146,7 +146,7 @@ export class BacklogTurnRunner {
         backlog.id as number,
         agents[0],
       );
-      const built = await this.prompt.build(backlogName, turnKey, space.mounts, space.names, stored);
+      const built = await this.prompt.build(backlogName, turnKey, space.mounts, space.repositories, stored);
       if (planner.reason !== null) this.logger.log(`turn ${turnKey}: new planner chat: ${planner.reason}`);
       const send = await this.sender(backlog, turnKey, by, space, agents, {
         chatKey: planner.chatKey,

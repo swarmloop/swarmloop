@@ -3,18 +3,20 @@ import { join } from 'path';
 import { Injectable } from '@nestjs/common';
 import { AppConfig } from '../../../../config/env/env';
 import type { SandboxMount } from '../../../../core/files/sandbox-mount';
+import { GIT_LIMITS, git, originAddress } from '../../../../git/git';
 import { mountsForStep } from '../../../../git/repo-names';
 import type { BacklogRecord } from '../../../../history/backlog/writers';
 import { root } from '../../../../history/files/run-paths';
 import { CheckoutService } from '../../../../steps/shared/git-work/checkout.service';
+import type { RepositoryState } from './turn-state';
 
 type Checkout = { name: string; path: string };
 
-/** What a turn mounts: the folder of its worktrees, one read only mount for each repository, and the repository names. */
+/** What a turn mounts: the folder of its worktrees, one read only mount for each repository, and each repository's state. */
 interface TurnWorkspace {
   workspace: string;
   mounts: SandboxMount[];
-  names: string[];
+  repositories: RepositoryState[];
 }
 
 /** The worktrees a turn reads: one for each repository of the backlog, at the fetched head of its default branch. */
@@ -35,11 +37,15 @@ export class BacklogTurnWorkspace {
       for (const name of backlog.repositories) {
         made.push(await this.checkouts.prepareCheckout(turnKey, { name, path: '' }, null, backlog.owner));
       }
+      const repositories: RepositoryState[] = [];
+      for (const name of [...backlog.repositories].sort()) {
+        repositories.push(await this.stateOf(turnKey, name));
+      }
       const mounts = mountsForStep(root(this.config), turnKey, backlog.repositories, null).map((mount) => ({
         ...mount,
         readonly: true,
       }));
-      return { workspace: this.folder(turnKey), mounts, names: [...backlog.repositories].sort() };
+      return { workspace: this.folder(turnKey), mounts, repositories };
     } catch (error) {
       await this.close(turnKey).catch(() => undefined);
       throw error;
@@ -60,6 +66,14 @@ export class BacklogTurnWorkspace {
     }
     rmSync(this.folder(turnKey), { recursive: true, force: true });
     if (failure) throw failure;
+  }
+
+  /** A repository's address and the commit its worktree holds, both read in the worktree the turn mounts. */
+  private async stateOf(turnKey: string, name: string): Promise<RepositoryState> {
+    const worktree = join(this.folder(turnKey), name);
+    const address = await originAddress(worktree, name, 'cannot read its origin');
+    const commit = await git(['-C', worktree, 'rev-parse', 'HEAD'], undefined, { timeoutMs: GIT_LIMITS.query });
+    return { name, address, commit };
   }
 
   private folder(turnKey: string): string {

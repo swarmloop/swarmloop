@@ -49,7 +49,7 @@ export async function assertSettled(app: TestApp): Promise<void> {
   const taskStatus = new Map<string, { shown: string; planner: string }[]>();
   for (const backlog of await backlogs.listBacklogs()) {
     const view = await app.app.get(BacklogQueries).view(backlog.name, 'all');
-    const turn = await app.app.get(BacklogTurnState).read(backlog.name, CHECK_TURN);
+    const turn = await app.app.get(BacklogTurnState).read(backlog.name, CHECK_TURN, []);
     const planned = [turn.active, ...turn.planned].flatMap((milestone) => milestone?.tasks ?? []);
     for (const task of view.tasks) {
       if (task.runKey === null) continue;
