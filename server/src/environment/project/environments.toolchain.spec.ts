@@ -10,6 +10,9 @@ const dockerfile = (text: string) => ({ '.swarmloop/Dockerfile': `FROM node:22\n
 const dockerCalls = (run: ReturnType<typeof setup>['run']) => (verb: string) =>
   run.mock.calls.filter(([args]) => args[0] === verb);
 
+/** The image tag of a `buildx build`: the argument after `-t`. */
+const tagOf = (args: string[]) => args[args.indexOf('-t') + 1];
+
 /** A run whose worktree names another image than the one the run started with. */
 function movedToNewImage(options: Parameters<typeof setup>[0] = {}) {
   const made = setup({ writes: true, ...options });
@@ -40,7 +43,7 @@ describe('ProjectEnvironments checks on the toolchain the run changed', () => {
     const { service, input, spawned, run } = setup({ writes: true });
     await service.check(input);
     expect(spawned.map((launch) => launch.project?.image)).toEqual([manifest.image, manifest.image]);
-    expect(run.mock.calls.filter(([args]) => args[0] === 'build' || args[0] === 'pull')).toEqual([]);
+    expect(run.mock.calls.filter(([args]) => args[0] === 'buildx' || args[0] === 'pull')).toEqual([]);
   });
 
   it('pulls the head image when it is not local', async () => {
@@ -59,7 +62,7 @@ describe('ProjectEnvironments checks on the toolchain the run changed', () => {
     const checkImage = spawned[0]?.project?.image;
     const prepared = await service.prepare(input);
     expect(prepared?.launch?.image).not.toBe(checkImage);
-    expect(docker('build').map(([args]) => args[2])).toEqual([checkImage, prepared?.launch?.image]);
+    expect(docker('buildx').map(([args]) => tagOf(args))).toEqual([checkImage, prepared?.launch?.image]);
   });
 
   it('runs the setup in the head image, again in the base image for the agent, and once per command and image', async () => {
@@ -145,9 +148,9 @@ describe('ProjectEnvironments checks on a repository with no environment', () =>
   it('builds the head image and runs the head setup in it, with no hosts, no checks and nothing stored', async () => {
     const { service, input, spawned, records, docker } = withEnvironment();
     await service.check(input);
-    expect(docker('build')).toHaveLength(1);
+    expect(docker('buildx')).toHaveLength(1);
     expect(spawned.map((launch) => launch.project?.shell)).toEqual(['npm ci']);
-    expect(spawned[0]?.project?.image).toBe(docker('build')[0]?.[0][2]);
+    expect(spawned[0]?.project?.image).toBe(tagOf(docker('buildx')[0]?.[0] ?? []));
     expect(spawned[0]?.allowHosts).not.toContain('pub.dev');
     expect(records()).toEqual([]);
     expect(await service.prepare(input)).toBeNull();
@@ -157,7 +160,7 @@ describe('ProjectEnvironments checks on a repository with no environment', () =>
     const { service, input, spawned, run } = setup({ writes: true, config: none });
     await service.check(input);
     expect(spawned).toEqual([]);
-    expect(run.mock.calls.filter(([args]) => args[0] === 'build')).toEqual([]);
+    expect(run.mock.calls.filter(([args]) => args[0] === 'buildx')).toEqual([]);
   });
 
   it('returns a head image that does not build to implement with the build output', async () => {

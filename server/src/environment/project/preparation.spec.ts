@@ -21,7 +21,7 @@ function brokenBase(origin?: string) {
   });
   const docker = made.run.getMockImplementation() as (args: string[]) => Promise<string>;
   made.run.mockImplementation((args) =>
-    args[0] === 'build' && readFileSync(args[4] ?? '', 'utf8').includes('RUN false')
+    args[0] === 'buildx' && readFileSync(args[args.indexOf('-f') + 1] ?? '', 'utf8').includes('RUN false')
       ? Promise.reject(new Error('step 2 failed'))
       : docker(args),
   );
@@ -92,7 +92,8 @@ describe('the agent of a run on an environment that does not build', () => {
     expect((await service.prepare(fixing))?.launch).toBeUndefined();
     writeFiles(input.mounts[0].hostPath, dockerfile('RUN true'));
     await service.check(fixing);
-    const built = run.mock.calls.filter(([args]) => args[0] === 'build').at(-1)?.[0][2];
+    const buildArgs = run.mock.calls.filter(([args]) => args[0] === 'buildx').at(-1)?.[0] ?? [];
+    const built = buildArgs[buildArgs.indexOf('-t') + 1];
     expect(spawned.map((launch) => launch.project?.shell)).toEqual(['npm ci', 'npm test']);
     expect(spawned.map((launch) => launch.project?.image)).toEqual([built, built]);
   });

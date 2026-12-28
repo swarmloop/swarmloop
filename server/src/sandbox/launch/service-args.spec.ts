@@ -34,7 +34,7 @@ const db: ServicePlan = {
 const legacy: ServicePlan = {
   ...bare,
   name: 'legacy',
-  source: { build: { context: '.', dockerfile: 'Dockerfile' } },
+  source: { build: { context: { path: '.' }, dockerfile: 'Dockerfile' } },
   ready: { kind: 'running' },
   code: '/var/www/html',
   clock: true,

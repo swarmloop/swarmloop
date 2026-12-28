@@ -4,7 +4,9 @@ import { CLOCK_PATH, SERVICE_NAME } from '../../../sandbox/launch/service-names'
 import type { ServicePlan } from '../../../sandbox/launch/service-args';
 import type { ServiceUse } from '../../project/types';
 import { ServicesFailed } from '../failed';
+import { buildOf, type ComposeBuild } from './build';
 import { BUILD_KEYS, SERVICE_KEYS, unsupportedKey } from './keys';
+import { normalPath, refuse, repositoryPath } from './refuse';
 
 /** A mount of a service as `docker-compose config --format json` prints it. */
 interface ComposeVolume {
@@ -20,7 +22,7 @@ type ComposeFileRef = string | { source: string; target?: string };
 /** The keys of one service of compose's JSON that the plan reads. compose/keys.ts classifies every other key. */
 export interface ComposeService {
   image?: string;
-  build?: { context: string; dockerfile?: string };
+  build?: ComposeBuild;
   environment?: Record<string, string | null>;
   command?: string[];
   entrypoint?: string[];
@@ -68,24 +70,6 @@ type RuntimeOptions = Pick<Plan, 'tmpfs' | 'shmSize' | 'init' | 'ulimits' | 'pla
 
 const CONDITIONS: string[] = ['service_started', 'service_healthy', 'service_completed_successfully'];
 
-function refuse(service: string, key: string, reason: string): ServicesFailed {
-  return new ServicesFailed(`service ${service}: "${key}" ${reason}`);
-}
-
-/** A path with no trailing slash, normalised, so that two spellings of one path compare equal. */
-function normalPath(path: string): string {
-  return posix.normalize(path).replace(/(?<=.)\/$/, '');
-}
-
-/** The repository path of a path under /work, or null when it is outside. The read mounts the repository at /work. */
-function repositoryPath(path: string): string | null {
-  const normal = normalPath(path);
-  if (normal === '/work') {
-    return '.';
-  }
-  return normal.startsWith('/work/') ? normal.slice('/work/'.length) : null;
-}
-
 function isSocket(path: string): boolean {
   return posix.basename(path) === 'docker.sock';
 }
@@ -120,19 +104,7 @@ function refuseUnsupported(name: string, service: ComposeService): void {
 
 function sourceOf(name: string, service: ComposeService, extra: ServiceUse): Plan['source'] {
   if (service.build) {
-    const context = repositoryPath(service.build.context);
-    if (context === null) {
-      throw refuse(name, 'build', 'has a context that is not inside the repository');
-    }
-    const dockerfile = service.build.dockerfile ?? 'Dockerfile';
-    const file = posix.isAbsolute(dockerfile) ? repositoryPath(dockerfile) : posix.join(context, dockerfile);
-    if (file === null || file === '..' || file.startsWith('../')) {
-      throw refuse(name, 'build', 'has a Dockerfile that is not inside the repository');
-    }
-    const pinned = extra.repository !== undefined && extra.commit !== undefined;
-    return {
-      build: { context, dockerfile: file, ...(pinned ? { repository: extra.repository, commit: extra.commit } : {}) },
-    };
+    return { build: buildOf(name, service.build, extra) };
   }
   if (service.image === undefined) {
     throw refuse(name, 'image', 'is missing: a service needs an image or a build');

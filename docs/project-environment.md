@@ -236,6 +236,10 @@ When they start and end:
 What the server takes from the compose file:
 
 - `image` or `build`, `environment`, `command`, `entrypoint`, `user` and `working_dir`.
+- The build's `args`, `target` and `additional_contexts`, and the service's `platform` for its build and its pull.
+- A build runs with BuildKit (`docker buildx build --load`), so a server run outside its image needs the buildx plugin on its docker client.
+- A build's path context comes from the commit under test, a git address needs a full commit, `docker-image://` is allowed in `additional_contexts`, and anything else is refused.
+- With `repository` and `commit` in `use`, the named context of that repository is its checkout at that commit, in place of an `additional_contexts` entry of the same name, while the main context and the Dockerfile stay with the repository that holds the compose file.
 - The order of `depends_on`.
 - Readiness: a healthcheck that is healthy, else a container port of `ports` or `expose` that answers, else running and not exited.
 - A bind mount of the repository, which comes from the commit under test.
@@ -255,7 +259,7 @@ What the server refuses, naming the service and the key:
 - `privileged`, `cap_add`, `devices`, `network_mode`, `pid` and `ipc`.
 - `secrets` and `configs` outside the repository.
 - A variable with neither a value nor a default.
-- Any other key with a value, and a build key other than `context` and `dockerfile`.
+- Any other key with a value, and a build key other than `context`, `dockerfile`, `args`, `target` and `additional_contexts`.
 
 How a service runs:
 

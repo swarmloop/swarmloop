@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'fs';
+import { createHash } from 'crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -6,7 +7,7 @@ import type { DockerRunner } from '../../sandbox/sandbox.service';
 import { commitFiles, makeRepo, runGit } from '../../git/repo.spec-helpers';
 import { clearGitFaults, distrustGit } from '../../testing/git-fault.spec-helpers';
 import type { EnvironmentConfig } from './manifest-types';
-import { DEFAULT_PATH, ImageBuildFailed, imagePath, resolveProjectImage } from './project-image';
+import { type BuildOptions, DEFAULT_PATH, ImageBuildFailed, imagePath, resolveProjectImage } from './project-image';
 
 import type * as GitFault from '../../testing/git-fault.spec-helpers';
 
@@ -14,10 +15,52 @@ jest.mock('child_process', () =>
   jest.requireActual<typeof GitFault>('../../testing/git-fault.spec-helpers').faultyChildProcess(),
 );
 
+/** What a `buildx build` read: its flags, the Dockerfile and the context folder, and the folders of named contexts by name. */
+interface Built {
+  args: string[];
+  file: string;
+  context: string;
+  contextExists: boolean;
+  content: string;
+  contextFiles: Record<string, string[]>;
+}
+
+/** The value of a flag: the argument after it. */
+function valueAfter(args: string[], flag: string): string {
+  return args[args.indexOf(flag) + 1] ?? '';
+}
+
+/** The folders a `--build-context name=<folder>` names, by name, with the files each holds. */
+function contextFilesOf(args: string[]): Record<string, string[]> {
+  return Object.fromEntries(
+    args.flatMap((arg, index): [string, string[]][] => {
+      if (args[index - 1] !== '--build-context') {
+        return [];
+      }
+      const at = arg.indexOf('=');
+      const value = arg.slice(at + 1);
+      return existsSync(value) ? [[arg.slice(0, at), readdirSync(value).sort()]] : [];
+    }),
+  );
+}
+
+function describeBuild(args: string[]): Built {
+  const file = valueAfter(args, '-f');
+  const context = args.at(-1) ?? '';
+  return {
+    args,
+    file,
+    context,
+    contextExists: existsSync(context) && existsSync(file) && existsSync(dirname(file)),
+    content: existsSync(file) ? readFileSync(file, 'utf8') : '',
+    contextFiles: contextFilesOf(args),
+  };
+}
+
 function fakeDocker(local: string[] = [], listed: string[] = []) {
   const images = new Set(local);
   const calls: string[][] = [];
-  const built: { file: string; contextExists: boolean; content: string }[] = [];
+  const built: Built[] = [];
   const docker: DockerRunner = (args) => {
     calls.push(args);
     const [first, second] = args;
@@ -27,14 +70,9 @@ function fakeDocker(local: string[] = [], listed: string[] = []) {
     if (first === 'image' && second === 'ls') {
       return Promise.resolve(listed.join('\n'));
     }
-    if (first === 'build') {
-      images.add(args[2] ?? '');
-      const file = args[4] ?? '';
-      built.push({
-        file,
-        contextExists: existsSync(args[5] ?? '') && existsSync(file) && existsSync(dirname(file)),
-        content: readFileSync(file, 'utf8'),
-      });
+    if (first === 'buildx' && second === 'build') {
+      images.add(valueAfter(args, '-t'));
+      built.push(describeBuild(args));
     }
     if (first === 'pull') {
       images.add(args[1] ?? '');
@@ -82,7 +120,18 @@ describe('resolveProjectImage', () => {
     expect(await resolveProjectImage(fake.docker, repo, 'My App', own)).toBe(first);
     commitFiles(repo, { '.swarmloop/a.sh': 'two\n' });
     expect(await resolveProjectImage(fake.docker, repo, 'My App', own)).not.toBe(first);
-    expect(fake.count('build')).toBe(2);
+    expect(fake.count('buildx')).toBe(2);
+  });
+
+  it('keeps the tag of a project image with no options: a hash of its context tree, Dockerfile path and blob, reused once built', async () => {
+    const repo = makeRepo({ '.swarmloop/Dockerfile': 'FROM node:22\n' });
+    const tree = runGit(repo, ['rev-parse', 'HEAD:.swarmloop']).trim();
+    const blob = runGit(repo, ['rev-parse', 'HEAD:.swarmloop/Dockerfile']).trim();
+    const content = createHash('sha256').update(`${tree}\0.swarmloop/Dockerfile\0${blob}`).digest('hex').slice(0, 12);
+    const fake = fakeDocker();
+    expect(await resolveProjectImage(fake.docker, repo, 'demo', own)).toBe(`swarmloop-env-demo:${content}`);
+    expect(await resolveProjectImage(fake.docker, repo, 'demo', own)).toBe(`swarmloop-env-demo:${content}`);
+    expect(fake.count('buildx')).toBe(1);
   });
 
   it('builds a devcontainer whose context is the repository root', async () => {
@@ -112,11 +161,117 @@ describe('resolveProjectImage', () => {
   });
 });
 
+describe('build options', () => {
+  it('builds with buildx: the arguments sorted, the target, the platform, and each context in its own folder', async () => {
+    const repo = makeRepo({ '.swarmloop/Dockerfile': 'FROM x\n', 'shared/lib.txt': 'lib\n' });
+    const legacy = { repoPath: repo, path: 'shared', ref: 'HEAD', repository: 'legacy' };
+    const fake = fakeDocker();
+    const options: BuildOptions = {
+      args: { B: '2', A: '1' },
+      target: 'prod',
+      platform: 'linux/amd64',
+      contexts: { legacy, pkg: 'docker-image://node:22' },
+    };
+    const tag = await resolveProjectImage(fake.docker, repo, 'demo', own, 'HEAD', options);
+    const build = fake.built[0];
+    expect(build?.args.slice(0, 6)).toEqual(['buildx', 'build', '--load', '--progress=plain', '-t', tag]);
+    const flags = build?.args.slice(build.args.indexOf('--build-arg'), -1) ?? [];
+    expect(flags.slice(0, 8)).toEqual([
+      '--build-arg',
+      'A=1',
+      '--build-arg',
+      'B=2',
+      '--target',
+      'prod',
+      '--platform',
+      'linux/amd64',
+    ]);
+    expect(flags.slice(8)).toEqual([
+      '--build-context',
+      expect.stringMatching(/^legacy=/),
+      '--build-context',
+      'pkg=docker-image://node:22',
+    ]);
+    expect(build?.contextFiles).toEqual({ legacy: ['lib.txt'] });
+    expect(flags[9]?.slice('legacy='.length).startsWith(build?.context ?? '')).toBe(false);
+    expect(build?.file.endsWith('.swarmloop/Dockerfile')).toBe(true);
+  });
+
+  it('hashes the pinned commit, not the commit under test: a new pin changes the tag, an unrelated commit under test keeps it', async () => {
+    const repo = makeRepo({ '.swarmloop/Dockerfile': 'FROM x\n', 'shared/lib.txt': 'lib\n' });
+    const first = runGit(repo, ['rev-parse', 'HEAD']).trim();
+    const pinned = (ref: string): BuildOptions => ({
+      args: { A: '1' },
+      target: 'prod',
+      platform: 'linux/amd64',
+      commit: ref,
+      contexts: { legacy: { repoPath: repo, path: 'shared', ref, repository: 'legacy' } },
+    });
+    const tagOf = (options: BuildOptions | undefined, ref: string) =>
+      resolveProjectImage(fakeDocker().docker, repo, 'demo', own, ref, options);
+    const base = await tagOf(pinned(first), first);
+    const changed: BuildOptions[] = [
+      { ...pinned(first), args: { A: '2' } },
+      { ...pinned(first), target: 'dev' },
+      { ...pinned(first), platform: 'linux/arm64' },
+      { ...pinned(first), contexts: { legacy: 'docker-image://node:22' } },
+    ];
+    for (const options of changed) {
+      expect(await tagOf(options, first)).not.toBe(base);
+    }
+    commitFiles(repo, { 'unrelated.txt': 'x\n' });
+    const second = runGit(repo, ['rev-parse', 'HEAD']).trim();
+    expect(await tagOf(pinned(second), second)).not.toBe(base);
+    expect(await tagOf(pinned(first), second)).toBe(base);
+    expect(await tagOf(undefined, first)).toBe(await tagOf(undefined, second));
+  });
+
+  it('passes a git address main context on as it is, with the Dockerfile name inside it, and looks up no main folder', async () => {
+    const repo = makeRepo();
+    const address = `https://example.com/app.git#${'a'.repeat(40)}:services/api`;
+    const fake = fakeDocker();
+    const tag = await resolveProjectImage(fake.docker, repo, 'demo', own, 'HEAD', { address });
+    expect(fake.built[0]?.args).toEqual([
+      'buildx',
+      'build',
+      '--load',
+      '--progress=plain',
+      '-t',
+      tag,
+      '-f',
+      '.swarmloop/Dockerfile',
+      address,
+    ]);
+  });
+
+  it('says which path is not committed, in which repository, at which commit', async () => {
+    const own2 = { ...own, repository: 'api' };
+    await expect(resolveProjectImage(fakeDocker().docker, makeRepo(), 'demo', own2)).rejects.toThrow(
+      '.swarmloop is not committed in api at HEAD',
+    );
+    const repo = makeRepo({ '.swarmloop/Dockerfile': 'FROM x\n' });
+    const named = { legacy: { repoPath: repo, path: 'legacy', ref: 'HEAD', repository: 'legacy' } };
+    await expect(
+      resolveProjectImage(fakeDocker().docker, repo, 'demo', own, 'HEAD', { contexts: named }),
+    ).rejects.toThrow('legacy is not committed in legacy at HEAD');
+    await expect(resolveProjectImage(fakeDocker().docker, makeRepo(), 'demo', own)).rejects.toThrow(
+      '.swarmloop is not committed in demo at HEAD',
+    );
+  });
+
+  it('keeps the reason git gives when a checkout cannot be read, and says not committed only for a path git does not have', async () => {
+    const failure = await resolveProjectImage(fakeDocker().docker, '/nonexistent/checkout', 'demo', own).catch(
+      (error: unknown) => error,
+    );
+    expect((failure as Error).message).toMatch(/^\.swarmloop could not be read in demo at HEAD: fatal: /);
+  });
+});
+
 describe('a failing build', () => {
   it('rejects with ImageBuildFailed and the build error', async () => {
     const repo = makeRepo({ '.swarmloop/Dockerfile': 'FROM node:22\n' });
     const failing: DockerRunner = (args) =>
-      args[0] === 'build' ? Promise.reject(new Error('step 2 failed')) : Promise.reject(new Error('No such image'));
+      args[0] === 'buildx' ? Promise.reject(new Error('step 2 failed')) : Promise.reject(new Error('No such image'));
     const failure = await resolveProjectImage(failing, repo, 'demo', own).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ImageBuildFailed);
     expect((failure as Error).message).toBe('image build from .swarmloop/Dockerfile failed: step 2 failed');
@@ -166,6 +321,6 @@ describe('resolveProjectImage in a checkout the server user does not own', () =>
 
     await resolveProjectImage(fake.docker, tree, 'demo', own);
 
-    expect(fake.count('build')).toBe(1);
+    expect(fake.count('buildx')).toBe(1);
   });
 });

@@ -1,12 +1,16 @@
 import { basename } from 'path';
-import { resolveProjectImage } from '../../image/project-image';
+import { type BuildContext, type BuildOptions, resolveProjectImage } from '../../image/project-image';
 import type { DockerRunner } from '../../../sandbox/sandbox.service';
-import type { ServicePlan } from '../../../sandbox/launch/service-args';
+import type { BuildSource, ServiceBuild, ServicePlan } from '../../../sandbox/launch/service-args';
 import { ServicesFailed } from '../failed';
 import type { RepositoryAt } from '../repository-paths';
 
 /** A pull takes longer than the 30 s that quick docker calls get. */
 const PULL_MS = 20 * 60_000;
+/** The os, architecture and variant of an image as `docker image inspect` prints them. */
+const PLATFORM_FORMAT = '{{.Os}}/{{.Architecture}}{{if .Variant}}/{{.Variant}}{{end}}';
+/** The architecture names that a platform may give, as docker names them. */
+const ARCHITECTURES: Record<string, string> = { x86_64: 'amd64', aarch64: 'arm64' };
 
 interface ServiceImageDeps {
   docker: DockerRunner;
@@ -21,30 +25,123 @@ function reason(error: unknown): string {
 }
 
 /**
- * The image of a service. An `image` is pulled when docker does not have it. A `build` is built once per content and
- * commit, in the repository under test at its commit, or in the repository of the run and the commit its `use` entry names; its tag
+ * The image of a service. An `image` is pulled when docker does not have it, or does not have it for the service's
+ * platform. A `build` is built once per content and commit, from the repository under test at its commit; its tag
  * carries the service's name, so it never evicts a tag of the project's own image.
  */
 export async function serviceImage(deps: ServiceImageDeps, plan: ServicePlan, repo: RepositoryAt): Promise<string> {
   const { source } = plan;
   try {
     if ('image' in source) {
-      await deps.docker(['image', 'inspect', source.image]).catch(() => deps.docker(['pull', source.image], PULL_MS));
-      return source.image;
+      return await pulledImage(deps, source.image, plan.platform);
     }
-    const { repository, commit, dockerfile, context } = source.build;
-    if (repository !== undefined && !(await deps.repositories()).includes(repository)) {
-      throw new Error(`the repository ${repository} is not one of the repositories of this run`);
-    }
-    const path = repository === undefined ? repo.path : await deps.pathOf(repository);
-    if (path === null) {
-      throw new Error(`the repository ${repository ?? ''} is not a checkout of this server`);
-    }
-    const project = `${repository ?? basename(repo.path)}-${plan.name}`;
-    return await resolveProjectImage(deps.docker, path, project, { dockerfile, context }, commit ?? repo.commit);
+    return await builtImage(deps, plan, source.build, repo);
   } catch (error) {
     throw new ServicesFailed(`service ${plan.name} did not build:\n${reason(error)}`);
   }
+}
+
+/** The image is pulled when docker does not have it, and again when the local one is of another platform. */
+async function pulledImage(deps: ServiceImageDeps, image: string, platform: string | undefined): Promise<string> {
+  if (platform === undefined) {
+    await deps.docker(['image', 'inspect', image]).catch(() => deps.docker(['pull', image], PULL_MS));
+    return image;
+  }
+  const local = await deps.docker(['image', 'inspect', '--format', PLATFORM_FORMAT, image]).catch(() => null);
+  if (local === null || !matchesPlatform(local, platform)) {
+    await deps.docker(['pull', '--platform', platform, image], PULL_MS);
+  }
+  return image;
+}
+
+/** Whether a local image's platform is the one asked: a platform with no variant matches any variant, and arm64/v8 is arm64. */
+function matchesPlatform(local: string, wanted: string): boolean {
+  const [os, arch, variant] = normalParts(local);
+  const [wantedOs, wantedArch, wantedVariant] = normalParts(wanted);
+  return os === wantedOs && arch === wantedArch && (wantedVariant === undefined || variant === wantedVariant);
+}
+
+function normalParts(platform: string): [string, string, string | undefined] {
+  const [os = '', name = '', variant] = platform.trim().split('/');
+  const arch = ARCHITECTURES[name] ?? name;
+  return [os, arch, arch === 'arm64' && variant === 'v8' ? undefined : variant];
+}
+
+/** The build of a service, from the repository under test at its commit, with the options the build takes. */
+async function builtImage(
+  deps: ServiceImageDeps,
+  plan: ServicePlan,
+  build: ServiceBuild,
+  repo: RepositoryAt,
+): Promise<string> {
+  const contexts = await contextsOf(deps, build, repo);
+  const main = 'path' in build.context ? build.context.path : undefined;
+  return resolveProjectImage(
+    deps.docker,
+    repo.path,
+    `${basename(repo.path)}-${plan.name}`,
+    { dockerfile: build.dockerfile, context: main, repository: basename(repo.path) },
+    repo.commit,
+    optionsOf(build, plan.platform, contexts),
+  );
+}
+
+/** The named contexts of a build: its paths read at the commit under test, its addresses and images as strings, and the pinned repository's checkout. */
+async function contextsOf(
+  deps: ServiceImageDeps,
+  build: ServiceBuild,
+  repo: RepositoryAt,
+): Promise<Record<string, BuildContext | string>> {
+  const contexts: Record<string, BuildContext | string> = Object.fromEntries(
+    Object.entries(build.contexts ?? {}).map(([name, source]): [string, BuildContext | string] => [
+      name,
+      valueOf(source, repo),
+    ]),
+  );
+  if (build.repository !== undefined && build.commit !== undefined) {
+    contexts[build.repository] = await pinnedCheckout(deps, build.repository, build.commit);
+  }
+  return contexts;
+}
+
+function valueOf(source: BuildSource | { image: string }, repo: RepositoryAt): BuildContext | string {
+  if ('image' in source) {
+    return `docker-image://${source.image}`;
+  }
+  if ('address' in source) {
+    return source.address;
+  }
+  return { repoPath: repo.path, path: source.path, ref: repo.commit, repository: basename(repo.path) };
+}
+
+/** The whole folder of a `use` repository at its commit, from its checkout on this server; the run's own repositories only. */
+async function pinnedCheckout(deps: ServiceImageDeps, repository: string, commit: string): Promise<BuildContext> {
+  if (!(await deps.repositories()).includes(repository)) {
+    throw new Error(`the repository ${repository} is not one of the repositories of this run`);
+  }
+  const path = await deps.pathOf(repository);
+  if (path === null) {
+    throw new Error(`the repository ${repository} is not a checkout of this server`);
+  }
+  return { repoPath: path, path: '.', ref: commit, repository };
+}
+
+/** The options a build takes beyond its context and Dockerfile; none when nothing applies, so the tag stays the plain one. */
+function optionsOf(
+  build: ServiceBuild,
+  platform: string | undefined,
+  contexts: Record<string, BuildContext | string>,
+): BuildOptions | undefined {
+  const address = 'address' in build.context ? build.context.address : undefined;
+  const options: BuildOptions = {
+    ...(build.args === undefined ? {} : { args: build.args }),
+    ...(build.target === undefined ? {} : { target: build.target }),
+    ...(platform === undefined ? {} : { platform }),
+    ...(Object.keys(contexts).length === 0 ? {} : { contexts }),
+    ...(address === undefined ? {} : { address }),
+    ...(build.commit === undefined ? {} : { commit: build.commit }),
+  };
+  return Object.keys(options).length === 0 ? undefined : options;
 }
 
 /** The image of each service, one build or pull each: before any volume, so a build that fails leaves nothing behind. */
