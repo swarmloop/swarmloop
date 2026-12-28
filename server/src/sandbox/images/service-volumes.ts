@@ -18,6 +18,8 @@ interface ServiceVolumesDeps {
   toolsImage: string;
   /** Keeps the tail of the error output of a fill: the whole of a long one goes to a run log file. */
   keep: TailKeeper;
+  /** The run's halt: an abort ends the creates and the fills with its reason. Removals never take it. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -30,16 +32,20 @@ export class ServiceVolumes {
 
   /** A new, empty, labelled volume. */
   async createNamed(network: string, volume: string): Promise<void> {
-    await this.docker(`volume ${volume}`, ['volume', 'create', '--label', servicesLabel(network), volume]);
+    await this.docker(
+      `volume ${volume}`,
+      ['volume', 'create', '--label', servicesLabel(network), volume],
+      undefined,
+      true,
+    );
   }
 
   /** A new volume holding a copy of `codePath` of the service image. */
   async createCopy(network: string, volume: string, image: string, codePath: string): Promise<void> {
     await this.createNamed(network, volume);
-    await this.docker(
-      `volume ${volume}`,
+    await this.fill(
+      volume,
       this.fillArgs(network, volume, image, 'cp -a "$1"/. /out/ && chmod -R a+rwX /out', codePath),
-      FILL_TIMEOUT_MS,
     );
   }
 
@@ -47,8 +53,8 @@ export class ServiceVolumes {
   async createClock(network: string, now: string): Promise<void> {
     const volume = clockVolume(network);
     await this.createNamed(network, volume);
-    await this.docker(
-      `volume ${volume}`,
+    await this.fill(
+      volume,
       this.fillArgs(
         network,
         volume,
@@ -56,7 +62,6 @@ export class ServiceVolumes {
         'printf "%s\\n" "$1" > /out/now && chmod 666 /out/now && chmod 777 /out',
         clockText(now),
       ),
-      FILL_TIMEOUT_MS,
     );
   }
 
@@ -76,8 +81,12 @@ export class ServiceVolumes {
       '-c',
       'tar -x -C /out && chmod -R a+rwX /out',
     ]);
-    const fed = await feedTar(child, tar, FILL_TIMEOUT_MS, () =>
-      this.deps.docker(['rm', '-f', '-v', fillContainer(volume)]),
+    const fed = await feedTar(
+      child,
+      tar,
+      FILL_TIMEOUT_MS,
+      () => this.deps.docker(['rm', '-f', '-v', fillContainer(volume)]),
+      this.deps.signal,
     ).catch(async (error: unknown) => {
       if (error instanceof TarFeedTimeout) {
         throw await this.failure(
@@ -131,10 +140,25 @@ export class ServiceVolumes {
     ];
   }
 
+  /**
+   * Runs a fill of `volume` in its named container. A halt or a failure removes that container first, without the
+   * signal: the docker client is killed, but the container it started can keep running and hold the volume.
+   */
+  private async fill(volume: string, args: string[]): Promise<void> {
+    try {
+      await this.docker(`volume ${volume}`, args, FILL_TIMEOUT_MS, true);
+    } catch (error) {
+      await this.deps.docker(['rm', '-f', '-v', fillContainer(volume)]).catch(() => '');
+      throw error;
+    }
+  }
+
   private fillArgs(network: string, volume: string, image: string, script: string, argument: string): string[] {
     return [
       'run',
       '--rm',
+      '--name',
+      fillContainer(volume),
       '--label',
       servicesLabel(network),
       ...this.fillSettings(volume),
@@ -146,9 +170,10 @@ export class ServiceVolumes {
     ];
   }
 
-  private async docker(subject: string, args: string[], timeoutMs?: number): Promise<string> {
+  /** A docker call of a volume. The creates and fills pass the run's halt; the listing and removal never do. */
+  private async docker(subject: string, args: string[], timeoutMs?: number, halted = false): Promise<string> {
     try {
-      return await this.deps.docker(args, timeoutMs);
+      return await this.deps.docker(args, timeoutMs, halted ? this.deps.signal : undefined);
     } catch (error) {
       throw await this.failure(subject, error instanceof Error ? error.message : 'docker failed');
     }

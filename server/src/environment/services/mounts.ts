@@ -48,12 +48,13 @@ export async function createVolumes(
   input: { repo: RepositoryAt; network: CheckNetwork },
   planned: PlannedMounts[],
   images: Map<string, string>,
+  signal?: AbortSignal,
 ): Promise<void> {
   const { repo, network } = input;
   for (const { plan, folders } of planned) {
     for (const { volume, path } of folders) {
       await failingAs(plan.name, () =>
-        withFolderTar(repo, path, (tar) => volumes.fillFromTar(network.name, volume, tar)),
+        withFolderTar(repo, path, (tar) => volumes.fillFromTar(network.name, volume, tar), signal),
       );
     }
   }

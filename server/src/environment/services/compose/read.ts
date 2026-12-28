@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import type { TailKeeper } from '../../../core/output/run-logs';
 import { sandboxMount } from '../../../sandbox/launch/checks';
-import { PROJECT_PIDS } from '../../../sandbox/launch/launch';
+import { PROJECT_PIDS, runLabels } from '../../../sandbox/launch/launch';
 import type { SandboxService } from '../../../sandbox/sandbox.service';
 import { ServicesFailed } from '../failed';
 import type { ComposeProject } from './plan';
@@ -19,6 +19,8 @@ export interface ComposeReadDeps {
   userId: number;
   /** Keeps the tail of compose's error output: the whole of a long one goes to a run log file. */
   keep: TailKeeper;
+  /** The run's halt: an abort ends the read with its reason. */
+  signal?: AbortSignal;
 }
 
 interface ComposeReadRequest {
@@ -28,6 +30,10 @@ interface ComposeReadRequest {
   file: string;
   /** The services to read; compose adds the ones they depend on. */
   names: string[];
+  /** The run, step and attempt the read's container is labelled with, so a sweep finds it. */
+  runKey: string;
+  step: string;
+  attemptId: string;
 }
 
 interface Finished {
@@ -40,6 +46,7 @@ interface Finished {
  * Reads the services of a compose file as compose's own resolved JSON. It runs in a container of the service-tools
  * image with no network, no env and the repository read-only, never in the server process, so the file sees no
  * server file or variable. A variable the file uses that has neither a value nor a default is refused by name.
+ * The container is removed whatever ended the read, also a halt or the time limit.
  */
 export async function readCompose(deps: ComposeReadDeps, request: ComposeReadRequest): Promise<ComposeProject> {
   const { file } = request;
@@ -50,11 +57,12 @@ export async function readCompose(deps: ComposeReadDeps, request: ComposeReadReq
     throw new ServicesFailed(`the compose file ${file} could not be read:\nthe repository could not be mounted`);
   }
   const container = `swarmloop-compose-read-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-  const done = await run(deps, container, [
+  const done = await run(deps, [
     'run',
     '--rm',
     '--name',
     container,
+    ...runLabels(request),
     '--network',
     'none',
     '--read-only',
@@ -80,11 +88,13 @@ export async function readCompose(deps: ComposeReadDeps, request: ComposeReadReq
     '--format',
     'json',
     ...request.names,
-  ]).catch((error: unknown) => {
-    throw new ServicesFailed(
-      `the compose file ${file} could not be read:\n${error instanceof Error ? error.message : 'docker failed'}`,
-    );
-  });
+  ])
+    .catch((error: unknown) => {
+      throw new ServicesFailed(
+        `the compose file ${file} could not be read:\n${error instanceof Error ? error.message : 'docker failed'}`,
+      );
+    })
+    .finally(() => removeContainer(deps, container));
   const unset = [...new Set([...done.stderr.matchAll(UNSET_VARIABLE)].map((match) => match[1] ?? ''))];
   if (unset.length > 0) {
     throw new ServicesFailed(
@@ -110,25 +120,26 @@ function unescapeDollars(_key: string, value: unknown): unknown {
   return typeof value === 'string' ? value.split('$$').join('$') : value;
 }
 
+/** Removes the read's container, whatever ended the read: a container that is already gone is not an error. */
+function removeContainer(deps: ComposeReadDeps, container: string): Promise<string> {
+  return deps.sandbox.run(['rm', '-f', '-v', container]).catch(() => '');
+}
+
 /**
- * Starts the container and collects its output until it closes. At the limit the docker client is killed and the
- * container is removed, because the kill may not stop it; the call rejects once the removal has settled, whatever
- * its result, and a close after that is ignored, so a stuck read never hangs and never outlives its call.
+ * Starts the container and collects its output until it closes. At the time limit the docker client is killed and the
+ * call rejects; a close after that is ignored, so a stuck read never hangs and never outlives its call. The halt kills
+ * the client too, and the call rejects with the halt's reason.
  */
-function run(deps: ComposeReadDeps, container: string, args: string[]): Promise<Finished> {
+function run(deps: ComposeReadDeps, args: string[]): Promise<Finished> {
   return new Promise((resolve, reject) => {
-    const child = deps.sandbox.spawnDocker(args);
+    const child = deps.sandbox.spawnDocker(args, { signal: deps.signal });
     let stdout = '';
     let stderr = '';
     let stopped = false;
     const timer = setTimeout(() => {
       stopped = true;
       child.kill();
-      const timedOut = new Error(`compose did not end within ${READ_TIMEOUT_MS / 1000} seconds and was stopped`);
-      deps.sandbox.run(['rm', '-f', '-v', container]).then(
-        () => reject(timedOut),
-        () => reject(timedOut),
-      );
+      reject(new Error(`compose did not end within ${READ_TIMEOUT_MS / 1000} seconds and was stopped`));
     }, READ_TIMEOUT_MS);
     child.stdout?.on('data', (chunk: Buffer | string) => (stdout += chunk.toString()));
     child.stderr?.on('data', (chunk: Buffer | string) => (stderr += chunk.toString()));

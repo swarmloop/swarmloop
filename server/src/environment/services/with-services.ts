@@ -3,6 +3,7 @@ import { basename, posix } from 'path';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
+import { HaltedRuns, untilSignal } from '../../core/errors/halted-runs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { markedInterval } from '../../core/output/entered-marks';
 import { keptTail, runLogPath, type TailKeeper } from '../../core/output/run-logs';
@@ -113,6 +114,7 @@ class Teardown {
 /**
  * The one start of a project's services beside its work: build or pull, create, copy in, start in order, wait, serve
  * the call and tear down. It never runs `docker compose up`: the server starts every container itself.
+ * The start and the call wait on the run's halt: a halt ends them with its reason, and the teardown runs without it.
  */
 @Injectable()
 export class ProjectServices {
@@ -128,7 +130,8 @@ export class ProjectServices {
     private readonly config: AppConfig,
     private readonly clock: Clock,
     private readonly keptNeeds: KeptNeedsRepository,
-    @Optional() private readonly pause: (ms: number) => Promise<void> = delay,
+    @Optional() private readonly pause: (ms: number, signal?: AbortSignal) => Promise<void> = delay,
+    @Optional() private readonly haltedRuns?: HaltedRuns,
   ) {}
 
   /**
@@ -140,9 +143,12 @@ export class ProjectServices {
     if (!services || (selected ?? Object.keys(services.use)).length === 0) {
       return use(undefined);
     }
+    const signal = this.haltedRuns?.signal(input.key);
     const teardown = new Teardown(this.logger);
     try {
-      const scope = await this.start(input, services, teardown).catch(async (error: unknown) => {
+      const scope = await this.start(input, services, teardown, signal).catch(async (error: unknown) => {
+        // A halt is the step's end, whatever the start had failed with: it is never a failed service or a docker outage.
+        signal?.throwIfAborted();
         throw withOriginOf(await this.outageOr(error), input.repo, services.compose);
       });
       return await use(scope);
@@ -194,46 +200,59 @@ export class ProjectServices {
     return needWithServices(this.keptNeeds, agent, used, true);
   }
 
-  private async start(input: CheckServicesInput, services: ServicesConfig, teardown: Teardown): Promise<ServicesScope> {
+  private async start(
+    input: CheckServicesInput,
+    services: ServicesConfig,
+    teardown: Teardown,
+    signal: AbortSignal | undefined,
+  ): Promise<ServicesScope> {
     const { repo, network } = input;
     const logAt = (what: string) =>
       runLogPath(root(this.config), input.key, `${network.name}-${what.replace(/[^\w.-]+/g, '-')}`);
     const keep: TailKeeper = (what, text) => keptTail(text, logAt(what));
-    const read = { sandbox: this.sandbox, image: this.toolsImage, userId: sandboxUserId(), keep };
+    const read = { sandbox: this.sandbox, image: this.toolsImage, userId: sandboxUserId(), keep, signal };
     const project = await readCompose(read, {
       repoPath: repo.path,
       file: services.compose,
       names: Object.keys(services.use),
+      runKey: input.key,
+      step: input.step,
+      attemptId: input.attemptId,
     });
     const planned = await mountsOf(repo, network.name, planServices(project, services.use, input.selected));
     const plans = planned.map((one) => one.plan);
     const images = await imagesOf(
       {
-        docker: (args, timeoutMs) => this.sandbox.run(args, timeoutMs),
+        docker: (args, timeoutMs) => this.sandbox.run(args, timeoutMs, signal),
         keep,
         pathOf: (name) => this.checkouts.pathOf(name),
         // The `repos` document of the run: the repositories a `use` entry may build in.
         repositories: async () => repoNames((await this.documents.latestBody(input.key, 'repos')) ?? ''),
+        signal,
       },
       plans,
       repo,
       services.compose,
     );
     const volumes = new ServiceVolumes({
-      docker: (args, timeoutMs) => this.sandbox.run(args, timeoutMs),
+      docker: (args, timeoutMs, halt) => this.sandbox.run(args, timeoutMs, halt),
       spawn: (args) => this.sandbox.spawnDocker(args),
       toolsImage: this.toolsImage,
       keep,
+      signal,
     });
     // The services take the memory of what they serve, as every other container of the project does.
-    const served = { ...input.served, memoryCapBytes: input.served.memoryCapBytes ?? (await this.sandbox.memoryCap()) };
+    const served = {
+      ...input.served,
+      memoryCapBytes: input.served.memoryCapBytes ?? (await untilSignal(this.sandbox.memoryCap(), signal)),
+    };
     teardown.add('removing the volumes of the services', async () => {
       const left = await volumes.removeVolumes(network.name);
       if (left.length > 0) {
         this.logger.warn(`volumes left to the next sweep: ${left.join(', ')}`);
       }
     });
-    await createVolumes(volumes, input, planned, images);
+    await createVolumes(volumes, input, planned, images, signal);
     teardown.add('removing the containers of the services', () => this.removeContainers(network.name, plans));
     const files = new Map(planned.map((one) => [one.plan.name, one.files]));
     const context = (plan: ServicePlan): ServiceRunContext => ({
@@ -246,19 +265,20 @@ export class ProjectServices {
     });
     await startServices(
       {
-        docker: (args, timeoutMs) => this.sandbox.run(args, timeoutMs),
-        spawnDocker: (args) => this.sandbox.spawnDocker(args),
-        addressOf: (container) => network.addressOf(container),
+        docker: (args, timeoutMs) => this.sandbox.run(args, timeoutMs, signal),
+        spawnDocker: (args) => this.sandbox.spawnDocker(args, { signal }),
+        addressOf: (container) => untilSignal(network.addressOf(container), signal),
         clock: this.clock,
-        pause: this.pause,
-        copyIn: (plan, container) => copyFilesIn(this.sandbox, repo, plan.name, container, files.get(plan.name) ?? []),
+        pause: (ms) => this.pause(ms, signal),
+        copyIn: (plan, container) =>
+          copyFilesIn(this.sandbox, repo, plan.name, container, files.get(plan.name) ?? [], signal),
         logFile: logAt,
       },
       plans,
       context,
     );
     this.sampleServices(input, plans, teardown);
-    return this.openCall(network, plans, teardown);
+    return this.openCall(network, plans, teardown, signal);
   }
 
   /**
@@ -286,7 +306,12 @@ export class ProjectServices {
   }
 
   /** Opens the call: a handler bound to these services, and the door of the egress proxy that leads to it. */
-  private async openCall(network: CheckNetwork, plans: ServicePlan[], teardown: Teardown): Promise<ServicesScope> {
+  private async openCall(
+    network: CheckNetwork,
+    plans: ServicePlan[],
+    teardown: Teardown,
+    signal: AbortSignal | undefined,
+  ): Promise<ServicesScope> {
     const containers = new Map(plans.map((plan) => [plan.name, serviceContainer(network.name, plan.name)]));
     const handler = await openCallHandler({
       services: containers,
@@ -302,10 +327,21 @@ export class ProjectServices {
       );
     });
     teardown.add('closing the call handler', () => handler.close());
-    const door = await network.egressAddress();
-    const opened = await network.egress.openServiceDoor({ door, target: handler.target });
+    const door = await untilSignal(network.egressAddress(), signal);
+    const pendingDoor = network.egress.openServiceDoor({ door, target: handler.target });
+    const opened = await untilSignal(pendingDoor, signal).catch((error: unknown) => {
+      // A door that opens after the halt is released at once: nothing it opened stays.
+      void pendingDoor.then(
+        (late) => late.release(),
+        () => undefined,
+      );
+      throw error;
+    });
     teardown.add('releasing the call door', () => Promise.resolve(opened.release()));
-    const addresses = await Promise.all([...containers.values()].map((container) => network.addressOf(container)));
+    const addresses = await untilSignal(
+      Promise.all([...containers.values()].map((container) => network.addressOf(container))),
+      signal,
+    );
     const copies = plans.flatMap((plan) =>
       plan.code === undefined
         ? []
