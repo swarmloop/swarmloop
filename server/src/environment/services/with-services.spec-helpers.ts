@@ -4,7 +4,12 @@ import { join } from 'path';
 import { Readable } from 'stream';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
+import type { HaltedRuns } from '../../core/errors/halted-runs';
+import { haltReason } from '../../core/errors/halted-runs';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import { delay } from '../../core/runtime/delay';
+import { resolveProjectImage } from '../image/project-image';
 import type { TailKeeper } from '../../core/output/run-logs';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
@@ -265,7 +270,8 @@ export function world(options: WorldOptions = {}) {
     config,
     clock,
     keptNeeds,
-    (ms) => {
+    (ms, signal) => {
+      if (signal?.aborted) return Promise.reject(haltReason(signal));
       clock.advance(ms);
       return Promise.resolve();
     },
@@ -297,4 +303,245 @@ export function world(options: WorldOptions = {}) {
     loads,
     statsAsked,
   };
+}
+
+/** The wait of the start that holds until the run's halt aborts it. */
+export type HangAt =
+  'read' | 'pull' | 'build' | 'fill' | 'code' | 'clock' | 'copy' | 'create' | 'start' | 'probe' | 'pause' | 'log';
+
+/** Never answers, but rejects with the halt's reason when the signal aborts, as a call given the signal does. */
+function holdUntil(signal: AbortSignal | undefined): Promise<never> {
+  return new Promise<never>((_resolve, reject) => {
+    if (!signal) return;
+    const halt = signal;
+    halt.addEventListener('abort', () => reject(haltReason(halt)), { once: true });
+  });
+}
+
+/** Ends a started child the way spawnDocker does when its signal aborts: it is killed and ends with the signal's reason. */
+function haltChild(child: FakeExecChild, signal: AbortSignal | undefined): void {
+  signal?.addEventListener(
+    'abort',
+    () => {
+      child.kill();
+      child.emit('error', signal?.reason);
+    },
+    { once: true },
+  );
+}
+
+/** The `use` of app: a copy of its code for the code wait, its clock file for the clock wait, else nothing. */
+function appUse(hang: HangAt): { code?: string; clock?: boolean } {
+  if (hang === 'code') return { code: '/var/www' };
+  return hang === 'clock' ? { clock: true } : {};
+}
+
+/** The compose file the halt tests start: a db built or pulled, a port-ready app with a secret, and a worker. */
+function haltProject(hang: HangAt): ComposeProject {
+  const db = {
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready'] },
+    volumes: [{ type: 'bind', source: '/work/db/init', target: '/docker-entrypoint-initdb.d' }],
+  };
+  return {
+    services: {
+      db:
+        hang === 'build'
+          ? { ...db, build: { context: '/work', dockerfile: 'Dockerfile' } }
+          : { ...db, image: 'postgres:16' },
+      app: {
+        image: 'app:1',
+        expose: ['8080'],
+        depends_on: { db: { condition: 'service_healthy' } },
+        secrets: [{ source: 'dbpass' }],
+        environment: hang === 'clock' ? { LD_PRELOAD: '/usr/lib/faketime/libfaketime.so.1' } : {},
+      },
+      worker: { image: 'worker:1', depends_on: { app: { condition: 'service_started' } } },
+    },
+    secrets: { dbpass: { file: '/work/secrets/db.txt' } },
+  };
+}
+
+/**
+ * The start of a project's services with the real compose read, image work, volumes, copy-in, start and probes, over a
+ * fake docker that records the live containers, volumes and networks. The call `hang` names holds until the halt
+ * aborts it; every other call answers. The call handler, the repository's tars and the image build are the only fakes.
+ */
+export function haltingWorld(hang: HangAt) {
+  const containers = new Set<string>();
+  const volumes = new Map<string, string>();
+  const networks = new Set<string>();
+  let arrived = (): void => undefined;
+  const hung = new Promise<void>((resolve) => (arrived = resolve));
+  const halt = new AbortController();
+  const project = haltProject(hang);
+  const at = (kind: HangAt, signal: AbortSignal | undefined, answer: () => string): Promise<string> => {
+    if (kind !== hang) return Promise.resolve(answer());
+    arrived();
+    return holdUntil(signal);
+  };
+  const stateOf = (service: string): object => {
+    if (hang === 'pause' && service === 'worker') return { Status: 'created', Running: false };
+    if (hang === 'log' && service === 'db') return { Status: 'exited', Running: false, ExitCode: 1 };
+    return { Status: 'running', Running: true, Health: { Status: 'healthy' } };
+  };
+  const docker = (args: string[], _timeoutMs?: number, signal?: AbortSignal): Promise<string> => {
+    if (signal?.aborted) return Promise.reject(haltReason(signal));
+    const [first, second] = args;
+    if (first === 'image') return Promise.reject(new Error('No such image'));
+    if (first === 'pull') return at('pull', signal, () => '');
+    if (first === 'create') {
+      return at('create', signal, () => {
+        containers.add(args[args.indexOf('--name') + 1] ?? '');
+        return '';
+      });
+    }
+    if (first === 'start') return at('start', signal, () => '');
+    if (first === 'exec') return at('probe', signal, () => '');
+    if (first === 'run') {
+      // The named fill of a copy of code or of the clock file: a run that holds keeps its container.
+      const kind: HangAt = args.some((arg) => arg.startsWith('cp -a')) ? 'code' : 'clock';
+      if (kind === hang) containers.add(args[args.indexOf('--name') + 1] ?? '');
+      return at(kind, signal, () => '');
+    }
+    if (first === 'inspect') {
+      return Promise.resolve(JSON.stringify(stateOf((args.at(-1) ?? '').split('-').at(-1) ?? '')));
+    }
+    if (first === 'rm') {
+      containers.delete(args.at(-1) ?? '');
+      return Promise.resolve('');
+    }
+    if (first === 'volume' && second === 'create') {
+      volumes.set(args.at(-1) ?? '', args[args.indexOf('--label') + 1] ?? '');
+      return Promise.resolve('');
+    }
+    if (first === 'volume' && second === 'ls') {
+      const label = (args[args.indexOf('--filter') + 1] ?? '').replace('label=', '');
+      return Promise.resolve(
+        [...volumes]
+          .filter(([, value]) => value === label)
+          .map(([name]) => name)
+          .join('\n'),
+      );
+    }
+    if (first === 'volume' && second === 'rm') {
+      volumes.delete(args[2] ?? '');
+    }
+    return Promise.resolve('');
+  };
+  const spawnDocker = (args: string[], options: { signal?: AbortSignal } = {}): FakeExecChild => {
+    const child = new FakeExecChild();
+    const name = args[args.indexOf('--name') + 1] ?? '';
+    if (args.includes('docker-compose')) {
+      containers.add(name);
+      if (hang === 'read') {
+        arrived();
+        haltChild(child, options.signal);
+      } else {
+        void Promise.resolve().then(() => child.finish({ stdout: JSON.stringify(project), code: 0 }));
+      }
+    } else if (args[0] === 'run') {
+      containers.add(name);
+      if (hang === 'fill') {
+        arrived();
+      } else {
+        void child.input.then(() => {
+          containers.delete(name);
+          child.stdout.resume();
+          return child.finish({ code: 0 });
+        });
+      }
+    } else if (args[0] === 'cp') {
+      if (hang === 'copy') {
+        arrived();
+      } else {
+        void child.input.then(() => child.finish({ code: 0 }));
+      }
+    } else if (args[0] === 'logs') {
+      if (hang === 'log') {
+        arrived();
+        haltChild(child, options.signal);
+      } else {
+        void Promise.resolve().then(() => child.finish({ code: 0 }));
+      }
+    }
+    return child;
+  };
+  jest
+    .mocked(pathKind)
+    .mockImplementation((_repo, _service, path) => Promise.resolve(path.includes('secrets') ? 'file' : 'folder'));
+  jest.mocked(withFolderTar).mockImplementation((_repo, _path, use) => use(Readable.from(['folder'])));
+  jest.mocked(withFileTar).mockImplementation((_repo, _path, _name, use) => use(Readable.from(['file'])));
+  jest
+    .mocked(resolveProjectImage)
+    .mockImplementation((_docker, _path, _project, _config, _ref, _keep, _options, signal) =>
+      at('build', signal, () => 'built:1'),
+    );
+  const sandbox = {
+    run: docker,
+    spawnDocker,
+    dockerAnswers: () => Promise.resolve(true),
+    memoryCap: () => Promise.resolve(undefined),
+    withDaemonPaths: (mounts: SandboxMount[]) =>
+      Promise.resolve(mounts.map((mount) => ({ ...mount, daemonPath: '/daemon/app' }))),
+  };
+  const folder = mkdtempSync(join(tmpdir(), 'with-services-halt-'));
+  const config = new AppConfig(testEnv({ AGENTS_PARALLEL: 1, SWARMLOOP_ROOT: folder }));
+  const clock = new FakeClock();
+  const keptNeeds = {
+    load: () => Promise.resolve(),
+    need: (key: WorkKey, writes: boolean) => keptNeed([], undefined, key, writes),
+  } as unknown as KeptNeedsRepository;
+  const networkAt = (name: string): CheckNetwork =>
+    ({
+      name,
+      addressOf: (container: string) => Promise.resolve(`10.9.0.${container.length}`),
+      egressAddress: () => Promise.resolve('10.9.0.2'),
+      egress: {
+        openServiceDoor: () => Promise.resolve({ release: () => undefined }),
+      },
+    }) as unknown as CheckNetwork;
+  const checkNetworks = {
+    withNetwork: <T>(key: string, _runtime: string, use: (network: CheckNetwork) => Promise<T>, prefix = '') => {
+      const name = `${prefix}${key}-1`;
+      networks.add(name);
+      return use(networkAt(name)).finally(() => networks.delete(name));
+    },
+  } as unknown as CheckNetworks;
+  const haltedRuns = {
+    signal: () => halt.signal,
+    halted: () => halt.signal.aborted,
+    haltOf: () => null,
+    onHalted: () => undefined,
+  } as unknown as HaltedRuns;
+  const services = new ProjectServices(
+    sandbox as unknown as SandboxService,
+    checkNetworks,
+    new ContainerGate(config),
+    { pathOf: () => Promise.resolve(null) } as unknown as CheckoutRepository,
+    { latestBody: () => Promise.resolve('legacy\n') } as unknown as DocumentRepository,
+    config,
+    clock,
+    keptNeeds,
+    (ms, signal) => {
+      if (hang === 'pause') arrived();
+      return delay(ms, signal);
+    },
+    haltedRuns,
+  );
+  const start = () =>
+    services.withAgentServices(
+      {
+        key: 'PROJ-1',
+        step: 'implement',
+        attemptId: 'attempt-1',
+        services: { compose: 'docker-compose.yml', use: { db: {}, app: appUse(hang), worker: {} } },
+        repo: REPO,
+        served: SERVED,
+        runtime: 'claude',
+        onPaused: () => undefined,
+        onWait: () => undefined,
+      },
+      () => Promise.resolve(),
+    );
+  return { start, hung, halt, containers, volumes, networks };
 }
