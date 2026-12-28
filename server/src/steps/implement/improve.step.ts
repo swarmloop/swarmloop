@@ -31,7 +31,14 @@ import { withAssumptions } from './asking/asks';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
-import { firstPass, gitRulesNoteOutputs, renderCause, renderImplementation, withReturnNotes } from './state/record';
+import {
+  firstPass,
+  gitRulesNoteOutputs,
+  learnedRulesOutputs,
+  renderCause,
+  renderImplementation,
+  withReturnNotes,
+} from './state/record';
 import { ARTIFACTS } from '../contract/artifacts';
 import { designRulesOf } from '../shared/git-work/project-rules';
 import { fullPromptBuilder, receivedOf } from './visit-prompt';
@@ -63,6 +70,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     ARTIFACTS.implementationImproveResult,
     ARTIFACTS.requirements,
     ARTIFACTS.gitRulesNote,
+    ARTIFACTS.learnedGitRules,
   ];
 
   constructor(
@@ -229,7 +237,12 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     const reasons = renderSummary(value.summary, ['checked the first pass']);
     const why = corrected ? `${reasons.trimEnd()}\n${corrected.handoff}` : reasons;
     const handoffBody = withAssumptions(value.cause?.length ? `${renderCause(value.cause)}${why}` : why, done.assumed);
-    const note = await this.gitRules.write(mounts, value.gitRules);
+    const written = await this.gitRules.write(
+      mounts,
+      value.gitRules,
+      await this.runNames.learnedRules(ctx.opened.run),
+      ctx.opened.run.baseTips,
+    );
     const status = await worktreeStatus(mounts);
     const line = `${ctx.opened.startedAt} implement-improve done\n${body.trimEnd()}\n${status}`;
     return {
@@ -242,7 +255,8 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
           value: { implementation: items, summary: value.summary, plan: inForce },
         },
         { artifact: ARTIFACTS.implementationImproveResult, value: { ...value, plan: inForce } },
-        ...gitRulesNoteOutputs(note),
+        ...gitRulesNoteOutputs(written.note),
+        ...learnedRulesOutputs(written.learned),
       ],
       handoff: handoffBody,
       visit: corrected ? { documents: [textDocument(ARTIFACTS.requirements.kind, corrected.requirements)] } : undefined,

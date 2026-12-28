@@ -300,6 +300,18 @@ describe('runBrowserCheck', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('serves the screens of the last commit whose manifest parses, when the head commit breaks the file', async () => {
+    const { deps, repo, input, entryOf } = setup();
+    const checked = repo(screens);
+    const web = checked.mount.hostPath;
+    writeFileSync(join(web, '.swarmloop.json'), '{"version": 1,\n');
+    git(web, ['add', '.swarmloop.json']);
+    git(web, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'broken edit']);
+    const result = await runBrowserCheck(deps, input, checked, entryOf(), async () => passed);
+    expect(result.exitCode).toBe(0);
+    expect(served[0]?.screens.serve).toBe(screens.serve);
+  });
+
   it('gives two checks at once two networks, two doors and two contexts', async () => {
     const { deps, repo, input, entryOf, doors, contexts, networks } = setup();
     const run = (index: number) =>

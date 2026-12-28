@@ -9,6 +9,7 @@ import { root } from '../../history/files/run-paths';
 import type { CodeHost, MergeRequestRecord } from '../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import type { RunNames } from '../shared/reports/run-names';
+import type { LearnedRules } from '../../git/naming/learned-rules';
 import { remoteProject } from './record';
 import { ref, target } from './target-branch';
 
@@ -38,11 +39,12 @@ export async function mergeRequestTrees(
     names: RunNames;
     originOf: (repo: string) => Promise<string | null>;
   },
-  run: Pick<RunEntity, 'key' | 'codeHost' | 'parentRunId' | 'taskId' | 'title'>,
+  run: Pick<RunEntity, 'id' | 'key' | 'codeHost' | 'parentRunId' | 'taskId' | 'title'>,
   names: string[],
   branchOf: (repo: string) => string,
   base: string | null,
   client: CodeHost,
+  learned: LearnedRules[],
 ): Promise<Tree[]> {
   const selected = deps.registry.credentials(run.codeHost);
   const host = new URL(selected.baseUrl).hostname.toLowerCase();
@@ -74,7 +76,7 @@ export async function mergeRequestTrees(
       if (project.host.toLowerCase() !== host) {
         throw new SwarmloopError(`${repo} origin is not ${selected.baseKey}`);
       }
-      const to = await target(repo, path, base, deps.names.target(run, repo));
+      const to = await target(repo, path, base, await deps.names.target(run, repo, learned));
       if (to === branch) {
         throw new SwarmloopError(`${repo} target branch is the feature branch`);
       }

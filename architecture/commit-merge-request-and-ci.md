@@ -20,6 +20,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Branch names take the answer first, then implement's newest `change`, then the plan's, so a name already stored keeps its words.
   Only a name that the host refuses (a branch, a commit message or a title) goes to the implement agent once.
   The rule it learns is written into the `git` section of the repository's `.swarmloop.json`.
+  The naming rules of a run are read from the commit its worktree stands on, and from the run's base commit when that file does not parse.
+  A learned rule is written into the file when it is learned and kept with the run until a commit holds it.
+  A value that a person or the agent changed or removed in the file is left as it is, and no later visit writes it back.
+  A file that does not parse goes back to the implement agent, and a conflict in it goes to the conflict agent.
   A push that the host refuses because of a commit's author address goes to no agent and writes no rule.
   It ends in the held stop of a refused push, whose words name the cause, the commit, its address and what a person can do.
   Each code host adapter tells the two refusals apart in its own words.

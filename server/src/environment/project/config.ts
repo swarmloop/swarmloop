@@ -17,6 +17,7 @@ import { CACHE_ROOT, isCachePath } from '../image/cache-path';
 import { fromDevcontainer } from '../image/devcontainer-config';
 import { BROWSER_CORES, CHECK_CORES } from '../../sandbox/limits/core-slices';
 import { NETWORKS, hostsSchema, projectHosts } from './hosts';
+import { jsonErrorLine } from './json-error-line';
 import { designSchema, repoPath, resolvedDesign, screensSchema } from './sections/screens-schema';
 import { architectureSchema } from './sections/architecture-schema';
 import { servicesSchema } from './sections/services-schema';
@@ -179,12 +180,35 @@ function checkHosts(config: EnvironmentConfig, origins: readonly string[]): void
   }
 }
 
+/** A `.swarmloop.json` text that is not JSON: a merge conflict still in the file, or a broken edit. */
+export class SwarmloopJsonError extends SwarmloopError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SwarmloopJsonError';
+  }
+}
+
+const CONFLICT_MARKER = '<<<<<<< ';
+
+/** The message of a text that does not parse: its line (the marker's, or the first error's) and the parser's words. */
+function notJson(text: string, parserWords: string): SwarmloopJsonError {
+  const lines = text.split('\n');
+  const marker = lines.findIndex((line) => line.startsWith(CONFLICT_MARKER));
+  if (marker >= 0) {
+    return new SwarmloopJsonError(
+      `${SWARMLOOP_FILE}: still holds the markers of a merge conflict at line ${marker + 1}: ${parserWords}`,
+    );
+  }
+  const line = jsonErrorLine(text) ?? 1;
+  return new SwarmloopJsonError(`${SWARMLOOP_FILE}: is not valid JSON after an edit, line ${line}: ${parserWords}`);
+}
+
 export function fromSwarmloop(text: string): EnvironmentConfig {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
-  } catch {
-    throw new SwarmloopError(`${SWARMLOOP_FILE}: is not valid JSON`);
+  } catch (error) {
+    throw notJson(text, (error as SyntaxError).message);
   }
   const renamed = Object.entries(RENAMED)
     .filter(([old]) => typeof raw === 'object' && raw !== null && old in raw)

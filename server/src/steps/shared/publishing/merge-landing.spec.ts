@@ -3,8 +3,14 @@ import { FetchFailed, MergeConflict } from '../../../core/errors/swarmloop-error
 import { MergeLanding, type LandingItem, type LandingQueue } from './merge-landing';
 import type { MergedFilesRecord } from './merged-files-record';
 import type { RepositoryHost } from '../git-work/repository-host';
+import type { RunNames } from '../reports/run-names';
 
 type Gate = Awaited<ReturnType<RepositoryHost['gate']>>;
+
+/** The names of a run that learned no git rules: the landing reads them once per item. */
+function namesWithoutRules(): RunNames {
+  return { learnedRules: async () => [] } as unknown as RunNames;
+}
 
 function gate(overrides: Partial<Gate> = {}): Gate {
   return {
@@ -20,13 +26,15 @@ function gate(overrides: Partial<Gate> = {}): Gate {
   };
 }
 
-function setup(gates: Record<string, Gate>, mergeError?: Error) {
+function setup(gates: Record<string, Gate>, mergeError?: Error, names: RunNames = namesWithoutRules()) {
   const log: string[] = [];
+  const mergedWith: unknown[] = [];
   const host = {
     gate: async (_run: unknown, request: { project: string }) => gates[request.project],
     requestHead: async (_run: unknown, request: { repo: string }) => `host-head-of-${request.repo}`,
-    merge: async (_run: unknown, repo: string, _title: string, _request: unknown, head: string) => {
+    merge: async (_run: unknown, repo: string, _title: string, _request: unknown, head: string, learned: unknown) => {
       log.push(`merge ${repo} ${head}`);
+      mergedWith.push(learned);
       if (mergeError) throw mergeError;
       return `sha-${repo}`;
     },
@@ -44,7 +52,7 @@ function setup(gates: Record<string, Gate>, mergeError?: Error) {
     landed: async (repo, sha) => void log.push(`landed ${repo} ${sha}`),
   };
   const item = (repos: string[], overrides: Partial<LandingItem> = {}): LandingItem => ({
-    hostRun: { key: 'T1', codeHost: 'fake', startedBy: 'ada', parentRunId: null, taskId: null, title: null },
+    hostRun: { id: 1, key: 'T1', codeHost: 'fake', startedBy: 'ada', parentRunId: null, taskId: null, title: null },
     run: { key: 'T1' } as RunEntity,
     title: 'Task one',
     requests: repos.map((repo) => ({ repo, project: repo, iid: 1, branch: `swarmloop/${repo}` })),
@@ -52,10 +60,33 @@ function setup(gates: Record<string, Gate>, mergeError?: Error) {
     queue,
     ...overrides,
   });
-  return { landing: new MergeLanding(host, files), item, log, queue };
+  return { landing: new MergeLanding(host, files, names), item, log, queue, mergedWith };
 }
 
 describe('MergeLanding', () => {
+  it('names the merge title with the learned rules of the host run, the parent of a subtask, not of the subtask', async () => {
+    const parentRule = { rules: { branch: 'parent/{slug}' }, was: {} };
+    const names = {
+      learnedRules: async (run: { id: number }) => (run.id === 1 ? [parentRule] : []),
+    } as unknown as RunNames;
+    const { landing, item, mergedWith } = setup({ web: gate() }, undefined, names);
+
+    await landing.land(item(['web'], { run: { id: 2, key: 'T1' } as RunEntity }));
+
+    expect(mergedWith).toEqual([[parentRule]]);
+  });
+
+  it('reads no learned rules for an item whose request holds before any merge', async () => {
+    const names = {
+      learnedRules: async () => {
+        throw new Error('the rules were read');
+      },
+    } as unknown as RunNames;
+    const { landing, item } = setup({ web: gate({ draft: true }) }, undefined, names);
+
+    await expect(landing.land(item(['web']))).resolves.toMatchObject({ kind: 'held', holds: [{ kind: 'wait' }] });
+  });
+
   it('merges a clean gate with its head as guard and records the files up to that head before it returns merged', async () => {
     const { landing, item, log } = setup({ web: gate() });
 
