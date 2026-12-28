@@ -46,6 +46,8 @@ interface Waiter {
  */
 export class RunningInterrupt {
   private readonly waiters = new Map<string, Set<Waiter>>();
+  /** The Stops of each key that are still at work: an interrupt waits for them, so their last write lands first. */
+  private readonly stops = new Map<string, Set<Promise<void>>>();
   private closed = false;
 
   constructor(
@@ -78,9 +80,9 @@ export class RunningInterrupt {
   private async leaveAndTake(key: string, waiter: Waiter): Promise<Interrupted> {
     const { signal } = waiter.abort;
     for (;;) {
-      while (this.holds.held(key)) await untilHalted(this.holds.released(key), signal);
+      await this.untilFree(key, signal);
       const run = await this.runs.findRun(key);
-      if (this.holds.held(key)) continue;
+      if (this.holds.held(key) || this.stops.has(key)) continue;
       if (!this.drives.claimed(key) && run?.status !== 'running') return this.take(key, signal);
       const wait: StepWait = { step: run?.currentStep ?? '' };
       waiter.stepWait = wait;
@@ -92,8 +94,34 @@ export class RunningInterrupt {
       waiter.stepWait = null;
       if (!this.drives.claimed(key)) this.runStop.clear(key);
       // A hold another interrupt took while this one waited is released first: the check and the take are one step.
-      while (this.holds.held(key)) await untilHalted(this.holds.released(key), signal);
+      await this.untilFree(key, signal);
       return this.take(key, signal);
+    }
+  }
+
+  /** Waits while the key is held or a Stop of it is still at work; a Stop that wakes the waiter ends the wait as stopped. */
+  private async untilFree(key: string, signal: AbortSignal): Promise<void> {
+    while (this.holds.held(key) || this.stops.has(key)) {
+      const stopping = [...(this.stops.get(key) ?? [])];
+      await untilHalted(Promise.all([this.holds.released(key), ...stopping]), signal);
+    }
+  }
+
+  /** Runs a Stop's work for the key; an interrupt that comes meanwhile waits until the work has ended. */
+  async whileStopping<T>(key: string, work: () => Promise<T>): Promise<T> {
+    let finish: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const set = this.stops.get(key) ?? new Set<Promise<void>>();
+    set.add(pending);
+    this.stops.set(key, set);
+    try {
+      return await work();
+    } finally {
+      finish();
+      set.delete(pending);
+      if (set.size === 0) this.stops.delete(key);
     }
   }
 

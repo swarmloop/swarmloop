@@ -35,6 +35,12 @@ import {
   RunRef,
 } from '../../contract/api';
 import { requireRun, RunQueriesService } from '../run-queries/run-queries.service';
+import { RunStop } from '../../agent/run/stop';
+
+/** The refusal of a Remove or a Resume that a Stop overtook: the command changed nothing. */
+function stoppedWhile(key: string, command: 'removal' | 'resume'): string {
+  return `${key} was not ${command === 'removal' ? 'removed' : 'resumed'}: it was stopped while the ${command} waited`;
+}
 
 /** What `plan` decided for a new run. It is the payload of the start command. */
 export interface StartPlan {
@@ -68,6 +74,7 @@ export class RunCommandsService {
     private readonly subtasks: SubtaskPort,
     private readonly closing: SubtaskClose,
     private readonly gate: StartGate,
+    private readonly runStop: RunStop,
   ) {}
 
   async addProject(key: string, name: string): Promise<ProjectsView> {
@@ -166,14 +173,14 @@ export class RunCommandsService {
     if (!text) {
       throw new BadRequestException('prompt is missing');
     }
-    const run = await requireRun(this.runs, key);
-    if (start && start.by !== 'person' && (await this.gate.stopped(run))) {
-      throw new ConflictException(`${key} is stopped. ${name} was not started; only a person's Resume starts it`);
-    }
-    // Runs once the step has left: nothing of the replay starts, moves or removes before it.
+    await requireRun(this.runs, key);
+    await this.refuseStoppedStart(key, name, start);
+    // Runs once the step has left: nothing of the replay starts, moves or removes before it. A Stop that was still at
+    // work when the replay asked may have stored the run stopped meanwhile, so the start is checked again here.
     const before = async (): Promise<void> => {
+      await this.refuseStoppedStart(key, name, start);
       if (STEPS.indexOf(name) <= STEPS.indexOf('plan-improve')) {
-        await this.dropSubtasks(run, name);
+        await this.dropSubtasks(await requireRun(this.runs, key), name);
       }
       await this.runs.bumpGeneration(key);
       if (phases !== undefined) {
@@ -194,6 +201,13 @@ export class RunCommandsService {
       await this.subtasks.stopAll(run, by);
     }
     return { key, status: result.kind };
+  }
+
+  /** Only a person's word starts a stopped run: any other start of a run that reads stopped is refused, and nothing starts. */
+  private async refuseStoppedStart(key: string, name: string, start?: SubtaskStart): Promise<void> {
+    if (start && start.by !== 'person' && (await this.gate.stopped({ key }))) {
+      throw new ConflictException(`${key} is stopped. ${name} was not started; only a person's Resume starts it`);
+    }
   }
 
   /**
@@ -220,21 +234,26 @@ export class RunCommandsService {
       throw new BadRequestException(error instanceof Error ? error.message : 'run id is invalid');
     }
     const run = await requireRun(this.runs, key);
-    const stopped = await this.pipeline.stop(key);
-    if (stopped.kind === 'refused') {
-      throw new ConflictException(stopped.message);
+    // Runs once the step has left: nothing is deleted before it, and no stop is stored.
+    const interrupted = await this.pipeline.interrupt(key, { command: 'remove' });
+    if (interrupted.kind === 'stopped') throw new ConflictException(stoppedWhile(key, 'removal'));
+    try {
+      if (interrupted.hold.stopped()) throw new ConflictException(stoppedWhile(key, 'removal'));
+      if (isEpic(run)) {
+        if (keepRequests) await this.subtasks.removeAll(run);
+        else await this.closing.removeAll(run);
+      }
+      await this.folders.remove(key);
+      await this.runs.remove(run);
+    } finally {
+      interrupted.hold.release();
     }
-    if (isEpic(run)) {
-      if (keepRequests) await this.subtasks.removeAll(run);
-      else await this.closing.removeAll(run);
-    }
-    await this.folders.remove(key);
-    await this.runs.remove(run);
     return { key };
   }
 
   /** Resumes the run. `start` says who asks; the person's routes give none. */
   async resume(key: string, prompt?: string, start?: SubtaskStart): Promise<RunRef> {
+    if (this.runStop.halted(key) && this.pipeline.claimed(key)) await this.untilLeft(key);
     const view = await this.queries.flow(key);
     if (view.resume === 'need-answers') {
       throw new BadRequestException('answers are missing');
@@ -261,6 +280,20 @@ export class RunCommandsService {
       return { key, status: 'started' };
     }
     return this.accepted(key, result);
+  }
+
+  /**
+   * Waits for the drive of a halted run to leave, then releases the hold: the Resume reads the run as the drive left it.
+   * A Stop that overtakes the wait refuses the Resume, which changes nothing.
+   */
+  private async untilLeft(key: string): Promise<void> {
+    const interrupted = await this.pipeline.interrupt(key, { command: 'resume' });
+    if (interrupted.kind === 'stopped') throw new ConflictException(stoppedWhile(key, 'resume'));
+    try {
+      if (interrupted.hold.stopped()) throw new ConflictException(stoppedWhile(key, 'resume'));
+    } finally {
+      interrupted.hold.release();
+    }
   }
 
   /**

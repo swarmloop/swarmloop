@@ -159,6 +159,7 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
         { stopAll: jest.fn() } as never,
         nothing,
         nothing,
+        nothing,
       );
       await commands.stop('KEY-1', 'octocat');
       return storedEnd(run);

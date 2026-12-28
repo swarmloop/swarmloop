@@ -167,7 +167,7 @@ export class HeldTurn {
    * Stores the changes of the parts the reply of a held part gives on the epic, then sends its action: a resume or a replay
    * of the held run, or a skip of its part on the epic. A pass-on, or a command that is refused, passes the run on to the person with the planner's line.
    * A resume or a replay of a run that ended the same way a third time is not sent: the run is passed on instead.
-   * A replay of the run that `detach` belongs to is handed to `detach` and not awaited: that run's drive waits for this send.
+   * A replay or a resume of the run that `detach` belongs to is handed to `detach` and not awaited: that run's drive waits for this send.
    */
   async act(chatKey: string, entry: PlanChatEntry, reply: PlanReplyResult, detach?: Detach): Promise<void> {
     const heldKey = entry.link ?? '';
@@ -188,7 +188,7 @@ export class HeldTurn {
     const stored = held && entry.link !== chatKey ? await this.storeChanges(chatKey, entry, reply, held) : false;
     const { target, act } = this.actionOf(chatKey, heldKey, held?.taskId ?? null, entry.key, reply);
     const send = () => this.send(heldKey, target, act);
-    if (detach && act.command === 'replay' && target === chatKey) detach(send);
+    if (detach && (act.command === 'replay' || act.command === 'resume') && target === chatKey) detach(send);
     else await send();
     // A skip's own wake of the epic takes the change; a resume or a replay of the part does not wake the epic.
     if (stored && !reply.skip) await this.changes.wake({ key: chatKey }, entry.key);

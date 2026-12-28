@@ -182,11 +182,17 @@ describe('runs api', () => {
   it('stops a run before deleting its rows and files', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-'));
     const events: string[] = [];
+    const hold = {
+      stopped: () => false,
+      release: () => {
+        events.push('release');
+      },
+    };
     const pipeline = {
       startDetached: jest.fn(),
-      stop: jest.fn(async () => {
-        events.push('stop');
-        return { kind: 'stopped' };
+      interrupt: jest.fn(async () => {
+        events.push('interrupt');
+        return { kind: 'left', hold };
       }),
     };
     const folders = { remove: jest.fn() };
@@ -203,8 +209,8 @@ describe('runs api', () => {
         expect(await runs.findRun('proj-70')).not.toBeNull();
       });
       expect(await app.get(RunCommandsService).remove('proj-70')).toEqual({ key: 'proj-70' });
-      expect(events).toEqual(['stop', 'worktrees']);
-      expect(pipeline.stop).toHaveBeenCalledWith('proj-70');
+      expect(events).toEqual(['interrupt', 'worktrees', 'release']);
+      expect(pipeline.interrupt).toHaveBeenCalledWith('proj-70', { command: 'remove' });
       expect(folders.remove).toHaveBeenCalledWith('proj-70');
       expect(await runs.findRun('proj-70')).toBeNull();
       expect(existsSync(file)).toBe(false);
@@ -260,7 +266,7 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-busy-'));
     const pipeline = {
       startDetached: jest.fn(),
-      stop: jest.fn().mockResolvedValue({ kind: 'refused', message: 'proj-71 is still running' }),
+      interrupt: jest.fn().mockResolvedValue({ kind: 'stopped' }),
     };
     const folders = { remove: jest.fn() };
     const app = await seededBoot(root, pipeline, folders);
@@ -278,15 +284,73 @@ describe('runs api', () => {
     }
   });
 
+  it('ends refused when a Stop overtakes it', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-overtaken-'));
+    const release = jest.fn();
+    const hold = { stopped: () => true, release };
+    const pipeline = { startDetached: jest.fn(), interrupt: jest.fn().mockResolvedValue({ kind: 'left', hold }) };
+    const folders = { remove: jest.fn() };
+    const app = await seededBoot(root, pipeline, folders);
+    try {
+      const runs = app.get(RunRepository);
+      await save(runs, 'proj-72', 'implement', 'running');
+      await expect(app.get(RunCommandsService).remove('proj-72')).rejects.toBeInstanceOf(ConflictException);
+      expect(folders.remove).not.toHaveBeenCalled();
+      expect(await runs.findRun('proj-72')).not.toBeNull();
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('deletes nothing until the drive has left', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-wait-'));
+    let asked!: () => void;
+    const askedNow = new Promise<void>((resolve) => (asked = resolve));
+    let leave!: (value: unknown) => void;
+    const release = jest.fn();
+    const hold = { stopped: () => false, release };
+    const pipeline = {
+      startDetached: jest.fn(),
+      interrupt: jest.fn(() => {
+        asked();
+        return new Promise((resolve) => (leave = resolve));
+      }),
+    };
+    const folders = { remove: jest.fn() };
+    const app = await seededBoot(root, pipeline, folders);
+    try {
+      const runs = app.get(RunRepository);
+      await save(runs, 'proj-73', 'implement', 'running');
+      const file = join(root, 'data', 'runs', 'proj-73', 'logs', 'a-log.txt');
+      await mkdir(join(file, '..'), { recursive: true });
+      await writeFile(file, 'out\n');
+      const removing = app.get(RunCommandsService).remove('proj-73');
+      await askedNow;
+
+      expect(folders.remove).not.toHaveBeenCalled();
+      expect(await runs.findRun('proj-73')).not.toBeNull();
+      expect(existsSync(file)).toBe(true);
+
+      leave({ kind: 'left', hold });
+      expect(await removing).toEqual({ key: 'proj-73' });
+      expect(folders.remove).toHaveBeenCalledWith('proj-73');
+      expect(await runs.findRun('proj-73')).toBeNull();
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('answers not found when the run is missing and rejects a bad key', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-missing-'));
-    const pipeline = { startDetached: jest.fn(), stop: jest.fn() };
+    const pipeline = { startDetached: jest.fn(), interrupt: jest.fn() };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunCommandsService);
       await expect(runs.remove('missing-run')).rejects.toBeInstanceOf(NotFoundException);
       await expect(runs.remove('Bad Key')).rejects.toBeInstanceOf(BadRequestException);
-      expect(pipeline.stop).not.toHaveBeenCalled();
+      expect(pipeline.interrupt).not.toHaveBeenCalled();
     } finally {
       await app.close();
     }
