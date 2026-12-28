@@ -9,7 +9,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { StatsCiReturns, StatsReason, StatsShare, StatsView } from '@contract/api';
 import { useViewUrl } from '../../../lib/view-url';
-import { BarList, type BarRow } from '../charts/bar-list';
+import { BarList, type BarRow } from '../period/breakdowns/bar-list';
 import { CHART, ChartCard, MONO } from '../charts/chart-parts';
 import { big, percent, returnsByKind, usd } from '../format';
 
@@ -60,20 +60,7 @@ export function MoneyBreakdown({ stats }: { stats: StatsView }): ReactElement {
         </ToggleButtonGroup>
       }
     >
-      <BarList
-        rows={rows}
-        color={CHART.money}
-        empty="No agent has spent anything in this range."
-        other={(rest) => {
-          const value = rest.reduce((sum, row) => sum + row.value, 0);
-          return {
-            name: `${rest.length} more`,
-            value,
-            label: usd(value),
-            detail: rest.map((row) => row.name).join(', '),
-          };
-        }}
-      />
+      <BarList rows={rows} color={CHART.money} empty="No agent has spent anything in this range." />
     </ChartCard>
   );
 }
@@ -163,20 +150,7 @@ export function Returns({ stats }: { stats: StatsView }): ReactElement {
             alignItems: 'start',
           }}
         >
-          <BarList
-            rows={rows}
-            color={CHART.returns}
-            empty="Nothing came back in this range."
-            other={(rest) => {
-              const value = rest.reduce((sum, row) => sum + row.value, 0);
-              return {
-                name: `${rest.length} more`,
-                value,
-                label: String(value),
-                detail: rest.map((row) => row.name).join(', '),
-              };
-            }}
-          />
+          <BarList rows={rows} color={CHART.returns} empty="Nothing came back in this range." />
           <Box>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
               Returns per run
