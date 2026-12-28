@@ -469,6 +469,15 @@ describe('ProjectServices.withServices', () => {
       expect(seen).toBeUndefined();
       expect(events).toEqual([]);
     });
+
+    it('starts nothing for an empty selection, though the services are configured, and gives the work no scope', async () => {
+      const { services, events, input, network } = world();
+      const seen = await services.withServices({ ...input({ selected: [] }), network }, (scope) =>
+        Promise.resolve(scope),
+      );
+      expect(seen).toBeUndefined();
+      expect(events).toEqual([]);
+    });
   });
 });
 

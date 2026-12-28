@@ -132,12 +132,12 @@ export class ProjectServices {
   ) {}
 
   /**
-   * Runs `use` with the services started on `network`, the network of a check. With no services it calls `use(undefined)`
-   * and starts nothing. Everything the start made is removed when `use` ends, also on failure.
+   * Runs `use` with the services started on `network`, the network of a check. With no services, or none selected, it
+   * calls `use(undefined)` and starts nothing. Everything the start made is removed when `use` ends, also on failure.
    */
   async withServices<T>(input: CheckServicesInput, use: (scope: ServicesScope | undefined) => Promise<T>): Promise<T> {
-    const { services } = input;
-    if (!services || Object.keys(services.use).length === 0) {
+    const { services, selected } = input;
+    if (!services || (selected ?? Object.keys(services.use)).length === 0) {
       return use(undefined);
     }
     const teardown = new Teardown(this.logger);
@@ -205,7 +205,7 @@ export class ProjectServices {
       file: services.compose,
       names: Object.keys(services.use),
     });
-    const planned = await mountsOf(repo, network.name, planServices(project, services.use));
+    const planned = await mountsOf(repo, network.name, planServices(project, services.use, input.selected));
     const plans = planned.map((one) => one.plan);
     const images = await imagesOf(
       {

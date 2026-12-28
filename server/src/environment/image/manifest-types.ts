@@ -8,6 +8,7 @@ export const DEFAULT_CHECK_ARTIFACTS = 'test-results/';
  * gets the renderer's browser and the app `screens` serves. Any check may name an `artifacts` folder, which is kept with the run;
  * a browser check that names none keeps the default one.
  * `cores` is the cores its command uses, and `browserCores` the cores its browser uses on the renderer while it runs.
+ * `services` names the services of `services.use` it needs; `[]` starts none, and without the key all of them start.
  */
 export type CheckEntry =
   | string
@@ -19,6 +20,7 @@ export type CheckEntry =
       artifacts?: string;
       cores?: number;
       browserCores?: number;
+      services?: string[];
     };
 
 /** Where the agent's toolchain comes from: the image, one setup command, caches, and the checks it must run. */

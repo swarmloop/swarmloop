@@ -7,7 +7,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 `.swarmloop.json` gives:
 - the image (a base image or a Dockerfile);
 - the setup command;
-- the checks, each with an optional name and the paths it covers, and `browser` when it is a browser check, and `artifacts` when it leaves files;
+- the checks, each with an optional name and the paths it covers, and `browser` when it is a browser check, `artifacts` when it leaves files, and `services` when it names the services of `use` it needs (`[]` for none, all of them without the key);
 - `docs`, optional: git pathspecs of the documentation files;
 - the cache folders;
 - the network mode (`setup` keeps the agent off the registries);
@@ -109,7 +109,7 @@ Services are the one way a project's other containers run beside its work: one s
 - `services` in `.swarmloop.json` names the compose file and the `use` extras; the repository's own compose file describes the services, and the person never has to write them.
   The server starts every container itself, with its own launch, limits, network and names, and never runs `docker compose up`.
   The one start is `ProjectServices` (`environment/services/with-services.ts`), which the checks and the agent both call;
-- the file is read with `docker-compose config` in a container of the `service-tools` image with no network, no env and the repository mounted read-only, and `planServices` makes one plan of each service of `use` and of the services they depend on;
+- the file is read with `docker-compose config` in a container of the `service-tools` image with no network, no env and the repository mounted read-only, and `planServices` makes one plan of each service the start selects (the `services` of the check's entry, or all of `use`) and of the services they depend on, and an empty selection starts none;
 - it takes `image` or `build`, `environment`, `command`, `entrypoint`, `user` and `working_dir`, the order of `depends_on`, and readiness: a healthcheck that is healthy, else a container port of `ports` or `expose` that answers, else running and not exited.
   It takes the bind mounts of the repository and the named volumes;
 - it takes `tmpfs`, `shm_size`, `init`, `ulimits`, `platform` and `hostname` as their plain docker flags;
@@ -130,7 +130,7 @@ Services are the one way a project's other containers run beside its work: one s
 - the services are given the steady env of a served app (`SWARMLOOP_NOW`, `SWARMLOOP_SEED`, `TZ=UTC`), and they run on the cores and at the weight of the check or step they serve, taking none of their own from the check line;
 - they start one after another in the order of `depends_on`, a dependent when what it depends on is ready, or has exited 0 for `service_completed_successfully`, each probed every 3 s on the clock under one limit of 300 s from its own start;
 - they start inside the check's place (`CheckSlots`) and under the one agent place of the step (`ContainerGate`), so a check or an agent and its services are one start and take no second place;
-- a check and its services are one need that fits in the room (`WorkRoom`): the kept memory of the check plus that of each service its checks use, asked as one start, so the check starts with all of its services or waits with none of them started;
+- a check and its services are one need that fits in the room (`WorkRoom`): the kept memory of the check plus that of each service its entry selects, asked as one start, so the check starts with all of its services or waits with none of them started;
 - a service that does not build, does not start, exits, is unhealthy or does not answer in time is a services failure of the checks step, said once for all the checks that needed it (the next item), and ends an agent's step as a failed setup ends it, with the service's log; so is a service's copy or clock volume that cannot be made, and the call that cannot open;
   - a services failure names the service (or the compose file when no service is known), the repository, the commit, the path (the Dockerfile of a build, else the compose file) and docker's output, once and first in the return; the checks that needed the services are failed command rows that implement runs again, and no check is named as the cause; a screens capture that fails for its services says the same;
   - the checks loop records only the commands that failed on their own, and the run view and the run report say the services for a return whose commands the services stopped, so no command is named as its cause; a log that is cut says how many lines are left out, and its whole is in a run log file that the agent reads, while the service's container is removed; a docker that does not answer is the docker wait, never this failure;
@@ -172,7 +172,7 @@ A checks step puts its browser checks in the line when it starts, right behind i
 Such a command starts once those have ended and its artifacts folder's turn is its own, and it keeps its place while it waits.
 A command starts ahead of an older waiting command only on the cores, places and memory that command does not need.
 What the older command still lacks is kept for it, counting as its own what its run's running checks will give back.
-A check and its services are one need in the room: the kept memory of the check and of each service it uses, asked as one start that the check container and its services join.
+A check and its services are one need in the room: the kept memory of the check and of each service its entry selects, asked as one start that the check container and its services join.
 A failed command that implement runs again inside its own step joins the start the step already holds for its agent and services (`heldStart`), so it asks the room nothing and never waits for memory that its own step holds until the step ends.
 The room asks no CPU of a check, so checks keep their cores and their weight, and go before agents by it.
 A command that waits for memory shows the room's words in its log (`waiting for memory: needs 2.7 GB, 1.9 GB free`) in place of `waiting for a free check slot (<n> ahead)`, and a command held by a set `CHECKS_PARALLEL` or by cores keeps the slot words.

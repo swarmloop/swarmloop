@@ -55,7 +55,7 @@ function setup(
     down?: string | null;
     renderer?: 'down';
     /** The project names the service `db` in its head: it starts at these addresses, or fails with this error. */
-    services?: { addresses: string[]; failure?: ServicesFailed };
+    services?: { addresses?: string[]; failure?: ServicesFailed; use?: Record<string, object> };
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'browser-check-'));
@@ -148,7 +148,12 @@ function setup(
         record: { repo: 'web', config: { checks: [], ...(base ? { screens: base } : {}) } },
         origins: [],
         ...(options.services
-          ? { services: { config: { compose: 'compose.yaml', use: { db: {} } }, commit: 'c'.repeat(40) } }
+          ? {
+              services: {
+                config: { compose: 'compose.yaml', use: options.services?.use ?? { db: {} } },
+                commit: 'c'.repeat(40),
+              },
+            }
           : {}),
       },
       fingerprint: 'f',
@@ -159,6 +164,7 @@ function setup(
   const input = { key: 'r1', step: 'checks', mounts: [], runtime: 'codex', attempt: 4 } as unknown as EnvironmentInput;
   const entryOf = (index = 0) => ({
     row: { commandIndex: index, command: 'npx e2e run', attemptId: 'att-1' } as CheckCommandEntity,
+    check: { run: 'npx e2e run', browser: true },
   });
   return { deps, repo, input, entryOf, doors, contexts, networks, started };
 }
@@ -217,6 +223,14 @@ describe('runBrowserCheck', () => {
         served: { cpuSlice },
         network: { name: 'swarmloop-check-r1-1' },
       });
+      expect(served[0]?.services).toEqual(['db']);
+    });
+
+    it('asks for only the services its entry lists, and names to the app only those that started', async () => {
+      const { deps, repo, input, entryOf, started } = setup({ services: { use: { db: {}, cache: {} } } });
+      const check = { run: 'npx e2e run', browser: true, services: ['db'] };
+      await runBrowserCheck(deps, input, repo(), { ...entryOf(), check }, async () => passed);
+      expect(started[0]?.selected).toEqual(['db']);
       expect(served[0]?.services).toEqual(['db']);
     });
 

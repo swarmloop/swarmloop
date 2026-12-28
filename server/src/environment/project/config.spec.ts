@@ -51,7 +51,7 @@ describe('fromSwarmloop', () => {
 
   it('rejects a check that is neither a string nor an object, and names the accepted forms', () => {
     expect(() => fromSwarmloop(JSON.stringify({ version: 1, image: 'a', checks: [5] }))).toThrow(
-      '.swarmloop.json: "checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser", "artifacts", "cores" and "browserCores"',
+      '.swarmloop.json: "checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser", "artifacts", "cores", "browserCores" and "services"',
     );
   });
 
@@ -98,6 +98,25 @@ describe('fromSwarmloop', () => {
     expect(fromSwarmloop(JSON.stringify({ ...base, services })).services).toEqual(services);
     expect(fromSwarmloop(JSON.stringify(base))).not.toHaveProperty('services');
   });
+
+  it('reads the services a check names, with an empty list as none', () => {
+    const services = { compose: 'compose.yaml', use: { db: {}, cache: {} } };
+    const checks = [{ run: 'npm test', services: ['db'] }, { run: 'npm run lint', services: [] }, 'npm run build'];
+    expect(fromSwarmloop(JSON.stringify({ version: 1, image: 'a', services, checks })).checks).toEqual(checks);
+  });
+
+  it.each([
+    ['the manifest has services', { compose: 'compose.yaml', use: { db: {} } }, 'ghost'],
+    ['the manifest has no services', undefined, 'db'],
+  ])(
+    'refuses a check that names a service the use of the manifest lacks, naming it, when %s',
+    (_name, services, name) => {
+      const checks = [{ run: 'npm test', services: ['db', 'ghost'] }];
+      expect(() => fromSwarmloop(JSON.stringify({ version: 1, image: 'a', services, checks }))).toThrow(
+        `.swarmloop.json: "services" names ${name}, which "services.use" does not define`,
+      );
+    },
+  );
 
   describe('architecture', () => {
     const base = { version: 1, image: 'a', checks: ['npm test'] };
