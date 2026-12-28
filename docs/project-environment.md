@@ -240,10 +240,14 @@ What the server takes from the compose file:
 - Readiness: a healthcheck that is healthy, else a container port of `ports` or `expose` that answers, else running and not exited.
 - A bind mount of the repository, which comes from the commit under test.
 - Named volumes, which are new for each step or check.
+- `tmpfs`, `shm_size`, `init`, `ulimits`, `platform` and `hostname`, each as its plain docker flag.
+- A mount, a tmpfs entry, a secret or a config at the clock directory or the code path is left out, because the server mounts those itself.
+- A repository folder exactly at the code path stays, because it fills the copy.
 
 What the server leaves out:
 
-- Published host ports, networks, `restart`, `container_name` and `profiles`.
+- Published host ports, `networks`, `restart`, `container_name`, `profiles`, `labels`, `logging`, `deploy`, `pull_policy` and `x-` keys.
+- `env_file` and `label_file`, which compose has already merged into `environment` and `labels`.
 
 What the server refuses, naming the service and the key:
 
@@ -251,6 +255,7 @@ What the server refuses, naming the service and the key:
 - `privileged`, `cap_add`, `devices`, `network_mode`, `pid` and `ipc`.
 - `secrets` and `configs` outside the repository.
 - A variable with neither a value nor a default.
+- Any other key with a value, and a build key other than `context` and `dockerfile`.
 
 How a service runs:
 

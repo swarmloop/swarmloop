@@ -82,6 +82,30 @@ describe('readCompose', () => {
     await expect(read).resolves.toEqual({ services: { db: { image: 'postgres:16' } } });
   });
 
+  it('reads each $$ that compose prints as one $, in every string value at any depth, and keeps the keys', async () => {
+    const setup = harness();
+    const read = readCompose(setup.deps, request);
+    const printed = {
+      services: {
+        db: {
+          command: ['sh', '-c', 'echo $$HOME'],
+          healthcheck: { test: ['CMD-SHELL', 'test $$(id -u) -ge 0'] },
+          environment: { A: 'a$$$$b', K$$: 'v' },
+        },
+      },
+    };
+    await finishWith(setup, { stdout: JSON.stringify(printed), code: 0 });
+    await expect(read).resolves.toEqual({
+      services: {
+        db: {
+          command: ['sh', '-c', 'echo $HOME'],
+          healthcheck: { test: ['CMD-SHELL', 'test $(id -u) -ge 0'] },
+          environment: { A: 'a$$b', K$$: 'v' },
+        },
+      },
+    });
+  });
+
   it('refuses a variable with neither a value nor a default, and names it, even when compose exits 0', async () => {
     const setup = harness();
     const read = readCompose(setup.deps, request);
@@ -171,7 +195,7 @@ describe('readCompose', () => {
       expect(failure).toBeInstanceOf(ServicesFailed);
       expect(failure.message).toContain('did not end within 60 seconds');
       const name = (setup.spawned.calls[0] ?? [])[3];
-      expect(setup.docker.calls).toEqual([['rm', '-f', name]]);
+      expect(setup.docker.calls).toEqual([['rm', '-f', '-v', name]]);
     });
 
     it('does not end the read before the removal of the container has ended', async () => {

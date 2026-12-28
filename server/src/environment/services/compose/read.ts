@@ -97,12 +97,17 @@ export async function readCompose(deps: ComposeReadDeps, request: ComposeReadReq
     );
   }
   try {
-    return JSON.parse(done.stdout) as ComposeProject;
+    return JSON.parse(done.stdout, unescapeDollars) as ComposeProject;
   } catch {
     throw new ServicesFailed(
       `the compose file ${file} could not be read:\ncompose did not print JSON\n${await deps.keep('compose', done.stderr.trim())}`,
     );
   }
+}
+
+/** compose prints every `$` of a value as `$$`; the server reads the value as compose does, with one `$`. Keys stay as they are. */
+function unescapeDollars(_key: string, value: unknown): unknown {
+  return typeof value === 'string' ? value.split('$$').join('$') : value;
 }
 
 /**
@@ -120,7 +125,7 @@ function run(deps: ComposeReadDeps, container: string, args: string[]): Promise<
       stopped = true;
       child.kill();
       const timedOut = new Error(`compose did not end within ${READ_TIMEOUT_MS / 1000} seconds and was stopped`);
-      deps.sandbox.run(['rm', '-f', container]).then(
+      deps.sandbox.run(['rm', '-f', '-v', container]).then(
         () => reject(timedOut),
         () => reject(timedOut),
       );
