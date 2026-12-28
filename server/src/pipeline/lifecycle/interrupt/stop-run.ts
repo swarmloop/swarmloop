@@ -10,6 +10,15 @@ import { stoppedReason } from '../../../steps/step-error-end';
 import type { RunDrives } from './drives';
 import type { RunningInterrupt } from './running';
 
+/** What a Stop found of the run's interrupts, read before it wakes them. */
+interface Interrupts {
+  /** An interrupt was stopping the step's containers when the Stop came. */
+  readonly leaving: boolean;
+  /** An interrupt of the run waited or held it when the Stop came. */
+  readonly interrupted: boolean;
+  readonly by?: string;
+}
+
 /** A person's Stop: it ends a run in a wait for good, and interrupts a running step through `RunningInterrupt`. */
 export class StopInterrupt {
   constructor(
@@ -30,8 +39,14 @@ export class StopInterrupt {
     if (!run) {
       return { kind: 'refused', message: `${key} is missing` };
     }
-    if (await this.waitsUnheld(run)) {
-      await this.releaseStopped(run, by);
+    // A Stop ends every interrupt of the run as stopped, and marks a hold it finds as stopped, before anything else.
+    const interrupts: Interrupts = {
+      leaving: this.running.leaving(key) !== null,
+      interrupted: this.running.interrupted(key),
+      by,
+    };
+    this.running.wake(key);
+    if (await this.stopUnheld(key, run, interrupts)) {
       return { kind: 'stopped' };
     }
     if (!this.drives.claimed(key) && run.status !== 'running' && !this.runStop.halted(key)) {
@@ -41,8 +56,39 @@ export class StopInterrupt {
     if (stopped) {
       return stopped;
     }
-    // The driver has left and no labeled container is listed. A step that closed into a wait is stopped too; a step
-    // that closed on its own as done stays as it ended.
+    return this.storeLeft(key, by);
+  }
+
+  /**
+   * A Stop of a run that no drive holds: an interrupt that was stopping the step's containers writes their cleanup, and a
+   * run in a wait or an interrupted run is stored stopped at once. Returns false when the Stop has to go on to the drive.
+   */
+  private async stopUnheld(key: string, run: RunEntity, interrupts: Interrupts): Promise<boolean> {
+    const claimed = this.drives.claimed(key);
+    if (interrupts.leaving && !claimed) {
+      // The interrupt was still stopping the step's containers when no drive was left: the Stop writes their cleanup.
+      await this.running.overtaken(key, run, interrupts.by);
+      this.runStop.clear(key);
+      return true;
+    }
+    if (await this.waitsUnheld(run)) {
+      await this.releaseStopped(run, interrupts.by);
+      return true;
+    }
+    if (interrupts.interrupted && !claimed) {
+      // The interrupt waits on a silent Docker or holds the run: no drive is left to end the step, so the Stop stores it now.
+      await this.releaseStopped(run, interrupts.by);
+      this.runStop.clear(key);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * The drive has left and no labeled container is listed. A step that closed into a wait is stopped too; a step that
+   * closed on its own as done stays as it ended.
+   */
+  private async storeLeft(key: string, by?: string): Promise<RunOutcome> {
     const fresh = await this.runs.findRun(key);
     if (fresh?.status === 'running' || fresh?.status === 'failed' || fresh?.status === 'waiting') {
       await this.runs.release(fresh, {

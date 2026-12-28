@@ -68,7 +68,6 @@ export async function boot(
   pipeline: {
     startDetached: jest.Mock;
     stop?: jest.Mock;
-    halt?: jest.Mock;
     replay?: jest.Mock;
     claimed?: (key: string) => boolean;
   } = {

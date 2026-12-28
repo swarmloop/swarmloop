@@ -17,6 +17,8 @@ A Resume closes none.
 A Stop stops every run that a start has taken and that has not ended, whatever it waits on.
 A run has ended when it is done, waits on its merge, has failed or is already stopped.
 A step in flight is halted: its containers are stopped, the driver is awaited, and an unconfirmed stop leaves its cleanup document.
+Interrupting a step for a Replay, Remove, Skip, an epic's Replay or a Resume has one end: the step's drive has left.
+Only a Stop stores a run as stopped.
 A run in any wait (an outside service, main, another task or its parts, a planner, a person) is released to `stopped` with who stopped it and its step kept, so no wake, CI answer, main reading or merged dependency starts it again.
 A run that no start has taken yet (a planned backlog task, a part its epic has not launched) has nothing to stop and starts only through its owner's start.
 Stop is not a rollback: commits, pushes and merge requests stay.

@@ -21,6 +21,7 @@ import { barrier } from '../../core/runtime/barrier';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error';
+import { ServerClosing } from '../../core/errors/server-closing';
 import { RunStop } from '../../agent/run/stop';
 import { CommandOutcomes } from './command-outcomes';
 import { CommandRecovery } from './recovery';
@@ -324,6 +325,11 @@ export class CommandService {
       else this.runs.notify(key);
       this.outcomes.settle(command.id, { ok: true, value });
     } catch (error) {
+      if (error instanceof ServerClosing) {
+        // The server closes while the command waits: it stays executing, and the next start runs it again.
+        this.outcomes.refuse(command.id, error);
+        return;
+      }
       this.logger.warn(`${command.type} of ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
       const result = {
         error: {

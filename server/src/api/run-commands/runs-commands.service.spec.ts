@@ -158,7 +158,13 @@ describe('runs api', () => {
       const result = await app.get(RunCommandsService).replay('proj-11', 'implement', 'Use the other parser');
       expect(result).toEqual({ key: 'proj-11', status: 'started' });
       expect(httpStatus(result)).toBe(202);
-      expect(pipeline.replay).toHaveBeenCalledWith('proj-11', 'implement', 'Use the other parser');
+      expect(pipeline.replay).toHaveBeenCalledWith(
+        'proj-11',
+        'implement',
+        'Use the other parser',
+        undefined,
+        expect.any(Function),
+      );
     } finally {
       await app.close();
     }
@@ -202,7 +208,7 @@ describe('runs api', () => {
       await storeRun(repository, saved);
       const start = { by: 'person', level: null } as const;
       await app.get(RunCommandsService).replay('proj-15', 'implement', 'Try again', undefined, start);
-      expect(pipeline.replay).toHaveBeenCalledWith('proj-15', 'implement', 'Try again', start);
+      expect(pipeline.replay).toHaveBeenCalledWith('proj-15', 'implement', 'Try again', start, expect.any(Function));
     } finally {
       await app.close();
     }
@@ -229,7 +235,11 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-phases-'));
     const pipeline = {
       startDetached: jest.fn().mockResolvedValue({ kind: 'started' }),
-      replay: jest.fn().mockResolvedValue({ kind: 'started' }),
+      // The replay runs its `before` once the step has left, as the pipeline does.
+      replay: jest.fn(async (_key, _name, _prompt, _start, before?: () => Promise<void>) => {
+        await before?.();
+        return { kind: 'started' };
+      }),
     };
     const app = await seededBoot(root, pipeline);
     try {

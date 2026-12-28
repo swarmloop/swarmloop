@@ -7,6 +7,7 @@ import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/states/run-state';
 import { etaPhase } from '../../contract/views/eta';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { FlowRepository } from '../../history/documents/flow.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
 import { CommandService } from '../../pipeline/commands/command.service';
@@ -65,6 +66,18 @@ function recorder(runs: () => RunRepository) {
   return { seen, record, expectNeverStopped };
 }
 
+/** The epic as it stands before a replay runs `before`: its parts, its generation and its flows. Only `before` changes them. */
+async function epicState(app: Awaited<ReturnType<typeof seededBoot>>) {
+  const runs = app.get(RunRepository);
+  const parent = (await runs.findRun('proj-mark'))!;
+  const parts = await Promise.all(['proj-mark-a', 'proj-mark-b'].map((key) => runs.findRun(key)));
+  return {
+    generation: parent.generation,
+    flows: await app.get(FlowRepository).listFlows(parent.id),
+    parts: parts.map((part) => part?.key ?? null),
+  };
+}
+
 async function boot(): Promise<{
   app: Awaited<ReturnType<typeof seededBoot>>;
   pipeline: ReturnType<typeof fakePipeline>;
@@ -77,7 +90,6 @@ async function boot(): Promise<{
 function fakePipeline() {
   return {
     startDetached: jest.fn(),
-    halt: jest.fn().mockResolvedValue(null),
     stop: jest.fn().mockResolvedValue({ kind: 'stopped' }),
     replay: jest.fn(),
   };
@@ -92,11 +104,15 @@ describe('replaying an epic from plan-improve', () => {
     try {
       const runs = app.get(RunRepository);
       const moments = recorder(() => runs);
-      pipeline.replay.mockImplementation(async () => {
+      await seedEpic(app, [[task('a', 'running'), 'implement']]);
+      const initial = await epicState(app);
+      pipeline.replay.mockImplementation(async (_key, _name, _prompt, _start, before) => {
+        // The step has left when the replay runs `before`: only then are parts removed or the generation bumped.
         await moments.record();
+        expect(await epicState(app)).toEqual(initial);
+        await before?.();
         return { kind: 'started' };
       });
-      await seedEpic(app, [[task('a', 'running'), 'implement']]);
       const commands = app.get(RunCommandsService);
       app.get(CommandService).register('remove', async (key) => {
         await moments.record();
@@ -118,14 +134,18 @@ describe('replaying an epic from plan-improve', () => {
     try {
       const runs = app.get(RunRepository);
       const moments = recorder(() => runs);
-      pipeline.replay.mockImplementation(async () => {
-        await moments.record();
-        return { kind: 'started' };
-      });
       await seedEpic(app, [
         [task('a', 'running'), 'checks'],
         [task('b', 'waiting'), 'requirements'],
       ]);
+      const initial = await epicState(app);
+      pipeline.replay.mockImplementation(async (_key, _name, _prompt, _start, before) => {
+        // The step has left when the replay runs `before`: only then are parts removed or the generation bumped.
+        await moments.record();
+        expect(await epicState(app)).toEqual(initial);
+        await before?.();
+        return { kind: 'started' };
+      });
       const commands = app.get(RunCommandsService);
       app.get(CommandService).register('remove', async (key) => {
         await moments.record();
@@ -150,14 +170,18 @@ describe('replaying an epic from research', () => {
     try {
       const runs = app.get(RunRepository);
       const moments = recorder(() => runs);
-      pipeline.replay.mockImplementation(async () => {
-        await moments.record();
-        return { kind: 'started' };
-      });
       await seedEpic(app, [
         [task('a', 'running'), 'implement'],
         [task('b', 'waiting'), 'requirements'],
       ]);
+      const initial = await epicState(app);
+      pipeline.replay.mockImplementation(async (_key, _name, _prompt, _start, before) => {
+        // The step has left when the replay runs `before`: only then are parts removed or the generation bumped.
+        await moments.record();
+        expect(await epicState(app)).toEqual(initial);
+        await before?.();
+        return { kind: 'started' };
+      });
       const commands = app.get(RunCommandsService);
       app.get(CommandService).register('remove', async (key) => {
         await moments.record();

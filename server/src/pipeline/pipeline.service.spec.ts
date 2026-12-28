@@ -1,16 +1,11 @@
-import { seedMigratedDatabase } from '../testing/migrated-database.spec-helpers';
 import 'reflect-metadata';
 import { storeRun } from '../testing/store-run.spec-helpers';
 import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { RunEntity } from '../history/runs/run.entity';
-import type { TestingModule } from '@nestjs/testing';
-import { Test } from '@nestjs/testing';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { SwarmloopConfigModule } from '../config/config.module';
-import { writeEnvOverrides } from '../testing/env.spec-helpers';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { parsePassFailure } from '../history/waits/pass-failure';
@@ -18,20 +13,12 @@ import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { writeRunState } from '../history/run-state';
 import { DocumentRepository } from '../history/documents/document.repository';
-import { AGENT_RUNNER } from '../agent/run/runner';
-import { SandboxService } from '../sandbox/sandbox.service';
 import { CodeReviewStep } from '../steps/code-review/code-review.step';
 import { PipelineStep } from '../steps/pipeline/pipeline.step';
 import { withPlan } from '../steps/plan/record';
-import { RunHosts } from '../integrations/code-host/run-hosts';
-import { FetchFailed } from '../core/errors/swarmloop-error';
-import { renderMergeRequest } from '../steps/merge-request/record';
-import { PlanChatStore } from '../history/backlog/plan-chat.store';
-import { answered } from '../steps/shared/questions/answers';
-import { questionFor } from '../steps/implement/split/questions';
-import { PipelineModule } from './pipeline.module';
 import { CommandService } from './commands/command.service';
 import { PipelineService } from './pipeline.service';
+import { boot, settle } from './pipeline.service.spec-helpers';
 import { PlannerOwnTurn } from './planner/own-turn';
 import { PlannerTurns } from './planner/turns';
 import { backgroundWork } from '../core/runtime/background-work';
@@ -106,147 +93,6 @@ describe('pipeline service', () => {
       const body = await documents.latestBody('PROJ-62', 'requirements');
       expect((JSON.parse(body ?? '{}') as { plan: { decision: string } }).plan.decision).toBe('revise');
       await settle();
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('gives startDetached the starter of a replay, and none when nobody is named', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-start-'));
-    const app = await boot(root);
-    try {
-      const pipeline = app.get(PipelineService);
-      const runs = app.get(RunRepository);
-      const seeded = await runs.begin('PROJ-67', 'prepare');
-      seeded.status = 'waiting';
-      seeded.currentStep = 'prepare';
-      await storeRun(runs, seeded);
-      const start = jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ kind: 'started' });
-      await pipeline.replay('PROJ-67', 'prepare', 'Narrow the scope', { by: 'planner', level: 0 });
-      expect(start.mock.calls[0]?.[1]).toMatchObject({ startBy: 'planner', level: 0 });
-      await pipeline.replay('PROJ-67', 'prepare', 'Narrow the scope');
-      expect(start.mock.calls[1]?.[1]).not.toHaveProperty('startBy');
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('turns the merge requests of a done run back into drafts before a Replay starts its work', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-draft-'));
-    const app = await boot(root);
-    try {
-      const pipeline = app.get(PipelineService);
-      const runs = app.get(RunRepository);
-      const documents = app.get(DocumentRepository);
-      const seeded = await runs.begin('PROJ-65', 'prepare');
-      seeded.status = 'done';
-      seeded.currentStep = 'done';
-      await storeRun(runs, seeded);
-      await documents.putDocument(
-        seeded,
-        'requirements',
-        withPlan('{"prompt":"ship the field"}\n', { name: '', overview: '', items: ['add the field'], decision: null }),
-      );
-      const url = 'https://gitlab.example/group/demo/-/merge_requests/3';
-      await documents.putDocument(
-        seeded,
-        'merge_request',
-        renderMergeRequest([{ project: 'group/demo', iid: 3, url, draft: false, summary: 'Ships it.' }]),
-      );
-      const setDraft = jest.fn().mockResolvedValue(undefined);
-      jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue({ setDraft } as never);
-      jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);
-      await pipeline.replay('PROJ-65', 'prepare', 'Narrow the scope');
-      expect(setDraft).toHaveBeenCalledWith('group/demo', 3, true);
-      const body = (await documents.latestBody('PROJ-65', 'merge_request')) ?? '';
-      expect(body).toContain('draft: true');
-      expect(body).toContain('Ships it.');
-      await settle();
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('closes the open questions of a run a Replay starts again, its epic line and its planner escalation with it', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-questions-'));
-    const app = await boot(root);
-    try {
-      const pipeline = app.get(PipelineService);
-      const runs = app.get(RunRepository);
-      const documents = app.get(DocumentRepository);
-      const chat = app.get(PlanChatStore);
-      const parent = await runs.begin('PROJ-68', 'prepare');
-      await runs.openSubtask('PROJ-68-b', parent.id, 'b', parent.startedBy, parent.agents);
-      const part = await runs.change('PROJ-68-b', (row) => {
-        row.currentStep = 'research';
-        writeRunState(row, { status: 'waiting', reason: { code: 'NEEDS_ANSWERS', message: 'asks' } });
-      });
-      await documents.putDocument(part, 'requirements', '{"prompt":"ship the field"}\n');
-      await documents.putDocument(part, 'questions', '- first?\n- second?\n');
-      await documents.putDocument(part, 'answers', 'question: first?\nanswer: yes\n');
-      const asked = questionFor('b', 'third?', '2026-01-01T00:00:00.000Z');
-      await documents.putDocument(parent, 'subtask_questions', `- ${asked}\n`);
-      await chat.appendEntry(part.key, {
-        key: 'escalate-a',
-        role: 'planner',
-        kind: 'escalation',
-        from: 'research',
-        text: 'Which one?',
-        at: '2026-01-01T00:00:00.000Z',
-        state: 'pending',
-      });
-      jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ kind: 'started' });
-
-      await pipeline.replay(part.key, 'plan', 'Start over');
-
-      const answers = answered((await documents.latestBody(part.key, 'answers')) ?? '');
-      expect(answers.get('first?')).toBe('yes');
-      expect(answers.get('second?')).toBe('started again from plan');
-      expect(await chat.pendingEscalations(part.key)).toEqual([]);
-      expect(answered((await documents.latestBody(parent.key, 'answers')) ?? '').get(asked)).toBe(
-        'started again from plan',
-      );
-      expect((await documents.latestBody(parent.key, 'subtask_questions')) ?? '').not.toContain(asked);
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('does not start a Replay when its merge request cannot be turned back into a draft', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-draft-fail-'));
-    const app = await boot(root);
-    try {
-      const runs = app.get(RunRepository);
-      const documents = app.get(DocumentRepository);
-      const seeded = await runs.begin('PROJ-66', 'prepare');
-      seeded.status = 'done';
-      seeded.currentStep = 'done';
-      await storeRun(runs, seeded);
-      await documents.putDocument(seeded, 'requirements', '{"prompt":"ship the field"}\n');
-      const url = 'https://gitlab.example/group/demo/-/merge_requests/3';
-      await documents.putDocument(
-        seeded,
-        'merge_request',
-        renderMergeRequest([{ project: 'group/demo', iid: 3, url, draft: false, summary: '' }]),
-      );
-      const setDraft = jest.fn().mockRejectedValue(new FetchFailed('gitlab merge request failed'));
-      jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue({ setDraft } as never);
-      jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);
-      await documents.putDocument(seeded, 'questions', '- which one?\n');
-      await app.get(PlanChatStore).appendEntry('PROJ-66', {
-        key: 'escalate-a',
-        role: 'planner',
-        kind: 'escalation',
-        from: 'research',
-        text: 'Which one?',
-        at: '2026-01-01T00:00:00.000Z',
-        state: 'pending',
-      });
-      const result = await app.get(PipelineService).replay('PROJ-66', 'prepare', 'Narrow the scope');
-      expect(result).toEqual({ kind: 'refused', message: 'gitlab merge request failed' });
-      expect((await runs.findRun('PROJ-66'))?.status).toBe('done');
-      expect(await documents.latestBody('PROJ-66', 'answers')).toBeNull();
-      expect(await app.get(PlanChatStore).pendingEscalations('PROJ-66')).toHaveLength(1);
     } finally {
       await app.close();
     }
@@ -495,90 +341,4 @@ describe('pipeline service', () => {
       await app.close();
     }
   });
-
-  it('answers a Replay whose drive does not leave in 20 s as stopped, and starts nothing', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-held-'));
-    const app = await boot(root);
-    let finish: () => void = () => undefined;
-    let executing!: () => void;
-    const executionStarted = new Promise<void>((resolve) => {
-      executing = resolve;
-    });
-    try {
-      jest.spyOn(app.get(CodeReviewStep), 'execute').mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            executing();
-            finish = () => resolve({ exitCode: 0, message: 'done' });
-          }),
-      );
-      const runs = app.get(RunRepository);
-      const seeded = await runs.begin('PROJ-69', 'code-review');
-      writeRunState(seeded, { status: 'waiting' });
-      await storeRun(runs, seeded);
-      const pipeline = app.get(PipelineService);
-      await pipeline.startDetached('PROJ-69', { path: root }, 'code-review');
-      await executionStarted;
-      const running = (await runs.findRun('PROJ-69'))!;
-      writeRunState(running, { status: 'running', currentStep: 'code-review', ownerPid: process.pid });
-      await storeRun(runs, running);
-      const start = jest.spyOn(pipeline, 'startDetached');
-      const stopping = new Promise<void>((resolve) => {
-        jest.spyOn(app.get(SandboxService), 'stopRun').mockImplementationOnce(async () => {
-          resolve();
-          return 'gone';
-        });
-      });
-      jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
-      let replayed: unknown;
-      try {
-        const replaying = pipeline.replay('PROJ-69', 'prepare', 'Narrow the scope');
-        // The 20 s limit is set once the stop has reached the containers; one advance past it gives up the wait.
-        await stopping;
-        await jest.advanceTimersByTimeAsync(20_200);
-        replayed = await replaying;
-      } finally {
-        jest.useRealTimers();
-      }
-
-      expect(replayed).toEqual({ kind: 'stopped' });
-      expect(start).not.toHaveBeenCalled();
-    } finally {
-      finish();
-      await settle();
-      await app.close();
-    }
-  });
 });
-
-/** A started step runs in the background. Wait for it to release the key before the app closes. */
-async function settle(): Promise<void> {
-  await backgroundWork.settled();
-}
-
-async function boot(root: string): Promise<TestingModule> {
-  await seedMigratedDatabase(root);
-  await writeEnvOverrides(root, {
-    REQUIREMENTS_VIA: 'direct',
-    GITLAB_BASE_URL: '',
-    GITHUB_BASE_URL: '',
-    MAX_RETURNS: '3',
-    MAX_RUN_USD: '25',
-    AGENTS_PLAN: 'cursor:opus-5.5-extra-high',
-    AGENTS_IMPLEMENT: 'cursor:grok-4.7',
-    AGENTS_REVIEW: 'cursor:opus-5.5-extra-high',
-    SWARMLOOP_ROOT: root,
-  });
-  return Test.createTestingModule({
-    imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
-  })
-    .overrideProvider(AGENT_RUNNER)
-    .useValue({ run: jest.fn() })
-    .overrideProvider(SandboxService)
-    .useValue({
-      assertReady: jest.fn().mockResolvedValue(undefined),
-      attemptRunning: jest.fn().mockResolvedValue(false),
-      stopRun: jest.fn().mockResolvedValue('gone'),
-    })
-    .compile();
-}

@@ -1,22 +1,43 @@
+import type { RunStop } from '../../../agent/run/stop';
 import type { RunRepository } from '../../../history/runs/run.repository';
 
-/** The runs a drive holds: a start claims its run until its drive has left. */
-export class RunDrives {
-  private readonly inflight = new Set<string>();
+interface Drive {
+  readonly left: Promise<void>;
+  readonly leave: () => void;
+}
 
-  constructor(private readonly runs: RunRepository) {}
+/** The runs a drive holds: a start claims its run until its drive has left, and the claim's end is the drive's promise. */
+export class RunDrives {
+  private readonly inflight = new Map<string, Drive>();
+
+  constructor(
+    private readonly runs: RunRepository,
+    private readonly runStop: RunStop,
+  ) {}
 
   claim(key: string): void {
-    this.inflight.add(key);
+    let leave: () => void = () => undefined;
+    const left = new Promise<void>((resolve) => {
+      leave = resolve;
+    });
+    this.inflight.set(key, { left, leave });
   }
 
   claimed(key: string): boolean {
     return this.inflight.has(key);
   }
 
+  /** Resolves when the key's drive leaves, at once when no drive holds the key. */
+  left(key: string): Promise<void> {
+    return this.inflight.get(key)?.left ?? Promise.resolve();
+  }
+
+  /** The drive has left: its halt is cleared, so no later step meets it, and the run's list shows what the row says again. */
   release(key: string): void {
+    const drive = this.inflight.get(key);
     this.inflight.delete(key);
-    // The run list shows a held run as running: when the hold ends, what the row says shows again.
+    this.runStop.clear(key);
     this.runs.notify(key);
+    drive?.leave();
   }
 }
