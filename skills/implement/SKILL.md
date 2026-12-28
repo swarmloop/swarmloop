@@ -37,6 +37,8 @@ The scenario tests and the recorded-behavior tests that `Proving the work` names
 
 [planner core: Proving the work]
 
+[planner core: The run's environment]
+
 Change a dependency through the project's package manager, never by editing its lockfile. For a package version you do not know, read what the installed package ships (its types, README, changelog) instead of writing from memory.
 
 [shared: implement/hand-over.md]

@@ -1,6 +1,7 @@
 # Checks and the project environment
 
 Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 apply.
+`docs/project-environment.md` is the contract of a run's environment, and each brief folder gets a copy of it as `skills/project-environment.md`.
 
 **Target.**
 

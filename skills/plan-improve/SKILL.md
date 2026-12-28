@@ -30,6 +30,8 @@ Add or reorder items where the checklist does not do this.
 
 [reading with a reader]
 
+[planner core: The run's environment]
+
 ## Split
 
 [shared: plan/split-section.md]
