@@ -8,7 +8,7 @@ import { money } from '../../../../lib/format/format';
 import type { Route } from 'next';
 import { DONE_SHOWN, type DoneLatelyItem } from '@contract/views/overview/done';
 import { backlogPath } from '../../../../lib/endpoints/backlog-path';
-import { runWord } from '../../../run';
+import { runWord } from '../../../../components/ui/run-word';
 import { RunStateIcon } from '../../../../components/ui/status/state-icon';
 import { longDuration } from '../format';
 import { LoadFailed, Placeholders, sectionState } from './section-state';

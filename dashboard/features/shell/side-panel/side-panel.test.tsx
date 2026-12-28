@@ -1,9 +1,44 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRouter } from 'next/navigation';
 import { describe, expect, it } from 'vitest';
 import { mediaWidth } from '../../../test/environment/viewport';
 import { SidePanelHost, SidePanelProvider, SidePanelSlot, usePanelPage, useSidePanel } from '..';
+import { usePageState } from './use-side-panel';
+
+describe('usePageState', () => {
+  it('gives the page as it reported itself, with its defaults', async () => {
+    const { result } = renderHook(
+      () => {
+        usePanelPage({ backlog: 'swarmloop', task: 'b04' });
+        return usePageState();
+      },
+      { wrapper: SidePanelProvider },
+    );
+
+    await waitFor(() => expect(result.current.backlog).toBe('swarmloop'));
+    expect(result.current).toEqual({ backlog: 'swarmloop', task: 'b04', run: null, loaded: true });
+  });
+
+  it('keeps the run and its loading state a run page reports', async () => {
+    const { result } = renderHook(
+      () => {
+        usePanelPage({ backlog: 'billing', task: null, run: 'r-1', loaded: false });
+        return usePageState();
+      },
+      { wrapper: SidePanelProvider },
+    );
+
+    await waitFor(() => expect(result.current.run).toBe('r-1'));
+    expect(result.current).toEqual({ backlog: 'billing', task: null, run: 'r-1', loaded: false });
+  });
+
+  it('gives the empty state without a provider', () => {
+    const { result } = renderHook(() => usePageState());
+
+    expect(result.current).toEqual({ backlog: null, task: null, run: null, loaded: true });
+  });
+});
 
 function Controls(): React.ReactElement {
   const { panel, openPlanner, close } = useSidePanel();

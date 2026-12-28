@@ -7,7 +7,15 @@ Rule 17.
 The dashboard reads the run's own state live over the websocket.
 Its screens:
 - **Backlog switch:** the header holds it after the logo: a button with the selected backlog's name, a list of backlog names with the selected one marked, and `+ New backlog` under the list.
-  One backlog at a time scopes the Overview, the Backlog page and both left panels, through the `/backlogs/<name>` path or the `in` word of the URL, with the default: the first backlog with an active milestone, else the first.
+  One backlog at a time scopes the Overview, the Backlog page and both left panels.
+  The selected backlog is decided only in `useSelectedBacklog`, in this order: the page's own backlog, else the `in` word, else the backlog selected before in this tab, else the default (the first backlog with an active milestone, else the first).
+  The page's own backlog is the `/backlogs/<name>` path, on a run's page the run's backlog (a part's is its epic's), and on the Runs page a `backlog` filter that names a backlog.
+  A run's page answers from its own report once that report is the run's.
+  Until then it shows the backlog the run holds in the active runs or the shown list, a part's being its epic's, and with no such row no name.
+  A run of no backlog keeps the backlog selected before.
+  A run's address is `/runs/<key>` and names no backlog, so an `in` word on it is taken out.
+  Picking another backlog on a run's page opens that backlog's Overview, since the run does not belong to it.
+  On the Runs page a pick moves the `backlog` filter when one is set, and the filter All leaves the header on the backlog it shows.
   There is no All backlogs scope.
 - **Overview:** one milestone of the selected backlog at a glance, every figure from the server's `scopes` (one per backlog, in the answer to range `all`, which the page asks for): a milestone switch (with All milestones, the same blocks summed), the milestone's title and goal as the backlog holds them, three chips (the state: all moving, N waits for you, or blocked by a failing readiness item or a blocked task; the time since the backlog's last merge; its repositories' main), one milestone progress card (a status line with Pause, Resume, Start or Accept, a ring of merged, running and the rest, merged of total, running, money so far, time left and the merge mode), its time, its money in three tiles, what was sent back before main by source, Working now (every running task as the task row, newest first, and how many run in all) and the links; what it showed before, with the readiness panel, is on Stats as At a glance.
   Live, the server sends an `overview` event for each viewer's own range and time zone, only when what it would answer changes, for as long as the page is open (leaving it ends the watch).

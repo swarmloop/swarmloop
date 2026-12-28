@@ -21,12 +21,12 @@ import {
   Shell,
   SidePanelHost,
   SidePanelProvider,
-  backlogHref,
   useLiveActions,
   useNewRun,
   usePageHold,
-  useSelectedBacklog,
 } from '../features/shell';
+import { runPath } from '../lib/view-paths';
+import { useViewUrl } from '../lib/view-url';
 import { DashboardHeader } from './dashboard-header';
 import { hostOf } from './login/hosts';
 
@@ -89,7 +89,13 @@ function DashboardFrame({
   const [listOpen, setListOpen] = useState(false);
   // A link in the drawer (the main nav, the account menu) opens another page: the list must not cover it.
   useEffect(() => setListOpen(false), [pathname]);
-  const { name: backlogName } = useSelectedBacklog();
+  // A run's address names no backlog: an old `in` word on it is taken out, with no history entry.
+  const { words, replace } = useViewUrl();
+  const onRun = matched !== '';
+  const hasInWord = words.has('in');
+  useEffect(() => {
+    if (onRun && hasInWord) replace({ words: { in: null } });
+  }, [onRun, hasInWord, replace]);
 
   async function confirmRemove(): Promise<void> {
     if (!pendingRemove) {
@@ -104,7 +110,7 @@ function DashboardFrame({
   function openRun(key: string): void {
     hold();
     setListOpen(false);
-    router.push(backlogHref(`/runs/${key}`, backlogName), { scroll: false });
+    router.push(runPath(key), { scroll: false });
   }
 
   return (

@@ -17,7 +17,7 @@ import { taskGroup } from '@contract/steps/task-order';
 import { stepSegments } from '../../../components/ui/progress/step-segments';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { hoursMinutes, money } from '../../../lib/format/format';
-import { runWord } from '../../run';
+import { runWord } from '../../../components/ui/run-word';
 import { toneColor } from '../../../components/ui/status/tone-color';
 import { orderedTasks, statusOf, taskCountsOf } from './epic-tasks';
 import { useEpicTasks } from './use-epic-tasks';
@@ -70,9 +70,15 @@ export function EpicGroup({
   const { open: openTasks, settled } = orderedTasks(tasks);
   const skipped = settled.filter((task) => statusOf(task) === 'skipped').length;
   const merged = settled.length - skipped;
-  const tinted = (tone: StateTone, text: string): { text: string; sx: SxProps<Theme> } => ({ text, sx: { color: toneColor(tone) } });
+  const tinted = (tone: StateTone, text: string): { text: string; sx: SxProps<Theme> } => ({
+    text,
+    sx: { color: toneColor(tone) },
+  });
   return (
-    <Box component="li" sx={{ listStyle: 'none', mb: 1.5, borderRadius: 1, bgcolor: open ? 'action.hover' : undefined, py: 0.25 }}>
+    <Box
+      component="li"
+      sx={{ listStyle: 'none', mb: 1.5, borderRadius: 1, bgcolor: open ? 'action.hover' : undefined, py: 0.25 }}
+    >
       <List disablePadding>
         <RunRow
           run={run}
@@ -91,7 +97,16 @@ export function EpicGroup({
               size="small"
               aria-label={`${open ? 'Collapse' : 'Expand'} subtasks of ${run.title}`}
               aria-expanded={open}
-              sx={{ p: 0, width: 22, height: 22, flexShrink: 0, border: 1, borderColor: 'divider', borderRadius: 1, '& .MuiSvgIcon-root': { fontSize: 16 } }}
+              sx={{
+                p: 0,
+                width: 22,
+                height: 22,
+                flexShrink: 0,
+                border: 1,
+                borderColor: 'divider',
+                borderRadius: 1,
+                '& .MuiSvgIcon-root': { fontSize: 16 },
+              }}
               onClick={(event) => {
                 event.stopPropagation();
                 setOverride(!open);
