@@ -158,7 +158,7 @@ export class BacklogTurnState {
     private readonly config: AppConfig,
   ) {}
 
-  /** `repositories` are the turn's worktrees, each with its address and commit, which the database does not hold. */
+  /** `repositories` come from the turn's workspace: each address is the origin the database stores for it, and each commit is the one its worktree holds. */
   async read(backlogName: string, turnKey: string, repositories: RepositoryState[]): Promise<TurnState> {
     const backlog = await this.backlogs.findBacklog(backlogName);
     if (backlog === null) throw new SwarmloopError(`no backlog ${backlogName}`);

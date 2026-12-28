@@ -3,8 +3,9 @@ import { join } from 'path';
 import { Injectable } from '@nestjs/common';
 import { AppConfig } from '../../../../config/env/env';
 import type { SandboxMount } from '../../../../core/files/sandbox-mount';
-import { GIT_LIMITS, git, originAddress } from '../../../../git/git';
+import { addressOf, GIT_LIMITS, git } from '../../../../git/git';
 import { mountsForStep } from '../../../../git/repo-names';
+import { CheckoutRepository } from '../../../../history/accounts/checkout.repository';
 import type { BacklogRecord } from '../../../../history/backlog/writers';
 import { root } from '../../../../history/files/run-paths';
 import { CheckoutService } from '../../../../steps/shared/git-work/checkout.service';
@@ -26,6 +27,7 @@ export class BacklogTurnWorkspace {
 
   constructor(
     private readonly checkouts: CheckoutService,
+    private readonly origins: CheckoutRepository,
     private readonly config: AppConfig,
   ) {}
 
@@ -37,9 +39,10 @@ export class BacklogTurnWorkspace {
       for (const name of backlog.repositories) {
         made.push(await this.checkouts.prepareCheckout(turnKey, { name, path: '' }, null, backlog.owner));
       }
+      const origins = await this.origins.originsOf(backlog.repositories);
       const repositories: RepositoryState[] = [];
       for (const name of [...backlog.repositories].sort()) {
-        repositories.push(await this.stateOf(turnKey, name));
+        repositories.push(await this.stateOf(turnKey, name, origins.get(name) ?? null));
       }
       const mounts = mountsForStep(root(this.config), turnKey, backlog.repositories, null).map((mount) => ({
         ...mount,
@@ -68,12 +71,11 @@ export class BacklogTurnWorkspace {
     if (failure) throw failure;
   }
 
-  /** A repository's address and the commit its worktree holds, both read in the worktree the turn mounts. */
-  private async stateOf(turnKey: string, name: string): Promise<RepositoryState> {
+  /** A repository's address, from the origin stored for it (the one `prepareCheckout` fetches from), and the commit its worktree holds. */
+  private async stateOf(turnKey: string, name: string, origin: string | null): Promise<RepositoryState> {
     const worktree = join(this.folder(turnKey), name);
-    const address = await originAddress(worktree, name, 'cannot read its origin');
     const commit = await git(['-C', worktree, 'rev-parse', 'HEAD'], undefined, { timeoutMs: GIT_LIMITS.query });
-    return { name, address, commit };
+    return { name, address: addressOf(origin), commit };
   }
 
   private folder(turnKey: string): string {

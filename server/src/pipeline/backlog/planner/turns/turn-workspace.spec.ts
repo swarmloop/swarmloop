@@ -27,11 +27,15 @@ function workspace(stored = new Map<string, string>()) {
   // A turn is not a run: the store of base tips finds no run for its key and changes nothing.
   const kernel = { config, clock, runs: { recordBaseTips: async () => undefined } } as unknown as StepKernel;
   // The stored origin of a checkout is what its folder shows when the table is asked, unless the test stores another.
+  const originOf = async (name: string) =>
+    stored.get(name) ?? git(join(checkouts, name), ['remote', 'get-url', 'origin']);
   const origins = {
-    originOf: async (name: string) => stored.get(name) ?? git(join(checkouts, name), ['remote', 'get-url', 'origin']),
+    originOf,
+    originsOf: async (names: string[]) =>
+      new Map(await Promise.all(names.map(async (name): Promise<[string, string]> => [name, await originOf(name)]))),
   };
   const service = new CheckoutService(kernel, CodeHostRegistry.create(config.env, clock), origins as never);
-  return { checkouts, turns: new BacklogTurnWorkspace(service, config), root: join(base, 'root') };
+  return { checkouts, turns: new BacklogTurnWorkspace(service, origins as never, config), root: join(base, 'root') };
 }
 
 /** A new commit on the remote default branch that the checkout has not fetched yet. */
@@ -65,40 +69,20 @@ describe('BacklogTurnWorkspace', () => {
     await turns.close('turn-1');
   });
 
-  it('gives each repository its origin as its address, and the commit its default branch is at', async () => {
-    const { checkouts, turns } = workspace();
-    const web = copyMainWithOrigin(checkouts, 'web');
-    const head = pushHead(web, 'fresh.ts');
-    git(web.clone, ['reset', '--hard', 'HEAD~1']);
-
-    const opened = await turns.open({ owner: 'ada', repositories: ['web'] }, 'turn-1');
-
-    expect(opened.repositories).toEqual([{ name: 'web', address: web.remote, commit: head }]);
-    await turns.close('turn-1');
-  });
-
-  it('gives an origin that holds a user and a token as an address without them, with the fetch run offline', async () => {
+  it('gives each repository its stored origin as its address, and the commit its default branch is at', async () => {
     const stored = new Map<string, string>();
     const { checkouts, turns } = workspace(stored);
     const web = copyMainWithOrigin(checkouts, 'web');
     const head = pushHead(web, 'fresh.ts');
     git(web.clone, ['reset', '--hard', 'HEAD~1']);
-    // The checkout's own origin holds the credential and is fetched through a local shell; the stored origin is the bare
-    // path, so no code host is asked for it.
-    git(web.clone, ['remote', 'set-url', 'origin', `ssh://user:token@example.test${web.remote}`]);
-    git(web.clone, ['config', 'core.sshCommand', `sh -c 'eval "$2"' ssh`]);
-    git(web.clone, ['config', 'ssh.variant', 'simple']);
+    // The checkout's own remote spells the same repository differently, so an address read from the checkout would differ.
+    git(web.clone, ['remote', 'set-url', 'origin', `file://${web.remote}`]);
     stored.set('web', web.remote);
-    const sshCommand = process.env.GIT_SSH_COMMAND;
-    delete process.env.GIT_SSH_COMMAND;
-    try {
-      const opened = await turns.open({ owner: 'ada', repositories: ['web'] }, 'turn-1');
 
-      expect(opened.repositories).toEqual([{ name: 'web', address: `ssh://example.test${web.remote}`, commit: head }]);
-      await turns.close('turn-1');
-    } finally {
-      if (sshCommand !== undefined) process.env.GIT_SSH_COMMAND = sshCommand;
-    }
+    const opened = await turns.open({ owner: 'ada', repositories: ['web'] }, 'turn-1');
+
+    expect(opened.repositories).toEqual([{ name: 'web', address: web.remote, commit: head }]);
+    await turns.close('turn-1');
   });
 
   it('removes the worktrees when the turn is closed, and closing again does nothing', async () => {

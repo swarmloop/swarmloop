@@ -111,7 +111,9 @@ Other file kinds in that folder are counted and not kept.
 A folder that is missing, or that leads out of the worktree, keeps nothing.
 A command with `paths` runs only when the run's diff against its base touches one of them; otherwise it is skipped with `no change under <paths>`, except when a failed pipeline named it and it has not passed in the run since.
 A checks return forces nothing, and the implement step's rerun of a failed command follows the same rule.
-A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`, unless a failed pipeline named it and it has not passed in the run since, and so is a command without `paths` that passed earlier in the run on the very same tree.
+A command with `paths` that passed earlier in the run on the same files under those `paths` is skipped with `passed on these files at <time>`.
+A command without `paths` that passed earlier in the run on the very same tree is skipped with `passed on these files at <time>`.
+Neither skip applies to a command that a failed pipeline named and that has not passed in the run since.
 A change to `services` or to the compose file they name runs the command again, even when its `paths` are untouched.
 When CI fails in a job named like a command that its paths skipped on the same commit, the return says `<name> was skipped by its paths`.
 

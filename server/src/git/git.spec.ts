@@ -5,7 +5,7 @@ import { join } from 'path';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { runInStepScope } from '../core/output/step-event-scope';
 import type { StepEventDraft } from '../contract/steps/step-events';
-import { authorArgs, commitIdentity, git, gitDetail, gitRaw, originAddress, withSafeDirectory } from './git';
+import { addressOf, authorArgs, commitIdentity, git, gitDetail, gitRaw, withSafeDirectory } from './git';
 
 describe('git errors', () => {
   it('preserves the exit code when a reference is missing', async () => {
@@ -92,30 +92,18 @@ describe('gitDetail of a timeout', () => {
   });
 });
 
-describe('originAddress', () => {
-  async function repoWithOrigin(url: string | null): Promise<string> {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-git-origin-'));
-    await git(['init', '-b', 'main', root]);
-    if (url !== null) await git(['-C', root, 'remote', 'add', 'origin', url]);
-    return root;
-  }
-
-  it('gives an address with no user or token in it', async () => {
-    const root = await repoWithOrigin('https://user:token@host.example/x.git');
-
-    expect(await originAddress(root, 'x', 'cannot read its origin')).toBe('https://host.example/x.git');
+describe('addressOf', () => {
+  it('gives an address with no user or token in it', () => {
+    expect(addressOf('https://user:token@host.example/x.git')).toBe('https://host.example/x.git');
   });
 
-  it('gives a scp-like address unchanged, since it holds no password', async () => {
-    const root = await repoWithOrigin('git@host.example:team/x.git');
-
-    expect(await originAddress(root, 'x', 'cannot read its origin')).toBe('git@host.example:team/x.git');
+  it('gives a scp-like address unchanged, since it holds no password', () => {
+    expect(addressOf('git@host.example:team/x.git')).toBe('git@host.example:team/x.git');
   });
 
-  it('gives null for a folder with no origin', async () => {
-    const root = await repoWithOrigin(null);
-
-    expect(await originAddress(root, 'x', 'cannot read its origin')).toBeNull();
+  it('gives null for no origin, and for an origin that is empty', () => {
+    expect(addressOf(null)).toBeNull();
+    expect(addressOf('')).toBeNull();
   });
 });
 
