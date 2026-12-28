@@ -44,51 +44,7 @@ export function useWidth<T extends HTMLElement>(fallback = 640): [RefObject<T | 
   return [ref, width > 0 ? width : fallback];
 }
 
-export function ChartCard({
-  title,
-  headline,
-  note,
-  legend,
-  action,
-  children,
-}: {
-  title: string;
-  headline?: ReactNode;
-  note?: ReactNode;
-  legend?: ReactNode;
-  action?: ReactNode;
-  children: ReactNode;
-}): ReactElement {
-  return (
-    <Paper
-      variant="outlined"
-      component="section"
-      aria-label={title}
-      sx={{ p: { xs: 2, md: 2.5 }, height: '100%', display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="subtitle2" color="text.secondary" sx={{ fontWeight: 500 }}>
-            {title}
-          </Typography>
-          {headline ? (
-            <Typography sx={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.25 }}>
-              {headline}
-            </Typography>
-          ) : null}
-          {note ? (
-            <Typography variant="body2" color="text.secondary">
-              {note}
-            </Typography>
-          ) : null}
-        </Box>
-        {action}
-      </Box>
-      {legend}
-      <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
-    </Paper>
-  );
-}
+export { ChartCard } from '../period/card';
 
 /** A legend entry: a swatch shaped like the mark (`bar` or `line`), the name, and an optional value after it. */
 export function LegendItem({
