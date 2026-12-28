@@ -164,7 +164,14 @@ export class RunCommandsService {
     return this.accepted(key, result);
   }
 
-  async replay(key: string, step: string, prompt: string, phases?: string[], start?: SubtaskStart): Promise<RunRef> {
+  async replay(
+    key: string,
+    step: string,
+    prompt: string,
+    phases?: string[],
+    start?: SubtaskStart,
+    commandId?: string,
+  ): Promise<RunRef> {
     const name = pipelineStepOf(step);
     if (!isStep(name) || name === 'done') {
       throw new BadRequestException(`${step} is unknown`);
@@ -182,12 +189,12 @@ export class RunCommandsService {
       if (STEPS.indexOf(name) <= STEPS.indexOf('plan-improve')) {
         await this.dropSubtasks(await requireRun(this.runs, key), name);
       }
-      await this.runs.bumpGeneration(key);
+      await this.runs.bumpGeneration(key, commandId);
       if (phases !== undefined) {
         await this.flows.noteFlow(key, phaseNames(phases), name);
       }
     };
-    const result = await this.pipeline.replay(key, name, text, start, before);
+    const result = await this.pipeline.replay(key, name, text, start, before, commandId);
     return this.accepted(key, result);
   }
 

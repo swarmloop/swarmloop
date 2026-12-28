@@ -131,9 +131,9 @@ describe('a part of a slug run', () => {
       const commands = app.get(RunSubtaskCommandsService);
       await commands.openSubtask(parent, task);
 
-      await commands.skipTask(parent.key, task.id);
+      await commands.skipTask(parent.key, task.id, 'cmd-1');
 
-      expect(resumed.mock.calls.map((call) => call[0].key)).toEqual([parent.key]);
+      expect(resumed.mock.calls.map((call) => [call[0].key, call[1]])).toEqual([[parent.key, 'skip-cmd-1']]);
     } finally {
       await app.close();
     }
@@ -224,7 +224,7 @@ describe('a part of a slug run', () => {
         .accept({ type: 'rebase', key: child.key, payload: {}, admit: () => undefined });
 
       const before = await taskStatuses(documents, parent);
-      const skipping = commands.skipTask(parent.key, task.id);
+      const skipping = commands.skipTask(parent.key, task.id, 'cmd-1');
       await interrupting;
       expect(storedState((await runs.findRun(child.key)) as RunEntity).state).toBe('waiting');
       expect(await taskStatuses(documents, parent)).toEqual(before);
@@ -248,7 +248,7 @@ describe('a part of a slug run', () => {
       const { parent, child, runs, documents, commands } = await epicWithPart(app, 'epic-skip-overtaken');
 
       const before = await taskStatuses(documents, parent);
-      const refused = commands.skipTask(parent.key, task.id);
+      const refused = commands.skipTask(parent.key, task.id, 'cmd-1');
       await expect(refused).rejects.toThrow(ConflictException);
       await expect(refused).rejects.toThrow(
         'The task was stopped while it was being skipped, so it is not skipped. Skip it again.',

@@ -523,7 +523,7 @@ describe('CommandService', () => {
     try {
       await save(first.get(RunRepository), 'proj-1', 'implement', 'waiting');
       const repository = first.get(CommandRepository);
-      const accepted = await repository.accept({ type: 'resume', key: 'proj-1', payload: {}, admit: () => undefined });
+      const accepted = await repository.accept({ type: 'answer', key: 'proj-1', payload: {}, admit: () => undefined });
       lostId = accepted.command.id;
       await repository.start(lostId);
     } finally {
@@ -533,7 +533,7 @@ describe('CommandService', () => {
     try {
       const commands = second.get(CommandService);
       const handler = jest.fn();
-      commands.register('resume', handler);
+      commands.register('answer', handler);
 
       await commands.recover();
       await backgroundWork.settled();

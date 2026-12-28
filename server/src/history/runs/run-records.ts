@@ -80,10 +80,24 @@ export class RunRecords {
     return true;
   }
 
-  /** Raises the generation by one in a single statement, so a restart cannot count the same command twice. */
-  async bumpGeneration(key: string): Promise<void> {
-    await this.runs.increment({ key }, 'generation', 1);
-    this.wrote(key, ['generation']);
+  /**
+   * Raises the generation by one in a single statement. With a `commandId` it raises the generation only when the run's
+   * replay command is another one, and stores that id in the same statement, so a Replay that runs again after a restart
+   * counts once. Without one it raises the generation every time.
+   */
+  async bumpGeneration(key: string, commandId?: string): Promise<void> {
+    if (commandId === undefined) {
+      await this.runs.increment({ key }, 'generation', 1);
+      this.wrote(key, ['generation']);
+      return;
+    }
+    const result = await this.runs
+      .createQueryBuilder()
+      .update(RunEntity)
+      .set({ generation: () => 'generation + 1', replayCommand: commandId })
+      .where('key = :key AND replay_command IS DISTINCT FROM :commandId', { key, commandId })
+      .execute();
+    if (result.affected) this.wrote(key, ['generation', 'replayCommand']);
   }
 
   /** Marks the worktrees of a run as removed by retention, in a single statement. */

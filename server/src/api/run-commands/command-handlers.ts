@@ -82,14 +82,16 @@ export class CommandHandlers implements OnModuleInit, OnApplicationBootstrap {
           ),
     );
     on('plan-chat', (key, payload, context) => this.planChat.record(key, payload, context.commandId));
-    on('replay', async (key, payload) => {
+    on('replay', async (key, payload, context) => {
       const replay = payload as unknown as ReplayPayload;
       await this.files.claim(key, replay.attachments);
-      return this.runs.replay(key, replay.step, replay.prompt, replay.phases, replayStarter(replay));
+      return this.runs.replay(key, replay.step, replay.prompt, replay.phases, replayStarter(replay), context.commandId);
     });
     on('stop', (key, _payload, context) => this.runs.stop(key, context.actor ?? undefined));
     on('remove', (key, payload) => this.runs.remove(key, payload.keepRequests === true));
-    on('skip', (key, payload) => this.taskCommands.skipTask(key, (payload.taskId as string | undefined) ?? ''));
+    on('skip', (key, payload, context) =>
+      this.taskCommands.skipTask(key, (payload.taskId as string | undefined) ?? '', context.commandId),
+    );
     on('projects', (key, payload) => this.runs.addProject(key, (payload as AddProjectBody).name ?? ''));
     on('create-repository', (_key, payload, context) =>
       this.remote.create(payload as unknown as CreateRepositoryBody, context.actor),

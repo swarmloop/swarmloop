@@ -85,6 +85,24 @@ describe('RunRepository', () => {
     }
   });
 
+  it('raises the generation once for one Replay command, for another command, and for a call with no command', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      await runs.openWaiting('run-1', '/target');
+      const generation = async () => (await runs.findRun('run-1'))!.generation;
+      await runs.bumpGeneration('run-1', 'replay-1');
+      await runs.bumpGeneration('run-1', 'replay-1');
+      expect([await generation(), (await runs.findRun('run-1'))!.replayCommand]).toEqual([1, 'replay-1']);
+      await runs.bumpGeneration('run-1', 'replay-2');
+      expect([await generation(), (await runs.findRun('run-1'))!.replayCommand]).toEqual([2, 'replay-2']);
+      await runs.bumpGeneration('run-1');
+      expect(await generation()).toBe(3);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('changes a run and returns the stored row', async () => {
     const db = await repositoryDatabase();
     try {
