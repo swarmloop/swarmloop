@@ -1,6 +1,6 @@
 import { PROMPT_FOR_TITLE } from '../../documents/title-marks';
 import { EPIC_MS, exactMedianSql } from '../../kept-figures/units/unit-sql';
-import { doneRunSql, mergedRunSql, plannedRunSql, skippedRunSql } from '../../run-state';
+import { mergedRunSql, plannedRunSql, skippedRunSql } from '../../run-state';
 import { not, roundedMedian } from '../range-medians';
 
 /** The unit's bucket: the local day or hour its run started in, `:tzOffset` minutes behind UTC, in the text `:format` gives. */
@@ -10,8 +10,8 @@ const BUCKET = `to_char((r.created_at::timestamptz AT TIME ZONE 'UTC') - CAST(:t
 const centsMedian = (expression: string, filter: string): string =>
   `FLOOR(${exactMedianSql(expression)}${filter} * 100 + 0.5) / 100`;
 
-/** A run that is done by its state: the units and the dearest counts read it. */
-const DONE_BY_STATE = `COALESCE(${doneRunSql('r')}, FALSE)`;
+/** A run that is done by its status, as the runs' own counts read it: the units and the dearest counts read it. */
+const DONE_BY_STATUS = `(r.status = 'done')`;
 
 /**
  * The common table expressions of a window `[:fromUtc, :toUtc)`, each found by the index on when its rows were created:
@@ -34,7 +34,7 @@ export const WINDOW_CTES = `counted AS (
     WHERE part.parent_run_id IS NOT NULL AND part.created_at >= :fromUtc AND part.created_at < :toUtc
       AND ${not(plannedRunSql('top'))}
   ), units AS (
-    SELECT CASE WHEN r.has_parts THEN 'epic' ELSE 'task' END AS kind, ${DONE_BY_STATE} AS done, r.status,
+    SELECT CASE WHEN r.has_parts THEN 'epic' ELSE 'task' END AS kind, ${DONE_BY_STATUS} AS done, r.status,
       r.spent_usd + r.subtasks_usd AS usd, r.returns + r.subtasks_returns AS returns,
       CASE WHEN r.has_parts THEN ${EPIC_MS} ELSE r.active_ms END AS ms, ${BUCKET} AS bucket
     FROM windowed r WHERE r.has_parts OR ${not(skippedRunSql('r'))}
@@ -98,7 +98,7 @@ export const STALLS_SQL = `(SELECT COUNT(*) FROM server_stalls s WHERE s.started
  */
 export function dearestSql(epics: boolean): string {
   const ms = epics ? EPIC_MS : 'r.active_ms + r.subtasks_active_ms';
-  const where = epics ? `r.has_parts AND ${DONE_BY_STATE}` : DONE_BY_STATE;
+  const where = epics ? `r.has_parts AND ${DONE_BY_STATUS}` : DONE_BY_STATUS;
   const cost = 'r.spent_usd + r.subtasks_usd';
   return `(SELECT jsonb_build_object('id', d.id, 'key', d.key, 'title', run.title, 'prompt', ${PROMPT_FOR_TITLE},
       'usd', d.usd, 'tasks', d.tasks, 'ms', d.ms, 'returns', d.returns)

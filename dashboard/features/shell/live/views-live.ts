@@ -1,5 +1,5 @@
-import type { StatsView } from '@contract/api';
 import type { LiveStats, ViewPart } from '@contract/views/live';
+import type { StatsPage } from '@contract/views/stats';
 import { applyViewPart } from '@contract/views/live-parts';
 import type { OverviewView } from '@contract/views/overview/period';
 
@@ -7,8 +7,8 @@ import type { OverviewView } from '@contract/views/overview/period';
 interface ViewsState {
   /** The Overview for the time zone last asked for, applied from the `overview` parts; null until the whole view. */
   overview: OverviewView | null;
-  /** The Stats report for the days last asked for, applied from the `stats` parts; null until the whole view. */
-  stats: StatsView | null;
+  /** The Stats page for the range last asked for, applied from the `stats` parts; null until the whole page. */
+  stats: StatsPage | null;
   /** Why the server could not work the Stats report out; null while it can. */
   statsFailed: string | null;
 }

@@ -1,4 +1,4 @@
-import type { StatsView } from '../contract/views/stats';
+import type { StatsPage } from '../contract/views/stats';
 import type { OverviewView } from '../contract/views/overview/period';
 import type { RunSummary } from '../contract/views/run-summary';
 import type { RunsPage } from '../contract/views/run-list';
@@ -14,13 +14,13 @@ export function shownOverview(reads: RouteReads): Promise<OverviewView> {
 
 /** The Stats page after a reload: the figures of every run, and the top-level active runs its glance lists, no subtask rows. */
 export interface ShownStats {
-  stats: StatsView;
+  stats: StatsPage;
   activeRuns: RunSummary[];
 }
 
 export async function shownStats(reads: RouteReads): Promise<ShownStats> {
   const [stats, activeRuns] = await Promise.all([
-    reads.json<StatsView>(`/stats?days=0&tz=${TZ}`),
+    reads.json<StatsPage>(`/stats?range=all&tz=${TZ}`),
     reads.json<RunsPage>('/runs?part=active&q=').then((page) => page.runs),
   ]);
   return { stats, activeRuns };

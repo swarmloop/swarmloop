@@ -8,7 +8,7 @@ import { usd, wholeShare, wholeUsd } from '../../format';
 import { ChartCard } from '../card';
 import { BarList, type BarRow } from './bar-list';
 
-type Spend = 'work' | 'step' | 'model' | 'effort' | 'agent';
+export type Spend = 'work' | 'step' | 'model' | 'effort' | 'agent';
 
 const SPENDS: { spend: Spend; label: string }[] = [
   { spend: 'work', label: 'Work' },

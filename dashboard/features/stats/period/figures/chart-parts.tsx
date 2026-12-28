@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
-import type { RunOutcome } from '@contract/api';
 
 /** The chart colors live in the theme as CSS variables, one set per mode. */
 export const CHART = {
@@ -17,12 +16,6 @@ export const CHART = {
   grid: 'var(--chart-grid)',
   axis: 'var(--chart-axis)',
 } as const;
-
-export const OUTCOMES: { outcome: RunOutcome; label: string }[] = [
-  { outcome: 'done', label: 'Done' },
-  { outcome: 'active', label: 'In progress' },
-  { outcome: 'failed', label: 'Failed' },
-];
 
 export const MONO = 'var(--font-mono), ui-monospace, monospace';
 
@@ -42,46 +35,6 @@ export function useWidth<T extends HTMLElement>(fallback = 640): [RefObject<T | 
     return () => observer.disconnect();
   }, []);
   return [ref, width > 0 ? width : fallback];
-}
-
-export { ChartCard } from '../period/card';
-
-/** A legend entry: a swatch shaped like the mark (`bar` or `line`), the name, and an optional value after it. */
-export function LegendItem({
-  color,
-  label,
-  value,
-  shape = 'bar',
-}: {
-  color: string;
-  label: string;
-  value?: string;
-  shape?: 'bar' | 'line';
-}): ReactElement {
-  return (
-    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, fontSize: 13 }}>
-      <Box
-        component="span"
-        sx={
-          shape === 'bar'
-            ? { width: 10, height: 10, borderRadius: '3px', bgcolor: color, flexShrink: 0 }
-            : { width: 16, height: 0, borderTop: `2px solid ${color}`, flexShrink: 0 }
-        }
-      />
-      <Box component="span" sx={{ color: 'text.secondary' }}>
-        {label}
-      </Box>
-      {value ? (
-        <Box component="span" sx={{ fontWeight: 600, color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}>
-          {value}
-        </Box>
-      ) : null}
-    </Box>
-  );
-}
-
-export function Legend({ children }: { children: ReactNode }): ReactElement {
-  return <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.5 }}>{children}</Box>;
 }
 
 /** A tooltip row: a short stroke of the series color, the value strong, the name after it. */

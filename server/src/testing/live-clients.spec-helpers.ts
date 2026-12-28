@@ -1,6 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import type { FlowView, LogPage, RunSummary } from '../contract/api';
 import type { ListPart, ViewPart } from '../contract/views/live';
+import type { StatsRangeWord } from '../contract/views/stats';
 import { applyListPart, applyViewPart } from '../contract/views/live-parts';
 import type { LiveEvents, LiveFlow, LiveLog } from '../contract/views/live';
 import {
@@ -400,8 +401,8 @@ export async function watch(socket: Socket, name: string, query: unknown): Promi
   return answered;
 }
 
-/** A socket asks for the Stats of some days; it returns when the server's answer has come. */
-export async function askStats(socket: Socket, query: { days: number; tz: number }): Promise<void> {
+/** A socket asks for the Stats of a range; it returns when the server's answer has come. */
+export async function askStats(socket: Socket, query: { range: StatsRangeWord; tz: number }): Promise<void> {
   const answered = new Promise<void>((resolve) => socket.once('stats', () => resolve()));
   socket.emit('stats', query);
   await answered;

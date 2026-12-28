@@ -15,6 +15,7 @@ import { ClientToServerEvents, LiveCommand, LiveEvents, ServerToClientEvents, Wa
 import { EventWindow } from './live-event-window';
 import { appendPartOf } from '../contract/views/live-parts';
 import type { StepEvent } from '../contract/steps/step-events';
+import type { StatsRangeWord } from '../contract/views/stats';
 import { RunQueriesService } from './run-queries/run-queries.service';
 import { movesStepView } from './run-queries/watches/step-watch';
 import { LiveFlowRooms, room } from './live-flow-rooms';
@@ -236,7 +237,7 @@ export class LiveGateway
   @SubscribeMessage('stats')
   async statsOf(
     @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    @MessageBody(input(statsMessage)) query: { days: number; tz: number } | null,
+    @MessageBody(input(statsMessage)) query: { range: StatsRangeWord; tz: number } | null,
   ): Promise<WatchAck> {
     if (query === null) {
       this.stats.forget(client.id);

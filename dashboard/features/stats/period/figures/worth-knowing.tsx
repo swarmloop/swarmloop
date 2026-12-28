@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { StatsPage } from '@contract/views/stats';
 import { FigureCard } from '../../../../components/ui/cards/figure-card';
-import { MONO } from '../../charts/chart-parts';
+import { MONO } from './chart-parts';
 import { dayMonth, hourLabel, spanInWords, usd, wholeShare, wholeUsd } from '../../format';
 import { count, money, plural } from '../../../../lib/format/format';
 

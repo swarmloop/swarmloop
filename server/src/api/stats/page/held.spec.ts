@@ -15,7 +15,7 @@ function row(key: string, createdAt: string, extra: Partial<RunSummary> = {}): R
 }
 
 const TODAY_RUN = row('today', '2026-11-05T10:00:00.000Z');
-const YESTERDAY_RUN = row('yesterday', '2026-11-04T10:00:00.000Z', { state: 'done' });
+const YESTERDAY_RUN = row('yesterday', '2026-11-04T10:00:00.000Z', { status: 'done', state: 'done' });
 const ROWS = [TODAY_RUN, YESTERDAY_RUN];
 
 /** A held period set with a counter of the reads each slot made. */
@@ -73,6 +73,16 @@ describe('HeldPeriods', () => {
     const { held, reads, offer } = periods();
     await warm(offer);
     held.observe([{ kind: 'visit', key: 'yesterday', step: 'implement' }], ROWS);
+    await warm(offer);
+
+    expect(reads).toEqual({ current: 1, previous: 2 });
+  });
+
+  it('reads a run done by its status again when its visit changes, even while it waits for its merge', async () => {
+    const waiting = [row('merging', '2026-11-04T10:00:00.000Z', { status: 'done', state: 'waiting' })];
+    const { held, reads, offer } = periods();
+    await warm(offer);
+    held.observe([{ kind: 'visit', key: 'merging', step: 'implement' }], waiting);
     await warm(offer);
 
     expect(reads).toEqual({ current: 1, previous: 2 });

@@ -3,7 +3,7 @@ import type { Socket } from 'socket.io-client';
 import type { BacklogFiguresView } from '../contract/backlog/figures';
 import type { ViewPart } from '../contract/views/live';
 import { applyViewPart } from '../contract/views/live-parts';
-import type { StatsView } from '../contract/views/stats';
+import type { StatsPage, StatsRangeWord } from '../contract/views/stats';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { repositoryVisit } from '../history/repository.spec-helpers';
@@ -20,7 +20,7 @@ import { createTestApp, type TestApp } from './test-app';
 
 /** The viewers' offsets: +1:00 and +5:45, in minutes the viewer's clock is behind UTC. */
 const VIEWERS = [-60, -345];
-const STATS_DAYS = [0, 7];
+const STATS_RANGES: StatsRangeWord[] = ['all', '7d'];
 /** The steps a run change moves the subtask through, so each one is a change the open watches answer. */
 const STEPS = ['checks', 'code-review', 'research', 'plan'];
 
@@ -47,12 +47,12 @@ class LiveViews {
       if (entry.tz === tz) this.keep(`/backlog-figures?tz=${tz}`, entry.part as unknown as ViewPart<Held>);
     });
     await watch(figures, 'figures', { tz });
-    for (const days of STATS_DAYS) {
+    for (const range of STATS_RANGES) {
       const socket = await this.socket();
-      socket.on('stats', (entry: { days: number; part?: ViewPart<StatsView> }) => {
-        if (entry.days === days && entry.part) this.keep(`/stats?days=${days}&tz=${tz}`, entry.part as never);
+      socket.on('stats', (entry: { range: StatsRangeWord; part?: ViewPart<StatsPage> }) => {
+        if (entry.range === range && entry.part) this.keep(`/stats?range=${range}&tz=${tz}`, entry.part as never);
       });
-      await askStats(socket, { days, tz });
+      await askStats(socket, { range, tz });
     }
   }
 
@@ -115,7 +115,7 @@ describe('the live figures equal those of a server just started on the same data
     jest.spyOn(app.pipeline, 'claimed').mockImplementation((key) => scenario.held.has(key));
     await app.settled();
     const reads = new RouteReads(app);
-    expect([...held.keys()]).toHaveLength(VIEWERS.length * (1 + 1 + STATS_DAYS.length));
+    expect([...held.keys()]).toHaveLength(VIEWERS.length * (1 + 1 + STATS_RANGES.length));
     for (const [path, view] of held) expect({ path, view }).toEqual({ path, view: await reads.json(path) });
   }
 

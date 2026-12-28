@@ -30,6 +30,7 @@ import type { CreateTokenBody, CreatedTokenView, TokensView, UseTokenBody } from
 import type { ReadinessView } from '@contract/views/readiness';
 import type { RunsPage, RunsQuery } from '@contract/views/run-list';
 import type { SettingsView } from '@contract/views/settings';
+import type { StatsRows, StatsRowsQuery } from '@contract/views/stats';
 import type { AgentCallTextsView } from '@contract/steps/agent-call';
 import type { RawLogPage } from '@contract/readable-log/raw-page';
 import type { StepEventPage } from '@contract/steps/step-events';
@@ -89,6 +90,23 @@ export const saveRetention = (days: SettingsView['retention']['days']): Promise<
   api<SettingsView>('/settings/retention', { method: 'PUT', body: JSON.stringify({ days }) });
 export const logout = (): Promise<unknown> => api('/auth/logout', post());
 export const getReadiness = (): Promise<ReadinessView> => api<ReadinessView>('/readiness');
+/** The rows of All runs of the Stats page for a query: the sort and order, all rows or the first ten, and a picked day or hour. */
+export const getStatsRows = (query: StatsRowsQuery): Promise<StatsRows> => {
+  const params = new URLSearchParams({
+    range: query.range,
+    tz: String(query.tz),
+    sort: query.sort,
+    order: query.order,
+    all: String(query.all),
+  });
+  if (query.bucket !== undefined) {
+    params.set('bucket', query.bucket);
+  }
+  if (query.unit !== undefined) {
+    params.set('unit', query.unit);
+  }
+  return api<StatsRows>(`/stats/runs?${params.toString()}`);
+};
 /** One page of the run list for a query; `cursor` asks for the page after (or before) the one that gave it. A filter is sent only when set; `parent` asks for the subtask rows of that epic. */
 export const listRuns = (query: RunsQuery): Promise<RunsPage> => {
   const params = new URLSearchParams({ part: query.part });

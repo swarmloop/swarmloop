@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import { useSelectedBacklog } from '../../features/shell';
 import { ReadinessLine } from '../../features/readiness';
-import { ChecksAndCi, OverviewFooter, StatsFrame, StatsSection } from '../../features/stats';
+import { ChecksAndCi, OverviewFooter, StatsFrame, StatsOverview } from '../../features/stats';
 import { useViewUrl } from '../../lib/view-url';
 import { statsTabOf } from '../../lib/view-paths';
 
@@ -22,7 +22,7 @@ export default function StatsPage(): ReactElement {
         <ChecksTab />
       ) : (
         <>
-          <StatsSection />
+          <StatsOverview />
           <Box sx={{ mt: 'auto' }}>
             <OverviewFooter>
               <ReadinessLine />

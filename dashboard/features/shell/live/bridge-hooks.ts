@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
-import type { FlowView, RunSummary, StatsView } from '@contract/api';
+import type { FlowView, RunSummary } from '@contract/api';
+import type { StatsPage, StatsRangeWord } from '@contract/views/stats';
 import type { LiveBacklog } from '@contract/backlog/chat';
 import type { ShownLog } from '@contract/views/live-parts';
 import type { OverviewView } from '@contract/views/overview/period';
@@ -41,8 +42,8 @@ export interface LiveSnapshot {
   logs: ShownLog[];
   /** The Overview, from the `overview` events applied one after another, for the time zone last asked for; null until the first one. */
   overview: OverviewView | null;
-  /** The Stats report from the last `stats` event, for the days and time zone last asked for; null until the first one. */
-  stats: StatsView | null;
+  /** The Stats page from the last `stats` event, for the range and time zone last asked for; null until the first one. */
+  stats: StatsPage | null;
   /** Why the server could not work the Stats report out, from the last `stats` event; null while it can. */
   statsFailed: string | null;
   /** True while the server holds new containers for a restart. */
@@ -72,8 +73,8 @@ export interface LiveStore {
   watchOverview: (tz: number) => void;
   /** Tells the server this client shows no Overview any more: it is no longer answered, and nothing is asked on connect. */
   unwatchOverview: () => void;
-  /** Asks the server for the Stats of some days and time zone offset now, and again on every connect. */
-  watchStats: (days: number, tz: number) => void;
+  /** Asks the server for the Stats of a range and time zone offset now, and again on every connect. */
+  watchStats: (range: StatsRangeWord, tz: number) => void;
   /** Tells the server this client shows no Stats any more: nothing is asked on connect. */
   unwatchStats: () => void;
   /** Asks the server for the parts of a read now, and again on every connect; `runs` and `step` send every query held. */

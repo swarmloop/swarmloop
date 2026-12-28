@@ -32,7 +32,8 @@ import { BacklogChatController } from '../api/backlogs/backlog-chat.controller';
 import { BacklogsController } from '../api/backlogs/backlogs.controller';
 import { StatsController } from '../api/stats/stats.controller';
 import { StatsPush } from '../api/stats/push';
-import { StatsReport } from '../api/stats/report';
+import { StatsPageReport } from '../api/stats/page/report';
+import { CheckNames } from '../api/stats/page/check-names';
 import { OverviewController } from '../api/overview/overview.controller';
 import { OverviewService } from '../api/overview/overview.service';
 import { BacklogFacts } from '../api/overview/scopes/backlog-facts';
@@ -141,7 +142,8 @@ const PROVIDED: Provider[] = [
   BacklogFiguresService,
   BacklogFacts,
   LivePush,
-  StatsReport,
+  StatsPageReport,
+  CheckNames,
   StatsPush,
   BacklogBriefs,
   BacklogLive,
