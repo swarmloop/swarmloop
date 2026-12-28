@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { TailKeeper } from '../../core/output/run-logs';
 import type { DockerRunner } from '../../sandbox/sandbox.service';
 import { commitFiles, makeRepo, runGit } from '../../git/repo.spec-helpers';
 import { clearGitFaults, distrustGit } from '../../testing/git-fault.spec-helpers';
@@ -12,7 +13,7 @@ import {
   DEFAULT_PATH,
   ImageBuildFailed,
   imagePath,
-  resolveProjectImage,
+  resolveProjectImage as buildImage,
   SourceUnreadable,
 } from './project-image';
 
@@ -21,6 +22,22 @@ import type * as GitFault from '../../testing/git-fault.spec-helpers';
 jest.mock('child_process', () =>
   jest.requireActual<typeof GitFault>('../../testing/git-fault.spec-helpers').faultyChildProcess(),
 );
+
+type BuildConfig = Parameters<typeof buildImage>[3];
+
+/** The whole output of a failed build is kept as it is, unless a test gives its own keep. */
+const keepWhole: TailKeeper = (_what, text) => Promise.resolve(text);
+
+function resolveProjectImage(
+  docker: DockerRunner,
+  repo: string,
+  project: string,
+  config: BuildConfig,
+  ref = 'HEAD',
+  options?: BuildOptions,
+): Promise<string> {
+  return buildImage(docker, repo, project, config, ref, keepWhole, options);
+}
 
 /** What a `buildx build` read: its flags, the Dockerfile and the context folder, and the folders of named contexts by name. */
 interface Built {
@@ -294,6 +311,16 @@ describe('a failing build', () => {
     expect((failure as Error).message).toBe('image build from .swarmloop/Dockerfile failed: step 2 failed');
     expect((failure as ImageBuildFailed).file).toBe('.swarmloop/Dockerfile');
     expect((failure as ImageBuildFailed).content).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  it('puts the tail that keep returns in the message, and hands keep the whole build output', async () => {
+    const repo = makeRepo({ '.swarmloop/Dockerfile': 'FROM node:22\n' });
+    const whole = Array.from({ length: 500 }, (_, i) => `step line ${i}`).join('\n');
+    const failing: DockerRunner = (args) =>
+      args[0] === 'buildx' ? Promise.reject(new Error(whole)) : Promise.reject(new Error('No such image'));
+    const keep: TailKeeper = (_what, text) => Promise.resolve(`kept ${text.split('\n').length} lines`);
+    const failure = await buildImage(failing, repo, 'demo', own, 'HEAD', keep).catch((error: unknown) => error);
+    expect((failure as Error).message).toBe('image build from .swarmloop/Dockerfile failed: kept 500 lines');
   });
 });
 

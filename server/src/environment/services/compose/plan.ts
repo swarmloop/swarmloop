@@ -14,6 +14,8 @@ interface ComposeVolume {
   source?: string;
   target: string;
   read_only?: boolean;
+  /** The long-form options of a named volume; compose prints the object even when none is set. */
+  volume?: { subpath?: string; nocopy?: boolean };
 }
 
 /** A secret or config a service uses: a name, or the object with its source and target. */
@@ -173,18 +175,23 @@ function assertMountTarget(name: string, key: string, target: string): void {
   }
 }
 
-/** The paths the server mounts into a service: the clock directory when it takes the clock, and its code path. */
-function serverPathsOf(extra: ServiceUse): string[] {
-  return [...(extra.clock ? [posix.dirname(CLOCK_PATH)] : []), ...(extra.code === undefined ? [] : [extra.code])];
+/** The clock directory of a service that takes the clock: the server mounts it read-only. */
+function clockDirOf(extra: ServiceUse): string | undefined {
+  return extra.clock ? posix.dirname(CLOCK_PATH) : undefined;
 }
 
-/** Whether a mount target is one of the server's paths or inside one, so a sibling such as `<code>-data` is not. */
-function isAtServerPath(target: string, served: string[]): boolean {
+/**
+ * Whether a mount at its mount point gives way to a path the server mounts, exactly the clock directory or the code path.
+ * A mount inside the clock directory is refused, since docker cannot create a mount point under the read-only clock.
+ * A mount inside the code path stays: the copy is a volume, and docker creates the mount point in it.
+ */
+function givesWay(name: string, key: string, target: string, extra: ServiceUse): boolean {
   const at = normalPath(target);
-  return served.some((path) => {
-    const root = normalPath(path);
-    return at === root || at.startsWith(root === '/' ? '/' : `${root}/`);
-  });
+  const clockDir = clockDirOf(extra);
+  if (clockDir !== undefined && at.startsWith(`${clockDir}/`)) {
+    throw refuse(name, key, `has the mount ${at} inside ${clockDir}, which the server mounts read-only`);
+  }
+  return at === clockDir || (extra.code !== undefined && at === normalPath(extra.code));
 }
 
 /** A bind exactly at the code path is the repository folder that fills the copy, so it stays. */
@@ -192,11 +199,28 @@ function fillsCode(volume: ComposeVolume, code: string | undefined): boolean {
   return volume.type === 'bind' && code !== undefined && normalPath(volume.target) === normalPath(code);
 }
 
+/** The long-form options of a named volume that change what the service sees: refused by name, as they are not carried out. */
+function refuseVolumeOptions(name: string, volume: ComposeVolume): void {
+  if (volume.volume?.subpath !== undefined) {
+    throw refuse(
+      name,
+      'volumes.volume.subpath',
+      'is not supported: the service would see the whole volume, not the subfolder',
+    );
+  }
+  if (volume.volume?.nocopy === true) {
+    throw refuse(
+      name,
+      'volumes.volume.nocopy',
+      'is not supported: compose would leave the volume empty, a run fills it from the image',
+    );
+  }
+}
+
 function volumesOf(name: string, service: ComposeService, extra: ServiceUse): Mounts {
-  const served = serverPathsOf(extra);
   const mounts: Mounts = { repoMounts: [], namedVolumes: [] };
   (service.volumes ?? []).forEach((volume, index) => {
-    if (isAtServerPath(volume.target, served) && !fillsCode(volume, extra.code)) {
+    if (givesWay(name, 'volumes', volume.target, extra) && !fillsCode(volume, extra.code)) {
       return;
     }
     const readonly = volume.read_only === true;
@@ -209,6 +233,7 @@ function volumesOf(name: string, service: ComposeService, extra: ServiceUse): Mo
       }
       mounts.repoMounts.push({ path, target: normalPath(volume.target), readonly });
     } else if (volume.type === 'volume') {
+      refuseVolumeOptions(name, volume);
       const volumeName = volume.source ?? `anon-${name}-${index}`;
       if (!isSafeVolumeMount(volumeName, '/')) {
         throw refuse(name, 'volumes', `names the volume ${volumeName}, which is not allowed`);
@@ -221,19 +246,19 @@ function volumesOf(name: string, service: ComposeService, extra: ServiceUse): Mo
   return mounts;
 }
 
-/** An in-repository secret or config, as a read-only repository mount at its target; one at a server path is left out. */
+/** An in-repository secret or config, as a read-only repository mount at its target; one exactly at a server path is left out. */
 function fileMounts(
   name: string,
   key: 'secrets' | 'configs',
   service: ComposeService,
   files: Record<string, { file?: string }> | undefined,
-  served: string[],
+  extra: ServiceUse,
 ): Plan['repoMounts'] {
   return (service[key] ?? []).flatMap((ref) => {
     const { source, target } = typeof ref === 'string' ? { source: ref, target: undefined } : ref;
     const base = key === 'secrets' ? '/run/secrets' : '';
     const at = target === undefined ? `${base}/${source}` : posix.resolve(base || '/', target);
-    if (isAtServerPath(at, served)) {
+    if (givesWay(name, key, at, extra)) {
       return [];
     }
     const path = files?.[source]?.file === undefined ? null : repositoryPath(files[source].file);
@@ -249,12 +274,11 @@ function isSet<T>(value: T | null | undefined): value is T {
   return value !== undefined && value !== null;
 }
 
-/** The tmpfs entries, one or a list, each `path[:options]`; an entry at a server path is left out, as a mount is. */
+/** The tmpfs entries, one or a list, each `path[:options]`; an entry exactly at a server path is left out, as a mount is. */
 function tmpfsOf(name: string, tmpfs: string | string[], extra: ServiceUse): string[] {
-  const served = serverPathsOf(extra);
   return [tmpfs].flat().filter((entry) => {
     const [target = ''] = entry.split(':');
-    if (isAtServerPath(target, served)) {
+    if (givesWay(name, 'tmpfs', target, extra)) {
       return false;
     }
     assertMountTarget(name, 'tmpfs', target);
@@ -303,7 +327,6 @@ function planOne(name: string, service: ComposeService, extra: ServiceUse, proje
   const source = sourceOf(name, service, extra);
   const volumes = volumesOf(name, service, extra);
   const healthcheck = healthcheckOf(service);
-  const served = serverPathsOf(extra);
   return {
     name,
     source,
@@ -318,8 +341,8 @@ function planOne(name: string, service: ComposeService, extra: ServiceUse, proje
     ready: readinessOf(service, healthcheck),
     repoMounts: [
       ...volumes.repoMounts,
-      ...fileMounts(name, 'secrets', service, project.secrets, served),
-      ...fileMounts(name, 'configs', service, project.configs, served),
+      ...fileMounts(name, 'secrets', service, project.secrets, extra),
+      ...fileMounts(name, 'configs', service, project.configs, extra),
     ],
     namedVolumes: volumes.namedVolumes,
     ...(extra.code === undefined ? {} : { code: normalPath(extra.code) }),
@@ -345,10 +368,10 @@ function reachable(project: ComposeProject, roots: string[]): Set<string> {
  * (planned with no extras). The roots default to all of `use`, so a start with no selection plans every service it
  * uses. `use` must name only services the read has, and gives the extras of each. It takes what a service needs to
  * run and its plain docker flags, and leaves out published host ports, networks, restart, container_name, profiles,
- * labels, logging, deploy, pull_policy and `x-` keys. Mounts
- * at the clock directory or the code path are left out, since the server mounts them. Powers a service may not have,
- * mounts from outside the repository and any other key with a value are refused as a ServicesFailed that names the
- * service and the key.
+ * labels, logging, deploy, pull_policy and `x-` keys. A mount exactly at the clock directory or the code path gives way to
+ * the server's, and a mount inside the clock directory is refused. Powers a service may not have, mounts from outside the
+ * repository, a named volume's subpath or nocopy and any other key with a value are refused as a ServicesFailed that
+ * names the service and the key.
  */
 export function planServices(
   project: ComposeProject,

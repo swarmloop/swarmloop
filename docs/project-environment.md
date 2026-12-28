@@ -249,8 +249,8 @@ What the server takes from the compose file:
 - A bind mount of the repository, which comes from the commit under test.
 - Named volumes, which are new for each step or check.
 - `tmpfs`, `shm_size`, `init`, `ulimits`, `platform` and `hostname`, each as its plain docker flag.
-- A mount, a tmpfs entry, a secret or a config at the clock directory or the code path is left out, because the server mounts those itself.
-- A repository folder exactly at the code path stays, because it fills the copy.
+- A mount, a tmpfs entry, a secret or a config exactly at the clock directory or the code path is left out, because the server mounts those itself.
+- A repository folder exactly at the code path stays, because it fills the copy, and a mount inside the code path stays too.
 
 What the server leaves out:
 
@@ -262,6 +262,8 @@ What the server refuses, naming the service and the key:
 - A mount outside the repository and the Docker socket.
 - `privileged`, `cap_add`, `devices`, `network_mode`, `pid` and `ipc`.
 - `secrets` and `configs` outside the repository.
+- A mount inside the clock directory, which docker cannot create under the read-only clock.
+- A named volume's `subpath` or `nocopy` at any other path, which the run does not carry out.
 - A variable with neither a value nor a default.
 - Any other key with a value, and a build key other than `context`, `dockerfile`, `args`, `target` and `additional_contexts`.
 
