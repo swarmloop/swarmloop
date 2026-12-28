@@ -365,7 +365,7 @@ describe('useLiveBridge', () => {
     expect(fakeSocket.listenerCount('usage')).toBe(0);
   });
 
-  it('sends overview with the range and time zone at once, again on a change and on every connect', () => {
+  it('sends overview with the time zone at once, again on a change and on every connect', () => {
     let watchOverview: ReturnType<typeof useLiveActions>['watchOverview'] = () => undefined;
     function Watcher() {
       watchOverview = useLiveActions().watchOverview;
@@ -373,15 +373,15 @@ describe('useLiveBridge', () => {
     }
     render(<Watcher />, { wrapper: LiveBridgeProvider });
 
-    act(() => watchOverview('week', -60));
-    expect(emitted).toHaveBeenLastCalledWith('overview', { range: 'week', tz: -60 });
+    act(() => watchOverview(-60));
+    expect(emitted).toHaveBeenLastCalledWith('overview', { tz: -60 });
 
-    act(() => watchOverview('day', -60));
-    expect(emitted).toHaveBeenLastCalledWith('overview', { range: 'day', tz: -60 });
+    act(() => watchOverview(-120));
+    expect(emitted).toHaveBeenLastCalledWith('overview', { tz: -120 });
 
     emitted.mockClear();
     act(() => receive('connect'));
-    expect(emitted).toHaveBeenCalledWith('overview', { range: 'day', tz: -60 });
+    expect(emitted).toHaveBeenCalledWith('overview', { tz: -120 });
   });
 
   it('tells the server that no overview is shown any more, and asks for none on the next connect', () => {
@@ -391,7 +391,7 @@ describe('useLiveBridge', () => {
       return null;
     }
     render(<Watcher />, { wrapper: LiveBridgeProvider });
-    act(() => actions?.watchOverview('week', -60));
+    act(() => actions?.watchOverview(-60));
 
     act(() => actions?.unwatchOverview());
     expect(emitted).toHaveBeenLastCalledWith('overview', null);
@@ -410,14 +410,14 @@ describe('useLiveBridge', () => {
   it('holds the view of an overview event, null before the first one', () => {
     function Overview() {
       const view = useLiveBridge((snapshot) => snapshot.overview);
-      return <p>{view === null ? 'no event' : `range ${view.range}`}</p>;
+      return <p>{view === null ? 'no event' : `scopes ${view.scopes.length}`}</p>;
     }
     render(<Overview />, { wrapper: LiveBridgeProvider });
     expect(screen.getByText('no event')).toBeInTheDocument();
 
-    act(() => receive('overview', { range: 'day', part: { view: { ...overviewView(), range: 'day' } } }));
+    act(() => receive('overview', { part: { view: overviewView() } }));
 
-    expect(screen.getByText('range day')).toBeInTheDocument();
+    expect(screen.getByText(`scopes ${overviewView().scopes.length}`)).toBeInTheDocument();
   });
 });
 
@@ -425,18 +425,18 @@ describe('useLiveBridge parts', () => {
   it('applies an overview part to the held view: the whole view first, then only the changed keys', () => {
     function Overview() {
       const view = useLiveBridge((snapshot) => snapshot.overview);
-      return <p>{view === null ? 'no event' : `${view.range} ${view.milestones.length}`}</p>;
+      return <p>{view === null ? 'no event' : `scopes ${view.scopes.length}`}</p>;
     }
     render(<Overview />, { wrapper: LiveBridgeProvider });
-    act(() => receive('overview', { range: 'week', part: { changed: { range: 'day' }, removed: [] } }));
+    act(() => receive('overview', { part: { changed: { scopes: [] }, removed: [] } }));
     expect(screen.getByText('no event')).toBeInTheDocument();
 
     const whole = overviewView();
-    act(() => receive('overview', { range: 'week', part: { view: { ...whole, range: 'week' } } }));
-    expect(screen.getByText(`week ${whole.milestones.length}`)).toBeInTheDocument();
+    act(() => receive('overview', { part: { view: whole } }));
+    expect(screen.getByText(`scopes ${whole.scopes.length}`)).toBeInTheDocument();
 
-    act(() => receive('overview', { range: 'day', part: { changed: { range: 'day', milestones: [] }, removed: [] } }));
-    expect(screen.getByText('day 0')).toBeInTheDocument();
+    act(() => receive('overview', { part: { changed: { scopes: [] }, removed: [] } }));
+    expect(screen.getByText('scopes 0')).toBeInTheDocument();
   });
 
   it('applies a stats part to the held report: the whole view first, then only the changed keys', () => {

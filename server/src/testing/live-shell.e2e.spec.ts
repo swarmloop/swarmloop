@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { storeRun } from './store-run.spec-helpers';
 import type { Socket } from 'socket.io-client';
-import type { OverviewRange, OverviewView, RunSummary } from '../contract/api';
+import type { OverviewView, RunSummary } from '../contract/api';
 import type { BacklogMessageView, LiveBacklog } from '../contract/backlog/chat';
 import type { ViewPart } from '../contract/views/live';
 import { applyViewPart } from '../contract/views/live-parts';
@@ -19,14 +19,12 @@ import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
 import { LiveHub } from '../live/live.hub';
 import { ContainerGate } from '../sandbox/containers/container-gate';
-import { seedFinished } from '../api/done-lately/done-lately.spec-helpers';
 import {
   askOverview,
   connect,
   fakeBatchTimer,
   HeldList,
   newSocket,
-  open,
   pass,
   stopOverview,
   type RunsEntry,
@@ -177,22 +175,6 @@ describe('the shell follows the server', () => {
     expect(shell.counts).toEqual({ active: 1, 'needs-you': 0, working: 1, done: 1, planned: 0, all: 2 });
   });
 
-  it('shows a run that finishes in the held done items with no HTTP read, and after a reconnect GET /overview/done answers the same', async () => {
-    const held = new HeldList(app, 'active', '');
-    const socket = await open(app, sockets, held);
-    await pass();
-    expect(held.done).toEqual([]);
-
-    await seedFinished(app.app as never, KEY, { at: '2026-11-21T09:00:00Z', usd: 1.5 });
-    await pass();
-    expect(held.done.map((item) => item.key)).toEqual([KEY]);
-    expect(held.done[0].usd).toBe(1.5);
-
-    await awayDuring(socket, () => seedFinished(app.app as never, 'PROJ-931', { at: '2026-11-21T09:30:00Z' }));
-    expect(held.done.map((item) => item.key)).toEqual(['PROJ-931', KEY]);
-    expect(held.done).toEqual(await held.readDone());
-  });
-
   it('keeps the active rows as runs start and move, and after a reconnect holds what a fresh read lists', async () => {
     const shell = new HeldShell(app);
     const socket = await shell.open(sockets);
@@ -293,21 +275,19 @@ describe('the shell follows the server', () => {
       });
     });
 
-    /** A socket that asks for the Overview of a range and keeps the latest `overview` event: the view the dashboard holds. */
-    async function watchOverview(
-      range: OverviewRange,
-    ): Promise<{ held: () => OverviewView | undefined; sent: () => number }> {
+    /** A socket that asks for the Overview and keeps the latest `overview` event: the view the dashboard holds. */
+    async function watchOverview(): Promise<{ held: () => OverviewView | undefined; sent: () => number }> {
       const socket = await newSocket(app, sockets);
       const received: OverviewView[] = [];
       socket.on('overview', (entry: { part: ViewPart<OverviewView> }) =>
         received.push(applyViewPart(received.at(-1) ?? null, entry.part) as OverviewView),
       );
       await connect(socket);
-      await askOverview(socket, { range, tz: 0 });
+      await askOverview(socket, { tz: 0 });
       return { held: () => received.at(-1), sent: () => received.length };
     }
 
-    it('moves Running now, Where we are and the current bucket through the overview event with no HTTP read, and a socket of another range keeps its own answer', async () => {
+    it('moves the working runs and the milestones of a backlog through the overview event with no HTTP read', async () => {
       await start();
       const backlogs = app.app.get(BacklogRepository);
       const backlog = await backlogs.saveBacklog({
@@ -327,11 +307,11 @@ describe('the shell follows the server', () => {
         createdAt: NOW,
       });
       await backlogs.saveTask({ ...task(backlog.id as number, KEY), milestoneId: milestone.id ?? null });
-      const day = await watchOverview('day');
-      const week = await watchOverview('week');
-      expect(day.held()).toMatchObject({ range: 'day', running: { runs: [{ key: KEY, usd: 0 }] } });
-      expect(day.held()?.milestones[0]).toMatchObject({ merged: 0, running: 1, total: 1 });
-      expect(week.held()?.range).toBe('week');
+      const day = await watchOverview();
+      const scope = (held: () => OverviewView | undefined) =>
+        held()?.scopes.find(({ backlog }) => backlog === 'swarmloop');
+      expect(scope(day.held)?.working.runs).toMatchObject([{ key: KEY, usd: 0 }]);
+      expect(scope(day.held)?.milestones[0].block.tasks).toMatchObject({ merged: 0, running: 1, total: 1 });
 
       // The run spends: the step row and the call of the log hold it, and the visit writer keeps its figures.
       const run = (await runs().findRun(KEY))!;
@@ -350,15 +330,13 @@ describe('the shell follows the server', () => {
       await seedCall(app.app.get(AgentCallRepository), { runKey: KEY, statId: stat.id, usd: 2 });
       await data.transaction((manager) => keepVisitFigures(manager, stat));
       await moveTo('running', 'checks');
-      expect(day.held()?.running.runs[0].usd).toBe(2);
-      expect(day.held()?.period.buckets[0].usd).toBe(2);
-      expect(week.held()?.period.usd).toBe(2);
+      expect(scope(day.held)?.working.runs[0].usd).toBe(2);
 
       // A change that leaves the answer as it is sends nothing.
-      const sent = [day.sent(), week.sent()];
+      const sent = day.sent();
       await storeRun(runs(), (await runs().findRun(KEY))!);
       await pass();
-      expect([day.sent(), week.sent()]).toEqual(sent);
+      expect(day.sent()).toEqual(sent);
 
       // The run merges.
       const merging = (await runs().findRun(KEY))!;
@@ -371,14 +349,10 @@ describe('the shell follows the server', () => {
       merging.doneAt = app.clock.iso();
       await storeRun(runs(), merging);
       await pass();
-      expect(day.held()?.running.runs).toEqual([]);
-      expect(day.held()?.milestones[0]).toMatchObject({ merged: 1, running: 0, percent: 100 });
-      expect(day.held()?.period.buckets[0]).toMatchObject({ usd: 2, merged: 1 });
-      expect(week.held()?.period.merged).toBe(1);
-      // The all-time figures are counted again when the run merges.
-      expect(day.held()?.facts.firstTry).toEqual({ merged: 1, firstTry: 1, allTimeOneIn: 1 });
+      expect(scope(day.held)?.working.runs).toEqual([]);
+      expect(scope(day.held)?.milestones[0].block.tasks).toMatchObject({ merged: 1, running: 0, percent: 100 });
 
-      const read = await fetch(`${app.url}/overview?range=day&tz=0`, { headers: app.auth });
+      const read = await fetch(`${app.url}/overview?tz=0`, { headers: app.auth });
       expect(day.held()).toEqual(await read.json());
     });
 
@@ -390,7 +364,7 @@ describe('the shell follows the server', () => {
         received.push(applyViewPart(received.at(-1) ?? null, entry.part) as OverviewView),
       );
       await connect(socket);
-      await askOverview(socket, { range: 'day', tz: 0 });
+      await askOverview(socket, { tz: 0 });
       expect(received).toHaveLength(1);
 
       await stopOverview(socket);

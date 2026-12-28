@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Clock } from '../../core/clock';
 import { rows } from '../database/raw-query';
-import { plannedColumn, skippedRunSql } from '../run-state';
+import { plannedColumn } from '../run-state';
 import {
   PLANNER_STEP,
   QUARTER_COUNTS,
@@ -61,17 +61,6 @@ export type TotalsRow = Record<(typeof TOTAL_NUMBERS)[number], number> & {
   returns: Counts;
   kinds: Counts;
 };
-
-/** The epic that cost the most of all time, as the Overview names it. */
-interface PriciestEpicRow {
-  key: string;
-  title: string;
-  /** Its subtasks that were not skipped. */
-  tasks: number;
-  createdAt: string;
-  doneAt: string | null;
-  returns: number;
-}
 
 /** A run's own kept figures: one row per run. */
 export interface RunFiguresRow {
@@ -298,19 +287,15 @@ export class FigureReads {
     );
   }
 
-  /**
-   * The returns of the runs with these keys, their subtasks' included, among the runs created or done at `since` or later
-   * (every run for null): a run the range does not list has none here.
-   */
-  async returnsOf(since: string | null, keys: readonly string[]): Promise<Map<string, number>> {
+  /** The returns of the runs with these keys, their subtasks' included, by key; a key with no run has none. */
+  async returnsOf(keys: readonly string[]): Promise<Map<string, number>> {
     if (keys.length === 0) return new Map();
     const found = await rows<{ key: string; returns: number }>(
       this.dataSource,
       `SELECT run.key AS key, run.returns + run.subtasks_returns AS returns
        FROM runs run JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
-       WHERE run.key IN (:...keys)
-         ${since === null ? '' : 'AND (run.created_at >= :since OR run.done_at >= :since OR top.done_at >= :since)'}`,
-      { since, keys },
+       WHERE run.key IN (:...keys)`,
+      { keys },
     );
     return new Map(found.map(({ key, returns }) => [key, returns]));
   }
@@ -326,19 +311,6 @@ export class FigureReads {
       { keys },
     );
     return found.map(({ backlogId }) => backlogId);
-  }
-
-  /** The epic with this key, null when it is gone: the one read of the run behind the priciest epic of the kept totals. */
-  async priciestEpic(key: string): Promise<PriciestEpicRow | null> {
-    const [epic] = await rows<PriciestEpicRow>(
-      this.dataSource,
-      `SELECT run.key AS key, COALESCE(NULLIF(run.title, ''), run.key) AS title, run.created_at AS "createdAt",
-         run.done_at AS "doneAt", run.returns + run.subtasks_returns AS returns,
-         CAST((SELECT COUNT(*) FROM runs child WHERE child.parent_run_id = run.id AND NOT ${skippedRunSql('child')}) AS integer) AS tasks
-       FROM runs run WHERE run.key = :key`,
-      { key },
-    );
-    return epic ?? null;
   }
 
   /** When the first run of all was created and the first quarter that holds a backlog planner turn starts; null before any. */

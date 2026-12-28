@@ -26,8 +26,8 @@ export class DoneFigures {
   /** The figures of each key, as the runs and their logs hold them now. */
   async of(keys: string[], phases?: PhaseTimes): Promise<Map<string, RunFigures>> {
     const answer = new Map<string, RunFigures>();
-    const rows = await timed(phases, 'done lately runs', () => this.runs.listRuns({ key: In(keys) }));
-    const stored = await timed(phases, 'done lately figures', () => this.figures.of(rows));
+    const rows = await timed(phases, 'done runs', () => this.runs.listRuns({ key: In(keys) }));
+    const stored = await timed(phases, 'done figures', () => this.figures.of(rows));
     const byKey = new Map(rows.map((row) => [row.key, row]));
     for (const key of keys) {
       answer.set(key, {

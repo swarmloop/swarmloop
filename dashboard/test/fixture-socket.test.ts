@@ -72,13 +72,12 @@ describe('the fixture socket', () => {
     expect(done.rows.items.every((run) => run.state === 'done')).toBe(true);
   });
 
-  it('answers an overview query with the fixture view of its range', () => {
-    const answer = answerPackets('42["overview",{"range":"day","tz":-60}]')[0] ?? '';
+  it('answers an overview query with the fixture view as a whole part', () => {
+    const answer = answerPackets('42["overview",{"tz":-60}]')[0] ?? '';
     expect(answer.startsWith('42["overview",')).toBe(true);
-    const [event, view] = JSON.parse(answer.slice(2)) as [string, { range: string; milestones: unknown[] }];
+    const [event, entry] = JSON.parse(answer.slice(2)) as [string, { part: { view: { scopes: unknown[] } } }];
     expect(event).toBe('overview');
-    expect(view.range).toBe('day');
-    expect(view.milestones.length).toBeGreaterThan(0);
+    expect(entry.part.view.scopes.length).toBeGreaterThan(0);
   });
 
   it('answers no overview to a client that asks no more', () => {
@@ -86,7 +85,7 @@ describe('the fixture socket', () => {
   });
 
   it('answers an overview with an acknowledgement id with its view, then the acknowledgement as answered', () => {
-    const [view, ack] = answerPackets('421["overview",{"range":"day","tz":-60}]');
+    const [view, ack] = answerPackets('421["overview",{"tz":-60}]');
     expect(view.startsWith('42["overview",')).toBe(true);
     expect(ack).toBe('431[{"answered":true}]');
   });

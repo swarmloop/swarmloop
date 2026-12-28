@@ -227,7 +227,7 @@ describe('a quiet server', () => {
         if (event !== 'delivered') heard.push({ event, message });
       });
     }
-    await askOverview(overview, { range: 'all', tz: TZ });
+    await askOverview(overview, { tz: TZ });
     await watch(overview, 'figures', { tz: TZ });
     await watch(overview, 'readiness', {});
   }

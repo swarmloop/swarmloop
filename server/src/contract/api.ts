@@ -28,17 +28,7 @@ export type {
   StatsUnit,
   StatsView,
 } from './views/stats';
-export type { OverviewMilestone, OverviewRun, OverviewRunTask } from './views/overview/progress';
-export type {
-  OverviewBucket,
-  OverviewFacts,
-  OverviewMoney,
-  OverviewPeriod,
-  OverviewRange,
-  OverviewReturnSource,
-  OverviewUnits,
-  OverviewView,
-} from './views/overview/period';
+export type { OverviewView } from './views/overview/period';
 export type {
   OverviewBlock,
   OverviewMain,

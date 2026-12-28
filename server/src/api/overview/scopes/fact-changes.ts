@@ -33,7 +33,7 @@ export interface BacklogFactsRead {
   etas: ReadonlyMap<number, RunEta | null>;
   /** The kept cost of every milestone, the proposed ones included, by milestone id. */
   costs: ReadonlyMap<number, MilestoneCost>;
-  /** The runs that hold a task of a backlog that is open or in an active milestone: the task counts, times and Where we are read them. */
+  /** The runs that hold a task of a backlog that is open or in an active milestone: the task counts and times read them. */
   tasks: StatsTaskRow[];
 }
 
@@ -348,7 +348,7 @@ export async function applyChanges(
 /** What the database counts again for the runs the batch moved: the settled tasks of their scope and the shape of the milestones asked. */
 const readMoved = (sources: FactSources, scope: UnitScope | undefined, shapeIds: readonly number[]) =>
   scope || shapeIds.length > 0
-    ? sources.unitReads.of(null, { settled: scope !== undefined, scope, shapeOf: shapeIds })
+    ? sources.unitReads.of({ settled: scope !== undefined, scope, shapeOf: shapeIds })
     : undefined;
 
 /** The held settled groups with the groups of the scope read again laid over them. */

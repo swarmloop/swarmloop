@@ -15,7 +15,7 @@ export async function refreshKeptMedians(manager: EntityManager, except?: number
   await inOperation({ kind: 'status change', name: KEPT_MEDIANS_OPERATION }, () =>
     write(
       manager,
-      `WITH ${unitValuesSql({ ranged: false, except: except !== undefined })}
+      `WITH ${unitValuesSql({ except: except !== undefined })}
        UPDATE figure_totals SET
          task_median_ms = ${medianSql('task', 'ms', true)}, epic_median_ms = ${medianSql('epic', 'ms', true)},
          task_median_cents = ${medianSql('task', CENTS)}, epic_median_cents = ${medianSql('epic', CENTS)},

@@ -8,7 +8,7 @@ import { reportRead } from '../../lib/reads-busy';
 import type { LiveBacklog } from '@contract/backlog/chat';
 import type { LiveFlow, LiveLog, LiveStats, ViewPart, WatchAck } from '@contract/views/live';
 import { applyFlowPart, applyViewPart } from '@contract/views/live-parts';
-import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
+import type { OverviewView } from '@contract/views/overview/period';
 import type { RunsQuery } from '@contract/views/run-list';
 import type { ServerState } from '@contract/states/server-pause';
 import { LiveContext, type LiveSnapshot, type LiveStore } from './live/bridge-hooks';
@@ -74,7 +74,7 @@ function createStore(): LiveStore {
     paused: false,
   };
   let watched: string | null = null;
-  let overviewQuery: { range: OverviewRange; tz: number } | null = null;
+  let overviewQuery: { tz: number } | null = null;
   let statsQuery: { days: number; tz: number } | null = null;
   const watches = new HeldWatches();
   const rows = new RunRowsLive((query) => watches.holds('runs', query));
@@ -134,8 +134,8 @@ function createStore(): LiveStore {
       follower.reset();
       update({ flow: null, logs: [] });
     },
-    watchOverview(range, tz) {
-      overviewQuery = { range, tz };
+    watchOverview(tz) {
+      overviewQuery = { tz };
       send('overview', overviewQuery);
     },
     unwatchOverview() {
@@ -204,7 +204,7 @@ function createStore(): LiveStore {
         update(onBacklog(snapshot, entry));
         backlogListeners.forEach((listener) => listener(entry));
       };
-      const onOverviewPart = (entry: { range: OverviewRange; part: ViewPart<OverviewView> }): void => {
+      const onOverviewPart = (entry: { part: ViewPart<OverviewView> }): void => {
         pending.answer('overview', entry);
         update(onOverview(snapshot, entry));
       };

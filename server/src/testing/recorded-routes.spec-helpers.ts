@@ -245,9 +245,7 @@ export async function readRecordedRoutes(
   const read = async (name: string, path: string) => {
     answers[name] = await reads.json(path);
   };
-  for (const range of ['day', 'week', '30d', 'all']) {
-    await read(`overview.${range}`, `/overview?range=${range}&tz=${TZ}`);
-  }
+  await read('overview.all', `/overview?tz=${TZ}`);
   await read('backlogs', '/backlogs');
   await read('backlog', '/backlogs/swarmloop?milestone=all');
   answers['backlog-page'] = await shownBacklog(reads, 'swarmloop');
@@ -269,7 +267,6 @@ export async function readRecordedRoutes(
     for (const id of callsOf[key]) await read(`run.${key}.call-${id}`, `/runs/${key}/calls/${id}/texts`);
   }
   await read('stats', `/stats?days=0&tz=${TZ}`);
-  await read('done-lately', '/overview/done');
   return answers;
 }
 
@@ -461,10 +458,8 @@ export async function readFigureRoutes(app: TestApp): Promise<Record<string, unk
   const read = async (name: string, path: string) => {
     answers[`figures.${name}`] = await reads.json(path);
   };
-  for (const range of ['day', 'week', '30d', 'all']) {
-    await read(`overview.${range}`, `/overview?range=${range}&tz=${FIGURES_TZ}`);
-  }
-  await read('overview.week-ist', `/overview?range=week&tz=${IST_TZ}`);
+  await read('overview.all', `/overview?tz=${FIGURES_TZ}`);
+  await read('overview.week-ist', `/overview?tz=${IST_TZ}`);
   await read('backlog-figures', `/backlog-figures?tz=${FIGURES_TZ}`);
   await read('backlog-figures.ist', `/backlog-figures?tz=${IST_TZ}`);
   await read('stats.all-ist', `/stats?days=0&tz=${IST_TZ}`);

@@ -1,8 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
-import type { FlowView, LogPage, OverviewRange, RunSummary } from '../contract/api';
+import type { FlowView, LogPage, RunSummary } from '../contract/api';
 import type { ListPart, ViewPart } from '../contract/views/live';
 import { applyListPart, applyViewPart } from '../contract/views/live-parts';
-import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { LiveEvents, LiveFlow, LiveLog } from '../contract/views/live';
 import {
   applyFlowPart,
@@ -57,8 +56,6 @@ export class HeldList {
   private readonly rests = new Map<string, Omit<RunsPage, 'runs'>>();
   /** The epics whose subtask rows the list holds. */
   private epics: string[] = [];
-  /** The Done lately items: what GET /overview/done answered, then the `done` events. */
-  done: DoneLatelyItem[] = [];
 
   constructor(
     private readonly app: TestApp,
@@ -126,17 +123,6 @@ export class HeldList {
     );
     socket.emit('runs', queries);
     return track(Promise.all(answered).then(() => undefined));
-  }
-
-  /** What the dashboard reads for Done lately: GET /overview/done. */
-  async readDone(): Promise<DoneLatelyItem[]> {
-    const response = await fetch(`${this.app.url}/overview/done`, { headers: this.app.auth });
-    return (await response.json()) as DoneLatelyItem[];
-  }
-
-  /** The `done` event: a whole list replaces the held items; a part changes them. */
-  onDone(part: ListPart<DoneLatelyItem>): void {
-    this.done = applyListPart(this.done, part, (item) => item.key) ?? this.done;
   }
 
   /** The `runs` message of a view the list watches: its rows part is applied by key; any other view is ignored. */
@@ -279,7 +265,6 @@ export async function newSocket(app: TestApp, sockets: Socket[]): Promise<Socket
 export async function open(app: TestApp, sockets: Socket[], held: HeldList): Promise<Socket> {
   const socket = await newSocket(app, sockets);
   socket.on('runs', (entry: RunsEntry) => held.onRuns(entry));
-  socket.on('done', (part: ListPart<DoneLatelyItem>) => held.onDone(part));
   let connects = 0;
   socket.on('connect', () => {
     connects += 1;
@@ -293,7 +278,7 @@ export async function open(app: TestApp, sockets: Socket[], held: HeldList): Pro
 
 export async function connect(socket: Socket): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    socket.once('done', () => resolve());
+    socket.once('server', () => resolve());
     socket.once('connect_error', reject);
     socket.connect();
   });
@@ -401,8 +386,8 @@ export async function delivered(): Promise<void> {
   await Promise.all(markers);
 }
 
-/** A socket asks for the Overview of a range; it returns when the server's answer has come, however long that takes. */
-export async function askOverview(socket: Socket, query: { range: OverviewRange; tz: number }): Promise<void> {
+/** A socket asks for the Overview of a time zone; it returns when the server's answer has come, however long that takes. */
+export async function askOverview(socket: Socket, query: { tz: number }): Promise<void> {
   const answered = new Promise<void>((resolve) => socket.once('overview', () => resolve()));
   socket.emit('overview', query);
   await answered;

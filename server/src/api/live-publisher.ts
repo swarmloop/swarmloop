@@ -2,7 +2,6 @@ import { Logger } from '@nestjs/common';
 import type { Server } from 'socket.io';
 import type { RunsView, RunSummary } from '../contract/api';
 import type { ClientToServerEvents, ServerToClientEvents } from '../contract/views/live';
-import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { Clock } from '../core/clock';
 import { inOperation } from '../core/runtime/operation';
 import { PhaseTimes, SLOW_MS } from '../core/output/phase-times';
@@ -10,8 +9,6 @@ import type { LiveBatch } from '../live/batches';
 import type { LiveChange } from '../live/change';
 import type { LiveWatches } from '../live/watch-registry';
 import type { BacklogLive } from './backlogs/backlog-live';
-import { DoneLatelyChanges } from './done-lately/changes';
-import type { DoneLatelyService } from './done-lately/done-lately.service';
 import { type LiveFlowRooms, room } from './live-flow-rooms';
 import type { LivePush } from './overview/live-push';
 import type { BacklogFacts } from './overview/scopes/backlog-facts';
@@ -24,13 +21,11 @@ import type { RunUsageReader } from './run-usage';
 export class LivePublisher {
   private readonly logger = new Logger(LivePublisher.name);
   private readonly changes = new RunListChanges();
-  private readonly doneChanges = new DoneLatelyChanges();
 
   constructor(
     private readonly rows: RunListRows,
     private readonly clock: Clock,
     private readonly usage: RunUsageReader,
-    private readonly doneLately: DoneLatelyService,
     private readonly overviewPush: LivePush,
     private readonly statsPush: StatsPush,
     private readonly flows: LiveFlowRooms,
@@ -47,21 +42,11 @@ export class LivePublisher {
     }
   }
 
-  /** The first connect sets what later Done lately changes are compared with: the items and the accepted milestones. */
-  setDoneBaseline(items: DoneLatelyItem[], accepted: string[]): void {
-    if (!this.doneChanges.hasBaseline()) {
-      this.doneChanges.reset(items, accepted);
-    }
-  }
-
   /**
    * Re-reads the rows the batch names, then hands the batch to the watched reads, so the run lists they answer see the
    * refreshed rows, and sends the flow of each run, and of its parent, to the room that watches it. A spend is a run
    * change of its key for these, so it reaches the lists as a row and the room as `metrics`, and moves no Stats,
-   * Overview, backlog or Done lately figure, since no stored figure moved. Once a connect set the Done lately
-   * baseline, a batch that touches a run listed done before or after it, or a milestone that became or stopped being
-   * accepted, works the items out once from the rows read and sends the parts that changed; other changes read nothing
-   * for Done lately. Nothing without a socket.
+   * Overview or backlog figure, since no stored figure moved. Nothing without a socket.
    */
   async publish(batch: LiveBatch): Promise<void> {
     const { changes, spent, backlogChanges } = batch;
@@ -74,7 +59,6 @@ export class LivePublisher {
     }
     const phases = new PhaseTimes(this.clock);
     let read: string[] = [];
-    let doneTouched = false;
     try {
       // First, so that a failed read of the run rows below never leaves a batch out of the held facts.
       if (this.factsWatched(batch)) {
@@ -83,7 +67,7 @@ export class LivePublisher {
       if (movedKeys.length > 0) {
         const update = await this.rows.update(moved, phases);
         read = update.read;
-        doneTouched = await this.publishChanged(moved, update, phases);
+        await this.publishChanged(moved, update, phases);
       }
       await phases.time('watches', () => this.watches.onBatch(moved, backlogChanges));
       if (changes.length > 0 || backlogChanges.length > 0) {
@@ -92,20 +76,8 @@ export class LivePublisher {
       if (changes.length > 0 || backlogChanges.length > 0) {
         await inOperation({ kind: 'live', name: 'live stats' }, () => this.statsPush.refresh(changes, backlogChanges));
       }
-      if (this.doneChanges.hasBaseline() && this.changes.hasBaseline()) {
-        const accepted = await this.doneChanges.acceptanceMoved(backlogChanges, (backlog, numbers) =>
-          this.doneLately.acceptedAmong(backlog, numbers),
-        );
-        if (doneTouched || accepted) {
-          await phases.time('done lately', () =>
-            inOperation({ kind: 'live', name: 'live done lately' }, () =>
-              this.publishDone(this.changes.view(), phases),
-            ),
-          );
-        }
-        if (keys.length > 0 || backlogChanges.length > 0) {
-          await phases.time('overview', () => this.overviewPush.refresh(this.changes.view(), changes, backlogChanges));
-        }
+      if (this.changes.hasBaseline() && (keys.length > 0 || backlogChanges.length > 0)) {
+        await phases.time('overview', () => this.overviewPush.refresh(this.changes.view(), changes, backlogChanges));
       }
       if (phases.took() > SLOW_MS) {
         const named = movedKeys.join(', ');
@@ -152,13 +124,12 @@ export class LivePublisher {
     }
   }
 
-  /** The flows of the watched rooms. True when the batch touches a run listed done. */
+  /** The flows of the watched rooms. */
   private async publishChanged(
     changes: LiveChange[],
     update: { rows: RunSummary[]; removed: string[] },
     phases: PhaseTimes,
-  ): Promise<boolean> {
-    const touchesDone = this.changes.touchesDone(update.rows, update.removed);
+  ): Promise<void> {
     this.changes.apply(update.rows, update.removed);
     await phases.time('send', () =>
       inOperation({ kind: 'live', name: 'live flow' }, async () => {
@@ -179,15 +150,6 @@ export class LivePublisher {
         }
       }),
     );
-    return touchesDone;
-  }
-
-  /** The `done` event to every socket: the parts that differ from the items last sent, and nothing when none does. */
-  private async publishDone(view: RunsView, phases: PhaseTimes): Promise<void> {
-    const part = this.doneChanges.since(await this.doneLately.fromView(view, phases));
-    if (part) {
-      this.server().emit('done', part);
-    }
   }
 
   private watched(key: string): boolean {

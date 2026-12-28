@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
-import type { OverviewRange } from '@contract/api';
 import type { BacklogFiguresView } from '@contract/backlog/figures';
 import { checksView } from './fixtures/checks-fixtures';
 import { statsView } from './fixtures/stats-fixtures';
@@ -88,12 +87,12 @@ function parseEvent(packet: string): EventPacket | null {
   return { name, args, ack: match[1] === '' ? null : match[1] };
 }
 
-/** The `overview` event that answers an `overview` query: the fixture view for the range asked, none for a client that asks no more. */
-function overviewAnswer(query: { range: OverviewRange } | null): string | null {
+/** The `overview` event that answers an `overview` query: the fixture view, none for a client that asks no more. */
+function overviewAnswer(query: { tz: number } | null): string | null {
   if (query === null) {
     return null;
   }
-  return `42${JSON.stringify(['overview', { ...overviewPictureView(), range: query.range }])}`;
+  return `42${JSON.stringify(['overview', { part: { view: overviewPictureView() } }])}`;
 }
 
 /**
@@ -135,7 +134,7 @@ function partsOf(event: EventPacket): string[] {
     figuresTz = (event.args[0] as { tz: number }).tz;
   }
   if (event.name === 'overview') {
-    const view = overviewAnswer(event.args[0] as { range: OverviewRange } | null);
+    const view = overviewAnswer(event.args[0] as { tz: number } | null);
     return view === null ? [] : [view];
   }
   if (event.name === 'stats') {

@@ -7,7 +7,6 @@ import type {
   OverviewWorking,
 } from '@contract/api';
 import { STEPS } from '@contract/steps/steps';
-import { overviewView } from './overview-fixtures';
 import { overviewScopes } from './overview-scopes';
 
 const HOUR = 3_600_000;
@@ -137,9 +136,9 @@ export function pictureScopes(): OverviewScope[] {
   return [{ ...rewrite, working: { runs: working(), count: 4 }, milestones: MILESTONES, all: RECORDING }, ...rest];
 }
 
-/** The Overview answer the screen check draws: the Overview fixture with the picture's scopes. */
+/** The Overview answer the screen check draws: the picture's scopes. */
 export function overviewPictureView(): OverviewView {
-  return { ...overviewView(), scopes: pictureScopes() };
+  return { scopes: pictureScopes() };
 }
 
 /** The four active runs of the picture, all of its backlog: the epic that waits for a person and three that work. */

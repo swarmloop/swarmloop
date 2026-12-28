@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useSyncExternalStore } fr
 import type { FlowView, RunSummary, StatsView } from '@contract/api';
 import type { LiveBacklog } from '@contract/backlog/chat';
 import type { ShownLog } from '@contract/views/live-parts';
-import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
+import type { OverviewView } from '@contract/views/overview/period';
 import type { WatchMessage, WatchMessageName, WatchName, WatchQuery } from './held-watches';
 import type { Part, PartCounts, RunsPage, RunsQuery } from '@contract/views/run-list';
 
@@ -39,7 +39,7 @@ export interface LiveSnapshot {
   flow: FlowView | null;
   /** The latest log per step, and per command for the checks step, of the watched run; the newest entry is last. */
   logs: ShownLog[];
-  /** The Overview, from the `overview` events applied one after another, for the range and time zone last asked for; null until the first one. */
+  /** The Overview, from the `overview` events applied one after another, for the time zone last asked for; null until the first one. */
   overview: OverviewView | null;
   /** The Stats report from the last `stats` event, for the days and time zone last asked for; null until the first one. */
   stats: StatsView | null;
@@ -68,8 +68,8 @@ export interface LiveStore {
   /** Stores a page read of a watched query; the page is dropped when the query is not watched or a socket message reached it since `mark`. */
   setPage: (page: RunsPage, query: RunsQuery, mark: number) => void;
   watchRun: (key: string | null) => void;
-  /** Asks the server for the Overview of a range and time zone offset now, and again on every connect. */
-  watchOverview: (range: OverviewRange, tz: number) => void;
+  /** Asks the server for the Overview of a time zone offset now, and again on every connect. */
+  watchOverview: (tz: number) => void;
   /** Tells the server this client shows no Overview any more: it is no longer answered, and nothing is asked on connect. */
   unwatchOverview: () => void;
   /** Asks the server for the Stats of some days and time zone offset now, and again on every connect. */

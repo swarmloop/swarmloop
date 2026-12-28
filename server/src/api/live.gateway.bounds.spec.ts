@@ -7,7 +7,6 @@ import { ContainerGate } from '../sandbox/containers/container-gate';
 import { LiveGateway } from './live.gateway';
 import {
   clientOf,
-  noDone,
   noPush,
   noBacklogLive,
   noUsage,
@@ -45,7 +44,6 @@ async function scenario(act: (hub: LiveHub) => void, options: { watched?: string
       rowsOf([{ key: 'run-1' }]) as unknown as RunListRows,
       new FakeClock(),
       noUsage(),
-      noDone(),
       noPush(),
       noStats(),
       noBacklogLive(),
@@ -122,7 +120,6 @@ describe('what the gateway sends to the room of an epic', () => {
         rows as unknown as RunListRows,
         new FakeClock(),
         usageOf([{ key: 'epic', ...figures }]),
-        noDone(),
         noPush(),
         noStats(),
         noBacklogLive(),
@@ -216,7 +213,6 @@ describe('the slow line of a live update', () => {
         rows as unknown as RunListRows,
         clock,
         usageOf([]),
-        noDone(),
         noPush(),
         noStats(),
         noBacklogLive(),
@@ -232,7 +228,7 @@ describe('the slow line of a live update', () => {
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(
         'live update of run-1 took 1500 ms: wait log 1 ms, eta table 2 ms, re-read 3 ms, documents 4 ms, states 5 ms, ' +
-          'waits 6 ms, spend 7 ms, assemble 8 ms, send 0 ms, watches 0 ms, backlogs 0 ms, done lately 0 ms, overview 0 ms; read runs run-1, epic',
+          'waits 6 ms, spend 7 ms, assemble 8 ms, send 0 ms, watches 0 ms, backlogs 0 ms, overview 0 ms; read runs run-1, epic',
       );
     } finally {
       jest.useRealTimers();
@@ -240,7 +236,7 @@ describe('the slow line of a live update', () => {
     }
   });
 
-  it('reads no rows for a batch that is only Done lately due', async () => {
+  it('reads no rows for a batch that is only a backlog change', async () => {
     jest.useFakeTimers();
     try {
       const hub = new LiveHub();
@@ -253,7 +249,6 @@ describe('the slow line of a live update', () => {
         rows as unknown as RunListRows,
         new FakeClock(),
         usageOf([]),
-        noDone(),
         noPush(),
         noStats(),
         noBacklogLive(),

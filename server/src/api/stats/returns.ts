@@ -25,10 +25,7 @@ interface Returns {
 }
 
 /** The counts of one kind of the quarter rows added key by key: their reasons or their CI returns. */
-export function addedCounts(
-  rows: Pick<QuarterRow, 'reasons' | 'ciReturns'>[],
-  column: 'reasons' | 'ciReturns',
-): Counts {
+function addedCounts(rows: Pick<QuarterRow, 'reasons' | 'ciReturns'>[], column: 'reasons' | 'ciReturns'): Counts {
   const added: Counts = {};
   for (const row of rows) {
     for (const [key, count] of Object.entries(row[column])) added[key] = (added[key] ?? 0) + count;

@@ -128,7 +128,7 @@ describe('the input door, with the whole application', () => {
         socket.connect();
       });
 
-      socket.emit('overview', { range: 'week', tz: 'later' });
+      socket.emit('overview', { tz: 'later' });
 
       const exception = await refused;
       expect(exception.status).toBe(400);
@@ -217,8 +217,8 @@ describe('the input door, with the whole application', () => {
     });
 
     it('the overview and the stats', async () => {
-      await passes(overviewRequest('week', -120));
-      await passes(overviewRequest('all', 0));
+      await passes(overviewRequest(-120));
+      await passes(overviewRequest(0));
       await passes(statsRequest(30, 60));
       await passes(statsRequest(0, 0));
     });
