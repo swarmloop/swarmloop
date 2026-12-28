@@ -29,7 +29,9 @@ import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { VisitRepository } from '../../../history/visits/visit.repository';
-import { writeRunState, type RunStateChange } from '../../../history/run-state';
+import { storedState, writeRunState, type RunStateChange } from '../../../history/run-state';
+import { isPlanned } from '../../../contract/states/planned';
+import type { PipelineService } from '../../pipeline.service';
 import type { MergeOutcome } from '../../../contract/states/run-state';
 import { LiveHub } from '../../../live/live.hub';
 import type { RemoteRepositories } from '../../../steps/prepare/remote-repositories.service';
@@ -80,7 +82,10 @@ import { BacklogStartPort, type BacklogStart } from '../scheduling/start-port';
 import { PlaceKeeper } from '../../places/place-keeper';
 import { BacklogDeletes } from '../actions/backlog-deletes';
 import type { RunFolders } from '../../lifecycle/run-folders';
-import type { Type } from '@nestjs/common';
+import { Logger, type Type } from '@nestjs/common';
+import type { SkipControls } from '../../commands/skip-run';
+import { SubtaskEnd } from '../../subtasks/end';
+import type { SubtaskPort } from '../../subtasks/port';
 
 const NOW = '2026-11-12T10:00:00Z';
 
@@ -155,6 +160,69 @@ export function deletesOver(
   );
 }
 
+/**
+ * The pipeline and the command door a skip of a backlog task works through, as fakes. An interrupt records the key of a run that
+ * is not planned, and a run a drive has claimed keeps its interrupt waiting until `leave` is called for it, as a drive that has
+ * not left does. The one command the skip sends is the supersede of the run's accepted commands, which the fake records nothing for.
+ */
+export function skipDriveFake(runs: RunRepository, stops: string[]) {
+  const drives = new Map<string, { left: Promise<void>; leave: () => void }>();
+  const pipeline = {
+    claimed: (key: string) => drives.has(key),
+    interrupt: async (key: string) => {
+      const drive = drives.get(key);
+      const run = await runs.findRun(key);
+      if (run) {
+        const { state, reason } = storedState(run);
+        if (!isPlanned(state, reason)) stops.push(key);
+      }
+      await drive?.left;
+      return { kind: 'left' as const, hold: { stopped: () => false, release: () => undefined } };
+    },
+  } as unknown as PipelineService;
+  const commands = { supersede: async () => undefined } as unknown as CommandRepository;
+  return {
+    pipeline,
+    commands,
+    /** The skip controls a run's skip gets from the registration: its interrupt through the pipeline, its supersede through the commands. */
+    controls: (): SkipControls => ({
+      interrupt: (key) => pipeline.interrupt(key, { command: 'skip' }),
+      supersede: (runId) => commands.supersede(runId),
+    }),
+    claim(key: string): void {
+      let leave: () => void = () => undefined;
+      const left = new Promise<void>((resolve) => (leave = resolve));
+      drives.set(key, { left, leave });
+    },
+    leave(key: string): void {
+      drives.get(key)?.leave();
+      drives.delete(key);
+    },
+  };
+}
+
+/**
+ * The part path of a skipped epic, as the real end of a part: each part is skipped through the drive fake's controls, and
+ * closes no merge request. A skip of a part that a drive holds waits for `leave`, as in the real pipeline.
+ */
+export function partEndsFake(
+  runs: RunRepository,
+  documents: DocumentRepository,
+  chat: PlanChatStore,
+  drives: ReturnType<typeof skipDriveFake>,
+): SubtaskPort {
+  const ends = new SubtaskEnd(
+    runs,
+    documents,
+    chat,
+    { skipping: () => drives.controls(), closeMergeRequests: async () => undefined },
+    new Logger('part-ends'),
+  );
+  return {
+    closeSkipped: (parent: RunEntity, part: RunEntity, reason: string) => ends.close(parent, part, reason),
+  } as unknown as SubtaskPort;
+}
+
 /** The action service over a database, with a command door that records the stops and removals it is asked for, and removes a run's row on remove. */
 function actionParts(
   db: Awaited<ReturnType<typeof repositoryDatabase>>,
@@ -176,11 +244,14 @@ function actionParts(
   } as unknown as CommandService;
   const keeper = new PlaceKeeper(db.app.get(RunRepository), config);
   const deletes = deletesOver(db.app, config, support, commands, keeper);
+  const drives = skipDriveFake(runs, stops);
   const taskRun = new TaskRunSkip(
     db.app.get(RunRepository),
     db.app.get(DocumentRepository),
     db.app.get(PlanChatStore),
-    commands,
+    drives.pipeline,
+    drives.commands,
+    partEndsFake(runs, db.app.get(DocumentRepository), db.app.get(PlanChatStore), drives),
   );
   const files = new AttachmentStore(config, db.clock);
   const docs = docsFake();
@@ -195,6 +266,7 @@ function actionParts(
     moves,
     queries,
     stops,
+    drives,
     taskRun,
     files,
     epicFiles: new EpicFiles(backlogs, support, moves),
@@ -653,7 +725,7 @@ export async function actionsHarness(projects: string[] = ['web', 'server']) {
   for (const project of projects) mkdirSync(join(checkouts, project, '.git'), { recursive: true });
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: db.root, CHECKOUTS_ROOT: checkouts }));
   const backlogs = db.app.get(BacklogRepository);
-  const { queries, actions, stops, hub, files, docs } = actionParts(
+  const { queries, actions, stops, drives, taskRun, hub, files, docs } = actionParts(
     db,
     config,
     remoteOf(checkouts, REMOTE_REPOSITORIES),
@@ -669,8 +741,12 @@ export async function actionsHarness(projects: string[] = ['web', 'server']) {
     docs,
     /** The attachment store the task actions claim files from. */
     files,
-    /** The stop commands the actions asked for, as `stop <run key>`. */
+    /** The runs a skip interrupted, by key; a planned run is recorded nothing. */
     stops,
+    /** The drives a skip waits on: `claim` holds a run's interrupt until `leave`. */
+    drives,
+    /** The path a backlog's skipped task takes to end its run. */
+    taskRun,
     runs: db.app.get(RunRepository),
     documents: db.app.get(DocumentRepository),
     /** The call writer, which keeps what a paid call costs in the figures. */

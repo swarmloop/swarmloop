@@ -20,7 +20,7 @@ import { TaskAttachments } from '../actions/task-attachments';
 import { MilestoneDeletes } from '../actions/milestone-deletes';
 import { MilestoneMoves } from '../actions/milestone-moves';
 import { TaskMoves } from '../actions/task-moves';
-import { deletesOver, docsFake } from '../main/backlog.spec-helpers';
+import { deletesOver, docsFake, partEndsFake, skipDriveFake } from '../main/backlog.spec-helpers';
 import { PlaceKeeper } from '../../places/place-keeper';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { TaskRunSkip } from '../actions/task-run-skip';
@@ -54,14 +54,22 @@ interface PlannerParts {
   clock: Clock;
   config: AppConfig;
   commands: CommandService;
+  drives: ReturnType<typeof skipDriveFake>;
   port: PlannerRunPort;
 }
 
 /** The planner's apply path and the parts a spec reaches into, built the way the server wires them. */
-export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, commands, port }: PlannerParts) {
+export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, commands, drives, port }: PlannerParts) {
   const queries = backlogQueriesOn(app, clock);
   const support = new BacklogActionSupport(backlogs, clock);
-  const taskRun = new TaskRunSkip(runs, app.get(DocumentRepository), app.get(PlanChatStore), commands);
+  const taskRun = new TaskRunSkip(
+    runs,
+    app.get(DocumentRepository),
+    app.get(PlanChatStore),
+    drives.pipeline,
+    drives.commands,
+    partEndsFake(runs, app.get(DocumentRepository), app.get(PlanChatStore), drives),
+  );
   const docs = docsFake();
   const moves = new TaskMoves(backlogs, queries, clock, support, docs.docs);
   const attachments = new TaskAttachments(new AttachmentStore(config, clock), runs, backlogs);
@@ -104,6 +112,7 @@ export async function plannerHarness() {
       return { value: undefined, receipt: {} };
     },
   } as unknown as CommandService;
+  const drives = skipDriveFake(runs, stops);
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: db.root }));
   const sent: SentCommand[] = [];
   const failing = { next: null as Error | null };
@@ -124,6 +133,7 @@ export async function plannerHarness() {
     clock: db.clock,
     config,
     commands,
+    drives,
     port,
   });
 
@@ -136,8 +146,10 @@ export async function plannerHarness() {
     taskRun,
     /** The docs list the chain reads for the backlog's repositories; a spec sets `of` to act between a turn's read and its claim. */
     docs,
-    /** The commands the tick's end of a skipped task submitted, as `<type> <run key> by <actor>`. */
+    /** The commands the planner's turn submitted, as `<type> <run key> by <actor>`, and the runs a skip interrupted, by key. */
     stops,
+    /** The drives a skip waits on: `claim` holds a run's interrupt until `leave`. */
+    drives,
     sent,
     runs,
     /** The next command the port is asked to send fails with this error. */

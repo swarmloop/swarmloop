@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { ConflictException } from '@nestjs/common';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -16,6 +17,10 @@ import type { Subtask } from '../../contract/steps/subtask';
 import { NEEDS_ANSWERS } from '../../contract/states/run-state';
 import { writeRunState } from '../../history/run-state';
 import { SubtaskPort } from '../../pipeline/subtasks/port';
+import type { Interrupted } from '../../pipeline/lifecycle/interrupt/running';
+import { CommandRepository } from '../../history/commands/command.repository';
+import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
+import { storedState } from '../../history/run-state';
 import { renderQuestions } from '../../steps/research/record';
 import { questionFor } from '../../steps/implement/split/questions';
 
@@ -101,7 +106,7 @@ describe('a part of a slug run', () => {
 
   it('resumes an epic that waits on questions when the skip closes the question of the part', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-part-skip-'));
-    const app = await seededBoot(root);
+    const app = await bootSkipping(root, async () => left);
     try {
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);
@@ -122,7 +127,6 @@ describe('a part of a slug run', () => {
         renderQuestions([questionFor(task.id, 'Which one?', '2026-01-01T00:00:00.000Z')]),
       );
       const port = app.get(SubtaskPort);
-      jest.spyOn(port, 'stop').mockResolvedValue();
       const resumed = jest.spyOn(port, 'resumeParent').mockResolvedValue();
       const commands = app.get(RunSubtaskCommandsService);
       await commands.openSubtask(parent, task);
@@ -160,6 +164,97 @@ describe('a part of a slug run', () => {
 
       expect(refusedAsBusy(refused)).toBe(busy);
       expect(refused).toBeInstanceOf(Error);
+    } finally {
+      await app.close();
+    }
+  });
+
+  /**
+   * Boots the app with a pipeline whose interrupt is `interrupt`, and skips a part the way the registration of
+   * command-handlers does: the interrupt, then the supersede of the run's accepted commands.
+   */
+  async function bootSkipping(root: string, interrupt: (key: string) => Promise<Interrupted>) {
+    const pipeline = { startDetached: jest.fn(), interrupt };
+    const app = await seededBoot(root, pipeline);
+    const commands = app.get(CommandRepository);
+    jest.spyOn(app.get(SubtaskPort), 'skipping').mockReturnValue({
+      interrupt,
+      supersede: (runId) => commands.supersede(runId),
+    });
+    return app;
+  }
+
+  /** A parent run with one part of `task` opened, which holds the part's run waiting. */
+  async function epicWithPart(app: Awaited<ReturnType<typeof seededBoot>>, key: string) {
+    const runs = app.get(RunRepository);
+    const documents = app.get(DocumentRepository);
+    const parent = await save(runs, key, 'implement', 'waiting');
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
+    parent.projects = 'demo\n';
+    await storeRun(runs, parent);
+    await documents.putDocument(parent, 'requirements', `${JSON.stringify({ prompt: 'Move it\n', tickets: [] })}\n`);
+    await documents.putDocument(parent, 'subtasks', `${JSON.stringify([task])}\n`);
+    const child = await app.get(RunSubtaskCommandsService).openSubtask(parent, task);
+    jest.spyOn(app.get(SubtaskPort), 'resumeParent').mockResolvedValue();
+    return { parent, child, runs, documents, commands: app.get(RunSubtaskCommandsService) };
+  }
+
+  /** The statuses of the tasks in the parent's subtasks document. */
+  async function taskStatuses(documents: DocumentRepository, parent: RunEntity): Promise<string[]> {
+    return parseSubtasks(await documents.latestBody(parent.key, SUBTASKS_KIND)).map((item) => item.status);
+  }
+
+  const left: Interrupted = { kind: 'left', hold: { stopped: () => false, release: () => undefined } };
+
+  it('leaves the run and the task as they are until the step has left, then skips the run and supersedes its command', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-part-wait-'));
+    let leave: () => void = () => undefined;
+    const drive = new Promise<void>((resolve) => (leave = resolve));
+    let reached: () => void = () => undefined;
+    const interrupting = new Promise<void>((resolve) => (reached = resolve));
+    const app = await bootSkipping(root, async () => {
+      reached();
+      await drive;
+      return left;
+    });
+    try {
+      const { parent, child, runs, documents, commands } = await epicWithPart(app, 'epic-skip-wait');
+      const queued = await app
+        .get(CommandRepository)
+        .accept({ type: 'rebase', key: child.key, payload: {}, admit: () => undefined });
+
+      const before = await taskStatuses(documents, parent);
+      const skipping = commands.skipTask(parent.key, task.id);
+      await interrupting;
+      expect(storedState((await runs.findRun(child.key)) as RunEntity).state).toBe('waiting');
+      expect(await taskStatuses(documents, parent)).toEqual(before);
+
+      leave();
+      await skipping;
+      const ended = (await runs.findRun(child.key)) as RunEntity;
+      expect(storedState(ended)).toMatchObject({ state: 'done', outcome: 'skipped' });
+      const stored = await app.get(CommandRepository).find(queued.command.id);
+      expect(stored?.state).toBe('superseded');
+      expect(await taskStatuses(documents, parent)).toEqual(['skipped']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a skip that a Stop overtook in plain words, and skips nothing', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-part-overtaken-'));
+    const app = await bootSkipping(root, async () => ({ kind: 'stopped' }));
+    try {
+      const { parent, child, runs, documents, commands } = await epicWithPart(app, 'epic-skip-overtaken');
+
+      const before = await taskStatuses(documents, parent);
+      const refused = commands.skipTask(parent.key, task.id);
+      await expect(refused).rejects.toThrow(ConflictException);
+      await expect(refused).rejects.toThrow(
+        'The task was stopped while it was being skipped, so it is not skipped. Skip it again.',
+      );
+      expect(storedState((await runs.findRun(child.key)) as RunEntity).state).toBe('waiting');
+      expect(await taskStatuses(documents, parent)).toEqual(before);
     } finally {
       await app.close();
     }
