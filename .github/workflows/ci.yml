@@ -240,7 +240,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -268,7 +268,7 @@ jobs:
             mapfile -t files < <(printf '%s\n' "$RELATED" | sed '/^$/d')
             set -- --passWithNoTests --findRelatedTests "${files[@]}"
           fi
-          npx jest --randomize --maxWorkers=100% --shard=${{ matrix.part }}/2 "$@"
+          npx jest --randomize --maxWorkers=100% --shard=${{ matrix.part }}/3 "$@"
         working-directory: server
         env:
           SERVER: ${{ needs.changes.outputs.server }}
@@ -299,7 +299,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
         seed: [1, 20260101, 987654321]
     steps:
       - uses: actions/checkout@v7
@@ -328,7 +328,7 @@ jobs:
             mapfile -t files < <(printf '%s\n' "$RELATED" | sed '/^$/d')
             set -- --passWithNoTests --findRelatedTests "${files[@]}"
           fi
-          npx jest --randomize --maxWorkers=100% --seed=${{ matrix.seed }} --shard=${{ matrix.part }}/2 "$@"
+          npx jest --randomize --maxWorkers=100% --seed=${{ matrix.seed }} --shard=${{ matrix.part }}/3 "$@"
         working-directory: server
         env:
           SERVER: ${{ needs.changes.outputs.server }}
@@ -372,7 +372,7 @@ jobs:
           SWARMLOOP_API_URL: http://host.docker.internal:3922
           SWARMLOOP_SOCKET_URL: http://host.docker.internal:3922
           SWARMLOOP_PUBLIC_URL: http://host.docker.internal:3921
-      - run: npm run test:browser
+      - run: npm run test:browser -- --workers=100%
         working-directory: dashboard
         env:
           SWARMLOOP_API_URL: http://host.docker.internal:3922
