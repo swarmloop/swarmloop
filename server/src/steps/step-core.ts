@@ -275,6 +275,7 @@ export abstract class StepCore implements Step {
       previousStep: opened.previousStep,
       previousStatus: opened.previousStatus,
       previousReason: opened.prior ? storedState(opened.prior).reason : null,
+      halt: this.kernel.haltedRuns?.haltOf(opened.run.key),
       step: this.name,
       outcome: input.outcome,
       exitCode: input.exitCode,

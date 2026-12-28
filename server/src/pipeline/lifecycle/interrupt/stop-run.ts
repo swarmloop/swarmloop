@@ -3,7 +3,8 @@ import type { PipelineResult } from '../../../core/errors/pipeline-result';
 import type { RunEntity } from '../../../history/entities';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
-import { stopReaches, stoppedReason } from '../../commands/halting/stop-close';
+import { stopReaches } from '../../commands/halting/stop-close';
+import { stoppedReason } from '../../../steps/step-error-end';
 import type { RunDrives } from './drives';
 import type { RunningInterrupt } from './running';
 
