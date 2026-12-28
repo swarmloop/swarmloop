@@ -6,7 +6,7 @@ import { PassThrough } from 'stream';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import type { CheckCommandEntity, RunEntity } from '../../history/entities';
+import type { CheckCommandEntity, DocumentEntity, RunEntity } from '../../history/entities';
 import { workKeyId, type WorkKey } from '../../history/stats/kept-needs';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { RunningWork } from '../../sandbox/containers/running-work';
@@ -14,9 +14,13 @@ import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { WorkRoom } from '../../sandbox/limits/work-room';
 import { copiedRepo, sharedRepo } from './repo.spec-helpers';
 import type { BrowserRunner } from '../checks/browser/check-run';
+import type { WaitsFor } from '../checks/pipeline-named';
 import type { servicesFakes } from '../checks/check-pool.spec-helpers';
 import type { EnvironmentRecord } from './types';
 import { ENVIRONMENT, ProjectEnvironments } from './environments';
+
+/** A matcher under which no command waits: no failed pipeline named one. */
+export const nothingWaits: WaitsFor = () => false;
 
 export const manifest = {
   version: 1,
@@ -90,14 +94,22 @@ export function setup(
     ...options.files,
   });
   const pulled = new Set<string>();
-  const stored: { kind: string; body: string }[] = [];
+  const clock = new FakeClock();
+  const stored: { kind: string; body: string; createdAt: string }[] = [];
   const documents = {
     putDocument: jest.fn((_run: RunEntity, kind: string, body: string) => {
-      stored.push({ kind, body });
+      stored.push({ kind, body, createdAt: clock.iso() });
       return Promise.resolve();
     }),
     latestBody: jest.fn((_key: string, kind: string) =>
       Promise.resolve([...stored].reverse().find((item) => item.kind === kind)?.body ?? null),
+    ),
+    documentsOfKinds: jest.fn((_runId: number, kinds: string[], prefixes: string[] = []) =>
+      Promise.resolve(
+        stored
+          .filter((item) => kinds.includes(item.kind) || prefixes.some((prefix) => item.kind.startsWith(prefix)))
+          .map((item) => item as DocumentEntity),
+      ),
     ),
   };
   const spawned: SandboxLaunch[] = [];
@@ -219,7 +231,7 @@ export function setup(
   const service = new ProjectEnvironments({
     config: new AppConfig(env),
     env: () => env,
-    clock: new FakeClock(),
+    clock,
     sandbox: sandbox as unknown as ConstructorParameters<typeof ProjectEnvironments>[0]['sandbox'],
     documents,
     commands,
@@ -239,5 +251,5 @@ export function setup(
   };
   const records = () =>
     stored.filter((item) => item.kind === ENVIRONMENT).map((item) => JSON.parse(item.body) as EnvironmentRecord);
-  return { service, sandbox, input, spawned, records, run, stored, live, rows, alive, root, env };
+  return { service, sandbox, input, spawned, records, run, stored, live, rows, alive, root, env, clock };
 }

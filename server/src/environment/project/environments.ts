@@ -6,7 +6,8 @@ import { checkNames } from '../checks/check-names';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
-import { addCheckRows, keepsStateFiles } from '../checks/check-rows';
+import { addCheckRows, checkBase, forcedCommand, untouchedPaths } from '../checks/check-rows';
+import { pipelineNamed, type WaitsFor } from '../checks/pipeline-named';
 import { rendererSamples } from '../checks/browser/renderer-samples';
 import { recordPasses, visitStart, type VisitStart } from '../checks/check-passes';
 import type { CheckEntry } from '../image/manifest-types';
@@ -115,17 +116,15 @@ export class ProjectEnvironments extends ProjectPreparation {
   /**
    * Server-owned completion gate. Each repository uses its own frozen commands, in the image its changed files define. Every command runs, up to
    * CHECKS_PARALLEL at once, and a failure of one does not stop the others: the error names all of them. A command
-   * with `paths` is skipped, unless the last return named it (`named`), when the run's diff does not touch them or when
-   * it passed earlier in this run on the same files under them. A change outside every `paths` list skips them too, and a
-   * change under `docs` (files no command reads unless its own `paths` name them) does the same. A command without `paths`
-   * is skipped when it passed earlier in this run on the very tree this visit starts on. A browser check that keeps state
-   * files runs on every visit while the run has state looks.
+   * with `paths` is skipped when the run's diff does not touch them or when it passed earlier in this run on the same
+   * files under them, unless a failed pipeline named it and it has not passed in the run since (`waits`). A change outside
+   * every `paths` list skips them too, and a change under `docs` (files no command reads unless its own `paths` name them)
+   * does the same. A command without `paths` is skipped when it passed earlier in this run on the very tree this visit
+   * starts on. A browser check that keeps state files runs on every visit while the run has state looks.
    */
-  async check(
-    input: EnvironmentInput,
-    named: FailedCommand[] = [],
-  ): Promise<{ passed: number; total: number; flaky: FlakyPass[] }> {
+  async check(input: EnvironmentInput): Promise<{ passed: number; total: number; flaky: FlakyPass[] }> {
     const attemptId = input.run.activeAttempt ?? '';
+    const waits = await this.namedByPipeline(input);
     const repos: CheckedRepo[] = [];
     const starts = new Map<CheckedRepo, VisitStart>();
     const failures: CheckFailure[] = [];
@@ -148,14 +147,14 @@ export class ProjectEnvironments extends ProjectPreparation {
         continue;
       }
       const fingerprint = await this.fingerprint(input, prepared);
-      // A repository with a browser check that keeps state files is never skipped as a whole, as that check must run.
-      const keeps = entries.some((entry) => keepsStateFiles(input, entry));
+      // A repository with a command that is forced (see `forcedCommand`) is never skipped as a whole, as that command must run.
+      const keeps = entries.some((entry) => forcedCommand(input, waits, prepared.record.repo, entry));
       const skipped =
         !keeps && (await skipIfPassed({ documents: this.documents, live: this.live }, input, prepared, fingerprint));
       const start = skipped ? null : await visitStart(mount, prepared, (args, ms) => this.sandbox.run(args, ms));
       const { rows, byPaths } = await addCheckRows(
         { documents: this.documents, commands: this.commands, live: this.live },
-        { input, mount, prepared, named, skipped, offset: total, start },
+        { input, mount, prepared, waits, skipped, offset: total, start },
       );
       total += entries.length;
       passed += skipped ? entries.length : byPaths;
@@ -236,13 +235,22 @@ export class ProjectEnvironments extends ProjectPreparation {
   }
 
   /**
-   * Runs the named failed commands again, one after the other, in the image `check` uses: the one the changed files define. A command the project
-   * no longer lists, and a browser check, is dropped. Records nothing: the full checks step stays the only gate. Returns the ones still red.
+   * The matcher of the commands a failed pipeline named that have not passed in the run since. It is read once per call of
+   * `check` or of a rerun, and the commands are matched against it in memory.
+   */
+  async namedByPipeline(input: EnvironmentInput): Promise<WaitsFor> {
+    return pipelineNamed(this.documents, input.run.id);
+  }
+
+  /**
+   * Runs the failed commands again, one after the other, in the image `check` uses: the one the changed files define. A command the project
+   * no longer lists, a browser check, and a command whose `paths` the change does not touch (unless `waits`) is dropped. Records nothing: the
+   * full checks step stays the only gate. Returns the ones still red.
    * Each command takes a place in the room as a check does, with the kept needs of the commands and their services read in one load.
    */
-  async rerun(input: EnvironmentInput, failed: FailedCommand[]): Promise<FailedCommand[]> {
+  async rerun(input: EnvironmentInput, failed: FailedCommand[], waits: WaitsFor): Promise<FailedCommand[]> {
     const red: FailedCommand[] = [];
-    const reruns = await this.rerunnable(input, failed, red);
+    const reruns = await this.rerunnable(input, failed, red, waits);
     if (reruns.length > 0) {
       await this.deps.keptNeeds?.load(
         reruns.flatMap(({ prepared, mount, commands }) => checkKeys({ prepared, mount }, commands)),
@@ -260,7 +268,12 @@ export class ProjectEnvironments extends ProjectPreparation {
   }
 
   /** The repositories with commands to run again, prepared. A head that cannot be prepared makes its failed commands red in `red`. */
-  private async rerunnable(input: EnvironmentInput, failed: FailedCommand[], red: FailedCommand[]): Promise<Rerun[]> {
+  private async rerunnable(
+    input: EnvironmentInput,
+    failed: FailedCommand[],
+    red: FailedCommand[],
+    waits: WaitsFor,
+  ): Promise<Rerun[]> {
     const reruns: Rerun[] = [];
     for (const mount of failed.length > 0 ? input.mounts : []) {
       let prepared: PreparedEnvironment | null;
@@ -278,17 +291,24 @@ export class ProjectEnvironments extends ProjectPreparation {
       if (!prepared) {
         continue;
       }
-      const entries = prepared.record.config.checks ?? [];
+      const { record } = prepared;
+      const entries = record.config.checks ?? [];
       const names = checkNames(entries);
-      // A browser check needs the renderer and the app, which only the checks step gives it: that step judges it.
-      const commands = failed
-        .filter((item) => item.repo === prepared.record.repo)
-        .flatMap(({ command }) => {
-          const at = entries.findIndex(
-            (entry) => checkRun(entry) === command && (typeof entry === 'string' || entry.browser !== true),
-          );
-          return at < 0 ? [] : [{ command, name: names[at], entry: entries[at] }];
-        });
+      const base = checkBase(input, record);
+      const commands: RerunCommand[] = [];
+      for (const { command } of failed.filter((item) => item.repo === record.repo)) {
+        // A browser check needs the renderer and the app, which only the checks step gives it: that step judges it.
+        const at = entries.findIndex(
+          (entry) => checkRun(entry) === command && (typeof entry === 'string' || entry.browser !== true),
+        );
+        if (at < 0) {
+          continue;
+        }
+        const untouched = await untouchedPaths(mount, entries[at], waits(record.repo, command), base);
+        if (untouched === null) {
+          commands.push({ command, name: names[at], entry: entries[at] });
+        }
+      }
       reruns.push({ prepared, mount, commands });
     }
     return reruns;

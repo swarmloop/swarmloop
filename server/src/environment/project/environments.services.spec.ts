@@ -2,7 +2,7 @@ import { basename } from 'path';
 import { writeFiles } from '../../git/repo.spec-helpers';
 import { servicesFakes } from '../checks/check-pool.spec-helpers';
 import { ServicesFailed } from '../services/failed';
-import { keptNeedsFake, manifest, setup } from './environments.spec-helpers';
+import { keptNeedsFake, manifest, nothingWaits, setup } from './environments.spec-helpers';
 import { sharedRepo } from './repo.spec-helpers';
 import { RequiredCheckFailed, RequiredCheckRepeated } from './environments';
 
@@ -79,7 +79,7 @@ describe('ProjectEnvironments checks', () => {
       const waiting = new Promise<void>((resolve) =>
         live.log.mockImplementation((line: { body: string }) => line.body.includes('waiting for memory') && resolve()),
       );
-      const again = service.rerun(input, [{ repo: repository, command: 'npm test', tail: '' }]);
+      const again = service.rerun(input, [{ repo: repository, command: 'npm test', tail: '' }], nothingWaits);
       await waiting;
       expect(needs.loaded.slice(known.loaded)).toEqual([
         { repository, kind: 'check', name: 'npm test' },
@@ -115,7 +115,11 @@ describe('ProjectEnvironments checks', () => {
       // The step's agent and services hold 3 of the 4 GB; the check and its two services need 3 GB more.
       sandbox.room.useSize(() => ({ totalBytes: 4 * GB, cpus: 8 }));
       sandbox.room.enter('step', { memoryBytes: 3 * GB, cpus: 0 }, 'agent');
-      await service.rerun({ ...input, heldStart: 'step' }, [{ repo: repository, command: 'npm test', tail: '' }]);
+      await service.rerun(
+        { ...input, heldStart: 'step' },
+        [{ repo: repository, command: 'npm test', tail: '' }],
+        nothingWaits,
+      );
       expect(spawned.slice(known)).toHaveLength(1);
       expect(beside.started[0].start).toBe('step');
       expect(sandbox.room.has('step')).toBe(true);
@@ -221,7 +225,7 @@ describe('ProjectEnvironments checks', () => {
       expect(beside.started.map((item) => item.selected).sort()).toEqual([['cache'], ['db', 'cache']]);
       expect(spawned.find((launch) => launch.project?.shell === 'npm test')?.network).toBeUndefined();
       expect(spawned.find((launch) => launch.project?.shell === 'npm run lint')?.network).toBe('swarmloop-check-r1-1');
-      await service.rerun(input, [{ repo, command: 'npm run lint', tail: '' }]);
+      await service.rerun(input, [{ repo, command: 'npm run lint', tail: '' }], nothingWaits);
       expect(beside.started.at(-1)?.selected).toEqual(['cache']);
     });
 
@@ -251,7 +255,7 @@ describe('ProjectEnvironments checks', () => {
       const repo = basename(input.mounts[0].hostPath);
       await service.prepare(input);
       const known = spawned.length;
-      await service.rerun(input, [{ repo, command: 'npm test', tail: '' }]);
+      await service.rerun(input, [{ repo, command: 'npm test', tail: '' }], nothingWaits);
       expect(spawned.slice(known)).toHaveLength(1);
       expect(spawned.at(-1)).toMatchObject({ network: 'swarmloop-check-r1-1', project: { shell: 'npm test' } });
       expect(spawned.at(-1)?.project?.services).toBeDefined();

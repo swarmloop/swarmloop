@@ -28,6 +28,8 @@ Then check the work against `Proving the work` below and return what it says the
 
 [planner core: Proving the work]
 
+[planner core: The run's environment]
+
 Fill `requirements` with one entry per id of the Requirements list: `id`, `status` (`met`, `partial` or `missing`) and a `note` that says where the diff does it, or what is missing. Any `partial` or `missing` entry is `decision: return`. One return names every id that is not met, not only the first. On a later pass, check again every requirement marked `partial` or `missing` before and every requirement the new changes touch, and give every entry again with its new mark. "Nothing changed since my last decision" is never the reason on its own for `decision: ok`. An unchanged tree passes only when `met` says where the required behavior already is. Do not return that behavior again once a person or the plan confirmed it.
 
 Decision: ok only if every requirement is `met`, nothing is extra and `Proving the work` finds nothing to return. Return otherwise. A failed job's required fix is not extra, except the test changes above.

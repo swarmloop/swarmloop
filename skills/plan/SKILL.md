@@ -48,6 +48,8 @@ A capability marked `removed` or `unreachable` that the requirements do not name
 
 [planner core: A repository's environment]
 
+[planner core: The run's environment]
+
 When this run may not split and a repository of the run has no environment, a task that is more than giving it one sends `questions` in place of the plan, saying that the environment task has to merge first.
 
 The checklist goes in the result block, and only there. A later pass replaces the plan with its own.

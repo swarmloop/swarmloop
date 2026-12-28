@@ -8,7 +8,8 @@ import { checkNames } from './check-names';
 import { checkRun } from '../project/config';
 import type { CheckEntry } from '../image/manifest-types';
 import { readPasses, type CommandPass, type VisitStart } from './check-passes';
-import type { EnvironmentInput, EnvironmentRecord, FailedCommand, PreparedEnvironment } from '../project/types';
+import type { WaitsFor } from './pipeline-named';
+import type { EnvironmentInput, EnvironmentRecord, PreparedEnvironment } from '../project/types';
 
 const CHECKS_SKIPPED = 'checks_skipped';
 
@@ -22,18 +23,23 @@ function pathsOf(entry: CheckEntry): string[] | undefined {
   return typeof entry === 'string' ? undefined : entry.paths;
 }
 
+/** The base tip a run's own change is measured from: the one it stands on, else the commit its environment was frozen at. */
+export function checkBase(input: Pick<EnvironmentInput, 'run'>, record: EnvironmentRecord): string | undefined {
+  return input.run.baseTips?.[record.repo] ?? record.ref;
+}
+
 /**
  * Why a command does not run: its `paths` (git pathspecs) match no change of the run against the base tip it stands on,
- * tracked or untracked. Null when it runs: no paths, named by the last return, no base, or a change under its `paths`.
+ * tracked or untracked. Null when it runs: no paths, forced (see `forcedCommand`), no base, or a change under its `paths`.
  */
-async function untouchedPaths(
+export async function untouchedPaths(
   mount: SandboxMount,
   entry: CheckEntry,
-  named: boolean,
+  forced: boolean,
   base: string | undefined,
 ): Promise<string | null> {
   const paths = pathsOf(entry);
-  if (!paths || named || !base) {
+  if (!paths || forced || !base) {
     return null;
   }
   const at = ['-C', mount.hostPath];
@@ -45,23 +51,22 @@ async function untouchedPaths(
 
 /**
  * Why a command does not run: it passed earlier in this run on files that are the same. Every part of that must hold:
- * the same generation, image, command, setup, hosts and services (their config and the compose file's object), not named
- * by the last return (a pass stored without `services` never counts, so its command runs), and then, for a command with
- * `paths`, no difference between the tree it passed on and the tree this visit starts on under its `paths`; for a
- * command without `paths`, which covers the whole tree, the very same tree. Null when it runs, also when any part
- * cannot be read.
+ * the same generation, image, command, setup, hosts and services (their config and the compose file's object), not
+ * forced (a pass stored without `services` never counts, so its command runs), and then, for a command with `paths`,
+ * no difference between the tree it passed on and the tree this visit starts on under its `paths`; for a command
+ * without `paths`, which covers the whole tree, the very same tree. Null when it runs, also when any part cannot be read.
  */
 async function passedOnSameFiles(args: {
   input: EnvironmentInput;
   mount: SandboxMount;
   record: EnvironmentRecord;
   entry: CheckEntry;
-  named: boolean;
+  forced: boolean;
   start: VisitStart | null;
   pass: CommandPass | undefined;
 }): Promise<string | null> {
-  const { input, mount, record, entry, named, start, pass } = args;
-  if (named || !start || !pass) {
+  const { input, mount, record, entry, forced, start, pass } = args;
+  if (forced || !start || !pass) {
     return null;
   }
   const same =
@@ -91,17 +96,25 @@ async function passedOnSameFiles(args: {
  * A browser check keeps the files of its state screenshots in the attempt of the visit that runs it, so while the run has
  * state looks it runs on every visit: no skip of any kind applies to it.
  */
-export function keepsStateFiles(input: Pick<EnvironmentInput, 'stateLooks'>, entry: CheckEntry): boolean {
+function keepsStateFiles(input: Pick<EnvironmentInput, 'stateLooks'>, entry: CheckEntry): boolean {
   return input.stateLooks === true && typeof entry === 'object' && entry.browser === true;
+}
+
+/**
+ * Whether a command runs whatever its paths and the skips say: a browser check that keeps state files (see
+ * `keepsStateFiles`), or a command a failed pipeline named that has not passed in the run since (`waits`).
+ */
+export function forcedCommand(input: EnvironmentInput, waits: WaitsFor, repo: string, entry: CheckEntry): boolean {
+  return keepsStateFiles(input, entry) || waits(repo, checkRun(entry));
 }
 
 /**
  * The rows of one repository's commands, one per entry at `offset + position`. `skipped` marks every row skipped (the
  * fingerprint skip). Otherwise a command is skipped too when its paths the run's own change does not touch (measured
  * from the base tip the run stands on), or when it passed earlier on the same files under its paths (a command without
- * paths: on the very same tree), with its reason in a `checks` document and the live log. A browser check that keeps
- * state files never is (see `keepsStateFiles`). Those names, and the reasons of the second kind, are stored for the
- * pipeline step. Returns the rows that run and how many commands the paths skipped.
+ * paths: on the very same tree), with its reason in a `checks` document and the live log. A forced command is never
+ * skipped (see `forcedCommand`). Those names, and the reasons of the second kind, are stored for the pipeline step.
+ * Returns the rows that run and how many commands the paths skipped.
  */
 export async function addCheckRows(
   deps: RowDeps,
@@ -109,18 +122,16 @@ export async function addCheckRows(
     input: EnvironmentInput;
     mount: SandboxMount;
     prepared: PreparedEnvironment;
-    named: FailedCommand[];
+    waits: WaitsFor;
     skipped: boolean;
     offset: number;
     /** What this visit starts on, null when it cannot be read: no command is then skipped for having passed. */
     start: VisitStart | null;
   },
 ): Promise<{ rows: CheckCommandEntity[]; byPaths: number }> {
-  const { input, mount, prepared, named, skipped, offset, start } = args;
+  const { input, mount, prepared, waits, skipped, offset, start } = args;
   const { record } = prepared;
-  // The run's own change is measured from the base tip it stands on, not from where its environment was frozen: that
-  // commit is older after a base move, and the diff from it would hold what the base gained.
-  const base = input.run.baseTips?.[record.repo] ?? record.ref;
+  const base = checkBase(input, record);
   const entries = record.config.checks;
   const names = checkNames(entries);
   const rows: CheckCommandEntity[] = [];
@@ -129,13 +140,12 @@ export async function addCheckRows(
   const passes = skipped || !start ? {} : await readPasses(deps.documents, input.key, record.repo);
   for (const [at, entry] of entries.entries()) {
     const command = checkRun(entry);
-    const forced =
-      keepsStateFiles(input, entry) || named.some((item) => item.repo === record.repo && item.command === command);
+    const forced = forcedCommand(input, waits, record.repo, entry);
     const frozen = skipped ? null : await untouchedPaths(mount, entry, forced, base);
     const same =
       skipped || frozen
         ? null
-        : await passedOnSameFiles({ input, mount, record, entry, named: forced, start, pass: passes[command] });
+        : await passedOnSameFiles({ input, mount, record, entry, forced, start, pass: passes[command] });
     const reason = frozen ?? same;
     if (same) {
       passed[names[at]] = same;
