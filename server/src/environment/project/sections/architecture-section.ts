@@ -2,14 +2,14 @@ import { basename } from 'path';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { checkLabel } from '../../checks/check-names';
 import { committedFiles } from '../../image/committed-file';
-import type { ArchitectureEntry, EnvironmentConfig } from '../../image/manifest-types';
+import type { ArchitectureEntry, ArchitectureSection, EnvironmentConfig } from '../../image/manifest-types';
 import type { CheckFailure, PreparedEnvironment } from '../types';
 import { rulesThatApply } from './architecture-schema';
 import { insideRepository } from './screens-schema';
 
 interface SectionInput {
-  head: EnvironmentConfig;
-  baseChecks: EnvironmentConfig['checks'];
+  head: Pick<EnvironmentConfig, 'checks' | 'architecture'>;
+  base: Pick<EnvironmentConfig, 'checks' | 'architecture'>;
   /** The proof files the head's tree has. */
   files: ReadonlySet<string>;
 }
@@ -32,16 +32,20 @@ function proofProblem(proof: string, files: ReadonlySet<string>): string | null 
 }
 
 /** One plain sentence for each way the head's `architecture` section does not show how its rules are held. */
-export function architectureProblems({ head, baseChecks, files }: SectionInput): string[] {
+export function architectureProblems({ head, base, files }: SectionInput): string[] {
   const section = head.architecture;
   if (!section) {
-    return baseChecks.length === 0 && head.checks.length > 0
+    if (base.architecture) {
+      return ['the change takes out the `architecture` section its base had: put it back'];
+    }
+    return base.checks.length === 0 && head.checks.length > 0
       ? ['the project has its first checks but no `architecture` section: name the check that holds each rule']
       : [];
   }
   const shown = head.checks.map(checkLabel);
   const problems: string[] = [];
-  for (const rule of rulesThatApply(section.version, section.has)) {
+  const applying = rulesThatApply(section.version, section.has);
+  for (const rule of new Set([...applying, ...Object.keys(section.rules)])) {
     const entry = section.rules[rule];
     if (!entry) {
       problems.push(`architecture rule "${rule}" applies and has no entry`);
@@ -65,14 +69,15 @@ export function architectureProblems({ head, baseChecks, files }: SectionInput):
 }
 
 /** The proofs the head's section lists inside the repository, each once. */
-function proofsOf(head: EnvironmentConfig): string[] {
-  const proofs = Object.values(head.architecture?.rules ?? {}).map(proofOf);
+function proofsOf(section: ArchitectureSection | undefined): string[] {
+  const proofs = Object.values(section?.rules ?? {}).map(proofOf);
   return [...new Set(proofs.filter((proof): proof is string => proof !== null && insideRepository(proof)))];
 }
 
 /**
  * The failure of the checks step for the `architecture` section of the head, or null. It reads the head's own config and
- * one git listing of the proof files, and runs no project command.
+ * one git listing of the proof files, and runs no project command. A changed tree that names no environment is a head
+ * with no section and no checks; a head that was not read gives nothing.
  */
 export async function architectureFailure(
   mount: SandboxMount,
@@ -82,10 +87,11 @@ export async function architectureFailure(
   if (!head) {
     return null;
   }
-  const files = await committedFiles(mount.hostPath, proofsOf(head.config), head.tree);
+  const config: Pick<EnvironmentConfig, 'checks' | 'architecture'> = head.config ?? { checks: [] };
+  const files = await committedFiles(mount.hostPath, proofsOf(config.architecture), head.tree);
   const problems = architectureProblems({
-    head: head.config,
-    baseChecks: prepared.record.config.checks,
+    head: config,
+    base: prepared.record.config,
     files,
   });
   if (problems.length === 0) {

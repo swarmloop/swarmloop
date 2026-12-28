@@ -54,8 +54,8 @@ export interface PreparedEnvironment {
   origins?: string[];
   /** The services the checks start beside a command, and the tree or commit their paths and builds are read at. Absent when none are named. */
   services?: { config: ServicesConfig; commit: string };
-  /** The config the changed files name and the tree it was read at, for the checks step. Absent when the head was not read. */
-  head?: { config: EnvironmentConfig; tree: string };
+  /** The config the changed files name, null when they name no environment, and the tree it was read at, for the checks step. Absent when the head was not read. */
+  head?: { config: EnvironmentConfig | null; tree: string };
 }
 
 /** What the agent works in: the prepared environment, or only its record when the run is to fix an image that does not build. */

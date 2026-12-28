@@ -186,23 +186,155 @@ describe('the requirements reviewer, a rewrite and the way a look is compared', 
   });
 });
 
+describe('the architecture standard, its rule lines and the words around them', () => {
+  const text = readFileSync(join(__dirname, '../../../../skills/plan/architecture-standard.md'), 'utf8');
+  const rule = (id: string) => text.split('\n').find((line) => line.startsWith(`- \`${id}\` `)) ?? '';
+
+  it('says what errors-and-traces asks, and fails on a stack, an unlogged error, a secret in a log and a missing audit entry', () => {
+    const line = rule('errors-and-traces');
+    expect(line).toContain('a person gets a plain error with an id, never a stack, a query or a path');
+    expect(line).toContain(
+      'the log, where the project keeps one, holds every unexpected error under that id with its text, its cause and its place in the code, also one that the code caught and answered for',
+    );
+    expect(line).toContain(
+      'a library or a command line tool with no log gives the same to its caller or on request, and a server always has a log (`runs-alone`)',
+    );
+    expect(line).toContain(
+      'no secret and no personal data is in a log, wherever it came from (a request, the settings or the database), and such a value is masked, and the text is never dropped for it',
+    );
+    expect(line).toContain(
+      'Fails on: an answer that shows a stack, a query or a path, on an unexpected error the log does not hold with its id, text and place, on a log line with a secret or a personal value that the check planted in a request, in a setting or in a record, and on one of these actions with no audit entry.',
+    );
+  });
+
+  it('says what a repeat is for repeats, and fails on a repeat that changes the data twice and an operation with no data', () => {
+    const line = rule('repeats');
+    expect(line).toContain(
+      'A repeat carries the mark of the first one: the id of the event or the job, a unique field, or a key the client (a page, an app, another service) sends with one action.',
+    );
+    expect(line).toContain('Two requests with no mark are two actions.');
+    expect(line).toContain(
+      'The check takes the operations that change data from what the started application has registered, as `access-matrix` does, and sends each one twice.',
+    );
+    expect(line).toContain(
+      'Fails on: a repeat that changes the data twice, and on an operation with no data in the test.',
+    );
+  });
+
+  it.each([
+    ['boundaries', 'Fails on: an import past the public file, and a cycle between modules.'],
+    [
+      'table-owner',
+      "Fails on: a write from outside the owner, and a read of another module's table past its public file and past the named read queries.",
+    ],
+    ['contract', 'and an application whose operations or answers differ from the description.'],
+    ['transactions', 'a use case that fails half way and keeps a part of its changes'],
+    [
+      'input',
+      'Fails on: a route with no schema, a field the schema does not know that is let through, and a value over its size limit that is let through.',
+    ],
+    ['accounts', 'a reset link that works after its time, a different answer for an unknown account'],
+    ['page-weight', 'Fails on: a page over a limit, and a long list that draws rows nobody sees.'],
+    ['schema', 'Fails on: any of these missing or broken in the real schema, which the check reads.'],
+    ['dangerous-uses', 'Fails on: code or data that breaks any of these.'],
+  ])('lists in the Fails on of %s what the check must see', (id, sentence) => {
+    expect(rule(id)).toContain(sentence);
+  });
+
+  it('says what a proof is, what review and changed mean, and that jobs and several repositories hold a rule', () => {
+    const lines = text.split('\n');
+    expect(text).toContain(
+      "The bad input is what the rule's `Fails on` names, one for each thing named there that the project has.",
+    );
+    expect(text).toContain(
+      "The proof passes only when the check refuses each of them, and it runs with the project's checks, so a check that is weakened later turns its own proof red.",
+    );
+    expect(text).toContain(
+      'A check runs the case or reads the code that does the work; one that finds the name of a test, a comment or a description holds nothing.',
+    );
+    expect(text).toContain(
+      'The change that brings the first such thing puts a check and its proof in place of that entry.',
+    );
+    expect(text).toContain(
+      "`changed` is for a rule the person took out: it holds the person's words, and needs no check and no proof.",
+    );
+    expect(text).toContain(
+      'A rule changed in part keeps its check and its proof for the rest, and `AGENTS.md` says the part and whose words changed it.',
+    );
+    expect(text).toContain("The person's words and the project's own `AGENTS.md` change a single rule.");
+    expect(text).not.toContain('and its entry is `changed`');
+    expect(lines).toContain(
+      '`jobs` is any work that takes long, runs on a schedule or comes from a queue, also before the project has a queue.',
+    );
+    expect(text).toContain(
+      'When one product is several repositories, a rule holds in each repository where its thing lives: `contract` in the repository of each client, `browser-defences` in the one whose answers a browser reads, and its entry stands there even when `has` lacks the kind.',
+    );
+    expect(text).toContain(
+      'A tool with an empty `has` writes only the rules that always apply and the rules whose thing lives in its repository of a product, and nothing about the others.',
+    );
+  });
+});
+
 describe('the review skills and the architecture standard', () => {
   const standard = '/work/brief/skills/plan/architecture-standard.md';
 
   it('has the requirements reviewer check each entry of the architecture section and a base task against the standard', () => {
     const text = skill('requirements');
     expect(text).toContain(`/work/brief/skills/implement/project-base.md and ${standard}`);
-    expect(text).toContain('Check each entry of the `architecture` section');
+    expect(text).toContain(
+      "Check against the standard each entry of the `architecture` section of the project's environment file that this change or its task adds or touches, or whose first thing this change brings; an old check in a task that does not touch it is no return.",
+    );
     expect(text).toContain('return a proof that passes while the rule is broken');
+    expect(text).toContain("compare the bad input of the proof with the rule's `Fails on`");
+    expect(text).toContain(
+      'that leaves out a thing named there that the project has, or that no check of the project runs.',
+    );
+    expect(text).toContain('Return a check that only finds the name of a test, a comment or a description.');
     expect(text).toContain('A `review` entry: return it when a check could hold the rule.');
     expect(text).toContain(
-      "its words must stand in the task or in the project's `AGENTS.md`, otherwise return the entry",
+      'One whose reason is that the project has nothing yet for it to hold is not returned while that is true, and is returned when this change brings the first such thing.',
+    );
+    expect(text).toContain(
+      "A `changed` entry: it is for a rule the person took out; its words must stand in the task or in the project's `AGENTS.md`, otherwise return the entry, and return one for a rule changed only in part.",
     );
     expect(text).toContain(
       '`has` is true of the code in every task that brings a first table, route, account, page, job or outside service',
     );
     expect(text).toContain('every coverage-list entry has one new module as owner in the map');
     expect(text).toContain('a difference of kind `security` has a new-code test that shows the refusal');
+  });
+
+  it('has plan-improve fix an item whose check would pass while its rule is broken, by the standard', () => {
+    expect(skillInstructions('plan-improve')).toContain(
+      'An item that adds or changes a check of a rule follows /work/brief/skills/plan/architecture-standard.md: fix an item whose check would pass while the rule is broken.',
+    );
+  });
+
+  it('has implement-improve follow the standard for a check of a rule, before its improve pass', () => {
+    const sentence =
+      'A check of a rule of the architecture standard, and its proof, follows /work/brief/skills/plan/architecture-standard.md.';
+    const raw = readFileSync(join(__dirname, '../../../../skills/implement-improve/SKILL.md'), 'utf8');
+    expect(raw).toContain(sentence);
+    expect(raw.indexOf(sentence)).toBeLessThan(raw.indexOf('## The improve pass'));
+  });
+
+  it('has the base give errors-and-traces a check and a proof, and name the standard for the forms of an entry', () => {
+    const base = readFileSync(join(__dirname, '../../../../skills/implement/project-base.md'), 'utf8');
+    expect(base).toContain('"errors-and-traces": { "check": "<name of a check>", "proof": "<file>" }');
+    expect(base).not.toContain('small piece of bad code');
+    expect(base).toContain(
+      'the forms of an entry, what a proof is and how it is given are as /work/brief/skills/plan/architecture-standard.md says',
+    );
+  });
+
+  it('has the environment contract give the three forms of an entry the standard meaning, and the removed-section return', () => {
+    const contract = readFileSync(join(__dirname, '../../../../docs/project-environment.md'), 'utf8');
+    expect(contract).toContain('`architecture-standard.md` of the plan skill.');
+    expect(contract).toContain('The change that brings the first such thing puts a check and a proof in its place.');
+    expect(contract).toContain('a rule the person took out, with no check and no proof.');
+    expect(contract).toContain('- a change takes out the section its base had;');
+    expect(contract).toContain('reads every entry of it, also one of a rule that does not apply');
+    expect(contract).toContain('A repository that had checks and never had a section is checked as before.');
   });
 
   it('has the requirements reviewer judge a point the requirements replace by them, never as missing', () => {
@@ -260,6 +392,9 @@ describe('the review skills and the architecture standard', () => {
   it('has the rewrite method point to the standard, with four steps for milestone 3 and the rewrite rules', () => {
     const text = readFileSync(join(__dirname, '../../../../skills/plan/legacy-rewrite.md'), 'utf8');
     expect(text).toContain(standard);
+    expect(text).toContain(
+      'Where a rule of the standard would change an answer the legacy gives (one POST sent twice that makes two records), the recorded answer stays and the rule holds for the rest; a clear hole, below, is the exception.',
+    );
     expect(text).toContain(
       'The map from old to new: every table, route, page, command, job and mail of the coverage list has one new module as its owner.',
     );
