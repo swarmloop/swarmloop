@@ -30,6 +30,7 @@ export async function pathKind(repo: RepositoryAt, service: string, path: string
   const refused = (detail: string) =>
     new ServicesFailed(
       `service ${service} did not start:\n${path} is not a file or folder of the repository at ${repo.commit}${detail}`,
+      service,
     );
   const type = await git(repo.path, ['cat-file', '-t', objectAt(repo.commit, path)]).catch((error: unknown) => {
     throw refused(`:\n${gitDetail(error)}`);

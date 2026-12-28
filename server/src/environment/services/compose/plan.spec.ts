@@ -514,6 +514,7 @@ describe('planServices', () => {
       })();
       expect(failure).toBeInstanceOf(ServicesFailed);
       expect((failure as Error).message).toMatch(new RegExp(`^service svc: "${key}" `));
+      expect((failure as ServicesFailed).service).toBe('svc');
     });
 
     it('a service, even one only a dependency, whose name docker names and volumes cannot take', () => {
@@ -526,8 +527,18 @@ describe('planServices', () => {
       expect(() => planServices(project, { web: {} })).toThrow(/^service php_fpm: "name" is not a service name/);
     });
 
-    it('a use entry for a service the read lacks', () => {
-      expect(() => planServices(one(base), { ghost: {} })).toThrow('service ghost: "use" names a service');
+    it('a use entry for a service the read lacks, named as that service', () => {
+      const failure = (() => {
+        try {
+          planServices(one(base), { ghost: {} });
+          return undefined;
+        } catch (error) {
+          return error;
+        }
+      })();
+      expect(failure).toBeInstanceOf(ServicesFailed);
+      expect((failure as Error).message).toContain('service ghost: "use" names a service');
+      expect((failure as ServicesFailed).service).toBe('ghost');
     });
 
     it('a repository and commit for a service that does not build', () => {
