@@ -1,6 +1,6 @@
 import type { WorkMoney } from '../../contract/views/stats';
 import type { QuarterRow } from '../../history/kept-figures/figure-reads';
-import { PLANNER_STEP } from '../../history/kept-figures/figure-writes';
+import { PLANNER_STEP } from '../../contract/steps/steps';
 import { spendGroupOf } from './counting';
 
 /**

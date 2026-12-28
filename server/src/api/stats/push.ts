@@ -5,6 +5,7 @@ import { viewPartOf } from '../../contract/views/live-parts';
 import { backgroundWork } from '../../core/runtime/background-work';
 import type { BacklogChange, LiveChange } from '../../live/change';
 import type { RunSummary } from '../../contract/views/run-summary';
+import { HeldRange } from '../overview/held-range';
 import { figureKeysOf } from '../overview/shown-changes';
 import { HeldPeriods } from './page/held';
 import { StatsPageReport } from './page/report';
@@ -36,6 +37,11 @@ export function endsRun(change: LiveChange): boolean {
   return change.kind === 'run' && change.columns.includes('endedAt');
 }
 
+/** A batch that can move the check names of a page: a check returned, or a run ended and its repository may have moved. */
+function movesNames(changes: LiveChange[]): boolean {
+  return changes.some((change) => change.kind === 'loop' || endsRun(change));
+}
+
 function queryKey({ range, tz }: StatsQuery): string {
   return `${range}|${tz}`;
 }
@@ -56,6 +62,8 @@ export class StatsPush implements OnModuleDestroy {
   private waiting: Promise<void> | null = null;
   /** The periods of the pages, held until a live change moves the windows its runs fall in. */
   private readonly periods = new HeldPeriods();
+  /** The check names of the pages, by the commands they name, held until a check returns or a run ends. */
+  private readonly names = new HeldRange<Map<string, string>>(movesNames);
 
   constructor(private readonly report: StatsPageReport) {}
 
@@ -74,7 +82,10 @@ export class StatsPush implements OnModuleDestroy {
   /** The socket shows no Stats any more: it is no longer answered. */
   forget(socketId: string): void {
     this.watching.delete(socketId);
-    if (this.watching.size === 0) this.periods.clear();
+    if (this.watching.size === 0) {
+      this.periods.clear();
+      this.names.clear();
+    }
   }
 
   /**
@@ -84,6 +95,7 @@ export class StatsPush implements OnModuleDestroy {
    */
   refresh(changes: LiveChange[], backlogChanges: BacklogChange[], rows: RunSummary[]): Promise<void> {
     this.periods.observe(changes, rows);
+    this.names.observe(changes, backlogChanges);
     const touched = figureKeysOf(changes).length > 0 || backlogChanges.some((change) => change.milestones.length > 0);
     return touched ? this.answer() : this.pass;
   }
@@ -123,13 +135,17 @@ export class StatsPush implements OnModuleDestroy {
       await this.answerGroup(group);
     }
     this.periods.endPass();
+    this.names.endPass();
   }
 
   /** Works one query out and sends it to the sockets that watch it, or tells them it could not be worked out. */
   private async answerGroup(group: Watching[]): Promise<void> {
     let page: StatsPage;
     try {
-      page = await this.report.report(group[0].query, this.periods.offer);
+      page = await this.report.report(group[0].query, {
+        period: this.periods.offer,
+        names: (commands, read) => this.names.of(commands.join('\n'), read),
+      });
     } catch (error) {
       this.logger.warn(`the stats were not answered: ${error instanceof Error ? error.message : String(error)}`);
       for (const watching of this.stillWatching(group)) {

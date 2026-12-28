@@ -1,6 +1,6 @@
 import type { QuarterRow } from '../../../history/kept-figures/figure-reads';
 import type { MilestoneRunFigures } from '../../../history/kept-figures/units/unit-reads';
-import { PLANNER_STEP } from '../../../history/kept-figures/figure-writes';
+import { PLANNER_STEP } from '../../../contract/steps/steps';
 import { localDay } from '../../../core/runtime/local-day';
 import { MICRO } from '../milestones/milestone-sums';
 import { taskRow } from '../milestones/task-rows.spec-helpers';

@@ -125,7 +125,8 @@ Its screens:
   The page watches the live socket for its range and time zone, and the server answers with the whole page of that range, then sends only the parts that change.
   The rows of All runs hold the first ten by cost on the page; any other choice reads `GET /stats/runs`, and reads again whenever the watched answer changes.
   A watched answer holds the figures of each period in `HeldPeriods`, one copy for each window and slot, and a change of a run drops only the copies of the windows its times fall in.
-  A running run's spend, estimate or state reads no period again.
+  The check names of the page are held until a check returns or a run ends.
+  A running run's spend or estimate reads no period again.
   The Checks and CI tab shows the backlog chosen in the header from the `checks` watch, which is sent again only when a run finishes.
   Settings' Server section is read only except its Retention choice, which an admin changes; its groups, order and descriptions are those of `defaults.env`, read once through `DefaultsLayout`.
 

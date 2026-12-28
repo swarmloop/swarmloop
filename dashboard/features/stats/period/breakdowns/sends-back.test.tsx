@@ -27,8 +27,15 @@ describe('SendsBack', () => {
       back: {
         ...back,
         who: [
-          { name: 'Checks', retired: false, count: 484, top: { name: 'dashboard browser tests', count: 217 } },
-          { name: 'Quality reviewer', retired: true, count: 6, top: null },
+          {
+            name: 'Checks',
+            kind: 'check',
+            retired: false,
+            count: 484,
+            top: { name: 'dashboard browser tests', count: 217 },
+          },
+          { name: 'requirements', kind: 'reviewer', retired: false, count: 321, top: null },
+          { name: 'quality', kind: 'reviewer', retired: true, count: 6, top: null },
         ],
       },
     });
@@ -36,6 +43,7 @@ describe('SendsBack', () => {
     expect(
       screen.getByRole('listitem', { name: 'Checks: 484, most by dashboard browser tests, 217' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('listitem', { name: 'Requirements reviewer: 321' })).toBeInTheDocument();
     expect(screen.getByRole('listitem', { name: 'Quality reviewer (retired): 6' })).toBeInTheDocument();
     expect(screen.getByText('How many returns named each one. A return can name several.')).toBeInTheDocument();
   });

@@ -21,6 +21,22 @@ describe('Money', () => {
     expect(within(card).queryByText(/more$/)).not.toBeInTheDocument();
   });
 
+  it('names the report and the code reviewer apart, and adds up the rows that share a name', () => {
+    const steps = [
+      { name: 'code-review', usd: 100 },
+      { name: 'code-review-code', usd: 50 },
+      { name: 'code-review-report', usd: 25 },
+    ];
+    render(<Money money={{ ...money, step: steps }} spend="step" onSpend={vi.fn()} />);
+
+    const card = screen.getByRole('region', { name: 'Where the money goes' });
+    expect(
+      within(card)
+        .getAllByRole('listitem')
+        .map((item) => item.getAttribute('aria-label')),
+    ).toEqual(['review report: $125, 71%', 'code review: $50, 29%']);
+  });
+
   it('shows the four groups of the work, in their order', () => {
     const { card } = renderMoney('work');
 

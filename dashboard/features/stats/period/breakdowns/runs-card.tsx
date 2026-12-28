@@ -20,7 +20,7 @@ export function RunsCard({ runs }: Pick<StatsPage, 'runs'>): ReactElement {
     ['Stopped by a usage limit', String(runs.limits)],
   ];
   return (
-    <ChartCard stacked title="Runs">
+    <ChartCard title="Runs">
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1.5 }}>
         <Typography sx={{ ...MONO, fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.25 }}>
           {runs.total}

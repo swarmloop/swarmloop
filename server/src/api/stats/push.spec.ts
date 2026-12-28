@@ -5,9 +5,9 @@ import type { RunSummary } from '../../contract/views/run-summary';
 import { applyViewPart } from '../../contract/views/live-parts';
 import { emptyChange, type BacklogChange, type LiveChange } from '../../live/change';
 import { backgroundWork } from '../../core/runtime/background-work';
-import type { PeriodRead, PeriodSlot } from './page/held';
+import type { PeriodSlot } from './page/held';
 import { StatsPush, type StatsQuery } from './push';
-import type { StatsPageReport } from './page/report';
+import type { StatsHold, StatsPageReport } from './page/report';
 
 type Sent = { socket: string; range: StatsRangeWord; part: ViewPart<StatsPage> };
 type Failure = { socket: string; range: StatsRangeWord; failed: string };
@@ -39,17 +39,18 @@ const row = (key: string, createdAt: number) =>
   ({ key, createdAt: new Date(createdAt).toISOString(), state: 'running' }) as unknown as RunSummary;
 
 /**
- * A report that answers the page the spec sets. It reads both periods through the hold it is given, as the real report
- * does, and records each period it read. It records the queries it was asked and fails for the ranges the spec names.
+ * A report that answers the page the spec sets. It reads both periods, and the names of the check commands the spec sets,
+ * through the hold it is given, as the real report does, and records each read. It records the queries it was asked and
+ * fails for the ranges the spec names.
  */
 function setup() {
   const sent: Sent[] = [];
   const failures: Failure[] = [];
   const asked: StatsQuery[] = [];
-  const reads: PeriodSlot[] = [];
-  const state = { next: page(1), failing: false, failRange: null as StatsRangeWord | null };
+  const reads: (PeriodSlot | 'names')[] = [];
+  const state = { next: page(1), failing: false, failRange: null as StatsRangeWord | null, commands: [] as string[] };
   const report = {
-    report: async (query: StatsQuery, hold: PeriodRead) => {
+    report: async (query: StatsQuery, hold: StatsHold) => {
       asked.push(query);
       if (state.failing || query.range === state.failRange) throw new Error('the database is busy');
       const next = state.next;
@@ -57,9 +58,15 @@ function setup() {
         ['current', CURRENT],
         ['previous', PREVIOUS],
       ] as const) {
-        await hold(slot, window, async () => {
+        await hold.period(slot, window, async () => {
           reads.push(slot);
           return {} as unknown as PeriodFigures;
+        });
+      }
+      if (state.commands.length > 0) {
+        await hold.names(state.commands, async () => {
+          reads.push('names');
+          return new Map();
         });
       }
       return next;
@@ -304,6 +311,27 @@ describe('StatsPush held periods', () => {
     await push.refresh([{ kind: 'removed', key: 'gone' }], [], []);
 
     expect(reads).toEqual(['current', 'previous']);
+    await push.onModuleDestroy();
+  });
+});
+
+describe('StatsPush held check names', () => {
+  it('reads the check names again only when a check returns or a run ends', async () => {
+    const { push, socket, reads, state } = setup();
+    state.commands = ['npm test'];
+    await push.watch(socket('a'), { range: '30d', tz: 0 });
+    expect(reads.filter((read) => read === 'names')).toHaveLength(1);
+    reads.length = 0;
+
+    await push.refresh([{ kind: 'run', key: 'today', columns: ['status'] }], [], [row('today', NOW - HOUR)]);
+    expect(reads).not.toContain('names');
+
+    await push.refresh([{ kind: 'loop', key: 'today' }], [], [row('today', NOW - HOUR)]);
+    expect(reads).toContain('names');
+    reads.length = 0;
+
+    await push.refresh([{ kind: 'run', key: 'today', columns: ['status', 'endedAt'] }], [], [row('today', NOW - HOUR)]);
+    expect(reads).toContain('names');
     await push.onModuleDestroy();
   });
 });

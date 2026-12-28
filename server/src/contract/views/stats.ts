@@ -102,8 +102,17 @@ export interface StatsPage {
     agent: { name: string; usd: number }[];
   };
   back: {
-    /** Who sent work back: each reviewer, Checks and CI with its count. `top` is the check's command that failed most, for Checks and CI; null for a reviewer. */
-    who: { name: string; retired: boolean; count: number; top: { name: string; count: number } | null }[];
+    /**
+     * Who sent work back: each reviewer, Checks and CI with its count. `name` is the stored reviewer name for a reviewer,
+     * and `top` is the check's command that failed most, for Checks and CI; null for a reviewer.
+     */
+    who: {
+      name: string;
+      kind: ReturnSource['kind'];
+      retired: boolean;
+      count: number;
+      top: { name: string; count: number } | null;
+    }[];
     checks: { name: string; count: number }[];
     ci: { name: string; count: number }[];
     /** CI returns that came after every check of the same content had passed. */

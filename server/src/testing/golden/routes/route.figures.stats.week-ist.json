@@ -6,30 +6,35 @@
     "who": [
       {
         "count": 1,
+        "kind": "check",
         "name": "Checks",
         "retired": false,
         "top": null
       },
       {
         "count": 1,
+        "kind": "reviewer",
         "name": "code",
         "retired": false,
         "top": null
       },
       {
         "count": 0,
+        "kind": "reviewer",
         "name": "behavior",
         "retired": false,
         "top": null
       },
       {
         "count": 0,
+        "kind": "check",
         "name": "CI",
         "retired": false,
         "top": null
       },
       {
         "count": 0,
+        "kind": "reviewer",
         "name": "requirements",
         "retired": false,
         "top": null

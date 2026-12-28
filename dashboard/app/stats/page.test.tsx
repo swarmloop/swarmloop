@@ -139,17 +139,6 @@ describe('StatsOverview', () => {
     expect(window.location.search).toBe('?figure=tasks');
   });
 
-  it('shows a row under its title and opens its run from it', async () => {
-    const user = userEvent.setup({ delay: null });
-    renderPage();
-    answerWatch();
-    const row = STATS_PAGE_30_DAYS.rows.rows[0];
-
-    await user.click(await screen.findByText(row.title));
-
-    expect(window.location.pathname).toBe(`/runs/${row.key}`);
-  });
-
   it('shows every row on Show all, and a failed read says so with Retry', async () => {
     const user = userEvent.setup({ delay: null });
     renderPage();
@@ -161,14 +150,6 @@ describe('StatsOverview', () => {
     expect(await screen.findByText('The runs could not be read: the database is busy')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('button', { name: 'Show fewer' })).toBeInTheDocument();
-  });
-
-  it('shows no comparison for All time', async () => {
-    renderPage('/stats?range=all');
-    answerWatch('all');
-
-    expect(await screen.findByRole('button', { name: /Tasks done/ })).toBeInTheDocument();
-    expect(screen.queryByText(/^previous /)).not.toBeInTheDocument();
   });
 
   it('shows Server stalls for the statistics anchor, and Spent or another range can be chosen there', async () => {

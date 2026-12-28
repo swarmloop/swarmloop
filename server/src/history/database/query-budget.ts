@@ -77,6 +77,20 @@ export const OWN_BUDGETS: readonly {
   limit(report: Counted): number;
 }[] = [
   {
+    kind: 'request',
+    name: 'GET /stats',
+    reason:
+      'The heaviest answer: a compared period with check returns and a run without a stored title. It reads the first times and the stalls of the window (rows by bucket, which the period statement does not return), the current period, the quarter rows of its days and, once after a start, the earliest quarter, the period before, the stored names of the check commands and the checkouts that resolve their repositories (a check is named by them), the first ten rows and the stored requirements of the listed and dearest run. Each is one statement with its own values; no query repeats another and none is sent for each item.',
+    limit: () => 10,
+  },
+  {
+    kind: 'live',
+    name: 'live stats',
+    reason:
+      'The heaviest change: a check return or a run end that also moves the period before. The first times and the stalls are read on every change; the current period, the quarter rows of the days that moved, the period before and the check names are read again only when the change moves them (a run in the window, a check return or a run end), so the held ones add nothing; the first ten rows and the stored requirements of an untitled run are read as before. It also covers the first answer of a new watch, which holds nothing, so after a server start it reads the earliest quarter too, as GET /stats does.',
+    limit: () => 10,
+  },
+  {
     kind: 'pass',
     name: 'backlog pass',
     reason:

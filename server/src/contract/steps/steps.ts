@@ -31,6 +31,9 @@ export type StoredReviewer = (typeof STORED_REVIEWERS)[number];
 
 export const STORED_REVIEW_STEPS: readonly string[] = STORED_REVIEWERS.map((name) => `code-review-${name}`);
 
+/** The step a backlog planner's turn is counted under in a quarter row: a turn is no step of a run. */
+export const PLANNER_STEP = 'Backlog planner';
+
 /**
  * The reviewers a run was reviewed by, from the reviewer names it has stored, oldest first. The last name that is not
  * requirements decides: a retired reviewer gives the retired set, anything else the current three.

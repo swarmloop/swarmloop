@@ -123,7 +123,6 @@ export function AllRuns({
     : 'No run started in this period.';
   return (
     <ChartCard
-      stacked
       title={title}
       action={
         picked ? (

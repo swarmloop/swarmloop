@@ -15,6 +15,12 @@ interface CommandCount {
   count: number;
 }
 
+/** Reads the current names of a page's check commands: held, or read by `read`. A command with no current check is absent. */
+export type NamesRead = (commands: string[], read: () => Promise<Map<string, string>>) => Promise<Map<string, string>>;
+
+/** Reads the names straight from the database and the checkouts, when no held copy is kept. */
+const READ_NAMES: NamesRead = (_commands, read) => read();
+
 /** The folder of a checkout's path, the name `check_commands.repo` stores; null when the path cannot be resolved. */
 function folderOf(checkout: CheckoutEntity, config: AppConfig): { path: string; folder: string } | null {
   try {
@@ -41,19 +47,30 @@ export class CheckNames {
   ) {}
 
   /** The commands with their counts, each renamed to its current check where it has one, sorted by count then name. */
-  async rename(checks: CommandCount[]): Promise<CommandCount[]> {
+  async rename(checks: CommandCount[], hold: NamesRead = READ_NAMES): Promise<CommandCount[]> {
     if (checks.length === 0) return [];
-    const stored = await this.commands.namesOfCommands(checks.map(({ name }) => name));
-    const current = await this.currentNames(new Set([...stored.values()].map(({ repo }) => repo)));
+    const commands = [...new Set(checks.map(({ name }) => name))].sort();
+    const names = await hold(commands, () => this.currentNamesOf(commands));
     const sums = new Map<string, number>();
     for (const { name: command, count } of checks) {
-      const named = stored.get(command);
-      const name = named && current.get(named.repo)?.has(named.name) ? named.name : command;
+      const name = names.get(command) ?? command;
       sums.set(name, (sums.get(name) ?? 0) + count);
     }
     return [...sums]
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }
+
+  /** The commands that name a check today, each with that check's name; the others have none. */
+  private async currentNamesOf(commands: string[]): Promise<Map<string, string>> {
+    const stored = await this.commands.namesOfCommands(commands);
+    const current = await this.currentNames(new Set([...stored.values()].map(({ repo }) => repo)));
+    const names = new Map<string, string>();
+    for (const command of commands) {
+      const named = stored.get(command);
+      if (named && current.get(named.repo)?.has(named.name)) names.set(command, named.name);
+    }
+    return names;
   }
 
   /** The current check names of each repository asked for, by folder name; a repository that cannot be read has none. */

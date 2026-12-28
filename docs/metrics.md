@@ -27,7 +27,7 @@ Each visit stores only its own cost and tokens, so a resumed chat does not count
 A backlog planner works in turns, and a turn belongs to no run.
 Its spend and tokens still count:
 
-- In the **Stats** page, in the split of spend by step (**Where the money goes**, by **Step**), as the row **Backlog planner**, and in the split by **Model** and by **Effort**.
+- In the **Stats** page, in the split of spend by step (**Where the money goes**, by **Step**), as the row **backlog planner**, and in the split by **Model** and by **Effort**.
 - In the totals of the Stats page and of the Overview.
 - In the Overview's **Money** of a milestone, as its planner share beside its total.
 

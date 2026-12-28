@@ -73,7 +73,7 @@ export function keptKindsOf(reasons: Counts): Map<string, number> {
  * The reasons of kept returns, as `returnsOf` gives them for the same loops: a key with no command counts its reviewers
  * or its kind, one with a command counts that command only.
  */
-export function keptReasonsOf(reasons: Counts): StatsReason[] {
+function keptReasonsOf(reasons: Counts): StatsReason[] {
   const names = new Map<string, number>();
   const commands = new Map<string, number>();
   const add = (counts: Map<string, number>, name: string, count: number): void => {

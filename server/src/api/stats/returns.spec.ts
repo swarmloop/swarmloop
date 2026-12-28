@@ -1,5 +1,5 @@
 import { returnFigures, type Counts } from '../../history/kept-figures/figure-writes';
-import { keptKindsOf, keptReasonsOf, returnsOf } from './returns';
+import { keptKindsOf, returnsOf } from './returns';
 
 type Loop = Parameters<typeof returnFigures>[0];
 
@@ -49,9 +49,12 @@ const LOOPS: Loop[] = [
 
 const KEPT = keptReasonsOfLoops(LOOPS.filter(({ counter }) => counter !== 'merge-watch'));
 
-describe('keptReasonsOf', () => {
+/** The reasons of one quarter row holding these kept counts. */
+const reasonsOf = (reasons: Counts) => returnsOf([{ reasons, ciReturns: {} }]).reasons;
+
+describe('returnsOf reasons of kept counts', () => {
   it('gives the reasons of the kept counts, with the failed commands under the checks', () => {
-    expect(keptReasonsOf(KEPT)).toEqual(REASONS);
+    expect(reasonsOf(KEPT)).toEqual(REASONS);
   });
 
   it('counts a key with a command for that command only', () => {
@@ -61,7 +64,7 @@ describe('keptReasonsOf', () => {
       [JSON.stringify(['checks', 'lint', 'build'])]: 1,
     };
 
-    expect(keptReasonsOf(reasons)).toEqual([
+    expect(reasonsOf(reasons)).toEqual([
       {
         name: 'checks',
         returns: 2,
