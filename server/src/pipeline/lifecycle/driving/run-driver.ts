@@ -23,6 +23,7 @@ import { HopGate } from './hop-gate';
 import { FOLLOWING, HopReads } from './hop-reads';
 import { HopRun } from './hop-run';
 import { HopStats } from './hop-stats';
+import { runInHaltScope, outsideHaltScope } from '../../../core/runtime/halt-scope';
 import { PlannerTurnPass } from '../../planner/turn-pass';
 import type { StartGate } from '../../commands/start-gate';
 import type { SubtaskPort } from '../../subtasks/port';
@@ -80,14 +81,21 @@ export class RunDriver {
 
   /** Drives the run, then tells its parent, if it has one, that this subtask changed. */
   async drive(name: StepName, key: string, options: StepOptions): Promise<PipelineResult> {
-    const wake = await this.subtasks?.leavingKey(key);
-    const opened = wake ? async () => this.subtasks?.notifyParent(key, wake) : undefined;
-    try {
-      if (options.auto !== true) await this.limits?.release(key);
-      return await this.driveSteps(name, key, opened ? { ...options, opened } : options);
-    } finally {
-      await this.subtasks?.notifyParent(key);
-    }
+    return outsideHaltScope(async () => {
+      const wake = await this.subtasks?.leavingKey(key);
+      const opened = wake
+        ? async () =>
+            outsideHaltScope(async () => {
+              await this.subtasks?.notifyParent(key, wake);
+            })
+        : undefined;
+      try {
+        if (options.auto !== true) await this.limits?.release(key);
+        return await this.driveSteps(name, key, opened ? { ...options, opened } : options);
+      } finally {
+        await this.subtasks?.notifyParent(key);
+      }
+    });
   }
 
   /** The drive of a run holds its visit stats from the first read until a step runs; a step that runs for the drive drops them. */
@@ -221,9 +229,13 @@ export class RunDriver {
       const stats = this.held.get(key) ?? new HopStats(this.visits);
       const answerErrors = options.answerErrors ?? (await this.reads.answerErrorsOf(name, hop, stats));
       try {
-        return await step.execute(key, answerErrors ? { ...options, answerErrors } : options, async (run) => {
-          await this.reportRefresh?.refresh(run);
-        });
+        return await runInHaltScope(this.runStop.signal(key), () =>
+          step.execute(key, answerErrors ? { ...options, answerErrors } : options, (run) =>
+            outsideHaltScope(async () => {
+              await this.reportRefresh?.refresh(run);
+            }),
+          ),
+        );
       } finally {
         stats.drop();
       }
@@ -281,16 +293,18 @@ export class RunDriver {
     options: StepOptions,
     busy: (key: string) => Promise<boolean>,
   ): Promise<PipelineResult> {
-    const flagged = flagError(this.registry.get(name), options);
-    if (flagged) return { exitCode: 1, message: flagged };
-    const pathError = targetError(options.path);
-    if (pathError) return { exitCode: 1, message: pathError };
-    const missing = await this.missingInput(name, key, options);
-    if (missing) return { exitCode: 1, message: `${missing} is missing` };
-    if (await busy(key)) return busyResult(key);
-    const unfit = await this.guards.workspaceStop(key, name);
-    if (unfit) return { exitCode: 1, message: unfit };
-    return this.execute(name, key, options);
+    return outsideHaltScope(async () => {
+      const flagged = flagError(this.registry.get(name), options);
+      if (flagged) return { exitCode: 1, message: flagged };
+      const pathError = targetError(options.path);
+      if (pathError) return { exitCode: 1, message: pathError };
+      const missing = await this.missingInput(name, key, options);
+      if (missing) return { exitCode: 1, message: `${missing} is missing` };
+      if (await busy(key)) return busyResult(key);
+      const unfit = await this.guards.workspaceStop(key, name);
+      if (unfit) return { exitCode: 1, message: unfit };
+      return this.execute(name, key, options);
+    });
   }
 }
 

@@ -22,14 +22,17 @@ export function automaticRebase(input: {
   const { ctx, runs, rebase } = input;
   const run = ctx.opened.run;
   return async (ended) => {
-    if (input.halted()) {
+    const cancelled = async () => {
       await input.record?.(null);
       return { ...ended, message: 'automatic rebase cancelled by Stop' };
-    }
+    };
+    if (input.halted()) return cancelled();
     let next: Awaited<ReturnType<typeof rebase.rebase>>;
     try {
       next = await rebase.rebase(run.key, false, false, false, false, input.hostConflict ?? null);
     } catch (error) {
+      // A move cut by the Stop writes no conflict and no wait: it ends as the cancelled move it is.
+      if (input.halted()) return cancelled();
       if (isHostOutage(error)) {
         await runs.change(run.key, (fresh) => {
           writeRunState(fresh, {

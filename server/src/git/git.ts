@@ -4,6 +4,9 @@ import { basename, isAbsolute, join, resolve, sep } from 'path';
 import { rawEnv } from '../config/env/process-env';
 import { startCommandSpan } from '../core/output/step-event-scope';
 import { SwarmloopError } from '../core/errors/swarmloop-error';
+import { haltReason } from '../core/errors/halted-runs';
+import { haltSignal } from '../core/runtime/halt-scope';
+import { subcommand } from '../contract/documents/git-reads';
 import { pushRejectionOfAnyHost } from '../integrations/code-host/rules';
 
 /** What a git call may take. Calls made between steps pass one of these; a call that passes nothing keeps `DEFAULT`. */
@@ -58,11 +61,15 @@ export function gitUnrecorded(args: string[], input?: string): Promise<string> {
   });
 }
 
+/** The subcommands that reach a host. Only these take a halt: local git and cleanup run to the end. */
+const NETWORK_SUBCOMMANDS = new Set(['clone', 'fetch', 'push', 'ls-remote']);
+
 function gitText(args: string[], extra?: NodeJS.ProcessEnv, input?: string, options: GitOptions = {}): Promise<string> {
   const timeout = options.timeoutMs ?? GIT_LIMITS.default;
   const command = withSafeDirectory(args, checkoutRoots());
   const env = extra ? { ...rawEnv(), ...extra } : undefined;
   const directory = directoryArg(args);
+  const halt = NETWORK_SUBCOMMANDS.has(subcommand(args).name) ? haltSignal() : undefined;
   const finish = startCommandSpan({
     actor: 'server',
     repo: directory ? basename(directory) : '',
@@ -80,9 +87,15 @@ function gitText(args: string[], extra?: NodeJS.ProcessEnv, input?: string, opti
         timeout,
         maxBuffer: GIT_OUTPUT_CAP,
         env,
+        signal: halt,
         ...(input === undefined ? {} : { stdio: ['pipe', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'] }),
       },
       (error: unknown, stdout, stderr) => {
+        if (error && halt?.aborted) {
+          finish({ exitCode: null, cancelled: true, output: `${stdout}${stderr}` });
+          fail(haltReason(halt));
+          return;
+        }
         const outcome = commandOutcome(error);
         finish({ ...outcome, output: `${stdout}${stderr}` });
         if (error) {

@@ -27,6 +27,7 @@ import { storedState } from '../../history/run-state';
 import { DocumentRepository } from '../../history/documents/document.repository';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
+import { RunStop } from '../../agent/run/stop';
 
 import { HostUnavailable, SwarmloopError } from '../../core/errors/swarmloop-error';
 
@@ -278,6 +279,21 @@ describe('requirements step', () => {
       const run = await app.get(RunRepository).findRun('PROJ-2');
       expect(run?.status).toBe('waiting');
       expect(JSON.parse(run?.stateReason ?? '{}')).toMatchObject({ code: 'HOST_UNAVAILABLE', retryAt });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('ends a tracker read that fails after a Stop as stopped, not failed', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-halted-read-'));
+    const app = await boot(root, 'http://127.0.0.1:9', 'direct', jest.fn(), jest.fn());
+    try {
+      jest.spyOn(app.get<IssueTracker>(ISSUE_TRACKER), 'fetch').mockImplementation(() => {
+        app.get(RunStop).halt('PROJ-2', { by: 'a person' });
+        return Promise.reject(new Error('the read was cut'));
+      });
+      await app.get(PipelineService).step('requirements', 'PROJ-2', { prompt: 'Build it' });
+      expect((await app.get(RunRepository).findRun('PROJ-2'))?.status).toBe('stopped');
     } finally {
       await app.close();
     }

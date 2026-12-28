@@ -8,6 +8,7 @@ import { withWorktree } from '../../../git/worktree-lock';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { root } from '../../../history/files/run-paths';
+import { haltSignal } from '../../../core/runtime/halt-scope';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { StepKernel } from '../../step-kernel';
 
@@ -24,13 +25,14 @@ export class MergedFilesRecord {
   /**
    * Stores the run's own change in each repository, from the base tip the run recorded to the head that landed. It is
    * the same for a squash, a rebase and a merge commit, whoever made the merge. A change git cannot read, a run with no
-   * recorded base tip or a head nobody reports stores none and leaves a warning; it never throws.
+   * recorded base tip or a head nobody reports stores none and leaves a warning; a halt of the step is thrown.
    */
   async record(run: RunEntity, repos: string[], headOf: (repo: string) => Promise<string>): Promise<void> {
     try {
       const files = await this.changedFiles(run, repos, headOf);
       await this.documents.putDocument(run, ARTIFACTS.mergedFiles.kind, files.join('\n'));
     } catch (error) {
+      haltSignal()?.throwIfAborted();
       this.logger.warn(
         `The files of the merge of ${run.key} were not read: ${error instanceof Error ? error.message : String(error)}`,
       );

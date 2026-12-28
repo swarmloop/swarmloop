@@ -1,4 +1,4 @@
-import { createServer } from 'http';
+import { createServer, type ServerResponse } from 'http';
 import type { AddressInfo } from 'net';
 import { startCatalog } from '../../atlassian.spec-helpers';
 import type { CatalogApp } from '../../atlassian.spec-helpers';
@@ -10,6 +10,8 @@ import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import { SystemClock } from '../../../core/clock';
 import { HostUnavailable } from '../../../core/errors/swarmloop-error';
+import { runInHaltScope } from '../../../core/runtime/halt-scope';
+import { StepStopped } from '../../../agent/run/step-stopped';
 import { instantBackoff } from '../../instant-backoff.spec-helpers';
 import type { SwarmloopEnv } from '../../../config/env/env';
 import type { LinkedPagesService } from '../../linked-pages/linked-pages';
@@ -82,6 +84,73 @@ describe('JiraIssueTracker.ticketKeys', () => {
       expect([...jira.asked].sort()).toEqual(['CVE', 'GPT', 'ISO', 'PROJ', 'SHA', 'UTF']);
     } finally {
       await jira.close();
+    }
+  });
+});
+
+describe('JiraIssueTracker project lookup that two runs share', () => {
+  it('ends the halted run at once and gives the other run the answer of the one lookup', async () => {
+    let arrived!: () => void;
+    const onArrive = new Promise<void>((resolve) => (arrived = resolve));
+    const held: ServerResponse[] = [];
+    const server = createServer((_req, res) => {
+      held.push(res);
+      arrived();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const tracker = trackerWith(configured(base));
+      const halt = new AbortController();
+      const halted = runInHaltScope(halt.signal, () => tracker.ticketKeys('Do PROJ-12'));
+      const other = tracker.ticketKeys('Do PROJ-12');
+      await onArrive;
+      halt.abort(new StepStopped());
+      await expect(halted).rejects.toBeInstanceOf(StepStopped);
+      for (const res of held) {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end('{}');
+      }
+      await expect(other).resolves.toEqual(['PROJ-12']);
+      expect(held).toHaveLength(1);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
+
+describe('JiraIssueTracker reads of linked issues that a halt cuts', () => {
+  it('ends the fetch with the halt when it cuts a linked issue read, instead of leaving that link out', async () => {
+    const halt = new AbortController();
+    const server = createServer((req, res) => {
+      const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+      if (path === '/rest/api/3/issue/PROJ-2') {
+        halt.abort(new StepStopped());
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      if (path === '/rest/api/3/issue/PROJ-1') {
+        res.end(
+          JSON.stringify({
+            key: 'PROJ-1',
+            fields: { summary: 'Ship', issuelinks: [{ outwardIssue: { key: 'PROJ-2' } }] },
+          }),
+        );
+        return;
+      }
+      res.end(path.endsWith('/comment') ? '{"comments":[],"total":0}' : '[]');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const tracker = trackerWith(configured(base));
+      const error: unknown = await runInHaltScope(halt.signal, () => tracker.fetch('PROJ-1', '/tmp/run-PROJ-1')).catch(
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(StepStopped);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 });

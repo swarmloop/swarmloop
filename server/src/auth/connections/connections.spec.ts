@@ -8,6 +8,8 @@ import { ConnectionEntity } from '../../history/accounts/connection-entities';
 import { measureStatements } from '../../testing/query-count.spec-helpers';
 import type { ConnectionsView } from '../../contract/api';
 import { GitAuthError } from '../../core/errors/swarmloop-error';
+import { runInHaltScope } from '../../core/runtime/halt-scope';
+import { StepStopped } from '../../agent/run/step-stopped';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
@@ -405,6 +407,20 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
     expect(tokens).toEqual(['ghu_alice_2', 'ghu_alice_2', 'ghu_alice_2']);
     expect(refreshes()).toBe(1);
     expect((await connections().health('github', 'alice'))?.status).toBe('ok');
+  });
+
+  it('ends a halted caller of a shared refresh at once, and leaves the refresh to the other caller', async () => {
+    await makeApp();
+    await signIn('alice');
+    expect(await connections().tokenFor('github', 'alice')).toBe('ghu_alice_1');
+    app.clock.advance(HOUR - 60 * 1000);
+    const halt = new AbortController();
+    const halted = runInHaltScope(halt.signal, () => connections().tokenFor('github', 'alice'));
+    const other = connections().tokenFor('github', 'alice');
+    halt.abort(new StepStopped());
+    await expect(halted).rejects.toBeInstanceOf(StepStopped);
+    await expect(other).resolves.toBe('ghu_alice_2');
+    expect(fake.seen.filter((call) => call.body.includes('refresh_token'))).toHaveLength(1);
   });
 
   it('marks a revoked connection broken and refuses its runs with GitAuthError until the person reconnects', async () => {

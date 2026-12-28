@@ -4,6 +4,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { runInStepScope } from '../core/output/step-event-scope';
+import { runInHaltScope } from '../core/runtime/halt-scope';
+import { StepStopped } from '../agent/run/step-stopped';
 import type { StepEventDraft } from '../contract/steps/step-events';
 import { authorArgs, commitIdentity, git, gitDetail, gitRaw, withSafeDirectory } from './git';
 
@@ -147,6 +149,32 @@ describe('withSafeDirectory', () => {
   it('does not trust a missing directory', () => {
     const directory = join(checkouts, 'missing');
     expect(withSafeDirectory(['-C', directory, 'status'], [checkouts])).toEqual(['-C', directory, 'status']);
+  });
+});
+
+describe('git calls under a halt', () => {
+  it('ends a network call with the halt and runs a local one inside an aborted scope', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-git-halt-'));
+    await git(['init', '-b', 'main', root]);
+    const halt = new AbortController();
+    halt.abort(new StepStopped());
+
+    await runInHaltScope(halt.signal, async () => {
+      await expect(git(['clone', root, join(root, 'halted-clone')])).rejects.toBeInstanceOf(StepStopped);
+      await expect(git(['-C', root, 'rev-parse', '--git-dir'])).resolves.toBe('.git');
+    });
+  });
+
+  it('ends a clone that the halt reaches just after it starts with the halt, not with the git error', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-git-halt-late-'));
+    await git(['init', '-b', 'main', root]);
+    const halt = new AbortController();
+
+    await runInHaltScope(halt.signal, async () => {
+      const cloning = git(['clone', root, join(root, 'late-clone')]);
+      halt.abort(new StepStopped());
+      await expect(cloning).rejects.toBeInstanceOf(StepStopped);
+    });
   });
 });
 

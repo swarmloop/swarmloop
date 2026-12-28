@@ -1,4 +1,6 @@
 import { FetchFailed, GitCommandFailed, HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error';
+import { runInHaltScope } from '../core/runtime/halt-scope';
+import { StepStopped } from '../agent/run/step-stopped';
 import { withGitHostRetries } from './host-retry';
 
 const clock = { now: () => Date.parse('2026-11-12T10:00:00.000Z'), iso: () => '2026-11-12T10:00:00.000Z' };
@@ -167,5 +169,64 @@ describe('withGitHostRetries', () => {
     const first = await fail(clock.now());
     const second = await fail(clock.now() + 60_000);
     expect(second.retryAt).toBe(first.retryAt);
+  });
+});
+
+describe('withGitHostRetries under a halt', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('ends the retry sleep at once with the halt, with no later try and no host outage', async () => {
+    jest.useFakeTimers();
+    const halt = new AbortController();
+    let calls = 0;
+    const pending = runInHaltScope(halt.signal, () =>
+      withGitHostRetries(
+        remote,
+        clock,
+        () => {
+          calls += 1;
+          return Promise.reject(failing(128));
+        },
+        answered,
+        undefined,
+        { random: () => 1 },
+      ),
+    ).catch((caught: unknown) => caught);
+    // The first try fails and the default retry sleep starts, pending on fake time, before the halt lands.
+    await jest.advanceTimersByTimeAsync(0);
+    halt.abort(new StepStopped());
+    const error = await pending;
+
+    expect(error).toBeInstanceOf(StepStopped);
+    expect(error).not.toBeInstanceOf(HostUnavailable);
+    expect(calls).toBe(1);
+  });
+
+  it('ends the API read that the halt cut with the halt, not with a host outage', async () => {
+    const halt = new AbortController();
+    let calls = 0;
+    const cutRead = () => {
+      halt.abort(new StepStopped());
+      return Promise.reject(new TypeError('fetch failed'));
+    };
+    const error = await runInHaltScope(halt.signal, () =>
+      withGitHostRetries(
+        remote,
+        clock,
+        () => {
+          calls += 1;
+          return Promise.reject(failing(128));
+        },
+        cutRead,
+        undefined,
+        timing,
+      ),
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(StepStopped);
+    expect(error).not.toBeInstanceOf(HostUnavailable);
+    expect(calls).toBe(5);
   });
 });

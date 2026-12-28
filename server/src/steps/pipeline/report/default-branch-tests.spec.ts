@@ -7,6 +7,8 @@ import type { StepContext } from '../../step-core';
 import { git } from '../../../testing/runs.spec-helpers';
 import { defaultBranchTests, testPaths, type DefaultBranchDeps } from './default-branch-tests';
 import { originProject, type Failure } from './report';
+import { StepStopped } from '../../../agent/run/step-stopped';
+import { runInHaltScope } from '../../../core/runtime/halt-scope';
 
 const KEY = 'PROJ-1';
 const TEST_FILE = 'app/login/page.test.ts';
@@ -116,5 +118,24 @@ describe('a test file only the default branch has', () => {
     expect(await defaultBranchTests(w.deps, w.ctx(), [await w.failure(`FAIL ${TEST_FILE}\n`)])).toBeNull();
     expect(await defaultBranchTests(w.deps, w.ctx(), [await w.failure('FAIL app/none.test.ts\n')])).toBeNull();
     expect(await defaultBranchTests(w.deps, w.ctx(), [await w.failure('no test named\n')])).toBeNull();
+  });
+
+  it('ends the default-branch read that a halt of the step cuts with the halt, not as no default branch', async () => {
+    const w = world();
+    const failure = await w.failure(`FAIL ${TEST_FILE}\n`);
+    const halt = new AbortController();
+    const deps: DefaultBranchDeps = {
+      ...w.deps,
+      hosts: () => {
+        halt.abort(new StepStopped());
+        return Promise.reject(new Error('the hosts read was cut'));
+      },
+    };
+
+    const error: unknown = await runInHaltScope(halt.signal, () => defaultBranchTests(deps, w.ctx(), [failure])).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(StepStopped);
   });
 });
