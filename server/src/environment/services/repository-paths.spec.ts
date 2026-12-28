@@ -3,6 +3,7 @@ import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import type { Readable } from 'stream';
 import { git } from '../../testing/git-fixture';
+import type { ServicesFailed } from './failed';
 import { pathKind, withFileTar, withFolderTar, type RepositoryAt } from './repository-paths';
 
 /** The entries of a tar: the name and the text of each file, read from its 512-byte headers. */
@@ -69,6 +70,8 @@ describe('repository paths at a commit', () => {
       await expect(pathKind(repo, 'db', 'missing.txt')).rejects.toThrow(
         `service db did not start:\nmissing.txt is not a file or folder of the repository at ${repo.commit}`,
       );
+      const failure = await pathKind(repo, 'db', 'missing.txt').catch((error: unknown) => error);
+      expect((failure as ServicesFailed).service).toBe('db');
     });
   });
 

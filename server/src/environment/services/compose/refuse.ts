@@ -2,7 +2,7 @@ import { posix } from 'path';
 import { ServicesFailed } from '../failed';
 
 export function refuse(service: string, key: string, reason: string): ServicesFailed {
-  return new ServicesFailed(`service ${service}: "${key}" ${reason}`);
+  return new ServicesFailed(`service ${service}: "${key}" ${reason}`, service);
 }
 
 /** A path with no trailing slash, normalised, so that two spellings of one path compare equal. */
