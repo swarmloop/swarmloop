@@ -149,9 +149,9 @@ describe('CheckNetworks', () => {
       await networks.withNetwork('run-1-implement', 'codex', () => Promise.resolve(), PREFIX);
       const steps = calls.map((call) => call.join(' '));
       const at = (text: string) => steps.findIndex((step) => step === text);
-      expect(at(`rm -f ${dead}-db`)).toBeGreaterThanOrEqual(0);
-      expect(at(`rm -f ${dead}-app`)).toBeGreaterThanOrEqual(0);
-      expect(at(`volume rm ${dead}-clock`)).toBeGreaterThan(at(`rm -f ${dead}-app`));
+      expect(at(`rm -f -v ${dead}-db`)).toBeGreaterThanOrEqual(0);
+      expect(at(`rm -f -v ${dead}-app`)).toBeGreaterThanOrEqual(0);
+      expect(at(`volume rm ${dead}-clock`)).toBeGreaterThan(at(`rm -f -v ${dead}-app`));
       expect(at(`network rm ${dead}`)).toBeGreaterThan(at(`volume rm ${dead}-clock`));
     });
 
@@ -186,7 +186,7 @@ describe('CheckNetworks', () => {
       );
       const removed = calls.filter((call) => call[0] === 'rm' || call[1] === 'rm').map((call) => call.join(' '));
       expect(removed.filter((call) => call.includes(other))).toEqual([]);
-      expect(removed).not.toContain(`rm -f ${live}-db`);
+      expect(removed).not.toContain(`rm -f -v ${live}-db`);
       expect(removed).not.toContain(`volume rm ${live}-clock`);
     });
   });

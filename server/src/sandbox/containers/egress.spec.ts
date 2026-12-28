@@ -280,7 +280,7 @@ describe('Egress', () => {
     };
     const { egress, calls } = setup(state, 1_000, undefined, { policyDir });
     await egress.ensure();
-    expect(calls.filter((call) => call[0] === 'rm')).toHaveLength(1);
+    expect(calls.filter((call) => call[0] === 'rm')).toEqual([['rm', '-f', '-v', EGRESS_CONTAINER]]);
     const runs = calls.filter((call) => call[0] === 'run');
     expect(runs).toHaveLength(1);
     expect(runs[0]).toEqual(

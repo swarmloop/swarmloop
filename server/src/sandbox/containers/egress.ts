@@ -196,7 +196,7 @@ export class Egress {
     if (await this.proxyUp(label)) {
       return;
     }
-    await this.deps.docker(['rm', '-f', EGRESS_CONTAINER]).catch(() => '');
+    await this.deps.docker(['rm', '-f', '-v', EGRESS_CONTAINER]).catch(() => '');
     try {
       await this.deps.docker(args);
       await this.deps.docker(['network', 'connect', 'bridge', EGRESS_CONTAINER]);

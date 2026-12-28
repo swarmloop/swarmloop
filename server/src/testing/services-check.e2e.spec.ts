@@ -183,7 +183,7 @@ describe('a check of a project with services runs beside them, calls one, and le
     );
     expect(created.some((arg) => arg.endsWith(`dst=${posix.dirname(FAKETIME_LIBRARY)},readonly=true`))).toBe(true);
     expect(docker.ran).toContainEqual(['restart', serviceContainer(network, 'db')]);
-    expect(docker.ran).toContainEqual(['rm', '-f', serviceContainer(network, 'db')]);
+    expect(docker.ran).toContainEqual(['rm', '-f', '-v', serviceContainer(network, 'db')]);
     expect(docker.ran).toContainEqual(['volume', 'rm', codeVolume(network, 'db')]);
     expect(docker.ran).toContainEqual(['volume', 'rm', clockVolume(network)]);
     expect(docker.ran).toContainEqual(['volume', 'rm', namedVolume(network, 'pgdata')]);

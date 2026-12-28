@@ -314,10 +314,10 @@ export class ProjectServices {
     };
   }
 
-  /** `docker rm -f` of every service's container; one that was never created, or cannot be removed, is left to the next sweep by label. */
+  /** `docker rm -f -v` of every service's container; one that was never created, or cannot be removed, is left to the next sweep by label. */
   private async removeContainers(network: string, plans: ServicePlan[]): Promise<void> {
     for (const plan of plans) {
-      await this.sandbox.run(['rm', '-f', serviceContainer(network, plan.name)]).catch(() => '');
+      await this.sandbox.run(['rm', '-f', '-v', serviceContainer(network, plan.name)]).catch(() => '');
     }
   }
 
