@@ -1,9 +1,10 @@
 import { posix } from 'path';
 import { isSafeVolumeMount } from '../../../sandbox/launch/args';
-import { SERVICE_NAME } from '../../../sandbox/launch/service-names';
+import { CLOCK_PATH, SERVICE_NAME } from '../../../sandbox/launch/service-names';
 import type { ServicePlan } from '../../../sandbox/launch/service-args';
 import type { ServiceUse } from '../../project/types';
 import { ServicesFailed } from '../failed';
+import { BUILD_KEYS, SERVICE_KEYS, unsupportedKey } from './keys';
 
 /** A mount of a service as `docker-compose config --format json` prints it. */
 interface ComposeVolume {
@@ -16,7 +17,7 @@ interface ComposeVolume {
 /** A secret or config a service uses: a name, or the object with its source and target. */
 type ComposeFileRef = string | { source: string; target?: string };
 
-/** The keys of one service of compose's JSON that the plan reads. Every other key is left out. */
+/** The keys of one service of compose's JSON that the plan reads. compose/keys.ts classifies every other key. */
 export interface ComposeService {
   image?: string;
   build?: { context: string; dockerfile?: string };
@@ -40,6 +41,12 @@ export interface ComposeService {
   volumes?: ComposeVolume[];
   secrets?: ComposeFileRef[];
   configs?: ComposeFileRef[];
+  tmpfs?: string | string[];
+  shm_size?: string | number;
+  init?: boolean;
+  ulimits?: Record<string, number | { soft?: number; hard?: number }>;
+  platform?: string;
+  hostname?: string;
   privileged?: boolean;
   cap_add?: string[];
   devices?: unknown[];
@@ -57,6 +64,7 @@ export interface ComposeProject {
 
 type Plan = ServicePlan;
 type Condition = Plan['dependsOn'][number]['condition'];
+type RuntimeOptions = Pick<Plan, 'tmpfs' | 'shmSize' | 'init' | 'ulimits' | 'platform' | 'hostname'>;
 
 const CONDITIONS: string[] = ['service_started', 'service_healthy', 'service_completed_successfully'];
 
@@ -64,9 +72,14 @@ function refuse(service: string, key: string, reason: string): ServicesFailed {
   return new ServicesFailed(`service ${service}: "${key}" ${reason}`);
 }
 
+/** A path with no trailing slash, normalised, so that two spellings of one path compare equal. */
+function normalPath(path: string): string {
+  return posix.normalize(path).replace(/(?<=.)\/$/, '');
+}
+
 /** The repository path of a path under /work, or null when it is outside. The read mounts the repository at /work. */
 function repositoryPath(path: string): string | null {
-  const normal = posix.normalize(path).replace(/(?<=.)\/$/, '');
+  const normal = normalPath(path);
   if (normal === '/work') {
     return '.';
   }
@@ -90,6 +103,18 @@ function refusePowers(name: string, service: ComposeService): void {
   const [key] = powers.find(([, present]) => present) ?? [];
   if (key !== undefined) {
     throw refuse(name, key, 'is not allowed: a service runs with no added power');
+  }
+}
+
+/** A key with a value that the classification does not take is refused by name: the service's, then its build's. */
+function refuseUnsupported(name: string, service: ComposeService): void {
+  const key = unsupportedKey(service, SERVICE_KEYS);
+  if (key !== undefined) {
+    throw refuse(name, key, 'is not supported');
+  }
+  const buildKey = service.build === undefined ? undefined : unsupportedKey(service.build, BUILD_KEYS);
+  if (buildKey !== undefined) {
+    throw refuse(name, `build.${buildKey}`, 'is not supported');
   }
 }
 
@@ -176,9 +201,32 @@ function assertMountTarget(name: string, key: string, target: string): void {
   }
 }
 
-function volumesOf(name: string, service: ComposeService): Mounts {
+/** The paths the server mounts into a service: the clock directory when it takes the clock, and its code path. */
+function serverPathsOf(extra: ServiceUse): string[] {
+  return [...(extra.clock ? [posix.dirname(CLOCK_PATH)] : []), ...(extra.code === undefined ? [] : [extra.code])];
+}
+
+/** Whether a mount target is one of the server's paths or inside one, so a sibling such as `<code>-data` is not. */
+function isAtServerPath(target: string, served: string[]): boolean {
+  const at = normalPath(target);
+  return served.some((path) => {
+    const root = normalPath(path);
+    return at === root || at.startsWith(root === '/' ? '/' : `${root}/`);
+  });
+}
+
+/** A bind exactly at the code path is the repository folder that fills the copy, so it stays. */
+function fillsCode(volume: ComposeVolume, code: string | undefined): boolean {
+  return volume.type === 'bind' && code !== undefined && normalPath(volume.target) === normalPath(code);
+}
+
+function volumesOf(name: string, service: ComposeService, extra: ServiceUse): Mounts {
+  const served = serverPathsOf(extra);
   const mounts: Mounts = { repoMounts: [], namedVolumes: [] };
   (service.volumes ?? []).forEach((volume, index) => {
+    if (isAtServerPath(volume.target, served) && !fillsCode(volume, extra.code)) {
+      return;
+    }
     const readonly = volume.read_only === true;
     assertMountTarget(name, 'volumes', volume.target);
     if (volume.type === 'bind') {
@@ -187,7 +235,7 @@ function volumesOf(name: string, service: ComposeService): Mounts {
       if (path === null) {
         throw refuse(name, 'volumes', `binds ${source}, which is not a path inside the repository`);
       }
-      mounts.repoMounts.push({ path, target: volume.target, readonly });
+      mounts.repoMounts.push({ path, target: normalPath(volume.target), readonly });
     } else if (volume.type === 'volume') {
       const volumeName = volume.source ?? `anon-${name}-${index}`;
       if (!isSafeVolumeMount(volumeName, '/')) {
@@ -201,24 +249,67 @@ function volumesOf(name: string, service: ComposeService): Mounts {
   return mounts;
 }
 
-/** An in-repository secret or config, as a read-only repository mount at its target. */
+/** An in-repository secret or config, as a read-only repository mount at its target; one at a server path is left out. */
 function fileMounts(
   name: string,
   key: 'secrets' | 'configs',
   service: ComposeService,
   files: Record<string, { file?: string }> | undefined,
+  served: string[],
 ): Plan['repoMounts'] {
-  return (service[key] ?? []).map((ref) => {
+  return (service[key] ?? []).flatMap((ref) => {
     const { source, target } = typeof ref === 'string' ? { source: ref, target: undefined } : ref;
+    const base = key === 'secrets' ? '/run/secrets' : '';
+    const at = target === undefined ? `${base}/${source}` : posix.resolve(base || '/', target);
+    if (isAtServerPath(at, served)) {
+      return [];
+    }
     const path = files?.[source]?.file === undefined ? null : repositoryPath(files[source].file);
     if (path === null) {
       throw refuse(name, key, `names ${source}, which is not a file inside the repository`);
     }
-    const base = key === 'secrets' ? '/run/secrets' : '';
-    const at = target === undefined ? `${base}/${source}` : posix.resolve(base || '/', target);
     assertMountTarget(name, key, at);
-    return { path, target: at, readonly: true };
+    return [{ path, target: at, readonly: true }];
   });
+}
+
+function isSet<T>(value: T | null | undefined): value is T {
+  return value !== undefined && value !== null;
+}
+
+/** The tmpfs entries, one or a list, each `path[:options]`; an entry at a server path is left out, as a mount is. */
+function tmpfsOf(name: string, tmpfs: string | string[], extra: ServiceUse): string[] {
+  const served = serverPathsOf(extra);
+  return [tmpfs].flat().filter((entry) => {
+    const [target = ''] = entry.split(':');
+    if (isAtServerPath(target, served)) {
+      return false;
+    }
+    assertMountTarget(name, 'tmpfs', target);
+    return true;
+  });
+}
+
+/** A number sets both limits of a ulimit; a soft and hard pair sets each, and a limit compose leaves out is zero. */
+function ulimitsOf(ulimits: NonNullable<ComposeService['ulimits']>): NonNullable<Plan['ulimits']> {
+  return Object.entries(ulimits).map(([name, limit]) =>
+    typeof limit === 'number'
+      ? { name, soft: limit, hard: limit }
+      : { name, soft: limit.soft ?? 0, hard: limit.hard ?? 0 },
+  );
+}
+
+/** The keys that map to a plain docker flag and give a service no power. A key that is not set gives nothing. */
+function runtimeOptionsOf(name: string, service: ComposeService, extra: ServiceUse): RuntimeOptions {
+  const { tmpfs, shm_size, init, ulimits, platform, hostname } = service;
+  return {
+    ...(isSet(tmpfs) ? { tmpfs: tmpfsOf(name, tmpfs, extra) } : {}),
+    ...(isSet(shm_size) ? { shmSize: String(shm_size) } : {}),
+    ...(init === true ? { init: true as const } : {}),
+    ...(isSet(ulimits) ? { ulimits: ulimitsOf(ulimits) } : {}),
+    ...(isSet(platform) ? { platform } : {}),
+    ...(isSet(hostname) ? { hostname } : {}),
+  };
 }
 
 function environmentOf(service: ComposeService): Record<string, string> {
@@ -236,9 +327,11 @@ function planOne(name: string, service: ComposeService, extra: ServiceUse, proje
     );
   }
   refusePowers(name, service);
+  refuseUnsupported(name, service);
   const source = sourceOf(name, service, extra);
-  const volumes = volumesOf(name, service);
+  const volumes = volumesOf(name, service, extra);
   const healthcheck = healthcheckOf(service);
+  const served = serverPathsOf(extra);
   return {
     name,
     source,
@@ -247,25 +340,28 @@ function planOne(name: string, service: ComposeService, extra: ServiceUse, proje
     ...(service.entrypoint ? { entrypoint: service.entrypoint } : {}),
     ...(service.user === undefined ? {} : { user: service.user }),
     ...(service.working_dir === undefined ? {} : { workingDir: service.working_dir }),
+    ...runtimeOptionsOf(name, service, extra),
     dependsOn: dependsOn(name, service),
     ...(healthcheck ? { healthcheck } : {}),
     ready: readinessOf(service, healthcheck),
     repoMounts: [
       ...volumes.repoMounts,
-      ...fileMounts(name, 'secrets', service, project.secrets),
-      ...fileMounts(name, 'configs', service, project.configs),
+      ...fileMounts(name, 'secrets', service, project.secrets, served),
+      ...fileMounts(name, 'configs', service, project.configs, served),
     ],
     namedVolumes: volumes.namedVolumes,
-    ...(extra.code === undefined ? {} : { code: extra.code }),
+    ...(extra.code === undefined ? {} : { code: normalPath(extra.code) }),
     ...(extra.clock === undefined ? {} : { clock: extra.clock }),
   };
 }
 
 /**
  * One plan per service of the read, in its order, for the services of `use` and the ones they depend on (planned
- * with no extras). It takes what a service needs to run and leaves out published host ports, networks, restart,
- * container_name and profiles. Powers a service may not have, and mounts from outside the repository, are
- * refused as a ServicesFailed that names the service and the key.
+ * with no extras). It takes what a service needs to run and its plain docker flags, and leaves out published host
+ * ports, networks, restart, container_name, profiles, labels, logging, deploy, pull_policy and `x-` keys. Mounts
+ * at the clock directory or the code path are left out, since the server mounts them. Powers a service may not have,
+ * mounts from outside the repository and any other key with a value are refused as a ServicesFailed that names the
+ * service and the key.
  */
 export function planServices(project: ComposeProject, use: Record<string, ServiceUse>): ServicePlan[] {
   const missing = Object.keys(use).find((name) => project.services[name] === undefined);

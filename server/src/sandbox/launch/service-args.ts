@@ -49,6 +49,14 @@ export interface ServicePlan {
   code?: string;
   /** The service takes the clock file. */
   clock?: boolean;
+  /** tmpfs mounts, each `path[:options]`, one `--tmpfs` each. */
+  tmpfs?: string[];
+  shmSize?: string;
+  /** Run an init process as PID 1; set only when compose says so. */
+  init?: true;
+  ulimits?: { name: string; soft: number; hard: number }[];
+  platform?: string;
+  hostname?: string;
 }
 
 /** What the launch of a service takes from the step or check it serves. */
@@ -79,6 +87,18 @@ function serviceEnvArgs(service: ServicePlan): string[] {
     ...(service.clock ? CLOCK_ENV : []),
   ];
   return env.flatMap((item) => ['--env', `${item.name}=${item.value}`]);
+}
+
+/** The flags of the compose keys that are plain docker flags: each is given only when the plan sets it. */
+function optionArgs(service: ServicePlan): string[] {
+  return [
+    ...(service.tmpfs ?? []).flatMap((mount) => ['--tmpfs', mount]),
+    ...(service.shmSize === undefined ? [] : ['--shm-size', service.shmSize]),
+    ...(service.init ? ['--init'] : []),
+    ...(service.ulimits ?? []).flatMap(({ name, soft, hard }) => ['--ulimit', `${name}=${soft}:${hard}`]),
+    ...(service.platform === undefined ? [] : ['--platform', service.platform]),
+    ...(service.hostname === undefined ? [] : ['--hostname', service.hostname]),
+  ];
 }
 
 /** The health flags of compose's healthcheck. A CMD test is quoted into the shell string `--health-cmd` takes. */
@@ -156,6 +176,7 @@ function serviceArgs(verb: ['run', '-d'] | ['create'], service: ServicePlan, ctx
     ...(service.user === undefined ? [] : ['--user', service.user]),
     ...(service.workingDir === undefined ? [] : ['--workdir', service.workingDir]),
     ...(service.entrypoint === undefined ? [] : ['--entrypoint', service.entrypoint[0] ?? '']),
+    ...optionArgs(service),
     ...healthArgs(service.healthcheck),
     ...serviceEnvArgs(service),
     ...serviceMountArgs(service, ctx),
