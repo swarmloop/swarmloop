@@ -17,6 +17,8 @@ import type { RunStop } from '../../agent/run/stop';
 import type { PlaceKeeper } from '../places/place-keeper';
 import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
 import { assertKey, busyResult, isStep } from '../../core/errors/pipeline-result';
+import type { RunOutcome } from '../../core/errors/run-outcome';
+import { refusedOutcome } from '../../core/errors/run-outcome';
 import { writeRunState } from '../../history/run-state';
 import { reportFailure } from '../../steps/shared/visits/step-failure';
 import { backgroundWork } from '../../core/runtime/background-work';
@@ -64,8 +66,8 @@ export class RunLifecycle implements OnApplicationBootstrap {
     await this.reconciler.start((key) => this.drives.claimed(key));
   }
 
-  async startDetached(key: string, options: StepOptions = {}, only?: StepName): Promise<PipelineResult> {
-    if (this.drives.claimed(key)) return busyResult(key);
+  async startDetached(key: string, options: StepOptions = {}, only?: StepName): Promise<RunOutcome> {
+    if (this.drives.claimed(key)) return refusedOutcome(busyResult(key));
     this.drives.claim(key);
     let started = false;
     try {
@@ -73,7 +75,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
       const refused = await this.refusal(key);
       if (refused) return refused;
       const prepared = await this.prepareDetached(key, options, only);
-      if ('exitCode' in prepared) {
+      if ('kind' in prepared) {
         await this.handBack(key, false);
         return prepared;
       }
@@ -128,7 +130,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
           })
           .finally(() => this.drives.release(key)),
       );
-      return { exitCode: 0, message: `${key} started` };
+      return { kind: 'started' };
     } finally {
       if (!started) this.drives.release(key);
     }
@@ -169,22 +171,22 @@ export class RunLifecycle implements OnApplicationBootstrap {
   }
 
   /** The result of a start refused at once: a key that is no key, or a run another drive holds. */
-  private async refusal(key: string): Promise<PipelineResult | null> {
+  private async refusal(key: string): Promise<RunOutcome | null> {
     const invalid = this.keyError(key);
-    if (invalid) return invalid;
-    return (await this.busy(key, true)) ? busyResult(key) : null;
+    if (invalid) return refusedOutcome(invalid);
+    return (await this.busy(key, true)) ? refusedOutcome(busyResult(key)) : null;
   }
 
   private async prepareDetached(
     key: string,
     options: StepOptions,
     only?: StepName,
-  ): Promise<{ step: StepName } | PipelineResult> {
+  ): Promise<{ step: StepName } | RunOutcome> {
     const existing = await this.runs.findRun(key);
-    if (!only && existing?.status === 'done') return { exitCode: 0, message: `${key} is done` };
+    if (!only && existing?.status === 'done') return { kind: 'done' };
     const step = only ?? existing?.currentStep ?? STEPS[0];
     const validated = await this.validateDetachedStep(key, step, options, existing?.prompt);
-    return typeof validated === 'string' ? { step: validated } : validated;
+    return typeof validated === 'string' ? { step: validated } : refusedOutcome(validated);
   }
 
   private async validateDetachedStep(
@@ -214,7 +216,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
     return step;
   }
 
-  stop(key: string, by?: string): Promise<PipelineResult> {
+  stop(key: string, by?: string): Promise<RunOutcome> {
     return this.stopping.stop(key, by);
   }
 
@@ -223,7 +225,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
   }
 
   /** Replay and a subtask's halt interrupt the running step; neither records a Stop. */
-  stopRunning(key: string, run: RunEntity): Promise<PipelineResult | null> {
+  stopRunning(key: string, run: RunEntity): Promise<{ kind: 'stopped' } | null> {
     return this.running.stopRunning(key, run);
   }
 

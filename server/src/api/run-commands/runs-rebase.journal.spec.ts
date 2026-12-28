@@ -40,7 +40,7 @@ describe('rebase journal', () => {
     const tip = git(tree, ['rev-parse', 'HEAD']);
     const ownBase = git(tree, ['merge-base', 'HEAD', 'main']);
     const base = moveBase(clone, 'base.ts', 'export const base = 1;\n');
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-90 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -76,7 +76,7 @@ describe('rebase journal', () => {
     commitField(b.tree);
     const baseA = moveBase(a.clone, 'base.ts', 'export const base = 1;\n');
     const baseB = moveBase(b.clone, 'field.ts', 'export const field = 2;\n');
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-91 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -111,7 +111,7 @@ describe('rebase journal', () => {
     const { tree, clone } = featureWorktree(root, 'proj-93');
     commitField(tree);
     moveBase(clone, 'base.ts', 'export const base = 1;\n');
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-93 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -132,7 +132,7 @@ describe('rebase journal', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-replay-generation-'));
     const pipeline = {
       startDetached: jest.fn(),
-      replay: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-92 started' }),
+      replay: jest.fn().mockResolvedValue({ kind: 'started' }),
     };
     const app = await seededBoot(root, pipeline);
     try {

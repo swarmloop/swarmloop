@@ -232,7 +232,7 @@ describe('runs api', () => {
     async function bootDone(key: string) {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-rebase-host-'));
       const fixture = featureWorktree(root, key);
-      const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: `${key} started` }) };
+      const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
       const app = await seededBoot(root, pipeline);
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);

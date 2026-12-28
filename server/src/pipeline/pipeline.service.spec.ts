@@ -121,7 +121,7 @@ describe('pipeline service', () => {
       seeded.status = 'waiting';
       seeded.currentStep = 'prepare';
       await storeRun(runs, seeded);
-      const start = jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ exitCode: 0, message: 'started' });
+      const start = jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ kind: 'started' });
       await pipeline.replay('PROJ-67', 'prepare', 'Narrow the scope', { by: 'planner', level: 0 });
       expect(start.mock.calls[0]?.[1]).toMatchObject({ startBy: 'planner', level: 0 });
       await pipeline.replay('PROJ-67', 'prepare', 'Narrow the scope');
@@ -195,7 +195,7 @@ describe('pipeline service', () => {
         at: '2026-01-01T00:00:00.000Z',
         state: 'pending',
       });
-      jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ exitCode: 0, message: 'ok' });
+      jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ kind: 'started' });
 
       await pipeline.replay(part.key, 'plan', 'Start over');
 
@@ -243,7 +243,7 @@ describe('pipeline service', () => {
         state: 'pending',
       });
       const result = await app.get(PipelineService).replay('PROJ-66', 'prepare', 'Narrow the scope');
-      expect(result).toEqual({ exitCode: 1, message: 'gitlab merge request failed' });
+      expect(result).toEqual({ kind: 'refused', message: 'gitlab merge request failed' });
       expect((await runs.findRun('PROJ-66'))?.status).toBe('done');
       expect(await documents.latestBody('PROJ-66', 'answers')).toBeNull();
       expect(await app.get(PlanChatStore).pendingEscalations('PROJ-66')).toHaveLength(1);
@@ -288,7 +288,7 @@ describe('pipeline service', () => {
       jest.spyOn(app.get(CodeReviewStep), 'execute').mockRejectedValue(new Error('boom'));
       const pipeline = app.get(PipelineService);
       const started = await pipeline.startDetached('PROJ-64', { path: root }, 'code-review');
-      expect(started).toEqual({ exitCode: 0, message: 'PROJ-64 started' });
+      expect(started).toEqual({ kind: 'started' });
       await settle();
       expect(error).toHaveBeenCalledWith(expect.stringMatching(/^E-[0-9a-z]{8} PROJ-64 failed: \nError: boom/));
     } finally {
@@ -495,6 +495,60 @@ describe('pipeline service', () => {
       await app.close();
     }
   });
+
+  it('answers a Replay whose drive does not leave in 20 s as stopped, and starts nothing', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-held-'));
+    const app = await boot(root);
+    let finish: () => void = () => undefined;
+    let executing!: () => void;
+    const executionStarted = new Promise<void>((resolve) => {
+      executing = resolve;
+    });
+    try {
+      jest.spyOn(app.get(CodeReviewStep), 'execute').mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            executing();
+            finish = () => resolve({ exitCode: 0, message: 'done' });
+          }),
+      );
+      const runs = app.get(RunRepository);
+      const seeded = await runs.begin('PROJ-69', 'code-review');
+      writeRunState(seeded, { status: 'waiting' });
+      await storeRun(runs, seeded);
+      const pipeline = app.get(PipelineService);
+      await pipeline.startDetached('PROJ-69', { path: root }, 'code-review');
+      await executionStarted;
+      const running = (await runs.findRun('PROJ-69'))!;
+      writeRunState(running, { status: 'running', currentStep: 'code-review', ownerPid: process.pid });
+      await storeRun(runs, running);
+      const start = jest.spyOn(pipeline, 'startDetached');
+      const stopping = new Promise<void>((resolve) => {
+        jest.spyOn(app.get(SandboxService), 'stopRun').mockImplementationOnce(async () => {
+          resolve();
+          return 'gone';
+        });
+      });
+      jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+      let replayed: unknown;
+      try {
+        const replaying = pipeline.replay('PROJ-69', 'prepare', 'Narrow the scope');
+        // The 20 s limit is set once the stop has reached the containers; one advance past it gives up the wait.
+        await stopping;
+        await jest.advanceTimersByTimeAsync(20_200);
+        replayed = await replaying;
+      } finally {
+        jest.useRealTimers();
+      }
+
+      expect(replayed).toEqual({ kind: 'stopped' });
+      expect(start).not.toHaveBeenCalled();
+    } finally {
+      finish();
+      await settle();
+      await app.close();
+    }
+  });
 });
 
 /** A started step runs in the background. Wait for it to release the key before the app closes. */
@@ -524,6 +578,7 @@ async function boot(root: string): Promise<TestingModule> {
     .useValue({
       assertReady: jest.fn().mockResolvedValue(undefined),
       attemptRunning: jest.fn().mockResolvedValue(false),
+      stopRun: jest.fn().mockResolvedValue('gone'),
     })
     .compile();
 }

@@ -35,7 +35,7 @@ const AT_START: [string, Refusal][] = [
     'the start answers already running',
     async (app) =>
       refuseStarts(app, PART, () =>
-        Promise.resolve({ exitCode: 1, message: `${PART} is already running`, code: ERROR_CODES.RUN_BUSY }),
+        Promise.resolve({ kind: 'refused', message: `${PART} is already running`, code: ERROR_CODES.RUN_BUSY }),
       ),
   ],
   [
@@ -126,7 +126,7 @@ describe('a part that is already running when its epic sends it a start', () => 
     const built = await world();
     app = built.app;
     await seedParent(app, [task('a')]);
-    refuseStarts(app, PART, () => Promise.resolve({ exitCode: 1, message: `${PART} is already running here` }));
+    refuseStarts(app, PART, () => Promise.resolve({ kind: 'refused', message: `${PART} is already running here` }));
 
     await pass(app);
 

@@ -32,7 +32,7 @@ describe('a part of a slug run', () => {
 
   it('opens and launches under a key longer than a run id may be', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-part-key-'));
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -58,7 +58,7 @@ describe('a part of a slug run', () => {
 
   it('writes the dependency rows of a subtask to the runs of its depends when it launches', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-part-depends-'));
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -141,7 +141,7 @@ describe('a part of a slug run', () => {
   ])('launches a task: %s', async (_name, refusal, busy) => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-part-busy-'));
     const pipeline = {
-      startDetached: jest.fn().mockResolvedValue({ exitCode: 1, message: 'part is already running', ...refusal }),
+      startDetached: jest.fn().mockResolvedValue({ kind: 'refused', message: 'part is already running', ...refusal }),
     };
     const app = await seededBoot(root, pipeline);
     try {

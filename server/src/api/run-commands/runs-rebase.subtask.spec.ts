@@ -198,7 +198,7 @@ describe('the move of a subtask when the command of its parent runs', () => {
   );
 
   it('moves a part that waits for its merge and starts it on the moved tree', async () => {
-    const startDetached = jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-89 started' });
+    const startDetached = jest.fn().mockResolvedValue({ kind: 'started' });
     const { app, runs, tree } = await rebasedSubtask('proj-89', false, 'waiting', { startDetached });
     try {
       const moved = await app.get(RunRebaseService).rebase('proj-89', true, undefined, false, null, NOTE);
@@ -214,7 +214,7 @@ describe('the move of a subtask when the command of its parent runs', () => {
   it('returns the run as started when its own drive is already in flight: that drive runs on the moved tree', async () => {
     const startDetached = jest
       .fn()
-      .mockResolvedValue({ exitCode: 1, message: 'proj-90 is already running', code: ERROR_CODES.RUN_BUSY });
+      .mockResolvedValue({ kind: 'refused', message: 'proj-90 is already running', code: ERROR_CODES.RUN_BUSY });
     const { app, tree } = await rebasedSubtask('proj-90', false, 'waiting', { startDetached });
     try {
       const moved = await app.get(RunRebaseService).rebase('proj-90', true, undefined, false, null, NOTE);

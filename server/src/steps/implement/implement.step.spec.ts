@@ -248,7 +248,7 @@ describe('implement step', () => {
     });
     await seed(app, 'PROJ-691', 'approve');
     const pipeline = app.get(PipelineService);
-    const detached = jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ exitCode: 0, message: 'started' });
+    const detached = jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ kind: 'started' });
     await pipeline.replay('PROJ-691', 'implement', 'Move real bodies, not re-export facades.');
     const run = (await app.get(RunRepository).findRun('PROJ-691'))!;
     await app.get(DocumentRepository).putDocument(run, 'instructions:plan', 'Unrelated planning instruction');
