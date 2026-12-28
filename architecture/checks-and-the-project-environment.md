@@ -23,11 +23,11 @@ A checks visit first checks that the run's head, with its uncommitted work, merg
 A target that cannot be fetched is named in the visit, and the checks run on the current head.
 
 A check runs:
-- a command with `paths` runs only when the run's change touches its own `paths`, or when the last return named it; a change outside every `paths` list runs no command with `paths`;
+- a command with `paths` runs only when the run's change touches its own `paths`, or when a failed pipeline named it and it has not passed in the run since (a return from the checks step forces nothing); a change outside every `paths` list runs no command with `paths` but those a failed pipeline named and that have not passed since, and the implement step's rerun of failed commands follows the same rule;
 - a command without `paths` covers the whole tree and runs on every change of it, `docs` included;
 - a browser check that keeps state files runs on every visit while the run has a state look, whatever its `paths` and the skips below say;
-- only once per tree: the checks of a repository that already passed on the same tree, image and server revision (`SWARMLOOP_BUILD_REVISION`) are not run again as a whole; a server update ends that whole skip.
-  Within a run, a command that passed earlier on the same files (a command with `paths`: the same files under its `paths`; a command without `paths`: the very same tree this visit starts on), under the same generation, image, command, setup, hosts and services (the services config and the compose file at the visit's tree), and that the last return did not name, is skipped with the reason `passed on these files at <time>`; a command whose start or pass cannot be read runs.
+- only once per tree: the checks of a repository that already passed on the same tree, image and server revision (`SWARMLOOP_BUILD_REVISION`) are not run again as a whole; a server update ends that whole skip, and a repository with a command that a failed pipeline named and that has not passed in the run since is never skipped as a whole.
+  Within a run, a command that passed earlier on the same files (a command with `paths`: the same files under its `paths`; a command without `paths`: the very same tree this visit starts on), under the same generation, image, command, setup, hosts and services (the services config and the compose file at the visit's tree), and that no failed pipeline forces (the rule for a command with `paths` above), is skipped with the reason `passed on these files at <time>`; a command whose start or pass cannot be read runs.
   A pass stored without its services does not count, so its command runs.
 
 A capture of the pages in `screens`:
