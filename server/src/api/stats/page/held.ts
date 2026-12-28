@@ -52,7 +52,7 @@ function spendsOf(change: LiveChange): boolean {
 function movesPeriod(change: LiveChange, rows: Map<string, RunSummary>): boolean {
   if (change.kind === 'loop') return true;
   if (change.kind === 'run' && change.columns.some((column) => MOVING_COLUMNS.includes(column))) return true;
-  return spendsOf(change) && rows.get(change.key)?.state === 'done';
+  return spendsOf(change) && rows.get(change.key)?.status === 'done';
 }
 
 /**
