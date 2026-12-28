@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'path';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
-import { AppConfig } from '../config/env/env';
+import { AppConfig, splitList } from '../config/env/env';
 import { rawEnv } from '../config/env/process-env';
 import { resolveRepoRoot } from '../config/env/repo-root';
 import { Clock, SystemClock } from '../core/clock';
@@ -10,8 +10,10 @@ import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { unlessHalted, untilHalted, untilSignal } from '../core/errors/halted-runs';
 import type { SandboxMount } from '../core/files/sandbox-mount';
-import { agentImage, prepareStateDir, SandboxLaunch, sandboxUserId } from './launch/launch';
-import { startContainer } from './launch/start-container';
+import { agentImage, prepareStateDir, sandboxArgs, SandboxLaunch, sandboxUserId } from './launch/launch';
+import { resolveLaunch, startContainer } from './launch/start-container';
+import { workRootsAt } from './mounts/allowed-path';
+import { emptyWorkPath } from './mounts/empty-work-mount';
 import { attemptRunning, killAttempt, stopRun } from './containers/run-containers';
 import type { DockerRunner } from './containers/run-containers';
 import { Egress, egressMode } from './containers/egress';
@@ -222,7 +224,12 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
         ? await this.acquireEgress(egress, prepared, signal)
         : { launch: prepared, release: () => undefined };
       release = acquired.release;
-      const child = await startContainer(this, acquired.launch, signal, cleanup);
+      const resolved = await resolveLaunch(this, acquired.launch, signal);
+      const env = rawEnv();
+      const root = resolveRepoRoot(env.SWARMLOOP_ROOT, __dirname);
+      const workRoots = workRootsAt(root, env.CHECKOUTS_ROOT, splitList(env.SWARMLOOP_REPOS));
+      const full: SandboxLaunch = { ...resolved, workRoots, emptyWork: emptyWorkPath(root) };
+      const child = await startContainer(this, full, sandboxArgs(full), signal, cleanup);
       child.memoryCapBytes = memoryCapBytes;
       started = this.count(child.containerName, start, held);
       child.once('close', cleanup);
