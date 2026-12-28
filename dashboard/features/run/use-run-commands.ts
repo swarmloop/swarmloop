@@ -72,7 +72,6 @@ export function useRunCommands({
   const watchTaken = (key: string, label: string, taken: CommandTaken, afterEnd?: () => void): void => {
     const line: RunLine = { key, text: `${label} was taken and is still at work; this page shows its end.` };
     setNotice(line);
-    setCommandError(null);
     ended(taken).then(
       () => {
         setNotice((current) => (current === line ? null : current));
@@ -90,6 +89,7 @@ export function useRunCommands({
       return Promise.resolve();
     }
     const key = flow.key;
+    setCommandError(null);
     return stopEndpoint(key).then((answer) => {
       if (isTaken(answer)) {
         watchTaken(key, 'Stop', answer);
@@ -119,6 +119,7 @@ export function useRunCommands({
       return Promise.resolve();
     }
     const key = flow.key;
+    setCommandError(null);
     return rebaseEndpoint(key).then((answer) => {
       if (isTaken(answer)) {
         watchTaken(key, 'Rebase', answer, follow);
@@ -144,6 +145,7 @@ export function useRunCommands({
       return Promise.resolve();
     }
     const run = flow;
+    setCommandError(null);
     return replayStep(run.key, step, {
       prompt,
       phases,
@@ -176,6 +178,7 @@ export function useRunCommands({
       return;
     }
     const run = flow;
+    setCommandError(null);
     resumeEndpoint(run.key)
       .then((answer) => {
         if (isTaken(answer)) {
@@ -198,6 +201,7 @@ export function useRunCommands({
       return Promise.resolve();
     }
     const key = flow.key;
+    setCommandError(null);
     return skipEndpoint(key, taskId).then((answer) => {
       if (isTaken(answer)) {
         watchTaken(key, 'Skip', answer);

@@ -102,6 +102,7 @@ export function useRuns(): {
   }, [running]);
 
   async function removeRun(key: string, onRemoved: () => void): Promise<void> {
+    setRemoveError(null);
     const answer = await deleteRun(key);
     if (!isTaken(answer)) {
       dropRun(key);
@@ -109,7 +110,6 @@ export function useRuns(): {
       return;
     }
     setRemoving((current) => [...current, key]);
-    setRemoveError(null);
     ended(answer).then(
       () => {
         setRemoving((current) => current.filter((item) => item !== key));

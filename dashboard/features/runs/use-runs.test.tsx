@@ -529,4 +529,21 @@ describe('useRuns on a text search that matches an epic through a subtask', () =
     expect(screen.getByText('Run one')).toBeInTheDocument();
     expect(onRemoved).not.toHaveBeenCalled();
   });
+
+  it('clears the error of an earlier taken remove when a new remove is sent', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(listRuns).mockResolvedValue(runsPage([runSummary()], { part: 'active' }));
+    vi.mocked(removeRun)
+      .mockResolvedValueOnce({ taken: true, key: 'run-1', commandId: 'c-1', revision: 1, state: 'working' })
+      .mockReturnValueOnce(new Promise(() => undefined));
+    render(<Probe onRemoved={vi.fn()} />, { wrapper: LiveBridgeProvider });
+    await user.click(await screen.findByRole('button', { name: 'Remove Run one' }));
+    await screen.findByText(/is at work/);
+    act(() => receive('command', { commandId: 'c-1', part: { view: { commandId: 'c-1', type: 'remove', state: 'failed', value: null, error: { message: 'a folder is busy' } } } }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Removing run-1 failed: a folder is busy');
+
+    await user.click(screen.getByRole('button', { name: 'Remove Run one' }));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

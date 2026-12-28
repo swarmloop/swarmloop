@@ -509,4 +509,21 @@ describe('useRunFlow with a command the server took', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Skip failed: the task is merged');
   });
+
+  it('clears the error of an earlier taken resume when a new resume is sent', async () => {
+    vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'failed' }));
+    vi.mocked(resumeRun)
+      .mockResolvedValueOnce({ taken: true, key: 'run-1', commandId: 'c-1', revision: 4, state: 'working' })
+      .mockReturnValueOnce(new Promise(() => undefined));
+    render(<CommandProbe runKey="run-1" />, { wrapper: LiveBridgeProvider });
+    await screen.findByText('status: failed');
+    act(() => screen.getByRole('button', { name: 'resume' }).click());
+    await screen.findByText(/still at work/);
+    act(() => receive('command', { commandId: 'c-1', part: { view: ended('c-1', 'failed', 'the step refuses') } }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Resume failed: the step refuses');
+
+    act(() => screen.getByRole('button', { name: 'resume' }).click());
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });
