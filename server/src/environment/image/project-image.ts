@@ -300,15 +300,21 @@ async function objectId(
   }
 }
 
+/** The value of a variable as the image sets it, or undefined when the image does not set it. A docker or parse error is thrown. */
+export async function imageEnv(docker: DockerRunner, image: string, name: string): Promise<string | undefined> {
+  const raw = await docker(['image', 'inspect', '--format', '{{json .Config.Env}}', image]);
+  const env = JSON.parse(raw.trim() || '[]') as unknown;
+  const prefix = `${name}=`;
+  const found = Array.isArray(env)
+    ? env.find((item): item is string => typeof item === 'string' && item.startsWith(prefix))
+    : undefined;
+  return found?.slice(prefix.length);
+}
+
 /** PATH as the image sets it, so its own tools stay where the image put them. */
 export async function imagePath(docker: DockerRunner, image: string): Promise<string> {
   try {
-    const raw = await docker(['image', 'inspect', '--format', '{{json .Config.Env}}', image]);
-    const env = JSON.parse(raw.trim() || '[]') as unknown;
-    const found = Array.isArray(env)
-      ? env.find((item): item is string => typeof item === 'string' && item.startsWith('PATH='))
-      : undefined;
-    const path = found?.slice('PATH='.length) ?? '';
+    const path = (await imageEnv(docker, image, 'PATH')) ?? '';
     return /^[A-Za-z0-9_./:-]+$/.test(path) ? path : DEFAULT_PATH;
   } catch {
     return DEFAULT_PATH;

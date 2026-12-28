@@ -292,5 +292,5 @@ A test changes a service's code by editing the copy and restarting the service.
 ### The clock
 
 `/swarmloop/clock/now` starts at `SWARMLOOP_NOW`, in the form `@YYYY-MM-DD HH:MM:SS`.
-The project's container writes it, and a service with `clock` reads it through libfaketime, with no change to its image.
+The project's container writes it, and a service with `clock` reads it through the faketime library of its own image: its Dockerfile installs the faketime package of its own distribution and sets `LD_PRELOAD`, and a `clock` service with no `LD_PRELOAD` in its image or compose file is refused.
 A program that does not take its time from the C library is not moved by it: a Go program, or a legacy that takes its time from its database.

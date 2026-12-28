@@ -19,7 +19,6 @@ import { CheckNetworks, type CheckNetwork } from '../../sandbox/containers/check
 import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { containerSampler } from '../../sandbox/containers/container-sampler';
 import { RENDER_PROXY_IP } from '../../sandbox/containers/egress';
-import { FaketimeVolume } from '../../sandbox/images/faketime-volume';
 import { imageName } from '../../sandbox/images/image-resolver';
 import { ServiceVolumes } from '../../sandbox/images/service-volumes';
 import { sandboxUserId, type ProjectLaunch } from '../../sandbox/launch/launch';
@@ -45,7 +44,7 @@ import { imagesOf } from './compose/images';
 import { planServices } from './compose/plan';
 import { readCompose } from './compose/read';
 import { copyFilesIn } from './copy-in';
-import { failingAs, ServicesFailed } from './failed';
+import { ServicesFailed } from './failed';
 import { mountsOf, createVolumes } from './mounts';
 import type { RepositoryAt } from './repository-paths';
 import { startServices } from './service-start';
@@ -105,7 +104,6 @@ class Teardown {
 export class ProjectServices {
   private readonly logger = new Logger(ProjectServices.name);
   private readonly toolsImage = imageName('service-tools');
-  private readonly faketime: FaketimeVolume;
 
   constructor(
     private readonly sandbox: SandboxService,
@@ -117,9 +115,7 @@ export class ProjectServices {
     private readonly clock: Clock,
     private readonly keptNeeds: KeptNeedsRepository,
     @Optional() private readonly pause: (ms: number) => Promise<void> = delay,
-  ) {
-    this.faketime = new FaketimeVolume((args, timeoutMs) => this.sandbox.run(args, timeoutMs), this.toolsImage);
-  }
+  ) {}
 
   /**
    * Runs `use` with the services started on `network`, the network of a check. With no services it calls `use(undefined)`
@@ -206,8 +202,6 @@ export class ProjectServices {
       plans,
       repo,
     );
-    const clocked = plans.find((plan) => plan.clock);
-    const faketimeVolume = clocked ? await failingAs(clocked.name, () => this.faketime.ensure()) : '';
     const volumes = new ServiceVolumes({
       docker: (args, timeoutMs) => this.sandbox.run(args, timeoutMs),
       spawn: (args) => this.sandbox.spawnDocker(args),
@@ -231,7 +225,6 @@ export class ProjectServices {
       runKey: input.key,
       step: input.step,
       attemptId: input.attemptId,
-      faketimeVolume,
       served,
     });
     await startServices(

@@ -102,4 +102,4 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A repository folder that a service mounts is a volume filled from the commit under test, and a single file is copied into the created container from it, so no host path reaches a service.
   A named volume of the compose file is empty and new each time.
   The clock file `/swarmloop/clock/now` starts at `SWARMLOOP_NOW` in its own volume, which the project's container writes and a service with `clock` reads.
-  libfaketime reaches a service from a read-only volume that the server fills once from the `service-tools` image, as the agent's CLI is filled from its image, so no service's image is changed.
+  The library that moves a service's clock comes from the service's own image, which its Dockerfile installs and preloads, so the server adds no library, volume or mount for it.

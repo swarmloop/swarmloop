@@ -533,7 +533,6 @@ describe('planServices', () => {
       runKey: 'PROJ-1',
       step: 'implement',
       attemptId: 'attempt-1',
-      faketimeVolume: 'swarmloop-faketime-0123456789ab',
       served: { cpuSlice: null, cpuShares: 1024 },
     });
     const plans = planServices(LEGACY, { legacy: { code: '/var/www', clock: true }, nginx: {} });
@@ -603,7 +602,6 @@ describe('planServices', () => {
       runKey: 'PROJ-1',
       step: 'implement',
       attemptId: 'attempt-1',
-      faketimeVolume: 'swarmloop-faketime-0123456789ab',
       served: { cpuSlice: null, cpuShares: 1024 },
     };
     const api = {

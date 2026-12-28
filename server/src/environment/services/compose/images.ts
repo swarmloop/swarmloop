@@ -1,5 +1,5 @@
 import { basename } from 'path';
-import { type BuildContext, type BuildOptions, resolveProjectImage } from '../../image/project-image';
+import { type BuildContext, type BuildOptions, imageEnv, resolveProjectImage } from '../../image/project-image';
 import type { DockerRunner } from '../../../sandbox/sandbox.service';
 import type { BuildSource, ServiceBuild, ServicePlan } from '../../../sandbox/launch/service-args';
 import { ServicesFailed } from '../failed';
@@ -30,15 +30,39 @@ function reason(error: unknown): string {
  * carries the service's name, so it never evicts a tag of the project's own image.
  */
 export async function serviceImage(deps: ServiceImageDeps, plan: ServicePlan, repo: RepositoryAt): Promise<string> {
-  const { source } = plan;
-  try {
-    if ('image' in source) {
-      return await pulledImage(deps, source.image, plan.platform);
-    }
-    return await builtImage(deps, plan, source.build, repo);
-  } catch (error) {
+  const image = await resolvedImage(deps, plan, repo).catch((error: unknown) => {
     throw new ServicesFailed(`service ${plan.name} did not build:\n${reason(error)}`);
+  });
+  if (plan.clock) {
+    await requirePreload(deps, plan, image);
   }
+  return image;
+}
+
+function resolvedImage(deps: ServiceImageDeps, plan: ServicePlan, repo: RepositoryAt): Promise<string> {
+  const { source } = plan;
+  return 'image' in source
+    ? pulledImage(deps, source.image, plan.platform)
+    : builtImage(deps, plan, source.build, repo);
+}
+
+/**
+ * A `clock` service preloads the faketime library its image installs. LD_PRELOAD is the compose environment's when
+ * compose sets it, else the image's; the image is inspected only when compose does not set it.
+ */
+async function requirePreload(deps: ServiceImageDeps, plan: ServicePlan, image: string): Promise<void> {
+  const preload = plan.environment.LD_PRELOAD ?? (await imagePreload(deps, plan.name, image));
+  if (!preload) {
+    throw new ServicesFailed(
+      `service ${plan.name}: \`clock\` needs LD_PRELOAD, so the service's Dockerfile installs the faketime package of its own distribution and preloads it`,
+    );
+  }
+}
+
+async function imagePreload(deps: ServiceImageDeps, name: string, image: string): Promise<string | undefined> {
+  return imageEnv(deps.docker, image, 'LD_PRELOAD').catch((error: unknown) => {
+    throw new ServicesFailed(`service ${name}: its image could not be inspected for LD_PRELOAD:\n${reason(error)}`);
+  });
 }
 
 /** The image is pulled when docker does not have it, and again when the local one is of another platform. */
