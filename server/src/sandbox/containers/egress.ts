@@ -1,8 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { chownSync, mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
+import { untilSignal } from '../../core/errors/halted-runs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import { haltSignal } from '../../core/runtime/halt-scope';
 import { imageMissing, imageName } from '../images/image-resolver';
 import { dropExpired, removePolicyFile, writeAddressLease, writeDoorFile, type LeaseFiles } from './leases/lease-files';
 import { RenderLeases } from './leases/render-leases';
@@ -94,14 +96,17 @@ export class Egress {
     this.renderLeases = new RenderLeases({ dir: deps.policyDir, address: RENDER_PROXY_IP, ports: LEASE_PORTS });
   }
 
-  /** Checked before every lease, so a proxy that was removed or stopped comes back for the next step. */
-  ensure(): Promise<void> {
+  /**
+   * Checked before every lease, so a proxy that was removed or stopped comes back for the next step. The setup is shared
+   * and goes on when a caller's signal aborts; only this caller stops waiting for it.
+   */
+  ensure(signal?: AbortSignal): Promise<void> {
     this.ready ??= this.setUp()
       .then(() => this.joinRenderNetwork())
       .finally(() => {
         this.ready = null;
       });
-    return this.ready;
+    return untilSignal(this.ready, signal);
   }
 
   /** A free address with its policy written before the container exists, so the first request already has it. */
@@ -115,9 +120,12 @@ export class Egress {
    * The door of one check network: the proxy's address on it (`door`) leads to the browser at the given address,
    * written as host:port, until released or expired.
    */
-  async openCdpDoor(door: { door: string; target: string }): Promise<{ release: () => void }> {
-    await this.ensure();
-    await this.dropStale();
+  async openCdpDoor(
+    door: { door: string; target: string },
+    signal: AbortSignal | undefined = haltSignal(),
+  ): Promise<{ release: () => void }> {
+    await this.ensure(signal);
+    await untilSignal(this.dropStale(), signal);
     return writeDoorFile(this.files(), 'cdp-', door.door, door.target, this.deps.now(), POLICY_TTL_MS);
   }
 
@@ -125,26 +133,33 @@ export class Egress {
    * The call door of one step's or check's network: the proxy's address on it (`door`) leads to the handler of that
    * call's services at the given address, written as host:port, until released or expired.
    */
-  async openServiceDoor(door: { door: string; target: string }): Promise<{ release: () => void }> {
-    await this.ensure();
-    await this.dropStale();
+  async openServiceDoor(
+    door: { door: string; target: string },
+    signal: AbortSignal | undefined = haltSignal(),
+  ): Promise<{ release: () => void }> {
+    await this.ensure(signal);
+    await untilSignal(this.dropStale(), signal);
     return writeDoorFile(this.files(), 'call-', door.door, door.target, this.deps.now(), POLICY_TTL_MS);
   }
 
   /**
    * A lease for a client with no address of its own, such as the renderer's browser, keyed by a port of the proxy on the
-   * render network: the proxy URL to give the browser context. Waits while every port is held. The proxy logs each
-   * request of the lease; release returns that log and removes the lease. The lease carries the render's font files
-   * (`fonts`, server-side paths): the proxy answers a request for one from the lease's copy, and release removes it.
+   * render network: the proxy URL to give the browser context. Waits while every port is held, and a halt ends that
+   * wait. The proxy logs each request of the lease; release returns that log and removes the lease. The lease carries
+   * the render's font files (`fonts`, server-side paths): the proxy answers a request for one from the lease's copy, and
+   * release removes it.
    */
-  async leasePort(policy: {
-    hosts: string[];
-    run: string;
-    fonts?: string[];
-  }): Promise<{ proxy: string; release: () => string }> {
-    await this.ensure();
-    await this.dropStale();
-    return this.renderLeases.lease(this.files(), policy, this.deps.now(), POLICY_TTL_MS);
+  async leasePort(
+    policy: {
+      hosts: string[];
+      run: string;
+      fonts?: string[];
+    },
+    signal: AbortSignal | undefined = haltSignal(),
+  ): Promise<{ proxy: string; release: () => string }> {
+    await this.ensure(signal);
+    await untilSignal(this.dropStale(), signal);
+    return this.renderLeases.lease(this.files(), policy, this.deps.now(), POLICY_TTL_MS, signal);
   }
 
   private files(): LeaseFiles {

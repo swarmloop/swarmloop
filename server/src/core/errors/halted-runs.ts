@@ -19,6 +19,22 @@ export function untilSignal<T>(promise: Promise<T>, signal: AbortSignal | undefi
   return signal ? untilHalted(promise, signal) : promise;
 }
 
+/**
+ * Waits for a start that a halt may end. When the halt ends the wait first, the start that arrives later is given back
+ * with `drop`, so nothing it acquired stays held. The start itself is not cancelled.
+ */
+export function untilStartedOrHalted<T>(
+  pending: Promise<T>,
+  signal: AbortSignal | undefined,
+  drop: (late: T) => unknown,
+): Promise<T> {
+  if (!signal) return pending;
+  return untilHalted(pending, signal).catch((error: unknown) => {
+    if (signal.aborted) void pending.then(drop, () => undefined);
+    throw error;
+  });
+}
+
 /** A catch for a wait that may fail because its signal aborted: a failure that came during the abort is the halt's reason, not the failure it caused. */
 export function unlessHalted(signal: AbortSignal | undefined): (error: unknown) => never {
   return (error) => {

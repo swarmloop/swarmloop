@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, stat
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { settleAfterHalt } from '../../testing/halt-clock.spec-helpers';
 import { callDoorFile } from '../launch/service-names';
 import { egressEnv } from './proxy/egress-env';
 import {
@@ -512,6 +513,48 @@ describe('Egress', () => {
     held[5]?.release();
     await waiting;
     expect(resolved).toBe(`http://${RENDER_PROXY_IP}:${3200 + 5}`);
+  });
+
+  it('a halt while waiting for a port leaves the queue, so the next release goes to the next caller', async () => {
+    jest.useFakeTimers();
+    try {
+      const { egress } = setup({ image: 'sha256:abc' });
+      const held = await Promise.all(Array.from({ length: 32 }, () => egress.leasePort({ hosts: [], run: 'r' })));
+      const halt = new AbortController();
+      const reason = new Error('halted');
+      const waiting = egress.leasePort({ hosts: [], run: 'r' }, halt.signal);
+      const { value } = await settleAfterHalt(halt, reason, waiting);
+      expect(value).toBe(reason);
+      held[5]?.release();
+      expect((await egress.leasePort({ hosts: [], run: 'r' })).proxy).toBe(`http://${RENDER_PROXY_IP}:${3200 + 5}`);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a halt during the listening wait leaves, and the shared setup goes on for the caller without a halt', async () => {
+    jest.useFakeTimers();
+    try {
+      const state: State = { image: 'sha256:abc' };
+      const { egress, docker, policyDir } = setup(state);
+      const answer = docker.getMockImplementation();
+      let listens = false;
+      docker.mockImplementation((args: string[]) =>
+        args[0] === 'logs' && !listens ? Promise.resolve('') : (answer?.(args) ?? Promise.resolve('')),
+      );
+      const halt = new AbortController();
+      const reason = new Error('halted');
+      const halted = egress.leasePort({ hosts: [], run: 'run-1' }, halt.signal);
+      const other = egress.leasePort({ hosts: [], run: 'run-2' });
+      const { value } = await settleAfterHalt(halt, reason, halted);
+      expect(value).toBe(reason);
+      expect(readdirSync(policyDir)).toEqual([]);
+      listens = true;
+      await jest.advanceTimersByTimeAsync(1_000);
+      expect((await other).proxy).toBe(`http://${RENDER_PROXY_IP}:3200`);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('removes the port leases an earlier server left when it starts, and keeps an address policy', async () => {

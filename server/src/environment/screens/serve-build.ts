@@ -29,6 +29,8 @@ export interface ServeBuildDeps {
   halted: (key: string) => boolean;
   /** Set by a check that serves its own app: the number and cores of its place, which the build and the serve containers run on. A capture holds none. */
   checkPlace?: { place: number; cpuSlice: CpuSlice | null };
+  /** The halt signal of the run: a halt ends the build's wait and removes its container. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -41,14 +43,14 @@ export async function buildBeforeServe(
   deps: ServeBuildDeps,
   unit: string,
 ): Promise<{ ok: true; note?: string } | { ok: false; log: string }> {
-  const { root, clock, sandbox, input, screens } = deps;
+  const { root, clock, sandbox, input, screens, signal } = deps;
   if (screens.build === undefined) {
     return { ok: true };
   }
   const step = `${input.step}-screens-build`;
   const file = runLogPath(root, input.key, `${step}-${deps.round}`);
   const done = await runShell(
-    { root, clock, sandbox, halted: deps.halted },
+    { root, clock, sandbox, halted: deps.halted, signal: signal && (() => signal) },
     { ...input, step, env: undefined, network: undefined },
     deps.launch,
     screens.build,
@@ -59,6 +61,7 @@ export async function buildBeforeServe(
     deps.checkPlace?.place,
     deps.checkPlace?.cpuSlice,
   ).catch(async (error: unknown) => {
+    signal?.throwIfAborted();
     throw await dockerFailure(() => sandbox.assertReady(input.runtime), `docker run ${deps.launch.image}`, error);
   });
   if (done.exitCode === 0) {

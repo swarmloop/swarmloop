@@ -1,4 +1,5 @@
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { untilSignal } from '../../core/errors/halted-runs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { CHECK_NETWORK_PATTERN, CheckNetworks } from './check-network';
 import { EGRESS_CONTAINER, type Egress } from './egress';
@@ -25,14 +26,14 @@ function setup(
     }
     return Promise.resolve('');
   });
-  const ensure = jest.fn(() => {
+  const ensure = jest.fn((_signal?: AbortSignal) => {
     events.push('ensure');
     return Promise.resolve();
   });
   const egress = options.egress === false ? null : ({ ensure } as unknown as Egress);
   const outage = new SwarmloopError('docker is not running', { code: ERROR_CODES.DOCKER_UNAVAILABLE });
   const ready = () => (options.down ? Promise.reject(outage) : Promise.resolve());
-  return { networks: new CheckNetworks({ docker, egress: () => egress, ready }), calls, events, docker };
+  return { networks: new CheckNetworks({ docker, egress: () => egress, ready }), calls, events, docker, ensure };
 }
 
 describe('CheckNetworks', () => {
@@ -222,6 +223,46 @@ describe('CheckNetworks', () => {
     const { networks, docker } = setup({ egress: false });
     await expect(networks.withNetwork('run-1', 'codex', () => Promise.resolve())).rejects.toThrow('egress proxy');
     expect(docker).not.toHaveBeenCalled();
+  });
+
+  it('a halt while the proxy is not ready leaves before any network exists', async () => {
+    const { networks, calls, ensure } = setup();
+    ensure.mockImplementation((signal?: AbortSignal) => untilSignal(new Promise<void>(() => undefined), signal));
+    const halt = new AbortController();
+    const reason = new Error('halted');
+    const pending = networks.withNetwork('run-1', 'codex', () => Promise.resolve(), undefined, halt.signal);
+    halt.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+    expect(calls.some((call) => call[1] === 'create')).toBe(false);
+  });
+
+  it('a halt during connect drops the created network and never starts the call', async () => {
+    const { networks, calls, docker } = setup();
+    let onConnect: () => void = () => undefined;
+    const connectStarted = new Promise<void>((resolve) => (onConnect = resolve));
+    let finishConnect: () => void = () => undefined;
+    const connectDone = new Promise<string>((resolve) => (finishConnect = () => resolve('')));
+    docker.mockImplementation((args: string[]) => {
+      calls.push(args);
+      if (args[1] === 'connect') {
+        onConnect();
+        return connectDone;
+      }
+      return Promise.resolve('');
+    });
+    const halt = new AbortController();
+    const reason = new Error('halted');
+    const use = jest.fn(() => Promise.resolve());
+    const pending = networks
+      .withNetwork('run-1', 'codex', use, undefined, halt.signal)
+      .catch((error: unknown) => error);
+    await connectStarted;
+    halt.abort(reason);
+    finishConnect();
+    expect(await pending).toBe(reason);
+    expect(use).not.toHaveBeenCalled();
+    const name = calls.find((call) => call[1] === 'create')?.[3];
+    expect(calls).toContainEqual(['network', 'rm', name]);
   });
 
   describe.each([
