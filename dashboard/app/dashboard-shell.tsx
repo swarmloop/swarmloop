@@ -3,10 +3,11 @@
 import type { ReactElement } from 'react';
 import type { Route } from 'next';
 import { usePathname, useRouter } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Drawer from '@mui/material/Drawer';
 import Toolbar from '@mui/material/Toolbar';
+import Typography from '@mui/material/Typography';
 import type { RunSummary } from '@contract/api';
 import { MilestonePanel } from '../features/backlogs';
 import { usePhone } from '../lib/appearance/use-phone';
@@ -75,7 +76,7 @@ function DashboardFrame({
   const pathname = usePathname();
   const router = useRouter();
   const list = useRuns();
-  const { now, error, retry, connected, removeRun } = list;
+  const { now, error, retry, connected, removeRun, removeNotice, removeError } = list;
   const { showList } = useLiveActions();
   const openNewRun = useNewRun();
   const { contentRef, minHeight, hold } = usePageHold();
@@ -83,6 +84,11 @@ function DashboardFrame({
   const [pendingRemove, setPendingRemove] = useState<RunSummary | null>(null);
   const matched = pathname.match(/^\/runs\/([^/]+)/)?.[1] ?? '';
   const selected = decodePart(matched);
+  // A removal that ends after a while leaves the page of the run it removed only if that run is still the one open.
+  const selectedNow = useRef(selected);
+  useEffect(() => {
+    selectedNow.current = selected;
+  }, [selected]);
 
   const onBacklogs = /^\/backlogs(\/|$)/.test(pathname);
   const phone = usePhone();
@@ -95,10 +101,12 @@ function DashboardFrame({
     if (!pendingRemove) {
       return;
     }
-    await removeRun(pendingRemove.key);
-    if (selected === pendingRemove.key) {
-      router.push('/');
-    }
+    const key = pendingRemove.key;
+    await removeRun(key, () => {
+      if (selectedNow.current === key) {
+        router.push('/');
+      }
+    });
   }
 
   function openRun(key: string): void {
@@ -144,6 +152,16 @@ function DashboardFrame({
             <MainNav />
             <ReadinessStatus />
           </Box>
+        ) : null}
+        {removeNotice ? (
+          <Typography variant="body2" sx={{ px: 2, py: 1 }}>
+            {removeNotice}
+          </Typography>
+        ) : null}
+        {removeError ? (
+          <Typography color="error" variant="body2" role="alert" sx={{ px: 2, py: 1 }}>
+            {removeError}
+          </Typography>
         ) : null}
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {onBacklogs ? (

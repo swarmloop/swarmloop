@@ -8,7 +8,7 @@ import { isLogPart, mergeSamples } from '../contract/views/live-parts';
 import type { BacklogChange, LiveChange } from './change';
 import { outsideHaltScope } from '../core/runtime/halt-scope';
 
-/** A command of no run that ended, with the login it belongs to. */
+/** A command that ended, with the login it belongs to. */
 export interface EndedCommand {
   actor: string | null;
   view: CommandView;
@@ -95,7 +95,7 @@ export class LiveHub {
     this.events.emit('backlog', entry);
   }
 
-  /** A command of no run has ended. */
+  /** A command has ended: its actor's sockets get its view. */
   commandEnded(entry: EndedCommand): void {
     this.events.emit('command', entry);
   }

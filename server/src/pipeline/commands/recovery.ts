@@ -11,7 +11,7 @@ const STOP_OVERTAKES = new Set<string>(['replay', 'skip', 'resume']);
 
 /**
  * Settles the commands a dead process left behind and runs the accepted ones again. It is built by `CommandService`,
- * which passes the scheduling and the tell of an ended command of no run.
+ * which passes the scheduling and the tell of an ended command.
  */
 export class CommandRecovery {
   constructor(
@@ -69,12 +69,11 @@ export class CommandRecovery {
     }
     const key = await this.commands.keyOf(command);
     const run = key ? await this.runs.findRun(key) : null;
-    if (!overtaken && run?.status === 'done') {
-      await this.commands.finish(command.id, 'succeeded', { value: null });
-    } else {
-      const message = overtaken ? 'overtaken by a Stop' : 'server restarted';
-      await this.commands.finish(command.id, 'failed', { error: { message } });
-    }
+    const succeeded = !overtaken && run?.status === 'done';
+    const message = overtaken ? 'overtaken by a Stop' : 'server restarted';
+    const result = succeeded ? { value: null } : { error: { message } };
+    await this.commands.finish(command.id, succeeded ? 'succeeded' : 'failed', result);
+    this.tellEnded(command, succeeded ? 'succeeded' : 'failed', result);
     if (key) this.runs.notify(key);
   }
 

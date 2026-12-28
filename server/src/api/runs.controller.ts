@@ -47,20 +47,21 @@ import {
   type RunsPage,
   type RunsQuery,
 } from '../contract/views/run-list';
-import type { CommandInput, CommandReceipt } from '../contract/commands/command';
+import type { CommandInput, CommandTaken } from '../contract/commands/command';
+import { isTaken } from '../contract/commands/command';
 import type { AgentCallTextsView } from '../contract/steps/agent-call';
 import type { RawLogPage } from '../contract/readable-log/raw-page';
 import type { StepEventPage } from '../contract/steps/step-events';
 import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { CommandService } from '../pipeline/commands/command.service';
 import type { ReplayPayload } from './run-commands/command-handlers';
-import { dispatchCommand } from './run-commands/run-command-dispatch';
+import { acceptedWhenTaken, dispatchCommand, type DispatchAnswer } from './run-commands/run-command-dispatch';
 import { RunCommandsService } from './run-commands/run-commands.service';
 import { RunQueriesService } from './run-queries/run-queries.service';
 
-/** A started run is accepted; anything else the run answers with is OK. */
-export function httpStatus(result: RunRef): number {
-  return result.status === 'started' ? 202 : 200;
+/** A started run and a taken command are accepted; anything else the run answers with is OK. */
+export function httpStatus(result: RunRef | CommandTaken): number {
+  return isTaken(result) || result.status === 'started' ? 202 : 200;
 }
 
 @Controller()
@@ -162,7 +163,7 @@ export class RunsController {
     @Body(input(createRunBody)) body: CreateRunBody,
     @Res({ passthrough: true }) response: { status(code: number): void },
     @Actor() actor: string | null,
-  ): Promise<RunRef & CommandReceipt> {
+  ): Promise<DispatchAnswer<RunRef>> {
     const settings = actor ? await this.settings.read(actor) : null;
     const plan = await this.runs.plan(body, actor);
     const result = await dispatchCommand<RunRef>(
@@ -174,6 +175,7 @@ export class RunsController {
       {
         create: { targetPath: null, startedBy: actor, agents: settings?.agents ?? null },
         expectedRevision: body.expectedRevision,
+        actor,
       },
     );
     response.status(httpStatus(result));
@@ -181,16 +183,23 @@ export class RunsController {
   }
 
   @Post('runs/:key/answers')
-  answers(
+  async answers(
     @Param('key', input(keyParam)) key: string,
     @Body(input(answersBody)) body: AnswersBody,
+    @Res({ passthrough: true }) response: { status(code: number): void },
     @Headers('idempotency-key') idempotencyKey?: string,
     @Actor() actor?: string | null,
-  ): Promise<FlowView & CommandReceipt> {
-    return dispatchCommand(this.commands, 'answer', key, { answers: body.answers, source: 'person' }, idempotencyKey, {
-      expectedRevision: body.expectedRevision,
-      actor,
-    });
+  ): Promise<DispatchAnswer<FlowView>> {
+    const result = await dispatchCommand<FlowView>(
+      this.commands,
+      'answer',
+      key,
+      { answers: body.answers, source: 'person' },
+      idempotencyKey,
+      { expectedRevision: body.expectedRevision, actor },
+    );
+    acceptedWhenTaken(response, result);
+    return result;
   }
 
   @Post('runs/:key/steps/:step/replay')
@@ -201,7 +210,7 @@ export class RunsController {
     @Res({ passthrough: true }) response: { status(code: number): void },
     @Headers('idempotency-key') idempotencyKey?: string,
     @Actor() actor?: string | null,
-  ): Promise<RunRef & CommandReceipt> {
+  ): Promise<DispatchAnswer<RunRef>> {
     const payload: ReplayPayload = {
       step,
       prompt: body.prompt ?? '',
@@ -223,7 +232,7 @@ export class RunsController {
     @Actor() actor: string | null,
     @Body(input(commandBody)) body?: CommandInput,
     @Headers('idempotency-key') idempotencyKey?: string,
-  ): Promise<RunRef & CommandReceipt> {
+  ): Promise<DispatchAnswer<RunRef>> {
     const result = await dispatchCommand<RunRef>(this.commands, 'stop', key, {}, idempotencyKey, {
       expectedRevision: body?.expectedRevision,
       actor,
@@ -233,25 +242,35 @@ export class RunsController {
   }
 
   @Post('runs/:key/skip-task')
-  skipTask(
+  async skipTask(
     @Param('key', input(keyParam)) key: string,
     @Body(input(skipTaskBody)) body: SkipTaskBody,
+    @Res({ passthrough: true }) response: { status(code: number): void },
     @Headers('idempotency-key') idempotencyKey?: string,
-  ): Promise<RunRef & CommandReceipt> {
-    return dispatchCommand(this.commands, 'skip', key, { taskId: body.taskId }, idempotencyKey, {
+    @Actor() actor?: string | null,
+  ): Promise<DispatchAnswer<RunRef>> {
+    const result = await dispatchCommand<RunRef>(this.commands, 'skip', key, { taskId: body.taskId }, idempotencyKey, {
       expectedRevision: body.expectedRevision,
+      actor,
     });
+    acceptedWhenTaken(response, result);
+    return result;
   }
 
   @Delete('runs/:key')
-  remove(
+  async remove(
     @Param('key', input(keyParam)) key: string,
+    @Res({ passthrough: true }) response: { status(code: number): void },
     @Body(input(commandBody)) body?: CommandInput,
     @Headers('idempotency-key') idempotencyKey?: string,
-  ): Promise<RemovedRunView & CommandReceipt> {
-    return dispatchCommand(this.commands, 'remove', key, {}, idempotencyKey, {
+    @Actor() actor?: string | null,
+  ): Promise<DispatchAnswer<RemovedRunView>> {
+    const result = await dispatchCommand<RemovedRunView>(this.commands, 'remove', key, {}, idempotencyKey, {
       expectedRevision: body?.expectedRevision,
+      actor,
     });
+    acceptedWhenTaken(response, result);
+    return result;
   }
 
   @Post('runs/:key/rebase')
@@ -261,7 +280,7 @@ export class RunsController {
     @Body(input(commandBody)) body?: CommandInput,
     @Headers('idempotency-key') idempotencyKey?: string,
     @Actor() actor?: string | null,
-  ): Promise<RunRef & CommandReceipt> {
+  ): Promise<DispatchAnswer<RunRef>> {
     const result = await dispatchCommand<RunRef>(this.commands, 'rebase', key, {}, idempotencyKey, {
       expectedRevision: body?.expectedRevision,
       actor,
@@ -271,14 +290,23 @@ export class RunsController {
   }
 
   @Post('runs/:key/projects')
-  addProject(
+  async addProject(
     @Param('key', input(keyParam)) key: string,
     @Body(input(addProjectBody)) body: AddProjectBody,
+    @Res({ passthrough: true }) response: { status(code: number): void },
     @Headers('idempotency-key') idempotencyKey?: string,
-  ): Promise<ProjectsView & CommandReceipt> {
-    return dispatchCommand(this.commands, 'projects', key, { name: body.name ?? '' }, idempotencyKey, {
-      expectedRevision: body.expectedRevision,
-    });
+    @Actor() actor?: string | null,
+  ): Promise<DispatchAnswer<ProjectsView>> {
+    const result = await dispatchCommand<ProjectsView>(
+      this.commands,
+      'projects',
+      key,
+      { name: body.name ?? '' },
+      idempotencyKey,
+      { expectedRevision: body.expectedRevision, actor },
+    );
+    acceptedWhenTaken(response, result);
+    return result;
   }
 
   @Post('runs/:key/resume')
@@ -288,7 +316,7 @@ export class RunsController {
     @Res({ passthrough: true }) response: { status(code: number): void },
     @Headers('idempotency-key') idempotencyKey?: string,
     @Actor() actor?: string | null,
-  ): Promise<RunRef & CommandReceipt> {
+  ): Promise<DispatchAnswer<RunRef>> {
     const result = await dispatchCommand<RunRef>(
       this.commands,
       'resume',

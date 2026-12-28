@@ -35,6 +35,9 @@ function doubles(row: Partial<RunEntity> = { title: null }) {
   const commands = {
     assertCredentials: jest.fn().mockResolvedValue(undefined),
     submit: jest.fn().mockResolvedValue({ value: { key: 'task-1', status: 'started' }, receipt: { commandId: 'c-1' } }),
+    accept: jest.fn().mockResolvedValue({ command: { id: 'c-1', key: 'task-1' }, run: null, replayed: false }),
+    outcome: jest.fn().mockResolvedValue({ key: 'task-1', status: 'started' }),
+    receiptOf: jest.fn().mockResolvedValue({ commandId: 'c-1' }),
   };
   const settings = { read: jest.fn().mockResolvedValue({ agents }) };
   const root = mkdtempSync(join(tmpdir(), 'backlog-start-'));
@@ -118,7 +121,7 @@ describe('BacklogStart', () => {
     await started(scheduled).start(request());
 
     const [type, key, payload, options] = scheduled.commands.submit.mock.calls[0] as unknown[];
-    const [postedType, postedKey, postedPayload, postedOptions] = posted.commands.submit.mock.calls[0] as unknown[];
+    const [postedType, postedKey, postedPayload, postedOptions] = posted.commands.accept.mock.calls[0] as unknown[];
     expect([type, key, payload]).toEqual([postedType, postedKey, postedPayload]);
     expect(options).toEqual({ create: (postedOptions as { create: unknown }).create });
     expect((options as { create: unknown }).create).toEqual({ targetPath: null, startedBy: 'ada', agents });

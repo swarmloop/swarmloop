@@ -295,7 +295,7 @@ describe('every page open at once follows what is written', () => {
       // An attachment is claimed through a run command.
       const chat = await app.app.get(AttachmentStore).stage('notes.txt', Buffer.from('the notes'));
       await settled(() =>
-        app.app.get(PlanChatService).send(RUNNING_RUN, 'see the notes', 'person', undefined, [chat.id]),
+        app.app.get(PlanChatService).send(RUNNING_RUN, 'see the notes', 'test-admin', undefined, [chat.id]),
       );
       await check();
       expect(watched.held().flow?.files.attachments.map((file) => file.name)).toContain('notes.txt');

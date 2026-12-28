@@ -7,8 +7,10 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { FlowView } from '@contract/api';
 import type { ComposerMode } from '@contract/backlog/plan-chat';
+import { isTaken } from '@contract/commands/command';
 import { Composer } from '../../../components/composer/composer';
 import { sendPlanChat } from '../../../lib/endpoints/endpoints';
+import { useTakenCommands } from '../../shell';
 import { NewRunDialog } from '../new-run';
 import { composerHint } from './composer-hint';
 
@@ -34,6 +36,8 @@ export function MessageBox({
   const [sent, setSent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const { ended } = useTakenCommands();
   const [followUp, setFollowUp] = useState<string | null>(null);
   const [started, setStarted] = useState<string | null>(null);
   const followingUp = mode === 'follow-up';
@@ -55,9 +59,24 @@ export function MessageBox({
       message,
       files.map((file) => file.id),
     )
-      .then((next) => {
-        clear();
-        onChange(next);
+      .then((answer) => {
+        if (!isTaken(answer)) {
+          clear();
+          onChange(answer);
+          return undefined;
+        }
+        // The box stays disabled with its text until the message's end: a success clears it, a failure keeps it.
+        setNotice('The message was taken and is still at work; this box clears when it ends.');
+        return ended(answer).then(
+          () => {
+            setNotice(null);
+            clear();
+          },
+          (cause: Error) => {
+            setNotice(null);
+            setError(cause.message);
+          },
+        );
       })
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'The message was not sent'))
       .finally(() => setBusy(false));
@@ -76,6 +95,7 @@ export function MessageBox({
         disabled={busy}
         minRows={2}
       />
+      {notice ? <Typography variant="body2">{notice}</Typography> : null}
       {error ? (
         <Typography color="error" variant="body2" role="alert">
           {error}

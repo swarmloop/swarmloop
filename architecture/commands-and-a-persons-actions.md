@@ -37,5 +37,11 @@ A planner sends the same commands; the backlog planner's skip of a started task 
 The nearest planner holds a run that cannot go on and acts on it with one set of actions: resume, replay with an instruction, amend the plan (name a file, change an item), skip, answer, or a fix task.
 A planner that cannot clear the stop passes it on with its reason, and only then does a person hold it (rule 24 of ARCHITECTURE.md).
 
+**Answering.**
+A route's command of a run that has not ended after 8 s is answered 202 as taken, with its id, its run's key, the run's revision and its state.
+Every ended command sends a `command` event to its actor, whether it belongs to a run or to no run.
+A page that took a command and missed its end reads the command once after a reconnect.
+A planner and any other in-process caller still wait for the end of the command they sent.
+
 A command ended is replayed for its idempotency key: sending the same event again gives the same result without running it again.
 A command refused as already running (code `RUN_BUSY`) is the one exception: it is a wait and not an answer, so it releases its key and the same event sent again runs.

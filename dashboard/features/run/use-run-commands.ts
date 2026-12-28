@@ -1,16 +1,20 @@
 'use client';
 
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { useState } from 'react';
 import {
   rebaseRun as rebaseEndpoint,
   replayStep,
   resumeRun as resumeEndpoint,
+  skipTask as skipEndpoint,
   stopRun as stopEndpoint,
 } from '../../lib/endpoints/endpoints';
 import { openElapsed } from '../../lib/format/elapsed';
 import { REASON } from '@contract/states/run-state';
 import { stoppedWords } from '@contract/states/state-words';
+import { isTaken, type CommandTaken } from '@contract/commands/command';
 import { inState } from '../../lib/run-actions';
+import { useTakenCommands } from '../shell';
 import type { FlowMemory } from './status/flow-state';
 import type { PhaseName } from '@contract/steps/steps';
 import type { FlowView, ReplayBody } from '@contract/api';
@@ -27,7 +31,16 @@ interface CommandContext {
   follow: () => void;
 }
 
-/** The commands of a run (stop, rebase, replay, resume). Stop, rebase and replay return their promise, so the confirm that asked for them shows a failure. */
+/** A line the run page shows, tagged with the key of the run whose command it is about. */
+interface RunLine {
+  key: string;
+  text: string;
+}
+
+/**
+ * The commands of a run (stop, rebase, replay, resume, skip). A command the server answers as taken resolves its caller at
+ * once: the page shows that it is at work, and follows the run when it ends well or shows its error when it does not.
+ */
 export function useRunCommands({
   flow,
   setFlow,
@@ -42,12 +55,46 @@ export function useRunCommands({
   rebaseRun: () => Promise<void>;
   startReplay: (step: string, prompt: string, phases: PhaseName[], attachments?: string[]) => Promise<void>;
   resumeRun: () => void;
+  skipTask: (taskId: string) => Promise<void>;
+  /** The notice of a taken command still at work, for the run on the page; null otherwise. */
+  notice: string | null;
+  /** The error of a taken command that ended with one, for the run on the page; null otherwise. */
+  commandError: string | null;
 } {
+  const [notice, setNotice] = useState<RunLine | null>(null);
+  const [commandError, setCommandError] = useState<RunLine | null>(null);
+  const { ended } = useTakenCommands();
+
+  /**
+   * Shows that the command was taken, and watches its end: a failure is shown, and a success runs `afterEnd` when the
+   * command moves the run (Resume, Rebase, Replay).
+   */
+  const watchTaken = (key: string, label: string, taken: CommandTaken, afterEnd?: () => void): void => {
+    const line: RunLine = { key, text: `${label} was taken and is still at work; this page shows its end.` };
+    setNotice(line);
+    setCommandError(null);
+    ended(taken).then(
+      () => {
+        setNotice((current) => (current === line ? null : current));
+        afterEnd?.();
+      },
+      (cause: Error) => {
+        setNotice((current) => (current === line ? null : current));
+        setCommandError({ key, text: `${label} failed: ${cause.message}` });
+      },
+    );
+  };
+
   const stopRun = (): Promise<void> => {
     if (!flow) {
       return Promise.resolve();
     }
-    return stopEndpoint(flow.key).then(() => {
+    const key = flow.key;
+    return stopEndpoint(key).then((answer) => {
+      if (isTaken(answer)) {
+        watchTaken(key, 'Stop', answer);
+        return;
+      }
       setFlow((current) => {
         if (!current) {
           return current;
@@ -71,7 +118,12 @@ export function useRunCommands({
     if (!flow) {
       return Promise.resolve();
     }
-    return rebaseEndpoint(flow.key).then(() => {
+    const key = flow.key;
+    return rebaseEndpoint(key).then((answer) => {
+      if (isTaken(answer)) {
+        watchTaken(key, 'Rebase', answer, follow);
+        return;
+      }
       follow();
       setFlow((current) =>
         current
@@ -96,20 +148,24 @@ export function useRunCommands({
       prompt,
       phases,
       ...(attachments ? { attachments } : {}),
-    } satisfies ReplayBody).then(() => {
-      follow();
-      memory.current = { ...memory.current, pinnedAt: run.updatedAt };
-      setFlow((current) =>
-        current
-          ? {
-              ...inState(current, 'working'),
-              status: 'running',
-              currentStep: step,
-              resume: 'running',
-              stepStartedAt: null,
-            }
-          : current,
-      );
+    } satisfies ReplayBody).then((answer) => {
+      if (isTaken(answer)) {
+        watchTaken(run.key, 'Replay', answer, follow);
+      } else {
+        follow();
+        memory.current = { ...memory.current, pinnedAt: run.updatedAt };
+        setFlow((current) =>
+          current
+            ? {
+                ...inState(current, 'working'),
+                status: 'running',
+                currentStep: step,
+                resume: 'running',
+                stepStartedAt: null,
+              }
+            : current,
+        );
+      }
       setReplay(null);
       setPending(null);
     });
@@ -121,7 +177,11 @@ export function useRunCommands({
     }
     const run = flow;
     resumeEndpoint(run.key)
-      .then(() => {
+      .then((answer) => {
+        if (isTaken(answer)) {
+          watchTaken(run.key, 'Resume', answer, follow);
+          return;
+        }
         follow();
         memory.current = { ...memory.current, pinnedAt: run.updatedAt };
         setFlow((current) =>
@@ -133,5 +193,25 @@ export function useRunCommands({
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'resume failed'));
   };
 
-  return { stopRun, rebaseRun, startReplay, resumeRun };
+  const skipTask = (taskId: string): Promise<void> => {
+    if (!flow) {
+      return Promise.resolve();
+    }
+    const key = flow.key;
+    return skipEndpoint(key, taskId).then((answer) => {
+      if (isTaken(answer)) {
+        watchTaken(key, 'Skip', answer);
+      }
+    });
+  };
+
+  return {
+    stopRun,
+    rebaseRun,
+    startReplay,
+    resumeRun,
+    skipTask,
+    notice: notice && notice.key === flow?.key ? notice.text : null,
+    commandError: commandError && commandError.key === flow?.key ? commandError.text : null,
+  };
 }
