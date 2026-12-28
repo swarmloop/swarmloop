@@ -224,7 +224,10 @@ export class RunningInterrupt {
   /** A Stop reached the run: every interrupt waiting on it ends as stopped, and its hold, if taken, is marked stopped. */
   wake(key: string): void {
     this.holds.stop(key);
-    for (const waiter of this.waiters.get(key) ?? []) waiter.abort.abort(WOKEN);
+    const woken = [...(this.waiters.get(key) ?? [])];
+    for (const waiter of woken) waiter.abort.abort(WOKEN);
+    // The dashboard hears at once that a waiting command no longer waits, before its interrupt unwinds.
+    if (woken.some((waiter) => waiter.stepWait)) this.runs.notify(key, ['stateReason']);
   }
 
   /** The server closes: every waiting interrupt ends with ServerClosing, and every later one is refused at once. */
@@ -245,11 +248,15 @@ export class RunningInterrupt {
     return this.holds.held(key) || [...(this.waiters.get(key) ?? [])].some((waiter) => waiter.stepWait !== null);
   }
 
-  /** The command and the step an interrupt waits on, with the next Docker try while Docker does not answer; null when none does. */
+  /**
+   * The command and the step an interrupt waits on, with the next Docker try while Docker does not answer; null when none does.
+   * A waiter a Stop has woken no longer waits, even while its Docker call is still at work.
+   */
   leaving(key: string): { command: InterruptCommand; step: string; retryAt?: string } | null {
     for (const waiter of this.waiters.get(key) ?? []) {
       const wait = waiter.stepWait;
-      if (wait) return { command: waiter.command, step: wait.step, ...(wait.retryAt ? { retryAt: wait.retryAt } : {}) };
+      if (wait && !waiter.abort.signal.aborted)
+        return { command: waiter.command, step: wait.step, ...(wait.retryAt ? { retryAt: wait.retryAt } : {}) };
     }
     return null;
   }

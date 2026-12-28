@@ -18,7 +18,7 @@ interface ReleaseRecord {
  * The plain classes with fakes. Docker answers `docker.answer` on every stop; a step that stops closes into a wait, as it
  * does for real, and the time of the waits is jest's fake time.
  */
-function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown' } = {}) {
+function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown'; gate?: Promise<void> } = {}) {
   const runStop = new RunStop();
   const holds = new RunHolds();
   const releases: ReleaseRecord[] = [];
@@ -49,6 +49,7 @@ function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown' } = {})
   const sandbox = {
     stopRun: async (key: string) => {
       seenHalts.push(runStop.haltOf(key));
+      if (options.gate) await options.gate;
       if (docker.answer === 'gone') run.status = 'waiting';
       return docker.answer;
     },
@@ -294,6 +295,24 @@ describe('RunningInterrupt', () => {
     expect(notices[0]).toEqual({ command: 'remove', step: 'implement' });
     expect(notices.some((notice) => notice?.retryAt !== undefined)).toBe(true);
     expect(notices[notices.length - 1]).toBeNull();
+  });
+
+  it('a Stop that lands while the Docker call of a waiting interrupt is still open ends its wait at once', async () => {
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const { stopping, running, docker, notices } = world({ docker: 'unknown', gate });
+    const waiting = running.interrupt(KEY, { command: 'replay' });
+    await flush();
+    expect(running.leaving(KEY)).toMatchObject({ command: 'replay', step: 'implement' });
+    const before = notices.length;
+    expect(await stopping.stop(KEY, 'ana')).toEqual({ kind: 'stopped' });
+    expect(running.leaving(KEY)).toBeNull();
+    expect(notices.slice(before)).toContainEqual(null);
+    docker.answer = 'gone';
+    open();
+    expect(await waiting).toEqual({ kind: 'stopped' });
   });
 
   it('tells the dashboard when a Stop ends the wait', async () => {
