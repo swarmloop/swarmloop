@@ -1,4 +1,4 @@
-import { serviceRunArgs } from '../../../sandbox/launch/service-args';
+import { serviceCreateArgs, serviceRunArgs } from '../../../sandbox/launch/service-args';
 import type { ServiceRunContext } from '../../../sandbox/launch/service-args';
 import { servicesNetworkName } from '../../../sandbox/launch/service-names';
 import { planServices } from './plan';
@@ -240,6 +240,141 @@ describe('planServices', () => {
     expect(JSON.stringify(plan)).not.toMatch(/8080|back|always|fixed|debug|networks|restart|container_name|profiles/);
   });
 
+  it('leaves out labels, logging, deploy, pull_policy and x- keys: the plan is the one without them', () => {
+    const plan = planOf({
+      image: 'x',
+      labels: { a: 'b' },
+      logging: { driver: 'json-file' },
+      deploy: { replicas: 2 },
+      pull_policy: 'always',
+      'x-common': { a: 1 },
+    } as unknown as ComposeService);
+    expect(plan).toEqual(planOf({ image: 'x' }));
+  });
+
+  it('takes a plain service as compose prints it: nulls, empty lists and maps, networks and x- keys pass', () => {
+    const plain = {
+      image: 'x',
+      command: null,
+      entrypoint: null,
+      networks: { default: null },
+      environment: {},
+      volumes: [],
+      depends_on: {},
+      'x-note': { a: 1 },
+    } as unknown as ComposeService;
+    expect(planOf(plain)).toEqual(planOf({ image: 'x' }));
+  });
+
+  it('takes tmpfs as one entry or a list, shm_size, ulimits, platform and hostname as the plan fields', () => {
+    expect(
+      planOf({
+        image: 'x',
+        tmpfs: '/run',
+        shm_size: 67108864,
+        ulimits: { nofile: 1024, core: { soft: 0, hard: 5 } },
+        platform: 'linux/amd64',
+        hostname: 'api',
+      }),
+    ).toMatchObject({
+      tmpfs: ['/run'],
+      shmSize: '67108864',
+      ulimits: [
+        { name: 'nofile', soft: 1024, hard: 1024 },
+        { name: 'core', soft: 0, hard: 5 },
+      ],
+      platform: 'linux/amd64',
+      hostname: 'api',
+    });
+    expect(planOf({ image: 'x', tmpfs: ['/run', '/tmp:size=1m'] }).tmpfs).toEqual(['/run', '/tmp:size=1m']);
+  });
+
+  it('reads a ulimit that compose leaves out as zero, so an empty pair is 0:0', () => {
+    expect(planOf({ image: 'x', ulimits: { core: {} } }).ulimits).toEqual([{ name: 'core', soft: 0, hard: 0 }]);
+  });
+
+  it('sets no field for init false or a null hostname', () => {
+    const plan = planOf({ image: 'x', init: false, hostname: null } as unknown as ComposeService);
+    expect(plan).not.toHaveProperty('init');
+    expect(plan).not.toHaveProperty('hostname');
+  });
+
+  describe('mounts at a path the server mounts into the service', () => {
+    const use = { clock: true, code: '/var/www' };
+
+    it('leaves out a volume, a tmpfs mount, a secret, a config and a tmpfs entry at or inside the clock directory or the code path', () => {
+      const plan = planOf(
+        {
+          image: 'x',
+          volumes: [
+            { type: 'bind', source: '/work/a', target: '/swarmloop/clock' },
+            { type: 'volume', source: 'data', target: '/swarmloop/clock/sub' },
+            { type: 'volume', source: 'cache', target: '/var/www/cache' },
+            { type: 'tmpfs', target: '/var/www/tmp' },
+          ],
+          secrets: [
+            { source: 'none', target: '/var/www/secret' },
+            { source: 's', target: '/swarmloop/clock/s' },
+          ],
+          configs: [{ source: 'c', target: '/swarmloop/clock' }],
+          tmpfs: ['/swarmloop/clock:size=1m', '/var/www/tmp'],
+        },
+        { secrets: { s: { file: '/work/s' } }, configs: { c: { file: '/work/c' } } },
+        use,
+      );
+      expect(plan.repoMounts).toEqual([]);
+      expect(plan.namedVolumes).toEqual([]);
+      expect(plan.tmpfs).toEqual([]);
+    });
+
+    it('keeps a repository folder exactly at the code path, and a sibling path', () => {
+      const plan = planOf(
+        {
+          image: 'x',
+          volumes: [
+            { type: 'bind', source: '/work/app', target: '/var/www' },
+            { type: 'bind', source: '/work/data', target: '/var/www-data' },
+          ],
+        },
+        {},
+        use,
+      );
+      expect(plan.repoMounts).toEqual([
+        { path: 'app', target: '/var/www', readonly: false },
+        { path: 'data', target: '/var/www-data', readonly: false },
+      ]);
+    });
+
+    it('plans a code path with a trailing slash as its one spelling, so a folder at it still fills the copy', () => {
+      const plan = planOf(
+        { image: 'x', volumes: [{ type: 'bind', source: '/work/app', target: '/var/www' }] },
+        {},
+        { code: '/var/www/' },
+      );
+      expect(plan.code).toBe('/var/www');
+      expect(plan.repoMounts).toEqual([{ path: 'app', target: '/var/www', readonly: false }]);
+    });
+
+    it('plans a folder bound at a trailing-slash path exactly at the code path, with the same spelling, so it fills the copy', () => {
+      const plan = planOf(
+        { image: 'x', volumes: [{ type: 'bind', source: '/work/app', target: '/var/www/' }] },
+        {},
+        { code: '/var/www' },
+      );
+      expect(plan.repoMounts).toEqual([{ path: 'app', target: '/var/www', readonly: false }]);
+    });
+
+    it('drops nothing when the service takes neither the clock nor a code copy', () => {
+      const plan = planOf({
+        image: 'x',
+        volumes: [{ type: 'bind', source: '/work/a', target: '/srv/a' }],
+        tmpfs: ['/srv/t'],
+      });
+      expect(plan.repoMounts).toEqual([{ path: 'a', target: '/srv/a', readonly: false }]);
+      expect(plan.tmpfs).toEqual(['/srv/t']);
+    });
+  });
+
   describe('what it refuses, naming the service and the key', () => {
     const base: ComposeService = { image: 'x' };
     const secrets = { secrets: { s: { file: '/work/s' }, out: { file: '/etc/passwd' }, none: {} } };
@@ -288,6 +423,8 @@ describe('planServices', () => {
       ['a secret the project does not declare', { ...base, secrets: ['missing'] }, 'secrets'],
       ['a config from outside the repository', { ...base, configs: ['out'] }, 'configs'],
       ['an unknown depends_on condition', { ...base, depends_on: { a: { condition: 'service_wat' } } }, 'depends_on'],
+      ['a key the classification does not know', { ...base, read_only: false } as ComposeService, 'read_only'],
+      ['a build argument', { build: { context: '/work/x', args: { A: '1' } } } as ComposeService, 'build.args'],
     ])('%s', (_label, service, key) => {
       const failure = (() => {
         try {
@@ -384,6 +521,66 @@ describe('planServices', () => {
       ]) {
         expect(text).not.toContain(refused);
       }
+    });
+  });
+
+  describe('a service with its own clock mount, a code copy and the new keys, through the create arguments', () => {
+    const network = servicesNetworkName('PROJ-1', 'implement', 1);
+    const context: ServiceRunContext = {
+      network,
+      image: 'api-image',
+      runKey: 'PROJ-1',
+      step: 'implement',
+      attemptId: 'attempt-1',
+      faketimeVolume: 'swarmloop-faketime-0123456789ab',
+      served: { cpuSlice: null, cpuShares: 1024 },
+    };
+    const api = {
+      image: 'x',
+      volumes: [
+        { type: 'bind', source: '/work/clock', target: '/swarmloop/clock' },
+        { type: 'bind', source: '/work/app', target: '/srv/app' },
+      ],
+      tmpfs: ['/run', '/swarmloop/clock:size=1m'],
+      shm_size: '64m',
+      init: true,
+      ulimits: { nofile: { soft: 1024, hard: 2048 } },
+      platform: 'linux/amd64',
+      hostname: 'api',
+      labels: { a: 'b' },
+      logging: { driver: 'none' },
+      deploy: { replicas: 1 },
+      pull_policy: 'always',
+      networks: { default: null },
+      restart: 'always',
+      container_name: 'fixed',
+      profiles: ['debug'],
+      'x-note': { a: 1 },
+    } as unknown as ComposeService;
+    const [plan] = planServices(one(api), { svc: { code: '/var/www', clock: true } });
+    if (!plan) {
+      throw new Error('no plan');
+    }
+    const args = serviceCreateArgs(plan, context);
+    const mounts = args.flatMap((arg, at) => (arg === '--mount' ? [args[at + 1] ?? ''] : []));
+
+    it('mounts exactly one clock file at /swarmloop/clock and one copy at the code path', () => {
+      expect(mounts.filter((mount) => mount.includes(',dst=/swarmloop/clock,'))).toEqual([
+        `type=volume,src=${network}-clock,dst=/swarmloop/clock,readonly=true`,
+      ]);
+      expect(mounts.filter((mount) => mount.includes(',dst=/var/www,'))).toEqual([
+        `type=volume,src=${network}-code-svc,dst=/var/www,readonly=false`,
+      ]);
+    });
+
+    it('gives the plain docker flag of each new key, and only the tmpfs entry outside the server paths', () => {
+      const flag = (name: string) => args.flatMap((arg, at) => (arg === name ? [args[at + 1] ?? ''] : []));
+      expect(flag('--tmpfs')).toEqual(['/run']);
+      expect(flag('--shm-size')).toEqual(['64m']);
+      expect(args).toContain('--init');
+      expect(flag('--ulimit')).toEqual(['nofile=1024:2048']);
+      expect(flag('--platform')).toEqual(['linux/amd64']);
+      expect(flag('--hostname')).toEqual(['api']);
     });
   });
 });
