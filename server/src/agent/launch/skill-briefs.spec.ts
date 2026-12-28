@@ -7,9 +7,18 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { agentStateDir } from '../../sandbox/launch/launch';
 import { AgentLaunchPrep } from './prep';
-import { copySkillBriefs, SKILLS_DIR } from './skill-briefs';
+import { copySkillBriefs, skillBriefSource, SKILLS_DIR } from './skill-briefs';
 
 const CONTRACT = 'docs/project-environment.md';
+
+describe('skillBriefSource', () => {
+  it('maps the environment contract to the docs beside the skills, and any other brief to its skill file', () => {
+    expect(skillBriefSource('project-environment.md', '/repo/skills')).toBe('/repo/docs/project-environment.md');
+    expect(skillBriefSource('plan/architecture-standard.md', '/repo/skills')).toBe(
+      '/repo/skills/plan/architecture-standard.md',
+    );
+  });
+});
 
 function put(root: string, path: string, text: string): void {
   const file = join(root, path);
