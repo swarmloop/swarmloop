@@ -64,10 +64,10 @@ describe('BacklogScheduler', () => {
       expect(storedState(ended)).toMatchObject({ state: 'done', outcome: 'skipped' });
       const stored = await documents.latestDocuments([ended.id], [...OPEN_ITEM_KINDS]);
       expect(openItems(ended, stored, []).map((item) => item.answer)).toEqual([SKIPPED_NOTE]);
-      expect(h.stops).toEqual(['stop old-1']);
+      expect(h.stops).toEqual(['old-1']);
 
       await h.tick();
-      expect(h.stops).toEqual(['stop old-1']);
+      expect(h.stops).toEqual(['old-1']);
     }));
 
   it('starts the ready tasks in plan order and holds a task until its dependency is merged', () =>

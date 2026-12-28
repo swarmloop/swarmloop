@@ -4,6 +4,8 @@ import { CommandService } from '../../pipeline/commands/command.service';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
 import { startByOf } from '../../pipeline/commands/resume-sender';
 import { SubtaskPort } from '../../pipeline/subtasks/port';
+import { PipelineService } from '../../pipeline/pipeline.service';
+import { CommandRepository } from '../../history/commands/command.repository';
 import { RunAnswersService } from './run-answers.service';
 import { RunCommandsService, StartPlan } from './run-commands.service';
 import { RunSubtaskCommandsService } from './run-subtask-commands.service';
@@ -42,6 +44,8 @@ export class CommandHandlers implements OnModuleInit, OnApplicationBootstrap {
     private readonly taskCommands: RunSubtaskCommandsService,
     private readonly rebases: RunRebaseService,
     private readonly subtasks: SubtaskPort,
+    private readonly pipeline: PipelineService,
+    private readonly commandRepository: CommandRepository,
     private readonly planChat: PlanChatService,
     private readonly files: AttachmentStore,
     private readonly remote: RemoteRepositories,
@@ -51,6 +55,8 @@ export class CommandHandlers implements OnModuleInit, OnApplicationBootstrap {
     this.subtasks.register({
       open: (parent, task) => this.taskCommands.openSubtask(parent, task),
       launch: (parent, task) => this.taskCommands.launchSubtask(parent, task),
+      interrupt: (key) => this.pipeline.interrupt(key, { command: 'skip' }),
+      supersede: (runId) => this.commandRepository.supersede(runId),
     });
     const on = this.executor.register.bind(this.executor);
     on('start', async (key, payload) => {

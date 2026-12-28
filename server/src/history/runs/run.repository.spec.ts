@@ -598,7 +598,11 @@ describe('RunRepository', () => {
       await storeRun(runs, skipped);
       await runs.openSubtask('skipped-epic-a', skipped.id, 'a');
 
-      expect((await runs.listDoneEpicsWithOpenSubtasks()).map((run) => run.key).sort()).toEqual(['unfreed', 'working']);
+      expect((await runs.listDoneEpicsWithOpenSubtasks()).map((run) => run.key).sort()).toEqual([
+        'skipped-epic',
+        'unfreed',
+        'working',
+      ]);
     } finally {
       await db.close();
     }

@@ -54,6 +54,11 @@ function releasing(run: RunEntity): {
   };
 }
 
+/** The skip controls of a run with no step: its interrupt leaves at once, and its supersede writes nothing. */
+const skipControls = () => ({
+  interrupt: async () => ({ kind: 'left' as const, hold: { stopped: () => false, release: () => undefined } }),
+  supersede: async () => undefined,
+});
 /** Nothing is open on a skipped run: the documents and the plan chat hold no question. */
 const noDocuments = { latestDocuments: async () => [] } as never;
 const noChat = {
@@ -182,7 +187,7 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
       };
       const runs = { ...releasing(child), held: () => false, findSubtask: async () => child };
       const nothing = null as never;
-      const subtasks = { stop: jest.fn(), closeMergeRequests: jest.fn(), passDue: () => false };
+      const subtasks = { skipping: skipControls, closeMergeRequests: jest.fn(), passDue: () => false };
       const documents = {
         latestBody: async () => `${JSON.stringify([task])}\n`,
         putDocument: jest.fn(),
@@ -208,7 +213,7 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
     async () => {
       const child = storedRun('waiting', ERROR_CODES.SUBTASK_WAITING);
       const logger = { warn: jest.fn() } as never;
-      const port = { stop: jest.fn(), closeMergeRequests: jest.fn() };
+      const port = { skipping: skipControls, closeMergeRequests: jest.fn() };
       const end = new SubtaskEnd(releasing(child) as never, noDocuments, noChat, port, logger);
       await end.close({} as RunEntity, child, 'skipped by its epic: x');
       return storedEnd(child);

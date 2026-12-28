@@ -42,7 +42,7 @@ import { CommandService } from '../commands/command.service';
 import { StartGate } from '../commands/start-gate';
 import { SubtaskWakes } from './wakes';
 import { mergeRequestsOf } from './merge-requests';
-import { SubtaskEnd } from './end';
+import { SubtaskEnd, type SkipControls } from './end';
 import { RunRetention } from '../housekeeping/run-retention';
 import { SubtaskWorktrees } from './worktrees';
 import { SubtaskAsks } from './asks';
@@ -61,7 +61,7 @@ import type { PlanChange, StarterPlan } from '../../steps/implement/asking/start
 import type { StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
 
 /** What the api layer does for the subtasks of a parent. It registers itself at init, so `pipeline` never imports `api`. */
-interface SubtaskStarter {
+interface SubtaskStarter extends SkipControls {
   /** The waiting run of a task. It has no worktree until it starts. */
   open(parent: RunEntity, task: Subtask): Promise<RunEntity>;
   /** Starts the run of a task that `open` made. */
@@ -347,8 +347,8 @@ export class SubtaskPort extends SubtaskOps {
     return this.wakes.resumeStopped(parent);
   }
 
-  stop(run: RunEntity): Promise<void> {
-    return this.wakes.stop(run);
+  skipping(): SkipControls {
+    return this.started();
   }
 
   stopAll(parent: RunEntity, by?: string): Promise<void> {

@@ -84,7 +84,7 @@ export class Reconciler implements OnModuleDestroy {
   ) {
     this.registered = passRegister.register({ name: 'reconciler pass', run: () => this.tickOnce() });
     this.cleanup = new StoppedCleanup(runs, documents, sandbox, config);
-    this.leftovers = new EpicLeftovers(runs, documents, subtasks);
+    this.leftovers = new EpicLeftovers(runs, documents, subtasks, (key) => this.claimed(key));
     this.resumes = new ReconcilerResumes(
       runs,
       documents,
@@ -178,6 +178,7 @@ export class Reconciler implements OnModuleDestroy {
     this.stop();
     this.registered.forget();
     await this.work.close();
+    await this.leftovers.close();
   }
 
   private stop(): void {
