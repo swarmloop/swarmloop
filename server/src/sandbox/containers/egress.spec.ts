@@ -1,3 +1,4 @@
+import * as Crypto from 'crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -17,7 +18,17 @@ import {
   isLeaseIp,
 } from './egress';
 
+jest.mock('crypto', () => {
+  const actual = jest.requireActual<typeof Crypto>('crypto');
+  return { ...actual, randomInt: jest.fn(actual.randomInt) };
+});
+
 const ARGS_LABEL_PREFIX = 'swarmloop.args=';
+/**
+ * A policy a crashed server left behind. Its address is never drawn by `writeAddressLease`, so a new lease cannot take
+ * its name.
+ */
+const STALE_POLICY = '198.18.0.9.json';
 
 interface State {
   network?: { internal: boolean; subnet: string };
@@ -616,10 +627,14 @@ describe('Egress', () => {
   it('drops a policy that a crashed server left behind once it has expired', async () => {
     const { egress, policyDir, tick } = setup({ image: 'sha256:abc' });
     await egress.ensure();
-    writeFileSync(join(policyDir, '198.18.9.9.json'), JSON.stringify({ hosts: [], expires: 500 }));
+    writeFileSync(join(policyDir, STALE_POLICY), JSON.stringify({ hosts: [], expires: 500 }));
+    // Forces the draw to 198.18.9.9, so the new lease takes the name a stale policy at that address would hold.
+    const randomIntMock = Crypto.randomInt as unknown as jest.Mock<number, [number, number]>;
+    randomIntMock.mockReturnValueOnce(9).mockReturnValueOnce(9);
     tick(1);
-    await egress.lease({ hosts: ['pypi.org'] });
-    expect(readdirSync(policyDir)).not.toContain('198.18.9.9.json');
+    const lease = await egress.lease({ hosts: ['pypi.org'] });
+    expect(lease.ip).toBe('198.18.9.9');
+    expect(readdirSync(policyDir)).not.toContain(STALE_POLICY);
   });
 });
 

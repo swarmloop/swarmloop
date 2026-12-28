@@ -18,8 +18,13 @@ const serverEnv = { ...env, SWARMLOOP_API_URL: 'http://127.0.0.1:3922' };
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.browser.test.ts',
-  // A failing test keeps its trace under test-results/ (the default outputDir, which the browser check keeps), a passing one none.
-  use: { baseURL: process.env.SWARMLOOP_APP_URL, screenshot: 'only-on-failure', trace: 'retain-on-failure' },
+  // A failing test keeps its trace (without the screencast filmstrip, which costs the browser CPU) and its screenshot under
+  // test-results/ (the default outputDir, which the browser check keeps); a passing one keeps neither.
+  use: {
+    baseURL: process.env.SWARMLOOP_APP_URL,
+    screenshot: 'only-on-failure',
+    trace: { mode: 'retain-on-failure', screenshots: false },
+  },
   webServer: servesOwnApp(process.env.SWARMLOOP_APP_URL)
     ? [
         {
