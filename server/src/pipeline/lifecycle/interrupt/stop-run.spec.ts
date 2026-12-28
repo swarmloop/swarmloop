@@ -18,7 +18,7 @@ interface ReleaseRecord {
  * The plain classes with fakes. Docker answers `docker.answer` on every stop; a step that stops closes into a wait, as it
  * does for real, and the time of the waits is jest's fake time.
  */
-function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown' } = {}) {
+function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown'; gate?: Promise<void> } = {}) {
   const runStop = new RunStop();
   const holds = new RunHolds();
   const releases: ReleaseRecord[] = [];
@@ -31,9 +31,11 @@ function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown' } = {})
     activeAttempt: 'a1',
     stepStartedAt: null,
   };
+  /** What `leaving` reads at each notify: the dashboard reads the wait from it when it hears the change. */
+  const notices: Array<ReturnType<RunningInterrupt['leaving']>> = [];
   const runs = {
     findRun: async () => run,
-    notify: () => undefined,
+    notify: () => notices.push(running.leaving(KEY)),
     release: async (_run: unknown, change: { status: string; reason?: { code: string; by?: string } }) => {
       releases.push({ status: change.status, code: change.reason?.code, by: change.reason?.by });
       run.status = change.status;
@@ -47,6 +49,7 @@ function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown' } = {})
   const sandbox = {
     stopRun: async (key: string) => {
       seenHalts.push(runStop.haltOf(key));
+      if (options.gate) await options.gate;
       if (docker.answer === 'gone') run.status = 'waiting';
       return docker.answer;
     },
@@ -75,7 +78,7 @@ function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown' } = {})
     running,
     () => null,
   );
-  return { stopping, running, runStop, drives, holds, seenHalts, releases, docker, documents, run };
+  return { stopping, running, runStop, drives, holds, seenHalts, releases, docker, documents, run, notices };
 }
 
 /** Lets every promise that is ready run, under fake timers too. */
@@ -280,6 +283,53 @@ describe('RunningInterrupt', () => {
     await advance(5_000);
     expect((await pending).kind).toBe('left');
     expect(running.leaving(KEY)).toBeNull();
+  });
+
+  it('tells the dashboard when the wait starts, when Docker is tried again, and when it ends', async () => {
+    const { running, docker, notices } = world({ docker: 'unknown' });
+    const pending = running.interrupt(KEY, { command: 'remove' });
+    await advance(10_000);
+    docker.answer = 'gone';
+    await advance(5_000);
+    expect((await pending).kind).toBe('left');
+    expect(notices[0]).toEqual({ command: 'remove', step: 'implement' });
+    expect(notices.some((notice) => notice?.retryAt !== undefined)).toBe(true);
+    expect(notices[notices.length - 1]).toBeNull();
+  });
+
+  it('a Stop that lands while the Docker call of a waiting interrupt is still open ends its wait at once', async () => {
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const { stopping, running, docker, notices } = world({ docker: 'unknown', gate });
+    const waiting = running.interrupt(KEY, { command: 'replay' });
+    await flush();
+    expect(running.leaving(KEY)).toMatchObject({ command: 'replay', step: 'implement' });
+    const before = notices.length;
+    expect(await stopping.stop(KEY, 'ana')).toEqual({ kind: 'stopped' });
+    expect(running.leaving(KEY)).toBeNull();
+    expect(notices.slice(before)).toContainEqual(null);
+    docker.answer = 'gone';
+    open();
+    expect(await waiting).toEqual({ kind: 'stopped' });
+  });
+
+  it('tells the dashboard when a Stop ends the wait', async () => {
+    const { stopping, running, drives, notices } = world({ claimed: true });
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const waiting = running.interrupt(KEY, { command: 'replay' });
+      await flush();
+      const stopped = stopping.stop(KEY, 'ana');
+      expect(await waiting).toEqual({ kind: 'stopped' });
+      expect(notices[notices.length - 1]).toBeNull();
+      drives.release(KEY);
+      await advance(20_000);
+      await stopped;
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('records no Stop and stores nothing', async () => {

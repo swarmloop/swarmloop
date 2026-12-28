@@ -130,6 +130,10 @@ describe('actionsFor codes that did not change', () => {
     expect(actionsFor('done', null, { outcome: 'closed' })).toEqual(['replay']);
   });
 
+  it('offers a run that waits for its running step only Stop', () => {
+    expect(actionsFor('working', REASON.leaving)).toEqual(['stop']);
+  });
+
   it('offers an idle or returned run Resume, Replay and Rebase', () => {
     expect(actionsFor('waiting', null)).toEqual(['resume', 'replay', 'rebase']);
     expect(actionsFor('waiting', REASON.returned)).toEqual(['resume', 'replay', 'rebase']);
@@ -145,6 +149,7 @@ describe('the sweep of every reason code', () => {
     REASON.readyToMerge,
     REASON.queued,
     REASON.stopping,
+    REASON.leaving,
     REASON.noCi,
     REASON.notStarted,
     REASON.skipped,

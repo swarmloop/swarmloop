@@ -27,6 +27,7 @@ import type { VisitRepository } from '../../history/visits/visit.repository';
 import { parsePassFailure } from '../../history/waits/pass-failure';
 import type { LiveHub } from '../../live/live.hub';
 import { parkedConflictIn } from '../../pipeline/commands/parked-conflict';
+import { REASON } from '../../contract/states/run-state';
 import type { RunFiles } from '../files/run-files';
 import type { PipelineService } from '../../pipeline/pipeline.service';
 import type { PlannerTurns } from '../../pipeline/planner/turns';
@@ -189,7 +190,8 @@ export async function pageState(
     ),
     documents,
   );
-  const state = await runState(commands, shown, open, parkedConflictIn(documents, run));
+  const leaving = sources.pipeline.leaving(run.key);
+  const state = await runState(commands, shown, open, parkedConflictIn(documents, run), leaving);
   return { open, state };
 }
 
@@ -264,13 +266,17 @@ async function state(reads: PageReads): Promise<Partial<FlowView>> {
   const { documents, shown, sources } = reads;
   const { open, state: own } = await reads.state();
   const stats = await reads.stats();
+  const said =
+    own.stateReason?.code === REASON.leaving
+      ? own.stateReason.message
+      : withSkip(
+          sentence(shown, open, documents, stats, sources.config.env.MAX_RETURNS),
+          shown.currentStep,
+          latest(documents, 'ci_skip'),
+        );
   return {
     ...own,
-    sentence: withSkip(
-      sentence(shown, open, documents, stats, sources.config.env.MAX_RETURNS),
-      shown.currentStep,
-      latest(documents, 'ci_skip'),
-    ),
+    sentence: said,
     items: open,
     reason: reason(shown, documents, stats),
   };

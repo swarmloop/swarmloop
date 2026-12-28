@@ -74,6 +74,7 @@ export class RunningInterrupt {
       throw error;
     } finally {
       this.unregister(key, waiter);
+      if (waiter.stepWait) this.setWait(key, waiter, null);
     }
   }
 
@@ -85,13 +86,13 @@ export class RunningInterrupt {
       if (this.holds.held(key) || this.stops.has(key)) continue;
       if (!this.drives.claimed(key) && run?.status !== 'running') return this.take(key, signal);
       const wait: StepWait = { step: run?.currentStep ?? '' };
-      waiter.stepWait = wait;
+      this.setWait(key, waiter, wait);
       this.runStop.halt(key);
       await this.stopUntilAnswered(key, wait, signal);
       await untilHalted(this.drives.left(key), signal);
       // The driver may have started a container before it saw the halt: list again now that it has left.
       await this.stopUntilAnswered(key, wait, signal);
-      waiter.stepWait = null;
+      this.setWait(key, waiter, null);
       if (!this.drives.claimed(key)) this.runStop.clear(key);
       // A hold another interrupt took while this one waited is released first: the check and the take are one step.
       await this.untilFree(key, signal);
@@ -129,10 +130,23 @@ export class RunningInterrupt {
   private async stopUntilAnswered(key: string, wait: StepWait, signal: AbortSignal): Promise<void> {
     const { RECONCILE_MS, STOP_GRACE_S } = this.config.env;
     while ((await this.sandbox.stopRun(key, wait.step, STOP_GRACE_S)) === 'unknown') {
-      wait.retryAt = nextTryAt(this.clock.now(), RECONCILE_MS);
+      this.setRetryAt(key, wait, nextTryAt(this.clock.now(), RECONCILE_MS));
       await delay(RECONCILE_MS, signal);
     }
-    wait.retryAt = undefined;
+    this.setRetryAt(key, wait, undefined);
+  }
+
+  /** Sets or clears the wait a waiter shows, and tells the dashboard: `leaving` reads it, the row does not hold it. */
+  private setWait(key: string, waiter: Waiter, wait: StepWait | null): void {
+    waiter.stepWait = wait;
+    this.runs.notify(key, ['stateReason']);
+  }
+
+  /** Sets the next try of a Docker that does not answer; a try that computes the same time tells nobody. */
+  private setRetryAt(key: string, wait: StepWait, retryAt: string | undefined): void {
+    if (wait.retryAt === retryAt) return;
+    wait.retryAt = retryAt;
+    this.runs.notify(key, ['stateReason']);
   }
 
   private take(key: string, signal: AbortSignal): Interrupted {
@@ -210,7 +224,10 @@ export class RunningInterrupt {
   /** A Stop reached the run: every interrupt waiting on it ends as stopped, and its hold, if taken, is marked stopped. */
   wake(key: string): void {
     this.holds.stop(key);
-    for (const waiter of this.waiters.get(key) ?? []) waiter.abort.abort(WOKEN);
+    const woken = [...(this.waiters.get(key) ?? [])];
+    for (const waiter of woken) waiter.abort.abort(WOKEN);
+    // The dashboard hears at once that a waiting command no longer waits, before its interrupt unwinds.
+    if (woken.some((waiter) => waiter.stepWait)) this.runs.notify(key, ['stateReason']);
   }
 
   /** The server closes: every waiting interrupt ends with ServerClosing, and every later one is refused at once. */
@@ -231,11 +248,15 @@ export class RunningInterrupt {
     return this.holds.held(key) || [...(this.waiters.get(key) ?? [])].some((waiter) => waiter.stepWait !== null);
   }
 
-  /** The command and the step an interrupt waits on, with the next Docker try while Docker does not answer; null when none does. */
+  /**
+   * The command and the step an interrupt waits on, with the next Docker try while Docker does not answer; null when none does.
+   * A waiter a Stop has woken no longer waits, even while its Docker call is still at work.
+   */
   leaving(key: string): { command: InterruptCommand; step: string; retryAt?: string } | null {
     for (const waiter of this.waiters.get(key) ?? []) {
       const wait = waiter.stepWait;
-      if (wait) return { command: waiter.command, step: wait.step, ...(wait.retryAt ? { retryAt: wait.retryAt } : {}) };
+      if (wait && !waiter.abort.signal.aborted)
+        return { command: waiter.command, step: wait.step, ...(wait.retryAt ? { retryAt: wait.retryAt } : {}) };
     }
     return null;
   }
