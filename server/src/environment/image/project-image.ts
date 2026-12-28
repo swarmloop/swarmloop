@@ -5,6 +5,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { promisify } from 'util';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { TailKeeper } from '../../core/output/run-logs';
 import { git, GIT_LIMITS, gitDetail } from '../../git/git';
 import { git as unrecordedGit } from '../../git/worktree-tree';
 import type { DockerRunner } from '../../sandbox/sandbox.service';
@@ -97,13 +98,17 @@ interface MainSource {
   context: string;
 }
 
-/** The image the agent works in: pulled once, or built from the committed Dockerfile and reused until it changes. */
+/**
+ * The image the agent works in: pulled once, or built from the committed Dockerfile and reused until it changes.
+ * A failed build's message keeps the tail of docker's output; `keep` writes the whole output to a run log file.
+ */
 export async function resolveProjectImage(
   docker: DockerRunner,
   repoPath: string,
   project: string,
   config: BuildConfig,
-  ref = 'HEAD',
+  ref: string,
+  keep: TailKeeper,
   options?: BuildOptions,
 ): Promise<string> {
   if (config.image) {
@@ -146,7 +151,8 @@ export async function resolveProjectImage(
         IMAGE_TIMEOUT_MS,
       );
     } catch (error) {
-      throw new ImageBuildFailed(`image build from ${dockerfile} failed: ${errorText(error)}`, dockerfile, content);
+      const tail = await keep(`build-${content}`, errorText(error));
+      throw new ImageBuildFailed(`image build from ${dockerfile} failed: ${tail}`, dockerfile, content);
     }
   } finally {
     for (const temp of temps) {

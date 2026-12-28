@@ -210,6 +210,7 @@ export class ProjectServices {
     const images = await imagesOf(
       {
         docker: (args, timeoutMs) => this.sandbox.run(args, timeoutMs),
+        keep,
         pathOf: (name) => this.checkouts.pathOf(name),
         // The `repos` document of the run: the repositories a `use` entry may build in.
         repositories: async () => repoNames((await this.documents.latestBody(input.key, 'repos')) ?? ''),

@@ -86,6 +86,7 @@ describe('a compose build of the holding repository, with a use repository, buil
     const image = await serviceImage(
       {
         docker: fake.docker,
+        keep: (_what, text) => Promise.resolve(text),
         pathOf: (name) => Promise.resolve(name === 'legacy' ? legacy : null),
         repositories: () => Promise.resolve(['legacy']),
       },

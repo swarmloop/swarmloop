@@ -78,7 +78,8 @@ function setup(
         ? Promise.reject(new Error('image build from Dockerfile failed: boom'))
         : Promise.resolve('built:1'),
     );
-  return { deps: { docker, pathOf, repositories }, calls };
+  const keep = (_what: string, text: string) => Promise.resolve(text);
+  return { deps: { docker, keep, pathOf, repositories }, calls };
 }
 
 describe('serviceImage', () => {
@@ -131,6 +132,7 @@ describe('serviceImage', () => {
       'legacy-app',
       { dockerfile: 'docker/app/Dockerfile', context: 'docker/app', repository: 'legacy' },
       repo.commit,
+      expect.any(Function),
       undefined,
     );
   });
@@ -145,6 +147,7 @@ describe('serviceImage', () => {
       'legacy-app',
       { dockerfile: 'Dockerfile', context: '.', repository: 'legacy' },
       repo.commit,
+      expect.any(Function),
       {
         contexts: {
           billing: { repoPath: '/work/checkouts/billing', path: '.', ref: 'd'.repeat(40), repository: 'billing' },
@@ -169,7 +172,7 @@ describe('serviceImage', () => {
       },
     };
     await serviceImage(deps, plan, repo, COMPOSE);
-    expect(jest.mocked(resolveProjectImage).mock.calls[0]?.[5]).toEqual({
+    expect(jest.mocked(resolveProjectImage).mock.calls[0]?.[6]).toEqual({
       contexts: {
         shared: { repoPath: repo.path, path: 'shared', ref: repo.commit, repository: 'legacy' },
         lib: `https://example.com/l.git#${'e'.repeat(40)}`,
@@ -188,7 +191,7 @@ describe('serviceImage', () => {
       source: { build: { context: { address }, dockerfile: 'Dockerfile', args: { A: '1' }, target: 'prod' } },
     };
     await serviceImage(deps, plan, repo, COMPOSE);
-    expect(jest.mocked(resolveProjectImage).mock.calls[0]?.[5]).toEqual({
+    expect(jest.mocked(resolveProjectImage).mock.calls[0]?.[6]).toEqual({
       args: { A: '1' },
       target: 'prod',
       platform: 'linux/amd64',

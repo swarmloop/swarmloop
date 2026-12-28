@@ -6,6 +6,7 @@ import {
   resolveProjectImage,
   SourceUnreadable,
 } from '../../image/project-image';
+import type { TailKeeper } from '../../../core/output/run-logs';
 import type { DockerRunner } from '../../../sandbox/sandbox.service';
 import type { BuildSource, ServiceBuild, ServicePlan } from '../../../sandbox/launch/service-args';
 import { ServicesFailed, type ServiceOrigin } from '../failed';
@@ -20,6 +21,8 @@ const ARCHITECTURES: Record<string, string> = { x86_64: 'amd64', aarch64: 'arm64
 
 interface ServiceImageDeps {
   docker: DockerRunner;
+  /** Keeps the tail of a failed build's output and writes the whole output to the run log. */
+  keep: TailKeeper;
   /** The folder of a checkout by name on this machine, or null when there is none. */
   pathOf: (name: string) => Promise<string | null>;
   /** The names of the repositories of the run: a `use` entry builds in no other checkout of this server. */
@@ -154,6 +157,7 @@ async function builtImage(
     `${basename(repo.path)}-${plan.name}`,
     { dockerfile: build.dockerfile, context: main, repository: basename(repo.path) },
     repo.commit,
+    deps.keep,
     optionsOf(build, plan.platform, contexts),
   );
 }

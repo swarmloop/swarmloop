@@ -354,22 +354,17 @@ describe('planServices', () => {
   describe('mounts at a path the server mounts into the service', () => {
     const use = { clock: true, code: '/var/www' };
 
-    it('leaves out a volume, a tmpfs mount, a secret, a config and a tmpfs entry at or inside the clock directory or the code path', () => {
+    it('leaves out a mount exactly at the clock directory or the code path, since the server mounts those', () => {
       const plan = planOf(
         {
           image: 'x',
           volumes: [
             { type: 'bind', source: '/work/a', target: '/swarmloop/clock' },
-            { type: 'volume', source: 'data', target: '/swarmloop/clock/sub' },
-            { type: 'volume', source: 'cache', target: '/var/www/cache' },
-            { type: 'tmpfs', target: '/var/www/tmp' },
+            { type: 'volume', source: 'cache', target: '/var/www' },
           ],
-          secrets: [
-            { source: 'none', target: '/var/www/secret' },
-            { source: 's', target: '/swarmloop/clock/s' },
-          ],
+          secrets: [{ source: 's', target: '/var/www' }],
           configs: [{ source: 'c', target: '/swarmloop/clock' }],
-          tmpfs: ['/swarmloop/clock:size=1m', '/var/www/tmp'],
+          tmpfs: ['/swarmloop/clock:size=1m', '/var/www'],
         },
         { secrets: { s: { file: '/work/s' } }, configs: { c: { file: '/work/c' } } },
         use,
@@ -377,6 +372,64 @@ describe('planServices', () => {
       expect(plan.repoMounts).toEqual([]);
       expect(plan.namedVolumes).toEqual([]);
       expect(plan.tmpfs).toEqual([]);
+    });
+
+    it('keeps a mount inside the code path, since docker creates its mount point in the copy', () => {
+      const plan = planOf(
+        {
+          image: 'x',
+          volumes: [
+            { type: 'volume', source: 'cache', target: '/var/www/cache' },
+            { type: 'bind', source: '/work/mods', target: '/var/www/node_modules' },
+          ],
+          secrets: [{ source: 's', target: '/var/www/secret' }],
+          tmpfs: ['/var/www/tmp'],
+        },
+        { secrets: { s: { file: '/work/s' } } },
+        use,
+      );
+      expect(plan.namedVolumes).toEqual([{ name: 'cache', target: '/var/www/cache', readonly: false }]);
+      expect(plan.repoMounts).toEqual([
+        { path: 'mods', target: '/var/www/node_modules', readonly: false },
+        { path: 's', target: '/var/www/secret', readonly: true },
+      ]);
+      expect(plan.tmpfs).toEqual(['/var/www/tmp']);
+    });
+
+    it('refuses a mount inside the clock directory by service and key, since docker cannot create it under the clock', () => {
+      expect(() =>
+        planOf({ image: 'x', volumes: [{ type: 'volume', source: 'data', target: '/swarmloop/clock/sub' }] }, {}, use),
+      ).toThrow('service svc: "volumes" has the mount /swarmloop/clock/sub inside /swarmloop/clock');
+    });
+
+    it('refuses a named volume with subpath or nocopy by service and key, and takes the plain long form', () => {
+      expect(() =>
+        planOf({ image: 'x', volumes: [{ type: 'volume', source: 'd', target: '/srv', volume: { subpath: 'a' } }] }),
+      ).toThrow('service svc: "volumes.volume.subpath"');
+      expect(() =>
+        planOf({ image: 'x', volumes: [{ type: 'volume', source: 'd', target: '/srv', volume: { nocopy: true } }] }),
+      ).toThrow('service svc: "volumes.volume.nocopy"');
+      expect(
+        planOf({ image: 'x', volumes: [{ type: 'volume', source: 'd', target: '/srv', volume: {} }] }).namedVolumes,
+      ).toEqual([{ name: 'd', target: '/srv', readonly: false }]);
+    });
+
+    it('leaves out a named volume with subpath or nocopy at a server path, since the server mounts that path', () => {
+      const atCode = planOf(
+        { image: 'x', volumes: [{ type: 'volume', source: 'd', target: '/var/www', volume: { subpath: 'a' } }] },
+        {},
+        { code: '/var/www' },
+      );
+      expect(atCode.namedVolumes).toEqual([]);
+      const atClock = planOf(
+        {
+          image: 'x',
+          volumes: [{ type: 'volume', source: 'd', target: '/swarmloop/clock', volume: { nocopy: true } }],
+        },
+        {},
+        { clock: true },
+      );
+      expect(atClock.namedVolumes).toEqual([]);
     });
 
     it('keeps a repository folder exactly at the code path, and a sibling path', () => {

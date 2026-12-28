@@ -65,7 +65,7 @@ jobs:
           fi
           {
             flag dashboard dashboard/ server/src/contract docker/renderer/ scripts/ci-tools.sh package.json package-lock.json .github/workflows/ci.yml
-            flag docker docker/ compose.yml defaults.env scripts/smoke-stack.sh 'scripts/services-smoke*' scripts/check-cli-launches.mjs ':(glob)**/package.json' ':(glob)**/package-lock.json' .github/workflows/ci.yml
+            flag docker docker/ compose.yml defaults.env scripts/smoke-stack.sh 'scripts/services-smoke*' scripts/build-images.sh scripts/check-stack-volumes.sh .github/actions/build-images scripts/check-cli-launches.mjs ':(glob)**/package.json' ':(glob)**/package-lock.json' .github/workflows/ci.yml
             echo "$lockfiles"
             echo "server=$server"
             echo "related<<EOF_RELATED"
@@ -401,77 +401,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-      - uses: actions/cache@v4
+      - uses: ./.github/actions/build-images
         with:
-          path: /tmp/docker-layers/server
-          key: docker-layers-server-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-server-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/dashboard
-          key: docker-layers-dashboard-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-dashboard-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/agent-cursor
-          key: docker-layers-agent-cursor-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-agent-cursor-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/agent-claude
-          key: docker-layers-agent-claude-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-agent-claude-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/agent-codex
-          key: docker-layers-agent-codex-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-agent-codex-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/egress
-          key: docker-layers-egress-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-egress-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/renderer
-          key: docker-layers-renderer-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-renderer-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/service-tools
-          key: docker-layers-service-tools-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-service-tools-${{ runner.os }}-
-      - name: Build all images from the PR
-        env:
-          CLAUDE_VERSION: ${{ vars.CLAUDE_VERSION }}
-          CODEX_VERSION: ${{ vars.CODEX_VERSION }}
-          CURSOR_VERSION: ${{ vars.CURSOR_VERSION }}
-        run: |
-          set -eu
-          # An empty CLI version means the newest; a repository variable holds that CLI at a version.
-          args="--build-arg REVISION=${{ github.sha }} --build-arg VERSION=ci --build-arg SOURCE_URL=${{ github.server_url }}/${{ github.repository }}"
-          args="$args --build-arg CLAUDE_VERSION=$CLAUDE_VERSION --build-arg CODEX_VERSION=$CODEX_VERSION --build-arg CURSOR_VERSION=$CURSOR_VERSION"
-          # build <image> <docker args...>: a missing cache folder only means a full build. The saved cache is
-          # replaced only after the build succeeded.
-          build() {
-            image=$1
-            shift
-            docker buildx build $args --pull --load \
-              --cache-from type=local,src=/tmp/docker-layers/$image \
-              --cache-to type=local,dest=/tmp/docker-layers/$image-new,mode=max \
-              -t local/swarmloop-$image:ci "$@"
-            rm -rf /tmp/docker-layers/$image
-            mv /tmp/docker-layers/$image-new /tmp/docker-layers/$image
-          }
-          build server -f docker/server/Dockerfile .
-          build dashboard -f docker/dashboard/Dockerfile .
-          for runtime in cursor claude codex; do
-            build agent-$runtime -f docker/sandbox/Dockerfile.$runtime docker/sandbox
-          done
-          build egress docker/egress
-          build renderer docker/renderer
-          build service-tools docker/service-tools
+          images: server dashboard agent-cursor agent-claude agent-codex egress renderer service-tools
+          claude-version: ${{ vars.CLAUDE_VERSION }}
+          codex-version: ${{ vars.CODEX_VERSION }}
+          cursor-version: ${{ vars.CURSOR_VERSION }}
       - name: Run every agent launch in its image
         run: node scripts/check-cli-launches.mjs local ci
       - name: Start compose.yml in an empty directory
@@ -579,65 +514,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-      - uses: actions/cache@v4
+      - uses: ./.github/actions/build-images
         with:
-          path: /tmp/docker-layers/server
-          key: docker-layers-server-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-server-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/agent-cursor
-          key: docker-layers-agent-cursor-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-agent-cursor-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/agent-claude
-          key: docker-layers-agent-claude-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-agent-claude-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/agent-codex
-          key: docker-layers-agent-codex-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-agent-codex-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/egress
-          key: docker-layers-egress-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-egress-${{ runner.os }}-
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/docker-layers/service-tools
-          key: docker-layers-service-tools-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docker-layers-service-tools-${{ runner.os }}-
-      - name: Build the images of the server's compose file from the PR
-        env:
-          CLAUDE_VERSION: ${{ vars.CLAUDE_VERSION }}
-          CODEX_VERSION: ${{ vars.CODEX_VERSION }}
-          CURSOR_VERSION: ${{ vars.CURSOR_VERSION }}
-        run: |
-          set -eu
-          # An empty CLI version means the newest; a repository variable holds that CLI at a version.
-          args="--build-arg REVISION=${{ github.sha }} --build-arg VERSION=ci --build-arg SOURCE_URL=${{ github.server_url }}/${{ github.repository }}"
-          args="$args --build-arg CLAUDE_VERSION=$CLAUDE_VERSION --build-arg CODEX_VERSION=$CODEX_VERSION --build-arg CURSOR_VERSION=$CURSOR_VERSION"
-          # build <image> <docker args...>: a missing cache folder only means a full build. The saved cache is
-          # replaced only after the build succeeded.
-          build() {
-            image=$1
-            shift
-            docker buildx build $args --pull --load \
-              --cache-from type=local,src=/tmp/docker-layers/$image \
-              --cache-to type=local,dest=/tmp/docker-layers/$image-new,mode=max \
-              -t local/swarmloop-$image:ci "$@"
-            rm -rf /tmp/docker-layers/$image
-            mv /tmp/docker-layers/$image-new /tmp/docker-layers/$image
-          }
-          build server -f docker/server/Dockerfile .
-          for runtime in cursor claude codex; do
-            build agent-$runtime -f docker/sandbox/Dockerfile.$runtime docker/sandbox
-          done
-          build egress docker/egress
-          build service-tools docker/service-tools
+          images: server agent-cursor agent-claude agent-codex egress service-tools
+          claude-version: ${{ vars.CLAUDE_VERSION }}
+          codex-version: ${{ vars.CODEX_VERSION }}
+          cursor-version: ${{ vars.CURSOR_VERSION }}
       - name: Start the services of the example through the server
         env:
           SWARMLOOP_REGISTRY: local

@@ -7,6 +7,8 @@ import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed } from '../../environment/project/environments';
 import { changeFingerprint } from '../../git/change-fingerprint';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { EventRepository } from '../../history/documents/event.repository';
+import { readLoopDetail } from '../../history/visits/loop-detail';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { latestReturnedNotes } from '../shared/visits/handoff';
 import { git } from '../implement/implement.step.spec-helpers';
@@ -155,6 +157,9 @@ describe('checks step', () => {
         expect(issues[0].failed).toEqual([
           { repo: 'billing-api', command: 'screens', tail: 'service web did not start:\nboom', services: true },
         ]);
+        // The loop counts the return, and names no command as its cause: the services stopped it.
+        const [loop] = await app.get(EventRepository).listLoops(run.id);
+        expect(readLoopDetail(loop.detail)).toEqual({ commands: [], services: true });
       } finally {
         await app.close();
       }

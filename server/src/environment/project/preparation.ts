@@ -6,10 +6,12 @@ import type { Clock } from '../../core/clock';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import { keptTail, runLogPath, type TailKeeper } from '../../core/output/run-logs';
 import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
+import { root } from '../../history/files/run-paths';
 import type { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { LiveHub } from '../../live/live.hub';
@@ -121,8 +123,14 @@ export class ProjectPreparation {
   async buildAt(repo: string, repoPath: string, ref: string): Promise<void> {
     const config = await readEnvironmentConfig(repoPath, ref, await this.deps.checkouts.originOf(repo));
     if (config) {
-      await resolveProjectImage(this.docker, repoPath, repo, config, ref);
+      // A main build belongs to no run, so its whole output stays in the error the server logs, with no run log file.
+      await resolveProjectImage(this.docker, repoPath, repo, config, ref, (_what, text) => Promise.resolve(text));
     }
+  }
+
+  /** Keeps the tail of a failed build's output and writes the whole output to the run log file of `key`. */
+  private keepFor(key: string): TailKeeper {
+    return (what, text) => keptTail(text, runLogPath(root(this.deps.config), key, what));
   }
 
   /** The environment the checks run in: the run's own commands and setup, in the image the changed files define. */
@@ -197,6 +205,7 @@ export class ProjectPreparation {
     record: EnvironmentRecord,
     mount: SandboxMount,
     source: ImageSource,
+    keep: TailKeeper,
   ): Promise<{ launch: ProjectLaunch; image: string }> {
     if (source.config.dockerfile && !source.ref) {
       throw new SwarmloopError(
@@ -204,7 +213,14 @@ export class ProjectPreparation {
       );
     }
     const docker = this.docker;
-    const image = await resolveProjectImage(docker, mount.hostPath, record.repo, source.config, source.ref);
+    const image = await resolveProjectImage(
+      docker,
+      mount.hostPath,
+      record.repo,
+      source.config,
+      source.ref ?? 'HEAD',
+      keep,
+    );
     const cliVolume = await this.launches.cliBundle(runtime, agentImage(runtime));
     const hasCerts = await this.launches.probe(image, cliVolume, runtime);
     const launch: ProjectLaunch = {
@@ -225,7 +241,7 @@ export class ProjectPreparation {
     source: ImageSource,
     store = true,
   ): Promise<PreparedEnvironment> {
-    const { launch, image } = await this.launchFor(input.runtime, record, mount, source);
+    const { launch, image } = await this.launchFor(input.runtime, record, mount, source, this.keepFor(input.key));
     const origins = record.config.hosts ? originHosts(await this.deps.checkouts.originOf(record.repo)) : [];
     const command = record.config.setup;
     const done = record.setup?.exitCode === 0 && record.setup.command === command && record.setup.image === image;
