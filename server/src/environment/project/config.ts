@@ -84,13 +84,14 @@ const checkEntry = Joi.alternatives()
         .min(1)
         .when('browser', { is: true, otherwise: Joi.forbidden() })
         .messages({ 'any.unknown': '{{#label}} is only for a check with "browser": true' }),
+      services: Joi.array().items(Joi.string().min(1)),
     }),
   )
   .messages({
     'alternatives.match':
-      '"checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser", "artifacts", "cores" and "browserCores"',
+      '"checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser", "artifacts", "cores", "browserCores" and "services"',
     'alternatives.types':
-      '"checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser", "artifacts", "cores" and "browserCores"',
+      '"checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser", "artifacts", "cores", "browserCores" and "services"',
   });
 
 const gitSchema = Joi.object({
@@ -125,6 +126,17 @@ const swarmloopSchema = Joi.object(swarmloopKeys).xor('image', 'dockerfile').unk
 
 /** A manifest that holds only the version and the git section names no environment: it asks for no image. */
 const gitOnlySchema = Joi.object(swarmloopKeys).unknown(true);
+
+/** A check's `services` names services of `services.use`: a name the manifest does not define is refused by name. */
+function refuseUnknownServices(checks: CheckEntry[], services: ServicesConfig | undefined): void {
+  const known = Object.keys(services?.use ?? {});
+  const unknown = checks
+    .flatMap((entry) => (typeof entry === 'object' ? (entry.services ?? []) : []))
+    .find((name) => !known.includes(name));
+  if (unknown !== undefined) {
+    throw new SwarmloopError(`${SWARMLOOP_FILE}: "services" names ${unknown}, which "services.use" does not define`);
+  }
+}
 
 function isGitOnly(raw: unknown): boolean {
   const keys = typeof raw === 'object' && raw !== null ? Object.keys(raw) : [];
@@ -242,6 +254,7 @@ export function fromSwarmloop(text: string): EnvironmentConfig {
   if (!value.screens && checks.some((entry) => typeof entry !== 'string' && entry.browser)) {
     throw new SwarmloopError(`${SWARMLOOP_FILE}: a browser check needs "screens", which serves the app it tests`);
   }
+  refuseUnknownServices(checks, value.services);
   const design = resolvedDesign(value.design, value.screens);
   return {
     source: SWARMLOOP_FILE,

@@ -327,18 +327,40 @@ function planOne(name: string, service: ComposeService, extra: ServiceUse, proje
   };
 }
 
+/** The roots and every service they reach through `depends_on` in the read project. */
+function reachable(project: ComposeProject, roots: string[]): Set<string> {
+  const found = new Set<string>();
+  const pending = [...roots];
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    if (!found.has(name)) {
+      found.add(name);
+      pending.push(...Object.keys(project.services[name]?.depends_on ?? {}));
+    }
+  }
+  return found;
+}
+
 /**
- * One plan per service of the read, in its order, for the services of `use` and the ones they depend on (planned
- * with no extras). It takes what a service needs to run and its plain docker flags, and leaves out published host
- * ports, networks, restart, container_name, profiles, labels, logging, deploy, pull_policy and `x-` keys. Mounts
+ * One plan per service of the read, in its order, for the roots and the services they reach through `depends_on`
+ * (planned with no extras). The roots default to all of `use`, so a start with no selection plans every service it
+ * uses. `use` must name only services the read has, and gives the extras of each. It takes what a service needs to
+ * run and its plain docker flags, and leaves out published host ports, networks, restart, container_name, profiles,
+ * labels, logging, deploy, pull_policy and `x-` keys. Mounts
  * at the clock directory or the code path are left out, since the server mounts them. Powers a service may not have,
  * mounts from outside the repository and any other key with a value are refused as a ServicesFailed that names the
  * service and the key.
  */
-export function planServices(project: ComposeProject, use: Record<string, ServiceUse>): ServicePlan[] {
+export function planServices(
+  project: ComposeProject,
+  use: Record<string, ServiceUse>,
+  roots: string[] = Object.keys(use),
+): ServicePlan[] {
   const missing = Object.keys(use).find((name) => project.services[name] === undefined);
   if (missing !== undefined) {
     throw new ServicesFailed(`service ${missing}: "use" names a service that the compose file does not have`);
   }
-  return Object.entries(project.services).map(([name, service]) => planOne(name, service, use[name] ?? {}, project));
+  const selected = reachable(project, roots);
+  return Object.entries(project.services)
+    .filter(([name]) => selected.has(name))
+    .map(([name, service]) => planOne(name, service, use[name] ?? {}, project));
 }

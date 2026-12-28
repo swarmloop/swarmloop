@@ -1,6 +1,6 @@
 import { CHECK_CPU_SHARES, SANDBOX_CPU_SHARES } from '../../sandbox/launch/launch';
 import type { PreparedEnvironment } from '../project/types';
-import { checkServicesInput, needWithServices } from './check-input';
+import { checkServicesInput, needWithServices, selectedServices } from './check-input';
 
 const services = { compose: 'compose.yaml', use: { db: {} } };
 const prepared = {
@@ -37,6 +37,28 @@ describe('checkServicesInput', () => {
   it('names no services for an environment without them', () => {
     const plain = { ...prepared, services: undefined };
     expect(checkServicesInput({ ...at, prepared: plain, cpuSlice: null }).services).toBeUndefined();
+  });
+
+  it('passes the selection it is given, and names none when there is none', () => {
+    expect(checkServicesInput({ ...at, cpuSlice: null, selected: [] })).toMatchObject({ selected: [] });
+    expect(checkServicesInput({ ...at, cpuSlice: null })).not.toHaveProperty('selected');
+  });
+});
+
+describe('selectedServices', () => {
+  const both = {
+    ...prepared,
+    services: { config: { compose: 'compose.yaml', use: { db: {}, cache: {} } }, commit: 'a'.repeat(40) },
+  } as unknown as PreparedEnvironment;
+
+  it('selects all of use for a check without the key, and for a step', () => {
+    expect(selectedServices(both)).toEqual(['db', 'cache']);
+    expect(selectedServices(both, 'npm test')).toEqual(['db', 'cache']);
+  });
+
+  it('selects the names the entry lists that use holds, and none for an empty list', () => {
+    expect(selectedServices(both, { run: 'npm test', services: ['cache', 'gone'] })).toEqual(['cache']);
+    expect(selectedServices(both, { run: 'npm test', services: [] })).toEqual([]);
   });
 });
 
