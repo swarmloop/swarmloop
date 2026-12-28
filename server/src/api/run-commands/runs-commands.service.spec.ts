@@ -18,6 +18,9 @@ import { PHASES } from '../../contract/steps/steps';
 import { RunAnswersService } from './run-answers.service';
 import { RunCommandsService } from './run-commands.service';
 import { RunSubtaskCommandsService } from './run-subtask-commands.service';
+import { CommandRepository } from '../../history/commands/command.repository';
+import { SubtaskPort } from '../../pipeline/subtasks/port';
+import type { Interrupted } from '../../pipeline/lifecycle/interrupt/running';
 import { RunQueriesService } from '../run-queries/run-queries.service';
 import { httpStatus } from '../runs.controller';
 import { save, visit } from '../../testing/runs.spec-helpers';
@@ -732,7 +735,15 @@ describe('runs api', () => {
         child.taskId = 'a';
         await storeRun(runs, child);
 
-        app.get(CommandService).register('stop', async (key) => ({ key, status: 'stopped' }));
+        const hold = { stopped: () => false, release: () => undefined };
+        const interrupt = async (): Promise<Interrupted> => ({ kind: 'left', hold });
+        const unused = () => Promise.reject(new Error('a skip neither opens nor launches a part'));
+        app.get(SubtaskPort).register({
+          open: unused,
+          launch: unused,
+          interrupt,
+          supersede: (runId) => app.get(CommandRepository).supersede(runId),
+        });
         await app.get(RunSubtaskCommandsService).skipTask('proj-skip', 'a');
 
         expect(storedState((await runs.findRun('proj-skip-a'))!)).toMatchObject({ state: 'done', outcome: 'skipped' });

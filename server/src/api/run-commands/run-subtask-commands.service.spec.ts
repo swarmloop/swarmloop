@@ -174,7 +174,7 @@ describe('a part of a slug run', () => {
    * command-handlers does: the interrupt, then the supersede of the run's accepted commands.
    */
   async function bootSkipping(root: string, interrupt: (key: string) => Promise<Interrupted>) {
-    const pipeline = { startDetached: jest.fn(), interrupt };
+    const pipeline = { startDetached: jest.fn(), interrupt: jest.fn(interrupt) };
     const app = await seededBoot(root, pipeline);
     const commands = app.get(CommandRepository);
     jest.spyOn(app.get(SubtaskPort), 'skipping').mockReturnValue({
