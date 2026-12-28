@@ -167,6 +167,7 @@ describe('runs api', () => {
         'Use the other parser',
         undefined,
         expect.any(Function),
+        undefined,
       );
     } finally {
       await app.close();
@@ -211,7 +212,14 @@ describe('runs api', () => {
       await storeRun(repository, saved);
       const start = { by: 'person', level: null } as const;
       await app.get(RunCommandsService).replay('proj-15', 'implement', 'Try again', undefined, start);
-      expect(pipeline.replay).toHaveBeenCalledWith('proj-15', 'implement', 'Try again', start, expect.any(Function));
+      expect(pipeline.replay).toHaveBeenCalledWith(
+        'proj-15',
+        'implement',
+        'Try again',
+        start,
+        expect.any(Function),
+        undefined,
+      );
     } finally {
       await app.close();
     }
@@ -744,7 +752,7 @@ describe('runs api', () => {
           interrupt,
           supersede: (runId) => app.get(CommandRepository).supersede(runId),
         });
-        await app.get(RunSubtaskCommandsService).skipTask('proj-skip', 'a');
+        await app.get(RunSubtaskCommandsService).skipTask('proj-skip', 'a', 'cmd-1');
 
         expect(storedState((await runs.findRun('proj-skip-a'))!)).toMatchObject({ state: 'done', outcome: 'skipped' });
         expect(storedState((await runs.findRun('proj-skip-a'))!).reason?.code).toBe(REASON.skipped);
@@ -754,7 +762,7 @@ describe('runs api', () => {
             'this task was skipped',
           );
         }
-        await expect(app.get(RunSubtaskCommandsService).skipTask('proj-skip', 'a')).resolves.toBeDefined();
+        await expect(app.get(RunSubtaskCommandsService).skipTask('proj-skip', 'a', 'cmd-1')).resolves.toBeDefined();
       } finally {
         await app.close();
       }

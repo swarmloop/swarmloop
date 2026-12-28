@@ -110,8 +110,11 @@ export class RunSubtaskCommandsService {
     }
   }
 
-  /** Marks a task skipped: its dependents treat it as merged. A running subtask of the task is stopped. */
-  async skipTask(key: string, taskId: string): Promise<RunRef> {
+  /**
+   * Marks a task skipped: its dependents treat it as merged. A running subtask of the task is stopped. The resume of
+   * the parent is keyed by the skip's command, so a skip that runs again resumes it once.
+   */
+  async skipTask(key: string, taskId: string, commandId: string): Promise<RunRef> {
     const parent = await requireRun(this.runs, key);
     if (this.runs.held(parent)) {
       throw runBusy(key, parent);
@@ -136,7 +139,7 @@ export class RunSubtaskCommandsService {
     const fresh = (await this.runs.findRun(key)) ?? parent;
     // An epic that waited on questions, read before the skip closed this part's, has its pass due as well.
     if (this.subtasks.passDue(fresh) || asksAtImplement(parent))
-      await this.subtasks.resumeParent(fresh, `skip-${taskId}-${fresh.revision}`);
+      await this.subtasks.resumeParent(fresh, `skip-${commandId}`);
     return { key, status: 'started' };
   }
 }

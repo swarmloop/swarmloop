@@ -203,7 +203,7 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
         noChat,
         nothing,
       );
-      await commands.skipTask(parent.key, 'a');
+      await commands.skipTask(parent.key, 'a', 'cmd-1');
       return storedEnd(child);
     },
     `done:${REASON.skipped}:`,

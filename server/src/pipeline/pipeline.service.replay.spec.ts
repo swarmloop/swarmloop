@@ -46,6 +46,40 @@ describe('pipeline service replays', () => {
     }
   });
 
+  it('stores one instruction and closes the open question once for a Replay that runs twice with one command id', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-twice-'));
+    const app = await boot(root);
+    try {
+      const pipeline = app.get(PipelineService);
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      const seeded = await runs.begin('PROJ-70', 'prepare');
+      seeded.status = 'waiting';
+      seeded.currentStep = 'research';
+      await storeRun(runs, seeded);
+      await documents.putDocument(seeded, 'questions', '- Which store?\n');
+      jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ kind: 'started' });
+
+      await pipeline.replay('PROJ-70', 'prepare', 'Narrow the scope', undefined, undefined, 'replay-1');
+      const answersOnce = await documents.bodiesOfKind(seeded.id, 'answers');
+      await expect(
+        pipeline.replay('PROJ-70', 'prepare', 'Narrow the scope', undefined, undefined, 'replay-1'),
+      ).resolves.toEqual({ kind: 'started' });
+
+      expect(await documents.bodiesOfKind(seeded.id, 'instructions:prepare')).toEqual(['Narrow the scope']);
+      const instructions = (await documents.listDocuments(seeded.id)).filter(
+        (row) => row.kind === 'instructions:prepare',
+      );
+      expect(instructions.map((row) => row.path)).toEqual(['replay-1']);
+      expect((await runs.findRun('PROJ-70'))?.prompt).toBe('Narrow the scope');
+      expect(answersOnce.join('').split('started again from prepare')).toHaveLength(2);
+      expect(await documents.bodiesOfKind(seeded.id, 'answers')).toEqual(answersOnce);
+      await settle();
+    } finally {
+      await app.close();
+    }
+  });
+
   it('turns the merge requests of a done run back into drafts before a Replay starts its work', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-draft-'));
     const app = await boot(root);

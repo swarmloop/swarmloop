@@ -162,6 +162,7 @@ export class PipelineService implements OnApplicationBootstrap, OnModuleDestroy 
     prompt: string,
     start?: SubtaskStart,
     before?: () => Promise<void>,
+    commandId?: string,
   ): Promise<RunOutcome> {
     const invalid = this.lifecycle.keyError(key);
     if (invalid) return refusedOutcome(invalid);
@@ -175,7 +176,7 @@ export class PipelineService implements OnApplicationBootstrap, OnModuleDestroy 
       await before?.();
       const run = await this.runs.findRun(key);
       if (!run) return { kind: 'refused', message: `${key} is missing` };
-      const full = await this.instructions.storeInstructions(run, name, text, start?.by ?? 'person');
+      const full = await this.instructions.storeInstructions(run, name, text, start?.by ?? 'person', commandId);
       const failed = await this.backToDraft(run);
       if (failed) return failed;
       await closeOpenQuestions(

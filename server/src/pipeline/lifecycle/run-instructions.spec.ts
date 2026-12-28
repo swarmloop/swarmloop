@@ -3,7 +3,7 @@ import { RunInstructions } from './run-instructions';
 
 function setup(requirements: string | null) {
   const row = { key: 'run-1', prompt: 'build it' } as RunEntity;
-  const written: { kind: string; body: string; by: string | undefined }[] = [];
+  const written: { kind: string; body: string; by: string | undefined; file: string | undefined }[] = [];
   const runs = {
     change: async (_key: string, change: (row: RunEntity) => void) => {
       change(row);
@@ -11,8 +11,8 @@ function setup(requirements: string | null) {
     },
   };
   const documents = {
-    putDocument: async (_run: RunEntity, kind: string, body: string, by?: string) => {
-      written.push({ kind, body, by });
+    putDocument: async (_run: RunEntity, kind: string, body: string, by?: string, _within?: unknown, file?: string) => {
+      written.push({ kind, body, by, file });
     },
     latestBody: async () => requirements,
   };
@@ -34,6 +34,15 @@ describe('RunInstructions.storeInstructions', () => {
     await instructions.storeInstructions(row, 'plan', 'use tabs', 'person');
     expect(written.map((item) => [item.kind, item.by])).toEqual([
       ['instructions:plan', 'person'],
+      ['requirements', undefined],
+    ]);
+  });
+
+  it('keeps the command id on the instructions document, and not on the requirements revision', async () => {
+    const { instructions, row, written } = setup('{"prompt":"build it"}');
+    await instructions.storeInstructions(row, 'plan', 'use tabs', 'person', 'cmd-1');
+    expect(written.map((item) => [item.kind, item.file])).toEqual([
+      ['instructions:plan', 'cmd-1'],
       ['requirements', undefined],
     ]);
   });

@@ -3,6 +3,12 @@ import type { CommandRepository } from '../../history/commands/command.repositor
 import type { CommandEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/runs/run.repository';
 
+/** The commands a dead process can leave executing that run again: each one's effects end the same however often it runs. */
+const RUNS_AGAIN = new Set<string>(['stop', 'remove', 'rebase', 'replay', 'skip', 'resume']);
+
+/** The commands a Stop of their run overtakes: a Stop created after one of these ends it, so it never runs again. */
+const STOP_OVERTAKES = new Set<string>(['replay', 'skip', 'resume']);
+
 /**
  * Settles the commands a dead process left behind and runs the accepted ones again. It is built by `CommandService`,
  * which passes the scheduling and the tell of an ended command of no run.
@@ -43,9 +49,11 @@ export class CommandRecovery {
   }
 
   /**
-   * A command a dead process took: a Stop, a Remove and a Rebase run again (each can be repeated: the journal resumes
-   * a half-done rebase, its push is by lease and each subtask move is keyed by the tip), a command whose run is done
-   * is confirmed, any other is failed.
+   * A command a dead process took: a Stop, a Remove, a Rebase, a Replay, a Skip and a Resume run again, each with its
+   * own id (each can be repeated: the journal resumes a half-done rebase, its push is by lease and each subtask move is
+   * keyed by the tip; a Replay counts its generation and stores its instruction once per id, and a Skip's resume is keyed
+   * by its id). A Replay, a Skip or a Resume that a Stop of its run was created after is overtaken: it is failed and runs
+   * no more, so the Stop keeps the run stopped. A command whose run is done is confirmed, any other is failed.
    */
   private async settleLost(command: CommandEntity): Promise<void> {
     if (command.runId === null) {
@@ -54,17 +62,25 @@ export class CommandRecovery {
       this.tellEnded(command, 'failed', result);
       return;
     }
-    if (command.type === 'stop' || command.type === 'remove' || command.type === 'rebase') {
+    const overtaken = STOP_OVERTAKES.has(command.type) && (await this.stopAfter(command.runId, command.createdAt));
+    if (!overtaken && RUNS_AGAIN.has(command.type)) {
       await this.commands.requeue(command.id);
       return;
     }
     const key = await this.commands.keyOf(command);
     const run = key ? await this.runs.findRun(key) : null;
-    if (run?.status === 'done') {
+    if (!overtaken && run?.status === 'done') {
       await this.commands.finish(command.id, 'succeeded', { value: null });
     } else {
-      await this.commands.finish(command.id, 'failed', { error: { message: 'server restarted' } });
+      const message = overtaken ? 'overtaken by a Stop' : 'server restarted';
+      await this.commands.finish(command.id, 'failed', { error: { message } });
     }
     if (key) this.runs.notify(key);
+  }
+
+  /** Whether the newest Stop of the run was created at or after the command: the Stop came after it. */
+  private async stopAfter(runId: number, createdAt: string): Promise<boolean> {
+    const stop = await this.commands.latestOfType(runId, 'stop');
+    return stop !== null && stop.createdAt >= createdAt;
   }
 }
