@@ -285,9 +285,8 @@ export async function originUrl(cwd: string, repo: string, failure: string): Pro
   }
 }
 
-/** The origin of a folder with no credential in it; text that is not a URL (a path, `git@host:path`) holds none and stays as it is. */
-export async function originAddress(cwd: string, repo: string, failure: string): Promise<string | null> {
-  const url = await originUrl(cwd, repo, failure);
-  if (url === null) return null;
-  return URL.canParse(url) ? safeUrl(url) : url;
+/** The address of a stored origin with no credential in it; text that is not a URL (a path, `git@host:path`) holds none and stays as it is. */
+export function addressOf(origin: string | null): string | null {
+  if (!origin) return null;
+  return URL.canParse(origin) ? safeUrl(origin) : origin;
 }
