@@ -30,26 +30,24 @@ import {
   SERVICES_URL_ENV,
   clockVolume,
   codeVolume,
-  namedVolume,
   projectCodePath,
-  repoVolume,
   serviceContainer,
   servicesUrl,
 } from '../../sandbox/launch/service-names';
 import type { WorkNeed } from '../../sandbox/limits/work-room';
 import { RENDER_SERVER_ADDRESS } from '../../sandbox/render/relay/listener';
-import { STEADY_NOW } from '../../sandbox/render/steady-page';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import type { ServicesConfig } from '../project/types';
-import { openCallHandler } from './call-handler';
+import { openCallHandler } from './call/handler';
+import { ServiceExec } from './call/exec';
 import { needWithServices, type ServicesInput } from './check-input';
-import { readCompose } from './compose-read';
-import { planServices } from './compose-plan';
-import { copyFilesIn, type FileMount } from './copy-in';
+import { imagesOf } from './compose/images';
+import { planServices } from './compose/plan';
+import { readCompose } from './compose/read';
+import { copyFilesIn } from './copy-in';
 import { failingAs, ServicesFailed } from './failed';
-import { pathKind, withFolderTar, type RepositoryAt } from './repository-paths';
-import { ServiceExec } from './service-exec';
-import { imagesOf } from './service-images';
+import { mountsOf, createVolumes } from './mounts';
+import type { RepositoryAt } from './repository-paths';
 import { startServices } from './service-start';
 
 interface CheckServicesInput extends ServicesInput {
@@ -76,14 +74,6 @@ export interface ServicesScope {
 /** The kept need of a service: the repository under test and the name of the service. */
 export function serviceKey(repo: RepositoryAt, name: string): WorkKey {
   return { repository: basename(repo.path), kind: 'service', name };
-}
-
-/** The repository paths of a plan as the start needs them: files to copy in, and the folders that fill volumes. */
-interface PlannedMounts {
-  plan: ServicePlan;
-  files: FileMount[];
-  /** The folders to fill: the volume and the repository path it takes. */
-  folders: { volume: string; path: string }[];
 }
 
 /** What a step ends with: each undo is run last in, first out, and one that fails is logged, never thrown. */
@@ -204,7 +194,7 @@ export class ProjectServices {
       file: services.compose,
       names: Object.keys(services.use),
     });
-    const planned = await this.mountsOf(repo, network.name, planServices(project, services.use));
+    const planned = await mountsOf(repo, network.name, planServices(project, services.use));
     const plans = planned.map((one) => one.plan);
     const images = await imagesOf(
       {
@@ -232,7 +222,7 @@ export class ProjectServices {
         this.logger.warn(`volumes left to the next sweep: ${left.join(', ')}`);
       }
     });
-    await this.createVolumes(volumes, input, planned, images);
+    await createVolumes(volumes, input, planned, images);
     teardown.add('removing the containers of the services', () => this.removeContainers(network.name, plans));
     const files = new Map(planned.map((one) => [one.plan.name, one.files]));
     const context = (plan: ServicePlan): ServiceRunContext => ({
@@ -283,65 +273,6 @@ export class ProjectServices {
       containers.forEach((container) => this.sandbox.work.end(container));
       return Promise.resolve();
     });
-  }
-
-  /**
-   * Looks each repository path of a plan up at the commit. A file leaves the mounts and is copied in; a folder is
-   * filled into a volume, and one at the target of the service's `code` fills the copy itself.
-   */
-  private async mountsOf(repo: RepositoryAt, network: string, plans: ServicePlan[]): Promise<PlannedMounts[]> {
-    const planned: PlannedMounts[] = [];
-    for (const plan of plans) {
-      const kept: ServicePlan['repoMounts'] = [];
-      const one: PlannedMounts = { plan, files: [], folders: [] };
-      for (const mount of plan.repoMounts) {
-        if ((await pathKind(repo, plan.name, mount.path)) === 'file') {
-          one.files.push({ path: mount.path, target: mount.target });
-        } else if (mount.target === plan.code) {
-          one.folders.push({ volume: codeVolume(network, plan.name), path: mount.path });
-        } else {
-          one.folders.push({ volume: repoVolume(network, plan.name, kept.length), path: mount.path });
-          kept.push(mount);
-        }
-      }
-      planned.push({ ...one, plan: { ...plan, repoMounts: kept } });
-    }
-    return planned;
-  }
-
-  /**
-   * The volumes of the services: the repository folders, the named volumes, the copies of code and the clock file. A
-   * volume that cannot be made is a failure of the service it is for.
-   */
-  private async createVolumes(
-    volumes: ServiceVolumes,
-    input: CheckServicesInput,
-    planned: PlannedMounts[],
-    images: Map<string, string>,
-  ): Promise<void> {
-    const { repo, network } = input;
-    for (const { plan, folders } of planned) {
-      for (const { volume, path } of folders) {
-        await failingAs(plan.name, () =>
-          withFolderTar(repo, path, (tar) => volumes.fillFromTar(network.name, volume, tar)),
-        );
-      }
-    }
-    const named = new Map(planned.flatMap(({ plan }) => plan.namedVolumes.map((volume) => [volume.name, plan.name])));
-    for (const [name, service] of named) {
-      await failingAs(service, () => volumes.createNamed(network.name, namedVolume(network.name, name)));
-    }
-    for (const { plan, folders } of planned) {
-      const volume = codeVolume(network.name, plan.name);
-      if (plan.code !== undefined && !folders.some((folder) => folder.volume === volume)) {
-        const { code } = plan;
-        await failingAs(plan.name, () => volumes.createCopy(network.name, volume, images.get(plan.name) ?? '', code));
-      }
-    }
-    const clocked = planned.find(({ plan }) => plan.clock);
-    if (clocked) {
-      await failingAs(clocked.plan.name, () => volumes.createClock(network.name, STEADY_NOW));
-    }
   }
 
   /** Opens the call: a handler bound to these services, and the door of the egress proxy that leads to it. */

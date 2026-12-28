@@ -1,9 +1,9 @@
-import type { ServicePlan } from '../../sandbox/launch/service-args';
-import { resolveProjectImage } from '../image/project-image';
-import { ServicesFailed } from './failed';
-import { serviceImage } from './service-images';
+import type { ServicePlan } from '../../../sandbox/launch/service-args';
+import { resolveProjectImage } from '../../image/project-image';
+import { ServicesFailed } from '../failed';
+import { serviceImage } from './images';
 
-jest.mock('../image/project-image', () => ({ resolveProjectImage: jest.fn() }));
+jest.mock('../../image/project-image', () => ({ resolveProjectImage: jest.fn() }));
 
 const repo = { path: '/work/checkouts/legacy', commit: 'c'.repeat(40) };
 const bare: Omit<ServicePlan, 'name' | 'source'> = {

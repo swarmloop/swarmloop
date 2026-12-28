@@ -12,12 +12,12 @@ import { SERVICE_READY_WAIT_MS } from './service-start';
 import { REPO, world } from './with-services.spec-helpers';
 import { ServicesFailed } from './failed';
 import type { ServicesScope } from './with-services';
-import type { ComposeProject } from './compose-plan';
+import type { ComposeProject } from './compose/plan';
 
-jest.mock('./call-handler');
-jest.mock('./compose-read');
+jest.mock('./call/handler');
+jest.mock('./compose/read');
 jest.mock('./repository-paths');
-jest.mock('./service-images');
+jest.mock('./compose/images');
 jest.mock('../../sandbox/images/faketime-volume');
 jest.mock('../../sandbox/images/service-volumes');
 

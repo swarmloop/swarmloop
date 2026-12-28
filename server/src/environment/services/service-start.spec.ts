@@ -6,7 +6,7 @@ import { EGRESS_CONTAINER } from '../../sandbox/containers/egress';
 import type { ServicePlan, ServiceRunContext } from '../../sandbox/launch/service-args';
 import { servicesNetworkName } from '../../sandbox/launch/service-names';
 import { ServicesFailed } from './failed';
-import { FakeExecChild } from './service-exec.spec-helpers';
+import { FakeExecChild } from './call/exec.spec-helpers';
 import { SERVICE_READY_WAIT_MS, startServices, type ServiceStartDeps } from './service-start';
 
 const network = servicesNetworkName('PROJ-1', 'implement', 1);

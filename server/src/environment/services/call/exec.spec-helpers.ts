@@ -1,6 +1,6 @@
 import { EventEmitter, once } from 'events';
 import { PassThrough } from 'stream';
-import type { ServiceExecDeps } from './service-exec';
+import type { ServiceExecDeps } from './exec';
 
 /** A `docker exec` child: streams that behave as a process's do, a kill that records its signal, and a way to end it. */
 export class FakeExecChild extends EventEmitter {

@@ -1,5 +1,5 @@
-import { ServiceExec, type ExecCommand } from './service-exec';
-import { fakeDocker, fakeSpawn } from './service-exec.spec-helpers';
+import { ServiceExec, type ExecCommand } from './exec';
+import { fakeDocker, fakeSpawn } from './exec.spec-helpers';
 
 const command = (more: Partial<ExecCommand> = {}): ExecCommand => ({
   service: 'db',
