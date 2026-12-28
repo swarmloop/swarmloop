@@ -7,6 +7,10 @@
 
 ### Coding agents that work through a whole milestone for days, and check every change before it merges.
 
+<img src="docs/images/one-task.gif" width="100%" alt="One task moving through the steps of swarmloop: planning and implementation pass, checks send it back once, two reviewers send it back one after the other, CI sends it back once, main moves and the server rebases it by itself, then every step is green and it merges">
+
+One task on its way to `main`: checks, reviewers and CI send it back until everything is green.
+
 <img src="docs/images/pillars.svg" width="100%" alt="Long runs: milestones and epics run for hours and days without you, and legacy rewrites are coming soon; quality at every step: numbered requirements, your checks, three reviewers, screenshots against approved designs and your CI gate every change; no babysitting: rebase with conflict resolution, CI re-runs, red-main fixes, the next agent on a usage limit and recovery after a restart are built in">
 
 [![CI](https://github.com/swarmloop/swarmloop/actions/workflows/ci.yml/badge.svg)](https://github.com/swarmloop/swarmloop/actions/workflows/ci.yml)
