@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { StepStopped } from '../../agent/run/step-stopped';
+import { RunStop } from '../../agent/run/stop';
 import type { AgentRunInput, AgentRunResult } from '../../agent/run/runner';
 import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -87,6 +88,7 @@ describe('open round of the code-review visit', () => {
       let setDuring: OpenReviewRound | undefined;
       current = async () => {
         setDuring = rounds().of('OPEN-5');
+        app.get(RunStop).halt('OPEN-5', {});
         throw new StepStopped();
       };
       await app.get(PipelineService).step('code-review', 'OPEN-5');

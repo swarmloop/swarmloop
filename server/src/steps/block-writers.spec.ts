@@ -33,11 +33,17 @@ function storedEnd(run: RunEntity): StoredEnd {
   return { state, code: reason?.code, on: reason?.on };
 }
 
+/** The halt of a run that a Stop asked for. */
+const ASKED = { stop: {} };
+/** The halt of a run that nothing stopped on purpose: a halt with no Stop, as a missing credential is. */
+const NOT_ASKED = { stop: null };
+
 /** Closes a visit the way a step does and returns the state, code and wait the run stored. */
 async function closeEnd(
   step: StepName,
   outcome: 'failed' | 'stopped' | 'waiting',
   code: string | undefined,
+  halt: { stop: { by?: string } | null } | null = null,
 ): Promise<StoredEnd> {
   const run = { id: 1, key: 'K-1', status: 'running', currentStep: step } as RunEntity;
   await closeStep({
@@ -57,14 +63,19 @@ async function closeEnd(
     line: 'the end',
     exitCode: 1,
     code,
+    halt,
   });
   return storedEnd(run);
 }
 
-async function afterErrorEnd(error: unknown, step: StepName): Promise<StoredEnd> {
+async function afterErrorEnd(
+  error: unknown,
+  step: StepName,
+  halt: { stop: { by?: string } | null } | null = null,
+): Promise<StoredEnd> {
   const end = errorEnd(error, '10:00', new FakeClock(), { RECONCILE_MS: 1000 });
   if (!end) throw new Error('the error has no end');
-  return closeEnd(step, end.outcome, end.code);
+  return closeEnd(step, end.outcome, end.code, halt);
 }
 
 async function afterRoute(result: StepResult, step: StepName): Promise<StoredEnd> {
@@ -107,20 +118,37 @@ function releasing(run: RunEntity): {
 const OPENED = { startedAt: '10:00' } as OpenedStep;
 
 const STOPPED: StoredEnd = { state: 'stopped', code: REASON.stopped, on: undefined };
+/** A stopped end that no Stop asked for: the run waits at its step with no reason. */
+const WAITING_NO_REASON: StoredEnd = { state: 'waiting', code: undefined, on: undefined };
 const onPerson = (code: string): StoredEnd => ({ state: 'waiting', code, on: 'person' });
 const onPlanner = (code: string): StoredEnd => ({ state: 'waiting', code, on: 'planner' });
 const failedWith = (code: string | undefined): StoredEnd => ({ state: 'failed', code, on: undefined });
 
 const WRITERS: [string, () => Promise<StoredEnd>, StoredEnd][] = [
-  ['errorEnd for a Stop', () => afterErrorEnd(new StepStopped(), 'implement'), STOPPED],
-  ['errorEnd for a stop with a message', () => afterErrorEnd(new StepStopped([], 'why'), 'implement'), STOPPED],
+  ['errorEnd for a Stop', () => afterErrorEnd(new StepStopped(), 'implement', ASKED), STOPPED],
+  ['errorEnd for a stop with a message', () => afterErrorEnd(new StepStopped([], 'why'), 'implement', ASKED), STOPPED],
+  [
+    'errorEnd for a stop with no Stop waits with no reason',
+    () => afterErrorEnd(new StepStopped(), 'implement', NOT_ASKED),
+    WAITING_NO_REASON,
+  ],
   [
     'the missing-credential stop at a step fails',
-    () => afterErrorEnd(new StepStopped([], 'no key', null), 'implement'),
+    () => afterErrorEnd(new StepStopped([], 'no key', null), 'implement', NOT_ASKED),
     failedWith(ERROR_CODES.STEP_FAILED),
   ],
-  ['errorEnd for ChecksStopped', () => afterErrorEnd(new ChecksStopped(), 'checks'), STOPPED],
-  ['errorEnd for ContainerDropped', () => afterErrorEnd(new ContainerDropped(), 'implement'), STOPPED],
+  ['errorEnd for ChecksStopped', () => afterErrorEnd(new ChecksStopped(), 'checks', ASKED), STOPPED],
+  [
+    'errorEnd for ChecksStopped with no Stop waits with no reason',
+    () => afterErrorEnd(new ChecksStopped(), 'checks', NOT_ASKED),
+    WAITING_NO_REASON,
+  ],
+  ['errorEnd for ContainerDropped', () => afterErrorEnd(new ContainerDropped(), 'implement', ASKED), STOPPED],
+  [
+    'errorEnd for ContainerDropped with no Stop waits with no reason',
+    () => afterErrorEnd(new ContainerDropped(), 'implement', NOT_ASKED),
+    WAITING_NO_REASON,
+  ],
   [
     'errorEnd for GitRulesError waits on its planner',
     () => afterErrorEnd(new GitRulesError('host', 'a push'), 'implement'),

@@ -1,13 +1,13 @@
 import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { REASON, type StateReason } from '../contract/states/run-state';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import type { RunEntity, StepStatEntity } from '../history/entities';
 import { repositoryVisit } from '../history/repository.spec-helpers';
 import { storedState } from '../history/run-state';
-import { stoppedReason } from '../pipeline/commands/halting/stop-close';
 import { StepStopped } from '../agent/run/step-stopped';
 import { ChecksStopped } from '../environment/checks/check-pool';
 import { ContainerDropped } from '../sandbox/containers/container-gate';
-import { errorEnd } from './step-error-end';
+import { errorEnd, stoppedReason } from './step-error-end';
 import { HELD_ACTION, PERSON_ACTION } from './contract/route';
 import { closeStep, preparedMs } from './step-run';
 
@@ -72,8 +72,112 @@ describe('closeStep', () => {
       line: end?.line ?? '',
       exitCode: 1,
       code: end?.code,
+      halt: { stop: { by: 'L' } },
     });
     expect(storedState(run)).toMatchObject({ state: 'stopped', reason: stoppedReason('L') });
+  });
+
+  /** Closes a stopped, waiting or failed end of run K-1 at its step and returns the run as it stores it. */
+  async function closeLate(input: {
+    outcome: 'stopped' | 'waiting' | 'failed';
+    code?: string;
+    halt?: { stop: { by?: string } | null };
+    row?: RunEntity;
+    previousStep?: string;
+    previousStatus?: string;
+    previousReason?: StateReason;
+  }): Promise<RunEntity> {
+    const step = 'implement';
+    const run = { id: 1, key: 'K-1', status: 'running', currentStep: step } as RunEntity;
+    await closeStep({
+      runs: { change: jest.fn(), notify: jest.fn(), findRun: jest.fn().mockResolvedValue(input.row ?? null) } as never,
+      visits: { finalize: jest.fn().mockResolvedValue(null) } as never,
+      flows: { activePhases: jest.fn().mockResolvedValue(['implementation', 'checks', 'pipeline']) } as never,
+      root: '/tmp',
+      clock: new FakeClock(),
+      run,
+      stats: [],
+      attemptId: 'attempt-1',
+      previousStep: input.previousStep ?? step,
+      previousStatus: input.previousStatus ?? 'running',
+      previousReason: input.previousReason,
+      halt: input.halt,
+      step,
+      outcome: input.outcome,
+      visit: repositoryVisit(),
+      line: 'the end',
+      exitCode: 1,
+      code: input.code,
+    });
+    return run;
+  }
+
+  /** A row that stores `reason` for a run that is working. */
+  const storedAs = (reason: StateReason): RunEntity =>
+    ({ state: 'working', stateReason: JSON.stringify(reason) }) as RunEntity;
+
+  const STOPPED_BY_L = stoppedReason('L');
+  const CODES = [...new Set<string>([...Object.values(REASON), ...Object.values(ERROR_CODES)])];
+
+  it.each([
+    ['StepStopped', new StepStopped()],
+    ['ChecksStopped', new ChecksStopped()],
+    ['ContainerDropped', new ContainerDropped()],
+  ])('waits with no reason when %s ends the step late and no Stop asked for its halt', async (_name, error) => {
+    const end = errorEnd(error, '10:00', new FakeClock(), { RECONCILE_MS: 1000 });
+    for (const halt of [undefined, { stop: null }]) {
+      const run = await closeLate({ outcome: 'stopped', code: end?.code, halt });
+      expect(storedState(run).state).toBe('waiting');
+      expect(storedState(run).reason).toBeFalsy();
+      expect(run.currentStep).toBe('implement');
+    }
+  });
+
+  it.each(CODES)('a stopped end with no Stop and no stored reason waits, whatever its code %s', async (code) => {
+    const run = await closeLate({ outcome: 'stopped', code });
+    expect(storedState(run).state).toBe('waiting');
+    expect(storedState(run).reason).toBeFalsy();
+  });
+
+  it.each(CODES)(
+    'a stopped end with no Stop stays stopped only when the stored reason is STOPPED: %s',
+    async (code) => {
+      const run = await closeLate({ outcome: 'stopped', code, row: storedAs({ code, message: 'stored' }) });
+      expect(storedState(run).state).toBe(code === REASON.stopped ? 'stopped' : 'waiting');
+    },
+  );
+
+  it.each(CODES)('a Stop stores stopped with who asked, whatever the code %s', async (code) => {
+    const run = await closeLate({ outcome: 'stopped', code, halt: { stop: { by: 'ann' } } });
+    expect(storedState(run)).toMatchObject({ state: 'stopped', reason: stoppedReason('ann') });
+  });
+
+  it.each(CODES.filter((code) => code !== REASON.stopped))(
+    'an end of %s that waits or fails never stores stopped, even over a stored Stop',
+    async (code) => {
+      for (const outcome of ['waiting', 'failed'] as const) {
+        const run = await closeLate({ outcome, code, row: storedAs(STOPPED_BY_L) });
+        expect(storedState(run).state).not.toBe('stopped');
+      }
+    },
+  );
+
+  it('ends waiting for a resumed run whose step stopped again with no Stop: a previous STOPPED is not kept', async () => {
+    const run = await closeLate({ outcome: 'stopped', code: REASON.stopped, previousReason: STOPPED_BY_L });
+    expect(storedState(run).state).toBe('waiting');
+    expect(storedState(run).reason).toBeFalsy();
+  });
+
+  it('keeps a stop from a later step that settle kept, with who stopped it', async () => {
+    const run = await closeLate({
+      outcome: 'stopped',
+      code: REASON.stopped,
+      previousStep: 'pipeline',
+      previousStatus: 'stopped',
+      previousReason: STOPPED_BY_L,
+    });
+    expect(run.currentStep).toBe('pipeline');
+    expect(storedState(run)).toMatchObject({ state: 'stopped', reason: STOPPED_BY_L });
   });
 
   const checkReason = {

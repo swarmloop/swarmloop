@@ -3,6 +3,7 @@ import { writeFileSync } from 'fs';
 import { join } from 'path';
 import { returns } from '../../api/run-view/flow/flow';
 import { ChecksStopped } from '../../environment/checks/check-pool';
+import { RunStop } from '../../agent/run/stop';
 import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project/environments';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -204,7 +205,10 @@ describe('checks step', () => {
   it('ends blocked with the stop note and stores no pass or return when a Stop took the commands out of the line', async () => {
     const { app, runs } = await booted('PROJ-205');
     try {
-      jest.spyOn(app.get(EnvironmentService), 'check').mockRejectedValue(new ChecksStopped());
+      jest.spyOn(app.get(EnvironmentService), 'check').mockImplementation(() => {
+        app.get(RunStop).halt('PROJ-205', {});
+        return Promise.reject(new ChecksStopped());
+      });
       await app.get(PipelineService).step('checks', 'PROJ-205');
       const run = (await runs.findRun('PROJ-205')) as RunEntity;
       expect([run.status, run.currentStep, run.attemptsChecks]).toEqual(['stopped', 'checks', 0]);
