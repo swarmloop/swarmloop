@@ -26,6 +26,7 @@ import { RemoteListsRepository } from './catalogs/remote-lists.repository';
 import { RuntimeModelsRepository } from './catalogs/runtime-models.repository';
 import { CheckoutRepository } from './accounts/checkout.repository';
 import { StatsRepository } from './stats/stats.repository';
+import { StatsPageRepository } from './stats/page/repository';
 import { KeptNeedsRepository } from './stats/kept-needs.repository';
 import { KeptNeedsCommitSubscriber } from './stats/held-needs';
 import { FigureReads } from './kept-figures/figure-reads';
@@ -134,6 +135,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     CommandRepository,
     CheckCommandRepository,
     StatsRepository,
+    StatsPageRepository,
     KeptNeedsRepository,
     FigureReads,
     UnitReads,
@@ -183,6 +185,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     CommandRepository,
     CheckCommandRepository,
     StatsRepository,
+    StatsPageRepository,
     KeptNeedsRepository,
     FigureReads,
     UnitReads,
