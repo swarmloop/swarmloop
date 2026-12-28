@@ -2,7 +2,7 @@ import type { MilestoneStatus } from '../../../contract/backlog/backlog';
 import type { FigureReads, QuarterRow } from '../../../history/kept-figures/figure-reads';
 import { PLANNER_STEP } from '../../../history/kept-figures/figure-writes';
 import { milestoneCost, type MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
-import { localDay } from '../../done-lately/local-day';
+import { localDay } from '../../../core/runtime/local-day';
 
 /**
  * What a milestone's cost is read for: the range's start (null for all time), the last local day, the viewer's offset

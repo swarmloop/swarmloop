@@ -1,5 +1,5 @@
 import { isReturn, NON_RETURN_COUNTERS } from '../../history/visits/loop-detail';
-import { localDay } from '../done-lately/local-day';
+import { localDay } from '../../core/runtime/local-day';
 import { quarterOf, returnFigures } from '../../history/kept-figures/figure-writes';
 import { keptBucketsOf, localHour, spendGroupOf, totalOf } from './counting';
 

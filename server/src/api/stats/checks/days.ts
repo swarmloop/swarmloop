@@ -1,6 +1,6 @@
 import type { ChecksDay } from '../../../contract/views/stats';
 import type { PeriodRun } from '../../../history/checks-figures/period-reads';
-import { localDay } from '../../done-lately/local-day';
+import { localDay } from '../../../core/runtime/local-day';
 import { DAY_MS, mediansOf } from './periods';
 
 const DAYS = 7;

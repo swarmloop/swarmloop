@@ -1,3 +1,4 @@
+import type { ReturnSource, WorkMoney } from '../stats';
 import type { OverviewMilestone, OverviewRun } from './progress';
 import type { OverviewScope } from './scopes';
 
@@ -49,26 +50,9 @@ export interface OverviewUnits {
   };
 }
 
-/** One source of returns: checks, CI or a reviewer. One return can name several sources. */
-export interface OverviewReturnSource {
-  name: string;
-  kind: 'check' | 'reviewer';
-  count: number;
-  /** True for a reviewer that no longer exists; its returns in the range show under its own name. */
-  retired: boolean;
-}
+export type OverviewReturnSource = ReturnSource;
 
-/** The range's spend in dollars, split in four groups that add up to it. */
-export interface OverviewMoney {
-  /** The reviewers and their report. */
-  reviewers: number;
-  /** Writing code and fixing returns. */
-  code: number;
-  /** Planning and research. */
-  planning: number;
-  /** The backlog planner's turns. */
-  backlogPlanner: number;
-}
+export type OverviewMoney = WorkMoney;
 
 /** The three facts of Worth knowing. */
 export interface OverviewFacts {

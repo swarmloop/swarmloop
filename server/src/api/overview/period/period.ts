@@ -1,7 +1,7 @@
 import type { OverviewBucket, OverviewPeriod, OverviewRange } from '../../../contract/api';
 import { totalOf, type keptBucketsOf } from '../../stats/counting';
 import { rangeDays } from '../../stats/stats';
-import { localDay, MINUTE_MS } from '../../done-lately/local-day';
+import { localDay, MINUTE_MS } from '../../../core/runtime/local-day';
 
 /** How many local days back each range reaches, today included; 0 is every day since the first run. */
 export const RANGE_DAYS: Record<OverviewRange, number> = { day: 1, week: 7, '30d': 30, all: 0 };
