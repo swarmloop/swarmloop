@@ -24,7 +24,7 @@ import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { countQueries, operationEnded } from '../../testing/query-count.spec-helpers';
 import { createTestApp } from '../../testing/test-app';
-import { MAX_TZ_OFFSET } from '../stats/stats';
+import { MAX_TZ_OFFSET } from '../stats/counting';
 import {
   NOW,
   overviewOn,

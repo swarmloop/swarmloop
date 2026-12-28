@@ -7,6 +7,7 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { SLOW_MS } from '../../core/output/phase-times';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { CheckCommandRepository } from '../../history/commands/check-command.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunEntity } from '../../history/entities';
 import { FigureReads } from '../../history/kept-figures/figure-reads';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
@@ -107,11 +108,20 @@ describe('StatsPageReport rows', () => {
   it('titles each row from its requirements when it has no title, in two statements', async () => {
     const { db, data, report } = await fixture(3);
     try {
+      const newest = await data.getRepository(RunEntity).findOneByOrFail({ key: 'run-2' });
+      await db.app
+        .get(DocumentRepository)
+        .putDocument(
+          newest,
+          'requirements',
+          JSON.stringify({ prompt: 'Make the stats page one period\nThe details.' }),
+        );
       const meter = meterDatabase(data);
       const read = await meter.measure(() => report.rows(ALL));
       expect(read.statements).toBe(2);
       expect(read.result.rows).toHaveLength(3);
       expect(read.result.rows.every((row) => row.title.length > 0)).toBe(true);
+      expect(read.result.rows.find((row) => row.key === 'run-2')?.title).toBe('Make the stats page one period');
       for (const table of [
         'step_stats',
         'loop_events',

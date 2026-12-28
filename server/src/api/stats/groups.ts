@@ -1,4 +1,3 @@
-import type { StatsShare } from '../../contract/api';
 import type { QuarterRow } from '../../history/kept-figures/figure-reads';
 import { limitKey } from '../../history/kept-figures/figure-writes';
 import { LIMIT_VISIT } from '../../history/visits/visit.repository';
@@ -16,19 +15,17 @@ export function limited(row: Pick<QuarterRow, 'limits'>): number {
   return row.limits[limitKey(LIMIT_VISIT.status, LIMIT_VISIT.killReason)] ?? 0;
 }
 
-export function share(rows: Map<string, StatsShare>, name: string, usd: number, tokens: number, count = 1): void {
-  const entry = rows.get(name) ?? { name, usd: 0, tokens: 0, count: 0 };
-  entry.usd += usd;
-  entry.tokens += tokens;
-  entry.count += count;
-  rows.set(name, entry);
+/** Adds dollars to the share of `name`. */
+export function share(rows: Map<string, number>, name: string, usd: number): void {
+  rows.set(name, (rows.get(name) ?? 0) + usd);
 }
 
-export function sortedShares(rows: Map<string, StatsShare>): StatsShare[] {
-  return [...rows.values()]
-    .filter((entry) => entry.usd > 0 || entry.tokens > 0)
-    .map((entry) => ({ ...entry, usd: round(entry.usd) }))
-    .sort((a, b) => b.usd - a.usd || b.tokens - a.tokens || a.name.localeCompare(b.name));
+/** The shares with dollars above 0 once rounded to cents, the largest first and then by name. */
+export function sortedShares(rows: Map<string, number>): { name: string; usd: number }[] {
+  return [...rows.entries()]
+    .map(([name, usd]) => ({ name, usd: round(usd) }))
+    .filter(({ usd }) => usd > 0)
+    .sort((a, b) => b.usd - a.usd || a.name.localeCompare(b.name));
 }
 
 export function round(usd: number): number {

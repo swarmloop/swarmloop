@@ -187,3 +187,44 @@ describe('StatsPageRepository.runRows', () => {
     }
   });
 });
+
+describe('StatsPageRepository.runRows, the prompt text a row shows', () => {
+  const long = 'x'.repeat(5000);
+  const marks = `${'-'.repeat(4500)}\nreal title\nmore`;
+  const prompts = [`first line\n${long}`, long, marks, 'short'];
+
+  let db: Database;
+  let repository: StatsPageRepository;
+
+  beforeEach(async () => {
+    db = await repositoryDatabase();
+    repository = db.app.get(StatsPageRepository);
+    await db.app
+      .get(DataSource)
+      .getRepository(RunEntity)
+      .save(prompts.map((prompt, index) => ({ ...run(`prompt-${index}`, '2026-11-05T08:00:00.000Z'), prompt })));
+  });
+
+  afterEach(() => db.close());
+
+  const promptOf = async (key: string): Promise<string> => {
+    const found = await repository.runRows({ ...UTC, sort: 'cost', order: 'desc', all: true });
+    return found.rows.find((row) => row.key === key)?.prompt ?? '';
+  };
+
+  it('keeps the first line of a prompt whose body is long, as a prefix', async () => {
+    expect((await promptOf('prompt-0')).split('\n')[0]).toBe('first line');
+  });
+
+  it('gives the whole text of one line of 5000 characters', async () => {
+    expect(await promptOf('prompt-1')).toBe(long);
+  });
+
+  it('gives the whole text when the marks before the first text line run past 4096 characters', async () => {
+    expect(await promptOf('prompt-2')).toBe(marks);
+  });
+
+  it('leaves a short prompt unchanged', async () => {
+    expect(await promptOf('prompt-3')).toBe('short');
+  });
+});

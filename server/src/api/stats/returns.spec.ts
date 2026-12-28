@@ -102,16 +102,8 @@ describe('returnsOf', () => {
     ]);
 
     expect(returns).toEqual({
-      review: 3,
-      pipeline: 1,
-      kinds: [
-        { kind: 'review', returns: 3 },
-        { kind: 'checks', returns: 2 },
-        { kind: 'pipeline', returns: 1 },
-        { kind: 'plan', returns: 1 },
-      ],
       reasons: REASONS,
-      ci: { only: 1, withChecks: 0, jobs: [{ name: 'unit', returns: 1 }] },
+      ci: { only: 1, jobs: [{ name: 'unit', returns: 1 }] },
     });
   });
 
@@ -122,7 +114,6 @@ describe('returnsOf', () => {
 
     expect(returns.ci).toEqual({
       only: 1,
-      withChecks: 1,
       jobs: [
         { name: 'lint', returns: 1 },
         { name: 'unit', returns: 1 },
@@ -132,11 +123,8 @@ describe('returnsOf', () => {
 
   it('gives nothing for no rows', () => {
     expect(returnsOf([])).toEqual({
-      review: 0,
-      pipeline: 0,
-      kinds: [],
       reasons: [],
-      ci: { only: 0, withChecks: 0, jobs: [] },
+      ci: { only: 0, jobs: [] },
     });
   });
 });

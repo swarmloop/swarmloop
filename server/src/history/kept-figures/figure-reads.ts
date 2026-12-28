@@ -3,7 +3,6 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Clock } from '../../core/clock';
 import { rows } from '../database/raw-query';
-import { plannedColumn } from '../run-state';
 import {
   PLANNER_STEP,
   QUARTER_COUNTS,
@@ -14,7 +13,6 @@ import {
   type QuarterSplit,
 } from './figure-writes';
 import { heldDaysOf, localDayOf, type HeldDays } from './held-days';
-import { inRangeSql } from './units/unit-sql';
 
 type NumberName = (typeof QUARTER_NUMBERS)[number];
 type CountName = (typeof QUARTER_COUNTS)[number];
@@ -61,37 +59,6 @@ export type TotalsRow = Record<(typeof TOTAL_NUMBERS)[number], number> & {
   returns: Counts;
   kinds: Counts;
 };
-
-/** A run's own kept figures: one row per run. */
-export interface RunFiguresRow {
-  id: number;
-  key: string;
-  parentRunId: number | null;
-  createdAt: string;
-  doneAt: string | null;
-  status: string;
-  state: string | null;
-  mergeOutcome: string | null;
-  /** 1 for a planned run: a backlog task that has not started. */
-  planned: number;
-  title: string | null;
-  /** The backlog and the milestone of the run's top-level run: a subtask is counted under its epic's. */
-  backlogId: number | null;
-  milestoneId: number | null;
-  spentUsd: number;
-  tokens: number;
-  returns: number;
-  activeMs: number;
-  shellEdits: number;
-  /** The agents the run's visits ran on, kept by the visit writer; the run's own agent is among them only when a visit ran on it. */
-  runtimes: string[];
-  requirementsMet: number | null;
-  requirementsTotal: number | null;
-  subtasksUsd: number;
-  subtasksTokens: number;
-  subtasksReturns: number;
-  subtasksActiveMs: number;
-}
 
 const columns = (names: readonly string[]): string => names.map((name) => `${snake(name)} AS "${name}"`).join(', ');
 
@@ -322,28 +289,5 @@ export class FigureReads {
       { step: PLANNER_STEP },
     );
     return first ?? { firstRunAt: null, plannerAt: null };
-  }
-
-  /**
-   * One row per run created or done at `since` or later (every run for null), with the run's own kept figures, its
-   * state and the backlog and milestone of its top-level run. With a `since` it also lists the subtasks of the
-   * top-level runs done at `since` or later, whenever they were created. The runs of a range are found by their indexes.
-   */
-  runRows(since: string | null): Promise<RunFiguresRow[]> {
-    return rows<RunFiguresRow>(
-      this.dataSource,
-      `WITH ${inRangeSql(since !== null)}
-       SELECT run.id AS id, run.key AS key, run.parent_run_id AS "parentRunId", run.created_at AS "createdAt",
-         run.done_at AS "doneAt", run.status AS status, run.state AS state, run.merge_outcome AS "mergeOutcome",
-         ${plannedColumn('run')}, run.title AS title, top.backlog_id AS "backlogId", top.milestone_id AS "milestoneId",
-         run.spent_usd AS "spentUsd", run.tokens AS tokens, run.returns AS returns, run.active_ms AS "activeMs",
-         run.shell_edits AS "shellEdits", run.runtimes AS runtimes, run.requirements_met AS "requirementsMet",
-         run.requirements_total AS "requirementsTotal", run.subtasks_usd AS "subtasksUsd",
-         run.subtasks_tokens AS "subtasksTokens", run.subtasks_returns AS "subtasksReturns",
-         run.subtasks_active_ms AS "subtasksActiveMs"
-       FROM in_range JOIN runs run ON run.id = in_range.id JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
-       ORDER BY run.id`,
-      { since },
-    );
   }
 }

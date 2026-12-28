@@ -1,7 +1,7 @@
 import { PROMPT_FOR_TITLE } from '../../documents/title-marks';
 import { EPIC_MS } from '../../kept-figures/units/unit-sql';
 import { plannedRunSql, skippedRunSql } from '../../run-state';
-import { not } from '../range-medians';
+import { not } from './period-sql';
 
 /** The columns a list of runs is sorted by: each one is an indexed expression of the top-level runs. */
 export type RunSort = 'cost' | 'sent-back' | 'edits-through-the-shell' | 'time' | 'started';
