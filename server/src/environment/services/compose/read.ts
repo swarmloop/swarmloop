@@ -1,10 +1,10 @@
 import { randomUUID } from 'crypto';
-import type { TailKeeper } from '../../core/output/run-logs';
-import { sandboxMount } from '../../sandbox/launch/checks';
-import { PROJECT_PIDS } from '../../sandbox/launch/launch';
-import type { SandboxService } from '../../sandbox/sandbox.service';
-import { ServicesFailed } from './failed';
-import type { ComposeProject } from './compose-plan';
+import type { TailKeeper } from '../../../core/output/run-logs';
+import { sandboxMount } from '../../../sandbox/launch/checks';
+import { PROJECT_PIDS } from '../../../sandbox/launch/launch';
+import type { SandboxService } from '../../../sandbox/sandbox.service';
+import { ServicesFailed } from '../failed';
+import type { ComposeProject } from './plan';
 
 const READ_TIMEOUT_MS = 60_000;
 const READ_MEMORY = '512m';
