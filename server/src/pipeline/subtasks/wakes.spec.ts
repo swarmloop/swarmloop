@@ -3,7 +3,7 @@ import type { RunEntity } from '../../history/entities';
 import { writeRunState } from '../../history/run-state';
 import { REASON } from '../../contract/states/run-state';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
-import { stoppedReason } from '../commands/stop-close';
+import { stoppedReason } from '../commands/halting/stop-close';
 import { SubtaskWakes } from './wakes';
 import type { StopHolder } from '../planner/stops/stop-holder';
 

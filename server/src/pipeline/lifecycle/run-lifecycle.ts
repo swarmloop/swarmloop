@@ -21,19 +21,23 @@ import { writeRunState } from '../../history/run-state';
 import { reportFailure } from '../../steps/shared/visits/step-failure';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { flagError } from '../commands/flag-error';
-import { STOP_CLEANUP } from '../commands/stopped-cleanup';
-import { closeStopped, stepElapsed, stopReaches, stoppedReason } from '../commands/stop-close';
+import { stepElapsed } from '../commands/halting/stop-close';
 import type { Reconciler } from '../reconciler/reconciler';
 import type { RunDriver } from './driving/run-driver';
 import type { StartGate } from '../commands/start-gate';
 import type { RunInstructions } from './run-instructions';
 import type { StepName } from '../../contract/steps/steps';
 import { STEPS } from '../../contract/steps/steps';
+import { RunDrives } from './interrupt/drives';
+import { RunningInterrupt } from './interrupt/running';
+import { StopInterrupt } from './interrupt/stop-run';
 
 export class RunLifecycle implements OnApplicationBootstrap {
   private readonly logger = new Logger('PipelineService');
-  private readonly inflight = new Set<string>();
   private readonly work = backgroundWork.owner('RunLifecycle');
+  private readonly drives: RunDrives;
+  private readonly running: RunningInterrupt;
+  private readonly stopping: StopInterrupt;
   constructor(
     private readonly runs: RunRepository,
     private readonly documents: DocumentRepository,
@@ -50,15 +54,19 @@ export class RunLifecycle implements OnApplicationBootstrap {
     private readonly gate: StartGate,
     private readonly backlogs: BacklogRepository,
     private readonly keeper: PlaceKeeper,
-  ) {}
+  ) {
+    this.drives = new RunDrives(runs);
+    this.running = new RunningInterrupt(runs, documents, visits, clock, sandbox, config, runStop, this.drives);
+    this.stopping = new StopInterrupt(runs, visits, runStop, this.drives, this.running, (key) => this.keyError(key));
+  }
 
   async onApplicationBootstrap(): Promise<void> {
-    await this.reconciler.start((key) => this.inflight.has(key));
+    await this.reconciler.start((key) => this.drives.claimed(key));
   }
 
   async startDetached(key: string, options: StepOptions = {}, only?: StepName): Promise<PipelineResult> {
-    if (this.inflight.has(key)) return busyResult(key);
-    this.inflight.add(key);
+    if (this.drives.claimed(key)) return busyResult(key);
+    this.drives.claim(key);
     let started = false;
     try {
       // A refusal leaves the run to the one that owns it: nothing is handed back.
@@ -118,11 +126,11 @@ export class RunLifecycle implements OnApplicationBootstrap {
           .catch((error: unknown) => {
             this.logger.error(`${key} drive failed: ${error instanceof Error ? error.message : String(error)}`);
           })
-          .finally(() => this.release(key)),
+          .finally(() => this.drives.release(key)),
       );
       return { exitCode: 0, message: `${key} started` };
     } finally {
-      if (!started) this.release(key);
+      if (!started) this.drives.release(key);
     }
   }
 
@@ -206,120 +214,21 @@ export class RunLifecycle implements OnApplicationBootstrap {
     return step;
   }
 
-  async stop(key: string, by?: string): Promise<PipelineResult> {
-    const invalid = this.keyError(key);
-    if (invalid) {
-      return invalid;
-    }
-    const run = await this.runs.findRun(key);
-    if (!run) {
-      return { exitCode: 1, message: `${key} is missing` };
-    }
-    if (await this.waitsUnheld(run)) {
-      await this.releaseStopped(run, by);
-      return { exitCode: 0, message: `${key} stopped` };
-    }
-    if (!this.inflight.has(key) && run.status !== 'running' && !this.runStop.halted(key)) {
-      return { exitCode: 0, message: `${key} is stopped` };
-    }
-    const stopped = await this.stopRunning(key, run, by);
-    if (stopped) {
-      return stopped;
-    }
-    // The driver has left and no labeled container is listed. A step that closed into a wait is stopped too; a step
-    // that closed on its own as done stays as it ended.
-    const fresh = await this.runs.findRun(key);
-    if (fresh?.status === 'running' || fresh?.status === 'failed' || fresh?.status === 'waiting') {
-      await this.runs.release(fresh, {
-        status: 'stopped',
-        reason: stoppedReason(by),
-        stepStartedAt: null,
-      });
-    }
-    this.runStop.clear(key);
-    return { exitCode: 0, message: `${key} stopped` };
-  }
-
-  /**
-   * A run in any wait (an outside service, main, another task or its parts, a planner, a person) is stopped for good:
-   * no wake, CI answer, main reading or merged dependency starts it, only a person's Resume does.
-   */
-  private async waitsUnheld(run: RunEntity): Promise<boolean> {
-    return !this.inflight.has(run.key) && run.status === 'waiting' && (await stopReaches(run, this.visits));
-  }
-
-  private async releaseStopped(run: RunEntity, by?: string): Promise<void> {
-    await this.runs.release(run, {
-      status: 'stopped',
-      reason: stoppedReason(by),
-      stepStartedAt: null,
-    });
+  stop(key: string, by?: string): Promise<PipelineResult> {
+    return this.stopping.stop(key, by);
   }
 
   claimed(key: string): boolean {
-    return this.inflight.has(key);
+    return this.drives.claimed(key);
   }
 
-  private release(key: string): void {
-    this.inflight.delete(key);
-    // The run list shows a held run as running: when the hold ends, what the row says shows again.
-    this.runs.notify(key);
-  }
-
-  async stopRunning(key: string, run: RunEntity, by?: string): Promise<PipelineResult | null> {
-    if (!this.inflight.has(key) && run.status !== 'running' && !this.runStop.halted(key)) {
-      return null;
-    }
-    this.runStop.halt(key);
-    const first = await this.stopContainers(key, run);
-    const idle = await this.untilIdle(key);
-    // The driver may have started a container before it saw the intent: list again now that it has left.
-    const silent = first === 'unknown' || (idle && (await this.stopContainers(key, run)) === 'unknown');
-    if (idle && !silent) return null;
-    return this.closeUnconfirmed(key, run, silent, by);
-  }
-
-  private stopContainers(key: string, run: RunEntity): Promise<'gone' | 'unknown'> {
-    return this.sandbox.stopRun(key, run.currentStep, this.config.env.STOP_GRACE_S);
-  }
-
-  /**
-   * Docker did not answer or the driver has not left: the attempt closes as a killed visit and the run is stored
-   * STOPPED. A Docker that did not answer leaves a stop_cleanup document, which the reconciler works off.
-   */
-  private async closeUnconfirmed(
-    key: string,
-    run: RunEntity,
-    silent: boolean,
-    by?: string,
-  ): Promise<PipelineResult | null> {
-    if (silent) await this.documents.putDocument(run, STOP_CLEANUP, run.currentStep);
-    const fresh = await this.runs.findRun(key);
-    if (fresh?.status !== 'running') return null;
-    await closeStopped(this.visits, this.clock, fresh, by);
-    return { exitCode: 0, message: `${key} stopped` };
-  }
-
-  protected untilIdle(key: string): Promise<boolean> {
-    const deadline = this.clock.now() + 20_000;
-    return new Promise((resolve) => {
-      const tick = (): void => {
-        if (!this.inflight.has(key)) {
-          resolve(true);
-          return;
-        }
-        if (this.clock.now() >= deadline) {
-          resolve(false);
-          return;
-        }
-        setTimeout(tick, 200);
-      };
-      tick();
-    });
+  /** Replay and a subtask's halt interrupt the running step; neither records a Stop. */
+  stopRunning(key: string, run: RunEntity): Promise<PipelineResult | null> {
+    return this.running.stopRunning(key, run);
   }
 
   async busy(key: string, ownClaim = false): Promise<boolean> {
-    if (!ownClaim && this.inflight.has(key)) {
+    if (!ownClaim && this.drives.claimed(key)) {
       return true;
     }
     const existing = await this.runs.findRun(key);

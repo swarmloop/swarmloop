@@ -1,4 +1,4 @@
-import type { RunStop } from './stop';
+import type { HaltedRuns } from '../../core/errors/halted-runs';
 import { REASON, STOP_NOTE } from '../../contract/states/run-state';
 
 /** Thrown where a step sees the Stop intent. The step ends stopped, not failed. */
@@ -17,7 +17,7 @@ export class StepStopped extends Error {
 }
 
 /** Throws before a launch or an external effect when the run is asked to stop. */
-export function assertNotStopped(runStop: RunStop, key: string, external: string[] = []): void {
+export function assertNotStopped(runStop: HaltedRuns, key: string, external: string[] = []): void {
   if (runStop.halted(key)) {
     throw new StepStopped(external);
   }

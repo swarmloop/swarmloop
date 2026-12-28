@@ -11,7 +11,7 @@ import type { PipelineResult, StepOptions } from '../../../core/errors/pipeline-
 import { busyResult, isStep, isLoopStep, settle } from '../../../core/errors/pipeline-result';
 import { REASON } from '../../../contract/states/run-state';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
-import { stopEnd } from '../../commands/stop-end';
+import { stopEnd } from '../../commands/halting/stop-end';
 import type { StepName } from '../../../contract/steps/steps';
 import { STEPS } from '../../../contract/steps/steps';
 import { assertInsideWork, workRoots } from '../../../sandbox/mounts/allowed-path';
