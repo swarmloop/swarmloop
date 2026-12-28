@@ -71,6 +71,7 @@ export async function boot(
     replay?: jest.Mock;
     interrupt?: jest.Mock;
     claimed?: (key: string) => boolean;
+    leaving?: (key: string) => { command: string; step: string; retryAt?: string } | null;
   } = {
     startDetached: jest.fn(),
   },
@@ -137,6 +138,7 @@ export async function boot(
         provide: PipelineService,
         useValue: {
           claimed: () => false,
+          leaving: () => null,
           interrupt: async () => ({ kind: 'left', hold: { stopped: () => false, release: () => undefined } }),
           ...pipeline,
         },

@@ -42,6 +42,18 @@ describe('WaitCard', () => {
     expect(screen.getByText('tried again by itself')).toBeInTheDocument();
   });
 
+  it('shows the sentence of a working run whose command waits for its running step', () => {
+    const sentence = 'Replay waits for the running implement step to end.';
+    render(
+      <WaitCard
+        flow={flowView({ state: 'working', stateReason: { code: REASON.leaving, message: sentence }, sentence })}
+      />,
+    );
+
+    expect(screen.getByText('goes on by itself')).toBeInTheDocument();
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+  });
+
   it('draws nothing for a run that works', () => {
     const { container } = render(<WaitCard flow={flowView()} />);
 

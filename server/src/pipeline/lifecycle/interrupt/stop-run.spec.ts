@@ -31,9 +31,11 @@ function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown' } = {})
     activeAttempt: 'a1',
     stepStartedAt: null,
   };
+  /** What `leaving` reads at each notify: the dashboard reads the wait from it when it hears the change. */
+  const notices: Array<ReturnType<RunningInterrupt['leaving']>> = [];
   const runs = {
     findRun: async () => run,
-    notify: () => undefined,
+    notify: () => notices.push(running.leaving(KEY)),
     release: async (_run: unknown, change: { status: string; reason?: { code: string; by?: string } }) => {
       releases.push({ status: change.status, code: change.reason?.code, by: change.reason?.by });
       run.status = change.status;
@@ -75,7 +77,7 @@ function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown' } = {})
     running,
     () => null,
   );
-  return { stopping, running, runStop, drives, holds, seenHalts, releases, docker, documents, run };
+  return { stopping, running, runStop, drives, holds, seenHalts, releases, docker, documents, run, notices };
 }
 
 /** Lets every promise that is ready run, under fake timers too. */
@@ -280,6 +282,35 @@ describe('RunningInterrupt', () => {
     await advance(5_000);
     expect((await pending).kind).toBe('left');
     expect(running.leaving(KEY)).toBeNull();
+  });
+
+  it('tells the dashboard when the wait starts, when Docker is tried again, and when it ends', async () => {
+    const { running, docker, notices } = world({ docker: 'unknown' });
+    const pending = running.interrupt(KEY, { command: 'remove' });
+    await advance(10_000);
+    docker.answer = 'gone';
+    await advance(5_000);
+    expect((await pending).kind).toBe('left');
+    expect(notices[0]).toEqual({ command: 'remove', step: 'implement' });
+    expect(notices.some((notice) => notice?.retryAt !== undefined)).toBe(true);
+    expect(notices[notices.length - 1]).toBeNull();
+  });
+
+  it('tells the dashboard when a Stop ends the wait', async () => {
+    const { stopping, running, drives, notices } = world({ claimed: true });
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const waiting = running.interrupt(KEY, { command: 'replay' });
+      await flush();
+      const stopped = stopping.stop(KEY, 'ana');
+      expect(await waiting).toEqual({ kind: 'stopped' });
+      expect(notices[notices.length - 1]).toBeNull();
+      drives.release(KEY);
+      await advance(20_000);
+      await stopped;
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('records no Stop and stores nothing', async () => {
