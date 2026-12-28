@@ -5,6 +5,7 @@ import { rawEnv } from '../config/env/process-env';
 import { startCommandSpan } from '../core/output/step-event-scope';
 import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { pushRejectionOfAnyHost } from '../integrations/code-host/rules';
+import { safeUrl } from '../integrations/http';
 
 /** What a git call may take. Calls made between steps pass one of these; a call that passes nothing keeps `DEFAULT`. */
 export const GIT_LIMITS = {
@@ -282,4 +283,11 @@ export async function originUrl(cwd: string, repo: string, failure: string): Pro
     }
     throw new SwarmloopError(`${repo} ${failure}: ${gitDetail(error)}`);
   }
+}
+
+/** The origin of a folder with no credential in it; text that is not a URL (a path, `git@host:path`) holds none and stays as it is. */
+export async function originAddress(cwd: string, repo: string, failure: string): Promise<string | null> {
+  const url = await originUrl(cwd, repo, failure);
+  if (url === null) return null;
+  return URL.canParse(url) ? safeUrl(url) : url;
 }
