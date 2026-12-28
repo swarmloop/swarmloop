@@ -1,6 +1,7 @@
 import type { StepStatEntity } from '../../../history/stats/step-stat.entity';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Issue } from '../../contract/step-contract';
+import { SERVICES_STOPPED_WORDS } from '../../../contract/reasons/services-stopped';
 import { STORED_REVIEWERS } from '../../../contract/steps/steps';
 import { firstLine } from '../../contract/artifact';
 import { readStored } from './report-stored';
@@ -52,9 +53,13 @@ function reasonOf(stat: StepStatEntity, documents: StoredDocument[]): string | n
   if (!issue) {
     return null;
   }
-  const failed = issue.failed?.[0]?.command;
-  if (failed) {
-    return `\`${failed}\``;
+  const failed = issue.failed ?? [];
+  const command = failed.find((item) => !item.services)?.command;
+  if (command) {
+    return `\`${command}\``;
+  }
+  if (failed.some((item) => item.services)) {
+    return SERVICES_STOPPED_WORDS;
   }
   const reviewer = STORED_REVIEWERS.find((name) => name === issue.source);
   return reviewer ? `${reviewer}: ${firstLine(issue.body)}` : issue.title;

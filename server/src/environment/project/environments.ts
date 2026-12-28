@@ -177,9 +177,14 @@ export class ProjectEnvironments extends ProjectPreparation {
       passed += judged.passed;
     }
     if (failures.length > 0) {
-      const body = failures.map((failure) => failure.body).join('\n\n');
-      const repeated = failures.find((failure) => failure.repeated);
-      const failed = failures.flatMap((failure) => (failure.failed ? [failure.failed] : []));
+      // A services failure is said first: it is one failure for the checks that needed the services, not a command's.
+      const ordered = [
+        ...failures.filter((failure) => failure.services),
+        ...failures.filter((failure) => !failure.services),
+      ];
+      const body = ordered.map((failure) => failure.body).join('\n\n');
+      const repeated = ordered.find((failure) => failure.repeated);
+      const failed = ordered.flatMap((failure) => failure.failed ?? []);
       throw repeated ? new RequiredCheckRepeated(repeated.repeated, body) : new RequiredCheckFailed(body, failed);
     }
     return { passed, total, flaky };

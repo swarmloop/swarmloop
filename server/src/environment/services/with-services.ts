@@ -70,6 +70,20 @@ export interface ServicesScope {
   start?: string;
 }
 
+/**
+ * A services failure that no step named the origin of is read from the repository under test at its commit, and the
+ * compose file. Any other error passes unchanged.
+ */
+function withOriginOf(error: unknown, repo: RepositoryAt, compose: string): unknown {
+  return error instanceof ServicesFailed && error.origin === undefined
+    ? new ServicesFailed(error.detail, error.service, {
+        repository: basename(repo.path),
+        commit: repo.commit,
+        path: compose,
+      })
+    : error;
+}
+
 /** The kept need of a service: the repository under test and the name of the service. */
 export function serviceKey(repo: RepositoryAt, name: string): WorkKey {
   return { repository: basename(repo.path), kind: 'service', name };
@@ -122,13 +136,14 @@ export class ProjectServices {
    * and starts nothing. Everything the start made is removed when `use` ends, also on failure.
    */
   async withServices<T>(input: CheckServicesInput, use: (scope: ServicesScope | undefined) => Promise<T>): Promise<T> {
-    if (!input.services || Object.keys(input.services.use).length === 0) {
+    const { services } = input;
+    if (!services || Object.keys(services.use).length === 0) {
       return use(undefined);
     }
     const teardown = new Teardown(this.logger);
     try {
-      const scope = await this.start(input, input.services, teardown).catch(async (error: unknown) => {
-        throw await this.outageOr(error);
+      const scope = await this.start(input, services, teardown).catch(async (error: unknown) => {
+        throw withOriginOf(await this.outageOr(error), input.repo, services.compose);
       });
       return await use(scope);
     } finally {
@@ -201,6 +216,7 @@ export class ProjectServices {
       },
       plans,
       repo,
+      services.compose,
     );
     const volumes = new ServiceVolumes({
       docker: (args, timeoutMs) => this.sandbox.run(args, timeoutMs),

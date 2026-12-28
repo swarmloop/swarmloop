@@ -13,6 +13,10 @@ import { REPO, world } from './with-services.spec-helpers';
 import { ServicesFailed } from './failed';
 import type { ServicesScope } from './with-services';
 import type { ComposeProject } from './compose/plan';
+import { imagesOf } from './compose/images';
+
+/** The first line of a services failure of the spec's start: its repository, commit and compose file, once. */
+const ORIGIN = `repository legacy, commit ${REPO.commit}, path docker-compose.yml`;
 
 jest.mock('./call/handler');
 jest.mock('./compose/read');
@@ -66,7 +70,7 @@ describe('ProjectServices.withServices', () => {
         .withServices({ ...input(), network }, () => Promise.resolve())
         .catch((caught: unknown) => caught);
       expect((error as Error).message).toBe(
-        'service db did not start within 300 s\nthe end of its log:\ndatabase system is starting up',
+        `${ORIGIN}\nservice db did not start within 300 s\nthe end of its log:\ndatabase system is starting up`,
       );
       expect(elapsed()).toBeGreaterThanOrEqual(SERVICE_READY_WAIT_MS);
       expect(events.slice(-4)).toEqual([
@@ -124,7 +128,7 @@ describe('ProjectServices.withServices', () => {
         }
         jest.advanceTimersByTime(60_000);
         expect(((await failed) as Error).message).toBe(
-          'service app did not start:\ncopying secrets/db.txt to /run/secrets/dbpass failed: docker cp did not end within 60 s and was stopped',
+          `${ORIGIN}\nservice app did not start:\ncopying secrets/db.txt to /run/secrets/dbpass failed: docker cp did not end within 60 s and was stopped`,
         );
         expect(events).toContain('cp killed');
       } finally {
@@ -243,11 +247,27 @@ describe('ProjectServices.withServices', () => {
           .withServices({ ...input(), network }, () => Promise.resolve())
           .catch((caught: unknown) => caught);
         expect(error).toBeInstanceOf(ServicesFailed);
-        expect((error as Error).message).toBe(message);
+        expect((error as Error).message).toBe(`${ORIGIN}\n${message}`);
         expect(events).not.toContain(`create ${container('db')}`);
         expect(events.at(-1)).toBe('volumes removed');
       },
     );
+
+    it('keeps the origin an image failure was given, so the line is named once', async () => {
+      const { services, input, network } = world();
+      const failed = new ServicesFailed('service db did not build:\nboom', 'db', {
+        repository: 'billing',
+        commit: 'b'.repeat(40),
+        path: 'Dockerfile',
+      });
+      jest.mocked(imagesOf).mockRejectedValueOnce(failed);
+      const error: unknown = await services
+        .withServices({ ...input(), network }, () => Promise.resolve())
+        .catch((caught: unknown) => caught);
+      expect((error as Error).message).toBe(
+        `repository billing, commit ${'b'.repeat(40)}, path Dockerfile\nservice db did not build:\nboom`,
+      );
+    });
 
     it('is a failure of the call when the handler cannot bind', async () => {
       const { services, events, input, network } = world({ handlerFails: new Error('EADDRNOTAVAIL') });
@@ -255,7 +275,9 @@ describe('ProjectServices.withServices', () => {
         .withServices({ ...input(), network }, () => Promise.resolve())
         .catch((caught: unknown) => caught);
       expect(error).toBeInstanceOf(ServicesFailed);
-      expect((error as Error).message).toBe('the call into the services could not be opened:\nEADDRNOTAVAIL');
+      expect((error as Error).message).toBe(
+        `${ORIGIN}\nthe call into the services could not be opened:\nEADDRNOTAVAIL`,
+      );
       expect(events.at(-1)).toBe('volumes removed');
     });
   });

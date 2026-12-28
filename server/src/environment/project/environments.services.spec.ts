@@ -1,7 +1,10 @@
 import { basename } from 'path';
 import { writeFiles } from '../../git/repo.spec-helpers';
 import { servicesFakes } from '../checks/check-pool.spec-helpers';
+import { ServicesFailed } from '../services/failed';
 import { keptNeedsFake, manifest, setup } from './environments.spec-helpers';
+import { sharedRepo } from './repo.spec-helpers';
+import { RequiredCheckFailed, RequiredCheckRepeated } from './environments';
 
 describe('ProjectEnvironments checks', () => {
   describe("with the project's services", () => {
@@ -116,6 +119,93 @@ describe('ProjectEnvironments checks', () => {
       expect(spawned.slice(known)).toHaveLength(1);
       expect(beside.started[0].start).toBe('step');
       expect(sandbox.room.has('step')).toBe(true);
+    });
+
+    it('says a services failure once and first, names every command that needed it, and says it repeated on a second visit', async () => {
+      let starts = 0;
+      const beside = servicesFakes(
+        (started) =>
+          new ServicesFailed(`service db did not start:\ndocker output ${++starts}`, 'db', {
+            repository: basename(started.repo.path),
+            commit: started.repo.commit,
+            path: 'compose.yaml',
+          }),
+      );
+      const config = { ...manifest, checks: ['npm test', 'npm run lint'], services };
+      const { service, input } = setup({ writes: true, beside, config });
+      const repository = basename(input.mounts[0].hostPath);
+      await service.prepare(input);
+      writeFiles(input.mounts[0].hostPath, manifestFile(config));
+      const first = (await service.check(input).catch((caught: unknown) => caught)) as RequiredCheckFailed;
+      expect(first).toBeInstanceOf(RequiredCheckFailed);
+      expect(first).not.toBeInstanceOf(RequiredCheckRepeated);
+      expect(first.failed?.map((item) => item.command).sort()).toEqual(['npm run lint', 'npm test']);
+      const origin = `repository ${repository}, commit ${beside.started[0]?.repo.commit}, path compose.yaml`;
+      const head = `${repository}: the project's services did not build or start, so the checks that need them did not run.\n${origin}\nservice db did not start:\ndocker output `;
+      expect(first.message.startsWith(head)).toBe(true);
+      expect(first.message.split('service db did not start')).toHaveLength(2);
+      expect(first.message).not.toContain('required check failed');
+      const again = (await service.check(input).catch((caught: unknown) => caught)) as RequiredCheckRepeated;
+      expect(again).toBeInstanceOf(RequiredCheckRepeated);
+      expect(
+        again.message.startsWith(
+          `${repository}: the services failed again on unchanged files after a relaunch\n${origin}\nservice db did not start:\ndocker output `,
+        ),
+      ).toBe(true);
+    });
+
+    it('says a services failure first across repositories, beside an ordinary failed command of another repository, and records both services commands', async () => {
+      let starts = 0;
+      const beside = servicesFakes(
+        (started) =>
+          new ServicesFailed(`service db did not start:\ndocker output ${++starts}`, 'db', {
+            repository: basename(started.repo.path),
+            commit: started.repo.commit,
+            path: 'compose.yaml',
+          }),
+      );
+      const config = { ...manifest, checks: ['npm test', 'npm run lint'], services };
+      const { service, input, stored } = setup({
+        writes: true,
+        beside,
+        config,
+        checkExit: (command) => (command === 'python3 -m unittest' ? 1 : 0),
+      });
+      // The repository without services is mounted first, so only the sort puts the services failure ahead of it.
+      const other = sharedRepo({
+        '.swarmloop.json': JSON.stringify({ version: 1, image: 'python:3.12', checks: ['python3 -m unittest'] }),
+      });
+      const mounts = [{ hostPath: other, containerPath: '/work/other' }, ...input.mounts];
+      const repository = basename(input.mounts[0]?.hostPath ?? '');
+      await service.prepare(input);
+      writeFiles(input.mounts[0]?.hostPath ?? '', manifestFile(config));
+      const error = (await service
+        .check({ ...input, mounts })
+        .catch((caught: unknown) => caught)) as RequiredCheckFailed;
+      expect(error).toBeInstanceOf(RequiredCheckFailed);
+      const origin = `repository ${repository}, commit ${beside.started[0]?.repo.commit}, path compose.yaml`;
+      expect(
+        error.message.startsWith(
+          `${repository}: the project's services did not build or start, so the checks that need them did not run.\n${origin}\nservice db did not start:\ndocker output `,
+        ),
+      ).toBe(true);
+      expect(error.message.split('service db did not start')).toHaveLength(2);
+      expect(error.message.indexOf('service db did not start')).toBeLessThan(
+        error.message.indexOf('required check failed'),
+      );
+      expect(error.message).toContain(`${basename(other)}: required check failed (exit 1):\n$ python3 -m unittest`);
+      expect(error.message).not.toContain('npm test');
+      expect(
+        error.failed
+          ?.filter((item) => item.services)
+          .map((item) => item.command)
+          .sort(),
+      ).toEqual(['npm run lint', 'npm test']);
+      expect(error.failed?.filter((item) => !item.services).map((item) => item.command)).toEqual([
+        'python3 -m unittest',
+      ]);
+      const recorded = JSON.parse(stored.find((item) => item.kind === `checks_fail:${repository}`)?.body ?? '{}');
+      expect((recorded.commands as string[]).sort()).toEqual(['npm run lint', 'npm test']);
     });
 
     it('runs a command that failed again beside the services of the changed files', async () => {

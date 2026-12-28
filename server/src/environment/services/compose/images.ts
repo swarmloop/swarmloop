@@ -1,8 +1,14 @@
 import { basename } from 'path';
-import { type BuildContext, type BuildOptions, imageEnv, resolveProjectImage } from '../../image/project-image';
+import {
+  type BuildContext,
+  type BuildOptions,
+  imageEnv,
+  resolveProjectImage,
+  SourceUnreadable,
+} from '../../image/project-image';
 import type { DockerRunner } from '../../../sandbox/sandbox.service';
 import type { BuildSource, ServiceBuild, ServicePlan } from '../../../sandbox/launch/service-args';
-import { ServicesFailed } from '../failed';
+import { ServicesFailed, type ServiceOrigin } from '../failed';
 import type { RepositoryAt } from '../repository-paths';
 
 /** A pull takes longer than the 30 s that quick docker calls get. */
@@ -29,14 +35,40 @@ function reason(error: unknown): string {
  * platform. A `build` is built once per content and commit, from the repository under test at its commit; its tag
  * carries the service's name, so it never evicts a tag of the project's own image.
  */
-export async function serviceImage(deps: ServiceImageDeps, plan: ServicePlan, repo: RepositoryAt): Promise<string> {
+export async function serviceImage(
+  deps: ServiceImageDeps,
+  plan: ServicePlan,
+  repo: RepositoryAt,
+  compose: string,
+): Promise<string> {
+  const origin = originOf(plan, repo, compose);
   const image = await resolvedImage(deps, plan, repo).catch((error: unknown) => {
-    throw new ServicesFailed(`service ${plan.name} did not build:\n${reason(error)}`);
+    throw new ServicesFailed(
+      `service ${plan.name} did not build:\n${reason(error)}`,
+      plan.name,
+      errorOrigin(error, origin),
+    );
   });
   if (plan.clock) {
-    await requirePreload(deps, plan, image);
+    await requirePreload(deps, plan, image, origin);
   }
   return image;
+}
+
+/** Where a service's image is read: the repository under test at its commit, and its Dockerfile for a build or the compose file for a pull. */
+function originOf(plan: ServicePlan, repo: RepositoryAt, compose: string): ServiceOrigin {
+  return {
+    repository: basename(repo.path),
+    commit: repo.commit,
+    path: 'build' in plan.source ? plan.source.build.dockerfile : compose,
+  };
+}
+
+/** A source that cannot be read names its own repository, commit and path; any other failure keeps the service's origin. */
+function errorOrigin(error: unknown, origin: ServiceOrigin): ServiceOrigin {
+  return error instanceof SourceUnreadable
+    ? { repository: error.repository, commit: error.ref, path: error.path }
+    : origin;
 }
 
 function resolvedImage(deps: ServiceImageDeps, plan: ServicePlan, repo: RepositoryAt): Promise<string> {
@@ -50,18 +82,34 @@ function resolvedImage(deps: ServiceImageDeps, plan: ServicePlan, repo: Reposito
  * A `clock` service preloads the faketime library its image installs. LD_PRELOAD is the compose environment's when
  * compose sets it, else the image's; the image is inspected only when compose does not set it.
  */
-async function requirePreload(deps: ServiceImageDeps, plan: ServicePlan, image: string): Promise<void> {
-  const preload = plan.environment.LD_PRELOAD ?? (await imagePreload(deps, plan.name, image));
+async function requirePreload(
+  deps: ServiceImageDeps,
+  plan: ServicePlan,
+  image: string,
+  origin: ServiceOrigin,
+): Promise<void> {
+  const preload = plan.environment.LD_PRELOAD ?? (await imagePreload(deps, plan, image, origin));
   if (!preload) {
     throw new ServicesFailed(
       `service ${plan.name}: \`clock\` needs LD_PRELOAD, so the service's Dockerfile installs the faketime package of its own distribution and preloads it`,
+      plan.name,
+      origin,
     );
   }
 }
 
-async function imagePreload(deps: ServiceImageDeps, name: string, image: string): Promise<string | undefined> {
+async function imagePreload(
+  deps: ServiceImageDeps,
+  plan: ServicePlan,
+  image: string,
+  origin: ServiceOrigin,
+): Promise<string | undefined> {
   return imageEnv(deps.docker, image, 'LD_PRELOAD').catch((error: unknown) => {
-    throw new ServicesFailed(`service ${name}: its image could not be inspected for LD_PRELOAD:\n${reason(error)}`);
+    throw new ServicesFailed(
+      `service ${plan.name}: its image could not be inspected for LD_PRELOAD:\n${reason(error)}`,
+      plan.name,
+      origin,
+    );
   });
 }
 
@@ -141,11 +189,21 @@ function valueOf(source: BuildSource | { image: string }, repo: RepositoryAt): B
 /** The whole folder of a `use` repository at its commit, from its checkout on this server; the run's own repositories only. */
 async function pinnedCheckout(deps: ServiceImageDeps, repository: string, commit: string): Promise<BuildContext> {
   if (!(await deps.repositories()).includes(repository)) {
-    throw new Error(`the repository ${repository} is not one of the repositories of this run`);
+    throw new SourceUnreadable(
+      `the repository ${repository} is not one of the repositories of this run`,
+      repository,
+      commit,
+      '.',
+    );
   }
   const path = await deps.pathOf(repository);
   if (path === null) {
-    throw new Error(`the repository ${repository} is not a checkout of this server`);
+    throw new SourceUnreadable(
+      `the repository ${repository} is not a checkout of this server`,
+      repository,
+      commit,
+      '.',
+    );
   }
   return { repoPath: path, path: '.', ref: commit, repository };
 }
@@ -173,10 +231,11 @@ export async function imagesOf(
   deps: ServiceImageDeps,
   plans: ServicePlan[],
   repo: RepositoryAt,
+  compose: string,
 ): Promise<Map<string, string>> {
   const images = new Map<string, string>();
   for (const plan of plans) {
-    images.set(plan.name, await serviceImage(deps, plan, repo));
+    images.set(plan.name, await serviceImage(deps, plan, repo, compose));
   }
   return images;
 }

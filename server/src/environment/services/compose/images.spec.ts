@@ -1,5 +1,5 @@
 import type { ServicePlan } from '../../../sandbox/launch/service-args';
-import { resolveProjectImage } from '../../image/project-image';
+import { resolveProjectImage, SourceUnreadable } from '../../image/project-image';
 import { ServicesFailed } from '../failed';
 import { serviceImage } from './images';
 
@@ -9,6 +9,9 @@ jest.mock('../../image/project-image', () => ({
 }));
 
 const repo = { path: '/work/checkouts/legacy', commit: 'c'.repeat(40) };
+const COMPOSE = 'docker-compose.yml';
+/** The first line of a services failure read from the repository under test, at its commit. */
+const originOf = (path: string) => `repository legacy, commit ${repo.commit}, path ${path}`;
 const bare: Omit<ServicePlan, 'name' | 'source'> = {
   environment: {},
   dependsOn: [],
@@ -81,25 +84,25 @@ function setup(
 describe('serviceImage', () => {
   it('uses an image that docker has and does not pull it', async () => {
     const { deps, calls } = setup();
-    expect(await serviceImage(deps, imageService, repo)).toBe('postgres:16');
+    expect(await serviceImage(deps, imageService, repo, COMPOSE)).toBe('postgres:16');
     expect(calls).toEqual([['image', 'inspect', 'postgres:16']]);
   });
 
   it('pulls an image that docker does not have, once', async () => {
     const { deps, calls } = setup({ local: false });
-    expect(await serviceImage(deps, imageService, repo)).toBe('postgres:16');
+    expect(await serviceImage(deps, imageService, repo, COMPOSE)).toBe('postgres:16');
     expect(calls.filter((call) => call[0] === 'pull')).toEqual([['pull', 'postgres:16']]);
   });
 
   it('pulls an image with the platform of the service when docker does not have it for that platform', async () => {
     const service: ServicePlan = { ...imageService, platform: 'linux/amd64' };
     const missing = setup({ local: false });
-    await serviceImage(missing.deps, service, repo);
+    await serviceImage(missing.deps, service, repo, COMPOSE);
     expect(missing.calls.filter((call) => call[0] === 'pull')).toEqual([
       ['pull', '--platform', 'linux/amd64', 'postgres:16'],
     ]);
     const other = setup({ platform: 'linux/arm64' });
-    await serviceImage(other.deps, service, repo);
+    await serviceImage(other.deps, service, repo, COMPOSE);
     expect(other.calls.filter((call) => call[0] === 'pull')).toEqual([
       ['pull', '--platform', 'linux/amd64', 'postgres:16'],
     ]);
@@ -115,13 +118,13 @@ describe('serviceImage', () => {
       platform: local.startsWith('linux/arm64') ? 'linux/arm64' : 'linux/amd64',
     };
     const { deps, calls } = setup({ platform: local });
-    await serviceImage(deps, service, repo);
+    await serviceImage(deps, service, repo, COMPOSE);
     expect(calls.filter((call) => call[0] === 'pull')).toEqual([]);
   });
 
   it('builds a service of the tree under test at its commit, with a project name of its own', async () => {
     const { deps } = setup();
-    expect(await serviceImage(deps, buildService, repo)).toBe('built:1');
+    expect(await serviceImage(deps, buildService, repo, COMPOSE)).toBe('built:1');
     expect(resolveProjectImage).toHaveBeenCalledWith(
       deps.docker,
       repo.path,
@@ -134,7 +137,7 @@ describe('serviceImage', () => {
 
   it('builds the Dockerfile of the holding repository, and gives the checkout of a use repository as a named context at its commit', async () => {
     const { deps } = setup();
-    await serviceImage(deps, pinned, repo);
+    await serviceImage(deps, pinned, repo, COMPOSE);
     expect(deps.pathOf).toHaveBeenCalledWith('billing');
     expect(resolveProjectImage).toHaveBeenCalledWith(
       deps.docker,
@@ -165,7 +168,7 @@ describe('serviceImage', () => {
         },
       },
     };
-    await serviceImage(deps, plan, repo);
+    await serviceImage(deps, plan, repo, COMPOSE);
     expect(jest.mocked(resolveProjectImage).mock.calls[0]?.[5]).toEqual({
       contexts: {
         shared: { repoPath: repo.path, path: 'shared', ref: repo.commit, repository: 'legacy' },
@@ -184,7 +187,7 @@ describe('serviceImage', () => {
       platform: 'linux/amd64',
       source: { build: { context: { address }, dockerfile: 'Dockerfile', args: { A: '1' }, target: 'prod' } },
     };
-    await serviceImage(deps, plan, repo);
+    await serviceImage(deps, plan, repo, COMPOSE);
     expect(jest.mocked(resolveProjectImage).mock.calls[0]?.[5]).toEqual({
       args: { A: '1' },
       target: 'prod',
@@ -195,26 +198,57 @@ describe('serviceImage', () => {
 
   it('looks no checkout up for a repository that is not one of the run', async () => {
     const { deps } = setup({ repos: ['legacy'] });
-    await serviceImage(deps, pinned, repo).catch(() => undefined);
+    await serviceImage(deps, pinned, repo, COMPOSE).catch(() => undefined);
     expect(deps.pathOf).not.toHaveBeenCalled();
     expect(resolveProjectImage).not.toHaveBeenCalled();
   });
 
+  const pinnedAt = `repository billing, commit ${'d'.repeat(40)}, path .`;
   it.each([
-    ['a missing checkout', pinned, { checkout: null }, 'the repository billing is not a checkout of this server'],
+    [
+      'a missing checkout',
+      pinned,
+      { checkout: null },
+      'the repository billing is not a checkout of this server',
+      pinnedAt,
+    ],
     [
       'a repository that is not one of the run',
       pinned,
       { repos: ['legacy'] },
       'the repository billing is not one of the repositories of this run',
+      pinnedAt,
     ],
-    ['a failed pull', imageService, { local: false, pullFails: true }, 'pull access denied'],
-    ['a failed build', buildService, { buildFails: true }, 'image build from Dockerfile failed: boom'],
-  ])('fails with %s as did not build, with the output', async (_name, plan, options, output) => {
-    const { deps } = setup(options);
-    const error: unknown = await serviceImage(deps, plan, repo).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(ServicesFailed);
-    expect((error as Error).message).toBe(`service ${plan.name} did not build:\n${output}`);
+    ['a failed pull', imageService, { local: false, pullFails: true }, 'pull access denied', originOf(COMPOSE)],
+    [
+      'a failed build',
+      buildService,
+      { buildFails: true },
+      'image build from Dockerfile failed: boom',
+      originOf('docker/app/Dockerfile'),
+    ],
+  ])(
+    'fails with %s as did not build, named once with its origin and the output',
+    async (_name, plan, options, output, origin) => {
+      const { deps } = setup(options);
+      const error: unknown = await serviceImage(deps, plan, repo, COMPOSE).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ServicesFailed);
+      expect((error as ServicesFailed).service).toBe(plan.name);
+      expect((error as Error).message).toBe(`${origin}\nservice ${plan.name} did not build:\n${output}`);
+    },
+  );
+
+  it('names the pinned repository and commit when git cannot read the pinned commit', async () => {
+    const { deps } = setup();
+    jest
+      .mocked(resolveProjectImage)
+      .mockRejectedValueOnce(
+        new SourceUnreadable(`. is not committed in billing at ${'d'.repeat(40)}`, 'billing', 'd'.repeat(40), '.'),
+      );
+    const error: unknown = await serviceImage(deps, pinned, repo, COMPOSE).catch((caught: unknown) => caught);
+    expect((error as Error).message).toBe(
+      `${pinnedAt}\nservice app did not build:\n. is not committed in billing at ${'d'.repeat(40)}`,
+    );
   });
 
   describe('a service with clock', () => {
@@ -225,41 +259,45 @@ describe('serviceImage', () => {
 
     it('is refused with the reason when neither compose nor the image sets LD_PRELOAD', async () => {
       const { deps } = setup({ env: ['PATH=/usr/bin'] });
-      const error: unknown = await serviceImage(deps, clockService, repo).catch((caught: unknown) => caught);
+      const error: unknown = await serviceImage(deps, clockService, repo, COMPOSE).catch((caught: unknown) => caught);
       expect(error).toBeInstanceOf(ServicesFailed);
-      expect((error as Error).message).toBe(refusal);
+      expect((error as Error).message).toBe(`${originOf(COMPOSE)}\n${refusal}`);
     });
 
     it('is refused when compose sets LD_PRELOAD empty, even when the image sets it', async () => {
       const { deps, calls } = setup({ env: ['LD_PRELOAD=/usr/lib/faketime/libfaketime.so.1'] });
       const service: ServicePlan = { ...clockService, environment: { LD_PRELOAD: '' } };
-      await expect(serviceImage(deps, service, repo)).rejects.toThrow(refusal);
+      await expect(serviceImage(deps, service, repo, COMPOSE)).rejects.toThrow(refusal);
       expect(envInspects(calls)).toEqual([]);
     });
 
     it('is accepted with compose LD_PRELOAD and no inspect of the image', async () => {
       const { deps, calls } = setup();
       const service: ServicePlan = { ...clockService, environment: { LD_PRELOAD: '/usr/lib/libfaketime.so.1' } };
-      expect(await serviceImage(deps, service, repo)).toBe('postgres:16');
+      expect(await serviceImage(deps, service, repo, COMPOSE)).toBe('postgres:16');
       expect(envInspects(calls)).toEqual([]);
     });
 
     it('is accepted with the LD_PRELOAD its image sets, after one inspect', async () => {
       const { deps, calls } = setup({ env: ['PATH=/usr/bin', 'LD_PRELOAD=/usr/lib/faketime/libfaketime.so.1'] });
-      expect(await serviceImage(deps, clockService, repo)).toBe('postgres:16');
+      expect(await serviceImage(deps, clockService, repo, COMPOSE)).toBe('postgres:16');
       expect(envInspects(calls)).toEqual([['image', 'inspect', '--format', '{{json .Config.Env}}', 'postgres:16']]);
     });
 
     it("is refused by name with docker's reason when the image cannot be inspected", async () => {
       const { deps } = setup({ envFails: true });
-      await expect(serviceImage(deps, clockService, repo)).rejects.toThrow(
-        new ServicesFailed('service db: its image could not be inspected for LD_PRELOAD:\ninspect broke'),
+      await expect(serviceImage(deps, clockService, repo, COMPOSE)).rejects.toThrow(
+        new ServicesFailed('service db: its image could not be inspected for LD_PRELOAD:\ninspect broke', 'db', {
+          repository: 'legacy',
+          commit: repo.commit,
+          path: COMPOSE,
+        }),
       );
     });
 
     it('is not inspected for LD_PRELOAD when it takes no clock', async () => {
       const { deps, calls } = setup();
-      await serviceImage(deps, imageService, repo);
+      await serviceImage(deps, imageService, repo, COMPOSE);
       expect(envInspects(calls)).toEqual([]);
     });
   });

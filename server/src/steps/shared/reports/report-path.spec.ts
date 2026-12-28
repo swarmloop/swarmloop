@@ -1,4 +1,6 @@
 import type { StepStatEntity } from '../../../history/stats/step-stat.entity';
+import { SERVICES_STOPPED_WORDS } from '../../../contract/reasons/services-stopped';
+import { ARTIFACTS } from '../../contract/artifacts';
 import { reportPath } from './report-path';
 
 function visit(id: number, step: string, status: string): StepStatEntity {
@@ -22,5 +24,28 @@ describe('report path', () => {
     ];
     const path = reportPath(stats, []).map((item) => `${item.step} ${item.mark}`.trim());
     expect(path).toEqual(['implement', 'checks ❌', 'review ↩', 'review ✅', 'CI 🟢']);
+  });
+
+  describe('the reason of a checks return', () => {
+    const failure = (command: string, services?: boolean) => ({
+      repo: 'web',
+      command,
+      tail: '',
+      ...(services ? { services } : {}),
+    });
+    const reasonOf = (failed: ReturnType<typeof failure>[]) => {
+      const issue = { id: 'checks-1', source: 'checks', title: 'required checks failed', body: '', failed };
+      const documents = [{ stepStatId: 2, kind: ARTIFACTS.issues.kind, body: JSON.stringify([issue]) }];
+      const stats = [visit(1, 'implement', 'done'), visit(2, 'checks', 'waiting'), visit(3, 'implement', 'done')];
+      return reportPath(stats, documents)[1]?.reason;
+    };
+
+    it('says the services stopped it when every command was stopped by them, and names no command', () => {
+      expect(reasonOf([failure('npm test', true), failure('npm run lint', true)])).toBe(SERVICES_STOPPED_WORDS);
+    });
+
+    it('names the command that failed on its own, even when the services stopped others', () => {
+      expect(reasonOf([failure('npm test', true), failure('npm run lint')])).toBe('`npm run lint`');
+    });
   });
 });

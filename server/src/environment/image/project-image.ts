@@ -68,6 +68,22 @@ export class ImageBuildFailed extends SwarmloopError {
   }
 }
 
+/** A folder or file of a repository at a commit that a build reads and cannot read: it is not committed, or git cannot read it. */
+export class SourceUnreadable extends SwarmloopError {
+  constructor(
+    message: string,
+    /** The repository the folder or file is in. */
+    readonly repository: string,
+    /** The commit it is read at. */
+    readonly ref: string,
+    /** The folder or file, `.` for the repository's root. */
+    readonly path: string,
+  ) {
+    super(message);
+    this.name = 'SourceUnreadable';
+  }
+}
+
 /** A named context with the git object id of its folder, or the string itself, which the tag hashes. */
 interface ResolvedContext {
   name: string;
@@ -294,9 +310,14 @@ async function objectId(
   } catch (error) {
     const detail = gitDetail(error);
     if (detail === NO_GIT_DETAIL) {
-      throw new SwarmloopError(`${path} is not committed in ${repository} at ${ref}`);
+      throw new SourceUnreadable(`${path} is not committed in ${repository} at ${ref}`, repository, ref, path);
     }
-    throw new SwarmloopError(`${path} could not be read in ${repository} at ${ref}: ${detail}`);
+    throw new SourceUnreadable(
+      `${path} could not be read in ${repository} at ${ref}: ${detail}`,
+      repository,
+      ref,
+      path,
+    );
   }
 }
 

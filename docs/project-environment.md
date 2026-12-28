@@ -56,6 +56,8 @@ How it runs:
   Checks and agents share one line order for the memory, so a large start gets its room though small ones keep coming.
   All of them run: a failure does not stop the others.
   When any failed, one return lists every failed command with its repository, exit code and the last lines of its output, and the run goes back to `implement`.
+  A services failure is said once, first in the return, with its service, its repository, its commit, its path (the Dockerfile of a build, else the compose file) and docker's output.
+  No command is named as its cause: each command that needed the services is in the return, and implement runs each of them again.
   The full output of every command is kept in the data volume under `data/`, and its CPU and memory are sampled like the agent's.
 - A command without a `name` is shown by a short label made from it (at most 24 characters), unique within the repository.
   A command with `paths` runs only when the run's diff against its base touches one of them; otherwise it is skipped with `no change under <paths>`, except when the last return named it.

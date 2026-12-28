@@ -7,7 +7,14 @@ import type { DockerRunner } from '../../sandbox/sandbox.service';
 import { commitFiles, makeRepo, runGit } from '../../git/repo.spec-helpers';
 import { clearGitFaults, distrustGit } from '../../testing/git-fault.spec-helpers';
 import type { EnvironmentConfig } from './manifest-types';
-import { type BuildOptions, DEFAULT_PATH, ImageBuildFailed, imagePath, resolveProjectImage } from './project-image';
+import {
+  type BuildOptions,
+  DEFAULT_PATH,
+  ImageBuildFailed,
+  imagePath,
+  resolveProjectImage,
+  SourceUnreadable,
+} from './project-image';
 
 import type * as GitFault from '../../testing/git-fault.spec-helpers';
 
@@ -257,6 +264,16 @@ describe('build options', () => {
     await expect(resolveProjectImage(fakeDocker().docker, makeRepo(), 'demo', own)).rejects.toThrow(
       '.swarmloop is not committed in demo at HEAD',
     );
+  });
+
+  it('throws a SourceUnreadable that names the repository, commit and path it could not read', async () => {
+    const error: unknown = await resolveProjectImage(fakeDocker().docker, makeRepo(), 'demo', {
+      ...own,
+      repository: 'api',
+    }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(SourceUnreadable);
+    expect(error).toMatchObject({ repository: 'api', ref: 'HEAD', path: '.swarmloop' });
+    expect((error as Error).message).toBe('.swarmloop is not committed in api at HEAD');
   });
 
   it('keeps the reason git gives when a checkout cannot be read, and says not committed only for a path git does not have', async () => {
