@@ -39,6 +39,7 @@ RUN apt-get update \
 COPY --from=docker/buildx-bin:0.20.1 --chmod=0755 /buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 
 COPY skills /app/skills
+COPY docs/project-environment.md /app/docs/project-environment.md
 COPY scripts/agent-env-probe.sh /app/scripts/agent-env-probe.sh
 
 ARG SOURCE_URL=unknown
