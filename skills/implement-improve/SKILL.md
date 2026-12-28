@@ -10,6 +10,8 @@ The scenario tests and the recorded-behavior tests that `Proving the work` names
 
 [planner core: Proving the work]
 
+A check of a rule of the architecture standard, and its proof, follows /work/brief/skills/plan/architecture-standard.md.
+
 [shared: implement/hand-over.md]
 
 ## The improve pass

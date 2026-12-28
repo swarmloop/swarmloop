@@ -16,13 +16,23 @@ import { dirname, join, resolve } from 'path';
 export const SKILLS_DIR = join(__dirname, '../../../../skills');
 
 /**
+ * The source file of the brief `skills/<name>`: the environment contract `docs/project-environment.md` beside the skills
+ * folder for `project-environment.md`, else the skill file of that name under the skills folder.
+ */
+export function skillBriefSource(name: string, skillsDir = SKILLS_DIR): string {
+  return name === 'project-environment.md'
+    ? join(skillsDir, '..', 'docs', 'project-environment.md')
+    : join(skillsDir, name);
+}
+
+/**
  * Copies every skill file except SKILL.md to `<briefsDir>/skills/<relative path>`, over any earlier copy, and the
- * environment contract `docs/project-environment.md` beside the skills folder to `<briefsDir>/skills/project-environment.md`.
+ * environment contract to `<briefsDir>/skills/project-environment.md`.
  */
 export function copySkillBriefs(skillsDir: string, briefsDir: string): void {
   const target = join(briefsDir, 'skills');
   copyTree(skillsDir, target, resolve(dirname(briefsDir)));
-  copyFile(join(skillsDir, '..', 'docs', 'project-environment.md'), join(target, 'project-environment.md'));
+  copyFile(skillBriefSource('project-environment.md', skillsDir), join(target, 'project-environment.md'));
 }
 
 function copyTree(source: string, target: string, stateDir: string): void {

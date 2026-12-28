@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { skillBriefSource } from '../../../agent/launch/skill-briefs';
 import { RUN_LOGS_PATH } from '../../../core/output/run-logs';
 
 /** A path outside the working directories that a prompt asks its agent to read. */
@@ -10,6 +12,7 @@ export interface OutsideRead {
 export const STAY_LINE_START = 'Do not look outside ';
 
 const ALSO_READ_START = 'Also read, and nothing else outside: ';
+const BRIEF_SKILLS = '/work/brief/skills/';
 const SKILL_FILE = /\/work\/brief\/skills\/[^\s`'")\]]+/g;
 const BRIEF_PATH = /\/work\/brief\/[^\s`'")\]]*/g;
 const TRAILING_PUNCTUATION = /[.,;:]+$/;
@@ -68,10 +71,32 @@ export function withOutsideReads(prompt: string, reads: readonly OutsideRead[]):
   return opening.join('\n') + rest;
 }
 
-/** One entry for each skill file under the brief folder that the text names. */
+/** The skill files under the brief folder that a text names, without trailing punctuation. */
+function namedSkillFiles(text: string): string[] {
+  return (text.match(SKILL_FILE) ?? []).map((path) => path.replace(TRAILING_PUNCTUATION, ''));
+}
+
+/** The skill files that the source of a named skill file names. A path with no readable source names none. */
+function namedBySkillFile(path: string): string[] {
+  try {
+    return namedSkillFiles(readFileSync(skillBriefSource(path.slice(BRIEF_SKILLS.length)), 'utf8'));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * One entry for each skill file under the brief folder that the text names, and each one that a named file names in
+ * turn. The set visits an entry added during the walk once, so skill files that name each other end.
+ */
 export function skillFileReads(text: string): OutsideRead[] {
-  const paths = (text.match(SKILL_FILE) ?? []).map((path) => path.replace(TRAILING_PUNCTUATION, ''));
-  return [...new Set(paths)].map((path) => ({ path, what: 'a skill file' }));
+  const paths = new Set(namedSkillFiles(text));
+  for (const path of paths) {
+    for (const named of namedBySkillFile(path)) {
+      paths.add(named);
+    }
+  }
+  return [...paths].map((path) => ({ path, what: 'a skill file' }));
 }
 
 /** The prompt with the log folder allowed, when it names a path under it. */

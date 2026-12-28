@@ -17,6 +17,7 @@ Check that the checklist covers every behavior the task requires, and add an ite
 Every `kept` capability that the checklist touches needs an item `keep: <capability> - files: <paths> - proof: <test>`. Add each one that is missing. A capability marked `removed` or `unreachable` that the requirements do not name in a `Removes` or `Behavior change` section, and that no answer confirmed, is left as the checklist has it. Note it in `summary` as `unnamed removal: <capability>`, because this step cannot ask.
 
 Keep each item the smallest change that does the work; when an item adds more, rewrite it onto the existing path.
+An item that adds or changes a check of a rule follows /work/brief/skills/plan/architecture-standard.md: fix an item whose check would pass while the rule is broken.
 [shared: plan/code-quality.md]
 
 [shared: plan/agents-section.md]
