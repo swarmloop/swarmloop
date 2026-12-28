@@ -45,6 +45,7 @@ Each milestone ends with its closing task, as the planner core's `Proving the wo
   What it breaks of `schema` is a list that only shrinks.
   Milestone 4's migration empties that list, and the same parity suite passes again.
   A database that other systems also use keeps what they use, and the map names them.
+- Where a rule of the standard would change an answer the legacy gives (one POST sent twice that makes two records), the recorded answer stays and the rule holds for the rest; a clear hole, below, is the exception.
 - A clear hole of the legacy is closed in the new code and is a named difference of kind `security`: another tenant's record readable by anyone, a route with no sign-in among closed ones, an injection, a secret in an answer.
   Its recording stays as it was made, its row expects the difference, and a test of the new code shows the refusal.
   Any other question of who may do what stays as the legacy does it and is listed in the report for the person.

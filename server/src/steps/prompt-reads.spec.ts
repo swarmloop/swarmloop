@@ -7,14 +7,28 @@ import { withAttachments } from './shared/prompts/attachments-section';
 import { alsoReadLine, skillFileReads, withLogReads, withOutsideReads } from './shared/requirement-reads/outside-reads';
 import { unallowedReads } from './shared/requirement-reads/outside-reads.spec-helpers';
 import { skillInstructions, skillMessage, workingDirectoryBlock } from './shared/prompts/skill-prompt';
+import { skillBriefSource } from '../agent/launch/skill-briefs';
 import type { SandboxMount } from '../core/files/sandbox-mount';
 
 const GOLDEN = join(__dirname, '../testing/golden');
+const BRIEF_SKILLS = '/work/brief/skills/';
 const BASE = '/work/brief/skills/implement/project-base.md';
 const METHOD = '/work/brief/skills/plan/legacy-rewrite.md';
 const ENVIRONMENT = '/work/brief/skills/project-environment.md';
 const STANDARD = '/work/brief/skills/plan/architecture-standard.md';
 const MOUNTS = [{ hostPath: '/tmp/prompt-reads-missing', containerPath: '/work/api' }];
+const SKILL_PROMPTS = [
+  'research',
+  'plan',
+  'plan-improve',
+  'implement',
+  'implement-improve',
+  'backlog-plan',
+  'code-review/requirements',
+  'code-review/behavior',
+  'code-review/code',
+  'code-review/report',
+];
 
 /** What an agent is given on a launch: the skill as its instructions, then the visit's message. */
 function agentText(
@@ -26,6 +40,11 @@ function agentText(
   options: { reads?: (typeof REVIEW_DIFF_READ)[] } = {},
 ): string {
   return `${skillInstructions(skill)}\n\n${skillMessage(skill, requirements, names, sections, mounts, options)}`;
+}
+
+/** The working directory block of a prompt: its first paragraph, the one that holds the "Also read" line. */
+function blockOf(skill: string): string {
+  return skillMessage(skill, '{}', ['api'], [], MOUNTS).split('\n\n')[0];
 }
 
 const STEPS = ['research', 'plan', 'plan-improve', 'implement', 'implement-improve', 'code-review'];
@@ -70,17 +89,44 @@ describe('every path a prompt asks an agent to read is allowed by its block', ()
     }
   });
 
-  it.each(['research', 'implement-improve', 'code-review/report'])(
-    'adds no Also read line to the %s prompt',
-    (skill) => {
-      expect(agentText(skill, '{}', ['api'], [], MOUNTS)).not.toContain('Also read');
-    },
-  );
+  it.each(['research', 'code-review/report'])('adds no Also read line to the %s prompt', (skill) => {
+    expect(agentText(skill, '{}', ['api'], [], MOUNTS)).not.toContain('Also read');
+  });
 
   it.each(['plan', 'implement', 'code-review/requirements'])('allows the project base in the %s prompt', (skill) => {
     const prompt = agentText(skill, '{}', ['api'], [], MOUNTS);
     expect(prompt).toContain(BASE);
     expect(unallowedReads(prompt)).toEqual([]);
+  });
+
+  it.each(['plan', 'plan-improve', 'implement', 'implement-improve', 'code-review/requirements'])(
+    'allows the architecture standard in the block of the %s prompt',
+    (skill) => {
+      expect(blockOf(skill)).toContain(STANDARD);
+      expect(unallowedReads(agentText(skill, '{}', ['api'], [], MOUNTS))).toEqual([]);
+    },
+  );
+
+  it.each(SKILL_PROMPTS)(
+    'lists in its block each skill file that a skill file named by the %s prompt names',
+    (skill) => {
+      const allowed = [...blockOf(skill).matchAll(/(\S+) \(a skill file\)/g)].map((match) => match[1]);
+      for (const read of allowed) {
+        const source = readFileSync(skillBriefSource(read.slice(BRIEF_SKILLS.length)), 'utf8');
+        expect(
+          skillFileReads(source)
+            .map((named) => named.path)
+            .filter((path) => !allowed.includes(path)),
+        ).toEqual([]);
+      }
+      const unallowed = unallowedReads(agentText(skill, '{}', ['api'], [], MOUNTS));
+      expect(unallowed.filter((path) => path.startsWith(BRIEF_SKILLS))).toEqual([]);
+    },
+  );
+
+  it('gives plan-improve the project base, which only the standard names', () => {
+    expect(blockOf('plan-improve')).toContain(STANDARD);
+    expect(blockOf('plan-improve')).toContain(BASE);
   });
 
   it.each(['plan', 'plan-improve', 'implement', 'code-review/requirements'])(

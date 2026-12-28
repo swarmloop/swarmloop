@@ -504,6 +504,9 @@ describe('the architecture standard in the plan', () => {
       'A small project (one module, a library, a command line tool) does the map, the base and the sample in one task.',
       'With only "build it" or "rewrite it" said, all of it applies and nobody is asked.',
       'No step waits for a person because of this.',
+      "A single rule changes when the person says so or when the project's own `AGENTS.md` says so, as the standard's `Whose words win` section describes;",
+      'a rule the person took out has the entry `changed` in the `architecture` section,',
+      'a rule changed in part keeps its check and its proof for the rest, and `AGENTS.md` says the part and whose words changed it.',
       'taking a check out or adding an exception to one is such a weakening',
     ]) {
       expect(core).toContain(phrase);
