@@ -12,7 +12,6 @@ const context: ServiceRunContext = {
   runKey: 'PROJ-1',
   step: 'implement',
   attemptId: 'attempt-1',
-  faketimeVolume: 'swarmloop-faketime-0123456789ab',
   served: { cpuSlice: { cores: [2, 3, 4] }, cpuShares: 1024, memoryCapBytes: 2_000_000_000 },
 };
 const bare: Pick<ServicePlan, 'environment' | 'dependsOn' | 'repoMounts' | 'namedVolumes'> = {
@@ -202,18 +201,17 @@ describe.each<[string, typeof serviceRunArgs, string[]]>([
     ]);
   });
 
-  it('gives a clock service the clock file, libfaketime and both volumes read-only', () => {
+  it('gives a clock service the clock file and its FAKETIME settings, with the clock volume read-only and no library of its own', () => {
     const args = build(legacy, context);
-    expect(values(args, '--env').slice(-4)).toEqual([
+    expect(values(args, '--env').slice(-3)).toEqual([
       'FAKETIME_TIMESTAMP_FILE=/swarmloop/clock/now',
       'FAKETIME_NO_CACHE=1',
       'FAKETIME_DONT_FAKE_MONOTONIC=1',
-      'LD_PRELOAD=/swarmloop/faketime/libfaketime.so.1',
     ]);
+    expect(args.join(' ')).not.toMatch(/LD_PRELOAD|\/swarmloop\/faketime/);
     expect(values(args, '--mount')).toEqual([
       `type=volume,src=${network}-code-legacy,dst=/var/www/html,readonly=false`,
       `type=volume,src=${network}-clock,dst=/swarmloop/clock,readonly=true`,
-      'type=volume,src=swarmloop-faketime-0123456789ab,dst=/swarmloop/faketime,readonly=true',
     ]);
   });
 

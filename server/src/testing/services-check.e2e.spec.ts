@@ -10,7 +10,6 @@ import { RunRepository } from '../history/runs/run.repository';
 import type { SandboxLaunch } from '../sandbox/launch/launch';
 import {
   CLOCK_PATH,
-  FAKETIME_LIBRARY,
   clockVolume,
   codeVolume,
   namedVolume,
@@ -22,6 +21,15 @@ import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { approvedRun } from './implement-flow.spec-helpers';
 import { BlockAgentRunner } from './result-answer';
+
+/** The library the service's own image installs and preloads, as its compose file sets LD_PRELOAD. */
+const PRELOAD = '/usr/lib/faketime/libfaketime.so.1';
+/** COMPOSE_CONFIG, with db preloading the library: a clock service is refused without one. */
+const DB_COMPOSE = (() => {
+  const compose = JSON.parse(COMPOSE_CONFIG) as { services: { db: { environment: Record<string, string> } } };
+  compose.services.db.environment.LD_PRELOAD = PRELOAD;
+  return JSON.stringify(compose);
+})();
 
 // The call handler of the services answers on the loopback address here, to the one caller this machine has.
 jest.mock('../environment/services/call/handler', () => {
@@ -84,7 +92,7 @@ describe('a check of a project with services runs beside them, calls one, and le
 
   it('passes with the output of the service after a restart, and removes the service, its volumes, the network and the door', async () => {
     const blocks = new BlockAgentRunner();
-    const docker = checkDocker(() => 0, { compose: COMPOSE_CONFIG, exec: 'one row\n' });
+    const docker = checkDocker(() => 0, { compose: DB_COMPOSE, exec: 'one row\n' });
     const egress = {
       ensure: async () => undefined,
       openServiceDoor: async (door: { door: string; target: string }) => {
@@ -176,12 +184,12 @@ describe('a check of a project with services runs beside them, calls one, and le
       expect.arrayContaining([
         '--env',
         `FAKETIME_TIMESTAMP_FILE=${CLOCK_PATH}`,
-        `LD_PRELOAD=${FAKETIME_LIBRARY}`,
+        `LD_PRELOAD=${PRELOAD}`,
         `type=volume,src=${codeVolume(network, 'db')},dst=/var/www,readonly=false`,
         `type=volume,src=${clockVolume(network)},dst=${posix.dirname(CLOCK_PATH)},readonly=true`,
       ]),
     );
-    expect(created.some((arg) => arg.endsWith(`dst=${posix.dirname(FAKETIME_LIBRARY)},readonly=true`))).toBe(true);
+    expect(created.some((arg) => arg.includes('/swarmloop/faketime'))).toBe(false);
     expect(docker.ran).toContainEqual(['restart', serviceContainer(network, 'db')]);
     expect(docker.ran).toContainEqual(['rm', '-f', '-v', serviceContainer(network, 'db')]);
     expect(docker.ran).toContainEqual(['volume', 'rm', codeVolume(network, 'db')]);

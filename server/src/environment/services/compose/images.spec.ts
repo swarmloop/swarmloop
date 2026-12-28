@@ -3,7 +3,10 @@ import { resolveProjectImage } from '../../image/project-image';
 import { ServicesFailed } from '../failed';
 import { serviceImage } from './images';
 
-jest.mock('../../image/project-image', () => ({ resolveProjectImage: jest.fn() }));
+jest.mock('../../image/project-image', () => ({
+  ...jest.requireActual('../../image/project-image'),
+  resolveProjectImage: jest.fn(),
+}));
 
 const repo = { path: '/work/checkouts/legacy', commit: 'c'.repeat(40) };
 const bare: Omit<ServicePlan, 'name' | 'source'> = {
@@ -42,12 +45,20 @@ function setup(
     repos?: string[];
     /** The platform of the local image, as `docker image inspect --format` prints it. */
     platform?: string;
+    /** The environment of the image, as its `Config.Env` list. */
+    env?: string[];
+    envFails?: boolean;
   } = {},
 ) {
   const calls: string[][] = [];
   const docker = jest.fn((args: string[]) => {
     calls.push(args);
     if (args[0] === 'image' && options.local === false) return Promise.reject(new Error('no such image'));
+    if (args.includes('{{json .Config.Env}}')) {
+      return options.envFails
+        ? Promise.reject(new Error('inspect broke'))
+        : Promise.resolve(JSON.stringify(options.env ?? []));
+    }
     if (args[0] === 'image' && args.includes('--format')) return Promise.resolve(options.platform ?? '');
     if (args[0] === 'pull' && options.pullFails) return Promise.reject(new Error('pull access denied'));
     return Promise.resolve('');
@@ -204,5 +215,52 @@ describe('serviceImage', () => {
     const error: unknown = await serviceImage(deps, plan, repo).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ServicesFailed);
     expect((error as Error).message).toBe(`service ${plan.name} did not build:\n${output}`);
+  });
+
+  describe('a service with clock', () => {
+    const clockService: ServicePlan = { ...imageService, clock: true };
+    const refusal =
+      "service db: `clock` needs LD_PRELOAD, so the service's Dockerfile installs the faketime package of its own distribution and preloads it";
+    const envInspects = (calls: string[][]) => calls.filter((call) => call.includes('{{json .Config.Env}}'));
+
+    it('is refused with the reason when neither compose nor the image sets LD_PRELOAD', async () => {
+      const { deps } = setup({ env: ['PATH=/usr/bin'] });
+      const error: unknown = await serviceImage(deps, clockService, repo).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ServicesFailed);
+      expect((error as Error).message).toBe(refusal);
+    });
+
+    it('is refused when compose sets LD_PRELOAD empty, even when the image sets it', async () => {
+      const { deps, calls } = setup({ env: ['LD_PRELOAD=/usr/lib/faketime/libfaketime.so.1'] });
+      const service: ServicePlan = { ...clockService, environment: { LD_PRELOAD: '' } };
+      await expect(serviceImage(deps, service, repo)).rejects.toThrow(refusal);
+      expect(envInspects(calls)).toEqual([]);
+    });
+
+    it('is accepted with compose LD_PRELOAD and no inspect of the image', async () => {
+      const { deps, calls } = setup();
+      const service: ServicePlan = { ...clockService, environment: { LD_PRELOAD: '/usr/lib/libfaketime.so.1' } };
+      expect(await serviceImage(deps, service, repo)).toBe('postgres:16');
+      expect(envInspects(calls)).toEqual([]);
+    });
+
+    it('is accepted with the LD_PRELOAD its image sets, after one inspect', async () => {
+      const { deps, calls } = setup({ env: ['PATH=/usr/bin', 'LD_PRELOAD=/usr/lib/faketime/libfaketime.so.1'] });
+      expect(await serviceImage(deps, clockService, repo)).toBe('postgres:16');
+      expect(envInspects(calls)).toEqual([['image', 'inspect', '--format', '{{json .Config.Env}}', 'postgres:16']]);
+    });
+
+    it("is refused by name with docker's reason when the image cannot be inspected", async () => {
+      const { deps } = setup({ envFails: true });
+      await expect(serviceImage(deps, clockService, repo)).rejects.toThrow(
+        new ServicesFailed('service db: its image could not be inspected for LD_PRELOAD:\ninspect broke'),
+      );
+    });
+
+    it('is not inspected for LD_PRELOAD when it takes no clock', async () => {
+      const { deps, calls } = setup();
+      await serviceImage(deps, imageService, repo);
+      expect(envInspects(calls)).toEqual([]);
+    });
   });
 });
