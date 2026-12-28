@@ -278,6 +278,46 @@ describe('HeldTurn', () => {
     expect(passStop).toHaveBeenCalledWith('part-1', "The planner's resume was refused: part-1 is already running");
   });
 
+  it('does not await a replay of the driving run: act returns while the command is pending, and its later refusal passes the run on', async () => {
+    let refuse: (error: Error) => void = () => undefined;
+    const pending = new Promise<unknown>((_resolve, reject) => {
+      refuse = reject;
+    });
+    const { held, submit, passStop, stopEntry } = setup({ submit: () => pending });
+    const works: Promise<void>[] = [];
+    await held.act(
+      'part-1',
+      stopEntry,
+      { reply: 'Again.', replay: { step: 'implement', instruction: 'Fix the test file.' } },
+      (work) => {
+        works.push(work());
+      },
+    );
+    expect(submit).toHaveBeenCalledWith('replay', 'part-1', expect.anything(), expect.anything());
+    expect(passStop).not.toHaveBeenCalled();
+
+    refuse(new Error('part-1 is already running'));
+    await works[0];
+    expect(passStop).toHaveBeenCalledWith('part-1', "The planner's replay was refused: part-1 is already running");
+  });
+
+  it('awaits a replay of another run and a self resume, and never hands them to the detach', async () => {
+    const detach = jest.fn();
+    const replay = setup({});
+    await replay.held.act(
+      'epic-1',
+      replay.stopEntry,
+      { reply: 'Again.', replay: { step: 'implement', instruction: 'Fix the test file.' } },
+      detach,
+    );
+    expect(replay.submit).toHaveBeenCalledWith('replay', 'part-1', expect.anything(), expect.anything());
+
+    const resume = setup({});
+    await resume.held.act('part-1', resume.stopEntry, { reply: 'On it.', resume: true }, detach);
+    expect(resume.submit).toHaveBeenCalledWith('resume', 'part-1', expect.anything(), expect.anything());
+    expect(detach).not.toHaveBeenCalled();
+  });
+
   it('passes the run on instead of a third resume that ends the same way, and resumes while fewer ends match', async () => {
     const ends = { endRun: 'part-1', endStep: 'implement', endCode: 'STALLED', endHeads: 'web=abc' };
     const earlier = (key: string, link = 'part-1') => ({ ...stop(key, link), state: 'taken' as const, ends });
