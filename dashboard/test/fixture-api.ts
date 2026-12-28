@@ -91,8 +91,6 @@ function overviewAnswer(
       return ok(base.statsView());
     case '/overview':
       return ok(picture.overviewPictureView());
-    case '/overview/done':
-      return ok(overview.doneItemsOf(rows));
     case `/runs/${rows[2].key}`:
       return ok(overview.returnsFlow(rows[2].key, []));
     case '/readiness':

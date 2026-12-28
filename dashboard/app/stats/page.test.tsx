@@ -1,27 +1,19 @@
 import { act, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Shell } from '../../features/shell';
 import { listBacklogs } from '../../lib/endpoints/backlog-endpoints';
-import { getDoneLately, getOverview, getReadiness } from '../../lib/endpoints/endpoints';
+import { getReadiness } from '../../lib/endpoints/endpoints';
 import { emitted, receive } from '../../test/environment/fake-socket';
 import { statsView } from '../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
-import { overviewView } from '../../test/fixtures/overview-fixtures';
 import StatsPage from './page';
 
-vi.mock('../../lib/endpoints/endpoints', () => ({
-  getReadiness: vi.fn(),
-  getOverview: vi.fn(),
-  getDoneLately: vi.fn(),
-}));
+vi.mock('../../lib/endpoints/endpoints', () => ({ getReadiness: vi.fn() }));
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 beforeEach(() => {
   vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });
-  vi.mocked(getOverview).mockImplementation((range) => Promise.resolve({ ...overviewView(), range }));
-  vi.mocked(getDoneLately).mockResolvedValue([]);
   vi.mocked(listBacklogs).mockResolvedValue([]);
   window.localStorage.clear();
   window.history.pushState(null, '', '/stats');
@@ -47,16 +39,16 @@ describe('StatsPage', () => {
     expect(screen.getByText('Server stalls per day')).toBeInTheDocument();
   });
 
-  it('shows At a glance above the statistics, with its readiness line and its own period word', async () => {
-    const user = userEvent.setup();
+  it('shows the readiness line and the links to the other pages after the statistics', async () => {
     renderPage();
-    const glance = screen.getByRole('heading', { level: 2, name: 'At a glance' });
-    expect(await screen.findByText('Everything is ready')).toBeInTheDocument();
-    expect(
-      glance.compareDocumentPosition(await screen.findByLabelText('Runs: 4')) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    await user.click(within(glance.parentElement as HTMLElement).getByRole('button', { name: '30 days' }));
-    expect(window.location.search).toBe('?period=30d');
+    const statistics = await screen.findByLabelText('Runs: 4');
+    const ready = await screen.findByText('Everything is ready');
+    expect(statistics.compareDocumentPosition(ready) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const footer = within(screen.getByRole('contentinfo'));
+    const links = ['Stats', 'Runs', 'Backlogs', 'Settings', 'Connections'].map((name) =>
+      footer.getByRole('link', { name }).getAttribute('href'),
+    );
+    expect(links).toEqual(['/stats', '/', '/backlogs', '/settings', '/connections']);
   });
 
   it('shows the statistics under the checks', async () => {

@@ -3,13 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
 import { getBacklog, getBacklogChat, getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
-import { getDoneLately, getFlow, getOverview, getReadiness, getSession, listRuns } from '../lib/endpoints/endpoints';
+import { getFlow, getOverview, getReadiness, getSession, listRuns } from '../lib/endpoints/endpoints';
 import { receive } from '../test/environment/fake-socket';
 import { runSummary } from '../test/fixtures/fixtures';
 import { backlogChatView, backlogView } from '../test/fixtures/backlog-fixtures';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { listRunsFrom, runsMessage } from '../test/fixtures/runs-page';
-import { doneItemsOf, overviewView } from '../test/fixtures/overview-fixtures';
+import { overviewView } from '../test/fixtures/overview-fixtures';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import HomePage from './page';
 
@@ -17,7 +17,6 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getReadiness: vi.fn(),
   listRuns: vi.fn(),
   getFlow: vi.fn(),
-  getDoneLately: vi.fn(),
   getOverview: vi.fn(),
   getSession: vi.fn(),
 }));
@@ -32,7 +31,6 @@ vi.mock('../lib/live', async () => (await import('../test/environment/fake-socke
 beforeEach(() => {
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));
   vi.mocked(getFlow).mockReset();
-  vi.mocked(getDoneLately).mockResolvedValue([]);
   vi.mocked(getOverview).mockResolvedValue(overviewView());
   vi.mocked(listBacklogs).mockResolvedValue([]);
   vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
@@ -77,7 +75,6 @@ describe('HomePage run line', () => {
     expect(screen.queryByRole('link', { name: /^Connect / })).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' })).toBeInTheDocument();
     expect(screen.queryByTestId('overview-placeholder')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'At a glance' })).not.toBeInTheDocument();
   });
 
   it('counts runs the way the list does: a subtask is never counted on its own', async () => {
@@ -100,7 +97,6 @@ describe('HomePage run line', () => {
       run('epic-task', { state: 'waiting', status: 'waiting', parentKey: 'epic' }),
     ];
     vi.mocked(listRuns).mockImplementation(listRunsFrom(runs));
-    vi.mocked(getDoneLately).mockResolvedValue(doneItemsOf(runs));
     renderPage();
     act(() => receive('runs', runsMessage(runs)));
 

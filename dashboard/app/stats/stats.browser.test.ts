@@ -35,12 +35,12 @@ test('the Checks and CI tab shows the four cards with the mockup figures, and th
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page).toHaveURL(/\/stats\?in=swarmloop$/);
   await expect(page.getByRole('tab', { name: 'Overview', selected: true })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'At a glance' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Statistics', exact: true })).toBeVisible();
   await settledPage(page);
 
   await page.reload();
   await settledPage(page);
-  await expect(page.getByRole('heading', { level: 2, name: 'At a glance' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Statistics', exact: true })).toBeVisible();
 });
 
 test('on a phone each table scrolls inside its card and the page does not overflow', async ({ page }) => {

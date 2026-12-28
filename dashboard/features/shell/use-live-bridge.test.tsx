@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { acknowledge, emitted, fakeSocket, receive } from '../../test/environment/fake-socket';
 import { flowView, runSummary } from '../../test/fixtures/fixtures';
-import { doneItem, overviewView } from '../../test/fixtures/overview-fixtures';
+import { overviewView } from '../../test/fixtures/overview-fixtures';
 import { statsView } from '../../test/fixtures/stats-fixtures';
 import {
   LiveBridgeProvider,
@@ -217,7 +217,6 @@ describe('useLiveBridge', () => {
       'flow',
       'log',
       'backlog',
-      'done',
       'overview',
       'step',
       'transcript',
@@ -366,19 +365,6 @@ describe('useLiveBridge', () => {
     expect(fakeSocket.listenerCount('usage')).toBe(0);
   });
 
-  it('holds the items of a done event, null before the first one', () => {
-    function Done() {
-      const done = useLiveBridge((snapshot) => snapshot.done);
-      return <p>{done === null ? 'no event' : done.map((item) => item.key).join(',')}</p>;
-    }
-    render(<Done />, { wrapper: LiveBridgeProvider });
-    expect(screen.getByText('no event')).toBeInTheDocument();
-
-    act(() => receive('done', { items: [doneItem(runSummary()), doneItem({ ...runSummary(), key: 'run-2' })] }));
-
-    expect(screen.getByText('run-1,run-2')).toBeInTheDocument();
-  });
-
   it('sends overview with the range and time zone at once, again on a change and on every connect', () => {
     let watchOverview: ReturnType<typeof useLiveActions>['watchOverview'] = () => undefined;
     function Watcher() {
@@ -436,30 +422,6 @@ describe('useLiveBridge', () => {
 });
 
 describe('useLiveBridge parts', () => {
-  it('applies a done part to the held items: the whole list first, then only the changed items, the gone keys and the order', () => {
-    function Done() {
-      const done = useLiveBridge((snapshot) => snapshot.done);
-      return <p>{done === null ? 'no event' : done.map((item) => `${item.key}:${item.title}`).join(',')}</p>;
-    }
-    render(<Done />, { wrapper: LiveBridgeProvider });
-    const first = doneItem(runSummary());
-    const second = { ...doneItem({ ...runSummary(), key: 'run-2' }), title: 'Two' };
-    act(() => receive('done', { changed: [second], removed: [], order: ['run-2'] }));
-    expect(screen.getByText('no event')).toBeInTheDocument();
-
-    act(() => receive('done', { items: [{ ...first, title: 'One' }, second] }));
-    expect(screen.getByText('run-1:One,run-2:Two')).toBeInTheDocument();
-
-    act(() =>
-      receive('done', {
-        changed: [{ ...second, title: 'Two again' }],
-        removed: ['run-1'],
-        order: ['run-2'],
-      }),
-    );
-    expect(screen.getByText('run-2:Two again')).toBeInTheDocument();
-  });
-
   it('applies an overview part to the held view: the whole view first, then only the changed keys', () => {
     function Overview() {
       const view = useLiveBridge((snapshot) => snapshot.overview);

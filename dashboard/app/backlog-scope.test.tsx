@@ -15,7 +15,6 @@ import {
   listBacklogs,
 } from '../lib/endpoints/backlog-endpoints';
 import {
-  getDoneLately,
   getFlow,
   getOverview,
   getReadiness,
@@ -47,7 +46,6 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   logout: vi.fn(),
   getReadiness: vi.fn(),
   getFlow: vi.fn(),
-  getDoneLately: vi.fn(),
   getOverview: vi.fn(),
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({
@@ -97,7 +95,6 @@ beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });
   vi.mocked(getFlow).mockReset();
-  vi.mocked(getDoneLately).mockResolvedValue([]);
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });
   vi.mocked(listRemote).mockResolvedValue({
     repositories: [],
