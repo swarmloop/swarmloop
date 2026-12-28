@@ -13,7 +13,7 @@ import type { ShellInput } from '../project/shell-launch';
 export interface ServeBuildDeps {
   root: string;
   clock: Clock;
-  sandbox: Pick<SandboxService, 'spawn' | 'kill' | 'assertReady' | 'stats'>;
+  sandbox: Pick<SandboxService, 'spawn' | 'kill' | 'remove' | 'assertReady' | 'stats'>;
   /** The run and its mounts. The container is named after the step with `-screens` added. */
   input: ShellInput;
   /** The check image, as the checks launch it. */

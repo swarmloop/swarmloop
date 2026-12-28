@@ -5,25 +5,34 @@ import { tmpdir } from 'os';
 import { basename, isAbsolute, join, resolve } from 'path';
 import { rawEnv } from '../config/env/process-env';
 import { delay } from '../core/runtime/delay';
+import { haltReason } from '../core/errors/halted-runs';
 import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { checkoutRoots, GIT_LIMITS, git as recordedGit, withSafeDirectory } from './git';
 
-/** A git call that records no command span. It has a limit (a short one unless the caller names one), so a hung git ends as a failure. */
+/**
+ * A git call that records no command span. It has a limit (a short one unless the caller names one), so a hung git ends as a failure.
+ * With a signal, an abort kills git and rejects with the signal's reason.
+ */
 export function git(
   repo: string,
   args: string[],
   extra?: Record<string, string>,
   timeoutMs: number = GIT_LIMITS.query,
+  signal?: AbortSignal,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       'git',
       withSafeDirectory(['-C', repo, ...args], checkoutRoots()),
-      { env: { ...rawEnv(), ...extra }, timeout: timeoutMs },
+      { env: { ...rawEnv(), ...extra }, timeout: timeoutMs, signal },
       (error, stdout, stderr) => {
+        if (error && signal?.aborted) {
+          reject(haltReason(signal));
+          return;
+        }
         if (error) {
-          const { killed, signal } = error as { killed?: boolean; signal?: string };
-          const timedOut = killed === true && signal === 'SIGTERM';
+          const { killed, signal: killSignal } = error as { killed?: boolean; signal?: string };
+          const timedOut = killed === true && killSignal === 'SIGTERM';
           reject(
             new Error(
               timedOut ? `git ${args[0]} timed out after ${timeoutMs / 1000} s` : (stderr || error.message).trim(),

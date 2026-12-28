@@ -42,13 +42,24 @@ export interface EnvironmentDeps {
   clock: Clock;
   sandbox: Pick<
     SandboxService,
-    'run' | 'spawn' | 'kill' | 'withDaemonPaths' | 'stats' | 'machine' | 'holdCores' | 'rendererContainer' | 'room'
+    | 'run'
+    | 'spawn'
+    | 'kill'
+    | 'remove'
+    | 'withDaemonPaths'
+    | 'stats'
+    | 'machine'
+    | 'holdCores'
+    | 'rendererContainer'
+    | 'room'
   >;
   documents: Pick<DocumentRepository, 'latestBody' | 'putDocument'>;
   commands: Pick<CheckCommandRepository, 'add' | 'save'>;
   checkouts: Pick<CheckoutRepository, 'originOf'>;
   live?: Pick<LiveHub, 'log' | 'changed'>;
   halted?: (key: string) => boolean;
+  /** The halt signal of a run, which ends the run's image, probe, setup and check waits. */
+  signal?: (key: string) => AbortSignal;
   /** Runs a browser check with its browser and app. */
   browser?: BrowserRunner;
   /** Starts a project's services beside a check, a capture or the agent. */
@@ -79,7 +90,8 @@ export class EnvironmentDoesNotBuild extends SwarmloopError {
 export class ProjectPreparation {
   private readonly launches: ProjectLaunches;
   /** The docker commands of the image builds, through the sandbox. */
-  private readonly docker = (args: string[], timeoutMs?: number) => this.sandbox.run(args, timeoutMs);
+  private readonly docker = (args: string[], timeoutMs?: number, signal?: AbortSignal) =>
+    this.sandbox.run(args, timeoutMs, signal);
   protected readonly clock: Clock;
   protected readonly sandbox: EnvironmentDeps['sandbox'];
   protected readonly documents: EnvironmentDeps['documents'];
@@ -104,14 +116,15 @@ export class ProjectPreparation {
       return null;
     }
     const { record, mount } = found;
+    const signal = this.deps.signal?.(input.key);
     try {
       return await this.prepareIn(input, record, mount, { config: record.config, ref: record.ref });
     } catch (error) {
       if (!(error instanceof ImageBuildFailed)) {
         throw error;
       }
-      await this.assertDockerAnswers();
-      return this.withoutImage(input, found, error);
+      await this.assertDockerAnswers(signal);
+      return this.withoutImage(input, found, error, signal);
     }
   }
 
@@ -157,10 +170,11 @@ export class ProjectPreparation {
   }
 
   /** A build that failed while docker does not answer says nothing of the Dockerfile: it is the docker wait, with its next try. */
-  private async assertDockerAnswers(): Promise<void> {
+  private async assertDockerAnswers(signal?: AbortSignal): Promise<void> {
     try {
-      await this.sandbox.run(['info']);
+      await this.sandbox.run(['info'], undefined, signal);
     } catch {
+      signal?.throwIfAborted();
       throw new SwarmloopError('docker is not running', {
         code: ERROR_CODES.DOCKER_UNAVAILABLE,
         category: 'environment',
@@ -173,7 +187,9 @@ export class ProjectPreparation {
     input: EnvironmentInput,
     { record }: { record: EnvironmentRecord },
     failure: ImageBuildFailed,
+    signal?: AbortSignal,
   ): Promise<AgentEnvironment> {
+    signal?.throwIfAborted();
     if ((input.files ?? []).some((file) => isEnvironmentFile(record.repo, file, failure.file))) {
       return {
         record,
@@ -206,6 +222,7 @@ export class ProjectPreparation {
     mount: SandboxMount,
     source: ImageSource,
     keep: TailKeeper,
+    signal?: AbortSignal,
   ): Promise<{ launch: ProjectLaunch; image: string }> {
     if (source.config.dockerfile && !source.ref) {
       throw new SwarmloopError(
@@ -220,15 +237,17 @@ export class ProjectPreparation {
       source.config,
       source.ref ?? 'HEAD',
       keep,
+      undefined,
+      signal,
     );
-    const cliVolume = await this.launches.cliBundle(runtime, agentImage(runtime));
-    const hasCerts = await this.launches.probe(image, cliVolume, runtime);
+    const cliVolume = await this.launches.cliBundle(runtime, agentImage(runtime), signal);
+    const hasCerts = await this.launches.probe(image, cliVolume, runtime, signal);
     const launch: ProjectLaunch = {
       image,
       cliVolume,
-      path: await imagePath(docker, image),
+      path: await imagePath(docker, image, signal),
       certFile: !hasCerts,
-      caches: await this.launches.caches(record.repo, record.config.cache),
+      caches: await this.launches.caches(record.repo, record.config.cache, signal),
     };
     return { launch, image };
   }
@@ -241,7 +260,15 @@ export class ProjectPreparation {
     source: ImageSource,
     store = true,
   ): Promise<PreparedEnvironment> {
-    const { launch, image } = await this.launchFor(input.runtime, record, mount, source, this.keepFor(input.key));
+    const signal = this.deps.signal?.(input.key);
+    const { launch, image } = await this.launchFor(
+      input.runtime,
+      record,
+      mount,
+      source,
+      this.keepFor(input.key),
+      signal,
+    );
     const origins = record.config.hosts ? originHosts(await this.deps.checkouts.originOf(record.repo)) : [];
     const command = record.config.setup;
     const done = record.setup?.exitCode === 0 && record.setup.command === command && record.setup.image === image;
@@ -249,6 +276,7 @@ export class ProjectPreparation {
       const manifest = { hosts: record.config.hosts?.setup ?? [], origins };
       await this.loadSetupNeeds(input, mount);
       const result = await runShell(this.shellDeps(), input, launch, command, mount, 'setup', undefined, manifest);
+      signal?.throwIfAborted();
       record.setup = { command, image, exitCode: result.exitCode, tail: result.tail };
       if (store) {
         await this.documents.putDocument(input.run, ENVIRONMENT, JSON.stringify(record));
@@ -286,6 +314,7 @@ export class ProjectPreparation {
       sandbox: this.sandbox,
       live: this.live,
       halted: this.deps.halted,
+      signal: this.deps.signal,
       needs: this.deps.keptNeeds,
     };
   }

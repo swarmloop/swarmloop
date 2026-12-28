@@ -14,6 +14,19 @@ export function haltReason(signal: AbortSignal): Error {
   return signal.reason as Error;
 }
 
+/** The wait for a shared promise, ended by the halt when a signal is given. Without one the promise is returned as it is. */
+export function untilSignal<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  return signal ? untilHalted(promise, signal) : promise;
+}
+
+/** A catch for a wait that may fail because its signal aborted: a failure that came during the abort is the halt's reason, not the failure it caused. */
+export function unlessHalted(signal: AbortSignal | undefined): (error: unknown) => never {
+  return (error) => {
+    signal?.throwIfAborted();
+    throw error;
+  };
+}
+
 /**
  * Rejects with the halt's reason as soon as the signal aborts, at once when it already has. The shared promise is never
  * cancelled: it keeps running for the other waits that hold it.
