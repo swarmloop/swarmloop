@@ -12,7 +12,7 @@ import { needsPerson } from '@contract/states/state-words';
 import { nested } from '@contract/views/run-list';
 import { backlogPath } from '../../../../lib/endpoints/backlog-path';
 import { useBacklogs } from '../../../backlogs';
-import { runWord } from '../../../run';
+import { runWord } from '../../../../components/ui/run-word';
 import { LoadFailed, Placeholders, sectionState, useCardGridSx } from './section-state';
 import { useOverviewRuns } from '../use-overview-runs';
 

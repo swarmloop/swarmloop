@@ -2,10 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useViewUrl } from '../../../lib/view-url';
 import { panelOf, panelWords, type Panel } from './panel-url';
 
-/** The backlog and the task the page on screen belongs to. */
-interface PanelPage {
+/**
+ * The backlog, the task and the run the page on screen belongs to. `loaded` is false while a run's figures are not
+ * loaded yet, so the page's backlog is the one its list row holds.
+ */
+export interface PanelPage {
   backlog: string | null;
   task: string | null;
+  run: string | null;
+  loaded: boolean;
 }
 
 interface SidePanelApi {
@@ -16,13 +21,14 @@ interface SidePanelApi {
 }
 
 interface SidePanelState extends SidePanelApi {
+  page: PanelPage;
   setPage: (page: PanelPage) => void;
   /** The element the open panel's content is drawn into. */
   container: HTMLElement | null;
   setContainer: (element: HTMLElement | null) => void;
 }
 
-const NO_PAGE: PanelPage = { backlog: null, task: null };
+const NO_PAGE: PanelPage = { backlog: null, task: null, run: null, loaded: true };
 
 export const SidePanelContext = createContext<SidePanelState | null>(null);
 
@@ -78,8 +84,8 @@ export function useSidePanelState(): SidePanelState {
   );
   const close = useCallback(() => go({ words: panelWords(null) }), [go]);
   return useMemo(
-    () => ({ panel, openPlanner, close, setPage, container, setContainer }),
-    [panel, openPlanner, close, container],
+    () => ({ panel, openPlanner, close, page, setPage, container, setContainer }),
+    [panel, openPlanner, close, page, container],
   );
 }
 
@@ -89,6 +95,11 @@ function useProvided(): SidePanelState {
     throw new Error('The side panel is used outside its provider.');
   }
   return state;
+}
+
+/** The page on screen as it reported itself; the empty state when no provider holds one. */
+export function usePageState(): PanelPage {
+  return useContext(SidePanelContext)?.page ?? NO_PAGE;
 }
 
 export function useSidePanel(): SidePanelApi {
@@ -105,11 +116,21 @@ export function usePanelContainer(): {
   return { container, setContainer };
 }
 
-/** Says which backlog and task the page belongs to, while it is on screen. */
-export function usePanelPage({ backlog, task }: { backlog: string | null; task: string | null }): void {
+/** Says which backlog, task and run the page belongs to, while it is on screen; a run's page also says whether its figures are loaded. */
+export function usePanelPage({
+  backlog,
+  task,
+  run = null,
+  loaded = true,
+}: {
+  backlog: string | null;
+  task: string | null;
+  run?: string | null;
+  loaded?: boolean;
+}): void {
   const { setPage } = useProvided();
   useEffect(() => {
-    setPage({ backlog, task });
+    setPage({ backlog, task, run, loaded });
     return () => setPage(NO_PAGE);
-  }, [backlog, task, setPage]);
+  }, [backlog, task, run, loaded, setPage]);
 }

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { passFailure } from '../../../test/fixtures/pass-failure';
+import { passFailure } from '../../test/fixtures/pass-failure';
 import { PassFailureNote } from './pass-failure-note';
 
 const failure = passFailure({ message: 'implement failed: record.proof.join is not a function (E-abcd1234)' });

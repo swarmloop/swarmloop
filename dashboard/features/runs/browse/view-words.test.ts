@@ -97,6 +97,27 @@ describe('useRunsView', () => {
     expect(result.current.view.from).toBe('c2');
   });
 
+  it('drops the `in` word when the backlog filter changes to a name or to All', () => {
+    window.history.pushState(null, '', '/runs?in=shop&backlog=shop');
+    const { result } = renderHook(() => useRunsView(), { wrapper });
+
+    act(() => result.current.change({ backlog: 'billing' }));
+    expect(window.location.search).toBe('?backlog=billing');
+
+    window.history.pushState(null, '', '/runs?in=shop&backlog=shop');
+    act(() => result.current.change({ backlog: null }));
+    expect(window.location.search).toBe('');
+  });
+
+  it('keeps the `in` word when another filter changes', () => {
+    window.history.pushState(null, '', '/runs?in=shop&backlog=shop');
+    const { result } = renderHook(() => useRunsView(), { wrapper });
+
+    act(() => result.current.change({ outcome: 'failed' }));
+
+    expect(window.location.search).toBe('?in=shop&backlog=shop&outcome=failed');
+  });
+
   it('removes a word written as null', () => {
     window.history.pushState(null, '', '/runs?show=done&filter=a');
     const { result } = renderHook(() => useRunsView(), { wrapper });
