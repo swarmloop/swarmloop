@@ -13,8 +13,8 @@ export interface FigureHistory {
   days: number;
 }
 
-export const FEW: FigureHistory = { tasks: 20, days: 10 };
-export const MANY: FigureHistory = { tasks: 400, days: 100 };
+export const FEW: FigureHistory = { tasks: 20, days: 14 };
+export const MANY: FigureHistory = { tasks: 400, days: 140 };
 
 const DAY_MS = 24 * 3_600_000;
 /** The first run key of the tasks the history adds to the scenario's own. */

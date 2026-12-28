@@ -63,7 +63,7 @@ async function changeCost(size: FigureHistory): Promise<{ statements: number; ro
 }
 
 describe('one change of a run costs what it touches', () => {
-  it('reads the same statements and rows with 20 tasks and 10 days of figures as with 400 tasks and 100 days', async () => {
+  it('reads the same statements and rows with 20 tasks and 14 days of figures as with 400 tasks and 140 days', async () => {
     const few = await changeCost(FEW);
     const many = await changeCost(MANY);
 

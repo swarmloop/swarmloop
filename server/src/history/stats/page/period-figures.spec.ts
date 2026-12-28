@@ -174,21 +174,28 @@ describe('StatsPageRepository.periodFigures', () => {
        FROM generate_series(1, 300) AS n`,
     );
     await db.app.get(DataSource).query('ANALYZE runs');
+    // Only the totals form reads the quarters and the stalls: the current period is read without them.
     const week = await plannedStatements(db.app, () =>
-      repository.periodFigures({
-        fromUtc: '2026-11-02T00:00:00.000Z',
-        toUtc: '2026-11-09T00:00:00.000Z',
-        tzOffset: 0,
-        unit: 'day',
-      }),
+      repository.periodFigures(
+        {
+          fromUtc: '2026-11-02T00:00:00.000Z',
+          toUtc: '2026-11-09T00:00:00.000Z',
+          tzOffset: 0,
+          unit: 'day',
+        },
+        true,
+      ),
     );
     const allTime = await plannedStatements(db.app, () =>
-      repository.periodFigures({
-        fromUtc: '1970-01-01T00:00:00.000Z',
-        toUtc: '9999-01-01T00:00:00.000Z',
-        tzOffset: 0,
-        unit: 'day',
-      }),
+      repository.periodFigures(
+        {
+          fromUtc: '1970-01-01T00:00:00.000Z',
+          toUtc: '9999-01-01T00:00:00.000Z',
+          tzOffset: 0,
+          unit: 'day',
+        },
+        true,
+      ),
     );
 
     for (const { planned } of [week, allTime]) {
