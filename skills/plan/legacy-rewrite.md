@@ -20,7 +20,7 @@ The `services` rule itself is in the planner core's `A repository's environment`
   Where the legacy has none, it comes from a Dockerfile the agent writes with the legacy's own toolchain versions, read from its files.
   The new repository holds the Dockerfile of each legacy service, written from the legacy's own, and takes the legacy's files with `COPY --from=<repository>`.
 - The legacy runs in its own containers, built from its files through the new repository's Dockerfile: nothing of it is merged into the new project's image, and no script is added to it.
-- Its services take the clock file, which starts at `SWARMLOOP_NOW`.
+- Its services take the clock file, which starts at `SWARMLOOP_NOW`, and each service's Dockerfile installs the faketime package of its own distribution and preloads it.
 
 ## The four milestones
 

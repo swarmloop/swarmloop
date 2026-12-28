@@ -16,7 +16,6 @@ const context = (plan: ServicePlan): ServiceRunContext => ({
   runKey: 'PROJ-1',
   step: 'implement',
   attemptId: 'attempt-1',
-  faketimeVolume: '',
   served: { cpuSlice: null, cpuShares: 1024 },
 });
 const plan = (name: string, extra: Partial<ServicePlan> = {}): ServicePlan => ({

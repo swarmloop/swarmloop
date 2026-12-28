@@ -14,7 +14,6 @@ import type { CheckoutRepository } from '../../history/accounts/checkout.reposit
 import type { CheckNetwork, CheckNetworks } from '../../sandbox/containers/check-network';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { RunningWork } from '../../sandbox/containers/running-work';
-import { FaketimeVolume } from '../../sandbox/images/faketime-volume';
 import { ServiceVolumes } from '../../sandbox/images/service-volumes';
 import { WorkRoom } from '../../sandbox/limits/work-room';
 import type { SandboxService } from '../../sandbox/sandbox.service';
@@ -29,7 +28,6 @@ import { ProjectServices } from './with-services';
 
 export const REPO = { path: '/work/checkouts/legacy', commit: 'a'.repeat(40) };
 export const SERVED = { cpuSlice: null, cpuShares: 1024 };
-const FAKETIME = 'swarmloop-faketime-0123456789ab';
 
 /** db is healthy after a probe, app answers on 8080 after db, worker has no port and runs after app. */
 export const PROJECT: ComposeProject = {
@@ -86,8 +84,6 @@ export interface WorldOptions {
   repos?: string;
   /** This volume call fails with this error. */
   volumeFails?: { call: 'fillFromTar' | 'createNamed' | 'createCopy' | 'createClock'; error: Error };
-  /** The faketime volume cannot be made. */
-  faketimeFails?: Error;
   /** The call handler cannot bind. */
   handlerFails?: Error;
 }
@@ -206,18 +202,6 @@ export function world(options: WorldOptions = {}) {
     volumeDeps.push(deps);
     return volumes as unknown as ServiceVolumes;
   });
-  jest.mocked(FaketimeVolume).mockImplementation(
-    () =>
-      ({
-        ensure: () => {
-          if (options.faketimeFails) {
-            return Promise.reject(options.faketimeFails);
-          }
-          events.push('faketime ensured');
-          return Promise.resolve(FAKETIME);
-        },
-      }) as unknown as FaketimeVolume,
-  );
   const composeRequests: unknown[] = [];
   const composeDeps: { keep: TailKeeper }[] = [];
   jest.mocked(readCompose).mockImplementation((deps, request) => {

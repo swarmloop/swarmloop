@@ -1,7 +1,6 @@
 import { STEADY_NOW } from '../render/steady-page';
 import {
   CLOCK_PATH,
-  FAKETIME_LIBRARY,
   SERVICES_LABEL,
   SERVICES_NETWORK_PREFIX,
   SERVICES_URL_ENV,
@@ -44,7 +43,6 @@ describe('service names', () => {
   it('fixes the paths in the project container and in a service', () => {
     expect(projectCodePath('legacy')).toBe('/swarmloop/services/legacy');
     expect(CLOCK_PATH).toBe('/swarmloop/clock/now');
-    expect(FAKETIME_LIBRARY).toBe('/swarmloop/faketime/libfaketime.so.1');
   });
 
   it('writes the clock file in libfaketime absolute form', () => {

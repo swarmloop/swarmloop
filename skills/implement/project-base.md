@@ -104,6 +104,7 @@ Rules for every change. Each is checked by a check or by a reviewer reading the 
 - In the repository's own CI, where there is no server, the same compose file is started with `docker compose up --wait`, and that function uses `docker compose exec` and `docker compose restart`.
 - A test changes a service's code by editing `/swarmloop/services/<name>` and restarting the service.
 - A test moves the clock by writing `/swarmloop/clock/now` in libfaketime's form `@YYYY-MM-DD HH:MM:SS`.
+- A service with `clock` installs its distribution's faketime package in its Dockerfile and preloads it with `LD_PRELOAD`.
 
 A repository that already has its checks is not touched by this base. The order of a new project (the map, the base, the sample module) and whose words win are those of the planner core.
 

@@ -6,7 +6,6 @@ import { serviceVolumeMount } from './args';
 import { PROJECT_PIDS, runLabels } from './launch';
 import {
   CLOCK_PATH,
-  FAKETIME_LIBRARY,
   clockVolume,
   codeVolume,
   namedVolume,
@@ -83,8 +82,6 @@ export interface ServiceRunContext {
   runKey: string;
   step: string;
   attemptId: string;
-  /** The volume that holds libfaketime. */
-  faketimeVolume: string;
   /** The cores, weight and memory of the check or step the service serves. A service takes none of its own. */
   served: { cpuSlice: CpuSlice | null; cpuShares: number; memoryCapBytes?: number };
 }
@@ -93,7 +90,6 @@ const CLOCK_ENV = [
   { name: 'FAKETIME_TIMESTAMP_FILE', value: CLOCK_PATH },
   { name: 'FAKETIME_NO_CACHE', value: '1' },
   { name: 'FAKETIME_DONT_FAKE_MONOTONIC', value: '1' },
-  { name: 'LD_PRELOAD', value: FAKETIME_LIBRARY },
 ];
 
 function serviceEnvArgs(service: ServicePlan): string[] {
@@ -154,10 +150,7 @@ function serviceMountArgs(service: ServicePlan, ctx: ServiceRunContext): string[
     mounts.push(serviceVolumeMount(codeVolume(ctx.network, service.name), service.code, false));
   }
   if (service.clock) {
-    mounts.push(
-      serviceVolumeMount(clockVolume(ctx.network), posix.dirname(CLOCK_PATH), true),
-      serviceVolumeMount(ctx.faketimeVolume, posix.dirname(FAKETIME_LIBRARY), true),
-    );
+    mounts.push(serviceVolumeMount(clockVolume(ctx.network), posix.dirname(CLOCK_PATH), true));
   }
   return mounts.flatMap((mount) => ['--mount', mount]);
 }

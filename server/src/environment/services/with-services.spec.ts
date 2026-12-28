@@ -18,7 +18,6 @@ jest.mock('./call/handler');
 jest.mock('./compose/read');
 jest.mock('./repository-paths');
 jest.mock('./compose/images');
-jest.mock('../../sandbox/images/faketime-volume');
 jest.mock('../../sandbox/images/service-volumes');
 
 const NETWORK = 'swarmloop-check-PROJ-1-1';
@@ -179,20 +178,19 @@ describe('ProjectServices.withServices', () => {
         `named ${NETWORK}-volume-pgdata`,
         `copy ${NETWORK}-code-app of app:image:/var/www`,
         `clock ${STEADY_NOW}`,
-        'faketime ensured',
       ]) {
         expect(at(events, made)).toBeGreaterThanOrEqual(0);
         expect(at(events, made)).toBeLessThan(firstStart);
       }
     });
 
-    it('makes no faketime volume and no clock file when no service takes the clock', async () => {
+    it('makes no clock file when no service takes the clock', async () => {
       const { services, events, input, network } = world();
       const use = { db: {}, app: {}, worker: {} };
       await services.withServices({ ...input({ services: { compose: 'c.yml', use } }), network }, () =>
         Promise.resolve(),
       );
-      expect(events.some((event) => event.startsWith('clock') || event.startsWith('faketime'))).toBe(false);
+      expect(events.some((event) => event.startsWith('clock'))).toBe(false);
     });
   });
 
@@ -250,14 +248,6 @@ describe('ProjectServices.withServices', () => {
         expect(events.at(-1)).toBe('volumes removed');
       },
     );
-
-    it('is the service that did not start when the libfaketime volume cannot be made, before any volume', async () => {
-      const { services, events, input, network } = world({ faketimeFails: new SwarmloopError('image not found') });
-      await expect(services.withServices({ ...input(), network }, () => Promise.resolve())).rejects.toThrow(
-        'service app did not start:\nimage not found',
-      );
-      expect(events.filter((event) => /^(named|copy|clock|create)/.test(event))).toEqual([]);
-    });
 
     it('is a failure of the call when the handler cannot bind', async () => {
       const { services, events, input, network } = world({ handlerFails: new Error('EADDRNOTAVAIL') });
