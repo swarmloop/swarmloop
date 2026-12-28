@@ -4,21 +4,10 @@ import { MoreThanOrEqual, Repository } from 'typeorm';
 import { latestDocumentsOf } from '../documents/latest-document';
 import { DocumentEntity, RunEntity } from '../entities';
 import { ServerStallEntity } from '../waits/server-stall.entities';
-import { character, textPosition } from '../database/sql-dialect';
 import { rows } from '../database/raw-query';
 import { parseMedians, rangeMediansSql, type MedianRow, type StatsMedians } from './range-medians';
 import type { RunNameRow } from './range-runs';
-import { TITLE_MARK_CHARACTERS } from '../documents/title-marks';
-
-/** How much of a prompt is read for the name and the title: both use only its first lines. */
-const PROMPT_PREFIX = 4096;
-
-/**
- * The prompt a name and a title need: its first 4096 characters when the first line that has text besides markdown
- * marks ends inside them (a newline follows the first character that is no mark), else the whole text.
- */
-const PROMPT_FOR_TITLE = `CASE WHEN ${textPosition(`ltrim(substr(run.prompt, 1, ${PROMPT_PREFIX}), :marks)`, character(10))} > 0
-  THEN substr(run.prompt, 1, ${PROMPT_PREFIX}) ELSE run.prompt END`;
+import { PROMPT_FOR_TITLE, TITLE_MARK_CHARACTERS } from '../documents/title-marks';
 
 export type StatsStallRow = Pick<ServerStallEntity, 'startedAt' | 'durationMs' | 'kind'>;
 

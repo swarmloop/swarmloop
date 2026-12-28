@@ -46,6 +46,7 @@ export async function takeBackRun(manager: EntityManager, runId: number): Promis
       tokens: -run.tokens,
       returns: -run.returns,
       activeMs: -activeMs,
+      shellEdits: -run.shellEdits,
     });
   }
   await takeBackOutcome(manager, runId);
