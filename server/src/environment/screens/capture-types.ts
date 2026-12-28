@@ -31,6 +31,8 @@ export interface CaptureResult {
   ok: boolean;
   images: RunImageView[];
   log: string;
+  /** True when the services the pages are served beside did not build or start: the pages were not rendered for that reason. */
+  servicesFailed?: boolean;
 }
 
 /** The one way to get a picture of a screen. */

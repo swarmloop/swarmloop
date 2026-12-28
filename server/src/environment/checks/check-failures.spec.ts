@@ -49,6 +49,48 @@ describe('failuresOf', () => {
     expect(failures[0].body).toBe('web: required check failed (exit 1):\n$ npm test\nred unit');
   });
 
+  it('says a services failure once and first, with every command that needed the service, beside an ordinary failure', async () => {
+    const { deps, input } = setup('f1');
+    const repo = {
+      prepared: { record: { repo: 'web' } },
+      fingerprint: 'f1',
+      rows: [{ command: 'npm test' }, { command: 'npm run e2e' }, { command: 'npm run lint' }],
+      results: [
+        { exitCode: 1, tail: 'docker run 1', servicesFailed: 'db' },
+        { exitCode: 1, tail: 'docker run 2', servicesFailed: 'db' },
+        { exitCode: 2, tail: 'red lint' },
+      ],
+    } as unknown as CheckedRepo;
+    const failures = await failuresOf(deps, input, repo);
+    expect(failures).toEqual([
+      {
+        repo: 'web',
+        body: "web: the project's services did not build or start, so the checks that need them did not run.\ndocker run 1",
+        repeated: '',
+        failed: [
+          { repo: 'web', command: 'npm test', tail: 'docker run 1', services: true },
+          { repo: 'web', command: 'npm run e2e', tail: 'docker run 2', services: true },
+        ],
+        services: true,
+      },
+      {
+        repo: 'web',
+        body: 'web: required check failed (exit 2):\n$ npm run lint\nred lint',
+        repeated: '',
+        failed: [{ repo: 'web', command: 'npm run lint', tail: 'red lint' }],
+      },
+    ]);
+  });
+
+  it('says a services failure again as repeated when it fails again on unchanged files', async () => {
+    const { deps, input, repo } = setup('f1');
+    repo.results[0] = { exitCode: 1, tail: 'docker run', servicesFailed: 'db' };
+    repo.results[1] = { exitCode: 1, tail: 'docker run', servicesFailed: 'db' };
+    await failuresOf(deps, input, repo);
+    const [again] = await failuresOf(deps, input, repo);
+    expect(again?.repeated).toBe('web: the services failed again on unchanged files after a relaunch\ndocker run');
+  });
+
   it('still fails when the checks changed project files', async () => {
     const { deps, repo, input } = setup('f2');
     const failures = await failuresOf(deps, input, repo);

@@ -6,7 +6,7 @@ import { EGRESS_CONTAINER } from '../../sandbox/containers/egress';
 import type { ServicePlan, ServiceRunContext } from '../../sandbox/launch/service-args';
 import { servicesNetworkName } from '../../sandbox/launch/service-names';
 import { ServicesFailed } from './failed';
-import { FakeExecChild } from './service-exec.spec-helpers';
+import { FakeExecChild } from './call/exec.spec-helpers';
 import { SERVICE_READY_WAIT_MS, startServices, type ServiceStartDeps } from './service-start';
 
 const network = servicesNetworkName('PROJ-1', 'implement', 1);
@@ -16,7 +16,6 @@ const context = (plan: ServicePlan): ServiceRunContext => ({
   runKey: 'PROJ-1',
   step: 'implement',
   attemptId: 'attempt-1',
-  faketimeVolume: '',
   served: { cpuSlice: null, cpuShares: 1024 },
 });
 const plan = (name: string, extra: Partial<ServicePlan> = {}): ServicePlan => ({
@@ -166,6 +165,19 @@ describe('startServices', () => {
       'service migrate did not start: it exited with code 1\nthe end of its log:\nrelation "users" already exists',
     );
     expect(events).not.toContain(`create ${container('app')}`);
+  });
+
+  it('names the service on its own failure, and on a failure raised inside its start', async () => {
+    const { deps } = setup(
+      { app: () => ({ Status: 'exited', Running: false, ExitCode: 137 }) },
+      { [container('app')]: 'killed' },
+    );
+    const exited: unknown = await startServices(deps, [plan('app')], context).catch((caught: unknown) => caught);
+    expect((exited as ServicesFailed).service).toBe('app');
+    deps.copyIn = () => Promise.reject(new ServicesFailed('copying secrets/db.txt failed'));
+    const copied: unknown = await startServices(deps, [plan('app')], context).catch((caught: unknown) => caught);
+    expect((copied as ServicesFailed).service).toBe('app');
+    expect((copied as Error).message).toBe('copying secrets/db.txt failed');
   });
 
   it('fails at once a service that exited before it was ready, with its exit code and log', async () => {

@@ -7,6 +7,8 @@ import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed } from '../../environment/project/environments';
 import { changeFingerprint } from '../../git/change-fingerprint';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { EventRepository } from '../../history/documents/event.repository';
+import { readLoopDetail } from '../../history/visits/loop-detail';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { latestReturnedNotes } from '../shared/visits/handoff';
 import { git } from '../implement/implement.step.spec-helpers';
@@ -135,6 +137,29 @@ describe('checks step', () => {
         expect(issues[0].failed).toEqual([
           { repo: 'billing-api', command: 'screens', tail: 'font "Plex Sans" did not load' },
         ]);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('returns to implement with a services failure of the capture as services, not as pages that did not render', async () => {
+      const { app, runs, fake } = await screensRun('PROJ-214', 'src/overview/page.ts');
+      try {
+        fake.failWithServices = 'service web did not start:\nboom';
+        await app.get(PipelineService).step('checks', 'PROJ-214');
+        const run = (await runs.findRun('PROJ-214'))!;
+        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
+        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-214', 'issues')) ?? '[]');
+        expect(issues[0].body).toBe(
+          "billing-api: the project's services did not build or start, so the checks that need them did not run.\nservice web did not start:\nboom",
+        );
+        expect(issues[0].body).not.toContain('did not render');
+        expect(issues[0].failed).toEqual([
+          { repo: 'billing-api', command: 'screens', tail: 'service web did not start:\nboom', services: true },
+        ]);
+        // The loop counts the return, and names no command as its cause: the services stopped it.
+        const [loop] = await app.get(EventRepository).listLoops(run.id);
+        expect(readLoopDetail(loop.detail)).toEqual({ commands: [], services: true });
       } finally {
         await app.close();
       }

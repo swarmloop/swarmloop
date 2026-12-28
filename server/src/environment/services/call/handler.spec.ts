@@ -1,7 +1,7 @@
 import { request, type IncomingMessage } from 'http';
-import { openCallHandler, type CallHandler } from './call-handler';
-import { ServiceExec } from './service-exec';
-import { fakeDocker, fakeSpawn } from './service-exec.spec-helpers';
+import { openCallHandler, type CallHandler } from './handler';
+import { ServiceExec } from './exec';
+import { fakeDocker, fakeSpawn } from './exec.spec-helpers';
 
 const CONTAINER = 'swarmloop-check-r1-0-db';
 

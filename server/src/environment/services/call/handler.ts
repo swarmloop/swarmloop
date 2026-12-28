@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http';
-import { parseExecRequest, parseRestartRequest, type Parsed } from './call-request';
-import type { ExecCommand, ExecResult } from './service-exec';
+import { parseExecRequest, parseRestartRequest, type Parsed } from './request';
+import type { ExecCommand, ExecResult } from './exec';
 
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 

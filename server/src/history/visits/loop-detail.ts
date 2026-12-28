@@ -28,8 +28,10 @@ export function isReturn(loop: { counter: string }): boolean {
 
 /** What `EventRepository.recordLoop` stores in `detail`. */
 interface LoopDetail {
-  /** The failed commands of a checks return. */
+  /** The failed commands of a checks return that failed on their own; a command stopped by its services is not here. */
   commands?: string[];
+  /** A checks return in which the services of some commands did not build or start. */
+  services?: boolean;
   /** A pipeline return: its failed jobs, and whether the checks of the same content had passed. */
   jobs?: string[];
   ciOnly?: boolean;

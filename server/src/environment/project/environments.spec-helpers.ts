@@ -107,11 +107,11 @@ export function setup(
     if (first === 'pull') {
       pulled.add(args[1] ?? '');
     }
-    if (first === 'build') {
+    if (first === 'buildx') {
       if (options.failingBuild) {
         return Promise.reject(options.failingBuild);
       }
-      pulled.add(args[2] ?? '');
+      pulled.add(args[args.indexOf('-t') + 1] ?? '');
     }
     if (first === 'image' && second === 'inspect' && args.length === 3 && options.fresh && !pulled.has(args[2] ?? '')) {
       return Promise.reject(new Error('no such image'));

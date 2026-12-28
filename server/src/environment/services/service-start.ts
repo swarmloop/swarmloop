@@ -50,6 +50,7 @@ function orderedByDependsOn(plans: ServicePlan[]): ServicePlan[] {
     if (trail.includes(plan.name)) {
       throw new ServicesFailed(
         `service ${plan.name} did not start:\nits depends_on runs in a circle: ${[...trail, plan.name].join(' -> ')}`,
+        plan.name,
       );
     }
     for (const { service } of plan.dependsOn) {
@@ -57,6 +58,7 @@ function orderedByDependsOn(plans: ServicePlan[]): ServicePlan[] {
       if (!dependency) {
         throw new ServicesFailed(
           `service ${plan.name} did not start:\nit depends on ${service}, which the services do not include`,
+          plan.name,
         );
       }
       visit(dependency, [...trail, plan.name]);
@@ -108,6 +110,7 @@ async function failure(
   const log = (await logOf(deps, plan, container)).trim();
   return new ServicesFailed(
     `service ${plan.name} ${what}\nthe end of its log:\n${log === '' ? '(its log is empty)' : log}`,
+    plan.name,
   );
 }
 

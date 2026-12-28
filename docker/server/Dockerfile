@@ -35,6 +35,8 @@ RUN apt-get update \
   && apt-get purge -y curl \
   && apt-get autoremove -y \
   && rm -rf /var/lib/apt/lists/*
+# BuildKit builds the images of a project's services, so the buildx plugin is pinned like the other binaries here.
+COPY --from=docker/buildx-bin:0.20.1 --chmod=0755 /buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 
 COPY skills /app/skills
 COPY scripts/agent-env-probe.sh /app/scripts/agent-env-probe.sh

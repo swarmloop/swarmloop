@@ -81,9 +81,6 @@ export function projectCodePath(service: string): string {
 /** The clock file, in the project's container and in a service that takes it. */
 export const CLOCK_PATH = '/swarmloop/clock/now';
 
-/** Where a service sees libfaketime, from a read-only volume. */
-export const FAKETIME_LIBRARY = '/swarmloop/faketime/libfaketime.so.1';
-
 /** The text of the clock file for an ISO instant, in libfaketime's absolute form. */
 export function clockText(instant: string): string {
   return `@${instant.slice(0, 19).replace('T', ' ')}`;
