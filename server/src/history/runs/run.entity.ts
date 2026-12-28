@@ -14,6 +14,7 @@ export const KEPT_RUN_FIELDS = [
   'subtasksTokens',
   'subtasksReturns',
   'subtasksActiveMs',
+  'subtasksShellEdits',
   'activeParts',
   'shellEdits',
   'requirementsMet',
@@ -124,6 +125,10 @@ export class RunEntity {
   /** Kept figure: the active time of the run's direct subtasks. */
   @Column({ name: 'subtasks_active_ms', type: 'integer', default: 0 })
   subtasksActiveMs!: number;
+
+  /** Kept figure: the shell edits of the run's direct subtasks, added by the writer of their step rows. */
+  @Column({ name: 'subtasks_shell_edits', type: 'integer', default: 0 })
+  subtasksShellEdits!: number;
 
   /** Kept figure: the shell edits of the run's step rows. */
   @Column({ name: 'shell_edits', type: 'integer', default: 0 })

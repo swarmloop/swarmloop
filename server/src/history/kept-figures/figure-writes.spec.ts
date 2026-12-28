@@ -154,12 +154,18 @@ describe('the add helpers', () => {
     try {
       const [parent] = await data.getRepository(RunEntity).save([run('epic')]);
       await data.transaction(async (manager) => {
-        await addToParent(manager, parent.id, { usd: 1.5, tokens: 10, returns: 1, activeMs: 100 });
+        await addToParent(manager, parent.id, { usd: 1.5, tokens: 10, returns: 1, activeMs: 100, shellEdits: 4 });
         await addToParent(manager, parent.id, { usd: 1.5, tokens: 10, returns: 0, activeMs: 50 });
       });
 
       const kept = await data.getRepository(RunEntity).findOneByOrFail({ id: parent.id });
-      expect(kept).toMatchObject({ subtasksUsd: 3, subtasksTokens: 20, subtasksReturns: 1, subtasksActiveMs: 150 });
+      expect(kept).toMatchObject({
+        subtasksUsd: 3,
+        subtasksTokens: 20,
+        subtasksReturns: 1,
+        subtasksActiveMs: 150,
+        subtasksShellEdits: 4,
+      });
     } finally {
       await db.close();
     }

@@ -30,7 +30,7 @@ export interface MedianRow {
 }
 
 /** The condition that holds when `condition` does not, also for a run with no state, whose condition is unknown. */
-const not = (condition: string): string => `NOT COALESCE(${condition}, FALSE)`;
+export const not = (condition: string): string => `NOT COALESCE(${condition}, FALSE)`;
 
 const ISO_TIME = String.raw`'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$'`;
 
@@ -39,7 +39,7 @@ const timeOf = (expression: string): string =>
   `(CASE WHEN ${expression} ~ ${ISO_TIME} THEN (${expression})::timestamptz END)`;
 
 /** A median rounded to a whole number half up, from the exact median of the aggregate `expression`. */
-const roundedMedian = (expression: string, filter = ''): string =>
+export const roundedMedian = (expression: string, filter = ''): string =>
   `FLOOR(${exactMedianSql(expression)}${filter} + 0.5)`;
 
 /**

@@ -102,7 +102,13 @@ export async function keepVisitFigures(
     },
   );
   if (run.parentRunId !== null) {
-    await addToParent(manager, run.parentRunId, { usd: 0, tokens: 0, returns: 0, activeMs: addedMs });
+    await addToParent(manager, run.parentRunId, {
+      usd: 0,
+      tokens: 0,
+      returns: 0,
+      activeMs: addedMs,
+      shellEdits: stat.shellEdits,
+    });
   }
   const scope = await scopeOfRow(manager, run);
   await addToTotals(manager, scope.scopes, { activeMs: addedMs });
