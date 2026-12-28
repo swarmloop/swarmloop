@@ -628,8 +628,8 @@ describe('CheckPool', () => {
       const repo = repoOf(['npm test', 'npm run lint'], undefined, services);
       await pool.runAll(input, 'a1', [repo]);
       expect(repo.results).toEqual([
-        { exitCode: 1, tail: 'service db did not start:\nboom' },
-        { exitCode: 1, tail: 'service db did not start:\nboom' },
+        { exitCode: 1, tail: 'service db did not start:\nboom', servicesFailed: 'compose.yaml' },
+        { exitCode: 1, tail: 'service db did not start:\nboom', servicesFailed: 'compose.yaml' },
       ]);
       expect(repo.rows.map((row) => row.status)).toEqual(['failed', 'failed']);
       expect(checkDocuments()[0]).toMatchObject({
@@ -638,6 +638,14 @@ describe('CheckPool', () => {
         tail: 'service db did not start:\nboom',
       });
       expect(spawned).toEqual([]);
+    });
+
+    it('hands a services failure back with the service that did not start', async () => {
+      const fakes = servicesFakes(new ServicesFailed('service db did not start:\nboom', 'db'));
+      const { pool, input, repoOf } = setup({ exits: () => 0, ...fakes });
+      const repo = repoOf(['npm test'], undefined, services);
+      await pool.runAll(input, 'a1', [repo]);
+      expect(repo.results[0]?.servicesFailed).toBe('db');
     });
 
     it('lets a docker outage through as it is, and marks the row failed', async () => {

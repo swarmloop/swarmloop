@@ -47,6 +47,8 @@ export class FakeScreenCapture implements ScreenCapture {
   readonly drawingCalls: RenderDrawingInput[] = [];
   /** A log that makes the next captures fail, or null. */
   failWith: string | null = null;
+  /** A log that makes the next captures fail because their services did not build or start, or null. */
+  failWithServices: string | null = null;
 
   constructor(private readonly config: AppConfig) {}
 
@@ -83,6 +85,9 @@ export class FakeScreenCapture implements ScreenCapture {
     prefix: string,
     wanted: { screen: string; width: number; height: number; scheme: ColorScheme }[],
   ): CaptureResult {
+    if (this.failWithServices !== null) {
+      return { ok: false, images: [], log: this.failWithServices, servicesFailed: true };
+    }
     if (this.failWith !== null) {
       return { ok: false, images: [], log: this.failWith };
     }

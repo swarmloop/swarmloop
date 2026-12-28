@@ -46,7 +46,7 @@ export async function besideServices(
     );
   } catch (error) {
     if (error instanceof ServicesFailed) {
-      return { exitCode: 1, tail: error.message };
+      return { exitCode: 1, tail: error.message, servicesFailed: error.service ?? at.prepared.services.config.compose };
     }
     throw error;
   }

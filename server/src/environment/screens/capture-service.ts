@@ -142,7 +142,12 @@ export class CaptureService implements ScreenCapture {
       return { ...served.value, log: [...unknownLine, ...lease.refused, served.value.log].join('\n') };
     } catch (error) {
       if (error instanceof ServicesFailed) {
-        return { ok: false, images: [], log: [...unknownLine, ...lease.refused, error.message].join('\n') };
+        return {
+          ok: false,
+          images: [],
+          log: [...unknownLine, ...lease.refused, error.message].join('\n'),
+          servicesFailed: true,
+        };
       }
       throw error;
     }
