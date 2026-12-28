@@ -31,6 +31,8 @@ import type { RunInstructions } from './run-instructions';
 import type { StepName } from '../../contract/steps/steps';
 import { STEPS } from '../../contract/steps/steps';
 import { RunDrives } from './interrupt/drives';
+import { RunHolds } from './interrupt/holds';
+import type { InterruptCommand, Interrupted } from './interrupt/running';
 import { RunningInterrupt } from './interrupt/running';
 import { StopInterrupt } from './interrupt/stop-run';
 
@@ -38,6 +40,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
   private readonly logger = new Logger('PipelineService');
   private readonly work = backgroundWork.owner('RunLifecycle');
   private readonly drives: RunDrives;
+  private readonly holds = new RunHolds();
   private readonly running: RunningInterrupt;
   private readonly stopping: StopInterrupt;
   constructor(
@@ -57,8 +60,18 @@ export class RunLifecycle implements OnApplicationBootstrap {
     private readonly backlogs: BacklogRepository,
     private readonly keeper: PlaceKeeper,
   ) {
-    this.drives = new RunDrives(runs);
-    this.running = new RunningInterrupt(runs, documents, visits, clock, sandbox, config, runStop, this.drives);
+    this.drives = new RunDrives(runs, runStop);
+    this.running = new RunningInterrupt(
+      runs,
+      documents,
+      visits,
+      clock,
+      sandbox,
+      config,
+      runStop,
+      this.drives,
+      this.holds,
+    );
     this.stopping = new StopInterrupt(runs, visits, runStop, this.drives, this.running, (key) => this.keyError(key));
   }
 
@@ -67,8 +80,8 @@ export class RunLifecycle implements OnApplicationBootstrap {
   }
 
   async startDetached(key: string, options: StepOptions = {}, only?: StepName): Promise<RunOutcome> {
-    if (this.drives.claimed(key)) return refusedOutcome(busyResult(key));
-    this.drives.claim(key);
+    if (this.drives.claimed(key) || this.running.blocked(key)) return refusedOutcome(busyResult(key));
+    this.claimKey(key);
     let started = false;
     try {
       // A refusal leaves the run to the one that owns it: nothing is handed back.
@@ -81,7 +94,6 @@ export class RunLifecycle implements OnApplicationBootstrap {
       }
       const { step } = prepared;
       started = true;
-      this.runStop.clear(key);
       void this.work.track(
         this.driver
           .drive(step, key, options)
@@ -220,17 +232,46 @@ export class RunLifecycle implements OnApplicationBootstrap {
     return this.stopping.stop(key, by);
   }
 
+  /** Waits for the run's drive to leave, then takes the run's hold; see RunningInterrupt.interrupt. */
+  interrupt(key: string, options: { command: InterruptCommand }): Promise<Interrupted> {
+    return this.running.interrupt(key, options);
+  }
+
+  leaving(key: string): ReturnType<RunningInterrupt['leaving']> {
+    return this.running.leaving(key);
+  }
+
+  /** The server closes: the waiting interrupts end with ServerClosing and no later one waits. */
+  close(): void {
+    this.running.close();
+  }
+
+  /**
+   * Runs a step's work as its drive: the key is claimed until the work ends. A key that a drive claims or an interrupt
+   * holds or waits on refuses the work with `refused`, before anything is claimed.
+   */
+  async claimDrive<T>(key: string, refused: T, work: () => Promise<T>): Promise<T> {
+    if (this.drives.claimed(key) || this.running.blocked(key)) return refused;
+    this.claimKey(key);
+    try {
+      return await work();
+    } finally {
+      this.drives.release(key);
+    }
+  }
+
+  /** The claim and the halt's clear are one step: a Stop that arrives during the claim halts the drive that follows. */
+  private claimKey(key: string): void {
+    this.drives.claim(key);
+    this.runStop.clear(key);
+  }
+
   claimed(key: string): boolean {
     return this.drives.claimed(key);
   }
 
-  /** Replay and a subtask's halt interrupt the running step; neither records a Stop. */
-  stopRunning(key: string, run: RunEntity): Promise<{ kind: 'stopped' } | null> {
-    return this.running.stopRunning(key, run);
-  }
-
   async busy(key: string, ownClaim = false): Promise<boolean> {
-    if (!ownClaim && this.drives.claimed(key)) {
+    if (this.running.blocked(key) || (!ownClaim && this.drives.claimed(key))) {
       return true;
     }
     const existing = await this.runs.findRun(key);

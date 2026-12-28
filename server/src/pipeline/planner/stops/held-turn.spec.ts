@@ -14,6 +14,7 @@ import { EpicChanges } from '../epic-changes';
 import type { CommandService } from '../../commands/command.service';
 import type { QuestionPassOn } from '../question-pass-on';
 import { HeldTurn, pendingStops, pendingStopsOf } from './held-turn';
+import { ServerClosing } from '../../../core/errors/server-closing';
 
 const EARLIEST = '2025-12-31T23:50:00.000Z';
 const EARLIER = '2025-12-31T23:55:00.000Z';
@@ -299,6 +300,28 @@ describe('HeldTurn', () => {
     refuse(new Error('part-1 is already running'));
     await works[0];
     expect(passStop).toHaveBeenCalledWith('part-1', "The planner's replay was refused: part-1 is already running");
+  });
+
+  it('a server close while a planner replay waits ends the send and passes no run on', async () => {
+    let close: (error: Error) => void = () => undefined;
+    const pending = new Promise<unknown>((_resolve, reject) => {
+      close = reject;
+    });
+    const { held, submit, passStop, stopEntry } = setup({ submit: () => pending });
+    const works: Promise<void>[] = [];
+    await held.act(
+      'part-1',
+      stopEntry,
+      { reply: 'Again.', replay: { step: 'implement', instruction: 'Fix the test file.' } },
+      (work) => {
+        works.push(work());
+      },
+    );
+    expect(submit).toHaveBeenCalledWith('replay', 'part-1', expect.anything(), expect.anything());
+
+    close(new ServerClosing());
+    await works[0];
+    expect(passStop).not.toHaveBeenCalled();
   });
 
   it('awaits a replay of another run and a self resume, and never hands them to the detach', async () => {

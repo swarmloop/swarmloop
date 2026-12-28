@@ -170,16 +170,17 @@ export class RunCommandsService {
     if (start && start.by !== 'person' && (await this.gate.stopped(run))) {
       throw new ConflictException(`${key} is stopped. ${name} was not started; only a person's Resume starts it`);
     }
-    if (STEPS.indexOf(name) <= STEPS.indexOf('plan-improve')) {
-      await this.dropSubtasks(run, name);
-    }
-    await this.runs.bumpGeneration(key);
-    if (phases !== undefined) {
-      await this.flows.noteFlow(key, phaseNames(phases), name);
-    }
-    const result = start
-      ? await this.pipeline.replay(key, name, text, start)
-      : await this.pipeline.replay(key, name, text);
+    // Runs once the step has left: nothing of the replay starts, moves or removes before it.
+    const before = async (): Promise<void> => {
+      if (STEPS.indexOf(name) <= STEPS.indexOf('plan-improve')) {
+        await this.dropSubtasks(run, name);
+      }
+      await this.runs.bumpGeneration(key);
+      if (phases !== undefined) {
+        await this.flows.noteFlow(key, phaseNames(phases), name);
+      }
+    };
+    const result = await this.pipeline.replay(key, name, text, start, before);
     return this.accepted(key, result);
   }
 
@@ -196,14 +197,13 @@ export class RunCommandsService {
   }
 
   /**
-   * Halts the parent's work in flight as the replay does and removes the runs and worktrees of its subtasks. No stop
-   * is stored: the replay moves the parent to the replayed step. A replay from plan or plan-improve keeps the runs of
-   * the tasks that have started, as the plan keeps those tasks; an earlier step removes every one. A parent without
-   * subtasks is as it was.
+   * Removes the runs and worktrees of a parent's subtasks, once its step has left (the replay's `before`). No stop is
+   * stored: the replay moves the parent to the replayed step. A replay from plan or plan-improve keeps the runs of the
+   * tasks that have started, as the plan keeps those tasks; an earlier step removes every one. A parent without subtasks
+   * is as it was.
    */
   private async dropSubtasks(parent: RunEntity, step: StepName): Promise<void> {
     if (!isEpic(parent)) return;
-    await this.pipeline.halt(parent.key);
     if (STEPS.indexOf(step) >= STEPS.indexOf('plan')) await this.closing.removeNotStarted(parent);
     else await this.closing.removeAll(parent);
   }

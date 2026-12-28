@@ -132,7 +132,12 @@ describe('rebase journal', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-replay-generation-'));
     const pipeline = {
       startDetached: jest.fn(),
-      replay: jest.fn().mockResolvedValue({ kind: 'started' }),
+      replay: jest.fn(
+        async (_key: string, _name: string, _prompt: string, _start: unknown, before?: () => Promise<void>) => {
+          await before?.();
+          return { kind: 'started' };
+        },
+      ),
     };
     const app = await seededBoot(root, pipeline);
     try {

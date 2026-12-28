@@ -1,17 +1,28 @@
 import { RunStop } from '../../../agent/run/stop';
+import { ServerClosing } from '../../../core/errors/server-closing';
+import { STOP_CLEANUP } from '../../commands/halting/stopped-cleanup';
 import { RunDrives } from './drives';
+import { RunHolds } from './holds';
 import { RunningInterrupt } from './running';
 import { StopInterrupt } from './stop-run';
 
 const KEY = 'KEY-1';
 
-/** The plain classes with fakes: the clock moves 30 s on every read, so the wait for the drive ends at once. */
-function world(options: { claimed?: boolean } = {}) {
+interface ReleaseRecord {
+  status: string;
+  code?: string;
+  by?: string;
+}
+
+/**
+ * The plain classes with fakes. Docker answers `docker.answer` on every stop; a step that stops closes into a wait, as it
+ * does for real, and the time of the waits is jest's fake time.
+ */
+function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown' } = {}) {
   const runStop = new RunStop();
-  const drives = new RunDrives({ notify: () => undefined } as never);
-  if (options.claimed) drives.claim(KEY);
-  let ticks = 0;
-  const clock = { now: () => (ticks += 30_000), iso: () => '2026-12-28T00:00:00.000Z' };
+  const holds = new RunHolds();
+  const releases: ReleaseRecord[] = [];
+  const documents: string[] = [];
   const run = {
     key: KEY,
     id: 1,
@@ -20,28 +31,41 @@ function world(options: { claimed?: boolean } = {}) {
     activeAttempt: 'a1',
     stepStartedAt: null,
   };
+  const runs = {
+    findRun: async () => run,
+    notify: () => undefined,
+    release: async (_run: unknown, change: { status: string; reason?: { code: string; by?: string } }) => {
+      releases.push({ status: change.status, code: change.reason?.code, by: change.reason?.by });
+      run.status = change.status;
+      return run;
+    },
+  };
+  const drives = new RunDrives(runs as never, runStop);
+  if (options.claimed) drives.claim(KEY);
+  const docker = { answer: options.docker ?? 'gone' };
   const seenHalts: unknown[] = [];
   const sandbox = {
     stopRun: async (key: string) => {
       seenHalts.push(runStop.haltOf(key));
-      // Once its containers are gone the step closes into a wait, while a drive may still hold the run.
-      run.status = 'waiting';
-      return 'gone';
+      if (docker.answer === 'gone') run.status = 'waiting';
+      return docker.answer;
     },
   };
-  const runs = {
-    findRun: async () => run,
-    release: async () => undefined,
-  };
+  const clock = { now: () => 0, iso: () => '2026-12-28T00:00:00.000Z' };
   const running = new RunningInterrupt(
     runs as never,
-    { putDocument: async () => undefined } as never,
+    {
+      putDocument: async (_run: unknown, kind: string) => {
+        documents.push(kind);
+      },
+    } as never,
     { finalize: async () => undefined } as never,
     clock,
     sandbox as never,
-    { env: { STOP_GRACE_S: 10 } } as never,
+    { env: { STOP_GRACE_S: 10, RECONCILE_MS: 5_000 } } as never,
     runStop,
     drives,
+    holds,
   );
   const stopping = new StopInterrupt(
     runs as never,
@@ -51,26 +75,218 @@ function world(options: { claimed?: boolean } = {}) {
     running,
     () => null,
   );
-  return { stopping, running, runStop, seenHalts };
+  return { stopping, running, runStop, drives, holds, seenHalts, releases, docker, documents, run };
 }
 
-describe('StopInterrupt and RunningInterrupt', () => {
-  it('a Stop with a name is recorded on the halt while the step is interrupted', async () => {
-    const { stopping, seenHalts } = world();
-    await stopping.stop(KEY, 'ana');
-    expect(seenHalts[0]).toEqual({ stop: { by: 'ana' } });
+/** Lets every promise that is ready run, under fake timers too. */
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/** Advances fake time in steps, so each wait that starts on the way is armed. */
+async function advance(ms: number): Promise<void> {
+  for (let waited = 0; waited < ms; waited += 200) {
+    await jest.advanceTimersByTimeAsync(200);
+  }
+}
+
+describe('RunDrives and RunHolds', () => {
+  it("a drive's left resolves only after release, and release leaves the run not halted", async () => {
+    const { drives, runStop } = world();
+    drives.claim(KEY);
+    runStop.halt(KEY);
+    let left = false;
+    void drives.left(KEY).then(() => {
+      left = true;
+    });
+    await flush();
+    expect(left).toBe(false);
+    drives.release(KEY);
+    await flush();
+    expect(left).toBe(true);
+    expect(runStop.halted(KEY)).toBe(false);
   });
 
-  it('an interrupt without a Stop records no Stop on the halt', async () => {
-    const { running, seenHalts } = world();
-    await running.stopRunning(KEY, { key: KEY, status: 'running', currentStep: 'implement' } as never);
-    expect(seenHalts[0]).toEqual({ stop: null });
+  it('a hold is released once, and a second release is harmless', async () => {
+    const holds = new RunHolds();
+    const hold = holds.take(KEY);
+    let released = false;
+    void holds.released(KEY).then(() => {
+      released = true;
+    });
+    await flush();
+    expect(released).toBe(false);
+    hold.release();
+    hold.release();
+    await flush();
+    expect(released).toBe(true);
+    expect(holds.held(KEY)).toBe(false);
+  });
+
+  it('stop makes the current hold stopped', () => {
+    const holds = new RunHolds();
+    const hold = holds.take(KEY);
+    expect(hold.stopped()).toBe(false);
+    holds.stop(KEY);
+    expect(hold.stopped()).toBe(true);
+  });
+});
+
+describe('StopInterrupt', () => {
+  it('a Stop with a name is recorded on the halt while the step is interrupted', async () => {
+    const { stopping, seenHalts, releases } = world();
+    const result = await stopping.stop(KEY, 'ana');
+    expect(seenHalts[0]).toEqual({ stop: { by: 'ana' } });
+    expect(result).toEqual({ kind: 'stopped' });
+    expect(releases).toEqual([{ status: 'stopped', code: expect.any(String), by: 'ana' }]);
   });
 
   it('a Stop whose drive is still claimed leaves the run halted', async () => {
     const { stopping, runStop } = world({ claimed: true });
-    const result = await stopping.stop(KEY, 'ana');
-    expect(result).toEqual({ kind: 'stopped' });
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const stopped = stopping.stop(KEY, 'ana');
+      await advance(20_000);
+      expect(await stopped).toEqual({ kind: 'stopped' });
+    } finally {
+      jest.useRealTimers();
+    }
     expect(runStop.halted(KEY)).toBe(true);
+  });
+
+  it('a run whose drive leaves after the Stop returned is no longer halted', async () => {
+    const { stopping, drives, runStop } = world({ claimed: true });
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const stopped = stopping.stop(KEY, 'ana');
+      await advance(20_000);
+      await stopped;
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(runStop.halted(KEY)).toBe(true);
+    drives.release(KEY);
+    expect(runStop.halted(KEY)).toBe(false);
+  });
+
+  it('a Stop resolves a waiting interrupt as stopped', async () => {
+    const { stopping, running, drives } = world({ claimed: true });
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const waiting = running.interrupt(KEY, { command: 'replay' });
+      await flush();
+      const stopped = stopping.stop(KEY, 'ana');
+      expect(await waiting).toEqual({ kind: 'stopped' });
+      drives.release(KEY);
+      await advance(20_000);
+      await stopped;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a Stop during a hold stores stopped with the name and makes the hold stopped', async () => {
+    const { stopping, running, releases } = world();
+    const interrupted = await running.interrupt(KEY, { command: 'replay' });
+    if (interrupted.kind !== 'left') throw new Error('the interrupt should take the run');
+    expect(await stopping.stop(KEY, 'ana')).toEqual({ kind: 'stopped' });
+    expect(interrupted.hold.stopped()).toBe(true);
+    expect(releases).toEqual([{ status: 'stopped', code: expect.any(String), by: 'ana' }]);
+    interrupted.hold.release();
+  });
+
+  it('a Stop that overtakes an interrupt waiting on a silent Docker writes the cleanup when the row is waiting', async () => {
+    const { stopping, running, documents, run } = world({ docker: 'unknown' });
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const waiting = running.interrupt(KEY, { command: 'replay' });
+      await advance(1_000);
+      run.status = 'waiting';
+      expect(await stopping.stop(KEY, 'ana')).toEqual({ kind: 'stopped' });
+      expect(await waiting).toEqual({ kind: 'stopped' });
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(documents).toEqual([STOP_CLEANUP]);
+  });
+
+  it('a Stop that overtakes an interrupt waiting on a silent Docker writes the cleanup when the row is running', async () => {
+    const { stopping, running, documents } = world({ docker: 'unknown' });
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const waiting = running.interrupt(KEY, { command: 'replay' });
+      await advance(1_000);
+      expect(await stopping.stop(KEY, 'ana')).toEqual({ kind: 'stopped' });
+      expect(await waiting).toEqual({ kind: 'stopped' });
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(documents).toEqual([STOP_CLEANUP]);
+  });
+});
+
+describe('RunningInterrupt', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('an interrupt is still pending after 60 s and resolves left when the drive is released', async () => {
+    const { running, drives } = world({ claimed: true });
+    const pending = running.interrupt(KEY, { command: 'replay' });
+    let settled = false;
+    void pending.then(() => {
+      settled = true;
+    });
+    await advance(60_000);
+    expect(settled).toBe(false);
+    drives.release(KEY);
+    const result = await pending;
+    expect(result.kind).toBe('left');
+  });
+
+  it('with Docker unknown it stays pending, shows the next try, and resolves once Docker answers', async () => {
+    const { running, docker } = world({ docker: 'unknown' });
+    const pending = running.interrupt(KEY, { command: 'remove' });
+    await advance(60_000);
+    expect(running.leaving(KEY)).toMatchObject({ command: 'remove', step: 'implement' });
+    expect(running.leaving(KEY)?.retryAt).toEqual(expect.any(String));
+    docker.answer = 'gone';
+    await advance(5_000);
+    expect((await pending).kind).toBe('left');
+    expect(running.leaving(KEY)).toBeNull();
+  });
+
+  it('records no Stop and stores nothing', async () => {
+    const { running, seenHalts, releases } = world();
+    const interrupted = await running.interrupt(KEY, { command: 'skip' });
+    expect(seenHalts[0]).toEqual({ stop: null });
+    expect(releases).toEqual([]);
+    if (interrupted.kind === 'left') interrupted.hold.release();
+  });
+
+  it('a second interrupt of a held key waits for the release', async () => {
+    const { running } = world();
+    const first = await running.interrupt(KEY, { command: 'replay' });
+    if (first.kind !== 'left') throw new Error('the first interrupt should take the run');
+    let settled = false;
+    const second = running.interrupt(KEY, { command: 'resume' });
+    void second.then(() => {
+      settled = true;
+    });
+    await advance(10_000);
+    expect(settled).toBe(false);
+    first.hold.release();
+    expect((await second).kind).toBe('left');
+  });
+
+  it('close ends a waiting interrupt with ServerClosing and refuses every later one', async () => {
+    const { running, drives } = world({ claimed: true });
+    const waiting = running.interrupt(KEY, { command: 'replay' });
+    running.close();
+    await expect(waiting).rejects.toBeInstanceOf(ServerClosing);
+    await expect(running.interrupt(KEY, { command: 'replay' })).rejects.toBeInstanceOf(ServerClosing);
+    drives.release(KEY);
   });
 });

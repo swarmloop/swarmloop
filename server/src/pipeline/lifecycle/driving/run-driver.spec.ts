@@ -411,7 +411,8 @@ describe('run driver and the moves of its run', () => {
 
       expect(ran).toEqual([]);
       expect(passed[0]?.[0]).toBe('PROJ-1');
-      expect(passed[0]?.[1]).toBe(runStop.signal('PROJ-1'));
+      // The move waited on the halt the Stop raised: release clears the run's halt, so only the signal it was given proves it.
+      expect(passed[0]?.[1]?.aborted).toBe(true);
     } finally {
       await app.close();
     }
