@@ -36,6 +36,8 @@ End the answer with the result block. `summary` ends with one line for each item
 
 On a return from the checks step, or a pipeline return whose failed job names a command the project also runs as a check, the failed commands come with it. Rerun each failed command in the sandbox after the change, and end only when it passes. When it cannot pass, `summary` says which command still fails and why. A fix that only silences the symptom (skipping the test, loosening an assertion, catching the error) is not a fix, and neither is a fix keyed on the specific name, message text, id or value seen in the failure, so that the same failure under another name still happens.
 
+A check of the checks step ran without a network, and a pass in your own shell, which has one, does not prove that the check passes.
+
 ## A pipeline return
 
 A pipeline return is a test that failed on this commit. Do not leave the task's own files as they are.
