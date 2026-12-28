@@ -17,12 +17,20 @@ const imageService: ServicePlan = { ...bare, name: 'db', source: { image: 'postg
 const buildService: ServicePlan = {
   ...bare,
   name: 'app',
-  source: { build: { context: 'docker/app', dockerfile: 'docker/app/Dockerfile' } },
+  source: { build: { context: { path: 'docker/app' }, dockerfile: 'docker/app/Dockerfile' } },
 };
 
+/** A build whose `use` names the billing checkout at its commit, as compose's `use` entry does. */
 const pinned: ServicePlan = {
   ...buildService,
-  source: { build: { context: '.', dockerfile: 'Dockerfile', repository: 'billing', commit: 'd'.repeat(40) } },
+  source: {
+    build: {
+      context: { path: '.' },
+      dockerfile: 'Dockerfile',
+      repository: 'billing',
+      commit: 'd'.repeat(40),
+    },
+  },
 };
 
 function setup(
@@ -32,12 +40,15 @@ function setup(
     buildFails?: boolean;
     checkout?: string | null;
     repos?: string[];
+    /** The platform of the local image, as `docker image inspect --format` prints it. */
+    platform?: string;
   } = {},
 ) {
   const calls: string[][] = [];
   const docker = jest.fn((args: string[]) => {
     calls.push(args);
     if (args[0] === 'image' && options.local === false) return Promise.reject(new Error('no such image'));
+    if (args[0] === 'image' && args.includes('--format')) return Promise.resolve(options.platform ?? '');
     if (args[0] === 'pull' && options.pullFails) return Promise.reject(new Error('pull access denied'));
     return Promise.resolve('');
   });
@@ -69,6 +80,34 @@ describe('serviceImage', () => {
     expect(calls.filter((call) => call[0] === 'pull')).toEqual([['pull', 'postgres:16']]);
   });
 
+  it('pulls an image with the platform of the service when docker does not have it for that platform', async () => {
+    const service: ServicePlan = { ...imageService, platform: 'linux/amd64' };
+    const missing = setup({ local: false });
+    await serviceImage(missing.deps, service, repo);
+    expect(missing.calls.filter((call) => call[0] === 'pull')).toEqual([
+      ['pull', '--platform', 'linux/amd64', 'postgres:16'],
+    ]);
+    const other = setup({ platform: 'linux/arm64' });
+    await serviceImage(other.deps, service, repo);
+    expect(other.calls.filter((call) => call[0] === 'pull')).toEqual([
+      ['pull', '--platform', 'linux/amd64', 'postgres:16'],
+    ]);
+  });
+
+  it.each([
+    ['the same platform', 'linux/amd64'],
+    ['the same platform with an x86_64 name', 'linux/x86_64'],
+    ['the same arm64 platform with its v8 variant', 'linux/arm64/v8'],
+  ])('does not pull an image of %s', async (_name, local) => {
+    const service: ServicePlan = {
+      ...imageService,
+      platform: local.startsWith('linux/arm64') ? 'linux/arm64' : 'linux/amd64',
+    };
+    const { deps, calls } = setup({ platform: local });
+    await serviceImage(deps, service, repo);
+    expect(calls.filter((call) => call[0] === 'pull')).toEqual([]);
+  });
+
   it('builds a service of the tree under test at its commit, with a project name of its own', async () => {
     const { deps } = setup();
     expect(await serviceImage(deps, buildService, repo)).toBe('built:1');
@@ -76,22 +115,71 @@ describe('serviceImage', () => {
       deps.docker,
       repo.path,
       'legacy-app',
-      { dockerfile: 'docker/app/Dockerfile', context: 'docker/app' },
+      { dockerfile: 'docker/app/Dockerfile', context: 'docker/app', repository: 'legacy' },
       repo.commit,
+      undefined,
     );
   });
 
-  it('builds a service of a `use` repository in its checkout at its commit', async () => {
+  it('builds the Dockerfile of the holding repository, and gives the checkout of a use repository as a named context at its commit', async () => {
     const { deps } = setup();
     await serviceImage(deps, pinned, repo);
     expect(deps.pathOf).toHaveBeenCalledWith('billing');
     expect(resolveProjectImage).toHaveBeenCalledWith(
       deps.docker,
-      '/work/checkouts/billing',
-      'billing-app',
-      { dockerfile: 'Dockerfile', context: '.' },
-      'd'.repeat(40),
+      repo.path,
+      'legacy-app',
+      { dockerfile: 'Dockerfile', context: '.', repository: 'legacy' },
+      repo.commit,
+      {
+        contexts: {
+          billing: { repoPath: '/work/checkouts/billing', path: '.', ref: 'd'.repeat(40), repository: 'billing' },
+        },
+        commit: 'd'.repeat(40),
+      },
     );
+  });
+
+  it('replaces the context named by the pinned repository and keeps the other named contexts', async () => {
+    const { deps } = setup();
+    const plan: ServicePlan = {
+      ...buildService,
+      source: {
+        build: {
+          context: { path: '.' },
+          dockerfile: 'Dockerfile',
+          contexts: { shared: { path: 'shared' }, lib: { address: `https://example.com/l.git#${'e'.repeat(40)}` } },
+          repository: 'billing',
+          commit: 'd'.repeat(40),
+        },
+      },
+    };
+    await serviceImage(deps, plan, repo);
+    expect(jest.mocked(resolveProjectImage).mock.calls[0]?.[5]).toEqual({
+      contexts: {
+        shared: { repoPath: repo.path, path: 'shared', ref: repo.commit, repository: 'legacy' },
+        lib: `https://example.com/l.git#${'e'.repeat(40)}`,
+        billing: { repoPath: '/work/checkouts/billing', path: '.', ref: 'd'.repeat(40), repository: 'billing' },
+      },
+      commit: 'd'.repeat(40),
+    });
+  });
+
+  it('passes the arguments, the target, the platform and a git address main context to the build', async () => {
+    const { deps } = setup();
+    const address = `https://example.com/app.git#${'f'.repeat(40)}`;
+    const plan: ServicePlan = {
+      ...buildService,
+      platform: 'linux/amd64',
+      source: { build: { context: { address }, dockerfile: 'Dockerfile', args: { A: '1' }, target: 'prod' } },
+    };
+    await serviceImage(deps, plan, repo);
+    expect(jest.mocked(resolveProjectImage).mock.calls[0]?.[5]).toEqual({
+      args: { A: '1' },
+      target: 'prod',
+      platform: 'linux/amd64',
+      address,
+    });
   });
 
   it('looks no checkout up for a repository that is not one of the run', async () => {

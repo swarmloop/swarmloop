@@ -16,11 +16,27 @@ import {
 } from './service-names';
 import type { CpuSlice } from './types';
 
+/** A build context: a path of the repository at the commit under test, or a git address with a full commit. */
+export type BuildSource = { path: string } | { address: string };
+
+/** A build as the plan takes it from compose: the main context and Dockerfile, and the build's named contexts. */
+export interface ServiceBuild {
+  context: BuildSource;
+  dockerfile: string;
+  args?: Record<string, string>;
+  target?: string;
+  /** Named contexts: a BuildSource, or the name of a docker image (`docker-image://`) without its scheme. */
+  contexts?: Record<string, BuildSource | { image: string }>;
+  /** The checkout whose files the build gets from `commit`, as a named context of the same name. */
+  repository?: string;
+  commit?: string;
+}
+
 /** What the launch of a service takes from the compose file and from its entry in `.swarmloop.json`. */
 export interface ServicePlan {
   name: string;
-  /** An image to pull, or a build: the context and Dockerfile as repository paths, in the repository at the commit when both are set. */
-  source: { image: string } | { build: { context: string; dockerfile: string; repository?: string; commit?: string } };
+  /** An image to pull, or a build of the repository under test at its commit. */
+  source: { image: string } | { build: ServiceBuild };
   environment: Record<string, string>;
   command?: string[];
   entrypoint?: string[];
