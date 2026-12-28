@@ -11,18 +11,21 @@ const LINKS: { label: string; href: Route }[] = [
   { label: 'Connections', href: '/connections' },
 ];
 
-/** Links to the other pages and the readiness slot it is given. */
+/** The readiness slot on the left and the links to the other pages on the right, in one row from md up. */
 export function OverviewFooter({ children }: { children: ReactNode }): ReactElement {
   return (
     <Box
       component="footer"
       sx={{
         display: 'flex',
-        flexDirection: 'column',
+        flexDirection: { xs: 'column', md: 'row' },
+        alignItems: { md: 'center' },
+        justifyContent: 'space-between',
         gap: 1,
         typography: 'caption',
       }}
     >
+      {children}
       <Box component="nav" aria-label="Pages" sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
         {LINKS.map((link) => (
           <Link key={link.href} href={link.href}>
@@ -30,7 +33,6 @@ export function OverviewFooter({ children }: { children: ReactNode }): ReactElem
           </Link>
         ))}
       </Box>
-      {children}
     </Box>
   );
 }

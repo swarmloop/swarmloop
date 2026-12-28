@@ -37,13 +37,10 @@ export function useWidth<T extends HTMLElement>(fallback = 640): [RefObject<T | 
   return [ref, width > 0 ? width : fallback];
 }
 
-/** A tooltip row: a short stroke of the series color, the value strong, the name after it. */
-export function TipRow({ color, value, label }: { color?: string; value: string; label: string }): ReactElement {
+/** A tooltip row: the value strong, the name after it. */
+export function TipRow({ value, label }: { value: string; label: string }): ReactElement {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13, lineHeight: 1.6 }}>
-      {color ? (
-        <Box component="span" sx={{ width: 12, height: 0, borderTop: `2px solid ${color}`, flexShrink: 0 }} />
-      ) : null}
       <Box component="span" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
         {value}
       </Box>

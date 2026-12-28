@@ -5,7 +5,7 @@ import { latestDocumentsOf } from '../documents/latest-document';
 import { DocumentEntity } from '../entities';
 import { ServerStallEntity } from '../waits/server-stall.entities';
 
-export type StatsStallRow = Pick<ServerStallEntity, 'startedAt' | 'durationMs' | 'kind'>;
+export type StatsStallRow = Pick<ServerStallEntity, 'startedAt'>;
 
 /** What the statistics read besides the kept figures: the server stalls and the requirements a run is titled by. */
 @Injectable()
@@ -18,7 +18,7 @@ export class StatsRepository {
   /** The server stalls that began at `since` or later (every stall when null), oldest first. */
   stallsSince(since: string | null): Promise<StatsStallRow[]> {
     return this.stalls.find({
-      select: { startedAt: true, durationMs: true, kind: true },
+      select: { startedAt: true },
       where: since === null ? {} : { startedAt: MoreThanOrEqual(since) },
       order: { id: 'ASC' },
     });

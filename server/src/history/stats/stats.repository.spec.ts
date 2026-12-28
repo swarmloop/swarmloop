@@ -74,9 +74,7 @@ describe('StatsRepository', () => {
         .save([stall('2026-10-01T00:00:00.000Z'), stall('2026-11-05T00:00:00.000Z')]);
       const stats = db.app.get(StatsRepository);
 
-      expect(await stats.stallsSince('2026-11-01T00:00:00.000Z')).toEqual([
-        { startedAt: '2026-11-05T00:00:00.000Z', durationMs: 20_000, kind: 'host-paused' },
-      ]);
+      expect(await stats.stallsSince('2026-11-01T00:00:00.000Z')).toEqual([{ startedAt: '2026-11-05T00:00:00.000Z' }]);
       expect(await stats.stallsSince(null)).toHaveLength(2);
     } finally {
       await db.close();

@@ -57,18 +57,19 @@ The estimate's table reads the newest finished runs of each kind once, at the fi
 The step numbers are worked out again only when a run enters or leaves a window, and then the keeper works out the estimate of every run it follows again.
 The statistics read only kept numbers, through `FigureReads`: the quarter rows of their range and the server stall rows.
 The rows of All runs are read from the runs' own rows, one row per run, by an index.
-The Stats page's figures are not worked out from those rows: `StatsPageRepository` (`history/stats/page/repository.ts`) reads each period from one database statement over the runs created in it, found by the index of the top-level runs by their creation time, and returns one row for the period, one for each local day or hour and one for each kind of unit.
+The Stats page's figures are not worked out from those rows: `StatsPageRepository` (`history/stats/page/repository.ts`) reads each period from one database statement over the runs created in it, found by the index of the top-level runs by their creation time, and returns one row holding a JSON document of the period's figures and its buckets by local day or hour and by kind of unit.
 That statement builds on the one definition of a median in SQL (`exactMedianSql` in `unit-sql.ts`) and on the SQL forms of a planned, a merged and a skipped run.
 A watched Stats answer holds the figures of each period in `HeldPeriods` (`api/stats/page/held.ts`), one copy for each window and slot, and a change drops the copies of the windows that a run's times, state, merge or spend move.
+The check names of the page are held in the same push until a check returns or a run ends.
 A run that ends (its end time is written, with or without a done time), moves or is taken back drops the copies its times fall in, and a visit end or a spend written for a run its views show as done does too, because a visit end adds the active time and the returns of the run.
-The spend, the estimate or the state of a running run reads no period again.
+The spend or the estimate of a running run reads no period again.
 `FigureReads` holds each ended local day of a viewer's offset as its quarter rows summed by split: a copy of `figure_quarters` for each database connection.
 It reads the database only for today and the days it does not hold.
 The commit of any transaction that adds to a quarter drops every held day with that quarter in it, in every offset held, and not before.
 A restart reads the days again, and one day by the hour is read as before.
 The rule that cuts the quarter rows into local buckets is `server/src/api/stats/counting.ts`.
 A step's spend counts when the step finishes; a turn's when its last launch ended (`backlog_turns.finished_at`, set where the turn's row is saved, and the turn's creation time for a turn saved before it); a merge when the run is done with a merged outcome; a return when it is recorded, whichever run it is of (a loop row of a step: the watches, the stall and the history line of an automatic rebase, which relaunches the run through no fault of its own work, are none; a rebase wrote its history line under the counter of a pipeline return until f131 (#821), and the rows of that kind stored before then, told apart by their reason `merge conflict: automatic rebase`, were given the rebase counter by a migration).
-A task's time is the time its agents worked (its run's active time) and an epic's runs from its start to its done time, each defined once in `server/src/api/stats/units.ts`; every time, median and hour of a task or an epic on the Overview and in Stats is taken from there, and a median counts only times above 0.
+A task's time is the time its agents worked (its run's active time) and an epic's runs from its start to its done time, each defined once in the SQL of `server/src/history/kept-figures/units/unit-sql.ts` (`EPIC_MS` and the active time); every time, median and hour of a task or an epic on the Overview and in Stats is taken from there, and a median counts only times above 0.
 Every bucket is a local hour or day of the viewer, and a range's totals are the sum of its buckets.
 A turn is in every spend total and in each split of it (under `Backlog planner` by step, with its own model, effort and agent), and in no task's or epic's cost, median or average.
 The Overview's answer reads only kept numbers: the quarter rows of every day up to today for the viewer's offset, `figure_totals` and one row per run.
@@ -86,7 +87,7 @@ One writer, `moveSettledCount`, moves it in the transaction of the write that ch
 A read takes the counts by key, and no read counts the settled tasks.
 The first start and the last merge of the settled tasks of a backlog, a milestone and a status are one seek each into the index on that backlog, milestone, status and time, so no read goes over the units of every run.
 The latest merge of each backlog is one seek into the index of the merged top-level runs of that backlog and one read of the open tasks, so it goes over no settled task.
-The Stats page's figures of a period are read by the database in one grouped statement over the runs created in the period, one row per day or hour and unit; the Overview reads no period.
+The Stats page's figures of a period are read by the database in one statement over the runs created in the period, which returns one row holding a JSON document of the period's figures and its buckets by day or hour and unit; the Overview reads no period.
 The backlog figures read the counts by status and the totals per milestone in one grouped read, and the task rows only of the open tasks and of the active milestones, found by the index of the open tasks and by the index on the milestone.
 A live change reads the settled tasks again only for the milestones, and the backlogs for their tasks of no milestone, that the runs it moved count in, and the shape of an active milestone only when a run of it moved.
 The milestone and the backlog of a run are found by its key and by the held task rows, so no live change counts every run.

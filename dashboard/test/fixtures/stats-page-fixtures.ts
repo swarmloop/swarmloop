@@ -120,19 +120,19 @@ export const STATS_PAGE_30_DAYS: StatsPage = {
     step: [
       { name: 'implement', usd: 1419 },
       { name: 'plan', usd: 1319 },
-      { name: 'requirements review', usd: 1025 },
-      { name: 'code review', usd: 959 },
-      { name: 'behavior review', usd: 941 },
+      { name: 'code-review-requirements', usd: 1025 },
+      { name: 'code-review-code', usd: 959 },
+      { name: 'code-review-behavior', usd: 941 },
       { name: 'research', usd: 619 },
-      { name: 'backlog planner', usd: 578 },
-      { name: 'merge request', usd: 413 },
+      { name: 'Backlog planner', usd: 578 },
+      { name: 'merge-request', usd: 413 },
       { name: 'plan-improve', usd: 300 },
-      { name: 'review report', usd: 183 },
+      { name: 'code-review', usd: 183 },
       { name: 'implement-improve', usd: 169 },
-      { name: 'regressions review (retired)', usd: 6 },
-      { name: 'quality review (retired)', usd: 6 },
-      { name: 'security review (retired)', usd: 4 },
-      { name: 'performance review (retired)', usd: 4 },
+      { name: 'code-review-regressions', usd: 6 },
+      { name: 'code-review-quality', usd: 6 },
+      { name: 'code-review-security', usd: 4 },
+      { name: 'code-review-performance', usd: 4 },
     ],
     model: [
       { name: 'opus', usd: 5200 },
@@ -147,11 +147,23 @@ export const STATS_PAGE_30_DAYS: StatsPage = {
   },
   back: {
     who: [
-      { name: 'Checks', retired: false, count: 484, top: { name: 'dashboard browser tests', count: 217 } },
-      { name: 'Code reviewer', retired: false, count: 357, top: null },
-      { name: 'Requirements reviewer', retired: false, count: 321, top: null },
-      { name: 'Behavior reviewer', retired: false, count: 245, top: null },
-      { name: 'CI', retired: false, count: 243, top: { name: 'server tests in random order', count: 102 } },
+      {
+        name: 'Checks',
+        kind: 'check',
+        retired: false,
+        count: 484,
+        top: { name: 'dashboard browser tests', count: 217 },
+      },
+      { name: 'code', kind: 'reviewer', retired: false, count: 357, top: null },
+      { name: 'requirements', kind: 'reviewer', retired: false, count: 321, top: null },
+      { name: 'behavior', kind: 'reviewer', retired: false, count: 245, top: null },
+      {
+        name: 'CI',
+        kind: 'check',
+        retired: false,
+        count: 243,
+        top: { name: 'server tests in random order', count: 102 },
+      },
     ],
     checks: [
       { name: 'dashboard browser tests', count: 217 },
@@ -246,9 +258,9 @@ export const STATS_PAGE_1_DAY: StatsPage = {
     step: [
       { name: 'implement', usd: 38.1 },
       { name: 'plan', usd: 17.5 },
-      { name: 'code review', usd: 15.2 },
-      { name: 'backlog planner', usd: 13.39 },
-      { name: 'behavior review', usd: 1.81 },
+      { name: 'code-review-code', usd: 15.2 },
+      { name: 'Backlog planner', usd: 13.39 },
+      { name: 'code-review-behavior', usd: 1.81 },
     ],
     model: [
       { name: 'opus', usd: 70 },
@@ -258,7 +270,9 @@ export const STATS_PAGE_1_DAY: StatsPage = {
     agent: [{ name: 'claude', usd: 86 }],
   },
   back: {
-    who: [{ name: 'Checks', retired: false, count: 7, top: { name: 'lint of changed files', count: 3 } }],
+    who: [
+      { name: 'Checks', kind: 'check', retired: false, count: 7, top: { name: 'lint of changed files', count: 3 } },
+    ],
     checks: [
       { name: 'lint of changed files', count: 3 },
       { name: 'structure', count: 1 },

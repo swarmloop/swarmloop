@@ -1,6 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 import { write } from '../../database/raw-query';
-import { LIMIT_VISIT, PLANNER_STEP } from '../../kept-figures/figure-writes';
+import { PLANNER_STEP } from '../../../contract/steps/steps';
+import { LIMIT_VISIT } from '../../kept-figures/figure-writes';
 
 /**
  * Recomputes the agent visits of each quarter row and their time from the stored step rows, by the rule the visit writer

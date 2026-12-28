@@ -9,13 +9,8 @@ import { CheckCommandRepository } from '../../../history/commands/check-command.
 import { RunEntity } from '../../../history/entities';
 import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import type { CountedStatement } from '../../../history/database/query-count';
-import {
-  addToQuarter,
-  LIMIT_VISIT,
-  limitKey,
-  NO_SPLIT,
-  PLANNER_STEP,
-} from '../../../history/kept-figures/figure-writes';
+import { PLANNER_STEP } from '../../../contract/steps/steps';
+import { addToQuarter, LIMIT_VISIT, limitKey, NO_SPLIT } from '../../../history/kept-figures/figure-writes';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { run } from '../../../history/stats/page/page.spec-helpers';
 import { StatsPageRepository } from '../../../history/stats/page/repository';

@@ -1,6 +1,6 @@
 import { mergedRunSql, plannedRunSql, skippedRunSql } from '../../run-state';
 
-/** Milliseconds from a run's start to its done time, 0 when that is below 0; the one definition of an epic's time (`epicMs`). */
+/** Milliseconds from a run's start to its done time, 0 when that is below 0; the one definition of an epic's time. */
 export const EPIC_MS = `GREATEST(0, ROUND(EXTRACT(EPOCH FROM (r.done_at::timestamptz - r.created_at::timestamptz)) * 1000))`;
 
 /** A unit's spend in whole cents, rounded half up: what the median spend is of. */

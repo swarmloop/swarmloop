@@ -4,14 +4,14 @@ import { Clock } from '../../../core/clock';
 import { PhaseTimes, SLOW_MS } from '../../../core/output/phase-times';
 import { localDay } from '../../../core/runtime/local-day';
 import { FigureReads, type QuarterRow } from '../../../history/kept-figures/figure-reads';
-import type { PeriodFigures } from '../../../history/stats/page/period-figures';
+import type { PeriodFigures, PeriodTotals } from '../../../history/stats/page/period-figures';
 import { StatsPageRepository } from '../../../history/stats/page/repository';
 import { StatsRepository, type StatsStallRow } from '../../../history/stats/stats.repository';
 import { untitledRunIds, viewTitle } from '../../run-view/run-title';
 import { keptBucketsOf, localHour, totalOf } from '../counting';
 import { limited } from '../groups';
 import { backOf, checkCommandsOf, moneyBreakdown } from './breakdowns';
-import { CheckNames } from './check-names';
+import { CheckNames, type NamesRead } from './check-names';
 import type { PeriodRead } from './held';
 import { periodWindows, runRowsInputOf, statsRowsOf, type PeriodWindows } from './rows';
 
@@ -27,10 +27,25 @@ interface Totals {
   figures: PeriodFigures;
 }
 
-/** Reads a period's figures straight from the database, when no held copy is kept. */
-const READ_DIRECTLY: PeriodRead = (_slot, _window, read) => read();
+/** The reads a report may hold: a period's figures by slot and window, and the names of its check commands. */
+export interface StatsHold {
+  period: PeriodRead;
+  names: NamesRead;
+}
+
+/** Reads everything straight from the database, when no held copy is kept. */
+const READ_DIRECTLY: StatsHold = {
+  period: (_slot, _window, read) => read(),
+  names: (_commands, read) => read(),
+};
 
 const sumOf = <Row>(rows: Row[], of: (row: Row) => number): number => rows.reduce((sum, row) => sum + of(row), 0);
+
+/** The spend and stalls of the period before, which the statement reads for that period alone. */
+function totalsOf(before: PeriodFigures): PeriodTotals {
+  if (before.totals === null) throw new Error('the period before was read without its spend and stalls');
+  return before.totals;
+}
 
 /** The share of a unit's finished units that nothing sent back, or null with none finished. */
 function shareOf(count: number, finished: number): number | null {
@@ -135,8 +150,8 @@ export class StatsPageReport {
     private readonly clock: Clock,
   ) {}
 
-  /** The page of a range for a viewer `tz` minutes behind UTC; `hold` reads a period's figures, held or direct. */
-  async report(query: { range: StatsRangeWord; tz: number }, hold: PeriodRead = READ_DIRECTLY): Promise<StatsPage> {
+  /** The page of a range for a viewer `tz` minutes behind UTC; `hold` reads the periods and the check names, held or direct. */
+  async report(query: { range: StatsRangeWord; tz: number }, hold: StatsHold = READ_DIRECTLY): Promise<StatsPage> {
     const { range, tz } = query;
     const phases = new PhaseTimes(this.clock);
     const now = this.clock.now();
@@ -150,7 +165,9 @@ export class StatsPageReport {
     const from =
       windows.from ??
       localDay(earliestOf([firstRunAt, plannerAt, ...stalls.map(({ startedAt }) => startedAt)]) ?? now, tz);
-    const period = await phases.time('period', () => hold('current', window, () => this.pages.periodFigures(window)));
+    const period = await phases.time('period', () =>
+      hold.period('current', window, () => this.pages.periodFigures(window)),
+    );
     const quarters = await phases.time('quarters', () =>
       this.figures.quarters({ from: windows.from ?? undefined, tzOffset: tz, unit: window.unit }),
     );
@@ -158,12 +175,13 @@ export class StatsPageReport {
     const before =
       previousWindow &&
       (await phases.time('previous', () =>
-        hold('previous', previousWindow, () => this.pages.periodFigures(previousWindow)),
+        hold.period('previous', previousWindow, () => this.pages.periodFigures(previousWindow, true)),
       ));
+    const beforeTotals = before && totalsOf(before);
     const spend = keptBucketsOf(quarters, { from, to: windows.to, unit: window.unit });
     const spent = totalOf(spend).usd;
     const buckets = bucketsOf(spend, period, stallCountsOf(stalls, tz, window.unit), window.unit);
-    const checks = await phases.time('checks', () => this.names.rename(checkCommandsOf(quarters)));
+    const checks = await phases.time('checks', () => this.names.rename(checkCommandsOf(quarters), hold.names));
     const listed = await phases.time('runs', () =>
       this.pages.runRows(runRowsInputOf({ range, tz, sort: 'cost', order: 'desc', all: false }, now)),
     );
@@ -179,7 +197,7 @@ export class StatsPageReport {
       compared,
       figures: figuresOf(
         { spent, stalls: stalls.length, figures: period },
-        before && { spent: before.usd, stalls: before.stalls, figures: before },
+        before && beforeTotals && { spent: beforeTotals.usd, stalls: beforeTotals.stalls, figures: before },
       ),
       buckets,
       tasks: unitOf(period.tasks),

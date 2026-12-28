@@ -8,6 +8,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import type { StatsPage } from '@contract/views/stats';
 import { ChartCard } from '../card';
+import { reviewerWordOf } from '../names';
 import { BarList, type BarRow } from './bar-list';
 
 export type BackTab = 'who' | 'checks' | 'ci';
@@ -39,7 +40,7 @@ function tabOf(back: StatsPage['back'], tab: BackTab): { rows: BarRow[]; caption
   }
   return {
     rows: back.who.map((source) => ({
-      name: source.retired ? `${source.name} (retired)` : source.name,
+      name: source.kind === 'check' ? source.name : reviewerWordOf(source.name, source.retired),
       value: source.count,
       label: String(source.count),
       note: source.top ? `most by ${source.top.name}, ${source.top.count}` : undefined,
@@ -110,7 +111,6 @@ export function SendsBack({
   const sentence = `${passed} CI ${passed === 1 ? 'return' : 'returns'} came after every check had passed.`;
   return (
     <ChartCard
-      stacked
       title="What sends work back"
       action={
         <ToggleButtonGroup

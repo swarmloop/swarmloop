@@ -10,7 +10,8 @@ import { RunEntity } from '../entities';
 import { HistoryModule } from '../history.module';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { FigureReads } from './figure-reads';
-import { addToParent, addToQuarter, addToTotals, NO_SPLIT, PLANNER_STEP, quarterOf } from './figure-writes';
+import { PLANNER_STEP } from '../../contract/steps/steps';
+import { addToParent, addToQuarter, addToTotals, NO_SPLIT, quarterOf } from './figure-writes';
 
 /** Times on both sides of 18:30 UTC (the local midnight at +5:30) and of midnight UTC, on three days. */
 const TIMES = [

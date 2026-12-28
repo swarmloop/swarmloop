@@ -352,6 +352,3 @@ export function returnFigures(loop: { counter: string; reason: string; detail?: 
   }
   return figures;
 }
-
-/** The step a backlog planner's turn is counted under in a quarter row: a turn is no step of a run. */
-export const PLANNER_STEP = 'Backlog planner';

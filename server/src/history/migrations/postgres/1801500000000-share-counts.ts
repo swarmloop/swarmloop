@@ -1,6 +1,7 @@
 import type { EntityManager, MigrationInterface, QueryRunner } from 'typeorm';
 import { rows, write } from '../../database/raw-query';
-import { PLANNER_STEP, quarterOf } from '../../kept-figures/figure-writes';
+import { PLANNER_STEP } from '../../../contract/steps/steps';
+import { quarterOf } from '../../kept-figures/figure-writes';
 
 /** How many turns one page of the fill holds. It bounds memory only: the migration's transaction holds the writes. */
 const PAGE = 200;

@@ -58,8 +58,9 @@ export function backOf(rows: QuarterRow[], checks: Counted[]): Back {
   const returns = returnsOf(rows);
   const ci = returns.ci.jobs.map(({ name, returns: count }) => ({ name, count }));
   return {
-    who: sourcesOf(returns.reasons).map(({ name, retired, count }) => ({
+    who: sourcesOf(returns.reasons).map(({ name, kind, retired, count }) => ({
       name,
+      kind,
       retired,
       count,
       top: topOf(name, checks, ci),

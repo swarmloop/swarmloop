@@ -1,5 +1,5 @@
 import type { StatsReason } from '../../contract/api';
-import { PLANNER_STEP } from '../../history/kept-figures/figure-writes';
+import { PLANNER_STEP } from '../../contract/steps/steps';
 import { moneyOf } from './money';
 import { sourcesOf } from './sources';
 

@@ -1,4 +1,5 @@
-import { QUARTER_COUNTS, QUARTER_NUMBERS, PLANNER_STEP } from '../../../history/kept-figures/figure-writes';
+import { PLANNER_STEP } from '../../../contract/steps/steps';
+import { QUARTER_COUNTS, QUARTER_NUMBERS } from '../../../history/kept-figures/figure-writes';
 import type { QuarterRow } from '../../../history/kept-figures/figure-reads';
 import { backOf, checkCommandsOf, moneyBreakdown } from './breakdowns';
 
@@ -126,13 +127,14 @@ describe('backOf', () => {
 
     expect(who.Checks).toEqual({
       name: 'Checks',
+      kind: 'check',
       retired: false,
       count: 3,
       top: { name: 'npm test', count: 2 },
     });
-    expect(who.CI).toEqual({ name: 'CI', retired: false, count: 3, top: { name: 'build', count: 2 } });
-    expect(who.quality).toEqual({ name: 'quality', retired: true, count: 1, top: null });
-    expect(who.requirements).toEqual({ name: 'requirements', retired: false, count: 0, top: null });
+    expect(who.CI).toEqual({ name: 'CI', kind: 'check', retired: false, count: 3, top: { name: 'build', count: 2 } });
+    expect(who.quality).toEqual({ name: 'quality', kind: 'reviewer', retired: true, count: 1, top: null });
+    expect(who.requirements).toEqual({ name: 'requirements', kind: 'reviewer', retired: false, count: 0, top: null });
     expect(who.regressions).toBeUndefined();
   });
 });

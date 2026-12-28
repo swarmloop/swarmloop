@@ -6,6 +6,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import type { StatsPage } from '@contract/views/stats';
 import { usd, wholeShare, wholeUsd } from '../../format';
 import { ChartCard } from '../card';
+import { stepWordOf } from '../names';
 import { BarList, type BarRow } from './bar-list';
 
 export type Spend = 'work' | 'step' | 'model' | 'effort' | 'agent';
@@ -25,12 +26,22 @@ const WORK: { key: keyof StatsPage['money']['work']; name: string }[] = [
   { key: 'backlogPlanner', name: 'Backlog planner' },
 ];
 
-/** The rows of the chosen tab, in the order the server gives them. Work is its four groups. */
+/** The rows of the chosen tab, in the order the server gives them. Work is its four groups; steps are named in words. */
 function rowsOf(money: StatsPage['money'], spend: Spend): { name: string; usd: number }[] {
   if (spend === 'work') {
     return WORK.map(({ key, name }) => ({ name, usd: money.work[key] }));
   }
+  if (spend === 'step') {
+    return sumByName(money.step.map((row) => ({ name: stepWordOf(row.name), usd: row.usd })));
+  }
   return money[spend];
+}
+
+/** Rows that share a name become one row of their sum, largest first, so every name is one row. */
+function sumByName(rows: { name: string; usd: number }[]): { name: string; usd: number }[] {
+  const sums = new Map<string, number>();
+  for (const row of rows) sums.set(row.name, (sums.get(row.name) ?? 0) + row.usd);
+  return [...sums].map(([name, usd]) => ({ name, usd })).sort((a, b) => b.usd - a.usd);
 }
 
 /** Where the period's dollars went, by work group, step, model, effort or agent, with every row and its share. */
@@ -58,7 +69,6 @@ export function Money({
         }));
   return (
     <ChartCard
-      stacked
       title="Where the money goes"
       legend={
         <ToggleButtonGroup

@@ -20,8 +20,8 @@ const IST: PeriodWindow = {
   unit: 'day',
 };
 
-async function figuresOf(db: Database, window: PeriodWindow) {
-  return db.app.get(StatsPageRepository).periodFigures(window);
+async function figuresOf(db: Database, window: PeriodWindow, totals = false) {
+  return db.app.get(StatsPageRepository).periodFigures(window, totals);
 }
 
 describe('StatsPageRepository.periodFigures', () => {
@@ -74,11 +74,12 @@ describe('StatsPageRepository.periodFigures', () => {
   });
 
   it('gives the spend and the stalls of the window, and the came-back counts of its counted runs', async () => {
-    const utc = await figuresOf(db, UTC);
-    const ist = await figuresOf(db, IST);
+    const utc = await figuresOf(db, UTC, true);
+    const ist = await figuresOf(db, IST, true);
 
-    expect(utc).toMatchObject({ usd: 4, stalls: 1, cameBack: [5, 0, 2, 0, 0] });
-    expect(ist).toMatchObject({ usd: 6.5, stalls: 2, cameBack: [6, 0, 2, 0, 0] });
+    expect(utc).toMatchObject({ totals: { usd: 4, stalls: 1 }, cameBack: [5, 0, 2, 0, 0] });
+    expect(ist).toMatchObject({ totals: { usd: 6.5, stalls: 2 }, cameBack: [6, 0, 2, 0, 0] });
+    expect((await figuresOf(db, UTC)).totals).toBeNull();
   });
 
   it('gives the dearest done epic, with its parts, span, returns and title, and the dearest done run', async () => {
@@ -159,8 +160,7 @@ describe('StatsPageRepository.periodFigures', () => {
       runs: { total: 0, done: 0, merged: 0, medianMs: null },
       buckets: [],
       cameBack: [0, 0, 0, 0, 0],
-      usd: 0,
-      stalls: 0,
+      totals: null,
       dearestEpic: null,
       dearestRun: null,
     });

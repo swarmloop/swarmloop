@@ -26,9 +26,12 @@ import {
 export class StatsPageRepository {
   constructor(@InjectRepository(RunEntity) private readonly runs: Repository<RunEntity>) {}
 
-  /** Every figure of the window `[fromUtc, toUtc)`, with its buckets by the viewer's local day or hour, in one statement. */
-  async periodFigures(window: PeriodWindow): Promise<PeriodFigures> {
-    const found = await rows<PeriodFiguresRow>(this.runs.manager, periodFiguresSql(), {
+  /**
+   * Every figure of the window `[fromUtc, toUtc)`, with its buckets by the viewer's local day or hour, in one statement;
+   * `totals` adds its spend and stalls, which only the period before needs.
+   */
+  async periodFigures(window: PeriodWindow, totals = false): Promise<PeriodFigures> {
+    const found = await rows<PeriodFiguresRow>(this.runs.manager, periodFiguresSql(totals), {
       fromUtc: window.fromUtc,
       toUtc: window.toUtc,
       tzOffset: window.tzOffset,

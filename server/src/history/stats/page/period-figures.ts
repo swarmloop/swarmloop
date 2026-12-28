@@ -63,6 +63,12 @@ interface DearestUnit {
   returns: number;
 }
 
+/** The spend of a window in dollars, planner turns included, and its server stalls. */
+export interface PeriodTotals {
+  usd: number;
+  stalls: number;
+}
+
 export interface PeriodFigures {
   tasks: UnitFigures;
   epics: UnitFigures;
@@ -70,9 +76,8 @@ export interface PeriodFigures {
   buckets: BucketFigures[];
   /** Counted runs by their returns: none, once, twice, three times, four or more. */
   cameBack: number[];
-  /** The spend of the window in dollars, planner turns included. */
-  usd: number;
-  stalls: number;
+  /** The totals of the window when the statement was asked for them, else null: a comparison reads them for the period before alone. */
+  totals: PeriodTotals | null;
   dearestEpic: DearestUnit | null;
   dearestRun: DearestUnit | null;
 }
@@ -82,8 +87,12 @@ export interface PeriodFiguresRow {
   figures: PeriodFigures;
 }
 
-/** The one statement of a window: every total, bucket and dearest unit, each read by the index of its rows. */
-export function periodFiguresSql(): string {
+/**
+ * The one statement of a window: every total, bucket and dearest unit, each read by the index of its rows. The spend and the
+ * stalls are summed only when `totals` is set, since the current period's come from its quarter rows and its stall rows.
+ */
+export function periodFiguresSql(totals: boolean): string {
+  const totalsSql = totals ? `jsonb_build_object('usd', ${SPEND_SQL}, 'stalls', ${STALLS_SQL})` : 'NULL::jsonb';
   return `WITH ${WINDOW_CTES}
     SELECT jsonb_build_object(
       'tasks', ${unitsSql('task')},
@@ -91,8 +100,7 @@ export function periodFiguresSql(): string {
       'runs', ${RUNS_SQL},
       'buckets', ${BUCKETS_SQL},
       'cameBack', ${CAME_BACK_SQL},
-      'usd', ${SPEND_SQL},
-      'stalls', ${STALLS_SQL},
+      'totals', ${totalsSql},
       'dearestEpic', ${dearestSql(true)},
       'dearestRun', ${dearestSql(false)}
     ) AS figures`;

@@ -3,15 +3,8 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Clock } from '../../core/clock';
 import { rows } from '../database/raw-query';
-import {
-  PLANNER_STEP,
-  QUARTER_COUNTS,
-  QUARTER_NUMBERS,
-  snake,
-  TOTAL_NUMBERS,
-  type Counts,
-  type QuarterSplit,
-} from './figure-writes';
+import { PLANNER_STEP } from '../../contract/steps/steps';
+import { QUARTER_COUNTS, QUARTER_NUMBERS, snake, TOTAL_NUMBERS, type Counts, type QuarterSplit } from './figure-writes';
 import { heldDaysOf, localDayOf, type HeldDays } from './held-days';
 
 type NumberName = (typeof QUARTER_NUMBERS)[number];

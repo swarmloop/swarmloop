@@ -36,7 +36,7 @@ export function TasksAndEpics({ tasks, epics }: Pick<StatsPage, 'tasks' | 'epics
   const taskRows = figuresOf(tasks, tickSpan);
   const epicRows = figuresOf(epics, hours);
   return (
-    <ChartCard stacked title="Tasks and epics">
+    <ChartCard title="Tasks and epics">
       <Table size="small" sx={{ '& td, & th': { borderColor: 'divider', px: 1 } }}>
         <TableHead>
           <TableRow>
