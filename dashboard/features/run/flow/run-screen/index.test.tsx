@@ -204,7 +204,13 @@ describe('RunScreen', () => {
       },
     ];
     vi.mocked(getFlow).mockResolvedValue(flowView({ tasks, taskLine: '1/3 merged · 1 blocked · 1 waiting' }));
-    vi.mocked(skipTask).mockResolvedValue({});
+    vi.mocked(skipTask).mockResolvedValue({
+      key: 'run-1',
+      status: 'running',
+      commandId: 'c-1',
+      revision: 1,
+      state: 'working',
+    });
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
 
     const region = await screen.findByRole('region', { name: 'Tasks' });

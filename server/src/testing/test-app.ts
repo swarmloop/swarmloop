@@ -56,6 +56,7 @@ import { EtaSummary } from '../pipeline/eta-summary';
 import { RunRebaseService } from '../api/run-commands/run-rebase.service';
 import { ReadinessController } from '../api/system/readiness.controller';
 import { RunsController } from '../api/runs.controller';
+import { CommandsController } from '../api/run-commands/commands.controller';
 import { ServerController } from '../api/system/server.controller';
 import { ReadinessModule } from '../readiness/readiness.module';
 import { AGENT_RUNNER, type AgentRunInput } from '../agent/run/runner';
@@ -116,6 +117,7 @@ const MOUNTED: Type[] = [
   HealthController,
   ServerController,
   RunsController,
+  CommandsController,
   ReadinessController,
   DoneLatelyController,
   OverviewController,

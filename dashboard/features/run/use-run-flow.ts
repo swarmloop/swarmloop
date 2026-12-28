@@ -38,6 +38,11 @@ export function useRunFlow(runKey: string): {
   rebaseRun: () => Promise<void>;
   startReplay: (step: string, prompt: string, phases: PhaseName[], attachments?: string[]) => Promise<void>;
   resumeRun: () => void;
+  skipTask: (taskId: string) => Promise<void>;
+  /** The notice of a command taken and still at work; null when none. */
+  notice: string | null;
+  /** The error of a taken command that ended with one; null when none. */
+  commandError: string | null;
 } {
   const [flow, setFlow] = useState<FlowView | null>(null);
   const [error, setError] = useState<string | null>(null);

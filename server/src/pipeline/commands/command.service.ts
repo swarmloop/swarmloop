@@ -195,11 +195,13 @@ export class CommandService {
   ): Promise<{ value: T; receipt: CommandReceipt }> {
     const { command, run } = await this.accept(type, key, payload, options);
     const value = await this.outcome(command);
+    return { value: value as T, receipt: await this.receiptOf(key, command, run) };
+  }
+
+  /** The receipt of an accepted command: its id, and the run's revision and state as they stand now. */
+  async receiptOf(key: string, command: CommandEntity, run: RunEntity): Promise<CommandReceipt> {
     const after = (await this.runs.findRun(key)) ?? run;
-    return {
-      value: value as T,
-      receipt: { commandId: command.id, revision: after.revision, state: storedState(after).state },
-    };
+    return { commandId: command.id, revision: after.revision, state: storedState(after).state };
   }
 
   /** Waits for the end of an accepted command: what its handler returned, or the error it ended with. */
@@ -221,8 +223,8 @@ export class CommandService {
     return this.recovery.runAccepted(key);
   }
 
-  /** Tells the sockets of a command of no run that it ended, with its view as the finished row stores it. */
-  private tellEnded(command: CommandEntity, state: 'succeeded' | 'failed', result: unknown): void {
+  /** Tells the sockets of the command's actor that it ended, with its view as the finished row stores it. */
+  private tellEnded(command: CommandEntity, state: 'succeeded' | 'failed' | 'superseded', result: unknown): void {
     const view = commandView({ ...command, state, result: JSON.stringify(result) });
     this.live?.commandEnded({ actor: command.actor, view });
   }
@@ -328,7 +330,11 @@ export class CommandService {
       await this.outcomes.settleStored(stored);
       return;
     }
-    this.outcomes.settle(command.id, { ok: false, error: new ConflictException(`${key} command was superseded`) });
+    const error = new ConflictException(`${key} command was superseded`);
+    if (stored?.state === 'superseded') {
+      this.tellEnded(command, 'superseded', { error: { message: error.message } });
+    }
+    this.outcomes.settle(command.id, { ok: false, error });
   }
 
   private async execute(command: CommandEntity, key: string): Promise<void> {
@@ -344,8 +350,8 @@ export class CommandService {
       const payload = JSON.parse(command.payload) as Record<string, unknown>;
       const value = await handler(key, payload, { commandId: command.id, actor: command.actor });
       await this.commands.finish(command.id, 'succeeded', { value });
-      if (command.runId === null) this.tellEnded(command, 'succeeded', { value });
-      else this.runs.notify(key);
+      this.tellEnded(command, 'succeeded', { value });
+      if (command.runId !== null) this.runs.notify(key);
       this.outcomes.settle(command.id, { ok: true, value });
     } catch (error) {
       if (error instanceof ServerClosing) {
@@ -366,8 +372,8 @@ export class CommandService {
       await this.commands
         .finish(command.id, 'failed', result, { releaseKey: refusedAsBusy(error) })
         .catch(() => undefined);
-      if (command.runId === null) this.tellEnded(command, 'failed', result);
-      else this.runs.notify(key);
+      this.tellEnded(command, 'failed', result);
+      if (command.runId !== null) this.runs.notify(key);
       this.outcomes.settle(command.id, { ok: false, error });
     } finally {
       this.scheduled.delete(command.id);

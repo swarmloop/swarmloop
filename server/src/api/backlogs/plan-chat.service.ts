@@ -1,8 +1,8 @@
 import { stepRuns } from '../../contract/states/waits';
 import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
 import { Clock } from '../../core/clock';
-import type { CommandReceipt } from '../../contract/commands/command';
 import type { AnswerSource, FlowView } from '../../contract/api';
+import type { CommandType } from '../../contract/commands/command';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { AttachmentStore } from '../../history/files/attachment-store';
@@ -13,6 +13,7 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { PlannerTurns } from '../../pipeline/planner/turns';
 import { messageTurn, waitingItems } from '../../pipeline/planner/plan-chat-route';
 import { requireRun, RunQueriesService } from '../run-queries/run-queries.service';
+import { dispatchCommand, type DispatchAnswer } from '../run-commands/run-command-dispatch';
 
 /** What a message of a person is stored as: its text, the login that sent it and the files it came with. */
 interface MessagePayload extends Record<string, unknown> {
@@ -42,28 +43,31 @@ export class PlanChatService {
     author: string | null,
     idempotencyKey?: string,
     attachments?: string[],
-  ): Promise<FlowView & CommandReceipt> {
-    return this.route(key, message, author, true, idempotencyKey, attachments);
+  ): Promise<DispatchAnswer<FlowView>> {
+    return this.route(key, message, author, 'person', idempotencyKey, attachments);
   }
 
-  /** A message for the run's planner, whatever the run's open items: it is never the answer to a question. */
+  /**
+   * A message for the run's planner, whatever the run's open items: it is never the answer to a question. The planner
+   * waits for the command's end, so its caller never takes a message as delivered while it is still at work.
+   */
   async sendToPlanner(
     key: string,
     message: string | undefined,
     author: string | null,
     idempotencyKey?: string,
-  ): Promise<FlowView & CommandReceipt> {
-    return this.route(key, message, author, false, idempotencyKey);
+  ): Promise<DispatchAnswer<FlowView>> {
+    return this.route(key, message, author, 'planner', idempotencyKey);
   }
 
   private async route(
     key: string,
     message: string | undefined,
     author: string | null,
-    mayAnswer: boolean,
+    from: 'person' | 'planner',
     idempotencyKey?: string,
     attachments?: string[],
-  ): Promise<FlowView & CommandReceipt> {
+  ): Promise<DispatchAnswer<FlowView>> {
     const text = message?.trim();
     if (!text) {
       throw new BadRequestException('message is missing');
@@ -78,7 +82,7 @@ export class PlanChatService {
       openItems: waitingItems(view.items),
     });
     if (turn === 'to-parent' && view.parentKey) {
-      return this.route(view.parentKey, `About ${run.taskId}: ${text}`, author, mayAnswer, idempotencyKey, attachments);
+      return this.route(view.parentKey, `About ${run.taskId}: ${text}`, author, from, idempotencyKey, attachments);
     }
     if (turn === 'follow-up' || turn === 'to-parent') {
       const ended = view.outcome === 'merged' || view.outcome === 'closed' ? view.outcome : 'removed';
@@ -90,19 +94,39 @@ export class PlanChatService {
       ...(author ? { author } : {}),
       ...(refs.length > 0 ? { attachments: refs } : {}),
     };
-    const options = { idempotencyKey: idempotencyKey?.trim() || undefined, actor: author };
-    if (turn === 'answer' && mayAnswer) {
-      const sent = await this.commands.submit<FlowView>(
+    if (turn === 'answer' && from === 'person') {
+      return this.command(
         'answer',
         key,
         { ...payload, source: 'person' satisfies AnswerSource },
-        options,
+        from,
+        idempotencyKey,
+        author,
       );
-      await this.store.appendEntry(key, this.entry(sent.receipt.commandId, payload, 'taken'));
-      return { ...sent.value, ...sent.receipt };
     }
-    const sent = await this.commands.submit<FlowView>('plan-chat', key, payload, options);
-    return { ...sent.value, ...sent.receipt };
+    return this.command('plan-chat', key, payload, from, idempotencyKey, author);
+  }
+
+  /** A person's command is answered as taken while it is still at work; a planner's waits for the command's end. */
+  private command(
+    type: CommandType,
+    key: string,
+    payload: Record<string, unknown>,
+    from: 'person' | 'planner',
+    idempotencyKey: string | undefined,
+    actor: string | null,
+  ): Promise<DispatchAnswer<FlowView>> {
+    if (from === 'person') {
+      return dispatchCommand<FlowView>(this.commands, type, key, payload, idempotencyKey, { actor });
+    }
+    return this.commands
+      .submit<FlowView>(type, key, payload, { idempotencyKey: idempotencyKey?.trim() || undefined, actor })
+      .then(({ value, receipt }) => ({ ...value, ...receipt }));
+  }
+
+  /** The `answer` command's record of the person's message: stored once its answer is given, keyed by the command id. */
+  async recordAnswer(key: string, payload: Record<string, unknown>, commandId: string): Promise<void> {
+    await this.store.appendEntry(key, this.entry(commandId, payload as MessagePayload, 'taken'));
   }
 
   /**

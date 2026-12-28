@@ -66,21 +66,25 @@ export class CommandHandlers implements OnModuleInit, OnApplicationBootstrap {
     on('resume', (key, payload) =>
       this.runs.resume(key, payload.prompt as string | undefined, startByOf({ payload: JSON.stringify(payload) })),
     );
-    on('answer', (key, payload) =>
-      typeof payload.message === 'string'
-        ? this.answering.fromMessage(
-            key,
-            payload.message,
-            payload.source as AnswerSource,
-            payload.waitsForMain as string | undefined,
-          )
-        : this.answering.answers(
-            key,
-            payload,
-            payload.source as AnswerSource,
-            payload.waitsForMain as string | undefined,
-          ),
-    );
+    on('answer', async (key, payload, context) => {
+      if (typeof payload.message !== 'string') {
+        return this.answering.answers(
+          key,
+          payload,
+          payload.source as AnswerSource,
+          payload.waitsForMain as string | undefined,
+        );
+      }
+      const answered = await this.answering.fromMessage(
+        key,
+        payload.message,
+        payload.source as AnswerSource,
+        payload.waitsForMain as string | undefined,
+      );
+      // A person's message is kept in the conversation once it is answered; a planner's answer is not a message of the person.
+      if (payload.source === 'person') await this.planChat.recordAnswer(key, payload, context.commandId);
+      return answered;
+    });
     on('plan-chat', (key, payload, context) => this.planChat.record(key, payload, context.commandId));
     on('replay', async (key, payload, context) => {
       const replay = payload as unknown as ReplayPayload;

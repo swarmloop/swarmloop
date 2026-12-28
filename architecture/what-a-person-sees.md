@@ -86,7 +86,8 @@ Its screens:
   A watched read is held once for each name and query, however many sockets watch it, and once for each login when its answer depends on the login (`readiness`, `remote` and `signIn`).
   Every socket that watches the read gets the parts of that one read.
   A socket that joins a held read gets its held view whole from the state it keeps, with no read.
-  A command of no run that ends reaches the sockets of its actor, and no other, as a `command` message with a part holding its command view, with no watch message and no read; a page that missed it reads the command once after a reconnect.
+  A command that ends reaches the sockets of its actor, and no other, as a `command` message with a part holding its command view, with no watch message and no read; a page that missed it reads the command once after a reconnect.
+  A read of a taken remove's command that answers not found is a remove that succeeded, because a run's removal deletes its command with the run.
   A Stats report that cannot be worked out reaches the page as a failure with its reason in plain words, in the place of a part; the page shows it and asks again by watching again.
   A message of a watched run carries only what is new.
   A log message of a shell step or a check holds the text appended since the last one with its offset in the log file (`at`, in bytes) and only the samples added since; the server appends to the log file while the step runs and never rewrites it.
