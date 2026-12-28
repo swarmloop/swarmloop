@@ -122,6 +122,155 @@ export interface StatsTotals {
   };
 }
 
+/** The range of the Stats page. Default `30d`. */
+export type StatsRangeWord = '1d' | '7d' | '30d' | 'all';
+
+/** The figure the large chart shows. Default `spent`. */
+export type StatsFigure = 'spent' | 'tasks' | 'epics' | 'task-cost' | 'task-time' | 'first-try' | 'stalls';
+
+/** The range's spend in dollars, split in four groups that add up to it. */
+export interface WorkMoney {
+  /** The reviewers and their report. */
+  reviewers: number;
+  /** Writing code and fixing returns. */
+  code: number;
+  /** Planning and research. */
+  planning: number;
+  /** The backlog planner's turns. */
+  backlogPlanner: number;
+}
+
+/** One source of returns: checks, CI or a reviewer. One return can name several sources. */
+export interface ReturnSource {
+  name: string;
+  kind: 'check' | 'reviewer';
+  count: number;
+  /** True for a reviewer that no longer exists; its returns in the range show under its own name. */
+  retired: boolean;
+}
+
+/** The Stats page: one period, its seven figures with the period before, its chart and its breakdowns. */
+export interface StatsPage {
+  range: StatsRangeWord;
+  /** The first and last local day of the period, `YYYY-MM-DD`. */
+  from: string;
+  to: string;
+  /** Hours for `1d`, days for the other ranges. */
+  unit: 'hour' | 'day';
+  /** False for `all` and when the period before starts before the first run. */
+  compared: boolean;
+  figures: Record<StatsFigure, { value: number | null; previous: number | null }>;
+  buckets: {
+    /** `YYYY-MM-DD` for days, `HH` for hours. */
+    keys: string[];
+    spent: number[];
+    tasks: number[];
+    epics: number[];
+    taskCost: (number | null)[];
+    taskTime: (number | null)[];
+    /** Share of the bucket's done tasks that nothing sent back, 0 to 1. */
+    firstTry: (number | null)[];
+    stalls: number[];
+  };
+  tasks: {
+    finished: number;
+    active: number;
+    failed: number;
+    averageUsd: number | null;
+    medianUsd: number | null;
+    medianMs: number | null;
+    /** Finished tasks that came back at least once. */
+    back: number;
+    medianReturns: number | null;
+    /** Share of the finished tasks that nothing sent back, 0 to 1. */
+    firstTry: number | null;
+  };
+  epics: {
+    finished: number;
+    active: number;
+    failed: number;
+    averageUsd: number | null;
+    medianUsd: number | null;
+    medianMs: number | null;
+    /** Finished epics that came back at least once. */
+    back: number;
+    medianReturns: number | null;
+    /** Share of the finished epics that nothing sent back, 0 to 1. */
+    firstTry: number | null;
+  };
+  runs: {
+    total: number;
+    done: number;
+    active: number;
+    failed: number;
+    merged: number;
+    /** All spend of the period divided by the done runs; null without one. */
+    doneUsd: number | null;
+    medianMs: number | null;
+    agentMs: number;
+    /** Launches that ended on a provider usage limit. */
+    limits: number;
+  };
+  money: {
+    work: WorkMoney;
+    step: { name: string; usd: number }[];
+    model: { name: string; usd: number }[];
+    effort: { name: string; usd: number }[];
+    agent: { name: string; usd: number }[];
+  };
+  back: {
+    /** Who sent work back: each reviewer, Checks and CI with its count. `top` is the check's command that failed most, for Checks and CI; null for a reviewer. */
+    who: { name: string; retired: boolean; count: number; top: { name: string; count: number } | null }[];
+    checks: { name: string; count: number }[];
+    ci: { name: string; count: number }[];
+    /** CI returns that came after every check of the same content had passed. */
+    ciPassedChecks: number;
+  };
+  /** How many runs went back 0, 1, 2, 3 and 4 or more times. */
+  cameBack: number[];
+  busiest: { key: string; usd: number } | null;
+  /** The dearest done epic of the period, else the dearest done run. `tasks` is its number of parts. */
+  dearest: {
+    kind: 'epic' | 'run';
+    key: string;
+    title: string;
+    usd: number;
+    tasks: number;
+    ms: number;
+    returns: number;
+  } | null;
+  rows: StatsRows;
+}
+
+/** A page of All runs: the count of all its runs and the rows of this page, in the query's sort and order. */
+export interface StatsRows {
+  total: number;
+  rows: {
+    key: string;
+    title: string;
+    kind: 'run' | 'epic' | 'task';
+    /** The state of the run, as StatsRun.status has it. */
+    status: string;
+    usd: number;
+    returns: number;
+    shellEdits: number;
+    ms: number;
+    createdAt: string;
+  }[];
+}
+
+/** The query of a page of All runs. `bucket` picks the day or hour a click chose; `unit` picks the tasks or the epics of it. Default sort `cost`. */
+export interface StatsRowsQuery {
+  range: StatsRangeWord;
+  /** The viewer's time zone offset in minutes, as the other views take it. */
+  tz: number;
+  sort: 'cost' | 'sent-back' | 'edits-through-the-shell' | 'time' | 'started';
+  order: 'asc' | 'desc';
+  all: boolean;
+  bucket?: string;
+  unit?: 'tasks' | 'epics';
+}
+
 /** The runs started from `from` to `to` (local days, inclusive) and everything they did. */
 export interface StatsView {
   from: string;

@@ -1,6 +1,6 @@
 import type { StatsDay, StatsTotals } from '../../contract/api';
 import type { StatsStallRow } from '../../history/stats/stats.repository';
-import { localDay } from '../done-lately/local-day';
+import { localDay } from '../../core/runtime/local-day';
 
 /** Adds each server stall to the local day it started: its count by kind and its time. Gives the totals of the stalls put on the days. */
 export function stallsOf(

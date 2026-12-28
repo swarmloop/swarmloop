@@ -6,7 +6,7 @@ import type { StatsStallRow } from '../../history/stats/stats.repository';
 import { round } from './groups';
 import { runName } from '../run-view/flow/flow';
 import { viewTitle } from '../run-view/run-title';
-import { localDay, MINUTE_MS } from '../done-lately/local-day';
+import { localDay, MINUTE_MS } from '../../core/runtime/local-day';
 import { keptBucketsOf, shiftDay, totalOf } from './counting';
 import { stallsOf } from './stalls';
 import { spendOf } from './spend';

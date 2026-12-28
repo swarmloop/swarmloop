@@ -4,7 +4,7 @@ import { DataSource } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { LiveModule } from '../../live/live.module';
-import { localDay } from '../../api/done-lately/local-day';
+import { localDay } from '../../core/runtime/local-day';
 import { localHour } from '../../api/stats/counting';
 import { RunEntity } from '../entities';
 import { HistoryModule } from '../history.module';

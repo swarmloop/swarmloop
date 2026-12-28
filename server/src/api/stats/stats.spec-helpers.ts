@@ -11,7 +11,7 @@ import type { StatsMedians } from '../../history/stats/range-medians';
 import type { StatsRunRow } from '../../history/stats/range-runs';
 import type { StatsStallRow } from '../../history/stats/stats.repository';
 import { isReturn } from '../../history/visits/loop-detail';
-import { localDay } from '../done-lately/local-day';
+import { localDay } from '../../core/runtime/local-day';
 import type { StatsInputs } from './stats';
 import { endedBy } from './units';
 

@@ -1,5 +1,5 @@
 import type { QuarterRow } from '../../history/kept-figures/figure-reads';
-import { MINUTE_MS } from '../done-lately/local-day';
+import { MINUTE_MS } from '../../core/runtime/local-day';
 
 /**
  * The one counting rule of the statistics. Each kept figure counts once, at one instant, in the viewer's local hour or

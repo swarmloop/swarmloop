@@ -3,7 +3,7 @@ import { readOutcome } from '../../history/run-state';
 import type { StatsMedians, UnitMedians } from '../../history/stats/range-medians';
 import type { StatsRunRow } from '../../history/stats/range-runs';
 import { round } from './groups';
-import { localDay } from '../done-lately/local-day';
+import { localDay } from '../../core/runtime/local-day';
 
 /** One run for the statistics: the run and the ids whose spend and returns are its own, itself first. */
 interface Unit {
