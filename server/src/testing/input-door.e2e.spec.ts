@@ -16,6 +16,7 @@ import {
   runEventsRequest,
   runsListRequest,
   statsRequest,
+  statsRunsRequest,
   stepLogRequest,
   transcriptRequest,
   type DashboardRequest,
@@ -219,8 +220,9 @@ describe('the input door, with the whole application', () => {
     it('the overview and the stats', async () => {
       await passes(overviewRequest(-120));
       await passes(overviewRequest(0));
-      await passes(statsRequest(30, 60));
-      await passes(statsRequest(0, 0));
+      await passes(statsRequest('30d', 60));
+      await passes(statsRequest('all', 0));
+      await passes(statsRunsRequest('7d', 0));
     });
 
     it('stop, resume and rebase without a body', async () => {

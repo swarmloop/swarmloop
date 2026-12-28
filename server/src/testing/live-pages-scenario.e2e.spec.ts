@@ -18,7 +18,7 @@ import { WatchedPages } from './live-pages-scenario.files.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
 import type { LiveBacklog } from '../contract/backlog/chat';
 import type { ViewPart } from '../contract/views/live';
-import type { StatsView } from '../contract/views/stats';
+import type { StatsPage } from '../contract/views/stats';
 import type { OverviewView } from '../contract/views/overview/period';
 import { fakeBatchTimer, pass } from './live-clients.spec-helpers';
 import {
@@ -163,11 +163,11 @@ describe('every page open at once follows what is written', () => {
     await app.settled();
     await pass();
 
-    // The epic is marked an epic, as its split marks it: the measured count is five document statements for this change.
-    // It was seven before the epic page read the latest documents of the epic and of its tasks in one statement, and
-    // one when the scenario's epic was not marked, which is not the shape a real epic has; the split of which
-    // statement reads what is not broken down here.
-    expect(statements.filter((source) => /documents/.test(source))).toHaveLength(5);
+    // The epic is marked an epic, as its split marks it: the measured count is four document statements for this change.
+    // It was seven before the epic page read the latest documents of the epic and of its tasks in one statement, five
+    // before the Stats answer of the page became the one period answer, and one when the scenario's epic was not marked,
+    // which is not the shape a real epic has; the split of which statement reads what is not broken down here.
+    expect(statements.filter((source) => /documents/.test(source))).toHaveLength(4);
     expect(log.of('epic', 'flow')).toHaveLength(1);
     for (const page of ['active', 'all']) expect(expectOneMessageEachQuery(page)).toBeDefined();
     expect(log.of('epic', 'runs')).toEqual([]);
@@ -199,7 +199,7 @@ describe('every page open at once follows what is written', () => {
     await written(() => finishLooseRun(app));
 
     const overview = (log.of('overview', 'overview') as { part: ViewPart<OverviewView> }[]).map(({ part }) => part);
-    const stats = (log.of('stats', 'stats') as { part: ViewPart<StatsView> }[]).map(({ part }) => part);
+    const stats = (log.of('stats', 'stats') as { part: ViewPart<StatsPage> }[]).map(({ part }) => part);
     expect(overview.length).toBeGreaterThan(0);
     expect(stats.length).toBeGreaterThan(0);
     const asViews = (parts: unknown[]) => parts as ViewPart<Record<string, unknown>>[];
@@ -221,7 +221,7 @@ describe('every page open at once follows what is written', () => {
     });
 
     const [overview] = log.of('overview', 'overview') as { part: ViewPart<OverviewView> }[];
-    const [stats] = log.of('stats', 'stats') as { part: ViewPart<StatsView> }[];
+    const [stats] = log.of('stats', 'stats') as { part: ViewPart<StatsPage> }[];
     expect(overview.part).toHaveProperty('view');
     expect(stats.part).toHaveProperty('view');
     await expectReloaded();

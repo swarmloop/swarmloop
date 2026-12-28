@@ -20,7 +20,7 @@ Nothing sums those rows for a figure it shows or a limit it checks, and a start 
 A read only reads kept numbers and never counts call, step, loop, turn, event or document rows.
 The figures above one run are rows that the same writers add to: the quarter-hour rows (`figure_quarters`, one per UTC quarter hour and split of backlog, milestone, step, runtime, model and effort), the totals per scope (`figure_totals`: `all`, a backlog, a milestone, and a backlog's tasks with no milestone) and an epic's totals on its row (the `subtasks_` columns).
 The quarter rows serve what is cut by the day: the Stats charts and their ranges, and the Overview's days up to today.
-They serve Stats too: its totals, days, steps, models, efforts, agents, reasons, CI returns, limits, working time, requirements met and person messages.
+They serve Stats too: its totals, days, steps, models, efforts, agents, CI returns, limits and working time.
 A run's row also keeps the agents its visits ran on (`runs.runtimes`), added by the visit writer in the visit's transaction, so the agent split counts a run under every agent it ran on without reading a step row.
 A finished backlog planner turn adds one visit to its quarter row, added by the turn writer when the turn's finish is written and taken back with its spend when the turn finishes again, so the split by step counts the turn once.
 The figures of the backlogs and of their milestones read the runs' rows and the totals of their scopes, never a quarter row.
@@ -55,12 +55,13 @@ Runs done before are filled in at start, in small batches with a pause between t
 The backlog page and the estimate read the stored figures for a done run's merge request links, elapsed time, steps and waits; the run list does not read them.
 The estimate's table reads the newest finished runs of each kind once, at the first read, and then moves by each change of a done run the wait log sees: it takes the run into its kind's window, or out when it no longer counts, and never reads the database again.
 The step numbers are worked out again only when a run enters or leaves a window, and then the keeper works out the estimate of every run it follows again.
-The statistics read only kept numbers, through `FigureReads`: the quarter rows of their range, the runs' own rows (one row per run, for the runs table and its lists) and the server stall rows.
-Their medians are not worked out from those rows: `StatsRepository.mediansOf` reads them from one database statement over the runs created in the range, found by the index of the top-level runs by their creation time, and returns one row for the range, one for each local day and one for each kind of unit.
+The statistics read only kept numbers, through `FigureReads`: the quarter rows of their range and the server stall rows.
+The rows of All runs are read from the runs' own rows, one row per run, by an index.
+The Stats page's figures are not worked out from those rows: `StatsPageRepository` (`history/stats/page/repository.ts`) reads each period from one database statement over the runs created in it, found by the index of the top-level runs by their creation time, and returns one row for the period, one for each local day or hour and one for each kind of unit.
 That statement builds on the one definition of a median in SQL (`exactMedianSql` in `unit-sql.ts`) and on the SQL forms of a planned, a merged and a skipped run.
-A watched Stats answer holds what the database counted for a range in one `HeldRange`, and a live change drops it when a run that counts ended, moved or was taken back.
-For Stats a run counts as ended when its end time is written, because a run finishes with status done and no done time, and when a visit ends or a spend is written for a run its views show as done, because a visit end adds the active time and the returns of the run.
-The spend, the estimate or the state of a running run reads no median again.
+A watched Stats answer holds the figures of each period in `HeldPeriods` (`api/stats/page/held.ts`), one copy for each window and slot, and a change drops the copies of the windows that a run's times, state, merge or spend move.
+A run that ends (its end time is written, with or without a done time), moves or is taken back drops the copies its times fall in, and a visit end or a spend written for a run its views show as done does too, because a visit end adds the active time and the returns of the run.
+The spend, the estimate or the state of a running run reads no period again.
 `FigureReads` holds each ended local day of a viewer's offset as its quarter rows summed by split: a copy of `figure_quarters` for each database connection.
 It reads the database only for today and the days it does not hold.
 The commit of any transaction that adds to a quarter drops every held day with that quarter in it, in every offset held, and not before.
@@ -85,7 +86,7 @@ One writer, `moveSettledCount`, moves it in the transaction of the write that ch
 A read takes the counts by key, and no read counts the settled tasks.
 The first start and the last merge of the settled tasks of a backlog, a milestone and a status are one seek each into the index on that backlog, milestone, status and time, so no read goes over the units of every run.
 The latest merge of each backlog is one seek into the index of the merged top-level runs of that backlog and one read of the open tasks, so it goes over no settled task.
-The Stats medians of a range are worked out by the database in one grouped statement over the runs created in the range, one row per day or unit; the Overview reads no range.
+The Stats page's figures of a period are read by the database in one grouped statement over the runs created in the period, one row per day or hour and unit; the Overview reads no period.
 The backlog figures read the counts by status and the totals per milestone in one grouped read, and the task rows only of the open tasks and of the active milestones, found by the index of the open tasks and by the index on the milestone.
 A live change reads the settled tasks again only for the milestones, and the backlogs for their tasks of no milestone, that the runs it moved count in, and the shape of an active milestone only when a run of it moved.
 The milestone and the backlog of a run are found by its key and by the held task rows, so no live change counts every run.

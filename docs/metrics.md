@@ -51,7 +51,8 @@ A return is work sent back to implement, with the reason. swarmloop counts each 
 
 - On the **Overview**, **Sent back before main** lists the sources, the largest first: each check by its name, and each reviewer as "requirements reviewer", "code reviewer" or "behavior reviewer", and CI.
   One return can name several sources, so the bars can add up to more than the returns.
-- On the **Stats** page, **Returns** is the count and the kinds of return in the range; **Why work came back** lists the reasons, a CI return as **CI pipeline**; **Returns per run** shows how many runs went back once, twice and so on; and **First-pass rate** is the share of done runs that never went back.
+- On the **Stats** page, **Sent back** lists the returns of the period by who sent them (**Who**) or by check and CI job (**Checks** and **CI**), and a return can name several sources.
+- The tasks and epics cards of the **Stats** page show **Came back** and **Returns, median**.
 - The limits on returns are [MAX_RETURNS](configuration.md) for the checks and the reviewers and [MAX_PIPELINE_RETURNS](configuration.md) for CI.
   A loop that passes them stops in a wait for the planner, not in a failure.
   See [Returns and loops](../architecture/returns-and-loops.md).

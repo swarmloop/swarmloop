@@ -1,8 +1,5 @@
 import type { FlowView, StepView, VisitView } from '../contract/api';
-import { StatsReport } from '../api/stats/report';
-import { Clock } from '../core/clock';
-import { FigureReads } from '../history/kept-figures/figure-reads';
-import { StatsRepository } from '../history/stats/stats.repository';
+import { StatsPageReport } from '../api/stats/page/report';
 import type { TestApp } from './test-app';
 
 async function read<T>(app: TestApp, path: string): Promise<T> {
@@ -45,10 +42,7 @@ async function collect(app: TestApp, key: string): Promise<Record<string, unknow
   }
   return {
     overview: await read(app, '/overview'),
-    stats: await new StatsReport(app.app.get(FigureReads), app.app.get(StatsRepository), app.app.get(Clock)).report({
-      days: 30,
-      tz: 0,
-    }),
+    stats: await app.app.get(StatsPageReport).report({ range: '30d', tz: 0 }),
     run: { metrics: flow.metrics, steps },
   };
 }

@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { BacklogFiguresView } from '@contract/backlog/figures';
+import type { StatsRangeWord } from '@contract/views/stats';
 import { checksView } from './fixtures/checks-fixtures';
-import { statsView } from './fixtures/stats-fixtures';
+import { statsPageOf } from './fixtures/stats-answers';
 import { listedRuns } from './fixtures/listed-runs';
 import { overviewPictureView } from './fixtures/overview-picture';
 import { runsPage } from './fixtures/runs-page';
@@ -114,18 +115,18 @@ function checksAnswer(query: { backlog: string; tz: number } | null): string | n
   return `42${JSON.stringify(['checks', { ...query, part: { view: checksView() } }])}`;
 }
 
-/** The `stats` message that answers a `stats` query: the whole fixture report for the days asked, none for a client that asks no more. */
-function statsAnswer(query: { days: number } | null): string | null {
+/** The `stats` message that answers a `stats` query: the whole fixture page for the range asked, none for a client that asks no more. */
+function statsAnswer(query: { range: StatsRangeWord } | null): string | null {
   if (query === null) {
     return null;
   }
-  return `42${JSON.stringify(['stats', { days: query.days, part: { view: statsView() } }])}`;
+  return `42${JSON.stringify(['stats', { range: query.range, part: { view: statsPageOf(query.range) } }])}`;
 }
 
 /** The time zone offset the pages ask their `figures` read in: a part is sent for the read of the same offset. */
 let figuresTz = 0;
 
-/** The messages that answer an event: an `overview` query its view, a `runs` query list the whole page of each query, a `checks` query its view, a `stats` query its report; any other event none. */
+/** The messages that answer an event: an `overview` query its view, a `runs` query list the whole page of each query, a `checks` query its view, a `stats` query its page; any other event none. */
 function partsOf(event: EventPacket): string[] {
   if (event.name === 'runs') {
     return runsAnswers(event.args[0] as RunsQuery[]);
@@ -138,7 +139,7 @@ function partsOf(event: EventPacket): string[] {
     return view === null ? [] : [view];
   }
   if (event.name === 'stats') {
-    const view = statsAnswer(event.args[0] as { days: number } | null);
+    const view = statsAnswer(event.args[0] as { range: StatsRangeWord } | null);
     return view === null ? [] : [view];
   }
   if (event.name === 'checks') {

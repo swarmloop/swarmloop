@@ -90,8 +90,12 @@ export const overviewRequest = (tz: number): DashboardRequest => ({
   path: `/overview?tz=${tz}`,
 });
 
-export const statsRequest = (days: number, tz: number): DashboardRequest => ({
-  path: `/stats?days=${days}&tz=${tz}`,
+export const statsRequest = (range: string, tz: number): DashboardRequest => ({
+  path: `/stats?range=${range}&tz=${tz}`,
+});
+
+export const statsRunsRequest = (range: string, tz: number): DashboardRequest => ({
+  path: `/stats/runs?range=${range}&tz=${tz}`,
 });
 
 /** `stopRun`, `resumeRun` and `rebaseRun`: a POST with no body. */

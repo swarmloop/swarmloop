@@ -19,8 +19,8 @@ import { runPath } from '../../../lib/view-paths';
 import { dayMonth, hourLabel, hours, longDayLabel, usd } from '../format';
 import { ChartCard } from './card';
 
-type Sort = StatsRowsQuery['sort'];
-type Order = StatsRowsQuery['order'];
+export type Sort = StatsRowsQuery['sort'];
+export type Order = StatsRowsQuery['order'];
 
 const SHOWN = 10;
 /** The state each run status of the list reads as; a status not here is shown as it is. */

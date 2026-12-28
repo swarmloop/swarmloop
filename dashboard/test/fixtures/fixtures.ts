@@ -6,8 +6,6 @@ import type { RunState } from '@contract/states/run-state';
 import type { RawLogEvent, RawLogPage } from '@contract/readable-log/raw-page';
 import { visitKey } from '@contract/steps/visit-key';
 
-export { statsView } from './stats-fixtures';
-
 import { stepEvent } from './step-events';
 
 const at = '2026-01-01T00:00:00.000Z';

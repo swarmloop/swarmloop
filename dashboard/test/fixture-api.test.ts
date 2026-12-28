@@ -85,10 +85,15 @@ describe('the fixture API', () => {
     });
   });
 
-  it('answers the stats whatever the days and the time zone', async () => {
-    const { status, body } = await answer('/stats?days=7&tz=Europe%2FBerlin');
-    expect(status).toBe(200);
-    expect(body).toMatchObject({ totals: { runs: 4 } });
+  it('answers the stats page of the range asked, and its rows as the sort and the count ask', async () => {
+    const page = await answer('/stats?range=7d&tz=-60');
+    expect(page.status).toBe(200);
+    expect(page.body).toMatchObject({ range: '7d', compared: true });
+
+    const rows = await answer('/stats/runs?range=30d&tz=0&sort=cost&order=desc&all=true');
+    expect((rows.body as { rows: unknown[] }).rows.length).toBeGreaterThan(10);
+    const first = await answer('/stats/runs?range=30d&tz=0&sort=cost&order=desc&all=false');
+    expect((first.body as { rows: unknown[] }).rows).toHaveLength(10);
   });
 
   it('answers the Overview with the overview fixture whatever the time zone', async () => {

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { StatsFigure, StatsPage } from '@contract/views/stats';
-import { CHART, ChartTip, TipRow, useWidth } from '../../charts/chart-parts';
+import { CHART, ChartTip, TipRow, useWidth } from './chart-parts';
 import { dayMonth, hourLabel } from '../../format';
 import { FIGURES } from './figures';
 import { Bars, HEIGHT, PAD, XLabels, YAxis, axisValues, type AxisKind, type Scale } from './figure-chart-marks';

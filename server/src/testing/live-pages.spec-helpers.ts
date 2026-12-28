@@ -4,7 +4,7 @@ import type { BacklogSubtaskView } from '../contract/backlog/backlog';
 import type { BacklogChatView, BacklogItemsPart, LiveBacklog } from '../contract/backlog/chat';
 import type { ViewPart } from '../contract/views/live';
 import { applyListPart, applyViewPart } from '../contract/views/live-parts';
-import type { StatsView } from '../contract/views/stats';
+import type { StatsPage as StatsPageView } from '../contract/views/stats';
 import type { OverviewView } from '../contract/views/overview/period';
 import { BACKLOG, EPIC } from './live-pages-scenario.spec-helpers';
 import {
@@ -284,7 +284,7 @@ class ListPage extends OpenPage {
  */
 class StatsPage extends OpenPage {
   private readonly rows: HeldList;
-  private stats: StatsView | null = null;
+  private stats: StatsPageView | null = null;
 
   constructor(app: TestApp, sockets: Socket[]) {
     super(app, sockets);
@@ -294,13 +294,13 @@ class StatsPage extends OpenPage {
   async open(): Promise<void> {
     const socket = await newSocket(this.app, this.sockets);
     socket.on('runs', (entry: RunsEntry) => this.rows.onRuns(entry));
-    socket.on('stats', (entry: { part: ViewPart<StatsView> }) => {
+    socket.on('stats', (entry: { part: ViewPart<StatsPageView> }) => {
       this.stats = applyViewPart(this.stats, entry.part) ?? this.stats;
     });
     this.follow(socket);
     await connect(socket);
     await this.rows.watch(socket);
-    await askStats(socket, { days: 0, tz: TZ });
+    await askStats(socket, { range: 'all', tz: TZ });
   }
 
   held(): ShownStats | null {
@@ -314,7 +314,7 @@ class StatsPage extends OpenPage {
   override async reopen(): Promise<() => Promise<void>> {
     const answered = new Promise<void>((resolve) => this.socket.once('stats', () => resolve()));
     this.socket.once('connect', () => {
-      this.socket.emit('stats', { days: 0, tz: TZ });
+      this.socket.emit('stats', { range: 'all', tz: TZ });
       void this.rows.watch(this.socket);
     });
     await connect(this.socket);

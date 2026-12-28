@@ -119,6 +119,7 @@ describe('screens and design of the manifest', () => {
       ['runs', false],
       ['backlogs', false],
       ['run', false],
+      ['stats', false],
       ['stats-checks', false],
       ['settings', false],
     ]);
@@ -145,6 +146,7 @@ describe('screens and design of the manifest', () => {
       { name: 'runs', path: '/runs', sizes },
       { name: 'backlogs', path: '/backlogs/swarmloop', sizes },
       { name: 'run', path: '/runs/run-working', sizes },
+      { name: 'stats', path: '/stats', sizes },
       { name: 'stats-checks', path: '/stats/checks?in=swarmloop', sizes },
       { name: 'settings', path: '/settings', sizes },
     ]);

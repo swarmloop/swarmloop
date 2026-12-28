@@ -266,7 +266,8 @@ export async function readRecordedRoutes(
     await read(`run.${key}.events`, `/runs/${key}/events`);
     for (const id of callsOf[key]) await read(`run.${key}.call-${id}`, `/runs/${key}/calls/${id}/texts`);
   }
-  await read('stats', `/stats?days=0&tz=${TZ}`);
+  await read('stats', `/stats?range=all&tz=${TZ}`);
+  await read('stats-runs', `/stats/runs?range=all&all=true&tz=${TZ}`);
   return answers;
 }
 
@@ -462,8 +463,8 @@ export async function readFigureRoutes(app: TestApp): Promise<Record<string, unk
   await read('overview.week-ist', `/overview?tz=${IST_TZ}`);
   await read('backlog-figures', `/backlog-figures?tz=${FIGURES_TZ}`);
   await read('backlog-figures.ist', `/backlog-figures?tz=${IST_TZ}`);
-  await read('stats.all-ist', `/stats?days=0&tz=${IST_TZ}`);
-  await read('stats.week-ist', `/stats?days=7&tz=${IST_TZ}`);
+  await read('stats.all-ist', `/stats?range=all&tz=${IST_TZ}`);
+  await read('stats.week-ist', `/stats?range=7d&tz=${IST_TZ}`);
   await read('runs', '/runs?part=all&q=');
   await read('run.epic', `/runs/${EPIC}`);
   await read('run.subtask', `/runs/${REVIEWED_SUBTASK}`);
