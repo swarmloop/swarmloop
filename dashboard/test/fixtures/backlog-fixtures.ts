@@ -137,11 +137,6 @@ export function chatOf(view: BacklogView): BacklogChatView {
   return backlogChatView({ tasks: taskNamesOf(view) });
 }
 
-/** A backlog whose milestone M3 asks to run: it waits for a person to open it. */
-export function proposedMilestoneBacklog(name = 'shop'): BacklogView {
-  return backlogView({ name, milestones: [milestone({ status: 'proposed' })], tasks: [] });
-}
-
 /** What an opened task reads: its description, files and row. A task of the board gives its own description. */
 export function taskDetail(overrides: Partial<BacklogTaskDetail> = {}): BacklogTaskDetail {
   const slug = overrides.slug ?? 'pay-by-card';
@@ -158,14 +153,6 @@ export function taskDetail(overrides: Partial<BacklogTaskDetail> = {}): BacklogT
 /** A task as the chat and the task editor name it. */
 export function taskName(overrides: Partial<BacklogTaskName> = {}): BacklogTaskName {
   return { slug: 'pay-by-card', title: 'Pay by card', milestone: 3, status: 'running', runKey: null, ...overrides };
-}
-
-/** A backlog whose active milestone M3 has 6 tasks, 4 of them merged. */
-export function activeMilestoneBacklog(name = 'shop'): BacklogView {
-  const tasks = Array.from({ length: 6 }, (_, index) =>
-    task({ slug: `task-${index + 1}`, title: `Task ${index + 1}`, status: index < 4 ? 'merged' : 'running' }),
-  );
-  return backlogView({ name, milestones: [milestone({ status: 'active', title: 'Checkout' })], tasks });
 }
 
 /** A task of the board: it sits at `position` in milestone `milestone`, and has no run unless `runKey` is given. */

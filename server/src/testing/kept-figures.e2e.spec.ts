@@ -235,7 +235,7 @@ describe('the kept figures', () => {
 
     const answers = await readFigureRoutes(app);
 
-    expect(Object.keys(answers)).toHaveLength(14);
+    expect(Object.keys(answers)).toHaveLength(11);
     for (const [name, answer] of Object.entries(answers)) expectRecorded(`route.${name}`, answer);
   });
 

@@ -42,7 +42,7 @@ describe('InputRefusal', () => {
 
   it('answers a refused overview message naming the field', () => {
     const { sender } = answerTo(overviewMessage, { range: 'year', tz: 0 });
-    expect(sender).toEqual([['exception', { status: 400, message: '"range" must be one of [day, week, 30d, all]' }]]);
+    expect(sender).toEqual([['exception', { status: 400, message: '"range" is not allowed' }]]);
   });
 
   it('answers a missing overview message, and nothing for a message the door accepts', () => {

@@ -40,6 +40,8 @@ import { SubtaskClose } from '../api/run-commands/subtask-close';
 import { RunAnswersService } from '../api/run-commands/run-answers.service';
 import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { RunSubtaskCommandsService } from '../api/run-commands/run-subtask-commands.service';
+import { StatsPageReport } from '../api/stats/page/report';
+import { CheckNames } from '../api/stats/page/check-names';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { RunFiles } from '../api/files/run-files';
 import { RunListRows } from '../api/run-queries/run-list/rows';
@@ -88,6 +90,8 @@ export async function boot(
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), HistoryModule, LiveModule, AuthModule],
     providers: [
       RunQueriesService,
+      StatsPageReport,
+      CheckNames,
       RunFiles,
       QuestionHolds,
       QuestionPassOn,

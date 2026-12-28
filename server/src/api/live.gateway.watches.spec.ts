@@ -9,7 +9,6 @@ import { ContainerGate } from '../sandbox/containers/container-gate';
 import { LiveGateway } from './live.gateway';
 import {
   noBacklogLive,
-  noDone,
   noFacts,
   noPush,
   noStats,
@@ -42,7 +41,6 @@ function gatewayOf(
     rowsOf([{ key: 'run-1' }]) as unknown as RunListRows,
     new FakeClock(),
     noUsage(),
-    noDone(),
     noPush(),
     stats,
     noBacklogLive(),
@@ -135,8 +133,8 @@ describe('the watched reads of LiveGateway', () => {
     expect(await gateway.watchStep(client, [plan, code])).toEqual({ answered: true });
     expect(await gateway.watchReadiness(client, {})).toEqual({ answered: true });
     expect(await gateway.watch(client, 'run-1')).toEqual({ answered: true });
-    expect(await gateway.overview(client, { range: 'week', tz: 0 })).toEqual({ answered: true });
-    expect(await gateway.statsOf(client, { days: 7, tz: 0 })).toEqual({ answered: true });
+    expect(await gateway.overview(client, { tz: 0 })).toEqual({ answered: true });
+    expect(await gateway.statsOf(client, { range: '7d', tz: 0 })).toEqual({ answered: true });
   });
 
   it('acknowledges a Stats push that throws as not answered, and logs the error', async () => {
@@ -144,7 +142,7 @@ describe('the watched reads of LiveGateway', () => {
     try {
       const gateway = gatewayOf(new LiveWatches(), new LiveHub(), {}, undefined, statsThrowing(new Error('no stats')));
       const { client } = socketOf('a');
-      expect(await gateway.statsOf(client, { days: 7, tz: 0 })).toEqual({ answered: false });
+      expect(await gateway.statsOf(client, { range: '7d', tz: 0 })).toEqual({ answered: false });
       expect(logged).toHaveBeenCalledWith('no stats');
     } finally {
       logged.mockRestore();
@@ -164,7 +162,7 @@ describe('the watched reads of LiveGateway', () => {
     await backgroundWork.settled();
     expect(backgroundWork.left()).toEqual([]);
 
-    const statsAck = gateway.statsOf(client, { days: 7, tz: 0 });
+    const statsAck = gateway.statsOf(client, { range: '7d', tz: 0 });
     expect(backgroundWork.left()).toContain('LiveGateway');
     stats.release();
     expect(await statsAck).toEqual({ answered: true });

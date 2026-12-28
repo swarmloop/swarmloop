@@ -303,7 +303,7 @@ export async function beginStep(app: TestApp, key: string): Promise<void> {
   await storeRun(runs, run);
 }
 
-/** A run that belongs to no milestone: the one kind of finished run Done lately lists on its own. */
+/** A run that belongs to no milestone. */
 export const LOOSE_RUN = 'PROJ-900';
 
 /** A run of no backlog starts and finishes done, merged, in one write. */

@@ -1,14 +1,8 @@
 import type { EntityManager } from 'typeorm';
 import { installPostgresTypes } from '../../database/postgres-types';
 import { rows, write } from '../../database/raw-query';
-import {
-  addToParent,
-  PLANNER_STEP,
-  scopeOfRun,
-  scopesOf,
-  type Counts,
-  type ParentFigures,
-} from '../../kept-figures/figure-writes';
+import { PLANNER_STEP } from '../../../contract/steps/steps';
+import { addToParent, scopeOfRun, scopesOf, type Counts, type ParentFigures } from '../../kept-figures/figure-writes';
 import { backlogMessageMoments, personMoments } from '../../kept-figures/person-messages';
 import {
   addActiveVisit,

@@ -11,14 +11,14 @@ import { BacklogTurnEntity } from '../../history/backlog/planner.entities';
 import { LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entities';
 import { FigureReads } from '../../history/kept-figures/figure-reads';
 import { UnitReads } from '../../history/kept-figures/units/unit-reads';
-import { addToQuarter, NO_SPLIT, PLANNER_STEP } from '../../history/kept-figures/figure-writes';
+import { PLANNER_STEP } from '../../contract/steps/steps';
+import { addToQuarter, NO_SPLIT } from '../../history/kept-figures/figure-writes';
 import { addOutcomeChange } from '../../history/kept-figures/run-outcome';
 import { keepVisitFigures } from '../../history/kept-figures/visit-sums';
 import { taskFiguresOn } from '../../pipeline/backlog/queries.spec-helpers';
 import type { ReadinessItem } from '../../contract/views/readiness';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import type { ReadinessService } from '../../readiness/readiness.service';
-import { AllTimeFactsService } from './all-time-facts';
 import { OverviewService } from './overview.service';
 import { BacklogFacts, type BacklogFactsRead } from './scopes/backlog-facts';
 
@@ -247,11 +247,5 @@ export function backlogFactsOn(app: TestingModule, clock: Clock, readiness: Read
 export function overviewOn(app: TestingModule, readiness: ReadinessItem[] = []): OverviewService {
   const clock: Clock = new FakeClock(NOW);
   const facts = backlogFactsOn(app, clock, readiness);
-  return new OverviewService(
-    clock,
-    app.get(FigureReads),
-    app.get(UnitReads),
-    new AllTimeFactsService(app.get(FigureReads)),
-    facts,
-  );
+  return new OverviewService(clock, app.get(FigureReads), facts);
 }

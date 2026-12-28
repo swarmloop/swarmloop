@@ -133,5 +133,5 @@ The item shows only when there was a stall, as a warning: `The server stalled <n
 
 **On warn.**
 Give Docker more CPUs or memory in Docker itself, or set a lower `AGENTS_PARALLEL` or `CHECKS_PARALLEL` to bound them.
-The item links to the **Statistics** part of the Stats page, where each stall is shown.
+The item opens the Stats page with **Server stalls** chosen, where the stalls are counted by day or hour.
 Slow requests and live updates are also named in the server's log; see "Slow lines" in [Metrics](metrics.md#slow-lines).

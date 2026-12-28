@@ -10,7 +10,6 @@ import { LiveHub } from '../live/live.hub';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import {
   clientOf,
-  noDone,
   noPush,
   noBacklogLive,
   noFacts,
@@ -60,7 +59,6 @@ describe('LiveGateway', () => {
           rows as unknown as RunListRows,
           clock,
           usageOf([{ key: 'epic', tokens: 1, usd: 2, cpuPeak: 3, memPeak: 4 }]),
-          noDone(),
           noPush(),
           noStats(),
           noBacklogLive(),

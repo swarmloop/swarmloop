@@ -80,7 +80,7 @@ export default function HomePage(): ReactElement {
   const loaded = useLiveBridge((snapshot) => snapshot.loaded);
   // The same counts as the run list's switch, so a subtask is never counted on its own.
   const all = useLiveBridge((snapshot) => snapshot.counts.all);
-  const view = useOverview('all');
+  const view = useOverview();
   const { scope, milestone, setMilestone } = useScope(view?.scopes ?? []);
   const block = milestone?.block ?? scope?.all ?? null;
   const ready = view !== undefined;

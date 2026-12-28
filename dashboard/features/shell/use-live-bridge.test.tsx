@@ -3,8 +3,8 @@ import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { acknowledge, emitted, fakeSocket, receive } from '../../test/environment/fake-socket';
 import { flowView, runSummary } from '../../test/fixtures/fixtures';
-import { doneItem, overviewView } from '../../test/fixtures/overview-fixtures';
-import { statsView } from '../../test/fixtures/stats-fixtures';
+import { overviewView } from '../../test/fixtures/overview-fixtures';
+import { STATS_PAGE_30_DAYS } from '../../test/fixtures/stats-page-fixtures';
 import {
   LiveBridgeProvider,
   useBacklogEvents,
@@ -217,7 +217,6 @@ describe('useLiveBridge', () => {
       'flow',
       'log',
       'backlog',
-      'done',
       'overview',
       'step',
       'transcript',
@@ -366,20 +365,7 @@ describe('useLiveBridge', () => {
     expect(fakeSocket.listenerCount('usage')).toBe(0);
   });
 
-  it('holds the items of a done event, null before the first one', () => {
-    function Done() {
-      const done = useLiveBridge((snapshot) => snapshot.done);
-      return <p>{done === null ? 'no event' : done.map((item) => item.key).join(',')}</p>;
-    }
-    render(<Done />, { wrapper: LiveBridgeProvider });
-    expect(screen.getByText('no event')).toBeInTheDocument();
-
-    act(() => receive('done', { items: [doneItem(runSummary()), doneItem({ ...runSummary(), key: 'run-2' })] }));
-
-    expect(screen.getByText('run-1,run-2')).toBeInTheDocument();
-  });
-
-  it('sends overview with the range and time zone at once, again on a change and on every connect', () => {
+  it('sends overview with the time zone at once, again on a change and on every connect', () => {
     let watchOverview: ReturnType<typeof useLiveActions>['watchOverview'] = () => undefined;
     function Watcher() {
       watchOverview = useLiveActions().watchOverview;
@@ -387,15 +373,15 @@ describe('useLiveBridge', () => {
     }
     render(<Watcher />, { wrapper: LiveBridgeProvider });
 
-    act(() => watchOverview('week', -60));
-    expect(emitted).toHaveBeenLastCalledWith('overview', { range: 'week', tz: -60 });
+    act(() => watchOverview(-60));
+    expect(emitted).toHaveBeenLastCalledWith('overview', { tz: -60 });
 
-    act(() => watchOverview('day', -60));
-    expect(emitted).toHaveBeenLastCalledWith('overview', { range: 'day', tz: -60 });
+    act(() => watchOverview(-120));
+    expect(emitted).toHaveBeenLastCalledWith('overview', { tz: -120 });
 
     emitted.mockClear();
     act(() => receive('connect'));
-    expect(emitted).toHaveBeenCalledWith('overview', { range: 'day', tz: -60 });
+    expect(emitted).toHaveBeenCalledWith('overview', { tz: -120 });
   });
 
   it('tells the server that no overview is shown any more, and asks for none on the next connect', () => {
@@ -405,7 +391,7 @@ describe('useLiveBridge', () => {
       return null;
     }
     render(<Watcher />, { wrapper: LiveBridgeProvider });
-    act(() => actions?.watchOverview('week', -60));
+    act(() => actions?.watchOverview(-60));
 
     act(() => actions?.unwatchOverview());
     expect(emitted).toHaveBeenLastCalledWith('overview', null);
@@ -424,57 +410,33 @@ describe('useLiveBridge', () => {
   it('holds the view of an overview event, null before the first one', () => {
     function Overview() {
       const view = useLiveBridge((snapshot) => snapshot.overview);
-      return <p>{view === null ? 'no event' : `range ${view.range}`}</p>;
+      return <p>{view === null ? 'no event' : `scopes ${view.scopes.length}`}</p>;
     }
     render(<Overview />, { wrapper: LiveBridgeProvider });
     expect(screen.getByText('no event')).toBeInTheDocument();
 
-    act(() => receive('overview', { range: 'day', part: { view: { ...overviewView(), range: 'day' } } }));
+    act(() => receive('overview', { part: { view: overviewView() } }));
 
-    expect(screen.getByText('range day')).toBeInTheDocument();
+    expect(screen.getByText(`scopes ${overviewView().scopes.length}`)).toBeInTheDocument();
   });
 });
 
 describe('useLiveBridge parts', () => {
-  it('applies a done part to the held items: the whole list first, then only the changed items, the gone keys and the order', () => {
-    function Done() {
-      const done = useLiveBridge((snapshot) => snapshot.done);
-      return <p>{done === null ? 'no event' : done.map((item) => `${item.key}:${item.title}`).join(',')}</p>;
-    }
-    render(<Done />, { wrapper: LiveBridgeProvider });
-    const first = doneItem(runSummary());
-    const second = { ...doneItem({ ...runSummary(), key: 'run-2' }), title: 'Two' };
-    act(() => receive('done', { changed: [second], removed: [], order: ['run-2'] }));
-    expect(screen.getByText('no event')).toBeInTheDocument();
-
-    act(() => receive('done', { items: [{ ...first, title: 'One' }, second] }));
-    expect(screen.getByText('run-1:One,run-2:Two')).toBeInTheDocument();
-
-    act(() =>
-      receive('done', {
-        changed: [{ ...second, title: 'Two again' }],
-        removed: ['run-1'],
-        order: ['run-2'],
-      }),
-    );
-    expect(screen.getByText('run-2:Two again')).toBeInTheDocument();
-  });
-
   it('applies an overview part to the held view: the whole view first, then only the changed keys', () => {
     function Overview() {
       const view = useLiveBridge((snapshot) => snapshot.overview);
-      return <p>{view === null ? 'no event' : `${view.range} ${view.milestones.length}`}</p>;
+      return <p>{view === null ? 'no event' : `scopes ${view.scopes.length}`}</p>;
     }
     render(<Overview />, { wrapper: LiveBridgeProvider });
-    act(() => receive('overview', { range: 'week', part: { changed: { range: 'day' }, removed: [] } }));
+    act(() => receive('overview', { part: { changed: { scopes: [] }, removed: [] } }));
     expect(screen.getByText('no event')).toBeInTheDocument();
 
     const whole = overviewView();
-    act(() => receive('overview', { range: 'week', part: { view: { ...whole, range: 'week' } } }));
-    expect(screen.getByText(`week ${whole.milestones.length}`)).toBeInTheDocument();
+    act(() => receive('overview', { part: { view: whole } }));
+    expect(screen.getByText(`scopes ${whole.scopes.length}`)).toBeInTheDocument();
 
-    act(() => receive('overview', { range: 'day', part: { changed: { range: 'day', milestones: [] }, removed: [] } }));
-    expect(screen.getByText('day 0')).toBeInTheDocument();
+    act(() => receive('overview', { part: { changed: { scopes: [] }, removed: [] } }));
+    expect(screen.getByText('scopes 0')).toBeInTheDocument();
   });
 
   it('applies a stats part to the held report: the whole view first, then only the changed keys', () => {
@@ -485,14 +447,14 @@ describe('useLiveBridge parts', () => {
     render(<Stats />, { wrapper: LiveBridgeProvider });
     expect(screen.getByText('no event')).toBeInTheDocument();
 
-    act(() => receive('stats', { days: 7, part: { view: statsView({ to: '2026-11-10' }) } }));
+    act(() => receive('stats', { range: '7d', part: { view: { ...STATS_PAGE_30_DAYS, to: '2026-11-10' } } }));
     expect(screen.getByText('to 2026-11-10')).toBeInTheDocument();
 
-    act(() => receive('stats', { days: 30, part: { changed: { to: '2026-11-11' }, removed: [] } }));
+    act(() => receive('stats', { range: '7d', part: { changed: { to: '2026-11-11' }, removed: [] } }));
     expect(screen.getByText('to 2026-11-11')).toBeInTheDocument();
   });
 
-  it('sends stats with the days and time zone at once and on every connect, and asks for none after unwatchStats', () => {
+  it('sends stats with the range and time zone at once and on every connect, and asks for none after unwatchStats', () => {
     let actions: ReturnType<typeof useLiveActions> | undefined;
     function Watcher() {
       actions = useLiveActions();
@@ -502,12 +464,12 @@ describe('useLiveBridge parts', () => {
     act(() => receive('connect'));
     expect(emitted).not.toHaveBeenCalledWith('stats', expect.anything());
 
-    act(() => actions?.watchStats(7, -60));
-    expect(emitted).toHaveBeenLastCalledWith('stats', { days: 7, tz: -60 });
+    act(() => actions?.watchStats('7d', -60));
+    expect(emitted).toHaveBeenLastCalledWith('stats', { range: '7d', tz: -60 });
 
     emitted.mockClear();
     act(() => receive('connect'));
-    expect(emitted).toHaveBeenCalledWith('stats', { days: 7, tz: -60 });
+    expect(emitted).toHaveBeenCalledWith('stats', { range: '7d', tz: -60 });
 
     act(() => actions?.unwatchStats());
     expect(emitted).toHaveBeenLastCalledWith('stats', null);

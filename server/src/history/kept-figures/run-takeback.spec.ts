@@ -115,8 +115,8 @@ async function kept(data: DataSource): Promise<unknown> {
   const quarters = await data.query<Record<string, unknown>[]>('SELECT * FROM figure_quarters ORDER BY id');
   const totals = await data.query<Record<string, unknown>[]>('SELECT * FROM figure_totals ORDER BY scope');
   const columns = await data.query<Record<string, unknown>[]>(
-    `SELECT key, spent_usd, tokens, returns, active_ms, subtasks_usd, subtasks_tokens, subtasks_returns, subtasks_active_ms
-     FROM runs WHERE key IN ('epic', 'kept-sub') ORDER BY key`,
+    `SELECT key, spent_usd, tokens, returns, active_ms, subtasks_usd, subtasks_tokens, subtasks_returns, subtasks_active_ms,
+       subtasks_shell_edits FROM runs WHERE key IN ('epic', 'kept-sub') ORDER BY key`,
   );
   const keys = ['at', 'backlog_id', 'milestone_id', 'step', 'runtime', 'model', 'effort', 'scope', 'priciest_epic_key'];
   const plain = (row: Record<string, unknown>) =>
@@ -155,6 +155,36 @@ describe('takeBackRun', () => {
       await removal.remove(family.goneChild as RunEntity);
       await removal.remove(family.goneTop as RunEntity);
       expect(await priciest()).toEqual([{ priciest_epic_key: 'epic' }]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps the shell edits of a part on its epic, and takes them back with the part', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const epic = await data.getRepository(RunEntity).save(runRow('epic'));
+      const part = await data.getRepository(RunEntity).save(runRow('part', { parentRunId: epic.id }));
+      await data.transaction((manager) =>
+        insertVisit(
+          tablesOf(manager),
+          db.app.get(AgentCallRepository),
+          db.app.get(DocumentRepository),
+          db.app.get(KeptNeedsRepository),
+          part,
+          { ...repositoryVisit(), document: null, step: 'implement', shellEdits: 5, callIds: [] },
+          null,
+        ),
+      );
+      const subtasksShellEdits = () =>
+        data.query<{ subtasks_shell_edits: number }[]>(`SELECT subtasks_shell_edits FROM runs WHERE id = $1`, [
+          epic.id,
+        ]);
+      expect(await subtasksShellEdits()).toEqual([{ subtasks_shell_edits: 5 }]);
+
+      await db.app.get(RunRemoval).remove(part);
+      expect(await subtasksShellEdits()).toEqual([{ subtasks_shell_edits: 0 }]);
     } finally {
       await db.close();
     }

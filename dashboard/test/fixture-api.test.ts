@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { OverviewView } from '@contract/api';
-import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { RunsPage } from '@contract/views/run-list';
 import type { ReadinessView } from '@contract/views/readiness';
 import type { BacklogSubtaskView, BacklogTaskDetail, BacklogTaskName, BacklogView } from '@contract/backlog/backlog';
@@ -86,23 +85,25 @@ describe('the fixture API', () => {
     });
   });
 
-  it('answers the stats whatever the days and the time zone', async () => {
-    const { status, body } = await answer('/stats?days=7&tz=Europe%2FBerlin');
-    expect(status).toBe(200);
-    expect(body).toMatchObject({ totals: { runs: 4 } });
+  it('answers the stats page of the range asked, and its rows as the sort and the count ask', async () => {
+    const page = await answer('/stats?range=7d&tz=-60');
+    expect(page.status).toBe(200);
+    expect(page.body).toMatchObject({ range: '7d', compared: true });
+
+    const rows = await answer('/stats/runs?range=30d&tz=0&sort=cost&order=desc&all=true');
+    expect((rows.body as { rows: unknown[] }).rows.length).toBeGreaterThan(10);
+    const first = await answer('/stats/runs?range=30d&tz=0&sort=cost&order=desc&all=false');
+    expect((first.body as { rows: unknown[] }).rows).toHaveLength(10);
   });
 
-  it('answers the Overview with the overview fixture whatever the range', async () => {
-    const { status, body } = await answer('/overview?range=week&tz=-60');
+  it('answers the Overview with the overview fixture whatever the time zone', async () => {
+    const { status, body } = await answer('/overview?tz=-60');
     expect(status).toBe(200);
-    const view = body as OverviewView;
-    expect(view.period.buckets).toHaveLength(7);
-    expect(view.returns.some((source) => source.retired)).toBe(true);
-    expect(Object.keys(view.money)).toEqual(['reviewers', 'code', 'planning', 'backlogPlanner']);
+    expect(Object.keys(body as OverviewView)).toEqual(['scopes']);
   });
 
   it('answers the Overview scopes shaped as the approved picture', async () => {
-    const { scopes } = (await answer('/overview?range=week&tz=-60')).body as OverviewView;
+    const { scopes } = (await answer('/overview?tz=-60')).body as OverviewView;
     expect(scopes.map((scope) => [scope.backlog, scope.activePercent])).toEqual([
       ['inshop-crm-legacy-rewrite', 45],
       ['swarmloop', 85],
@@ -145,11 +146,12 @@ describe('the fixture API', () => {
       ...LISTED_BACKLOG_NAMES,
     ]);
     for (const entry of figures.backlogs.slice(0, 2)) {
-      expect(entry.active).toMatchObject({ merged: 10, running: 4, total: 22, cost: { usd: 143.96 } });
+      expect(entry.scope.milestones[0]?.block).toMatchObject({
+        tasks: { merged: 10, running: 4, total: 22 },
+        money: { total: { usd: 143.96 } },
+      });
       expect(entry.scope.milestones[0]?.title).toBe('Record what the legacy system does');
     }
-    const done = (await answer('/overview/done')).body as DoneLatelyItem[];
-    expect(done.map((item) => item.key)).toEqual(['run-merged']);
     const readiness = (await answer('/readiness')).body as ReadinessView;
     expect(readiness.items.every((item) => item.status === 'ok')).toBe(true);
     expect((await answer('/auth/me')).body).toMatchObject({ user: 'fixture' });
@@ -212,7 +214,7 @@ describe('the fixture API', () => {
     expect(running.map((line) => line.status)).toEqual(['running', 'running']);
   });
 
-  it('answers the flow of the finished run that Done lately opens, and the pictures of the run page', async () => {
+  it('answers the flow of the finished run, and the pictures of the run page', async () => {
     const flow = await answer('/runs/run-merged');
     expect(flow.status).toBe(200);
     expect(flow.body).toMatchObject({ key: 'run-merged' });

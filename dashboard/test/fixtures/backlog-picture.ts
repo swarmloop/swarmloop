@@ -1,6 +1,6 @@
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogFigures } from '@contract/backlog/figures';
-import type { OverviewMilestone, OverviewScope } from '@contract/api';
+import type { OverviewScope } from '@contract/api';
 import { boardBacklog } from './backlog-fixtures';
 import { PICTURE_COST, PICTURE_GOAL, pictureScopes } from './overview-picture';
 
@@ -57,15 +57,13 @@ export function pictureBacklog(name: string): BacklogView {
 /** The figures of a backlog that shows the picture: working, the active milestone at 45% with its cost. */
 export function pictureFigures(template: BacklogFigures, name: string): BacklogFigures {
   const [scope] = pictureScopes();
-  if (scope === undefined || template.active === null) return template;
-  const active: OverviewMilestone = { ...template.active, backlog: name, cost: PICTURE_COST };
+  if (scope === undefined) return template;
   return {
     ...template,
     backlog: name,
     scope: { ...scope, backlog: name, milestones: oneTaskQueued(scope) },
     proposed: [],
     shown: 1,
-    active,
   };
 }
 

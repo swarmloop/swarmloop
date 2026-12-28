@@ -1,8 +1,7 @@
 import type { Socket } from 'socket.io-client';
 import type { DatabaseMeter, Measure } from '../api/database-meter.spec-helpers';
-import type { ListPart, ViewPart } from '../contract/views/live';
-import { applyListPart, applyViewPart } from '../contract/views/live-parts';
-import type { DoneLatelyItem } from '../contract/views/overview/done';
+import type { ViewPart } from '../contract/views/live';
+import { applyViewPart } from '../contract/views/live-parts';
 import { published } from './live-clients.spec-helpers';
 import type { TestApp } from './test-app';
 
@@ -48,24 +47,6 @@ export function repeatedParts(
       if (JSON.stringify(view?.[name]) === JSON.stringify(value)) found.push(`${name} unchanged`);
     }
     view = applyViewPart(view, part) ?? view;
-  }
-  return found;
-}
-
-/** The items of a Done lately list that its messages send again though they did not change; a whole list after the first is one too. */
-export function repeatedItems(first: DoneLatelyItem[], parts: ListPart<DoneLatelyItem>[]): string[] {
-  const found: string[] = [];
-  let items = first;
-  for (const part of parts) {
-    if ('items' in part) {
-      found.push('a whole list');
-    } else if ('changed' in part) {
-      const held = new Map(items.map((item) => [item.key, JSON.stringify(item)]));
-      for (const item of part.changed) {
-        if (held.get(item.key) === JSON.stringify(item)) found.push(`${item.key} unchanged`);
-      }
-    }
-    items = applyListPart(items, part, (item) => item.key) ?? items;
   }
   return found;
 }

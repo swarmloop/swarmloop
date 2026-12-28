@@ -17,8 +17,8 @@ import { PlanChatService } from '../api/backlogs/plan-chat.service';
 import { WatchedPages } from './live-pages-scenario.files.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
 import type { LiveBacklog } from '../contract/backlog/chat';
-import type { ListPart, ViewPart } from '../contract/views/live';
-import type { StatsView } from '../contract/views/stats';
+import type { ViewPart } from '../contract/views/live';
+import type { StatsPage } from '../contract/views/stats';
 import type { OverviewView } from '../contract/views/overview/period';
 import { fakeBatchTimer, pass } from './live-clients.spec-helpers';
 import {
@@ -28,7 +28,6 @@ import {
   EPIC,
   finishLooseRun,
   finishRun,
-  LOOSE_RUN,
   RUNNING_RUN,
   pauseBacklog,
   plannerTurn,
@@ -36,15 +35,15 @@ import {
   type Scenario,
 } from './live-pages-scenario.spec-helpers';
 import { firstLoadsHold } from './first-loads-hold.spec-helpers';
-import { EventLog, repeatedItems, repeatedParts, serverStatements } from './live-pages-events.spec-helpers';
+import { EventLog, repeatedParts, serverStatements } from './live-pages-events.spec-helpers';
 import { LivePages } from './live-pages.spec-helpers';
 import { firstLoads, fakeHour, hourOfChanges, meterOf, UpdateTimes } from './page-load.spec-helpers';
 import { grownHourBytes, printNumbers } from './page-load-print.spec-helpers';
-import type { ShownDone, ShownStats } from './shown-views.spec-helpers';
+import type { ShownStats } from './shown-views.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
 
 /**
- * Every page open at once, as a person has them: the backlog page, the backlogs list, the Overview, Stats, Done lately,
+ * Every page open at once, as a person has them: the backlog page, the backlogs list, the Overview, Stats,
  * the run list and a watched epic. A planner turn, a person's edit and pause, a subtask's step and finished runs reach
  * each of them in the parts they change, and every page ends as a reload shows it.
  */
@@ -104,7 +103,7 @@ describe('every page open at once follows what is written', () => {
 
     const held = await firstLoadsHold(app);
 
-    expect(Object.keys(held).sort()).toEqual(['active', 'all', 'backlog', 'chat', 'done', 'list'].sort());
+    expect(Object.keys(held).sort()).toEqual(['active', 'all', 'backlog', 'chat', 'list'].sort());
     for (const [name, found] of Object.entries(held)) {
       expect({ name, found }).toEqual({ name, found: [] });
     }
@@ -164,18 +163,18 @@ describe('every page open at once follows what is written', () => {
     await app.settled();
     await pass();
 
-    // The epic is marked an epic, as its split marks it: the measured count is five document statements for this change.
-    // It was seven before the epic page read the latest documents of the epic and of its tasks in one statement, and
-    // one when the scenario's epic was not marked, which is not the shape a real epic has; the split of which
-    // statement reads what is not broken down here.
-    expect(statements.filter((source) => /documents/.test(source))).toHaveLength(5);
+    // The epic is marked an epic, as its split marks it: the measured count is four document statements for this change.
+    // It was seven before the epic page read the latest documents of the epic and of its tasks in one statement, five
+    // before the Stats answer of the page became the one period answer, and one when the scenario's epic was not marked,
+    // which is not the shape a real epic has; the split of which statement reads what is not broken down here.
+    expect(statements.filter((source) => /documents/.test(source))).toHaveLength(4);
     expect(log.of('epic', 'flow')).toHaveLength(1);
     for (const page of ['active', 'all']) expect(expectOneMessageEachQuery(page)).toBeDefined();
     expect(log.of('epic', 'runs')).toEqual([]);
     await expectReloaded();
   });
 
-  it('sends a finished run to the run list, Stats and Done lately in one event each', async () => {
+  it('sends a finished run to the run list and Stats in one event each', async () => {
     await openPages();
     log.clear();
 
@@ -184,15 +183,12 @@ describe('every page open at once follows what is written', () => {
     expect(expectOneMessageEachQuery('all')).toBeDefined();
     expect(expectOneMessageEachQuery('active')).toBeUndefined();
     expect(log.of('stats', 'stats')).toHaveLength(1);
-    const done = log.of('done', 'done') as Extract<ListPart<{ key: string }>, { changed: unknown }>[];
-    expect(done).toHaveLength(1);
-    expect(done[0].changed.map((item) => item.key)).toEqual([LOOSE_RUN]);
     await expectReloaded();
   });
 
-  it('holds in every live Overview, Stats and Done lately message only the parts that changed', async () => {
+  it('holds in every live Overview and Stats message only the parts that changed', async () => {
     await openPages();
-    const started = pages.held() as { overview: OverviewView; stats: ShownStats; done: ShownDone };
+    const started = pages.held() as { overview: OverviewView; stats: ShownStats };
     log.clear();
 
     await written(() => plannerTurn(app, scenario));
@@ -203,19 +199,16 @@ describe('every page open at once follows what is written', () => {
     await written(() => finishLooseRun(app));
 
     const overview = (log.of('overview', 'overview') as { part: ViewPart<OverviewView> }[]).map(({ part }) => part);
-    const stats = (log.of('stats', 'stats') as { part: ViewPart<StatsView> }[]).map(({ part }) => part);
-    const done = log.of('done', 'done') as ListPart<ShownDone['items'][number]>[];
+    const stats = (log.of('stats', 'stats') as { part: ViewPart<StatsPage> }[]).map(({ part }) => part);
     expect(overview.length).toBeGreaterThan(0);
     expect(stats.length).toBeGreaterThan(0);
-    expect(done.length).toBeGreaterThan(0);
     const asViews = (parts: unknown[]) => parts as ViewPart<Record<string, unknown>>[];
     expect(repeatedParts(started.overview as never, asViews(overview))).toEqual([]);
     expect(repeatedParts(started.stats.stats as never, asViews(stats))).toEqual([]);
-    expect(repeatedItems(started.done.items, done)).toEqual([]);
     await expectReloaded();
   });
 
-  it('sends the whole Overview, Stats and Done lately first after a reconnect, and shows what a reload shows', async () => {
+  it('sends the whole Overview and Stats first after a reconnect, and shows what a reload shows', async () => {
     await openPages();
     log.clear();
 
@@ -228,11 +221,9 @@ describe('every page open at once follows what is written', () => {
     });
 
     const [overview] = log.of('overview', 'overview') as { part: ViewPart<OverviewView> }[];
-    const [stats] = log.of('stats', 'stats') as { part: ViewPart<StatsView> }[];
-    const [done] = log.of('done', 'done') as ListPart<unknown>[];
+    const [stats] = log.of('stats', 'stats') as { part: ViewPart<StatsPage> }[];
     expect(overview.part).toHaveProperty('view');
     expect(stats.part).toHaveProperty('view');
-    expect(done).toHaveProperty('items');
     await expectReloaded();
   });
 

@@ -26,16 +26,14 @@ import { BacklogFiguresController } from '../api/backlogs/backlog-figures.contro
 import { BacklogFiguresService } from '../api/backlogs/backlog-figures.service';
 import { PlannerRunCommands } from '../api/run-commands/planner-run-commands';
 import { PlanChatService } from '../api/backlogs/plan-chat.service';
-import { DoneLatelyController } from '../api/done-lately/done-lately.controller';
-import { DoneFigures } from '../api/done-lately/done-figures';
-import { DoneLatelyService } from '../api/done-lately/done-lately.service';
+import { DoneFigures } from '../api/overview/done-figures';
 import { LivePush } from '../api/overview/live-push';
-import { AllTimeFactsService } from '../api/overview/all-time-facts';
 import { BacklogChatController } from '../api/backlogs/backlog-chat.controller';
 import { BacklogsController } from '../api/backlogs/backlogs.controller';
 import { StatsController } from '../api/stats/stats.controller';
 import { StatsPush } from '../api/stats/push';
-import { StatsReport } from '../api/stats/report';
+import { StatsPageReport } from '../api/stats/page/report';
+import { CheckNames } from '../api/stats/page/check-names';
 import { OverviewController } from '../api/overview/overview.controller';
 import { OverviewService } from '../api/overview/overview.service';
 import { BacklogFacts } from '../api/overview/scopes/backlog-facts';
@@ -117,7 +115,6 @@ const MOUNTED: Type[] = [
   ServerController,
   RunsController,
   ReadinessController,
-  DoneLatelyController,
   OverviewController,
   BacklogsController,
   BacklogChatController,
@@ -140,14 +137,13 @@ const PROVIDED: Provider[] = [
   PlannerRunCommands,
   BacklogChatService,
   CommandHandlers,
-  DoneLatelyService,
   DoneFigures,
-  AllTimeFactsService,
   OverviewService,
   BacklogFiguresService,
   BacklogFacts,
   LivePush,
-  StatsReport,
+  StatsPageReport,
+  CheckNames,
   StatsPush,
   BacklogBriefs,
   BacklogLive,
