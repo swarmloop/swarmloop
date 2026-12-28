@@ -6,6 +6,7 @@
   "currentStep": "implement",
   "delivery": [],
   "dependsOn": [],
+  "epicBacklog": "swarmloop",
   "files": {
     "attachments": [],
     "checkFiles": [],

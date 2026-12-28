@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { SUBTASK_WAIT_CODES } from '../../contract/reasons/error-codes';
 import { storedState } from '../../history/run-state';
 import type { RunEntity } from '../../history/entities';
+import { fingerprintOf } from '../../history/runs/subtasks/fingerprint';
 import { readyTasks, runWaitNote, settled, withStatuses, type Subtask } from '../../contract/steps/subtask';
 import type { StepName } from '../../contract/steps/steps';
 import { EpicPlaces } from '../shared/epics/epic-places';
@@ -91,19 +92,27 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
       places,
       flows: this.flows,
       visits: this.visits,
+      runs: this.runs,
+      chat: conversation?.chat,
     });
   }
 
   override async execute(key: string, options: StepOptions = {}, snapshot?: StepSnapshot): Promise<PipelineResult> {
     const parent = await this.runs.findRun(key);
-    if (parent && (await this.quiet(parent))) {
-      await this.runs.recordSubtaskFingerprint(parent, await this.runs.subtaskFingerprint(parent));
+    // The one read of the epic's subtask lines for this start: the fingerprint and the pass both take them from here.
+    const lines = parent ? await this.runs.childLines(parent) : null;
+    if (parent && lines && (await this.quiet(parent))) {
+      await this.runs.recordSubtaskFingerprint(parent, fingerprintOf(lines));
       return { exitCode: 0, message: `${key} has nothing new` };
     }
     // Taken before the pass reads the subtasks: a subtask that changes during the pass, whose resume is a no-op,
     // still differs from it, so the timer starts the pass that sees it.
-    const seen = parent ? await this.runs.subtaskFingerprint(parent) : null;
-    const result = await super.execute(key, { ...options, runner: 'split' }, snapshot);
+    const seen = lines ? fingerprintOf(lines) : null;
+    const result = await super.execute(
+      key,
+      { ...options, runner: 'split', subtaskLines: lines ?? undefined },
+      snapshot,
+    );
     if (parent && seen !== null) await this.runs.recordSubtaskFingerprint(parent, seen);
     return result;
   }
