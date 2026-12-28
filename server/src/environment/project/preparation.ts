@@ -44,7 +44,7 @@ export interface EnvironmentDeps {
     SandboxService,
     'run' | 'spawn' | 'kill' | 'withDaemonPaths' | 'stats' | 'machine' | 'holdCores' | 'rendererContainer' | 'room'
   >;
-  documents: Pick<DocumentRepository, 'latestBody' | 'putDocument'>;
+  documents: Pick<DocumentRepository, 'latestBody' | 'putDocument' | 'documentsOfKinds'>;
   commands: Pick<CheckCommandRepository, 'add' | 'save'>;
   checkouts: Pick<CheckoutRepository, 'originOf'>;
   live?: Pick<LiveHub, 'log' | 'changed'>;

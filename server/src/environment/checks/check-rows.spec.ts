@@ -2,7 +2,8 @@ import type { CheckCommandEntity, RunEntity } from '../../history/entities';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { commitFiles, makeRepo, runGit, writeFiles } from '../../git/repo.spec-helpers';
 import type { CheckEntry } from '../image/manifest-types';
-import type { EnvironmentInput, FailedCommand, PreparedEnvironment } from '../project/types';
+import type { EnvironmentInput, PreparedEnvironment } from '../project/types';
+import type { WaitsFor } from './pipeline-named';
 import { checkRun } from '../project/config';
 import { visitStart, type CommandPass, type VisitStart } from './check-passes';
 import { addCheckRows } from './check-rows';
@@ -15,7 +16,7 @@ function setup(
   files: Record<string, string>,
   moved?: Record<string, string>,
   config: { checks?: CheckEntry[]; docs?: string[] } = {},
-  named: FailedCommand[] = [],
+  waits: WaitsFor = () => false,
 ) {
   const repo = makeRepo({
     'README.md': 'x\n',
@@ -59,7 +60,7 @@ function setup(
       input: { ...input, stateLooks },
       mount,
       prepared,
-      named,
+      waits,
       skipped: false,
       offset: 0,
       start,
@@ -148,10 +149,10 @@ describe('a change under docs', () => {
   });
 });
 
-describe('a command the last return named', () => {
+describe('a waiting command, named by a failed pipeline and not passed since', () => {
   it('runs, though the change does not touch its paths', async () => {
-    const named = [{ repo: 'web', command: 'npx e2e run', tail: 'failed' }];
-    const { rows } = setup({ 'api/main.ts': 'b\n' }, undefined, {}, named);
+    const waits: WaitsFor = (repo, command) => repo === 'web' && command === 'npx e2e run';
+    const { rows } = setup({ 'api/main.ts': 'b\n' }, undefined, {}, waits);
     expect((await rows()).rows.map((row) => row.command)).toEqual(['npx e2e run', 'npm test api']);
   });
 });
