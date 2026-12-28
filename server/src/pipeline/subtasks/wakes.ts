@@ -85,7 +85,12 @@ export class SubtaskWakes {
   async removeAll(parent: RunEntity, keep: ReadonlySet<string> = new Set()): Promise<void> {
     for (const child of await this.runs.childLines(parent)) {
       if (child.taskId && keep.has(child.taskId)) continue;
-      await this.commands.submit('remove', child.key, {});
+      try {
+        await this.commands.submit('remove', child.key, {});
+      } catch (error) {
+        // A part that is already gone is removed; a part that still exists keeps its failure.
+        if (await this.runs.findRun(child.key)) throw error;
+      }
     }
   }
 

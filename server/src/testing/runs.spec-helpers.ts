@@ -69,6 +69,7 @@ export async function boot(
     startDetached: jest.Mock;
     stop?: jest.Mock;
     replay?: jest.Mock;
+    interrupt?: jest.Mock;
     claimed?: (key: string) => boolean;
   } = {
     startDetached: jest.fn(),
@@ -132,7 +133,14 @@ export async function boot(
       { provide: WorkspaceGuard, useValue: { ensureForRequest: async () => undefined } },
       { provide: RunRebaseEnvironment, useExisting: EnvironmentService },
       { provide: EnvironmentService, useValue: { refreshAfterRebase: jest.fn().mockResolvedValue(undefined) } },
-      { provide: PipelineService, useValue: { claimed: () => false, ...pipeline } },
+      {
+        provide: PipelineService,
+        useValue: {
+          claimed: () => false,
+          interrupt: async () => ({ kind: 'left', hold: { stopped: () => false, release: () => undefined } }),
+          ...pipeline,
+        },
+      },
       {
         provide: StepRegistry,
         useValue: {

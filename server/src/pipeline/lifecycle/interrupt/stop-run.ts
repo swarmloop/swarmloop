@@ -52,11 +52,12 @@ export class StopInterrupt {
     if (!this.drives.claimed(key) && run.status !== 'running' && !this.runStop.halted(key)) {
       return run.status === 'done' ? { kind: 'done' } : { kind: 'stopped' };
     }
-    const stopped = await this.running.stopRunning(key, run, { by });
-    if (stopped) {
-      return stopped;
-    }
-    return this.storeLeft(key, by);
+    // An interrupt that comes meanwhile waits until the Stop's last write has landed.
+    return this.running.whileStopping(key, async () => {
+      const stopped = await this.running.stopRunning(key, run, { by });
+      if (stopped) return stopped;
+      return this.storeLeft(key, by);
+    });
   }
 
   /**

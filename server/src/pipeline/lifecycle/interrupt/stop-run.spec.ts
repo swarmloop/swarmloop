@@ -183,6 +183,30 @@ describe('StopInterrupt', () => {
     }
   });
 
+  it('an interrupt asked while a Stop still waits on the drive resolves left only after the Stop has made its last write', async () => {
+    const { stopping, running, drives, releases } = world({ claimed: true });
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const stopped = stopping.stop(KEY, 'ana');
+      await flush();
+      const interrupting = running.interrupt(KEY, { command: 'replay' });
+      let answered = false;
+      void interrupting.then(() => {
+        answered = true;
+      });
+      await advance(5_000);
+      expect(answered).toBe(false);
+      drives.release(KEY);
+      const interrupted = await interrupting;
+      expect(releases).toEqual([{ status: 'stopped', code: expect.any(String), by: 'ana' }]);
+      expect(interrupted.kind).toBe('left');
+      if (interrupted.kind === 'left') interrupted.hold.release();
+      expect(await stopped).toEqual({ kind: 'stopped' });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('a Stop during a hold stores stopped with the name and makes the hold stopped', async () => {
     const { stopping, running, releases } = world();
     const interrupted = await running.interrupt(KEY, { command: 'replay' });

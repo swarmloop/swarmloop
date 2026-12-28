@@ -28,6 +28,8 @@ import { CommandRecovery } from './recovery';
 import { commandView } from './command-view';
 import { LiveHub } from '../../live/live.hub';
 import { RunMoves } from '../../steps/shared/base-moves/run-moves';
+import { outsideHaltScope } from '../../core/runtime/halt-scope';
+import { startByOf } from './resume-sender';
 
 interface CommandContext {
   commandId: string;
@@ -122,7 +124,7 @@ export class CommandService {
       create: options.create,
       actor: options.actor,
       takeOver: await this.takeOverOf(type, options.actor),
-      admit: (run) => this.admit(type, key, run, parked),
+      admit: (run) => this.admit(type, key, run, parked, payload),
     });
     this.runs.notify(key);
     await barrier('after-accept');
@@ -225,13 +227,19 @@ export class CommandService {
     this.live?.commandEnded({ actor: command.actor, view });
   }
 
-  private admit(type: CommandType, key: string, run: RunEntity | null, parkedConflict: boolean): void {
+  private admit(
+    type: CommandType,
+    key: string,
+    run: RunEntity | null,
+    parkedConflict: boolean,
+    payload: Record<string, unknown>,
+  ): void {
     if (!run) return;
     const held = this.runs.held(run);
     if (type !== 'remove' && storedState(run).outcome === 'skipped') {
       throw new ConflictException(SKIPPED_NOTE);
     }
-    if (BUSY_TYPES.includes(type) && held) {
+    if (BUSY_TYPES.includes(type) && held && !this.resumesHalted(type, key, payload)) {
       throw runBusy(key, run);
     }
     // A running row nobody holds is read as the failed run it will settle as; any other row is as it was stored.
@@ -263,9 +271,24 @@ export class CommandService {
     }
   }
 
+  /**
+   * A person's or a planner's Resume may pass a held run while the run is halted: its interrupt waits for the drive to
+   * leave. The machine's Resume does not, so a halted run stays with its halt.
+   */
+  private resumesHalted(type: CommandType, key: string, payload: Record<string, unknown>): boolean {
+    return (
+      type === 'resume' && this.runStop.halted(key) && startByOf({ payload: JSON.stringify(payload) }).by !== 'machine'
+    );
+  }
+
   private schedule(command: CommandEntity, key: string): void {
     if (this.scheduled.has(command.id)) return;
     this.scheduled.add(command.id);
+    // A command runs outside the halt of whoever submitted it: only the command's own run can halt its work.
+    outsideHaltScope(() => this.launch(command, key));
+  }
+
+  private launch(command: CommandEntity, key: string): void {
     if (command.type !== 'stop') {
       const queued = this.queue.run(key, () => this.execute(command, key));
       // A move is in flight from here to the end of its execution: no step of the run starts meanwhile.
