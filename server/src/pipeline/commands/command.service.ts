@@ -23,6 +23,7 @@ import { backgroundWork } from '../../core/runtime/background-work';
 import { isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RunStop } from '../../agent/run/stop';
 import { CommandOutcomes } from './command-outcomes';
+import { CommandRecovery } from './recovery';
 import { commandView } from './command-view';
 import { LiveHub } from '../../live/live.hub';
 import { RunMoves } from '../../steps/shared/base-moves/run-moves';
@@ -66,6 +67,7 @@ export class CommandService {
   private readonly work = backgroundWork.owner('CommandService');
   private readonly scheduled = new Set<string>();
   private readonly outcomes: CommandOutcomes;
+  private readonly recovery: CommandRecovery;
 
   constructor(
     private readonly commands: CommandRepository,
@@ -79,6 +81,14 @@ export class CommandService {
     @Optional() private readonly live?: LiveHub,
   ) {
     this.outcomes = new CommandOutcomes(commands, (id) => this.scheduled.has(id));
+    this.recovery = new CommandRecovery(
+      commands,
+      runs,
+      runStop,
+      (id) => this.scheduled.has(id),
+      (command, key) => this.schedule(command, key),
+      (command, state, result) => this.tellEnded(command, state, result),
+    );
   }
 
   /** The queued commands end before the server stops, and a command scheduled later is refused and logged. */
@@ -198,55 +208,14 @@ export class CommandService {
     return outcome.value;
   }
 
-  /**
-   * Settles the commands a process left behind. A Stop is kept: its run is halted and it runs again. Another
-   * executing command is settled from the facts, an accepted one runs. A command this process holds is left alone.
-   */
-  async recover(): Promise<void> {
-    for (const key of await this.commands.stoppingKeys()) this.runStop.halt(key);
-    for (const command of await this.commands.listExecuting()) {
-      if (this.scheduled.has(command.id)) continue;
-      await this.settleLost(command);
-    }
-    for (const command of await this.commands.listAccepted()) {
-      const key = await this.commands.keyOf(command);
-      if (key) this.schedule(command, key);
-    }
+  /** Settles the commands a process left behind and runs the accepted ones again (see `CommandRecovery`). */
+  recover(): Promise<void> {
+    return this.recovery.recover();
   }
 
   /** Runs the accepted commands of one run, such as a relaunch stored with a visit. A command this process holds is left alone. */
-  async runAccepted(key: string): Promise<void> {
-    const run = await this.runs.findRun(key);
-    if (!run) return;
-    for (const command of await this.commands.pending(run.id)) {
-      if (command.state === 'accepted') this.schedule(command, key);
-    }
-  }
-
-  /**
-   * A command a dead process took: a Stop, a Remove and a Rebase run again (each can be repeated: the journal resumes
-   * a half-done rebase, its push is by lease and each subtask move is keyed by the tip), a command whose run is done
-   * is confirmed, any other is failed.
-   */
-  private async settleLost(command: CommandEntity): Promise<void> {
-    if (command.runId === null) {
-      const result = { error: { message: 'server restarted' } };
-      await this.commands.finish(command.id, 'failed', result);
-      this.tellEnded(command, 'failed', result);
-      return;
-    }
-    if (command.type === 'stop' || command.type === 'remove' || command.type === 'rebase') {
-      await this.commands.requeue(command.id);
-      return;
-    }
-    const key = await this.commands.keyOf(command);
-    const run = key ? await this.runs.findRun(key) : null;
-    if (run?.status === 'done') {
-      await this.commands.finish(command.id, 'succeeded', { value: null });
-    } else {
-      await this.commands.finish(command.id, 'failed', { error: { message: 'server restarted' } });
-    }
-    if (key) this.runs.notify(key);
+  runAccepted(key: string): Promise<void> {
+    return this.recovery.runAccepted(key);
   }
 
   /** Tells the sockets of a command of no run that it ended, with its view as the finished row stores it. */

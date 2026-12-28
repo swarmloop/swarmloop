@@ -1,6 +1,6 @@
 import { containerName, stepContainers } from '../launch/launch';
 
-export type DockerRunner = (args: string[], timeoutMs?: number) => Promise<string>;
+export type DockerRunner = (args: string[], timeoutMs?: number, signal?: AbortSignal) => Promise<string>;
 
 /**
  * Stops every container of the run: graceful first, then a kill, then a second listing to confirm.

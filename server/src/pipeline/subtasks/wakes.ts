@@ -8,7 +8,7 @@ import { blockedOnPerson } from '../../contract/states/waits';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { CommandService } from '../commands/command.service';
 import type { StartGate } from '../commands/start-gate';
-import { stopReaches } from '../commands/stop-close';
+import { stopReaches } from '../commands/halting/stop-close';
 import { betweenPasses } from '../../steps/shared/epics/epic-between-passes';
 import type { PartDelivery } from '../merges/part-delivery';
 import type { Delivery } from '../../steps/shared/subtasks/subtask-ops';

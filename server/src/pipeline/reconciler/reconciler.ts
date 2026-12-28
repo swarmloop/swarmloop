@@ -31,7 +31,7 @@ import { EpicLeftovers } from '../subtasks/epic-leftovers';
 import { MergeWatch } from '../merges/merge-watch';
 import { RunSettler, relaunchKey, type RelaunchDecision } from '../lifecycle/run-settler';
 import { StallWatch } from './stall-watch';
-import { StoppedCleanup } from '../commands/stopped-cleanup';
+import { StoppedCleanup } from '../commands/halting/stopped-cleanup';
 import { ReconcilerResumes } from './resumes';
 import { StartGate } from '../commands/start-gate';
 import { MessageTurnEntry } from '../commands/message-turn-entry';

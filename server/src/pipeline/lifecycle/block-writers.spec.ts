@@ -4,7 +4,7 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { StepStopped } from '../../agent/run/step-stopped';
 import type { RunEntity } from '../../history/entities';
-import { closeStopped } from '../commands/stop-close';
+import { closeStopped } from '../commands/halting/stop-close';
 import { SpendLimit } from '../../steps/shared/limits/spend-limit';
 import { RunGuards } from './run-guards';
 import { RunLifecycle } from './run-lifecycle';

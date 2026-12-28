@@ -1,5 +1,5 @@
-import { ERROR_CODES } from '../../contract/reasons/error-codes';
-import { HELD_ACTION } from '../../steps/contract/route';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import { HELD_ACTION } from '../../../steps/contract/route';
 import { stopEnd } from './stop-end';
 
 describe('stopEnd', () => {

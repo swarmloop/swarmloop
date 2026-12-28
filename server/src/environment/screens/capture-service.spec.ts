@@ -81,7 +81,12 @@ function setup(options: Options = {}) {
     {
       findRun: () => Promise.resolve(options.noRun ? null : ({ key: 'r1', targetPath: null } as RunEntity)),
     } as unknown as RunRepository,
-    { halted: serving.halted, onHalted: () => undefined },
+    {
+      halted: serving.halted,
+      onHalted: () => undefined,
+      signal: () => new AbortController().signal,
+      haltOf: () => null,
+    },
     { withServices } as unknown as ProjectServices,
   );
   const screens: ScreensConfig = { ...baseScreens, ...options.screens, ...(options.build ? { build: BUILD } : {}) };

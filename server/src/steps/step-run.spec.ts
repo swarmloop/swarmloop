@@ -3,7 +3,7 @@ import { FakeClock } from '../core/fake-clock.spec-helpers';
 import type { RunEntity, StepStatEntity } from '../history/entities';
 import { repositoryVisit } from '../history/repository.spec-helpers';
 import { storedState } from '../history/run-state';
-import { stoppedReason } from '../pipeline/commands/stop-close';
+import { stoppedReason } from '../pipeline/commands/halting/stop-close';
 import { StepStopped } from '../agent/run/step-stopped';
 import { ChecksStopped } from '../environment/checks/check-pool';
 import { ContainerDropped } from '../sandbox/containers/container-gate';
