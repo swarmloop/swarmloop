@@ -1,23 +1,14 @@
 import type { TestingModule } from '@nestjs/testing';
-import { Clock } from '../../core/clock';
-import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
-import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
-import { BacklogRepository } from '../../history/backlog/backlog.repository';
-import { CommandRepository } from '../../history/commands/command.repository';
-import { DocumentRepository } from '../../history/documents/document.repository';
-import { EventRepository } from '../../history/documents/event.repository';
-import { FinalFiguresStore } from '../../history/figures/final-figures.store';
-import type { RunEntity } from '../../history/entities';
-import { RunRepository } from '../../history/runs/run.repository';
-import { MERGE_WATCH_COUNTER } from '../../history/visits/loop-detail';
-import { writeRunState } from '../../history/run-state';
-import { LiveHub } from '../../live/live.hub';
-import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
-import { PipelineService } from '../../pipeline/pipeline.service';
-import { storeRun } from '../../testing/store-run.spec-helpers';
-import { DoneFigures } from './done-figures';
-import { DoneLatelyService } from './done-lately.service';
-import { RunListRows } from '../run-queries/run-list/rows';
+import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
+import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
+import { BacklogRepository } from '../history/backlog/backlog.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { EventRepository } from '../history/documents/event.repository';
+import type { RunEntity } from '../history/entities';
+import { RunRepository } from '../history/runs/run.repository';
+import { MERGE_WATCH_COUNTER } from '../history/visits/loop-detail';
+import { writeRunState } from '../history/run-state';
+import { storeRun } from './store-run.spec-helpers';
 
 /** What a seeded finished run holds. `usd` lands as one row of the log under the run's key. */
 export interface FinishedRun {
@@ -121,27 +112,6 @@ export async function seedAcceptedMilestone(
       createdAt: at,
     });
   }
-}
-
-/** A `DoneLatelyService` built by hand over the app's repositories, with a fresh `RunListRows`. Call `close` when done. */
-export function doneLately(app: TestingModule): {
-  service: DoneLatelyService;
-  rows: RunListRows;
-  close: () => Promise<void>;
-} {
-  const rows = new RunListRows(
-    app.get(RunRepository),
-    app.get(DocumentRepository),
-    app.get(CommandRepository),
-    app.get(BacklogRepository),
-    app.get(PipelineService),
-    app.get(Clock),
-    app.get(LiveHub),
-  );
-  const queries = backlogQueriesOn(app, app.get(Clock));
-  const figures = new DoneFigures(app.get(RunRepository), app.get(FinalFiguresStore));
-  const service = new DoneLatelyService(rows, queries, figures);
-  return { service, rows, close: () => rows.onModuleDestroy() };
 }
 
 /** How many plain runs `seedFinishedList` writes together. */

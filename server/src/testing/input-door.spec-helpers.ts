@@ -86,8 +86,8 @@ export function transcriptRequest(
   return { path: `/runs/${encode(key)}/steps/${encode(name)}/transcript${query ? `?${query}` : ''}` };
 }
 
-export const overviewRequest = (range: string, tz: number): DashboardRequest => ({
-  path: `/overview?range=${range}&tz=${tz}`,
+export const overviewRequest = (tz: number): DashboardRequest => ({
+  path: `/overview?tz=${tz}`,
 });
 
 export const statsRequest = (days: number, tz: number): DashboardRequest => ({

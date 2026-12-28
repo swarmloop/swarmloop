@@ -1,6 +1,6 @@
 import type { OverviewWorking, RunSummary } from '../../../contract/api';
 import { STEPS } from '../../../contract/steps/steps';
-import { byNewest, isRunningTopLevel } from '../progress/running-now';
+import { byNewest, isRunningTopLevel } from './running-now';
 
 type TaskCounts = NonNullable<RunSummary['taskCounts']>;
 

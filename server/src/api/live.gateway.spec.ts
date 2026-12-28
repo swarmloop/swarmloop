@@ -12,8 +12,6 @@ import type { LiveChange } from '../live/change';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import {
   clientOf,
-  doneOf,
-  noDone,
   noPush,
   noBacklogLive,
   noFacts,
@@ -29,7 +27,6 @@ import {
   serverOf,
   usageOf,
 } from './live.gateway.spec-helpers';
-import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { StatsPush } from './stats/push';
 import { currentOperations, onOperationEnd, type OperationReport } from '../core/runtime/operation';
 
@@ -51,7 +48,6 @@ describe('LiveGateway', () => {
         rows as unknown as RunListRows,
         new FakeClock(),
         noUsage(),
-        noDone(),
         noPush(),
         noStats(),
         noBacklogLive(),
@@ -81,7 +77,6 @@ describe('LiveGateway', () => {
         {} as unknown as RunListRows,
         new FakeClock(),
         noUsage(),
-        noDone(),
         noPush(),
         noStats(),
         noBacklogLive(),
@@ -129,7 +124,6 @@ describe('LiveGateway', () => {
             { key: 'run-1-a', ...figures },
             { key: 'run-1', ...figures },
           ]),
-          noDone(),
           noPush(),
           noStats(),
           noBacklogLive(),
@@ -188,7 +182,6 @@ describe('LiveGateway', () => {
         {} as RunListRows,
         new FakeClock(),
         noUsage(),
-        noDone(),
         noPush(),
         noStats(),
         noBacklogLive(),
@@ -222,7 +215,6 @@ describe('LiveGateway', () => {
       {} as RunListRows,
       new FakeClock(),
       noUsage(),
-      noDone(),
       noPush(),
       noStats(),
       noBacklogLive(),
@@ -257,7 +249,6 @@ describe('LiveGateway', () => {
         rowsOf([{ key: 'run-1' }]) as unknown as RunListRows,
         new FakeClock(),
         noUsage(),
-        noDone(),
         noPush(),
         noStats(),
         backlogLive as unknown as BacklogLive,
@@ -302,7 +293,6 @@ describe('LiveGateway', () => {
         rows as unknown as RunListRows,
         new FakeClock(),
         noUsage(),
-        noDone(),
         noPush(),
         noStats(),
         noBacklogLive(),
@@ -327,7 +317,6 @@ describe('LiveGateway', () => {
         rowsOf([]) as unknown as RunListRows,
         new FakeClock(),
         noUsage(),
-        noDone(),
         noPush(),
         noStats(),
         noBacklogLive(),
@@ -394,7 +383,6 @@ describe('LiveGateway', () => {
         rows as unknown as RunListRows,
         new FakeClock(),
         noUsage(),
-        noDone(),
         noPush(),
         noStats(),
         noBacklogLive(),
@@ -468,7 +456,6 @@ describe('LiveGateway', () => {
         rows as unknown as RunListRows,
         new FakeClock(),
         noUsage(),
-        noDone(),
         noPush(),
         noStats(),
         noBacklogLive(),
@@ -522,7 +509,6 @@ describe('LiveGateway', () => {
         {} as RunListRows,
         new FakeClock(),
         noUsage(),
-        noDone(),
         noPush(),
         noStats(),
         noBacklogLive(),
@@ -548,7 +534,7 @@ describe('LiveGateway', () => {
   });
 
   describe('overview', () => {
-    function setup(done: DoneLatelyItem[] = [], stats: StatsPush = noStats()) {
+    function setup(stats: StatsPush = noStats()) {
       const hub = new LiveHub();
       const rows = rowsOf([{ key: 'run-1' }]);
       const { push, watched, refreshed, refreshedChanges, refreshedBacklog, forgotten } = pushOf();
@@ -560,7 +546,6 @@ describe('LiveGateway', () => {
         rows as unknown as RunListRows,
         new FakeClock(),
         noUsage(),
-        doneOf(done).service,
         push,
         stats,
         noBacklogLive(),
@@ -576,9 +561,9 @@ describe('LiveGateway', () => {
       const { gateway, watched } = setup();
       const client = { id: 'a' } as never;
 
-      await gateway.overview(client, { range: '30d', tz: -60 });
+      await gateway.overview(client, { tz: -60 });
 
-      expect(watched).toEqual([{ socket: 'a', query: { range: '30d', tz: -60 } }]);
+      expect(watched).toEqual([{ socket: 'a', query: { tz: -60 } }]);
       gateway.onModuleDestroy();
     });
 
@@ -586,7 +571,7 @@ describe('LiveGateway', () => {
       const { gateway, watched, forgotten } = setup();
       const client = { id: 'a' } as never;
 
-      await gateway.overview(client, { range: 'day', tz: 0 });
+      await gateway.overview(client, { tz: 0 });
       await gateway.overview(client, null);
 
       expect(watched).toHaveLength(1);
@@ -594,7 +579,7 @@ describe('LiveGateway', () => {
       gateway.onModuleDestroy();
     });
 
-    it('asks for each query to be answered again where it sends Done lately, and forgets a socket that leaves', async () => {
+    it('asks the Overview to answer again for a run change, and forgets a socket that leaves', async () => {
       jest.useFakeTimers();
       try {
         const { hub, gateway, refreshed, refreshedChanges, forgotten } = setup();
@@ -653,7 +638,7 @@ describe('LiveGateway', () => {
     describe('stats', () => {
       function statsSetup() {
         const stats = statsPushOf();
-        return { ...setup([], stats.push), ...stats };
+        return { ...setup(stats.push), ...stats };
       }
 
       it('hands a query to the Stats push, and a new one in place of the one before', async () => {

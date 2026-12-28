@@ -16,7 +16,6 @@ import type {
   SkipTaskBody,
   RunRef,
   SettingsBody,
-  OverviewRange,
   OverviewView,
   StepView,
   TicketKeysBody,
@@ -113,9 +112,8 @@ export const listRuns = (query: RunsQuery): Promise<RunsPage> => {
   }
   return api<RunsPage>(`/runs?${params}`);
 };
-/** The Overview of a range. `tz` is `getTimezoneOffset()`. */
-export const getOverview = (range: OverviewRange, tz: number): Promise<OverviewView> =>
-  api<OverviewView>(`/overview?range=${range}&tz=${tz}`);
+/** The Overview. `tz` is `getTimezoneOffset()`. */
+export const getOverview = (tz: number): Promise<OverviewView> => api<OverviewView>(`/overview?tz=${tz}`);
 export const getFlow = (key: string): Promise<FlowView> => api<FlowView>(run(key));
 /** The conversation of a run: its plan chat with the questions and answers. */
 export const getConversation = (key: string): Promise<ConversationView> =>

@@ -28,7 +28,7 @@ async function changeCost(size: FigureHistory): Promise<{ statements: number; ro
 
     const overview = await newSocket(app, sockets);
     await connect(overview);
-    await askOverview(overview, { range: 'all', tz: TZ });
+    await askOverview(overview, { tz: TZ });
 
     const backlogPage = await newSocket(app, sockets);
     await connect(backlogPage);

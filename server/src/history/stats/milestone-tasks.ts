@@ -3,21 +3,6 @@ import type { SubtaskStatus } from '../../contract/states/run-state';
 import { statusOf } from '../backlog/task-rows';
 import type { TaskStateRow } from '../run-state';
 
-/** The active milestone of one backlog with its tasks, as the Overview's Where we are reads them. */
-export interface ActiveMilestoneRows {
-  backlog: string;
-  milestone: { id: number; number: number; title: string };
-  tasks: {
-    key: string;
-    slug: string;
-    status: SubtaskStatus;
-    depends: string[];
-    position: number;
-    /** The task's own run, planned or started: Up next finds a planned task by it. */
-    runKey: string | null;
-  }[];
-}
-
 /** What the runs statement reads of a run that holds a task of a backlog; the milestone fields are null for a task with no milestone. */
 export interface StatsTaskRow {
   id: number;
@@ -78,35 +63,4 @@ export function statusAndDepends(row: StatsTaskRow): { status: SubtaskStatus; de
       ...(JSON.parse(row.dependsRefs) as string[]),
     ],
   };
-}
-
-/**
- * The active milestone of each backlog and its tasks, from the rows of the runs that hold a task of a milestone (the
- * tasks of the other milestones are left out): ordered by backlog, milestone number, position and id. A backlog with no active milestone gives no entry.
- */
-export function activeMilestonesOf(rows: StatsTaskRow[]): ActiveMilestoneRows[] {
-  const ordered = activeRowsOf(rows).sort(
-    (a, b) =>
-      a.backlogId - b.backlogId ||
-      a.milestoneNumber - b.milestoneNumber ||
-      (a.position ?? 0) - (b.position ?? 0) ||
-      a.id - b.id,
-  );
-  const milestones = new Map<number, ActiveMilestoneRows>();
-  for (const row of ordered) {
-    const entry = milestones.get(row.milestoneId) ?? {
-      backlog: row.backlogName,
-      milestone: { id: row.milestoneId, number: row.milestoneNumber, title: row.milestoneTitle },
-      tasks: [],
-    };
-    entry.tasks.push({
-      key: row.key,
-      slug: row.taskId,
-      ...statusAndDepends(row),
-      position: row.position ?? 0,
-      runKey: row.key,
-    });
-    milestones.set(row.milestoneId, entry);
-  }
-  return [...milestones.values()];
 }

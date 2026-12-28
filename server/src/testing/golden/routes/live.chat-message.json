@@ -95,30 +95,6 @@
     ["delivered", null],
     ["delivered", null]
   ],
-  "done": [
-    [
-      "backlog",
-      {
-        "backlog": "swarmloop",
-        "message": {
-          "author": "person",
-          "createdAt": "2026-01-01T00:00:00.000Z",
-          "id": 3,
-          "kind": "message",
-          "offers": [],
-          "proposes": null,
-          "state": "waiting",
-          "text": "Add a search box too."
-        }
-      }
-    ],
-    ["delivered", null],
-    ["delivered", null],
-    ["delivered", null],
-    ["delivered", null],
-    ["delivered", null],
-    ["delivered", null]
-  ],
   "epic": [
     [
       "backlog",

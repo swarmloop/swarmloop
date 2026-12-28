@@ -1,75 +1,5 @@
 {
   "overview": {
-    "facts": {
-      "epicInTasks": null,
-      "firstTry": {
-        "allTimeOneIn": null,
-        "firstTry": 0,
-        "merged": 0
-      },
-      "priciestEpic": null
-    },
-    "milestones": [],
-    "money": {
-      "backlogPlanner": 0,
-      "code": 2.25,
-      "planning": 1.5,
-      "reviewers": 2
-    },
-    "period": {
-      "buckets": [
-        {
-          "future": false,
-          "label": "1 Jan",
-          "merged": 0,
-          "start": "<t>",
-          "usd": 5.75
-        }
-      ],
-      "busiest": 0,
-      "from": "<t>",
-      "merged": 0,
-      "returns": 0,
-      "returnsPerTask": 0,
-      "usd": 5.75
-    },
-    "range": "week",
-    "returns": [
-      {
-        "count": 0,
-        "kind": "reviewer",
-        "name": "behavior",
-        "retired": false
-      },
-      {
-        "count": 0,
-        "kind": "check",
-        "name": "Checks",
-        "retired": false
-      },
-      {
-        "count": 0,
-        "kind": "check",
-        "name": "CI",
-        "retired": false
-      },
-      {
-        "count": 0,
-        "kind": "reviewer",
-        "name": "code",
-        "retired": false
-      },
-      {
-        "count": 0,
-        "kind": "reviewer",
-        "name": "requirements",
-        "retired": false
-      }
-    ],
-    "running": {
-      "more": 0,
-      "runs": []
-    },
     "scopes": [
       {
         "activeMilestone": null,
@@ -127,22 +57,7 @@
           "runs": []
         }
       }
-    ],
-    "units": {
-      "epics": {
-        "averageUsd": 0,
-        "count": 0,
-        "medianMs": 0,
-        "medianTasks": 0,
-        "medianUsd": 0
-      },
-      "tasks": {
-        "averageUsd": 0,
-        "count": 0,
-        "medianMs": 0,
-        "medianUsd": 0
-      }
-    }
+    ]
   },
   "run": {
     "metrics": {

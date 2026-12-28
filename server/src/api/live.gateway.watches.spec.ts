@@ -9,7 +9,6 @@ import { ContainerGate } from '../sandbox/containers/container-gate';
 import { LiveGateway } from './live.gateway';
 import {
   noBacklogLive,
-  noDone,
   noFacts,
   noPush,
   noStats,
@@ -42,7 +41,6 @@ function gatewayOf(
     rowsOf([{ key: 'run-1' }]) as unknown as RunListRows,
     new FakeClock(),
     noUsage(),
-    noDone(),
     noPush(),
     stats,
     noBacklogLive(),
@@ -135,7 +133,7 @@ describe('the watched reads of LiveGateway', () => {
     expect(await gateway.watchStep(client, [plan, code])).toEqual({ answered: true });
     expect(await gateway.watchReadiness(client, {})).toEqual({ answered: true });
     expect(await gateway.watch(client, 'run-1')).toEqual({ answered: true });
-    expect(await gateway.overview(client, { range: 'week', tz: 0 })).toEqual({ answered: true });
+    expect(await gateway.overview(client, { tz: 0 })).toEqual({ answered: true });
     expect(await gateway.statsOf(client, { days: 7, tz: 0 })).toEqual({ answered: true });
   });
 

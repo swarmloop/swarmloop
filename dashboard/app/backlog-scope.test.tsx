@@ -28,7 +28,6 @@ import { mediaWidth } from '../test/environment/viewport';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { backlogChatView, backlogView, summaryOf } from '../test/fixtures/backlog-fixtures';
 import { runSummary } from '../test/fixtures/fixtures';
-import { overviewView } from '../test/fixtures/overview-fixtures';
 import { overviewScopes } from '../test/fixtures/overview-scopes';
 import { listRunsFrom } from '../test/fixtures/runs-page';
 import { QueryWrapper } from '../test/render/query-wrapper';
@@ -111,7 +110,7 @@ beforeEach(() => {
       runOf('sw-1', 'Tune the ring', 'swarmloop'),
     ]),
   );
-  vi.mocked(getOverview).mockResolvedValue({ ...overviewView(), range: 'all', scopes: overviewScopes() });
+  vi.mocked(getOverview).mockResolvedValue({ scopes: overviewScopes() });
   vi.mocked(listBacklogs).mockResolvedValue(
     figures.backlogs.map((entry) => summaryOf(backlogView({ name: entry.backlog }))),
   );

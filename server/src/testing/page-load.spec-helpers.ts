@@ -2,7 +2,7 @@ import type { Socket } from 'socket.io-client';
 import { DataSource } from 'typeorm';
 import { PhaseTimes } from '../core/output/phase-times';
 import type { ViewPart } from '../contract/views/live';
-import type { OverviewRange, OverviewView } from '../contract/views/overview/period';
+import type { OverviewView } from '../contract/views/overview/period';
 import { meterDatabase, type DatabaseMeter } from '../api/database-meter.spec-helpers';
 import { BlockMeter, type BlockFigures } from './page-load-block.spec-helpers';
 import { connect, newSocket, pass, stopOverview } from './live-clients.spec-helpers';
@@ -64,16 +64,16 @@ async function load(meter: DatabaseMeter, read: () => Promise<number>): Promise<
   return { bytes: result, ms: performance.now() - began, statements, characters };
 }
 
-/** The first answer the Overview's socket sends for the range all. */
+/** The first answer the Overview's socket sends. */
 async function overviewBytes(app: TestApp, sockets: Socket[]): Promise<number> {
   const socket = await newSocket(app, sockets);
   await connect(socket);
   const answered = new Promise<number>((resolve) =>
-    socket.once('overview', (entry: { range: OverviewRange; part: ViewPart<OverviewView> }) =>
+    socket.once('overview', (entry: { part: ViewPart<OverviewView> }) =>
       resolve(Buffer.byteLength(JSON.stringify(entry))),
     ),
   );
-  socket.emit('overview', { range: 'all', tz: TZ });
+  socket.emit('overview', { tz: TZ });
   const bytes = await answered;
   // The load is over: the server forgets this socket's watch, so the pages that open next start their own.
   await stopOverview(socket);

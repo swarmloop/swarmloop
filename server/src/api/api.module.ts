@@ -38,10 +38,7 @@ import { SettingsService } from './system/settings.service';
 import { StatsController } from './stats/stats.controller';
 import { StatsPush } from './stats/push';
 import { StatsReport } from './stats/report';
-import { DoneLatelyController } from './done-lately/done-lately.controller';
-import { DoneFigures } from './done-lately/done-figures';
-import { DoneLatelyService } from './done-lately/done-lately.service';
-import { AllTimeFactsService } from './overview/all-time-facts';
+import { DoneFigures } from './overview/done-figures';
 import { LivePush } from './overview/live-push';
 import { OverviewController } from './overview/overview.controller';
 import { OverviewService } from './overview/overview.service';
@@ -86,16 +83,13 @@ import { RequestTiming } from './request/timing';
     CheckoutsController,
     RepositoriesController,
     StatsController,
-    DoneLatelyController,
     OverviewController,
     BacklogFiguresController,
     SettingsController,
   ],
   providers: [
     StoredModels,
-    DoneLatelyService,
     DoneFigures,
-    AllTimeFactsService,
     OverviewService,
     BacklogFiguresService,
     ChecksWatch,

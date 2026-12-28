@@ -15,18 +15,18 @@ beforeEach(() => {
 });
 
 describe('useOverview', () => {
-  it('reads the Overview of the range it is given', async () => {
-    vi.mocked(getOverview).mockImplementation((range) => Promise.resolve({ ...overviewView(), range }));
-    const { result } = renderHook(() => useOverview('all'), { wrapper: PartsWrapper });
-    await waitFor(() => expect(result.current?.range).toBe('all'));
-    expect(getOverview).toHaveBeenCalledWith('all', expect.any(Number));
+  it('reads the Overview for the time zone of the viewer', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewView());
+    const { result } = renderHook(() => useOverview(), { wrapper: PartsWrapper });
+    await waitFor(() => expect(result.current).toEqual(overviewView()));
+    expect(getOverview).toHaveBeenCalledWith(expect.any(Number));
   });
 
   it('asks the server for the Overview while it is held and ends the watch on unmount', async () => {
-    vi.mocked(getOverview).mockImplementation((range) => Promise.resolve({ ...overviewView(), range }));
-    const { result, unmount } = renderHook(() => useOverview('week'), { wrapper: PartsWrapper });
-    await waitFor(() => expect(result.current?.range).toBe('week'));
-    expect(emitted).toHaveBeenCalledWith('overview', { range: 'week', tz: expect.any(Number) });
+    vi.mocked(getOverview).mockResolvedValue(overviewView());
+    const { result, unmount } = renderHook(() => useOverview(), { wrapper: PartsWrapper });
+    await waitFor(() => expect(result.current).toEqual(overviewView()));
+    expect(emitted).toHaveBeenCalledWith('overview', { tz: expect.any(Number) });
     expect(emitted).not.toHaveBeenCalledWith('overview', null);
 
     unmount();
@@ -35,9 +35,9 @@ describe('useOverview', () => {
   });
 
   it('reads the Overview again after a reconnect', async () => {
-    vi.mocked(getOverview).mockImplementation((range) => Promise.resolve({ ...overviewView(), range }));
-    const { result } = renderHook(() => useOverview('week'), { wrapper: PartsWrapper });
-    await waitFor(() => expect(result.current?.range).toBe('week'));
+    vi.mocked(getOverview).mockResolvedValue(overviewView());
+    const { result } = renderHook(() => useOverview(), { wrapper: PartsWrapper });
+    await waitFor(() => expect(result.current).toEqual(overviewView()));
     act(() => receive('connect'));
     const before = vi.mocked(getOverview).mock.calls.length;
     act(() => receive('connect'));
