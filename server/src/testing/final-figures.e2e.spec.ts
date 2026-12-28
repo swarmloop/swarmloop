@@ -3,7 +3,8 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { doneLately, seedAcceptedMilestone, seedFinished } from '../api/done-lately/done-lately.spec-helpers';
+import { DoneFigures } from '../api/overview/done-figures';
+import { seedAcceptedMilestone, seedFinished } from './finished-runs.spec-helpers';
 import { RunListRows } from '../api/run-queries/run-list/rows';
 import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { Clock } from '../core/clock';
@@ -61,22 +62,22 @@ function expectNoKeptFigures(figures: FinalFigures | null): void {
   for (const field of ['usd', 'durationMs', 'returns']) expect(figures).not.toHaveProperty(field);
 }
 
+/** The done runs of the accepted milestone `shop/1`: the cost and returns of the milestone, summed over its done runs and their subtasks. */
+const MILESTONE_RUNS = ['epic-1', 'epic-1-a', 'epic-1-b', 'plain-1'];
+
 /** What every view shows of the runs' cost, read now. */
 async function costsShown(app: App) {
   const page = await backlogQueriesOn(app, app.get(Clock)).view('shop', 'all');
-  const { service, close } = doneLately(app as never);
-  try {
-    const list = (await app.get(RunListRows).read()).view.runs;
-    const done = await service.latest();
-    return {
-      page: Object.fromEntries(page.tasks.map((task) => [task.runKey, task.usd])),
-      list: Object.fromEntries(list.map((run) => [run.key, run.epic?.usd ?? run.usd])),
-      done: Object.fromEntries(done.map((item) => [item.key, { usd: item.usd, fixes: item.fixes }])),
-      doneKeys: done.map((item) => item.key),
-    };
-  } finally {
-    close();
-  }
+  const figures = await new DoneFigures(app.get(RunRepository), app.get(FinalFiguresStore)).of(MILESTONE_RUNS);
+  const list = (await app.get(RunListRows).read()).view.runs;
+  return {
+    page: Object.fromEntries(page.tasks.map((task) => [task.runKey, task.usd])),
+    list: Object.fromEntries(list.map((run) => [run.key, run.epic?.usd ?? run.usd])),
+    milestone: {
+      usd: MILESTONE_RUNS.reduce((sum, key) => sum + (figures.get(key)?.usd ?? 0), 0),
+      fixes: MILESTONE_RUNS.reduce((sum, key) => sum + (figures.get(key)?.returns ?? 0), 0),
+    },
+  };
 }
 
 describe('the final figures of a run', () => {
@@ -107,7 +108,7 @@ describe('the final figures of a run', () => {
       const shown = await costsShown(app);
       expect(shown.page).toMatchObject({ 'epic-1': 6, 'plain-1': 4, 'open-1': 0.5 });
       expect(shown.list).toMatchObject({ 'epic-1': 6, 'epic-1-a': 2, 'plain-1': 4, 'open-1': 0.5 });
-      expect(shown.done['shop/1']).toEqual({ usd: 10, fixes: 3 });
+      expect(shown.milestone).toEqual({ usd: 10, fixes: 3 });
       expect(await app.get(EtaSummary).table()).toBeDefined();
     }));
 
@@ -158,7 +159,7 @@ describe('the final figures of a run', () => {
       expectNoKeptFigures(await storedOf(app, 'plain-1'));
       const shown = await costsShown(app);
       expect(shown.page['plain-1']).toBe(7);
-      expect(shown.done['shop/1']).toMatchObject({ usd: 13 });
+      expect(shown.milestone).toMatchObject({ usd: 13 });
       expect((await etas.table()).plain.steps.implement).toEqual([7_200_000]);
       expect(await etas.table()).toEqual(await freshTable());
     }));

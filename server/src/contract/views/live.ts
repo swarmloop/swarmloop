@@ -9,8 +9,7 @@ import type { StepEvent } from '../steps/step-events';
 import type { SignInView } from '../people/connections';
 import type { RawLogEvent } from '../readable-log/raw-page';
 import type { ListChanges } from './list-changes';
-import type { DoneLatelyItem } from './overview/done';
-import type { OverviewRange, OverviewView } from './overview/period';
+import type { OverviewView } from './overview/period';
 import type { ReadinessPart } from './readiness';
 import type { RunsPage, RunsQuery } from './run-list';
 import type { ServerState } from '../states/server-pause';
@@ -116,10 +115,8 @@ export type ServerToClientEvents = {
   events: (entry: LiveEvents) => void;
   server: (entry: { part: ViewPart<ServerState> }) => void;
   backlog: (entry: LiveBacklog) => void;
-  /** Done lately: the whole list on connect, then only the items that changed. */
-  done: (part: ListPart<DoneLatelyItem>) => void;
-  /** The Overview for the range the socket asked for; sent when it differs from the last one sent. */
-  overview: (entry: { range: OverviewRange; part: ViewPart<OverviewView> }) => void;
+  /** The Overview the socket asked for: the whole answer first, then its changed parts. */
+  overview: (entry: { part: ViewPart<OverviewView> }) => void;
   /** The Stats report for the days the socket asked for: the whole report first, then its changed parts; or why it could not be worked out. */
   stats: (entry: LiveStats) => void;
   command: (entry: LiveCommand) => void;
@@ -143,8 +140,8 @@ export type ServerToClientEvents = {
 
 export type ClientToServerEvents = {
   watch: (key: string, ack?: WatchAcknowledge) => void;
-  /** The range and time zone offset (`getTimezoneOffset()`) of the Overview the client shows; null when it shows none any more. */
-  overview: (query: { range: OverviewRange; tz: number } | null, ack?: WatchAcknowledge) => void;
+  /** The time zone offset (`getTimezoneOffset()`) of the Overview the client shows; null when it shows none any more. */
+  overview: (query: { tz: number } | null, ack?: WatchAcknowledge) => void;
   /** The days and time zone offset of the Stats the client shows; null when it shows none any more. */
   stats: (query: { days: number; tz: number } | null, ack?: WatchAcknowledge) => void;
   /** Every step view the client shows; an empty list stops them. */

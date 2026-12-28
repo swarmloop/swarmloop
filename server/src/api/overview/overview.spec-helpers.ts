@@ -18,7 +18,6 @@ import { taskFiguresOn } from '../../pipeline/backlog/queries.spec-helpers';
 import type { ReadinessItem } from '../../contract/views/readiness';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import type { ReadinessService } from '../../readiness/readiness.service';
-import { AllTimeFactsService } from './all-time-facts';
 import { OverviewService } from './overview.service';
 import { BacklogFacts, type BacklogFactsRead } from './scopes/backlog-facts';
 
@@ -247,11 +246,5 @@ export function backlogFactsOn(app: TestingModule, clock: Clock, readiness: Read
 export function overviewOn(app: TestingModule, readiness: ReadinessItem[] = []): OverviewService {
   const clock: Clock = new FakeClock(NOW);
   const facts = backlogFactsOn(app, clock, readiness);
-  return new OverviewService(
-    clock,
-    app.get(FigureReads),
-    app.get(UnitReads),
-    new AllTimeFactsService(app.get(FigureReads)),
-    facts,
-  );
+  return new OverviewService(clock, app.get(FigureReads), facts);
 }

@@ -4,7 +4,7 @@ import type { RunEntity } from '../runs/run.entity';
 import type { FinishedStep } from './finished-steps';
 
 /**
- * What a run's own rows add up to once it is done: the figures Done lately, the backlog page and the estimate show of it.
+ * What a run's own rows add up to once it is done: the figures the backlog page and the estimate show of it.
  * Its spend, active time and returns are kept on the run's columns, not here.
  */
 export interface FinalFigures {

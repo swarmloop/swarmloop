@@ -1,11 +1,11 @@
 import type { StatsView } from '@contract/api';
 import type { LiveStats, ViewPart } from '@contract/views/live';
 import { applyViewPart } from '@contract/views/live-parts';
-import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
+import type { OverviewView } from '@contract/views/overview/period';
 
 /** What the Overview and Stats of the store hold. */
 interface ViewsState {
-  /** The Overview for the range and time zone last asked for, applied from the `overview` parts; null until the whole view. */
+  /** The Overview for the time zone last asked for, applied from the `overview` parts; null until the whole view. */
   overview: OverviewView | null;
   /** The Stats report for the days last asked for, applied from the `stats` parts; null until the whole view. */
   stats: StatsView | null;
@@ -14,10 +14,7 @@ interface ViewsState {
 }
 
 /** The patch for an `overview` part. */
-export function onOverview(
-  state: ViewsState,
-  entry: { range: OverviewRange; part: ViewPart<OverviewView> },
-): Pick<ViewsState, 'overview'> {
+export function onOverview(state: ViewsState, entry: { part: ViewPart<OverviewView> }): Pick<ViewsState, 'overview'> {
   return { overview: applyViewPart(state.overview, entry.part) };
 }
 

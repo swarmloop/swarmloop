@@ -91,17 +91,14 @@ describe('the fixture API', () => {
     expect(body).toMatchObject({ totals: { runs: 4 } });
   });
 
-  it('answers the Overview with the overview fixture whatever the range', async () => {
-    const { status, body } = await answer('/overview?range=week&tz=-60');
+  it('answers the Overview with the overview fixture whatever the time zone', async () => {
+    const { status, body } = await answer('/overview?tz=-60');
     expect(status).toBe(200);
-    const view = body as OverviewView;
-    expect(view.period.buckets).toHaveLength(7);
-    expect(view.returns.some((source) => source.retired)).toBe(true);
-    expect(Object.keys(view.money)).toEqual(['reviewers', 'code', 'planning', 'backlogPlanner']);
+    expect(Object.keys(body as OverviewView)).toEqual(['scopes']);
   });
 
   it('answers the Overview scopes shaped as the approved picture', async () => {
-    const { scopes } = (await answer('/overview?range=week&tz=-60')).body as OverviewView;
+    const { scopes } = (await answer('/overview?tz=-60')).body as OverviewView;
     expect(scopes.map((scope) => [scope.backlog, scope.activePercent])).toEqual([
       ['inshop-crm-legacy-rewrite', 45],
       ['swarmloop', 85],
@@ -144,7 +141,10 @@ describe('the fixture API', () => {
       ...LISTED_BACKLOG_NAMES,
     ]);
     for (const entry of figures.backlogs.slice(0, 2)) {
-      expect(entry.active).toMatchObject({ merged: 10, running: 4, total: 22, cost: { usd: 143.96 } });
+      expect(entry.scope.milestones[0]?.block).toMatchObject({
+        tasks: { merged: 10, running: 4, total: 22 },
+        money: { total: { usd: 143.96 } },
+      });
       expect(entry.scope.milestones[0]?.title).toBe('Record what the legacy system does');
     }
     const readiness = (await answer('/readiness')).body as ReadinessView;

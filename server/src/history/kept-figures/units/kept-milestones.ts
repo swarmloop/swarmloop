@@ -25,7 +25,7 @@ export async function refreshKeptMilestones(
   await inOperation({ kind: 'status change', name: KEPT_MEDIANS_OPERATION }, () =>
     write(
       manager,
-      `WITH ${unitValuesSql({ ranged: false, except: except !== undefined, scoped: true })},
+      `WITH ${unitValuesSql({ except: except !== undefined, scoped: true })},
        sums AS (
          SELECT milestone_id, SUM(FLOOR(usd * 1000000 + 0.5)) FILTER (WHERE kind = 'epic') AS epic_micro,
            SUM(CASE WHEN ms > 0 THEN ms ELSE 0 END) FILTER (WHERE kind = 'epic') AS epic_ms,

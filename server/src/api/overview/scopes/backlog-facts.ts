@@ -1,12 +1,10 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { backgroundWork } from '../../../core/runtime/background-work';
-import { costsInRange, type CostRange } from '../figures/range-costs';
 import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import { UnitReads } from '../../../history/kept-figures/units/unit-reads';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogSummaryReads } from '../../../history/backlog/summary-reads';
 import type { BacklogChange, ItemsChange, WatchChange } from '../../../live/change';
-import type { MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { TaskFigures } from '../../../pipeline/backlog/task-figures';
 import { ReadinessService } from '../../../readiness/readiness.service';
 import { activeIds, wholeMilestoneFigures } from './kept-milestone-figures';
@@ -15,7 +13,6 @@ import {
   estimatesOf,
   milestoneCostsOf,
   milestoneTotalsOf,
-  type BacklogFactsRead,
   type FactSources,
   type HeldBacklogFacts,
   type TotaledBacklogFacts,
@@ -119,7 +116,7 @@ export class BacklogFacts implements OnModuleDestroy {
     returnsOf: readonly string[] = [],
   ): Promise<{ facts: HeldBacklogFacts; sentBack: ReadonlyMap<string, number> }> {
     const facts = await this.readAll();
-    const figures = await this.unitReads.of(null, {
+    const figures = await this.unitReads.of({
       settled: true,
       returnsOf,
       shapeOf: activeIds(facts.milestones),
@@ -154,16 +151,5 @@ export class BacklogFacts implements OnModuleDestroy {
       totals,
       tasks,
     };
-  }
-
-  /**
-   * The cost the Overview's blocks show for the range of `figures`: the facts' own costs for all time, else the cost
-   * over the range from kept figures.
-   */
-  blockCostsOf(
-    figures: { costRange: CostRange },
-    facts: BacklogFactsRead,
-  ): Promise<ReadonlyMap<number, MilestoneCost>> {
-    return costsInRange(this.figureReads, figures.costRange, facts.milestones, facts.costs);
   }
 }

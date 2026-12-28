@@ -141,7 +141,7 @@ describe('endpoints', () => {
     await getDocument('run-1', 'requirements');
     await getCallTexts('run 1', 7);
     await listProjects();
-    await getOverview('week', -60);
+    await getOverview(-60);
 
     expect(vi.mocked(api).mock.calls).toEqual([
       ['/runs?part=done&q=a+b&cursor=c1'],
@@ -153,7 +153,7 @@ describe('endpoints', () => {
       ['/runs/run-1/documents/requirements'],
       ['/runs/run%201/calls/7/texts'],
       ['/checkouts/projects'],
-      ['/overview?range=week&tz=-60'],
+      ['/overview?tz=-60'],
     ]);
   });
 
