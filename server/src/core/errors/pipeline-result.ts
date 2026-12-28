@@ -240,6 +240,8 @@ export interface StepOptions {
   answerErrors?: string[];
   /** Who works the claimed step: the step's agent, or the server's split pass over an epic's parts. Missing means the agent. */
   runner?: 'agent' | 'split';
+  /** The subtask lines of the epic as the split step's start read them: its pass takes the parts from these, not from a second read. */
+  subtaskLines?: readonly { key: string; taskId: string | null; status: string }[];
   /** Called once the step is open and the run is `running`. The driver uses it to wake the parent of a subtask that left `blocked` or `failed`. */
   opened?: () => Promise<void>;
 }

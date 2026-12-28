@@ -56,3 +56,20 @@ export function disagrees(task: Subtask, child: RunEntity, move: TaskMove | null
   if (settled(task)) return false;
   return taskStatusOf(task, child, move) !== task.status || (move === null && task.note === MOVING_NOTE);
 }
+
+/** A part of an epic as its line shows it: the task it runs and the state of its run. */
+export interface PartLine {
+  taskId: string | null;
+  status: string;
+}
+
+/**
+ * The task ids of the epic's parts that have ended: a part that is done, or whose task the list no longer holds. An added
+ * task may not take one of them, since that part's run stays as it ended and cannot start again.
+ */
+export function endedTaskIds(parts: readonly PartLine[], tasks: readonly Pick<Subtask, 'id'>[]): string[] {
+  const listed = new Set(tasks.map((task) => task.id));
+  return parts.flatMap((part) =>
+    part.taskId && (part.status === 'done' || !listed.has(part.taskId)) ? [part.taskId] : [],
+  );
+}

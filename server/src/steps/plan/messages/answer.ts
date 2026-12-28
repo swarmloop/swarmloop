@@ -30,6 +30,7 @@ import { startedTasks, type TaskLimits } from '../tasks';
 import { planChatAmends, planChatFollowUp } from '../plan.prompts';
 import type { EpicRead } from '../../implement/asking/epic-plan';
 import type { DocsLists } from '../../shared/subtasks/file-overlap';
+import type { PartLine } from '../../shared/subtasks/subtask-status';
 import { messageCheck, messageOutputs, onceReads, readMessageState } from './changes';
 import { readPlan } from '../record';
 import { handUpReply, tellParent } from './subtask-reply';
@@ -50,6 +51,8 @@ export interface MessageDeps {
   exchange: StarterExchange;
   /** The run a subtask belongs to and the facts its replies are checked against as they are now; null for any other run. */
   parentOf: (run: RunEntity) => Promise<{ run: RunEntity; facts: ExchangeFacts } | null>;
+  /** The subtask lines of an epic, read once for a check that needs the ended ids. */
+  parts: (run: RunEntity) => Promise<PartLine[]>;
 }
 
 /**
@@ -77,7 +80,9 @@ async function replyRoute(
     implemented && !adding
       ? (messages: readonly { text: string }[], text: string) => planChatAmends(messages, text, subtask)
       : (messages: readonly { text: string }[], text: string) => planChatFollowUp(messages, text, subtask);
-  const read = adding ? await readMessageState(reads, run.key, graph, docs, deps.conversation.clock.iso()) : null;
+  const read = adding
+    ? await readMessageState(reads, run.key, graph, docs, await deps.parts(run), deps.conversation.clock.iso())
+    : null;
   return {
     asked: planReplyFor({ split: limits.maySplit, subtask, ...(adding ? { partActions: true as const } : {}) }),
     followUp,

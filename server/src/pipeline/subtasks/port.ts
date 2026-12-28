@@ -183,10 +183,10 @@ export class SubtaskPort extends SubtaskOps {
     });
   }
 
-  override async holdAsked(parent: RunEntity, taskIds: string[]): Promise<void> {
+  override async holdAsked(parent: RunEntity, taskIds: string[], parts: RunEntity[]): Promise<void> {
     if (!this.holds || taskIds.length === 0) return;
-    const parts = (await this.runs.childRuns(parent)).filter((part) => taskIds.includes(part.taskId ?? ''));
-    await releaseNewAsks(this.runs, this.holds, parent, parts);
+    const asked = parts.filter((part) => taskIds.includes(part.taskId ?? ''));
+    await releaseNewAsks(this.runs, this.holds, parent, asked);
   }
 
   override asking(run: RunEntity): Promise<boolean> {

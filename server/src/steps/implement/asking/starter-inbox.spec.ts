@@ -274,10 +274,52 @@ describe('StarterInbox planner changes', () => {
     ]);
   });
 
+  it("refuses an answer to a part's question that adds the id of a part the list dropped in this pass, not yet closed", async () => {
+    const dropped = { taskId: 'c', status: 'waiting' };
+    const addTask = [
+      { id: 'c', title: 'Task c', description: 'Does c', depends: [], files: ['c.ts'], proof: 'c.spec.ts', covers: [] },
+    ];
+    const { inbox, lines } = world({ asking: ['epic-a'], answers: () => ({ decision: 'b keeps the docs.', addTask }) });
+
+    const pass = await inbox.take(
+      ctx,
+      [task('a', 'running', { covers: ['R1'] }), task('b', 'waiting')],
+      '',
+      [],
+      [dropped],
+    );
+
+    expect(pass.tasks.map((item) => item.id)).toEqual(['a', 'b']);
+    expect(lines).toEqual([expect.objectContaining({ key: `planner-change-refused-answer-a-${AT}` })]);
+  });
+
   it('has a pass to run while a change waits, and none once it is taken', async () => {
     const changes = [change('message-1', { decision: 'x' })];
 
     expect(await world({ changes }).inbox.pending(parent, tasks())).toBe(true);
     expect(await world({ changes, taken: ['message-1'] }).inbox.pending(parent, tasks())).toBe(false);
+  });
+
+  it("refuses an answer to a part's question that adds a task under the id of a part that has ended, and says so in the chat", async () => {
+    const ended = { key: 'epic-c', taskId: 'c', status: 'done' } as RunEntity;
+    const addTask = [
+      { id: 'c', title: 'Task c', description: 'Does c', depends: [], files: ['c.ts'], proof: 'c.spec.ts', covers: [] },
+    ];
+    const { inbox, lines } = world({ asking: ['epic-a'], answers: () => ({ decision: 'b keeps the docs.', addTask }) });
+
+    const pass = await inbox.take(
+      ctx,
+      [task('a', 'running', { covers: ['R1'] }), task('b', 'waiting')],
+      '',
+      [],
+      [ended],
+    );
+
+    expect(pass.tasks.map((item) => item.id)).toEqual(['a', 'b']);
+    expect(lines).toEqual([
+      expect.objectContaining({
+        text: 'Subtask a asked for it: the change was not made: c belongs to a part that has ended: give the new task another id',
+      }),
+    ]);
   });
 });

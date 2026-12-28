@@ -317,6 +317,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     return {
       planChat,
       conversation,
+      parts: (run) => this.runs.childLines(run),
       documents: this.documents,
       visits: this.visits,
       agentSteps: this.door.agentSteps,

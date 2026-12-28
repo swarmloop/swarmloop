@@ -8,6 +8,7 @@ import { replyAnswer, withPendingChange } from '../../implement/asking/planner-c
 import { applyStarterAnswer, type StarterState } from '../../implement/asking/starter-actions';
 import type { StoredGraph } from '../tasks';
 import type { DocsLists } from '../../shared/subtasks/file-overlap';
+import { endedTaskIds, type PartLine } from '../../shared/subtasks/subtask-status';
 
 /** The reads of one visit: a document of one kind that two callers ask for is read once. */
 export function onceReads(ctx: Pick<ModelStepContext, 'reread'>): Pick<ModelStepContext, 'reread'> {
@@ -21,18 +22,23 @@ export function onceReads(ctx: Pick<ModelStepContext, 'reread'>): Pick<ModelStep
   };
 }
 
-/** The epic's tasks, plan documents, stored changes and taken keys: each read once for the visit. */
+/**
+ * The epic's tasks, plan documents, stored changes and taken keys: each read once for the visit. `lines` are the epic's
+ * part lines, read once by the caller: an added task may not take the id of a part that has ended.
+ */
 export function readMessageState(
   reads: Pick<ModelStepContext, 'reread'>,
   key: string,
   graph: StoredGraph,
   docs: DocsLists,
+  lines: readonly PartLine[],
   at: string,
 ): Promise<EpicRead> {
-  const start: Pick<StarterState, 'tasks' | 'contract' | 'docs'> = {
+  const start: Pick<StarterState, 'tasks' | 'contract' | 'docs' | 'spent'> = {
     tasks: graph.tasks,
     contract: graph.contract,
     docs,
+    spent: endedTaskIds(lines, graph.tasks),
   };
   return readEpic({ reread: (_key, artifact) => reads.reread(artifact) }, key, start, at);
 }

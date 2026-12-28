@@ -9,6 +9,8 @@ import { readEpic, readStoredChanges, type EpicRead } from '../../steps/implemen
 import { replyAnswer, withPendingChange } from '../../steps/implement/asking/planner-changes';
 import { applyStarterAnswer } from '../../steps/implement/asking/starter-actions';
 import { RepositoryDocs } from '../../steps/shared/subtasks/repository-docs';
+import { endedTaskIds } from '../../steps/shared/subtasks/subtask-status';
+import { RunRepository } from '../../history/runs/run.repository';
 import { StartGate } from '../commands/start-gate';
 
 /**
@@ -24,16 +26,21 @@ export class EpicChanges {
     private readonly documents: DocumentRepository,
     private readonly docs: RepositoryDocs,
     private readonly gate: StartGate,
+    private readonly runs: RunRepository,
   ) {
     this.reader = new InputReader(documents);
   }
 
-  /** The epic's tasks, contract and plan with the stored changes the pass did not take yet applied in order. */
-  async stateOf(epic: Pick<RunEntity, 'key'>, at: string): Promise<EpicRead> {
+  /**
+   * The epic's tasks, contract, ended ids and plan with the stored changes the pass did not take yet applied in order.
+   * The epic's subtask lines are read once for the ended ids.
+   */
+  async stateOf(epic: RunEntity, at: string): Promise<EpicRead> {
     const { key } = epic;
     const tasks = (await this.reader.reread(key, ARTIFACTS.subtasks)) ?? [];
     const contract = (await this.reader.reread(key, ARTIFACTS.contract)) ?? '';
-    return readEpic(this.reader, key, { tasks, contract, docs: await this.docs.ofRun(key) }, at);
+    const spent = endedTaskIds(await this.runs.childLines(epic), tasks);
+    return readEpic(this.reader, key, { tasks, contract, docs: await this.docs.ofRun(key), spent }, at);
   }
 
   /** What the one apply refuses in the reply's actions against the epic as read; none when the reply gives no action. */

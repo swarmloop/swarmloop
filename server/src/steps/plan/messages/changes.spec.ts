@@ -24,7 +24,7 @@ function context(stored: Record<string, unknown>): ModelStepContext {
   } as unknown as ModelStepContext;
 }
 
-async function read(extra: Record<string, unknown> = {}) {
+async function read(extra: Record<string, unknown> = {}, lines: { taskId: string; status: string }[] = []) {
   const stored = {
     [ARTIFACTS.subtasks.kind]: [task('a', 'running'), task('b', 'pending', ['a'])],
     [ARTIFACTS.contract.kind]: '- store UTC',
@@ -33,7 +33,7 @@ async function read(extra: Record<string, unknown> = {}) {
   };
   const ctx = context(stored);
   const graph = { tasks: stored[ARTIFACTS.subtasks.kind] as never[], contract: '- store UTC', keep: [] };
-  return readMessageState(ctx, 'PROJ-1', graph, new Map(), AT);
+  return readMessageState(ctx, 'PROJ-1', graph, new Map(), lines, AT);
 }
 
 const reply = (value: Partial<PlanReplyResult>): PlanReplyResult => ({ reply: 'Done.', ...value });
@@ -52,6 +52,28 @@ describe('a message to an epic with started parts', () => {
     const [output] = messageOutputs(state, answer, event);
     expect(output.artifact).toBe(ARTIFACTS.plannerChanges);
     expect(output.value).toMatchObject([{ key: 'message-1', source: 'The planner answered ana' }]);
+  });
+
+  it("refuses a message's added task under the id of a part that has ended, and says so to the planner", async () => {
+    const state = await read({}, [{ taskId: 'z', status: 'done' }]);
+    const answer = reply({
+      decision: 'z joins the epic.',
+      addTask: [
+        {
+          id: 'z',
+          title: 'Task z',
+          description: 'Do z.',
+          depends: [],
+          files: ['z.ts'],
+          proof: 'z.spec.ts',
+          covers: ['R1'],
+        },
+      ],
+    });
+
+    expect(messageCheck(state, AT, SOURCE)(answer)).toEqual([
+      'z belongs to a part that has ended: give the new task another id',
+    ]);
   });
 
   it('stores nothing and checks nothing for a reply with no actions', async () => {
