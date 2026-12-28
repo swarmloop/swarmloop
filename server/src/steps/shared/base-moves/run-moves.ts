@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { untilHalted } from '../../../core/errors/halted-runs';
 
 /**
  * The moves of each run that are in flight, in memory. A move of a run and a step of the same run never overlap: a
@@ -26,8 +27,16 @@ export class RunMoves {
     return work;
   }
 
-  /** Resolves once no move of this run is in flight, one tracked while it waits included. */
-  async whenNoMove(key: string): Promise<void> {
+  /**
+   * Resolves once no move of this run is in flight, one tracked while it waits included. With a signal, rejects with its
+   * reason as soon as the run halts, and the moves keep running for their own callers.
+   */
+  whenNoMove(key: string, signal?: AbortSignal): Promise<void> {
+    const drained = this.drain(key);
+    return signal ? untilHalted(drained, signal) : drained;
+  }
+
+  private async drain(key: string): Promise<void> {
     for (let moves = this.inflight.get(key); moves && moves.size > 0; moves = this.inflight.get(key)) {
       await Promise.all([...moves]);
     }
@@ -38,8 +47,8 @@ export class RunMoves {
    * between them, so a move tracked later always sees the mark and one tracked before it is always waited for. The
    * mark stays until the returned release is called, at the end of the step.
    */
-  async beginStep(key: string): Promise<() => void> {
-    while (this.inflight.has(key)) await this.whenNoMove(key);
+  async beginStep(key: string, signal?: AbortSignal): Promise<() => void> {
+    while (this.inflight.has(key)) await this.whenNoMove(key, signal);
     this.steps.set(key, (this.steps.get(key) ?? 0) + 1);
     let released = false;
     return () => {

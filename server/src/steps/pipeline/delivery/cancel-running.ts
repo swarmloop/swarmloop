@@ -3,17 +3,19 @@ import type { AwakeTime } from '../../../core/runtime/awake-time';
 import type { SwarmloopEnv } from '../../../config/env/env';
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 import { isHostOutage } from '../../../core/errors/swarmloop-error';
-import { cancelErrorNote, isRunning, runRows, type Seen } from '../report/report';
+import { StepStopped } from '../../../agent/run/step-stopped';
+import { cancelErrorNote, externalWork, isRunning, runRows, type Seen } from '../report/report';
 
 type LoadSeen = (jobs?: boolean) => Promise<Seen[]>;
 
-/** Cancels the runs still going after the wait, then waits for them to stop. */
+/** Cancels the runs still going after the wait, then waits for them to stop; a halt of the run ends that wait stopped. */
 export async function cancelRunning(input: {
   seen: Seen[];
   env: SwarmloopEnv;
   host: CodeHost;
   load: LoadSeen;
   awakeTime: () => AwakeTime;
+  signal: AbortSignal;
 }): Promise<{ seen: Seen[]; note: string; traces: boolean }> {
   const { seen, env, host, load } = input;
   const minutes = Math.round(env.PIPELINE_TIMEOUT_MS / 60000);
@@ -51,7 +53,9 @@ export async function cancelRunning(input: {
     if (pause <= 0) {
       break;
     }
-    await delay(pause);
+    await delay(pause, input.signal).catch(() => {
+      throw new StepStopped(externalWork(current));
+    });
     current = await awake.run(() => load(false));
   }
   return {

@@ -19,6 +19,7 @@ import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { HELD_ACTION } from '../../../steps/contract/route';
 import { textDocument } from '../../../steps/shared/visits/handoff';
 import { RunMoves } from '../../../steps/shared/base-moves/run-moves';
+import { RunStop } from '../../../agent/run/stop';
 import { createTestApp } from '../../../testing/test-app';
 import { PipelineService } from '../../pipeline.service';
 import { ProjectAppendService } from '../../../steps/prepare/project-append.service';
@@ -351,9 +352,9 @@ describe('run driver and the moves of its run', () => {
       const settled = moves.whenNoMove.bind(moves);
       let reached!: () => void;
       const atGate = new Promise<void>((resolve) => (reached = resolve));
-      jest.spyOn(moves, 'whenNoMove').mockImplementation((key) => {
+      jest.spyOn(moves, 'whenNoMove').mockImplementation((key, signal) => {
         reached();
-        return settled(key);
+        return settled(key, signal);
       });
       let release!: () => void;
       void moves.track(
@@ -368,6 +369,46 @@ describe('run driver and the moves of its run', () => {
       await driving;
 
       expect(events).toEqual(['move ended', 'step']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('leaves the drive when the run halts while a move of it never ends, and starts no step', async () => {
+    const app = await createTestApp();
+    try {
+      const ran: string[] = [];
+      installScripts(
+        app,
+        {
+          requirements: () => {
+            ran.push('step');
+            return { outcome: 'waiting', exitCode: 0 };
+          },
+        },
+        STEPS.filter((name) => name !== 'done'),
+      );
+      const moves = app.app.get(RunMoves);
+      const runStop = app.app.get(RunStop);
+      const settled = moves.whenNoMove.bind(moves);
+      let reached!: () => void;
+      const atWait = new Promise<void>((resolve) => (reached = resolve));
+      const passed: [string, AbortSignal | undefined][] = [];
+      jest.spyOn(moves, 'whenNoMove').mockImplementation((key, signal) => {
+        passed.push([key, signal]);
+        reached();
+        return settled(key, signal);
+      });
+      void moves.track('PROJ-1', new Promise<void>(() => undefined));
+
+      const driving = app.app.get(PipelineService).runThrough('PROJ-1', { auto: true });
+      await atWait;
+      runStop.halt('PROJ-1', { by: 'a person' });
+      await driving;
+
+      expect(ran).toEqual([]);
+      expect(passed[0]?.[0]).toBe('PROJ-1');
+      expect(passed[0]?.[1]).toBe(runStop.signal('PROJ-1'));
     } finally {
       await app.close();
     }
