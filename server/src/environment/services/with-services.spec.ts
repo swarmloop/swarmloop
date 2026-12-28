@@ -71,9 +71,9 @@ describe('ProjectServices.withServices', () => {
       );
       expect(elapsed()).toBeGreaterThanOrEqual(SERVICE_READY_WAIT_MS);
       expect(events.slice(-4)).toEqual([
-        `rm ${container('db')}`,
-        `rm ${container('app')}`,
-        `rm ${container('worker')}`,
+        `rm -f -v ${container('db')}`,
+        `rm -f -v ${container('app')}`,
+        `rm -f -v ${container('worker')}`,
         'volumes removed',
       ]);
     });
@@ -381,9 +381,9 @@ describe('ProjectServices.withServices', () => {
       const end = events.slice(at(events, 'door released'));
       expect(end).toEqual([
         ...removed,
-        `rm ${container('db')}`,
-        `rm ${container('app')}`,
-        `rm ${container('worker')}`,
+        `rm -f -v ${container('db')}`,
+        `rm -f -v ${container('app')}`,
+        `rm -f -v ${container('worker')}`,
         'volumes removed',
       ]);
     });
@@ -395,9 +395,9 @@ describe('ProjectServices.withServices', () => {
       ).rejects.toThrow('the test failed');
       expect(events.slice(at(events, 'door released'))).toEqual([
         ...removed,
-        `rm ${container('db')}`,
-        `rm ${container('app')}`,
-        `rm ${container('worker')}`,
+        `rm -f -v ${container('db')}`,
+        `rm -f -v ${container('app')}`,
+        `rm -f -v ${container('worker')}`,
         'volumes removed',
       ]);
     });
@@ -411,7 +411,7 @@ describe('ProjectServices.withServices', () => {
       );
       expect(events).not.toContain('door released');
       expect(events).not.toContain('handler closed');
-      expect(events).toContain(`rm ${container('db')}`);
+      expect(events).toContain(`rm -f -v ${container('db')}`);
       expect(events.at(-1)).toBe('volumes removed');
     });
 

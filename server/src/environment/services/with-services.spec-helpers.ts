@@ -72,7 +72,7 @@ export interface WorldOptions {
   copyFails?: string;
   /** `docker cp` of a file never ends, until it is killed. */
   copyHangs?: boolean;
-  /** The `docker rm -f` of a container fails. */
+  /** The `docker rm -f -v` of a container fails. */
   removeFails?: boolean;
   /** AGENTS_PARALLEL: one by default. */
   parallel?: number;
@@ -137,7 +137,7 @@ export function world(options: WorldOptions = {}) {
     } else if (args[0] === 'exec') {
       events.push(`probe ${args.at(-2)} ${args.at(-1)}`);
     } else if (args[0] === 'rm') {
-      events.push(`rm ${container}`);
+      events.push(args.join(' '));
       return options.removeFails ? Promise.reject(new Error('busy')) : Promise.resolve('');
     }
     return Promise.resolve('');
