@@ -6,6 +6,8 @@ import { makeRepo, runGit } from '../git/repo.spec-helpers';
 import { gitOutput } from '../testing/git-fixture';
 import { AppConfig } from '../config/env/env';
 import { testEnv } from '../config/env/env.spec-helpers';
+import { StepStopped } from '../agent/run/step-stopped';
+import { settleAfterHalt } from '../testing/halt-clock.spec-helpers';
 import { ContainerDropped, ContainerGate } from './containers/container-gate';
 import { emptyWorkMount } from './mounts/empty-work-mount';
 import { SandboxService } from './sandbox.service';
@@ -610,6 +612,39 @@ describe('SandboxService memory cap', () => {
           'no lease',
         );
         expect(gate.agentWait('k').running).toBe(0);
+      });
+
+      describe('a halt during the egress lease', () => {
+        beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }));
+        afterEach(() => jest.useRealTimers());
+
+        it('gives the place back within ten seconds, and releases the lease once the shared lease resolves', async () => {
+          const { sandbox, gate } = gated(1);
+          const halt = new AbortController();
+          const reason = new StepStopped();
+          const release = jest.fn();
+          let asked: () => void = () => undefined;
+          const leaseAsked = new Promise<void>((resolve) => {
+            asked = resolve;
+          });
+          let granted: (lease: { ip: string; release: () => void }) => void = () => undefined;
+          sandbox.egress = () =>
+            ({
+              lease: () => {
+                asked();
+                return new Promise((resolve) => {
+                  granted = resolve;
+                });
+              },
+            }) as never;
+          const starting = sandbox.spawn(launch('implement', { allowHosts: ['api.anthropic.com'] }), held, halt.signal);
+          await leaseAsked;
+          expect(await settleAfterHalt(halt, reason, starting)).toEqual({ value: reason });
+          expect(gate.agentWait('k').running).toBe(0);
+          granted({ ip: '10.0.0.2', release });
+          await jest.advanceTimersByTimeAsync(0);
+          expect(release).toHaveBeenCalledTimes(1);
+        });
       });
 
       it('gives the place back when docker fails to start it', async () => {

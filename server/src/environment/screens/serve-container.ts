@@ -31,7 +31,7 @@ else echo 'the image has no curl, wget or node to ask the app' >&2; exit 127
 fi`;
 
 export interface ServeDeps extends ServeBuildDeps {
-  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady' | 'stats'>;
+  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'remove' | 'assertReady' | 'stats'>;
   /** Waits between two asks; the clock's own time decides when to stop. */
   pause?: (ms: number) => Promise<void>;
   /** The names of the project's services running beside the app: `screens.url` may name one, which then answers instead of the serve container. */
