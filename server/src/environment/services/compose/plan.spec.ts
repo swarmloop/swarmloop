@@ -60,17 +60,62 @@ describe('planServices', () => {
 
     it('takes a build as repository paths, with the Dockerfile joined to the context', () => {
       expect(planOf({ build: { context: '/work/legacy', dockerfile: 'docker/Dockerfile' } }).source).toEqual({
-        build: { context: 'legacy', dockerfile: 'legacy/docker/Dockerfile' },
+        build: { context: { path: 'legacy' }, dockerfile: 'legacy/docker/Dockerfile' },
       });
       expect(planOf({ build: { context: '/work' } }).source).toEqual({
-        build: { context: '.', dockerfile: 'Dockerfile' },
+        build: { context: { path: '.' }, dockerfile: 'Dockerfile' },
       });
     });
 
-    it('reads the build in the repository and commit of use', () => {
+    it('keeps the main context of the repository that holds the file, and names the repository and commit of use', () => {
       const plan = planOf({ build: { context: '/work/x', dockerfile: 'D' } }, {}, { repository: 'legacy', commit });
       expect(plan.source).toEqual({
-        build: { context: 'x', dockerfile: 'x/D', repository: 'legacy', commit },
+        build: { context: { path: 'x' }, dockerfile: 'x/D', repository: 'legacy', commit },
+      });
+    });
+
+    it('takes the args, target and named contexts of a build: a path, a git address and a docker image', () => {
+      const address = `https://example.com/lib.git#${'c'.repeat(40)}:sub`;
+      const plan = planOf({
+        build: {
+          context: '/work/x',
+          args: { A: '1', EMPTY: null },
+          target: 'prod',
+          additional_contexts: { shared: '/work/shared', lib: address, base: 'docker-image://node:22' },
+        },
+      });
+      expect(plan.source).toEqual({
+        build: {
+          context: { path: 'x' },
+          dockerfile: 'x/Dockerfile',
+          args: { A: '1' },
+          target: 'prod',
+          contexts: { shared: { path: 'shared' }, lib: { address }, base: { image: 'node:22' } },
+        },
+      });
+    });
+
+    it('takes a git address as the main context, with the Dockerfile name inside it', () => {
+      const address = `git@example.com:team/app.git#${commit}`;
+      expect(planOf({ build: { context: address, dockerfile: 'docker/D' } }).source).toEqual({
+        build: { context: { address }, dockerfile: 'docker/D' },
+      });
+    });
+
+    it('drops the additional_contexts entry of the pinned repository, which may point outside, and keeps the others', () => {
+      const plan = planOf(
+        { build: { context: '/work/x', additional_contexts: { legacy: '../legacy', shared: '/work/shared' } } },
+        {},
+        { repository: 'legacy', commit },
+      );
+      expect(plan.source).toEqual({
+        build: {
+          context: { path: 'x' },
+          dockerfile: 'x/Dockerfile',
+          contexts: { shared: { path: 'shared' } },
+          repository: 'legacy',
+          commit,
+        },
       });
     });
 
@@ -414,9 +459,31 @@ describe('planServices', () => {
       ],
       ['a mount type tmpfs', { ...base, volumes: [{ type: 'tmpfs', target: '/tmp' }] }, 'volumes'],
       ['a target with a comma', { ...base, volumes: [{ type: 'volume', source: 'v', target: '/a,b' }] }, 'volumes'],
-      ['a build context outside /work', { build: { context: '/etc' } }, 'build'],
-      ['a build URL', { build: { context: 'https://example.com/repo.git' } }, 'build'],
-      ['a Dockerfile that leaves the repository', { build: { context: '/work/x', dockerfile: '../../y' } }, 'build'],
+      ['a build context outside /work', { build: { context: '/etc' } }, 'build.context'],
+      ['a build URL with no commit', { build: { context: 'https://example.com/repo.git' } }, 'build.context'],
+      ['a build URL with a short commit', { build: { context: 'https://example.com/r.git#abc123' } }, 'build.context'],
+      ['a build URL with a branch', { build: { context: 'https://example.com/r.git#main' } }, 'build.context'],
+      [
+        'an https build URL with no .git path, which docker would not read as git',
+        { build: { context: `https://example.com/repo#${commit}` } },
+        'build.context',
+      ],
+      ['a docker image as the main context', { build: { context: 'docker-image://node:22' } }, 'build.context'],
+      [
+        'an additional context outside /work',
+        { build: { context: '/work/x', additional_contexts: { lib: '/etc' } } },
+        'build.additional_contexts.lib',
+      ],
+      [
+        'a Dockerfile that leaves the repository',
+        { build: { context: '/work/x', dockerfile: '../../y' } },
+        'build.dockerfile',
+      ],
+      [
+        'an absolute Dockerfile inside a git address',
+        { build: { context: `https://example.com/r.git#${commit}`, dockerfile: '/x/D' } },
+        'build.dockerfile',
+      ],
       ['neither image nor build', {}, 'image'],
       ['a secret from outside the repository', { ...base, secrets: ['out'] }, 'secrets'],
       ['a secret with no file', { ...base, secrets: ['none'] }, 'secrets'],
@@ -424,7 +491,11 @@ describe('planServices', () => {
       ['a config from outside the repository', { ...base, configs: ['out'] }, 'configs'],
       ['an unknown depends_on condition', { ...base, depends_on: { a: { condition: 'service_wat' } } }, 'depends_on'],
       ['a key the classification does not know', { ...base, read_only: false } as ComposeService, 'read_only'],
-      ['a build argument', { build: { context: '/work/x', args: { A: '1' } } } as ComposeService, 'build.args'],
+      [
+        'a build key the plan does not know',
+        { build: { context: '/work/x', cache_from: ['x'] } } as ComposeService,
+        'build.cache_from',
+      ],
     ])('%s', (_label, service, key) => {
       const failure = (() => {
         try {

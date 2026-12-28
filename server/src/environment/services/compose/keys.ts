@@ -40,8 +40,9 @@ const MERGED = ['env_file', 'label_file'];
 /** The keys of a service the plan accepts. */
 export const SERVICE_KEYS: ReadonlySet<string> = new Set([...TAKEN, ...POWERS, ...LEFT_OUT, ...MERGED]);
 
-/** The keys of a build the plan accepts are `context` and `dockerfile`, and `args` and the other build keys are refused by name. */
-export const BUILD_KEYS: ReadonlySet<string> = new Set(['context', 'dockerfile']);
+/** The keys of a build the plan accepts: its context, Dockerfile, arguments, target and additional contexts. Any other build key is refused by name. */
+const BUILD_TAKEN = { context: true, dockerfile: true, args: true, target: true, additional_contexts: true };
+export const BUILD_KEYS: ReadonlySet<string> = new Set(Object.keys(BUILD_TAKEN));
 
 /** A value compose prints: not null or undefined, not an empty list, not an empty map. `false`, `0` and `""` are values. */
 function hasValue(value: unknown): boolean {
