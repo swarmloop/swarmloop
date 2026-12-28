@@ -45,7 +45,7 @@ When the requirements name no stack, the plan picks one and says why.
       "shared-once": { "check": "<name of a check>", "proof": "<file>" },
       "dangerous-uses": { "check": "<name of a check>", "proof": "<file>" },
       "supply-chain": { "check": "<name of a check>", "proof": "<file>" },
-      "errors-and-traces": { "review": "<why no check can hold it>" }
+      "errors-and-traces": { "check": "<name of a check>", "proof": "<file>" }
     }
   }
 }
@@ -77,7 +77,7 @@ A task that adds or grows a heavy suite splits it this way in the same change.
 - The build, when the project builds.
 - The lockfile and the secrets: a check of the run holds both; the known-holes audit is a CI step, as the `supply-chain` rule of /work/brief/skills/plan/architecture-standard.md says.
 - When the project ships a runnable service, a smoke check that starts it the way a user will and checks that it answers.
-- The checks of the standard in /work/brief/skills/plan/architecture-standard.md, one check for each rule that applies, each with its proof, a test that gives the check a small piece of bad code or data and passes only when the check refuses it, and the `architecture` section of the environment's own file, which names for each rule that applies its check and proof, or `review`, or `changed`, as the standard says.
+- The checks of the standard in /work/brief/skills/plan/architecture-standard.md, one check for each rule that applies, and the `architecture` section of the environment's own file with each rule's entry; the forms of an entry, what a proof is and how it is given are as /work/brief/skills/plan/architecture-standard.md says.
 - When the project has pages, `screens` in `.swarmloop.json` with every page, its fixture data, the sizes 1440x900 and 390x844 and each colour scheme the app draws, and a check with `"browser": true` that runs the project's browser tests on swarmloop's renderer (`SWARMLOOP_CDP_URL` and `SWARMLOOP_APP_URL`), never a browser of its own.
   A task that adds a page adds it to `screens`; the person's words change the widths or the schemes.
   The project's screenshot compare reads `design.tolerance` and `design.compare` from `.swarmloop.json`.

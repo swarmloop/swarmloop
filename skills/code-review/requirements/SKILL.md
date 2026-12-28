@@ -16,10 +16,10 @@ After the requirements, check each plan item's `proof:` against the diff. A proo
 
 For a base task, read /work/brief/skills/implement/project-base.md and /work/brief/skills/plan/architecture-standard.md and check every point against the diff, naming each missing point in a return. A point that the requirements replace (another way to run or host the project, no containers at all, no license) is judged by what the requirements say and is never returned as missing.
 
-Check each entry of the `architecture` section of the project's environment file against the standard:
-- A `check` entry: read its proof and its check, and return a proof that passes while the rule is broken.
-- A `review` entry: return it when a check could hold the rule.
-- A `changed` entry: its words must stand in the task or in the project's `AGENTS.md`, otherwise return the entry.
+Check against the standard each entry of the `architecture` section of the project's environment file that this change or its task adds or touches, or whose first thing this change brings; an old check in a task that does not touch it is no return.
+- A `check` entry: read its proof and its check, compare the bad input of the proof with the rule's `Fails on`, and return a proof that passes while the rule is broken, that leaves out a thing named there that the project has, or that no check of the project runs. Return a check that only finds the name of a test, a comment or a description.
+- A `review` entry: return it when a check could hold the rule. One whose reason is that the project has nothing yet for it to hold is not returned while that is true, and is returned when this change brings the first such thing.
+- A `changed` entry: it is for a rule the person took out; its words must stand in the task or in the project's `AGENTS.md`, otherwise return the entry, and return one for a rule changed only in part.
 - `has` is true of the code in every task that brings a first table, route, account, page, job or outside service, with the entries of that task's rules; return a task where it is not.
 
 For a rewrite, a port or an upgrade, read /work/brief/skills/plan/legacy-rewrite.md. Return a change that edits a golden, records a case the coverage list lacks, gives a reason (of a row or of a break) that does not hold against the legacy's code, or has a rule of the normaliser that hides a value that could be fixed or compared. Check each such reason against the legacy's code and accept only those that hold. Check that every coverage-list entry has one new module as owner in the map, and that a difference of kind `security` has a new-code test that shows the refusal.

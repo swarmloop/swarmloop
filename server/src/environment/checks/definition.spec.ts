@@ -45,8 +45,8 @@ describe('checksDefinition', () => {
       hosts: { setup: ['pub.dev'] },
     });
     expect(source.ref).not.toBe('base-ref');
-    expect(source.head?.config.image).toBe('node:24');
-    expect(source.head?.config.checks).toEqual(['true']);
+    expect(source.head?.config?.image).toBe('node:24');
+    expect(source.head?.config?.checks).toEqual(['true']);
     expect(source.head?.tree).toBe(source.ref);
   });
 
@@ -103,7 +103,11 @@ describe('checksDefinition', () => {
   it('keeps the base definition when the head names no environment', async () => {
     const { repo, mount, record } = runOn(manifestFile(base));
     writeFiles(repo, manifestFile({ version: 1, git: { target: 'main' } }));
-    expect(await checksDefinition(mount, record, null)).toEqual({ config: record.config, ref: 'base-ref' });
+    expect(await checksDefinition(mount, record, null)).toEqual({
+      config: record.config,
+      ref: 'base-ref',
+      head: { config: null, tree: expect.any(String) },
+    });
   });
 
   it('throws HeadEnvironmentUnreadable for a head manifest that is not valid', async () => {
