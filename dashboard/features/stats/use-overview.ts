@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { OverviewRange, OverviewView } from '@contract/api';
-import { getOverview } from '../../../lib/endpoints/endpoints';
-import { useLiveActions, useLiveBridge, useOnReconnect } from '../../shell';
+import { getOverview } from '../../lib/endpoints/endpoints';
+import { useLiveActions, useLiveBridge, useOnReconnect } from '../shell';
 
 /**
  * The Overview of a range: read once, asked of the live socket for the same range and time zone, kept current through

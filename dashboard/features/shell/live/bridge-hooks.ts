@@ -4,7 +4,6 @@ import { createContext, useContext, useEffect, useRef, useSyncExternalStore } fr
 import type { FlowView, RunSummary, StatsView } from '@contract/api';
 import type { LiveBacklog } from '@contract/backlog/chat';
 import type { ShownLog } from '@contract/views/live-parts';
-import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
 import type { WatchMessage, WatchMessageName, WatchName, WatchQuery } from './held-watches';
 import type { Part, PartCounts, RunsPage, RunsQuery } from '@contract/views/run-list';
@@ -40,8 +39,6 @@ export interface LiveSnapshot {
   flow: FlowView | null;
   /** The latest log per step, and per command for the checks step, of the watched run; the newest entry is last. */
   logs: ShownLog[];
-  /** The items of Done lately, from the `done` events applied one after another; null until the first one. */
-  done: DoneLatelyItem[] | null;
   /** The Overview, from the `overview` events applied one after another, for the range and time zone last asked for; null until the first one. */
   overview: OverviewView | null;
   /** The Stats report from the last `stats` event, for the days and time zone last asked for; null until the first one. */

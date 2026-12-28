@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Shell } from '../features/shell';
 import { getBacklog, getBacklogChat, getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
-import { getDoneLately, getFlow, getOverview, getReadiness, getSession, listRuns } from '../lib/endpoints/endpoints';
+import { getFlow, getOverview, getReadiness, getSession, listRuns } from '../lib/endpoints/endpoints';
 import { backlogChatView, backlogView } from '../test/fixtures/backlog-fixtures';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { overviewView } from '../test/fixtures/overview-fixtures';
@@ -15,7 +15,6 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getReadiness: vi.fn(),
   listRuns: vi.fn(),
   getFlow: vi.fn(),
-  getDoneLately: vi.fn(),
   getOverview: vi.fn(),
   getSession: vi.fn(),
 }));
@@ -40,7 +39,6 @@ beforeEach(() => {
   vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));
   vi.mocked(getFlow).mockReset();
-  vi.mocked(getDoneLately).mockResolvedValue([]);
   vi.mocked(listBacklogs).mockResolvedValue([]);
   vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
   vi.mocked(getBacklog).mockImplementation(async (name) => backlogView({ name, owner: 'ada' }));

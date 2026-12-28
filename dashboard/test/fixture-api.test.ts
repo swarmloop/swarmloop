@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { OverviewView } from '@contract/api';
-import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { RunsPage } from '@contract/views/run-list';
 import type { ReadinessView } from '@contract/views/readiness';
 import type { BacklogSubtaskView, BacklogTaskDetail, BacklogTaskName, BacklogView } from '@contract/backlog/backlog';
@@ -148,8 +147,6 @@ describe('the fixture API', () => {
       expect(entry.active).toMatchObject({ merged: 10, running: 4, total: 22, cost: { usd: 143.96 } });
       expect(entry.scope.milestones[0]?.title).toBe('Record what the legacy system does');
     }
-    const done = (await answer('/overview/done')).body as DoneLatelyItem[];
-    expect(done.map((item) => item.key)).toEqual(['run-merged']);
     const readiness = (await answer('/readiness')).body as ReadinessView;
     expect(readiness.items.every((item) => item.status === 'ok')).toBe(true);
     expect((await answer('/auth/me')).body).toMatchObject({ user: 'fixture' });
@@ -212,7 +209,7 @@ describe('the fixture API', () => {
     expect(running.map((line) => line.status)).toEqual(['running', 'running']);
   });
 
-  it('answers the flow of the finished run that Done lately opens, and the pictures of the run page', async () => {
+  it('answers the flow of the finished run, and the pictures of the run page', async () => {
     const flow = await answer('/runs/run-merged');
     expect(flow.status).toBe(200);
     expect(flow.body).toMatchObject({ key: 'run-merged' });

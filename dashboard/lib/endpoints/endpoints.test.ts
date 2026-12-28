@@ -3,7 +3,6 @@ import { api, runLogPage } from '../api';
 import {
   createRun,
   disconnectIntegration,
-  getDoneLately,
   getFlow,
   getIntegrationCards,
   getSignIn,
@@ -100,12 +99,6 @@ describe('endpoints', () => {
       ['/runs/a%2Fb/plan-chat', { method: 'POST', body: JSON.stringify({ message: 'split it', attachments: ['u1'] }) }],
       ['/runs/run-1/plan-chat', { method: 'POST', body: JSON.stringify({ message: 'hello' }) }],
     ]);
-  });
-
-  it('reads the items of Done lately from its own route', async () => {
-    await getDoneLately();
-
-    expect(vi.mocked(api).mock.calls).toEqual([['/overview/done']]);
   });
 
   it('sends the backlog, outcome and ended filters only when set, an open side of the range as an empty string', async () => {
