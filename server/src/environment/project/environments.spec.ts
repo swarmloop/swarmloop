@@ -10,12 +10,13 @@ import type { BrowserRunner } from '../checks/browser/check-run';
 import { commitFiles, runGit, writeFiles } from '../../git/repo.spec-helpers';
 import { copiedRepo, sharedRepo } from './repo.spec-helpers';
 import { ENVIRONMENT, RequiredCheckFailed, RequiredCheckRepeated } from './environments';
-import { manifest, setup } from './environments.spec-helpers';
+import { manifest, nothingWaits, setup } from './environments.spec-helpers';
 
 describe('ProjectEnvironments', () => {
   it('requires a trusted base before rebuilding a legacy Dockerfile environment', async () => {
-    const { service, input, stored, spawned } = setup();
+    const { service, input, stored, spawned, clock } = setup();
     stored.push({
+      createdAt: clock.iso(),
       kind: ENVIRONMENT,
       body: JSON.stringify({
         repo: input.mounts[0].hostPath.split('/').at(-1),
@@ -418,10 +419,11 @@ describe('ProjectEnvironments', () => {
     });
 
     it('throws a plain RequiredCheckFailed when another command failed on the same files', async () => {
-      const { service, input, stored } = setup({ checkCode: 2 });
+      const { service, input, stored, clock } = setup({ checkCode: 2 });
       await expect(service.check(input)).rejects.toThrow(RequiredCheckFailed);
       const [first] = failures(stored);
       stored.push({
+        createdAt: clock.iso(),
         kind: stored.find((item) => item.kind.startsWith('checks_fail:'))!.kind,
         body: JSON.stringify({ ...first, command: 'npm run lint' }),
       });
@@ -482,11 +484,15 @@ describe('ProjectEnvironments checks', () => {
       const repo = basename(input.mounts[0].hostPath);
       await service.prepare(input);
       const known = { rows: rows.length, stored: stored.length, spawned: spawned.length };
-      const red = await service.rerun(input, [
-        { repo, command: 'npm run lint', tail: '' },
-        { repo, command: 'npm run removed', tail: '' },
-        { repo: 'other-repo', command: 'npm test', tail: '' },
-      ]);
+      const red = await service.rerun(
+        input,
+        [
+          { repo, command: 'npm run lint', tail: '' },
+          { repo, command: 'npm run removed', tail: '' },
+          { repo: 'other-repo', command: 'npm test', tail: '' },
+        ],
+        nothingWaits,
+      );
       expect(red).toEqual([]);
       expect(spawned.slice(known.spawned).map((launch) => launch.project?.shell)).toEqual(['npm run lint']);
       expect(spawned.at(-1)?.allowHosts).toEqual([]);
@@ -504,10 +510,14 @@ describe('ProjectEnvironments checks', () => {
       const repo = basename(input.mounts[0].hostPath);
       await service.prepare(input);
       const known = spawned.length;
-      const red = await service.rerun(input, [
-        { repo, command: 'npm run e2e', tail: '' },
-        { repo, command: 'npm run lint', tail: '' },
-      ]);
+      const red = await service.rerun(
+        input,
+        [
+          { repo, command: 'npm run e2e', tail: '' },
+          { repo, command: 'npm run lint', tail: '' },
+        ],
+        nothingWaits,
+      );
       expect(spawned.slice(known).map((launch) => launch.project?.shell)).toEqual(['npm run lint']);
       expect(red.map((item) => item.command)).toEqual(['npm run lint']);
     });
@@ -517,7 +527,7 @@ describe('ProjectEnvironments checks', () => {
       const repo = basename(input.mounts[0].hostPath);
       await service.prepare(input);
       const known = spawned.length;
-      await service.rerun(input, [{ repo, command: 'npm run lint', tail: '' }]);
+      await service.rerun(input, [{ repo, command: 'npm run lint', tail: '' }], nothingWaits);
       expect(spawned.slice(known).map((launch) => launch.checkPlace)).toEqual([0]);
     });
 
@@ -530,10 +540,14 @@ describe('ProjectEnvironments checks', () => {
       const repo = basename(input.mounts[0].hostPath);
       await service.prepare(input);
       const known = spawned.length;
-      await service.rerun(input, [
-        { repo, command: 'npm run lint', tail: '' },
-        { repo, command: 'npm test', tail: '' },
-      ]);
+      await service.rerun(
+        input,
+        [
+          { repo, command: 'npm run lint', tail: '' },
+          { repo, command: 'npm test', tail: '' },
+        ],
+        nothingWaits,
+      );
       expect(spawned.slice(known).map((launch) => launch.cpuSlice)).toEqual([
         { cores: [0, 1] },
         { cores: [0, 1, 2, 3] },
@@ -549,6 +563,7 @@ describe('ProjectEnvironments checks', () => {
       const red = await service.rerun(
         input,
         commands.map((command) => ({ repo, command, tail: 'old' })),
+        nothingWaits,
       );
       expect(red).toEqual([
         { repo, command: 'npm run types', tail: expect.stringContaining('$ npm run types') as string },
@@ -654,11 +669,19 @@ describe('ProjectEnvironments checks', () => {
       expect(tracked.rows.at(-1)?.status).toBe('passed');
     });
 
-    it('runs a command that the last return named although its paths are untouched', async () => {
-      const { service, input, rows } = setup({ writes: true, config: { ...manifest, checks: withDashboard } });
-      const repo = basename(input.mounts[0].hostPath);
+    it('runs a command that a failed pipeline named although its paths are untouched', async () => {
+      const { service, input, rows, stored, clock } = setup({
+        writes: true,
+        config: { ...manifest, checks: withDashboard },
+      });
       writeFiles(input.mounts[0].hostPath, { 'dashboard/app.ts': 'x\n' });
-      await service.check(input, [{ repo, command: 'npm test --prefix server', tail: '' }]);
+      const trace = '$ npm test --prefix server\nfailed';
+      stored.push({
+        kind: 'issues',
+        body: JSON.stringify([{ source: 'pipeline', body: trace }]),
+        createdAt: clock.iso(),
+      });
+      await service.check(input);
       expect(rows.at(-1)?.status).toBe('passed');
     });
 

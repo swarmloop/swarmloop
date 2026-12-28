@@ -9,7 +9,7 @@ import type { CheckEntry, ServicesConfig } from '../image/manifest-types';
 import type { CheckedRepo, EnvironmentInput, PreparedEnvironment } from '../project/types';
 
 /** One document per repository: the last pass of each of its commands, by command text. */
-const COMMAND_PASSES = 'command_passes';
+export const COMMAND_PASSES = 'command_passes';
 
 /** The services a command runs beside this visit: their config and the git object of the compose file at the visit's tree. Null when the repository names none. */
 type PassServices = { config: ServicesConfig; compose: string } | null;

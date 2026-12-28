@@ -15,7 +15,6 @@ import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { RunRebase } from '../run-rebase';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { issueOf } from '../shared/visits/handoff';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { AppConfig } from '../../config/env/env';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
@@ -113,27 +112,6 @@ describe('checks step', () => {
         await app.close();
       }
     });
-  });
-
-  it('passes the commands of the returned issues to the checks', async () => {
-    const { app, runs } = await booted('PROJ-205');
-    try {
-      const failed = { repo: 'billing-api', command: 'npm test --prefix server', tail: 'red' };
-      await app
-        .get(DocumentRepository)
-        .putDocument(
-          (await runs.findRun('PROJ-205'))!,
-          'issues',
-          JSON.stringify([issueOf('checks', 'failed', 'x', [failed])]),
-        );
-      const check = jest
-        .spyOn(app.get(EnvironmentService), 'check')
-        .mockResolvedValue({ passed: 1, total: 1, flaky: [] });
-      await app.get(PipelineService).step('checks', 'PROJ-205');
-      expect(check).toHaveBeenCalledWith(expect.anything(), [failed]);
-    } finally {
-      await app.close();
-    }
   });
 
   it('returns to implement with every failed command and counts the return', async () => {
