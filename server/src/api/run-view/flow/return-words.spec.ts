@@ -21,6 +21,16 @@ describe('returnWords', () => {
     expect(words).not.toContain('npm');
   });
 
+  it('says the services stopped a checks return that names no command, and names the command that failed on its own beside them', () => {
+    expect(returnWords('checks', loop('required checks failed', { services: true }), [])).toBe(
+      'Checks sent it back: the services did not build or start',
+    );
+    const detail = { commands: ['npm run lint'], services: true };
+    expect(returnWords('checks', loop('required checks failed', detail), [row('npm run lint', 'lint')])).toBe(
+      'Checks sent it back: the services did not build or start, lint',
+    );
+  });
+
   it('names the jobs of a CI return', () => {
     expect(returnWords('pipeline', loop('x', { jobs: ['test', 'lint'] }), [])).toBe('CI sent it back: test, lint');
   });

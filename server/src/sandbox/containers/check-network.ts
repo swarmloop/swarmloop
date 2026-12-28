@@ -116,7 +116,7 @@ export class CheckNetworks {
     const dead = new Set([...networks, ...labels].filter((name) => own.test(name) && !this.live.has(name)));
     for (const name of dead) {
       for (const [container] of containers.filter(([, network]) => network === name)) {
-        await this.deps.docker(['rm', '-f', container]).catch(() => '');
+        await this.deps.docker(['rm', '-f', '-v', container]).catch(() => '');
       }
       for (const [volume] of volumes.filter(([, network]) => network === name)) {
         await this.deps.docker(['volume', 'rm', volume]).catch(() => '');

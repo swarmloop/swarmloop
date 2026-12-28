@@ -9,7 +9,7 @@ import type { CheckCommandEntity } from '../../history/entities';
 import type { LiveHub } from '../../live/live.hub';
 import type { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
 import type { CheckNetworks } from '../../sandbox/containers/check-network';
-import type { CheckedRepo, CheckOutcome, CheckResult, EnvironmentInput } from '../project/types';
+import type { CheckedRepo, CheckOutcome, EnvironmentInput } from '../project/types';
 import type { ProjectServices } from '../services/with-services';
 import { besideServices } from './beside-services';
 import { checkNeed } from './places/check-need';
@@ -51,14 +51,16 @@ interface PlaceAt {
 }
 
 /** The entry of the project's config that a row runs. */
-function entryOf(repo: CheckedRepo, row: CheckCommandEntity): CheckEntry | undefined {
+export function entryOf(repo: CheckedRepo, row: CheckCommandEntity): CheckEntry | undefined {
   return repo.prepared.record.config.checks.find((item) => checkRun(item) === row.command);
 }
 
 /** The browser entry of a row, or undefined for a check without `browser`. */
 function browserEntryOf(repo: CheckedRepo, row: CheckCommandEntity): BrowserEntry | undefined {
   const entry = entryOf(repo, row);
-  return typeof entry === 'object' && entry.browser === true ? { row, artifacts: entry.artifacts } : undefined;
+  return typeof entry === 'object' && entry.browser === true
+    ? { row, artifacts: entry.artifacts, check: entry }
+    : undefined;
 }
 
 /** Gigabytes with at most one decimal and no trailing `.0`. */
@@ -182,7 +184,7 @@ export class CheckPool {
     repo: CheckedRepo,
     row: CheckCommandEntity,
     othersEnded?: Promise<unknown>,
-  ): Promise<CheckResult | null> {
+  ): Promise<CheckOutcome | null> {
     const need = checkCores(entryOf(repo, row));
     // The row is marked as it enters the line. The write does not hold its place in the line up, and the row's next write waits for it.
     const queued = this.keep(row, {
@@ -206,8 +208,8 @@ export class CheckPool {
     need: ReturnType<typeof checkCores>,
     queued: Promise<void>,
     othersEnded?: Promise<unknown>,
-  ): Promise<CheckResult | null> {
-    const memory = checkNeed(this.deps.needs, repo, row.name ?? row.command);
+  ): Promise<CheckOutcome | null> {
+    const memory = checkNeed(this.deps.needs, repo, { name: row.name ?? row.command, entry: entryOf(repo, row) });
     const inPlace = (ready?: Promise<unknown>) =>
       this.withPlace(
         input,
@@ -240,7 +242,7 @@ export class CheckPool {
     repo: CheckedRepo,
     row: CheckCommandEntity,
     at: PlaceAt,
-  ): Promise<CheckResult> {
+  ): Promise<CheckOutcome> {
     const { clock } = this.deps;
     await this.mark(input, row, { status: 'running', startedAt: clock.iso() });
     const name = row.name ?? row.command;
@@ -256,10 +258,11 @@ export class CheckPool {
       return { exitCode: outcome.exitCode, tail: outcome.tail, rendererDown: outcome.rendererDown };
     }
     const killedAt = outcome.outOfMemoryBytes;
-    const result: CheckResult = {
+    const result: CheckOutcome = {
       exitCode: outcome.exitCode,
       tail: killedAt === undefined ? outcome.tail : `ran out of memory at ${gigabytes(killedAt)} GB`,
       ...(outcome.files ? { files: outcome.files } : {}),
+      ...(outcome.servicesFailed === undefined ? {} : { servicesFailed: outcome.servicesFailed }),
     };
     await this.mark(input, row, {
       status: result.exitCode === 0 ? 'passed' : 'failed',
@@ -334,7 +337,7 @@ export class CheckPool {
             this.deps,
             input,
             attemptId,
-            { prepared: repo.prepared, mount: repo.mount, cpuSlice, start },
+            { prepared: repo.prepared, mount: repo.mount, cpuSlice, start, entry: entryOf(repo, row) },
             (on) => once(on && { network: on.network, services: on.services }),
           ));
     } catch (error) {

@@ -1,6 +1,7 @@
 import type { RunEntity } from '../../../history/entities';
 import type { LoopEventEntity } from '../../../history/entities';
 import type { CheckCommandView } from '../../../contract/api';
+import { SERVICES_STOPPED_WORDS } from '../../../contract/reasons/services-stopped';
 import { REBASE_COUNTER } from '../../../history/visits/loop-detail';
 import { returns } from './flow';
 
@@ -21,6 +22,14 @@ describe('return reasons', () => {
   it('names the failed command for checks and the first line of the latest reason otherwise', () => {
     const run = { attemptsPipeline: 2, attemptsChecks: 1 } as RunEntity;
     expect(returns(run, loops).map((edge) => edge.why)).toEqual(['lint', 'job test failed']);
+  });
+
+  it('names the services as the reason when they stopped every command of a checks return', () => {
+    const stopped = [
+      { counter: 'checks', reason: 'required checks failed', detail: '{"commands":[],"services":true}' },
+    ] as LoopEventEntity[];
+    const run = { attemptsChecks: 1 } as RunEntity;
+    expect(returns(run, stopped)[0]?.why).toBe(SERVICES_STOPPED_WORDS);
   });
 
   it('gives no reason without loop events', () => {

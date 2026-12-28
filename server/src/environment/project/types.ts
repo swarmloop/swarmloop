@@ -13,6 +13,8 @@ export interface FailedCommand {
   repo: string;
   command: string;
   tail: string;
+  /** True when the command did not run because its services did not build or start: the return names the services for it. */
+  services?: boolean;
 }
 
 /** What an environment is prepared for: a step's mounts, and the runtime of the agent whose CLI the project image gets. */
@@ -62,7 +64,7 @@ export interface AgentEnvironment extends Omit<PreparedEnvironment, 'launch'> {
 }
 
 /** What one check command answered. */
-export interface CheckResult {
+interface CheckResult {
   exitCode: number;
   tail: string;
   /** A browser check's kept files, as the text block a return to implement carries. Absent when it kept none. */
@@ -74,6 +76,8 @@ export interface CheckResult {
 /** What a check command that ended answered: its result, and the memory it was killed at when it ran out. */
 export interface CheckOutcome extends CheckResult {
   outOfMemoryBytes?: number;
+  /** The service that did not build or start, or the compose file when no service is known: the command did not run for it. */
+  servicesFailed?: string;
 }
 
 /** One repository of a checks run: its commands as rows, in order, and what each one answered. */
@@ -83,14 +87,16 @@ export interface CheckedRepo {
   /** Before the first command: the files the commands start from. */
   fingerprint: string;
   rows: CheckCommandEntity[];
-  results: (CheckResult | undefined)[];
+  results: (CheckOutcome | undefined)[];
 }
 
-/** One reason the checks did not pass. `repeated` is the reason text when this command failed before on the same files, else empty. */
+/** One reason the checks did not pass. `repeated` is the reason text when its commands failed before on the same files, else empty. */
 export interface CheckFailure {
   repo: string;
   body: string;
   repeated: string;
-  /** The failed command, absent for the failure that only reports changed project files. */
-  failed?: FailedCommand;
+  /** The failed commands, each to run again. Absent for the failure that only reports changed project files. */
+  failed?: FailedCommand[];
+  /** The failure of the services that did not build or start: said once, and first in the return. */
+  services?: boolean;
 }

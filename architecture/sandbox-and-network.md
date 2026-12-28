@@ -62,6 +62,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Model keys** are swapped in by the proxy where the vendor allows it.
 - **Lifetime.**
   A container never outlives its step.
+  A container the server removes takes its unnamed volumes with it.
 - **The check network.**
   A screen capture, and each browser check, serves the project's app on a docker network of its own for that call, `swarmloop-check-<run>-<n>`, created `--internal` so it has no route out.
   The serve container and the command of a browser check are the only project containers that join a check network named on their launch, and the launch guard refuses a check network for a container that has a host, an egress address or no project image.
@@ -101,4 +102,4 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A repository folder that a service mounts is a volume filled from the commit under test, and a single file is copied into the created container from it, so no host path reaches a service.
   A named volume of the compose file is empty and new each time.
   The clock file `/swarmloop/clock/now` starts at `SWARMLOOP_NOW` in its own volume, which the project's container writes and a service with `clock` reads.
-  libfaketime reaches a service from a read-only volume that the server fills once from the `service-tools` image, as the agent's CLI is filled from its image, so no service's image is changed.
+  The library that moves a service's clock comes from the service's own image, which its Dockerfile installs and preloads, so the server adds no library, volume or mount for it.
