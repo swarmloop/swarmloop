@@ -8,8 +8,7 @@ import { seedTurnCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../history/backlog/chat.repository';
 import { PlanChatStore } from '../history/backlog/plan-chat.store';
-import type { BacklogTaskInput } from '../history/backlog/task-rows';
-import { FigureReads } from '../history/kept-figures/figure-reads';
+import { isPlannedRun, type BacklogTaskInput } from '../history/backlog/task-rows';
 import { isPersonPrompt, keepPersonMessage } from '../history/kept-figures/person-messages';
 import { mergeRequirements } from '../pipeline/merges/merge-watch';
 import { CommandRepository } from '../history/commands/command.repository';
@@ -191,9 +190,9 @@ async function stepEvents(app: TestApp, runKey: string, step: string): Promise<v
  * run, so they are kept here as that command keeps them: one person message at the run's creation.
  */
 async function keepStartedPrompts(app: TestApp): Promise<void> {
-  const started = new Map((await app.app.get(RunRepository).listRuns()).map((run) => [run.id, run.startedBy] as const));
-  const prompted = (await app.app.get(FigureReads).runRows(null)).filter((run) =>
-    isPersonPrompt({ parentRunId: run.parentRunId, planned: run.planned, startedBy: started.get(run.id) ?? null }),
+  const runs = await app.app.get(RunRepository).listRuns();
+  const prompted = runs.filter((run) =>
+    isPersonPrompt({ parentRunId: run.parentRunId, planned: isPlannedRun(run) ? 1 : 0, startedBy: run.startedBy }),
   );
   await app.app.get(DataSource).transaction(async (manager) => {
     for (const run of prompted) await keepPersonMessage(manager, run.createdAt, { runId: run.id });

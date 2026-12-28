@@ -1,5 +1,5 @@
 import Joi from 'joi';
-import { MAX_TZ_OFFSET } from '../stats/stats';
+import { MAX_TZ_OFFSET } from '../stats/counting';
 
 /** The viewer's `getTimezoneOffset()`: a whole number of minutes in the allowed span. */
 export const tzOffset = Joi.number().integer().min(-MAX_TZ_OFFSET).max(MAX_TZ_OFFSET).default(0);

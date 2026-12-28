@@ -1,4 +1,4 @@
-import type { StatsCiReturns, StatsReason } from '../../contract/api';
+import type { StatsReason } from '../../contract/api';
 import type { QuarterRow } from '../../history/kept-figures/figure-reads';
 import { returnKindOf, type Counts } from '../../history/kept-figures/figure-writes';
 import { reviewersOf } from '../../history/visits/loop-detail';
@@ -16,12 +16,15 @@ function barsOf(reasons: Map<string, number>, commands: Map<string, number>): St
   );
 }
 
+/** The CI returns of kept counts: `only` where the checks had passed, and the jobs that failed, the most first. */
+interface CiReturns {
+  only: number;
+  jobs: { name: string; returns: number }[];
+}
+
 interface Returns {
-  review: number;
-  pipeline: number;
-  kinds: { kind: string; returns: number }[];
   reasons: StatsReason[];
-  ci: StatsCiReturns;
+  ci: CiReturns;
 }
 
 /** The counts of one kind of the quarter rows added key by key: their reasons or their CI returns. */
@@ -35,26 +38,19 @@ function addedCounts(rows: Pick<QuarterRow, 'reasons' | 'ciReturns'>[], column: 
 
 const CI_JOB_PREFIX = 'job:';
 
-/** The pipeline returns split by whether the checks had passed, from the kept counts of a CI return: `only`, `withChecks` and `job:<name>`. */
-function ciOf(counts: Counts): StatsCiReturns {
+/** The CI returns from the kept counts of a CI return: `only`, where the checks had passed, and each `job:<name>`. */
+function ciOf(counts: Counts): CiReturns {
   const jobs = new Map<string, number>();
   for (const [key, count] of Object.entries(counts)) {
     if (key.startsWith(CI_JOB_PREFIX)) jobs.set(key.slice(CI_JOB_PREFIX.length), count);
   }
-  return { only: counts.only ?? 0, withChecks: counts.withChecks ?? 0, jobs: ranked(jobs) };
+  return { only: counts.only ?? 0, jobs: ranked(jobs) };
 }
 
-/** Returns by kind, by reason (one reviewer per entry) and the CI ones by whether the checks had passed, from the kept counts of the quarter rows. Per run they are the run's kept returns. */
+/** The reasons of the quarter rows, one reviewer per entry, and their CI returns. Per run they are the run's kept returns. */
 export function returnsOf(quarters: Pick<QuarterRow, 'reasons' | 'ciReturns'>[]): Returns {
   const reasons = addedCounts(quarters, 'reasons');
-  const kinds = keptKindsOf(reasons);
-  return {
-    review: kinds.get('review') ?? 0,
-    pipeline: kinds.get('pipeline') ?? 0,
-    kinds: ranked(kinds).map(({ name, returns }) => ({ kind: name, returns })),
-    reasons: keptReasonsOf(reasons),
-    ci: ciOf(addedCounts(quarters, 'ciReturns')),
-  };
+  return { reasons: keptReasonsOf(reasons), ci: ciOf(addedCounts(quarters, 'ciReturns')) };
 }
 
 /** A kept reasons key: the loop counter and reason of a return, and the failed command of a checks return when it has one. */

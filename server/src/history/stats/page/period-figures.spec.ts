@@ -1,9 +1,10 @@
 import { DataSource } from 'typeorm';
 import { plannedStatements } from '../../../testing/query-count.spec-helpers';
+import { RunEntity } from '../../entities';
 import { repositoryDatabase } from '../../repository.spec-helpers';
 import type { PeriodWindow } from './period-figures';
 import { StatsPageRepository } from './repository';
-import { seedHistory, type Database } from './page.spec-helpers';
+import { NOT_STARTED, run, seedHistory, type Database } from './page.spec-helpers';
 
 const UTC: PeriodWindow = {
   fromUtc: '2026-11-05T00:00:00.000Z',
@@ -202,5 +203,86 @@ describe('StatsPageRepository.periodFigures', () => {
       expect.arrayContaining(['IDX_runs_top_created_at', 'IDX_runs_created_at', 'IDX_runs_parent_run_id']),
     );
     expect(allTime.planned.flatMap((statement) => statement.indexes)).toContain('IDX_runs_parent_run_id');
+  });
+});
+
+describe('StatsPageRepository.periodFigures, rule by rule', () => {
+  let db: Database;
+
+  beforeEach(async () => {
+    db = await repositoryDatabase();
+  });
+
+  afterEach(() => db.close());
+
+  /** Saves the runs of one case on a fresh history, then reads the window of 5 November in UTC. */
+  async function figuresWith(...rows: RunEntity[]) {
+    await db.app.get(DataSource).getRepository(RunEntity).save(rows);
+    return figuresOf(db, UTC);
+  }
+
+  it('counts a waiting run that is not planned as active', async () => {
+    const figures = await figuresWith(
+      run('waiting', '2026-11-05T10:00:00.000Z', { status: 'waiting', state: 'waiting', mergeOutcome: null }),
+    );
+
+    expect(figures.tasks).toMatchObject({ finished: 0, active: 1, failed: 0 });
+    expect(figures.runs).toMatchObject({ total: 1, active: 1 });
+  });
+
+  it('leaves out a planned run, one waiting with its not-started reason', async () => {
+    const figures = await figuresWith(
+      run('planned', '2026-11-05T10:00:00.000Z', {
+        status: 'waiting',
+        state: 'waiting',
+        stateReason: NOT_STARTED,
+        mergeOutcome: null,
+      }),
+    );
+
+    expect(figures.runs.total).toBe(0);
+    expect(figures.tasks.active).toBe(0);
+  });
+
+  it('counts a run once its state is no longer waiting, though its not-started reason is still stored', async () => {
+    const figures = await figuresWith(
+      run('started', '2026-11-05T10:00:00.000Z', {
+        status: 'running',
+        state: 'running',
+        stateReason: NOT_STARTED,
+        mergeOutcome: null,
+      }),
+    );
+
+    expect(figures.runs.total).toBe(1);
+    expect(figures.tasks.active).toBe(1);
+  });
+
+  it('leaves out a zero cost and a zero time from the medians of the tasks', async () => {
+    const figures = await figuresWith(
+      run('free', '2026-11-05T10:00:00.000Z', { spentUsd: 0, activeMs: 0 }),
+      run('paid', '2026-11-05T11:00:00.000Z', { spentUsd: 2, activeMs: 1000 }),
+    );
+
+    expect(figures.tasks).toMatchObject({ finished: 2, medianUsd: 2, medianMs: 1000 });
+  });
+
+  it('counts a run with status done and no state as done in the medians', async () => {
+    const figures = await figuresWith(
+      run('stateless', '2026-11-05T10:00:00.000Z', { state: null, spentUsd: 3, activeMs: 3000 }),
+    );
+
+    expect(figures.tasks).toMatchObject({ finished: 1, medianUsd: 3, medianMs: 3000 });
+    expect(figures.runs.done).toBe(1);
+  });
+
+  it('rounds the median of two costs half a cent up', async () => {
+    // The median of 0.12 and 0.13 is 0.125, half a cent, which rounds up to 0.13.
+    const figures = await figuresWith(
+      run('cheaper', '2026-11-05T10:00:00.000Z', { spentUsd: 0.12, activeMs: 1000 }),
+      run('dearer', '2026-11-05T11:00:00.000Z', { spentUsd: 0.13, activeMs: 1000 }),
+    );
+
+    expect(figures.tasks.medianUsd).toBe(0.13);
   });
 });

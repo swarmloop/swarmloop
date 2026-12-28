@@ -103,6 +103,40 @@ describe('insertVisit kept figures', () => {
     }
   });
 
+  it('adds the spend of a visit with no runtime to its quarter row under the run’s runtime', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-no-runtime') as RunEntity);
+      const paid = await repositoryPaidCall(db.app, { runKey: saved.key }, 0.5);
+
+      await store(saved, { step: 'implement', runtime: null, durationMs: 100, callIds: [paid] });
+
+      const quarters = await data.query<{ runtime: string; usd: number }[]>(
+        `SELECT runtime, usd FROM figure_quarters WHERE step = 'implement'`,
+      );
+      expect(quarters).toEqual([{ runtime: 'claude', usd: 0.5 }]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('adds the shell edits of two visits of one run up in the run', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-edits') as RunEntity);
+
+      await store(saved, { step: 'implement', durationMs: 100, shellEdits: 2 });
+      await store(saved, { step: 'implement', durationMs: 100, shellEdits: 3 });
+
+      const [stored] = await data.query<{ shell_edits: number }[]>('SELECT shell_edits FROM runs WHERE id = $1', [
+        saved.id,
+      ]);
+      expect(stored.shell_edits).toBe(5);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('adds a visit that ran no agent to the visits of its quarter row but not to its agent visits or agent time', async () => {
     const { db, data, store } = await database();
     try {

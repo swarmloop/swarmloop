@@ -1,4 +1,4 @@
-import type { StatsPage, StatsShare } from '../../../contract/views/stats';
+import type { StatsPage } from '../../../contract/views/stats';
 import type { QuarterRow } from '../../../history/kept-figures/figure-reads';
 import { agentStep, RUNTIME_DEFAULT, share, sortedShares } from '../groups';
 import { moneyOf } from '../money';
@@ -11,13 +11,11 @@ type Back = StatsPage['back'];
 
 /** The spend of the rows `keep` takes, by the name `of` gives each row, the largest first; a name with no spend is left out. */
 function spendBy(rows: QuarterRow[], keep: (row: QuarterRow) => boolean, of: (row: QuarterRow) => string): Named[] {
-  const shares = new Map<string, StatsShare>();
+  const shares = new Map<string, number>();
   for (const row of rows) {
-    if (keep(row)) share(shares, of(row), row.usd, 0);
+    if (keep(row)) share(shares, of(row), row.usd);
   }
-  return sortedShares(shares)
-    .filter((entry) => entry.usd > 0)
-    .map(({ name, usd }) => ({ name, usd }));
+  return sortedShares(shares);
 }
 
 /** The money of the rows: the four work groups, and the spend by step, model, effort and agent. */

@@ -9,7 +9,7 @@ import { ServerStallEntity } from '../../waits/server-stall.entities';
 export type Database = Awaited<ReturnType<typeof repositoryDatabase>>;
 
 const MERGED = JSON.stringify({ merged: {} });
-const NOT_STARTED = JSON.stringify({
+export const NOT_STARTED = JSON.stringify({
   code: REASON.notStarted,
   message: 'm',
   on: 'backlog',
