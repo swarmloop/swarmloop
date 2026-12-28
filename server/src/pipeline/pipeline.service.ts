@@ -15,6 +15,8 @@ import { ProjectAppendService } from '../steps/prepare/project-append.service';
 import { RequirementsStep } from '../steps/requirements/requirements.step';
 import { StepRegistry } from '../steps/step.registry';
 import { PipelineResult, isStep, StepOptions } from '../core/errors/pipeline-result';
+import type { RunOutcome } from '../core/errors/run-outcome';
+import { refusedOutcome } from '../core/errors/run-outcome';
 import { StepName } from '../contract/steps/steps';
 import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { RunGuards } from './lifecycle/run-guards';
@@ -131,24 +133,24 @@ export class PipelineService implements OnApplicationBootstrap {
     return this.driver.drive(saved.step, key, options);
   }
 
-  stop(key: string, by?: string): Promise<PipelineResult> {
+  stop(key: string, by?: string): Promise<RunOutcome> {
     return this.lifecycle.stop(key, by);
   }
 
   /** Halts the work a run has in flight, as a replay does, and stores no stop. */
-  async halt(key: string): Promise<PipelineResult | null> {
+  async halt(key: string): Promise<{ kind: 'stopped' } | null> {
     const run = await this.runs.findRun(key);
     return run ? this.lifecycle.stopRunning(key, run) : null;
   }
 
-  async replay(key: string, name: string, prompt: string, start?: SubtaskStart): Promise<PipelineResult> {
+  async replay(key: string, name: string, prompt: string, start?: SubtaskStart): Promise<RunOutcome> {
     const invalid = this.lifecycle.keyError(key);
-    if (invalid) return invalid;
-    if (!isStep(name) || name === 'done') return { exitCode: 1, message: `${name} is unknown` };
+    if (invalid) return refusedOutcome(invalid);
+    if (!isStep(name) || name === 'done') return { kind: 'refused', message: `${name} is unknown` };
     const text = prompt.trim();
-    if (!text) return { exitCode: 1, message: 'prompt is missing' };
+    if (!text) return { kind: 'refused', message: 'prompt is missing' };
     const run = await this.runs.findRun(key);
-    if (!run) return { exitCode: 1, message: `${key} is missing` };
+    if (!run) return { kind: 'refused', message: `${key} is missing` };
     const stopped = await this.lifecycle.stopRunning(key, run);
     if (stopped) return stopped;
     const fresh = (await this.runs.findRun(key)) ?? run;
@@ -194,16 +196,16 @@ export class PipelineService implements OnApplicationBootstrap {
   }
 
   /** Work resumes: the merge requests of the run are drafts again before it starts. */
-  private async backToDraft(run: RunEntity): Promise<PipelineResult | null> {
+  private async backToDraft(run: RunEntity): Promise<RunOutcome | null> {
     try {
       await this.drafts.backToDraft(run);
       return null;
     } catch (error) {
-      return { exitCode: 1, message: error instanceof SwarmloopError ? error.message : 'merge request failed' };
+      return { kind: 'refused', message: error instanceof SwarmloopError ? error.message : 'merge request failed' };
     }
   }
 
-  startDetached(key: string, options: StepOptions = {}, only?: StepName): Promise<PipelineResult> {
+  startDetached(key: string, options: StepOptions = {}, only?: StepName): Promise<RunOutcome> {
     return this.lifecycle.startDetached(key, options, only);
   }
 

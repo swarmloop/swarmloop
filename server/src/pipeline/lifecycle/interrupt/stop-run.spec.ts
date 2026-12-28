@@ -70,7 +70,7 @@ describe('StopInterrupt and RunningInterrupt', () => {
   it('a Stop whose drive is still claimed leaves the run halted', async () => {
     const { stopping, runStop } = world({ claimed: true });
     const result = await stopping.stop(KEY, 'ana');
-    expect(result).toEqual({ exitCode: 0, message: `${KEY} stopped` });
+    expect(result).toEqual({ kind: 'stopped' });
     expect(runStop.halted(KEY)).toBe(true);
   });
 });

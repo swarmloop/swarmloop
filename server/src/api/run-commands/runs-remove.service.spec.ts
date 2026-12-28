@@ -42,7 +42,7 @@ function mergeRequestOf(iid: number): string {
 describe('runs api', () => {
   it('removes the run of a backlog task, finished or not, with the rows where it waits and is waited for', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-task-'));
-    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
+    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ kind: 'stopped' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -186,7 +186,7 @@ describe('runs api', () => {
       startDetached: jest.fn(),
       stop: jest.fn(async () => {
         events.push('stop');
-        return { exitCode: 0, message: 'proj-70 stopped' };
+        return { kind: 'stopped' };
       }),
     };
     const folders = { remove: jest.fn() };
@@ -215,7 +215,7 @@ describe('runs api', () => {
 
   it("deletes a run with its worktrees, agent state, /tmp folders and setup output, and keeps another run's", async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-folders-'));
-    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
+    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ kind: 'stopped' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -260,7 +260,7 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-busy-'));
     const pipeline = {
       startDetached: jest.fn(),
-      stop: jest.fn().mockResolvedValue({ exitCode: 1, message: 'proj-71 is still running' }),
+      stop: jest.fn().mockResolvedValue({ kind: 'refused', message: 'proj-71 is still running' }),
     };
     const folders = { remove: jest.fn() };
     const app = await seededBoot(root, pipeline, folders);
@@ -294,7 +294,7 @@ describe('runs api', () => {
 
   it('removes an epic with its parts and closes none of their merge requests when removal keeps them', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-keep-'));
-    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
+    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ kind: 'stopped' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -331,7 +331,7 @@ describe('runs api', () => {
 
   it('closes an epic parts merge requests as removal always did, and leaves the request of a plain run open', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-close-'));
-    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
+    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ kind: 'stopped' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);

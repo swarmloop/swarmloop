@@ -9,7 +9,8 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { StartGate } from '../../pipeline/commands/start-gate';
-import { assertKey, isStep, nextSessionKey, ticketKey, type PipelineResult } from '../../core/errors/pipeline-result';
+import { assertKey, isStep, nextSessionKey, ticketKey } from '../../core/errors/pipeline-result';
+import type { RunOutcome } from '../../core/errors/run-outcome';
 import { SubtaskPort } from '../../pipeline/subtasks/port';
 import type { SubtaskStart } from '../../steps/shared/subtasks/subtask-ops';
 import { SubtaskClose } from './subtask-close';
@@ -185,13 +186,13 @@ export class RunCommandsService {
   async stop(key: string, by?: string): Promise<RunRef> {
     const run = await requireRun(this.runs, key);
     const result = await this.pipeline.stop(key, by);
-    if (result.exitCode !== 0) {
+    if (result.kind === 'refused') {
       throw new ConflictException(result.message);
     }
     if (isEpic(run)) {
       await this.subtasks.stopAll(run, by);
     }
-    return { key, status: 'stopped' };
+    return { key, status: result.kind };
   }
 
   /**
@@ -220,7 +221,7 @@ export class RunCommandsService {
     }
     const run = await requireRun(this.runs, key);
     const stopped = await this.pipeline.stop(key);
-    if (stopped.exitCode !== 0) {
+    if (stopped.kind === 'refused') {
       throw new ConflictException(stopped.message);
     }
     if (isEpic(run)) {
@@ -256,7 +257,7 @@ export class RunCommandsService {
       await this.subtasks.resumeStopped(run);
     }
     const result = await this.startResumed(key, run, prompt, start);
-    if (pass && result.code === ERROR_CODES.RUN_BUSY) {
+    if (pass && result.kind === 'refused' && result.code === ERROR_CODES.RUN_BUSY) {
       return { key, status: 'started' };
     }
     return this.accepted(key, result);
@@ -305,22 +306,23 @@ export class RunCommandsService {
     });
   }
 
-  /** Throws when a start was refused: the one typed refusal when the run is already running, a 400 for any other. */
-  demandStart(key: string, result: PipelineResult): void {
-    if (result.exitCode === 0) {
-      return;
+  /**
+   * Throws when a start was refused: the one typed refusal when the run is already running, a 400 for any other.
+   * Returns the outcome of a start that was not refused.
+   */
+  demandStart(key: string, outcome: RunOutcome): Exclude<RunOutcome, { kind: 'refused' }> {
+    if (outcome.kind !== 'refused') {
+      return outcome;
     }
-    if (result.code === ERROR_CODES.RUN_BUSY) {
+    if (outcome.code === ERROR_CODES.RUN_BUSY) {
       throw runBusy(key);
     }
-    throw new BadRequestException(result.message);
+    throw new BadRequestException(outcome.message);
   }
 
-  accepted(key: string, result: PipelineResult): RunRef {
-    this.demandStart(key, result);
-    if (result.message.endsWith('is done')) {
-      return { key, status: 'done' };
-    }
-    return { key, status: 'started' };
+  /** The answer of a command: what the run does now, a wait's reason included. */
+  accepted(key: string, outcome: RunOutcome): RunRef {
+    const started = this.demandStart(key, outcome);
+    return { key, status: started.kind === 'waits' ? started.for : started.kind };
   }
 }

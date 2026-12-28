@@ -1,6 +1,5 @@
 import type { RunStop } from '../../../agent/run/stop';
 import type { Clock } from '../../../core/clock';
-import type { PipelineResult } from '../../../core/errors/pipeline-result';
 import type { AppConfig } from '../../../config/env/env';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
@@ -25,7 +24,7 @@ export class RunningInterrupt {
   ) {}
 
   /** Interrupts the run's step. A Stop passes `stop` with who asked; any other interrupt passes none and records no Stop. */
-  async stopRunning(key: string, run: RunEntity, stop?: { by?: string }): Promise<PipelineResult | null> {
+  async stopRunning(key: string, run: RunEntity, stop?: { by?: string }): Promise<{ kind: 'stopped' } | null> {
     if (!this.drives.claimed(key) && run.status !== 'running' && !this.runStop.halted(key)) {
       return null;
     }
@@ -51,12 +50,12 @@ export class RunningInterrupt {
     run: RunEntity,
     silent: boolean,
     by?: string,
-  ): Promise<PipelineResult | null> {
+  ): Promise<{ kind: 'stopped' } | null> {
     if (silent) await this.documents.putDocument(run, STOP_CLEANUP, run.currentStep);
     const fresh = await this.runs.findRun(key);
     if (fresh?.status !== 'running') return null;
     await closeStopped(this.visits, this.clock, fresh, by);
-    return { exitCode: 0, message: `${key} stopped` };
+    return { kind: 'stopped' };
   }
 
   private untilIdle(key: string): Promise<boolean> {

@@ -78,7 +78,7 @@ function fakePipeline() {
   return {
     startDetached: jest.fn(),
     halt: jest.fn().mockResolvedValue(null),
-    stop: jest.fn().mockResolvedValue({ exitCode: 0, message: 'ok' }),
+    stop: jest.fn().mockResolvedValue({ kind: 'stopped' }),
     replay: jest.fn(),
   };
 }
@@ -94,7 +94,7 @@ describe('replaying an epic from plan-improve', () => {
       const moments = recorder(() => runs);
       pipeline.replay.mockImplementation(async () => {
         await moments.record();
-        return { exitCode: 0, message: 'proj-mark started' };
+        return { kind: 'started' };
       });
       await seedEpic(app, [[task('a', 'running'), 'implement']]);
       const commands = app.get(RunCommandsService);
@@ -120,7 +120,7 @@ describe('replaying an epic from plan-improve', () => {
       const moments = recorder(() => runs);
       pipeline.replay.mockImplementation(async () => {
         await moments.record();
-        return { exitCode: 0, message: 'proj-mark started' };
+        return { kind: 'started' };
       });
       await seedEpic(app, [
         [task('a', 'running'), 'checks'],
@@ -152,7 +152,7 @@ describe('replaying an epic from research', () => {
       const moments = recorder(() => runs);
       pipeline.replay.mockImplementation(async () => {
         await moments.record();
-        return { exitCode: 0, message: 'proj-mark started' };
+        return { kind: 'started' };
       });
       await seedEpic(app, [
         [task('a', 'running'), 'implement'],
