@@ -110,10 +110,10 @@ export class RunDriver {
     const declined = new Set<string>();
     for (let hopNumber = 0; hopNumber < HOP_LIMIT; hopNumber += 1) {
       const hop = new HopRun(this.runs, key);
+      const rebased = await this.takeRebase(key);
       if (this.runStop.halted(key)) {
         return { exitCode: ran ? 0 : 1, message: `${key} stopped` };
       }
-      const rebased = await this.takeRebase(key);
       if (rebased) {
         // A taken rebase relaunches the run on a new head: a new round, as a person's start.
         step = rebased;
@@ -174,9 +174,13 @@ export class RunDriver {
     return result;
   }
 
-  /** The rebase a working part was sent, taken once no move of the run is in flight; the step it goes on at, or null. */
+  /**
+   * The rebase a working part was sent, taken once no move of the run is in flight; the step it goes on at, or null. A
+   * halted run takes none: its move wait ends on the halt, and the drive leaves.
+   */
   private async takeRebase(key: string): Promise<StepName | null | undefined> {
-    await this.moves?.whenNoMove(key);
+    await this.moves?.whenNoMove(key, this.runStop.signal(key)).catch(() => undefined);
+    if (this.runStop.halted(key)) return null;
     return (await this.subtasks?.applyPendingRebase(key)) as StepName | null | undefined;
   }
 
@@ -197,7 +201,9 @@ export class RunDriver {
     hop = new HopRun(this.runs, key),
   ): Promise<PipelineResult> {
     // A step never starts while a move of its run runs: it opens the moved tree, and a move sent after that is queued.
-    const release = await this.moves?.beginStep(key);
+    // A halt ends that wait, and the step does not start (null).
+    const release = await this.moves?.beginStep(key, this.runStop.signal(key)).catch(() => null);
+    if (release === null) return { exitCode: 1, message: `${key} stopped` };
     try {
       return await this.open(name, key, options, hop);
     } finally {

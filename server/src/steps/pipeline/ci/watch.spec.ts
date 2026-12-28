@@ -3,6 +3,7 @@ import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { AwakeTime } from '../../../core/runtime/awake-time';
 import * as delays from '../../../core/runtime/delay';
 import { RunStop } from '../../../agent/run/stop';
+import { StepStopped } from '../../../agent/run/step-stopped';
 import type {
   CodeHost,
   PipelineDiagnosis,
@@ -99,6 +100,107 @@ async function watchNoRun(...diagnoses: PipelineDiagnosis[]) {
   const watched = await watchCi(ctx as unknown as StepContext, RECORDS, ENV, host, deps);
   return { verdict: watched.verdict, elapsedMs: clock.now() - start };
 }
+
+/** A run the host shows as still running, with one job in progress. */
+function runningAt(): { snapshot: PipelineSnapshot } {
+  const jobs = [{ id: 7, name: 'unit', stage: 'test', status: 'in_progress', allowFailure: false }];
+  const url = 'https://gitlab.example/group/demo/-/pipelines/9';
+  const run: PipelineRun = { id: 9, status: 'running', url, jobs };
+  return { snapshot: { id: 9, status: 'running', url, jobs, runs: [run], checks: [] } };
+}
+
+/** Watches with `pause` as the delay, the test deciding where the halt lands; the clock is fake, nothing waits on the wall clock. */
+function watchHalted(
+  host: CodeHost,
+  runStop: RunStop,
+  pause: (ms: number, signal?: AbortSignal) => Promise<void>,
+  started: typeof STARTED = [],
+) {
+  const clock = new FakeClock();
+  jest.spyOn(delays, 'delay').mockImplementation(pause);
+  const ctx = {
+    opened: { run: { key: 'PROJ-1' } },
+    reread: async () => ['demo'],
+    activity: async (_t: string, fn: () => Promise<unknown>) => fn(),
+  };
+  const origins = { originOf: async () => 'https://gitlab.example/group/demo.git' };
+  const deps = { awake: new AwakeTime(clock, ENV.TICK_MS), runStop, origins };
+  return watchCi(ctx as unknown as StepContext, RECORDS, ENV, host, deps, undefined, started);
+}
+
+/** Whether `promise` is still pending after the queued microtasks ran. */
+async function pending(promise: Promise<unknown>): Promise<boolean> {
+  let settled = false;
+  void promise.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  return !settled;
+}
+
+describe('watchCi halted during its waits', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('ends the pause at once when the run halts in it, naming the CI seen before the pause', async () => {
+    const real = delays.delay;
+    const runStop = new RunStop();
+    const { host } = hostReading(runningAt());
+
+    const watching = watchHalted(host, runStop, (ms, signal) => {
+      if (!signal) return Promise.reject(new Error('the pause got no signal'));
+      runStop.halt('PROJ-1', { by: 'a person' });
+      return real(ms, signal);
+    });
+
+    await expect(watching).rejects.toThrow(StepStopped);
+    await expect(watching).rejects.toThrow('group/demo pipeline 9');
+  });
+
+  it('ends a pipeline read at once when the run halts during it, naming the CI seen before the read', async () => {
+    const runStop = new RunStop();
+    const readBranchPipeline = jest
+      .fn()
+      .mockResolvedValueOnce(runningAt())
+      .mockReturnValueOnce(new Promise(() => undefined));
+    const host = { readBranchPipeline } as unknown as CodeHost;
+
+    const watching = watchHalted(host, runStop, () => Promise.resolve());
+    expect(await pending(watching)).toBe(true);
+    runStop.halt('PROJ-1', { by: 'a person' });
+
+    await expect(watching).rejects.toThrow(StepStopped);
+    await expect(watching).rejects.toThrow('group/demo pipeline 9');
+  });
+
+  it('ends the first read of a re-run at once when the run halts during it, naming the attempt that may still run', async () => {
+    const runStop = new RunStop();
+    const host = { readBranchPipeline: jest.fn(() => new Promise(() => undefined)) } as unknown as CodeHost;
+
+    const watching = watchHalted(host, runStop, () => Promise.resolve(), STARTED);
+    expect(await pending(watching)).toBe(true);
+    runStop.halt('PROJ-1', { by: 'a person' });
+
+    await expect(watching).rejects.toThrow(StepStopped);
+    await expect(watching).rejects.toThrow('group/demo pipeline 9');
+  });
+
+  it('ends the missing-run diagnosis at once when the run halts during it', async () => {
+    const runStop = new RunStop();
+    const host = {
+      readBranchPipeline: jest.fn().mockResolvedValue({ snapshot: null }),
+      diagnoseMissingPipeline: jest.fn(() => new Promise(() => undefined)),
+    } as unknown as CodeHost;
+
+    const watching = watchHalted(host, runStop, () => Promise.resolve());
+    expect(await pending(watching)).toBe(true);
+    runStop.halt('PROJ-1', { by: 'a person' });
+
+    await expect(watching).rejects.toThrow(StepStopped);
+  });
+});
 
 describe('watchCi when a request shows no run', () => {
   afterEach(() => {

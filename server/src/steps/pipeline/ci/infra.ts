@@ -63,7 +63,7 @@ export async function infraRoute(deps: InfraDeps, infra: InfraCase): Promise<Ste
   const pause = unstarted.length > 0 ? undefined : RERUN_PAUSES_MS[reruns];
   const errors: string[] = [];
   if (pause !== undefined) {
-    await delay(pause);
+    await delay(pause, deps.runStop.signal(opened.run.key));
     assertNotStopped(deps.runStop, opened.run.key);
     const { refused, started } = await rerunJobs(host, finished);
     errors.push(...refused);
