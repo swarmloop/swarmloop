@@ -167,6 +167,19 @@ describe('startServices', () => {
     expect(events).not.toContain(`create ${container('app')}`);
   });
 
+  it('names the service on its own failure, and on a failure raised inside its start', async () => {
+    const { deps } = setup(
+      { app: () => ({ Status: 'exited', Running: false, ExitCode: 137 }) },
+      { [container('app')]: 'killed' },
+    );
+    const exited: unknown = await startServices(deps, [plan('app')], context).catch((caught: unknown) => caught);
+    expect((exited as ServicesFailed).service).toBe('app');
+    deps.copyIn = () => Promise.reject(new ServicesFailed('copying secrets/db.txt failed'));
+    const copied: unknown = await startServices(deps, [plan('app')], context).catch((caught: unknown) => caught);
+    expect((copied as ServicesFailed).service).toBe('app');
+    expect((copied as Error).message).toBe('copying secrets/db.txt failed');
+  });
+
   it('fails at once a service that exited before it was ready, with its exit code and log', async () => {
     const { deps, elapsed } = setup(
       { app: () => ({ Status: 'exited', Running: false, ExitCode: 137 }) },

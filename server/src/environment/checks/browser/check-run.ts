@@ -116,7 +116,11 @@ async function inContext(
     return served.ok ? served.value : { exitCode: 1, tail: [...lease.refused, served.log].join('\n') };
   } catch (error) {
     if (error instanceof ServicesFailed) {
-      return { exitCode: 1, tail: [...lease.refused, error.message].join('\n') };
+      return {
+        exitCode: 1,
+        tail: [...lease.refused, error.message].join('\n'),
+        servicesFailed: error.service ?? repo.prepared.services?.config.compose,
+      };
     }
     throw error;
   }

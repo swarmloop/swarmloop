@@ -43,9 +43,10 @@ interface RecordedHold {
 
 /**
  * The network and the services of a check, as fakes that record what they were asked for and the order of their
- * start and end; the services fail with `failure` when it is set.
+ * start and end; the services fail with `failure` when it is set, each start with its own error when it is a function of
+ * the start's input.
  */
-export function servicesFakes(failure?: Error) {
+export function servicesFakes(failure?: Error | ((input: ServicesInput & { network: CheckNetwork }) => Error)) {
   const events: string[] = [];
   const started: (ServicesInput & { network: CheckNetwork })[] = [];
   const services: NonNullable<PoolDeps['services']> = {
@@ -53,7 +54,7 @@ export function servicesFakes(failure?: Error) {
       started.push(input);
       events.push('services up');
       if (failure) {
-        throw failure;
+        throw failure instanceof Error ? failure : failure(input);
       }
       try {
         return await use(SERVICES_SCOPE);

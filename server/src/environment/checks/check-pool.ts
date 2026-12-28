@@ -9,7 +9,7 @@ import type { CheckCommandEntity } from '../../history/entities';
 import type { LiveHub } from '../../live/live.hub';
 import type { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
 import type { CheckNetworks } from '../../sandbox/containers/check-network';
-import type { CheckedRepo, CheckOutcome, CheckResult, EnvironmentInput } from '../project/types';
+import type { CheckedRepo, CheckOutcome, EnvironmentInput } from '../project/types';
 import type { ProjectServices } from '../services/with-services';
 import { besideServices } from './beside-services';
 import { checkNeed } from './places/check-need';
@@ -182,7 +182,7 @@ export class CheckPool {
     repo: CheckedRepo,
     row: CheckCommandEntity,
     othersEnded?: Promise<unknown>,
-  ): Promise<CheckResult | null> {
+  ): Promise<CheckOutcome | null> {
     const need = checkCores(entryOf(repo, row));
     // The row is marked as it enters the line. The write does not hold its place in the line up, and the row's next write waits for it.
     const queued = this.keep(row, {
@@ -206,7 +206,7 @@ export class CheckPool {
     need: ReturnType<typeof checkCores>,
     queued: Promise<void>,
     othersEnded?: Promise<unknown>,
-  ): Promise<CheckResult | null> {
+  ): Promise<CheckOutcome | null> {
     const memory = checkNeed(this.deps.needs, repo, row.name ?? row.command);
     const inPlace = (ready?: Promise<unknown>) =>
       this.withPlace(
@@ -240,7 +240,7 @@ export class CheckPool {
     repo: CheckedRepo,
     row: CheckCommandEntity,
     at: PlaceAt,
-  ): Promise<CheckResult> {
+  ): Promise<CheckOutcome> {
     const { clock } = this.deps;
     await this.mark(input, row, { status: 'running', startedAt: clock.iso() });
     const name = row.name ?? row.command;
@@ -256,10 +256,11 @@ export class CheckPool {
       return { exitCode: outcome.exitCode, tail: outcome.tail, rendererDown: outcome.rendererDown };
     }
     const killedAt = outcome.outOfMemoryBytes;
-    const result: CheckResult = {
+    const result: CheckOutcome = {
       exitCode: outcome.exitCode,
       tail: killedAt === undefined ? outcome.tail : `ran out of memory at ${gigabytes(killedAt)} GB`,
       ...(outcome.files ? { files: outcome.files } : {}),
+      ...(outcome.servicesFailed === undefined ? {} : { servicesFailed: outcome.servicesFailed }),
     };
     await this.mark(input, row, {
       status: result.exitCode === 0 ? 'passed' : 'failed',

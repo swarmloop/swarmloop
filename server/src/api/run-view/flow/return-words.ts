@@ -2,6 +2,7 @@ import type { CheckCommandView } from '../../../contract/api';
 import { readLoopDetail, reviewersOf } from '../../../history/visits/loop-detail';
 import type { LoopEventEntity } from '../../../history/entities';
 
+import { SERVICES_STOPPED_WORDS } from '../../../contract/reasons/services-stopped';
 import { shortLine } from '../../../contract/reasons/short-text';
 
 const REASON_CHARS = 60;
@@ -11,11 +12,14 @@ const SENDERS: Record<string, string> = {
   pipeline: 'CI',
 };
 
-/** The failed commands of a checks return by their short names from the run's check rows, or `checks` for a row with none. */
+/**
+ * The failed commands of a checks return by their short names from the run's check rows, or `checks` for a row with none;
+ * the services first when they stopped commands, since those commands are not named as the cause.
+ */
 function commandNames(loop: LoopEventEntity, rows: CheckCommandView[]): string[] {
-  return (readLoopDetail(loop.detail).commands ?? []).map(
-    (command) => rows.find((row) => row.command === command)?.name || 'checks',
-  );
+  const detail = readLoopDetail(loop.detail);
+  const names = (detail.commands ?? []).map((command) => rows.find((row) => row.command === command)?.name || 'checks');
+  return detail.services ? [SERVICES_STOPPED_WORDS, ...names] : names;
 }
 
 function namesOf(counter: string, loop: LoopEventEntity, rows: CheckCommandView[]): string[] {

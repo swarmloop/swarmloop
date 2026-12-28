@@ -91,6 +91,7 @@ describe('a compose build of the holding repository, with a use repository, buil
       },
       plan,
       { path: holding, commit: holdingCommit },
+      'docker-compose.yml',
     );
 
     expect(image).toMatch(/^swarmloop-env-[^:]+-app:[0-9a-f]{12}$/);

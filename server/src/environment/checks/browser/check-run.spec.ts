@@ -253,9 +253,17 @@ describe('runBrowserCheck', () => {
       const result = await runBrowserCheck(deps, input, repo(), entryOf(), run);
       expect(result.exitCode).toBe(1);
       expect(result.tail).toContain('service db did not start:\nboom');
+      expect(result.servicesFailed).toBe('compose.yaml');
       expect(run).not.toHaveBeenCalled();
       expect(contexts).toEqual([]);
       expect(served).toEqual([]);
+    });
+
+    it('marks a services failure with the service that did not start', async () => {
+      const failure = new ServicesFailed('service db did not start:\nboom', 'db');
+      const { deps, repo, input, entryOf } = setup({ services: { ...services, failure } });
+      const result = await runBrowserCheck(deps, input, repo(), entryOf(), jest.fn());
+      expect(result.servicesFailed).toBe('db');
     });
 
     it('serves the app alone when the project names none', async () => {

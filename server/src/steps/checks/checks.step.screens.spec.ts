@@ -140,6 +140,26 @@ describe('checks step', () => {
       }
     });
 
+    it('returns to implement with a services failure of the capture as services, not as pages that did not render', async () => {
+      const { app, runs, fake } = await screensRun('PROJ-214', 'src/overview/page.ts');
+      try {
+        fake.failWithServices = 'service web did not start:\nboom';
+        await app.get(PipelineService).step('checks', 'PROJ-214');
+        const run = (await runs.findRun('PROJ-214'))!;
+        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
+        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-214', 'issues')) ?? '[]');
+        expect(issues[0].body).toBe(
+          "billing-api: the project's services did not build or start, so the checks that need them did not run.\nservice web did not start:\nboom",
+        );
+        expect(issues[0].body).not.toContain('did not render');
+        expect(issues[0].failed).toEqual([
+          { repo: 'billing-api', command: 'screens', tail: 'service web did not start:\nboom', services: true },
+        ]);
+      } finally {
+        await app.close();
+      }
+    });
+
     it('does not return a change in the former mockups folder: the server checks run and the step goes on', async () => {
       const { app, runs, check } = await screensRun('PROJ-216', 'design/mockups/overview.html', []);
       try {

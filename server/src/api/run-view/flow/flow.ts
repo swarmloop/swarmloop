@@ -2,6 +2,7 @@ import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history
 import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import type { CheckCommandView, FlowView } from '../../../contract/api';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
+import { SERVICES_STOPPED_WORDS } from '../../../contract/reasons/services-stopped';
 import { rebaseWords, returnWords } from './return-words';
 import {
   IMPROVE_SKIPPED_NOTE,
@@ -164,9 +165,10 @@ function latestLoop(loops: LoopEventEntity[], counter: string): LoopEventEntity 
   return [...loops].reverse().find((loop) => loop.counter === counter);
 }
 
-/** The failed command a checks return names, when its loop event has one. */
+/** The failed command a checks return names, when its loop event has one; the services when they stopped every command. */
 function failedCommand(loop: LoopEventEntity | undefined): string | undefined {
-  return readLoopDetail(loop?.detail).commands?.[0];
+  const detail = readLoopDetail(loop?.detail);
+  return detail.commands?.[0] ?? (detail.services ? SERVICES_STOPPED_WORDS : undefined);
 }
 
 /** What a counter's latest loop event says: why in short, when it happened and the return in words. */
