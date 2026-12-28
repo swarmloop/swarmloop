@@ -366,7 +366,7 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
 
   async remove(name: string): Promise<void> {
     try {
-      await this.docker(['rm', '-f', name]);
+      await this.docker(['rm', '-f', '-v', name]);
     } catch {
       return;
     }

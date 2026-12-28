@@ -62,6 +62,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Model keys** are swapped in by the proxy where the vendor allows it.
 - **Lifetime.**
   A container never outlives its step.
+  A container the server removes takes its unnamed volumes with it.
 - **The check network.**
   A screen capture, and each browser check, serves the project's app on a docker network of its own for that call, `swarmloop-check-<run>-<n>`, created `--internal` so it has no route out.
   The serve container and the command of a browser check are the only project containers that join a check network named on their launch, and the launch guard refuses a check network for a container that has a host, an egress address or no project image.
