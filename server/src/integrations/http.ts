@@ -2,6 +2,8 @@ import type { Clock } from '../core/clock';
 import { nextTryAt } from '../contract/states/waits';
 import { recordStepEvent } from '../core/output/step-event-scope';
 import { HostUnavailable } from '../core/errors/swarmloop-error';
+import { delay } from '../core/runtime/delay';
+import { haltSignal } from '../core/runtime/halt-scope';
 
 const TRANSIENT = new Set([408, 425, 429, 500, 502, 503, 504]);
 const HOST_TRIES = 5;
@@ -62,8 +64,7 @@ export async function withRetries<T>(
   run: () => Promise<T>,
   shouldRetry: (error: unknown) => boolean,
   retries = 2,
-  sleep: (attempt: number, error: unknown) => Promise<void> = async (attempt) =>
-    new Promise((resolve) => setTimeout(resolve, 200 * attempt)),
+  sleep: (attempt: number, error: unknown) => Promise<void> = (attempt) => delay(200 * attempt, haltSignal()),
 ): Promise<T> {
   let last: unknown;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
@@ -91,7 +92,7 @@ export async function withHostRetries<T>(
   isTransient: (error: unknown) => boolean,
   timing: HostRetryTiming = {},
 ): Promise<T> {
-  const sleep = timing.sleep ?? (async (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const sleep = timing.sleep ?? ((ms) => delay(ms, haltSignal()));
   const random = timing.random ?? Math.random;
   return withRetries(run, isTransient, HOST_TRIES - 1, async (attempt, error) => {
     const advised = error instanceof HttpStatusError ? error.retryAfterMs : null;
@@ -139,7 +140,7 @@ async function attemptOnce(
   init: RequestInit,
   hostError?: (body: Buffer) => string | null,
 ): Promise<Attempt> {
-  const response = await fetch(url, init);
+  const response = await fetch(url, { ...init, signal: haltSignal() });
   if (TRANSIENT.has(response.status)) {
     throw new HttpStatusError(response.status, safe, retryAfterMs(response.headers.get('retry-after'), clock.now()));
   }
@@ -201,6 +202,8 @@ export async function request(
     const status = error instanceof HttpStatusError || error instanceof HostAnswerError ? error.status : null;
     const message = error instanceof Error ? error.message : 'request failed';
     recordStepEvent({ kind: 'http.call', method, url: safe, statusCode: status, durationMs: clock.now() - started });
+    // A halt ends the call as the halt, never as a host that did not answer.
+    haltSignal()?.throwIfAborted();
     if (isTransient(error)) {
       const detail = error instanceof HostAnswerError || status === null ? message : `HTTP ${status}`;
       throw new HostUnavailable(new URL(url).hostname, detail, nextTryAt(clock.now(), HOST_RETRY_MS));

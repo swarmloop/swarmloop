@@ -6,6 +6,7 @@ import { nextTryAt } from '../../../contract/states/waits';
 import { HOST_RETRY_MS, request } from '../../http';
 import { configuredHost } from './provider-message';
 import { remoteProject } from '../remote-project';
+import { haltSignal } from '../../../core/runtime/halt-scope';
 
 /** The env keys a code host reads. */
 export type CodeHostEnv = CodeHostServerEnv;
@@ -168,6 +169,8 @@ export abstract class HostCalls {
   }
 
   protected rethrow(error: unknown): never {
+    // A halt of the step is not a host's answer: it is thrown as it is, never wrapped as a refusal.
+    haltSignal()?.throwIfAborted();
     if (error instanceof FetchFailed || isHostOutage(error) || error instanceof GitRuleRefused) {
       throw error;
     }

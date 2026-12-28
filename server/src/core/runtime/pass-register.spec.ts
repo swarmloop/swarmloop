@@ -1,5 +1,7 @@
 import { currentOperations, onOperationEnd, recordStatement, type OperationReport } from './operation';
 import { passRegister, type RegisteredPass } from './pass-register';
+import { StepStopped } from '../../agent/run/step-stopped';
+import { haltSignal, runInHaltScope } from './halt-scope';
 
 describe('pass register', () => {
   const registered: RegisteredPass[] = [];
@@ -33,6 +35,20 @@ describe('pass register', () => {
     expect(reports).toHaveLength(1);
     expect(reports[0]).toMatchObject({ kind: 'pass', name: 'test pass' });
     expect(reports[0].statements.map((one) => one.text)).toEqual(['SELECT 1']);
+  });
+
+  it('runs a pass outside the halt of the step that started it', async () => {
+    const seen: (AbortSignal | undefined)[] = [];
+    const pass = register({
+      name: 'halt probe pass',
+      run: async () => {
+        seen.push(haltSignal());
+      },
+    });
+    const halt = new AbortController();
+    halt.abort(new StepStopped());
+    await runInHaltScope(halt.signal, () => pass.run());
+    expect(seen).toEqual([undefined]);
   });
 
   it('keeps the operation open until the work the pass returned has ended', async () => {

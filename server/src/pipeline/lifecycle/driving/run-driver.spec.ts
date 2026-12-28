@@ -20,6 +20,9 @@ import { HELD_ACTION } from '../../../steps/contract/route';
 import { textDocument } from '../../../steps/shared/visits/handoff';
 import { RunMoves } from '../../../steps/shared/base-moves/run-moves';
 import { RunStop } from '../../../agent/run/stop';
+import { haltSignal, runInHaltScope } from '../../../core/runtime/halt-scope';
+import { SubtaskPort } from '../../subtasks/port';
+import { ReportRefresh } from '../../../steps/shared/reports/report-refresh';
 import { createTestApp } from '../../../testing/test-app';
 import { PipelineService } from '../../pipeline.service';
 import { ProjectAppendService } from '../../../steps/prepare/project-append.service';
@@ -434,6 +437,67 @@ describe('run driver and the moves of its run', () => {
 
       expect(seen).toEqual([true]);
       expect(moves.stepping('PROJ-1')).toBe(false);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('run driver and the halt signal of its steps', () => {
+  it('runs a step under the signal of its run and its snapshot update under none, even when driven from another halt', async () => {
+    const app = await createTestApp();
+    try {
+      const runStop = app.app.get(RunStop);
+      const stepSignals: (AbortSignal | undefined)[] = [];
+      const snapshotSignals: (AbortSignal | undefined)[] = [];
+      installScripts(
+        app,
+        {
+          requirements: () => {
+            stepSignals.push(haltSignal());
+            return { outcome: 'waiting', exitCode: 0 };
+          },
+        },
+        STEPS.filter((name) => name !== 'done'),
+      );
+      jest.spyOn(app.app.get(ReportRefresh), 'refresh').mockImplementation(async () => {
+        snapshotSignals.push(haltSignal());
+      });
+
+      await runInHaltScope(runStop.signal('PROJ-9'), () =>
+        app.app.get(PipelineService).runThrough('PROJ-1', { auto: true }),
+      );
+
+      expect(stepSignals).toHaveLength(1);
+      expect(stepSignals[0]).toBe(runStop.signal('PROJ-1'));
+      expect(snapshotSignals).toEqual([undefined]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('tells the parent of a subtask, when the step opens and when it ends, with no signal of the step', async () => {
+    const app = await createTestApp();
+    try {
+      const runStop = app.app.get(RunStop);
+      const subtasks = app.app.get(SubtaskPort);
+      jest.spyOn(subtasks, 'leavingKey').mockResolvedValue('wake-1');
+      const notified: { wake: string | undefined; signal: AbortSignal | undefined }[] = [];
+      jest.spyOn(subtasks, 'notifyParent').mockImplementation(async (_key, wake) => {
+        notified.push({ wake, signal: haltSignal() });
+      });
+      installScripts(
+        app,
+        { requirements: () => ({ outcome: 'waiting', exitCode: 0 }) },
+        STEPS.filter((name) => name !== 'done'),
+      );
+
+      await runInHaltScope(runStop.signal('PROJ-9'), () =>
+        app.app.get(PipelineService).runThrough('PROJ-1', { auto: true }),
+      );
+
+      expect(notified.some((item) => item.wake === 'wake-1')).toBe(true);
+      expect(notified.filter((item) => item.signal !== undefined)).toEqual([]);
     } finally {
       await app.close();
     }

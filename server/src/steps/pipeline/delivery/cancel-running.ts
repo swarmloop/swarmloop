@@ -28,6 +28,7 @@ export async function cancelRunning(input: {
       if (isHostOutage(error)) {
         throw error;
       }
+      if (input.signal.aborted) throw new StepStopped(externalWork(seen));
       const message = error instanceof Error ? error.message : 'cancel failed';
       errors.push(`${item.project}: ${message}`);
     }
@@ -43,6 +44,7 @@ export async function cancelRunning(input: {
       if (isHostOutage(error)) {
         throw error;
       }
+      if (input.signal.aborted) throw new StepStopped(externalWork(seen));
     }
     return { seen, note: cancelErrorNote(rows, errors), traces: false };
   }

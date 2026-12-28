@@ -29,6 +29,7 @@ import { starterOf } from '../../history/runs/run-starter';
 import { RemoteRepositories } from '../prepare/remote-repositories.service';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, Route, StepInput, StepResult } from '../contract/step-contract';
+import { haltSignal } from '../../core/runtime/halt-scope';
 
 /** The progress is read when a pass resumes, not on every pass. */
 const INPUTS = {
@@ -146,6 +147,7 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
         body: written.body,
       });
     } catch (error) {
+      haltSignal()?.throwIfAborted();
       samples.push(sampleSelf(this.clock.iso()));
       if (error instanceof PasteNeeded) {
         return finish({

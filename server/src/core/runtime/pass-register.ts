@@ -1,4 +1,5 @@
 import { inOperation } from './operation';
+import { outsideHaltScope } from './halt-scope';
 
 /** A background pass: its name and the work of one run of it, which resolves when everything the pass started has ended. */
 interface Pass {
@@ -19,7 +20,8 @@ class PassRegister {
 
   private async runOf(pass: Pass): Promise<void> {
     try {
-      await inOperation({ kind: 'pass', name: pass.name }, () => pass.run());
+      // A pass belongs to no step: it runs outside the halt of the step that woke it.
+      await outsideHaltScope(() => inOperation({ kind: 'pass', name: pass.name }, () => pass.run()));
     } catch {
       // The owner of the pass records and logs its own failure.
     }

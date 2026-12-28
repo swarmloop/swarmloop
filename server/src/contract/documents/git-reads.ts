@@ -1,7 +1,7 @@
 const READ_ONLY = new Set(['rev-parse', 'status', 'show-ref', 'merge-base', 'ls-tree']);
 
 /** The subcommand of a git call, after `-C <path>` and `-c <key=value>`. */
-function subcommand(args: string[]): { name: string; rest: string[] } {
+export function subcommand(args: string[]): { name: string; rest: string[] } {
   let index = 0;
   while ((args[index] === '-C' || args[index] === '-c') && index + 1 < args.length) {
     index += 2;

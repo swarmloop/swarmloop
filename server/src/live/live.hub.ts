@@ -6,6 +6,7 @@ import type { CommandView } from '../contract/commands/command';
 import { LiveLog, LiveSample, LiveUsage } from '../contract/views/live';
 import { isLogPart, mergeSamples } from '../contract/views/live-parts';
 import type { BacklogChange, LiveChange } from './change';
+import { outsideHaltScope } from '../core/runtime/halt-scope';
 
 /** A command of no run that ended, with the login it belongs to. */
 export interface EndedCommand {
@@ -35,9 +36,12 @@ export class LiveHub {
     this.events.setMaxListeners(20);
   }
 
-  /** A run changed; the change says what. */
+  /**
+   * A run changed; the change says what. The listeners run outside the halt of the step that made the change: a pass a
+   * listener starts is not cut by that step's halt.
+   */
   changed(change: LiveChange): void {
-    this.events.emit('changed', change);
+    outsideHaltScope(() => this.events.emit('changed', change));
   }
 
   log(entry: LiveLog): void {

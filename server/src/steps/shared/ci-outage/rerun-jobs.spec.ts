@@ -1,4 +1,6 @@
 import { HostUnavailable } from '../../../core/errors/swarmloop-error';
+import { runInHaltScope } from '../../../core/runtime/halt-scope';
+import { StepStopped } from '../../../agent/run/step-stopped';
 import { rerunJobs } from './rerun-jobs';
 
 const runs = [
@@ -66,5 +68,17 @@ describe('rerunJobs', () => {
     };
 
     await expect(rerunJobs(host, runs)).rejects.toBe(outage);
+  });
+
+  it('rethrows the halt, not a refused re-run, when the halt cut the request', async () => {
+    const halt = new AbortController();
+    const host = {
+      rerunFailedJobs: async () => {
+        halt.abort(new StepStopped());
+        throw new Error('the request was cut');
+      },
+    };
+
+    await expect(runInHaltScope(halt.signal, () => rerunJobs(host, runs))).rejects.toBeInstanceOf(StepStopped);
   });
 });

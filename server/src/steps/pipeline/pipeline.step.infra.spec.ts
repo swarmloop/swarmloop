@@ -125,6 +125,63 @@ describe('pipeline step halted during its waits', () => {
       await app.close();
     }
   });
+
+  it('ends a halt that lands while the cancel call is in flight as stopped, naming the pipeline that may still run', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-halt-'));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('running', [job(7, 'unit', false, 'in_progress')]) }));
+    let runStop: RunStop | undefined;
+    const cancel = jest.fn(() => {
+      runStop?.halt('PROJ-413', { by: 'a person' });
+      return Promise.reject(new Error('the host refused the cancel'));
+    });
+    const app = await boot(
+      root,
+      read,
+      jest.fn(),
+      'TICK_MS=1\nPIPELINE_TIMEOUT_MS=0\nPIPELINE_START_TIMEOUT_MS=50\n',
+      cancel,
+    );
+    try {
+      await seed(app, 'PROJ-413');
+      runStop = app.get(RunStop);
+      const result = await app.get(PipelineService).step('pipeline', 'PROJ-413');
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect((await app.get(RunRepository).findRun('PROJ-413'))?.status).toBe('stopped');
+      expect(result.message).toContain('group/demo pipeline 9');
+      expect(result.message).not.toContain('the host refused the cancel');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('ends a halt that lands while the re-read after a refused cancel is in flight as stopped', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-halt-'));
+    let runStop: RunStop | undefined;
+    let reads = 0;
+    const read = jest.fn(() => {
+      reads += 1;
+      if (reads === 1) return Promise.resolve({ snapshot: shot('running', [job(7, 'unit', false, 'in_progress')]) });
+      runStop?.halt('PROJ-414', { by: 'a person' });
+      return Promise.reject(new Error('the re-read was cut'));
+    });
+    const cancel = jest.fn(() => Promise.reject(new Error('the host refused the cancel')));
+    const app = await boot(
+      root,
+      read,
+      jest.fn(),
+      'TICK_MS=1\nPIPELINE_TIMEOUT_MS=0\nPIPELINE_START_TIMEOUT_MS=50\n',
+      cancel,
+    );
+    try {
+      await seed(app, 'PROJ-414');
+      runStop = app.get(RunStop);
+      await app.get(PipelineService).step('pipeline', 'PROJ-414');
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect((await app.get(RunRepository).findRun('PROJ-414'))?.status).toBe('stopped');
+    } finally {
+      await app.close();
+    }
+  });
 });
 
 describe('pipeline step on a run that did not run', () => {
