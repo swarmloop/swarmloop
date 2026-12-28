@@ -13,6 +13,7 @@ The person's words change a default only where they name it.
 ## The legacy runs
 
 A legacy repository is never changed.
+Every task that reads the legacy system names the legacy system's repository among the task's repositories.
 The new repository's environment runs each legacy repository at a pinned commit as services of the new repository's compose file, each named in `use` of `services` with its `repository` and `commit`.
 The `services` rule itself is in the planner core's `A repository's environment` and in `project-base.md`, and this method does not restate it.
 
@@ -152,7 +153,7 @@ A recording task proves that its goldens notice a change.
 ## The parity report
 
 The project makes the parity report: the parity suite writes it into its check's artifacts folder as one static `index.html`, with the screenshots and long bodies as files beside it.
-The check's kept report is kept, opened on the run page and downloaded as an archive as `architecture/checks-and-the-project-environment.md` says, and this method does not restate it.
+The check's kept report is kept, opened on the run page and downloaded as an archive as /work/brief/skills/project-environment.md says, and this method does not restate it.
 The page opens with no network and no swarmloop, follows light and dark, and has a print style.
 It holds three things.
 

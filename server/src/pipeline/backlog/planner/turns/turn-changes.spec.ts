@@ -27,7 +27,13 @@ function task(slug: string, overrides: Partial<TaskState> = {}): TaskState {
 function stateOf(tasks: TaskState[], decisions: { id: number; text: string }[] = []): TurnState {
   const all = decisions.map((item) => ({ ...item, who: 'owner', at: 'now' })).reverse();
   return {
-    backlog: { id: 1, name: 'alpha', repositories: ['web'], mergeMode: 'green', paused: false },
+    backlog: {
+      id: 1,
+      name: 'alpha',
+      repositories: [{ name: 'web', address: null, commit: 'abc123' }],
+      mergeMode: 'green',
+      paused: false,
+    },
     active: {
       number: 1,
       title: 'First',

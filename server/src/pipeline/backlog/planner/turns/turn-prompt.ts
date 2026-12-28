@@ -8,7 +8,7 @@ import { skillInstructionsFor } from '../../../../steps/shared/git-work/project-
 import { skillMessage } from '../../../../steps/shared/prompts/skill-prompt';
 import { decodeSeen, diffSeen, encodeSeen, type StateChanges } from './turn-changes';
 import { NONE, backlogText, briefPath, eventText, messageText, milestoneText, tasksText } from './turn-lines';
-import { BacklogTurnState, type TurnState } from './turn-state';
+import { BacklogTurnState, type RepositoryState, type TurnState } from './turn-state';
 
 type Section = { heading: string; body: string };
 
@@ -96,10 +96,11 @@ export class BacklogTurnPrompt {
     backlogName: string,
     turnKey: string,
     mounts: SandboxMount[],
-    names: string[],
+    repositories: RepositoryState[],
     stored: StoredAgents | null,
   ): Promise<{ prompt: string; fresh: string; seen: string; instructionsFor: (runtime: string) => string }> {
-    const state = await this.state.read(backlogName, turnKey);
+    const state = await this.state.read(backlogName, turnKey, repositories);
+    const names = repositories.map(({ name }) => name);
     const requirements = `Plan the backlog ${backlogName}: answer the messages and the events of this turn.`;
     const agents = plannerAgentsSection(this.config.env, { agents: stored }, this.config.env.SPLIT === 'auto');
     const fresh = skillMessage('backlog-plan', requirements, names, sectionsOf(state, agents), mounts);

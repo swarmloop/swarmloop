@@ -15,9 +15,14 @@ import { dirname, join, resolve } from 'path';
 /** The skills folder that skill-prompt.ts reads: the repository's `skills/` in dev and test, `/app/skills` in the image. */
 export const SKILLS_DIR = join(__dirname, '../../../../skills');
 
-/** Copies every skill file except SKILL.md to `<briefsDir>/skills/<relative path>`, over any earlier copy. */
+/**
+ * Copies every skill file except SKILL.md to `<briefsDir>/skills/<relative path>`, over any earlier copy, and the
+ * environment contract `docs/project-environment.md` beside the skills folder to `<briefsDir>/skills/project-environment.md`.
+ */
 export function copySkillBriefs(skillsDir: string, briefsDir: string): void {
-  copyTree(skillsDir, join(briefsDir, 'skills'), resolve(dirname(briefsDir)));
+  const target = join(briefsDir, 'skills');
+  copyTree(skillsDir, target, resolve(dirname(briefsDir)));
+  copyFile(join(skillsDir, '..', 'docs', 'project-environment.md'), join(target, 'project-environment.md'));
 }
 
 function copyTree(source: string, target: string, stateDir: string): void {
@@ -30,14 +35,19 @@ function copyTree(source: string, target: string, stateDir: string): void {
     if (entry.isDirectory()) {
       copyTree(from, to, stateDir);
     } else if (entry.name !== 'SKILL.md') {
-      const file = openSync(to, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW);
-      try {
-        writeFileSync(file, readFileSync(from));
-        fchmodSync(file, 0o644);
-      } finally {
-        closeSync(file);
-      }
+      copyFile(from, to);
     }
+  }
+}
+
+/** Writes the content of `from` to `to` with mode 0644, never through a symbolic link planted at `to`. */
+function copyFile(from: string, to: string): void {
+  const file = openSync(to, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW);
+  try {
+    writeFileSync(file, readFileSync(from));
+    fchmodSync(file, 0o644);
+  } finally {
+    closeSync(file);
   }
 }
 

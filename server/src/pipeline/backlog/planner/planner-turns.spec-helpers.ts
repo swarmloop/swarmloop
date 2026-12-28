@@ -243,7 +243,7 @@ export async function plannerTurnsHarness(
       return {
         workspace: folder,
         mounts: [{ hostPath: join(folder, 'web'), containerPath: '/work/web', readonly: true }],
-        names: ['web'],
+        repositories: [{ name: 'web', address: null, commit: 'abc123' }],
       };
     },
     close: async (key: string) => {
