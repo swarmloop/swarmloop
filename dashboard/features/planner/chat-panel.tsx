@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -9,17 +9,23 @@ import { SidePanelSlot, useSidePanel } from '../shell';
 import { BacklogSwitch } from './backlog-switch';
 import { usePlannerTarget } from './use-planner-dot';
 
-/** Registers the planner in the side panel's slot. */
+/**
+ * Registers the planner in the side panel's slot.
+ * The unsent text of each backlog lives here, in a ref, so it stays while the panel is closed and reopened.
+ */
 export function PlannerPanel(): ReactElement {
+  const drafts = useRef(new Map<string, string>());
   return (
     <SidePanelSlot
       kind="planner"
-      render={(panel) => <PlannerContent about={panel.kind === 'planner' ? panel.about : null} />}
+      render={(panel) => (
+        <PlannerContent about={panel.kind === 'planner' ? panel.about : null} drafts={drafts.current} />
+      )}
     />
   );
 }
 
-function PlannerContent({ about }: { about: string | null }): ReactElement {
+function PlannerContent({ about, drafts }: { about: string | null; drafts: Map<string, string> }): ReactElement {
   const name = usePlannerTarget();
   const { backlogs, loaded } = useBacklogs();
   const { panel, openPlanner } = useSidePanel();
@@ -37,13 +43,21 @@ function PlannerContent({ about }: { about: string | null }): ReactElement {
       {name === null ? (
         <Typography color="text.secondary">There is no backlog to talk to yet.</Typography>
       ) : (
-        <Chat name={name} about={about} />
+        <Chat key={name} name={name} about={about} drafts={drafts} />
       )}
     </Box>
   );
 }
 
-function Chat({ name, about }: { name: string; about: string | null }): ReactElement {
+function Chat({
+  name,
+  about,
+  drafts,
+}: {
+  name: string;
+  about: string | null;
+  drafts: Map<string, string>;
+}): ReactElement {
   // The chat reads on its own: its events and the names of the tasks they mention come with it, no task rows.
   const { view, login, error, onItems } = useBacklog(name, null);
   const { chat, onChat } = useBacklogChat(name);
@@ -62,6 +76,7 @@ function Chat({ name, about }: { name: string; about: string | null }): ReactEle
         decisions={decisions}
         login={login}
         about={about}
+        drafts={drafts}
         onItems={onItems}
         onChat={onChat}
       />

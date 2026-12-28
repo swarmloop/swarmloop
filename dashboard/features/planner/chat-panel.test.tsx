@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -218,6 +218,46 @@ describe('PlannerPanel', () => {
     await user.click(await screen.findByRole('button', { name: 'Run M1' }));
 
     expect(runMilestone).toHaveBeenCalledWith('shop', 1);
+  });
+
+  it('keeps the text typed for each backlog with that backlog, and sends it to the backlog shown', async () => {
+    window.history.pushState(null, '', '/');
+    vi.mocked(sendBacklogMessage).mockResolvedValue(backlogChatView());
+    show(<Page backlog="shop" />);
+    const user = await open();
+    await screen.findByText('Shop plan');
+    const box = (): HTMLElement => screen.getByRole('textbox', { name: 'Message to the planner' });
+    const pick = async (name: string): Promise<void> => {
+      await user.click(screen.getByRole('combobox', { name: 'Backlog' }));
+      await user.click(await screen.findByRole('option', { name }));
+    };
+
+    fireEvent.change(box(), { target: { value: 'Plan the shop' } });
+    await pick('swarmloop');
+    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+    expect(box()).toHaveValue('');
+
+    await pick('shop');
+    expect(await screen.findByText('Shop plan')).toBeInTheDocument();
+    expect(box()).toHaveValue('Plan the shop');
+
+    await user.click(screen.getByRole('button', { name: 'Close panel' }));
+    await user.click(screen.getByText('open planner'));
+    expect(await screen.findByText('Shop plan')).toBeInTheDocument();
+    expect(box()).toHaveValue('Plan the shop');
+
+    await pick('swarmloop');
+    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+    await user.type(box(), 'Ship it');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() =>
+      expect(sendBacklogMessage).toHaveBeenCalledWith('swarmloop', 'Ship it', [], expect.any(String)),
+    );
+    expect(sendBacklogMessage).toHaveBeenCalledTimes(1);
+    await pick('shop');
+    expect(await screen.findByText('Shop plan')).toBeInTheDocument();
+    expect(box()).toHaveValue('Plan the shop');
   });
 });
 
