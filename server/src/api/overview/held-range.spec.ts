@@ -49,4 +49,26 @@ describe('HeldRange', () => {
 
     expect(await held.of('week', async () => 2)).toBe(2);
   });
+  it('reads again only the keys a change moves, and keeps the others', async () => {
+    const held = new HeldRange<number>(() => true);
+    let reads = 0;
+    const read = async () => ++reads;
+    await held.of('today', read);
+    await held.of('yesterday', read);
+    held.observe([], [], (key) => key === 'today');
+
+    expect(await held.of('today', read)).toBe(3);
+    expect(await held.of('yesterday', read)).toBe(2);
+  });
+
+  it('keeps a read under way for a key the change does not move', async () => {
+    const held = new HeldRange<string>(() => true);
+    let release: () => void = () => undefined;
+    const slow = held.of('yesterday', () => new Promise((resolve) => (release = () => resolve('before the change'))));
+    held.observe([], [], (key) => key === 'today');
+    release();
+
+    expect(await slow).toBe('before the change');
+    expect(await held.of('yesterday', async () => 'read again')).toBe('before the change');
+  });
 });
