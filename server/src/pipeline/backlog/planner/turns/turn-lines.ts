@@ -1,6 +1,6 @@
 import type { AttachmentRef } from '../../../../contract/documents/attachments';
 import { settled } from '../../../../contract/steps/subtask';
-import type { TaskState, TurnState } from './turn-state';
+import type { RepositoryState, TaskState, TurnState } from './turn-state';
 
 export const NONE = 'none';
 
@@ -66,10 +66,19 @@ export function tasksText(tasks: TaskState[]): string {
 
 type MilestoneOf = NonNullable<TurnState['active']>;
 
+/** Each repository with its address and the commit of its main branch, one line each; `none` when the backlog has none. */
+function repositoriesText(repositories: RepositoryState[]): string {
+  if (repositories.length === 0) return 'repositories: none';
+  const lines = repositories.map(
+    ({ name, address, commit }) => `- ${name}: ${address ?? 'no address'}, main ${commit}`,
+  );
+  return ['repositories:', ...lines].join('\n');
+}
+
 export function backlogText(backlog: TurnState['backlog']): string {
   return [
     `name: ${backlog.name}`,
-    `repositories: ${list(backlog.repositories)}`,
+    repositoriesText(backlog.repositories),
     `merge mode: ${backlog.mergeMode === 'green' ? 'a task merges when its checks are green' : 'a task waits for the owner to say it may merge'}`,
     backlog.paused ? 'the backlog is paused' : 'the backlog is running',
   ].join('\n');

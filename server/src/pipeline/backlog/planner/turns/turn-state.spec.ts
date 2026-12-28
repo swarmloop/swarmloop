@@ -2,7 +2,9 @@ import { storeRun } from '../../../../testing/store-run.spec-helpers';
 import { writeRunState, type RunStateChange } from '../../../../history/run-state';
 import { SUBTASKS_KIND } from '../../../../contract/steps/subtask';
 import { plannerFacts } from '../planner-facts.spec-helpers';
-import { BacklogTurnState } from './turn-state';
+import { BacklogTurnState, type RepositoryState } from './turn-state';
+
+const REPOS: RepositoryState[] = [{ name: 'web', address: null, commit: 'abc123' }];
 
 type Harness = Awaited<ReturnType<typeof plannerFacts>>;
 
@@ -43,12 +45,17 @@ describe('BacklogTurnState', () => {
       await h.addTask(id, 'idea');
       await h.backlogs.addDecision({ backlogId: id, text: 'use sqlite', who: 'owner', createdAt: h.clock.iso() });
 
-      const read = await state.read('alpha', 'turn-1');
+      const repositories: RepositoryState[] = [
+        { name: 'web', address: 'https://host.example/web.git', commit: 'abc123' },
+        { name: 'api', address: null, commit: 'def456' },
+      ];
+
+      const read = await state.read('alpha', 'turn-1', repositories);
 
       expect(read.backlog).toEqual({
         id,
         name: 'alpha',
-        repositories: ['web', 'api'],
+        repositories,
         mergeMode: 'green',
         paused: false,
       });
@@ -74,7 +81,7 @@ describe('BacklogTurnState', () => {
       ];
       await h.addRun('a-1', { [SUBTASKS_KIND]: JSON.stringify(list) });
 
-      const [task] = (await state.read('alpha', 'turn-1')).active?.tasks ?? [];
+      const [task] = (await state.read('alpha', 'turn-1', REPOS)).active?.tasks ?? [];
 
       expect(task).toMatchObject({ runKey: 'a-1' });
       expect(task.subtasks).toEqual([
@@ -88,7 +95,7 @@ describe('BacklogTurnState', () => {
       const id = await h.addBacklog();
       for (let number = 1; number <= 25; number += 1) await h.addMessage(id, `message ${number}`);
 
-      const read = await state.read('alpha', 'turn-1');
+      const read = await state.read('alpha', 'turn-1', REPOS);
 
       expect(read.messages).toHaveLength(20);
       expect(read.messages[0].text).toBe('message 6');
@@ -103,7 +110,7 @@ describe('BacklogTurnState', () => {
         await h.backlogs.addDecision({ backlogId: id, text: `d${number}`, who: 'owner', createdAt: h.clock.iso() });
       }
 
-      const read = await state.read('alpha', 'turn-1');
+      const read = await state.read('alpha', 'turn-1', REPOS);
 
       expect(read.decisions.map((item) => item.text)).toEqual(Array.from({ length: 20 }, (_, i) => `d${i + 6}`));
       expect(read.decisions[0].id).toBeLessThan(read.decisions[1].id);
@@ -117,7 +124,7 @@ describe('BacklogTurnState', () => {
       await h.addMessage(id, 'taken');
       await h.chat.takeInto(id, 'turn-1');
       await h.addMessage(id, 'waiting');
-      expect((await state.read('alpha', 'turn-1')).lastSeen).toBeNull();
+      expect((await state.read('alpha', 'turn-1', REPOS)).lastSeen).toBeNull();
       await h.chat.saveTurn({
         backlogId: id,
         turnKey: 'turn-0',
@@ -128,7 +135,7 @@ describe('BacklogTurnState', () => {
         seenState: 'seen',
       });
 
-      const read = await state.read('alpha', 'turn-1');
+      const read = await state.read('alpha', 'turn-1', REPOS);
 
       expect(read.messagesOfTurn.map((item) => item.text)).toEqual(['taken']);
       expect(read.lastSeen).toBe('seen');
@@ -141,7 +148,7 @@ describe('BacklogTurnState', () => {
       await h.chat.takeInto(id, 'turn-1');
       await h.addEvent(id, 'e2', 'main-green', { repository: 'web', head: 'h' });
 
-      const read = await state.read('alpha', 'turn-1');
+      const read = await state.read('alpha', 'turn-1', REPOS);
 
       expect(read.events).toMatchObject([{ kind: 'run-chat', facts: { message: 'hi', reply: 'ok' } }]);
     }));
@@ -154,7 +161,7 @@ describe('BacklogTurnState', () => {
 
       const given = await state.eventsOf('alpha', 'turn-1', events);
 
-      expect(given).toEqual((await state.read('alpha', 'turn-1')).events);
+      expect(given).toEqual((await state.read('alpha', 'turn-1', REPOS)).events);
       expect(given).toMatchObject([{ kind: 'run-chat', facts: { message: 'hi', reply: 'ok' } }]);
     }));
 
@@ -170,13 +177,13 @@ describe('BacklogTurnState', () => {
         await storeRun(h.runs, run);
       };
       await move({ status: 'failed', reason: { code: 'NEEDS_ANSWER', message: 'which library?' } });
-      const waiting = (await state.read('alpha', 't1')).active?.tasks[0];
+      const waiting = (await state.read('alpha', 't1', REPOS)).active?.tasks[0];
 
       // A started run keeps its own prompt: a change made by hand reaches the files of the task.
       await h.backlogs.saveTask({ ...task, files: ['by-hand.ts'] });
       await move({ status: 'running' });
 
-      const read = (await state.read('alpha', 't2')).active?.tasks[0];
+      const read = (await state.read('alpha', 't2', REPOS)).active?.tasks[0];
       expect(read?.files).toEqual(['by-hand.ts']);
       expect(read?.status).not.toBe(waiting?.status);
     }));
@@ -195,7 +202,7 @@ describe('BacklogTurnState', () => {
         '2026-01-01T10:00:00.000Z the code host refuses to read pipelines (HTTP 403)\nmore',
       );
 
-      const [failed, none] = (await state.read('alpha', 't1')).active?.tasks ?? [];
+      const [failed, none] = (await state.read('alpha', 't1', REPOS)).active?.tasks ?? [];
 
       expect(failed).toMatchObject({
         status: 'blocked',
@@ -206,6 +213,6 @@ describe('BacklogTurnState', () => {
 
   it('fails with a plain reason for a backlog that is not there', () =>
     withState(async (_h, state) => {
-      await expect(state.read('nope', 't1')).rejects.toThrow('no backlog nope');
+      await expect(state.read('nope', 't1', REPOS)).rejects.toThrow('no backlog nope');
     }));
 });

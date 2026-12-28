@@ -34,7 +34,8 @@ class HostAnswerError extends Error {
   }
 }
 
-function safeUrl(raw: string): string {
+/** The address with no user, password or token in it: the form a request records and a person reads. */
+export function safeUrl(raw: string): string {
   const url = new URL(raw);
   url.username = '';
   url.password = '';

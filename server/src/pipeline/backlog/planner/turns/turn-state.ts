@@ -111,9 +111,16 @@ interface TurnEvent {
   facts: Record<string, string>;
 }
 
-/** Everything a planner turn knows, read from the database at the start of the turn. */
+/** A repository of the backlog as the turn reads it: its address with no credential, or null, and the commit of its main branch. */
+export interface RepositoryState {
+  name: string;
+  address: string | null;
+  commit: string;
+}
+
+/** Everything a planner turn knows, read from the database at the start of the turn; its repositories come from the turn's worktrees. */
 export interface TurnState {
-  backlog: { id: number; name: string; repositories: string[]; mergeMode: MergeMode; paused: boolean };
+  backlog: { id: number; name: string; repositories: RepositoryState[]; mergeMode: MergeMode; paused: boolean };
   active: MilestoneState | null;
   planned: MilestoneState[];
   /** The tasks that belong to no milestone. */
@@ -151,7 +158,8 @@ export class BacklogTurnState {
     private readonly config: AppConfig,
   ) {}
 
-  async read(backlogName: string, turnKey: string): Promise<TurnState> {
+  /** `repositories` are the turn's worktrees, each with its address and commit, which the database does not hold. */
+  async read(backlogName: string, turnKey: string, repositories: RepositoryState[]): Promise<TurnState> {
     const backlog = await this.backlogs.findBacklog(backlogName);
     if (backlog === null) throw new SwarmloopError(`no backlog ${backlogName}`);
     const id = backlog.id as number;
@@ -181,7 +189,7 @@ export class BacklogTurnState {
       backlog: {
         id,
         name: backlog.name,
-        repositories: backlog.repositories,
+        repositories,
         mergeMode: backlog.mergeMode,
         paused: backlog.paused,
       },
