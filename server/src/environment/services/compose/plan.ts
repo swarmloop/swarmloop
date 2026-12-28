@@ -357,7 +357,7 @@ export function planServices(
 ): ServicePlan[] {
   const missing = Object.keys(use).find((name) => project.services[name] === undefined);
   if (missing !== undefined) {
-    throw new ServicesFailed(`service ${missing}: "use" names a service that the compose file does not have`);
+    throw new ServicesFailed(`service ${missing}: "use" names a service that the compose file does not have`, missing);
   }
   const selected = reachable(project, roots);
   return Object.entries(project.services)
