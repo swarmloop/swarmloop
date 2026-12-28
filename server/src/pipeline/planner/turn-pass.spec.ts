@@ -8,7 +8,10 @@ import type { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import type { HopGate } from '../lifecycle/driving/hop-gate';
 import { HopRun } from '../lifecycle/driving/hop-run';
 import { PlannerTurnPass } from './turn-pass';
-import type { PlannerTurns } from './turns';
+import { PlannerTurns } from './turns';
+import type { HeldTurn } from './stops/held-turn';
+import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 
 const KEY = 'PROJ-1';
 
@@ -182,7 +185,74 @@ describe('PlannerTurnPass', () => {
         const declined = new Set<string>();
 
         await expect(pass.run(KEY, declined, new HopRun(runs, KEY))).resolves.toBeNull();
-        expect(hold).toHaveBeenCalledWith(KEY, declined);
+        expect(hold).toHaveBeenCalledWith(KEY, declined, expect.any(Function));
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('does not wait for a held send the drive detaches: the pass returns while it is pending, and the module waits for it on close', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const runs = db.app.get(RunRepository);
+        await runs.openWaiting(KEY, '/target');
+        const stopEntry: PlanChatEntry = {
+          key: `stop:${KEY}:2026-01-01`,
+          role: 'planner',
+          kind: 'stop',
+          link: KEY,
+          text: 'Run cannot go on.',
+          at: '2026-01-01T00:00:00.000Z',
+          state: 'pending',
+        };
+        const chat = {
+          read: async () => ({ entries: [stopEntry], revisions: [] }),
+          pending: async () => [],
+          pendingQuestions: async () => [],
+          pendingEscalations: async () => [],
+        };
+        let release: () => void = () => undefined;
+        const send = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        const held = {
+          ask: async (_key: string, entry: PlanChatEntry) => {
+            entry.state = 'taken';
+            return { reply: 'On it.', resume: true };
+          },
+          act: async (
+            _key: string,
+            _entry: PlanChatEntry,
+            _reply: unknown,
+            detach: (work: () => Promise<void>) => void,
+          ) => {
+            detach(() => send);
+          },
+        };
+        const turns = new PlannerTurns(
+          chat as unknown as PlanChatStore,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          held as unknown as HeldTurn,
+        );
+        const door = { takeRefusal: () => null } as unknown as AgentDoor;
+        const pass = new PlannerTurnPass(runs, turns, door, {} as HopGate, () =>
+          Promise.reject(new Error('no plan step')),
+        );
+
+        await expect(pass.run(KEY, new Set(), new HopRun(runs, KEY))).resolves.toBeNull();
+        let closed = false;
+        const closing = turns.onModuleDestroy().then(() => {
+          closed = true;
+        });
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(closed).toBe(false);
+        release();
+        await closing;
+        expect(closed).toBe(true);
       } finally {
         await db.close();
       }

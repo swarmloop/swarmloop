@@ -70,6 +70,9 @@ function stopTakes(entry: PlanChatEntry, taskId: string | null, resultText: stri
   ].join('\n\n');
 }
 
+/** Starts a send in background work its owner waits for, so the caller does not wait for the send's end. */
+export type Detach = (work: () => Promise<void>) => void;
+
 /** Who asked for the change a held part's reply makes, in the words of the plan revision's reason. */
 const sourceOf = (held: RunEntity): string => `The planner held ${held.taskId ?? held.key}`;
 
@@ -164,8 +167,9 @@ export class HeldTurn {
    * Stores the changes of the parts the reply of a held part gives on the epic, then sends its action: a resume or a replay
    * of the held run, or a skip of its part on the epic. A pass-on, or a command that is refused, passes the run on to the person with the planner's line.
    * A resume or a replay of a run that ended the same way a third time is not sent: the run is passed on instead.
+   * A replay of the run that `detach` belongs to is handed to `detach` and not awaited: that run's drive waits for this send.
    */
-  async act(chatKey: string, entry: PlanChatEntry, reply: PlanReplyResult): Promise<void> {
+  async act(chatKey: string, entry: PlanChatEntry, reply: PlanReplyResult, detach?: Detach): Promise<void> {
     const heldKey = entry.link ?? '';
     if (reply.passOn) {
       await this.passOn.passStop(heldKey, reply.passOn.trim());
@@ -183,10 +187,17 @@ export class HeldTurn {
     const held = await this.runs.findRun(heldKey);
     const stored = held && entry.link !== chatKey ? await this.storeChanges(chatKey, entry, reply, held) : false;
     const { target, act } = this.actionOf(chatKey, heldKey, held?.taskId ?? null, entry.key, reply);
-    const why = await sendAct(this.commands, this.logger, target, act);
-    if (why !== null) await this.passOn.passStop(heldKey, `The planner's ${act.command} was refused: ${why}`);
+    const send = () => this.send(heldKey, target, act);
+    if (detach && act.command === 'replay' && target === chatKey) detach(send);
+    else await send();
     // A skip's own wake of the epic takes the change; a resume or a replay of the part does not wake the epic.
     if (stored && !reply.skip) await this.changes.wake({ key: chatKey }, entry.key);
+  }
+
+  /** Sends the action to the run it names; a refused send passes the held run on to the person with the planner's line. */
+  private async send(heldKey: string, target: string, act: Act): Promise<void> {
+    const why = await sendAct(this.commands, this.logger, target, act);
+    if (why !== null) await this.passOn.passStop(heldKey, `The planner's ${act.command} was refused: ${why}`);
   }
 
   /** Stores the reply's changes of the parts on the epic, in its planner's order. False when the reply gives none. */
