@@ -4,7 +4,6 @@ import { LivePublisher } from '../api/live-publisher';
 import {
   factsOf,
   noBacklogLive,
-  noDone,
   noFacts,
   noPush,
   noStats,
@@ -159,7 +158,6 @@ describe('LiveBatches', () => {
       rowsOf([{ key: 'run-1' }, { key: 'run-2' }]) as unknown as RunListRows,
       new FakeClock(),
       noUsage(),
-      noDone(),
       noPush(),
       stats,
       new LiveFlowRooms(runsOf().service, () => server),
@@ -219,7 +217,6 @@ describe('LiveBatches', () => {
         rows as unknown as RunListRows,
         new FakeClock(),
         noUsage(),
-        noDone(),
         push,
         noStats(),
         new LiveFlowRooms(runsOf().service, () => server),
@@ -229,7 +226,6 @@ describe('LiveBatches', () => {
         () => server,
       );
       publisher.setBaseline({ runs: [] });
-      publisher.setDoneBaseline([], []);
       return { publisher, applied };
     }
 

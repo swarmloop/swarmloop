@@ -3,18 +3,9 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Clock } from '../../core/clock';
 import { rows } from '../database/raw-query';
-import { plannedColumn, skippedRunSql } from '../run-state';
-import {
-  PLANNER_STEP,
-  QUARTER_COUNTS,
-  QUARTER_NUMBERS,
-  snake,
-  TOTAL_NUMBERS,
-  type Counts,
-  type QuarterSplit,
-} from './figure-writes';
+import { PLANNER_STEP } from '../../contract/steps/steps';
+import { QUARTER_COUNTS, QUARTER_NUMBERS, snake, TOTAL_NUMBERS, type Counts, type QuarterSplit } from './figure-writes';
 import { heldDaysOf, localDayOf, type HeldDays } from './held-days';
-import { inRangeSql } from './units/unit-sql';
 
 type NumberName = (typeof QUARTER_NUMBERS)[number];
 type CountName = (typeof QUARTER_COUNTS)[number];
@@ -61,48 +52,6 @@ export type TotalsRow = Record<(typeof TOTAL_NUMBERS)[number], number> & {
   returns: Counts;
   kinds: Counts;
 };
-
-/** The epic that cost the most of all time, as the Overview names it. */
-interface PriciestEpicRow {
-  key: string;
-  title: string;
-  /** Its subtasks that were not skipped. */
-  tasks: number;
-  createdAt: string;
-  doneAt: string | null;
-  returns: number;
-}
-
-/** A run's own kept figures: one row per run. */
-export interface RunFiguresRow {
-  id: number;
-  key: string;
-  parentRunId: number | null;
-  createdAt: string;
-  doneAt: string | null;
-  status: string;
-  state: string | null;
-  mergeOutcome: string | null;
-  /** 1 for a planned run: a backlog task that has not started. */
-  planned: number;
-  title: string | null;
-  /** The backlog and the milestone of the run's top-level run: a subtask is counted under its epic's. */
-  backlogId: number | null;
-  milestoneId: number | null;
-  spentUsd: number;
-  tokens: number;
-  returns: number;
-  activeMs: number;
-  shellEdits: number;
-  /** The agents the run's visits ran on, kept by the visit writer; the run's own agent is among them only when a visit ran on it. */
-  runtimes: string[];
-  requirementsMet: number | null;
-  requirementsTotal: number | null;
-  subtasksUsd: number;
-  subtasksTokens: number;
-  subtasksReturns: number;
-  subtasksActiveMs: number;
-}
 
 const columns = (names: readonly string[]): string => names.map((name) => `${snake(name)} AS "${name}"`).join(', ');
 
@@ -298,19 +247,15 @@ export class FigureReads {
     );
   }
 
-  /**
-   * The returns of the runs with these keys, their subtasks' included, among the runs created or done at `since` or later
-   * (every run for null): a run the range does not list has none here.
-   */
-  async returnsOf(since: string | null, keys: readonly string[]): Promise<Map<string, number>> {
+  /** The returns of the runs with these keys, their subtasks' included, by key; a key with no run has none. */
+  async returnsOf(keys: readonly string[]): Promise<Map<string, number>> {
     if (keys.length === 0) return new Map();
     const found = await rows<{ key: string; returns: number }>(
       this.dataSource,
       `SELECT run.key AS key, run.returns + run.subtasks_returns AS returns
        FROM runs run JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
-       WHERE run.key IN (:...keys)
-         ${since === null ? '' : 'AND (run.created_at >= :since OR run.done_at >= :since OR top.done_at >= :since)'}`,
-      { since, keys },
+       WHERE run.key IN (:...keys)`,
+      { keys },
     );
     return new Map(found.map(({ key, returns }) => [key, returns]));
   }
@@ -328,19 +273,6 @@ export class FigureReads {
     return found.map(({ backlogId }) => backlogId);
   }
 
-  /** The epic with this key, null when it is gone: the one read of the run behind the priciest epic of the kept totals. */
-  async priciestEpic(key: string): Promise<PriciestEpicRow | null> {
-    const [epic] = await rows<PriciestEpicRow>(
-      this.dataSource,
-      `SELECT run.key AS key, COALESCE(NULLIF(run.title, ''), run.key) AS title, run.created_at AS "createdAt",
-         run.done_at AS "doneAt", run.returns + run.subtasks_returns AS returns,
-         CAST((SELECT COUNT(*) FROM runs child WHERE child.parent_run_id = run.id AND NOT ${skippedRunSql('child')}) AS integer) AS tasks
-       FROM runs run WHERE run.key = :key`,
-      { key },
-    );
-    return epic ?? null;
-  }
-
   /** When the first run of all was created and the first quarter that holds a backlog planner turn starts; null before any. */
   async firstTimes(): Promise<{ firstRunAt: string | null; plannerAt: string | null }> {
     const [first] = await rows<{ firstRunAt: string | null; plannerAt: string | null }>(
@@ -350,28 +282,5 @@ export class FigureReads {
       { step: PLANNER_STEP },
     );
     return first ?? { firstRunAt: null, plannerAt: null };
-  }
-
-  /**
-   * One row per run created or done at `since` or later (every run for null), with the run's own kept figures, its
-   * state and the backlog and milestone of its top-level run. With a `since` it also lists the subtasks of the
-   * top-level runs done at `since` or later, whenever they were created. The runs of a range are found by their indexes.
-   */
-  runRows(since: string | null): Promise<RunFiguresRow[]> {
-    return rows<RunFiguresRow>(
-      this.dataSource,
-      `WITH ${inRangeSql(since !== null)}
-       SELECT run.id AS id, run.key AS key, run.parent_run_id AS "parentRunId", run.created_at AS "createdAt",
-         run.done_at AS "doneAt", run.status AS status, run.state AS state, run.merge_outcome AS "mergeOutcome",
-         ${plannedColumn('run')}, run.title AS title, top.backlog_id AS "backlogId", top.milestone_id AS "milestoneId",
-         run.spent_usd AS "spentUsd", run.tokens AS tokens, run.returns AS returns, run.active_ms AS "activeMs",
-         run.shell_edits AS "shellEdits", run.runtimes AS runtimes, run.requirements_met AS "requirementsMet",
-         run.requirements_total AS "requirementsTotal", run.subtasks_usd AS "subtasksUsd",
-         run.subtasks_tokens AS "subtasksTokens", run.subtasks_returns AS "subtasksReturns",
-         run.subtasks_active_ms AS "subtasksActiveMs"
-       FROM in_range JOIN runs run ON run.id = in_range.id JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
-       ORDER BY run.id`,
-      { since },
-    );
   }
 }

@@ -1,5 +1,4 @@
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
-import { activeMilestonesOf } from '../stats/milestone-tasks';
 import { milestone, saveBacklog, task } from '../stats/stats.repository.spec-helpers';
 import { activeTasksOf, BacklogSummaryReads } from './summary-reads';
 import type { RunEntity } from '../entities';
@@ -175,24 +174,6 @@ describe('BacklogSummaryReads.taskRows', () => {
 
       const tasks = await db.app.get(BacklogSummaryReads).taskRows();
 
-      expect(activeMilestonesOf(tasks)).toEqual([
-        {
-          backlog: 'shop',
-          milestone: { id: active, number: 1, title: 'Milestone 1' },
-          tasks: [
-            { key: 'first-1', slug: 'first', status: 'running', depends: [], position: 1, runKey: 'first-1' },
-            {
-              key: 'second-1',
-              slug: 'second',
-              status: 'waiting',
-              depends: ['first', 'outside'],
-              position: 2,
-              runKey: 'second-1',
-            },
-            { key: 'third-1', slug: 'third', status: 'skipped', depends: [], position: 3, runKey: 'third-1' },
-          ],
-        },
-      ]);
       // What the estimate reads: the tasks of the active milestone in task order, a run only for a task that has started.
       expect(
         activeTasksOf(tasks).map(({ slug, status, depends, run }) => [slug, status, depends, run?.key ?? null]),

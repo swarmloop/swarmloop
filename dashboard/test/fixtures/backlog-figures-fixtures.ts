@@ -1,23 +1,6 @@
 import type { BacklogFigures, BacklogFiguresView } from '@contract/backlog/figures';
-import type { OverviewMilestone, OverviewMilestonePick, OverviewScope } from '@contract/api';
+import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
 import { overviewScopes } from './overview-scopes';
-
-function activeOf(backlog: string, pick: OverviewMilestonePick, blocked: number): OverviewMilestone {
-  const { tasks } = pick.block;
-  return {
-    backlog,
-    number: pick.number,
-    title: pick.title,
-    merged: tasks.merged,
-    running: tasks.running,
-    waiting: tasks.waiting,
-    blocked,
-    total: tasks.total,
-    percent: tasks.percent,
-    cost: { usd: pick.block.money.total.usd, tasksUsd: pick.block.money.total.tasksUsd, plannerUsd: 6.5 },
-    upNext: [],
-  };
-}
 
 /** The figures of the list mockup: one working backlog, one not started and one done. */
 export function backlogFiguresView(): BacklogFiguresView {
@@ -33,7 +16,6 @@ export function backlogFiguresView(): BacklogFiguresView {
     proposed: [{ ...queued, number: 3, title: 'Archive', status: 'proposed' }],
     group: 'working',
     shown: active.number,
-    active: activeOf('inshop-crm-legacy-rewrite', active, 1),
     changedAt: '2026-01-07T09:27:00.000Z',
   };
   const notStarted: BacklogFigures = {
@@ -49,7 +31,6 @@ export function backlogFiguresView(): BacklogFiguresView {
     proposed: [],
     group: 'not-started',
     shown: 2,
-    active: activeOf('billing', queued, 0),
     changedAt: '2026-01-05T12:00:00.000Z',
   };
   const done: BacklogFigures = {
@@ -64,7 +45,6 @@ export function backlogFiguresView(): BacklogFiguresView {
     proposed: [],
     group: 'done',
     shown: 1,
-    active: null,
     changedAt: '2025-12-31T08:00:00.000Z',
   };
   return { backlogs: [working, notStarted, done], all };
@@ -105,6 +85,5 @@ export function dropFigures(name: string, gone: readonly number[] = []): Backlog
     scope: { ...working.scope, backlog: name, milestones: picks, activeMilestone: 1, items: null },
     proposed: [],
     shown: 1,
-    active: working.active && { ...working.active, backlog: name, number: 1, title: 'Steady' },
   };
 }

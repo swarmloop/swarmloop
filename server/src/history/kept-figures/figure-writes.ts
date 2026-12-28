@@ -220,20 +220,26 @@ export async function addToTotals(manager: EntityManager, scopes: string[], figu
   });
 }
 
-/** What an epic's row keeps of its subtasks: added to by the writers of their rows. */
+/**
+ * What an epic's row keeps of its subtasks: added to by the writers of their rows. A writer from before the shell edits
+ * column existed leaves `shellEdits` out.
+ */
 export interface ParentFigures {
   usd: number;
   tokens: number;
   returns: number;
   activeMs: number;
+  shellEdits?: number;
 }
 
-/** Adds a subtask's figures to the kept totals of its parent run. */
+/** Adds a subtask's figures to the kept totals of its parent run. The shell edits are named only when given. */
 export async function addToParent(manager: EntityManager, parentRunId: number, figures: ParentFigures): Promise<void> {
+  const shellEdits =
+    figures.shellEdits === undefined ? '' : ', subtasks_shell_edits = subtasks_shell_edits + :shellEdits';
   await write(
     manager,
     `UPDATE runs SET subtasks_usd = subtasks_usd + :usd, subtasks_tokens = subtasks_tokens + :tokens,
-       subtasks_returns = subtasks_returns + :returns, subtasks_active_ms = subtasks_active_ms + :activeMs
+       subtasks_returns = subtasks_returns + :returns, subtasks_active_ms = subtasks_active_ms + :activeMs${shellEdits}
      WHERE id = :parentRunId`,
     { ...figures, parentRunId },
   );
@@ -346,6 +352,3 @@ export function returnFigures(loop: { counter: string; reason: string; detail?: 
   }
   return figures;
 }
-
-/** The step a backlog planner's turn is counted under in a quarter row: a turn is no step of a run. */
-export const PLANNER_STEP = 'Backlog planner';

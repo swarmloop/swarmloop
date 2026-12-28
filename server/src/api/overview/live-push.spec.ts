@@ -3,7 +3,7 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import type { OverviewRange, OverviewView, RunsView } from '../../contract/api';
+import type { OverviewView, RunsView } from '../../contract/api';
 import type { ViewPart } from '../../contract/views/live';
 import { applyViewPart } from '../../contract/views/live-parts';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
@@ -19,7 +19,6 @@ import type { ReadinessService } from '../../readiness/readiness.service';
 import { backlogWritten, runChanged } from '../live.gateway.spec-helpers';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
-import { AllTimeFactsService } from './all-time-facts';
 import type { OverviewFigures } from './figures/overview-figures';
 import { LivePush, type OverviewSocket } from './live-push';
 import { OverviewService } from './overview.service';
@@ -33,40 +32,33 @@ import {
   seedRun,
   spend,
 } from './overview.spec-helpers';
-import type { AllTimeFacts } from './period/facts';
 import { BacklogFacts } from './scopes/backlog-facts';
 
 const VIEW = { runs: [] } as unknown as RunsView;
-const FACTS = {} as AllTimeFacts;
+
+/** An answer of the mock service: its `marker` is the figure a test changes to see a part sent. */
+type Marked = OverviewView & { marker: number };
 
 /**
- * The collaborators of the push: an Overview service whose answer is the money it was told and which records what it was
- * asked, all-time facts, and backlog facts that count their reads.
+ * The collaborators of the push: an Overview service whose answer carries the marker its time zone was given and which
+ * records what it was asked, and backlog facts that count their reads.
  */
 function setup() {
-  const usd = { day: 1, week: 2, '30d': 3, all: 4 } as Record<OverviewRange, number>;
+  const markers = new Map<number, number>([[0, 1]]);
   const answered: string[] = [];
   const figured: string[] = [];
-  const counted: string[] = [];
   const backlogReads = { reread: 0, held: 0, failing: false };
-  const answerOf = (range: OverviewRange) => ({ range, money: { code: usd[range] } }) as unknown as OverviewView;
+  const answerOf = (tz: number): Marked => ({ scopes: [], marker: markers.get(tz) ?? 2 });
   const overview = {
-    answer: async (_view: RunsView, range: OverviewRange, tz: number) => {
-      answered.push(`${range}|${tz}`);
-      return answerOf(range);
+    answer: async (_view: RunsView, tz: number) => {
+      answered.push(`${tz}`);
+      return answerOf(tz);
     },
-    sinceOf: (range: OverviewRange, tz: number) => (range === 'all' ? null : `${range}|${tz}`),
-    unitsSince: async (since: string) => {
-      counted.push(since);
-      return {};
-    },
-    keptUnits: () => ({}),
-    figuresOf: async (range: OverviewRange, tz: number) => {
-      figured.push(`${range}|${tz}`);
-      return { answer: () => answerOf(range) } as unknown as OverviewFigures;
+    figuresOf: async (tz: number) => {
+      figured.push(`${tz}`);
+      return { answer: () => answerOf(tz) } as unknown as OverviewFigures;
     },
   } as unknown as OverviewService;
-  const allTime = { of: async () => FACTS } as unknown as AllTimeFactsService;
   const backlogs = {
     reread: async () => {
       backlogReads.reread += 1;
@@ -77,15 +69,14 @@ function setup() {
       if (backlogReads.failing) throw new Error('the database is busy');
       return NO_BACKLOGS;
     },
-    blockCostsOf: async () => NO_BACKLOGS.costs,
   } as unknown as BacklogFacts;
-  const push = new LivePush(overview, allTime, new FakeClock(), backlogs);
-  return { push, usd, answered, figured, counted, backlogReads };
+  const push = new LivePush(overview, new FakeClock(), backlogs);
+  return { push, markers, answered, figured, backlogReads };
 }
 
 function socketOf(id: string) {
-  const sent: OverviewView[] = [];
-  const entries: Array<{ range: string; part: ViewPart<OverviewView> }> = [];
+  const sent: Marked[] = [];
+  const entries: Array<{ part: ViewPart<OverviewView> }> = [];
   let shown: OverviewView | null = null;
   // `sent` is what the page shows after each message: the parts applied to what it held.
   const socket: OverviewSocket = {
@@ -93,63 +84,46 @@ function socketOf(id: string) {
     emit: (_event, entry) => {
       entries.push(entry);
       shown = applyViewPart(shown, entry.part);
-      sent.push(shown as OverviewView);
+      sent.push(shown as Marked);
     },
   };
   return { socket, sent, entries };
 }
 
 describe('LivePush', () => {
-  it('sends a socket its answer at once, as the whole view in a part with the range it answers', async () => {
+  it('sends a socket its answer at once, as the whole view in a part', async () => {
     const { push, answered } = setup();
     const { socket, entries } = socketOf('a');
 
-    await push.watch(socket, { range: '30d', tz: 0 }, VIEW);
+    await push.watch(socket, { tz: 0 }, VIEW);
 
-    expect(entries).toEqual([{ range: '30d', part: { view: expect.objectContaining({ range: '30d' }) } }]);
-    expect(answered).toEqual(['30d|0']);
+    expect(entries).toEqual([{ part: { view: expect.objectContaining({ marker: 1 }) } }]);
+    expect(answered).toEqual(['0']);
   });
 
   it('answers each distinct query once for a change that moves a figure, and sends each socket only what changed', async () => {
-    const { push, usd, figured } = setup();
+    const { push, markers, figured } = setup();
     const first = socketOf('a');
     const second = socketOf('b');
     const other = socketOf('c');
-    await push.watch(first.socket, { range: 'week', tz: -60 }, VIEW);
-    await push.watch(second.socket, { range: 'week', tz: -60 }, VIEW);
-    await push.watch(other.socket, { range: 'day', tz: 0 }, VIEW);
+    await push.watch(first.socket, { tz: -60 }, VIEW);
+    await push.watch(second.socket, { tz: -60 }, VIEW);
+    await push.watch(other.socket, { tz: 0 }, VIEW);
 
     await push.refresh(VIEW, [runChanged('run-1')], []);
-    expect(figured.sort()).toEqual(['day|0', 'week|-60']);
+    expect(figured.sort()).toEqual(['-60', '0']);
     expect([first.sent.length, second.sent.length, other.sent.length]).toEqual([1, 1, 1]);
 
-    usd.week = 9;
+    markers.set(-60, 9);
     await push.refresh(VIEW, [runChanged('run-1')], []);
-    expect(first.entries.at(-1)).toEqual({ range: 'week', part: { changed: { money: { code: 9 } }, removed: [] } });
-    expect(second.sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 9 } }]);
+    expect(first.entries.at(-1)).toEqual({ part: { changed: { marker: 9 }, removed: [] } });
+    expect(second.sent).toMatchObject([{ marker: 2 }, { marker: 9 }]);
     expect(other.sent).toHaveLength(1);
-  });
-
-  it('counts the runs of a range again only when a run ended, moved or went, not for a spend, an estimate or a state', async () => {
-    const { push, counted } = setup();
-    await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
-    expect(counted).toEqual(['week|0']);
-
-    await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['spentUsd', 'activeMs', 'eta'] }], []);
-    await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['returns'] }], []);
-    await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['state', 'stateReason'] }], []);
-    expect(counted).toEqual(['week|0']);
-
-    await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['state', 'mergeOutcome', 'doneAt'] }], []);
-    expect(counted).toEqual(['week|0', 'week|0']);
-
-    await push.refresh(VIEW, [{ kind: 'removed', key: 'run-1' }], []);
-    expect(counted).toHaveLength(3);
   });
 
   it('answers a change as one live overview operation, which has no finding', async () => {
     const { push } = setup();
-    await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
+    await push.watch(socketOf('a').socket, { tz: 0 }, VIEW);
     const ended: OperationReport[] = [];
     const stop = onOperationEnd((report) => ended.push(report));
     try {
@@ -164,7 +138,7 @@ describe('LivePush', () => {
   it('answers and reads nothing for a change that no figure shows', async () => {
     const { push, figured, backlogReads } = setup();
     const { socket, entries } = socketOf('a');
-    await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+    await push.watch(socket, { tz: 0 }, VIEW);
     const before = { ...backlogReads };
 
     await push.refresh(
@@ -183,7 +157,7 @@ describe('LivePush', () => {
 
   it('answers from the held backlog facts for each kind of change, and reads them again for none', async () => {
     const { push, backlogReads } = setup();
-    await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
+    await push.watch(socketOf('a').socket, { tz: 0 }, VIEW);
     const start = { ...backlogReads };
 
     await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['spentUsd'] }], []);
@@ -197,8 +171,8 @@ describe('LivePush', () => {
     const { push } = setup();
     expect(push.watched()).toBe(false);
 
-    await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
-    await push.watch(socketOf('b').socket, { range: 'day', tz: 0 }, VIEW);
+    await push.watch(socketOf('a').socket, { tz: 0 }, VIEW);
+    await push.watch(socketOf('b').socket, { tz: -60 }, VIEW);
     push.forget('a');
     expect(push.watched()).toBe(true);
 
@@ -207,18 +181,18 @@ describe('LivePush', () => {
   });
 
   it('answers a merge or a new estimate with the part that changed', async () => {
-    const { push, usd } = setup();
+    const { push, markers } = setup();
     const { socket, entries } = socketOf('a');
-    await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+    await push.watch(socket, { tz: 0 }, VIEW);
 
-    usd.week = 5;
+    markers.set(0, 5);
     await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['mergeOutcome'] }], []);
-    usd.week = 6;
+    markers.set(0, 6);
     await push.refresh(VIEW, [{ kind: 'run', key: 'run-2', columns: ['eta'] }], []);
 
     expect(entries.slice(1)).toEqual([
-      { range: 'week', part: { changed: { money: { code: 5 } }, removed: [] } },
-      { range: 'week', part: { changed: { money: { code: 6 } }, removed: [] } },
+      { part: { changed: { marker: 5 }, removed: [] } },
+      { part: { changed: { marker: 6 }, removed: [] } },
     ]);
   });
 
@@ -227,7 +201,7 @@ describe('LivePush', () => {
     try {
       const { push, answered, figured, backlogReads } = setup();
       const { socket, entries } = socketOf('a');
-      await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+      await push.watch(socket, { tz: 0 }, VIEW);
       await push.refresh(VIEW, [], []);
 
       await jest.advanceTimersByTimeAsync(60 * 60_000);
@@ -243,21 +217,21 @@ describe('LivePush', () => {
   it('replaces the query of a socket that asks again', async () => {
     const { push } = setup();
     const { socket, sent } = socketOf('a');
-    await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
-    await push.watch(socket, { range: 'all', tz: 0 }, VIEW);
+    await push.watch(socket, { tz: 0 }, VIEW);
+    await push.watch(socket, { tz: -60 }, VIEW);
 
     await push.refresh(VIEW, [runChanged('run-1')], []);
 
-    expect(sent.map(({ range }) => range)).toEqual(['week', 'all']);
+    expect(sent.map(({ marker }) => marker)).toEqual([1, 2]);
   });
 
   it('forgets a socket on disconnect: it is no longer answered and gets nothing', async () => {
-    const { push, usd } = setup();
+    const { push, markers } = setup();
     const { socket, sent } = socketOf('a');
-    await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+    await push.watch(socket, { tz: 0 }, VIEW);
 
     push.forget('a');
-    usd.week = 9;
+    markers.set(0, 9);
     await push.refresh(VIEW, [runChanged('run-1')], []);
 
     expect(sent).toHaveLength(1);
@@ -267,7 +241,7 @@ describe('LivePush', () => {
     const { push } = setup();
     const { socket, sent } = socketOf('a');
 
-    const watching = push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+    const watching = push.watch(socket, { tz: 0 }, VIEW);
     push.forget('a');
     await watching;
 
@@ -275,10 +249,10 @@ describe('LivePush', () => {
   });
 
   it('logs a pass that failed and answers at the next change', async () => {
-    const { push, usd, backlogReads } = setup();
+    const { push, markers, backlogReads } = setup();
     const { socket, sent } = socketOf('a');
-    await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
-    usd.week = 9;
+    await push.watch(socket, { tz: 0 }, VIEW);
+    markers.set(0, 9);
 
     backlogReads.failing = true;
     await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['mergeOutcome'] }], []);
@@ -286,7 +260,7 @@ describe('LivePush', () => {
 
     backlogReads.failing = false;
     await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['mergeOutcome'] }], []);
-    expect(sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 9 } }]);
+    expect(sent).toMatchObject([{ marker: 1 }, { marker: 9 }]);
   });
 });
 
@@ -324,20 +298,14 @@ describe('LivePush over the held facts of a real app', () => {
         app.get(FigureReads),
         app.get(UnitReads),
       );
-      const overview = new OverviewService(
-        clock,
-        app.get(FigureReads),
-        app.get(UnitReads),
-        new AllTimeFactsService(app.get(FigureReads)),
-        facts,
-      );
-      const push = new LivePush(overview, new AllTimeFactsService(app.get(FigureReads)), clock, facts);
+      const overview = new OverviewService(clock, app.get(FigureReads), facts);
+      const push = new LivePush(overview, clock, facts);
       const { view } = await rows.read();
       const { socket, sent } = socketOf('a');
-      await push.watch(socket, { range: 'all', tz: WARSAW }, view);
+      await push.watch(socket, { tz: WARSAW }, view);
 
       await spend(app, live, 3, '2026-11-10T09:30:00.000Z');
-      const fresh = await overviewOn(app).answer(view, 'all', WARSAW);
+      const fresh = await overviewOn(app).answer(view, WARSAW);
       const repository = app.get(BacklogRepository);
       const backlogs = repository as unknown as Record<string, () => Promise<never>>;
       for (const name of [

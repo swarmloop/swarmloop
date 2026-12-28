@@ -134,10 +134,13 @@ describe('BacklogFacts', () => {
       const read = await facts.reread();
 
       expect(read.milestoneFigures).toEqual([
-        expect.objectContaining({ milestoneId, shape: { epics: 1, subtasks: 1 } }),
+        {
+          milestoneId,
+          shape: { epics: 1, subtasks: 1 },
+          epics: { count: 0, inside: 0, micro: 0, ms: 0, timed: 0 },
+          subtasks: { count: 0, inside: 0, micro: 0, ms: 0, timed: 0 },
+        },
       ]);
-      // What the database counts over a range that holds every run is what the totals and the shape hold.
-      expect(read.milestoneFigures).toEqual((await app.get(UnitReads).of('1970-01-01T00:00:00.000Z')).milestones);
     }));
 
   it('reads a whole read when apply has nothing held', () =>

@@ -1,15 +1,13 @@
 import { mergedRunSql, plannedRunSql, skippedRunSql } from '../../run-state';
 
-/** Milliseconds from a run's start to its done time, 0 when that is below 0; the one definition of an epic's time (`epicMs`). */
+/** Milliseconds from a run's start to its done time, 0 when that is below 0; the one definition of an epic's time. */
 export const EPIC_MS = `GREATEST(0, ROUND(EXTRACT(EPOCH FROM (r.done_at::timestamptz - r.created_at::timestamptz)) * 1000))`;
 
 /** A unit's spend in whole cents, rounded half up: what the median spend is of. */
 export const CENTS = 'FLOOR(usd * 100 + 0.5)';
 
-/** What a read of the units filters by: the runs done at `since` or later (named `:since`), or every one, and the runs left out. */
+/** What a read of the units filters by: the runs left out, and the milestones they are kept to. */
 interface UnitScope {
-  /** Only the top-level runs done at `:since` or later. */
-  ranged: boolean;
   /** A run being taken back, named `:except`: it and its subtasks count for nothing. */
   except?: boolean;
   /** Only the runs of the milestones named `:...scopeMilestones`. */
@@ -23,13 +21,13 @@ interface UnitScope {
  * Columns: `kind` (task or epic), `milestone_id` (of the top-level run), `usd`, `ms` (a task's work, an epic's span),
  * `returns`, `of_epic` (a subtask) and `inside` (an epic's subtasks that were not skipped).
  */
-export function unitValuesSql({ ranged, except = false, scoped = false }: UnitScope): string {
+export function unitValuesSql({ except = false, scoped = false }: UnitScope): string {
   const left = (alias: string): string =>
     except ? ` AND ${alias}.id <> :except AND ${alias}.parent_run_id IS DISTINCT FROM :except` : '';
   return `tops AS (
       SELECT top.id AS id, top.milestone_id AS milestone_id FROM runs top
       WHERE top.parent_run_id IS NULL AND NOT ${plannedRunSql('top')} AND top.done_at IS NOT NULL
-        ${ranged ? 'AND top.done_at >= :since' : ''}${scoped ? ' AND top.milestone_id IN (:...scopeMilestones)' : ''}${left('top')}
+        ${scoped ? ' AND top.milestone_id IN (:...scopeMilestones)' : ''}${left('top')}
     ), unit_values AS (
       SELECT 'task' AS kind, tops.milestone_id AS milestone_id, r.spent_usd AS usd, r.active_ms AS ms,
         r.returns AS returns, FALSE AS of_epic, 0 AS inside
@@ -58,19 +56,6 @@ export function exactMedianSql(expression: string): string {
 export function medianSql(kind: 'task' | 'epic', expression: string, timed = false): string {
   return `(SELECT FLOOR(${exactMedianSql(expression)} + 0.5)
      FROM unit_values WHERE kind = '${kind}'${timed ? ' AND ms > 0' : ''})`;
-}
-
-/**
- * The common table expression `in_range`: the ids of the runs created or done at `:since` or later, and of the subtasks of
- * the top-level runs done then, each found by its own index. Without a range, every run.
- */
-export function inRangeSql(ranged: boolean): string {
-  if (!ranged) return 'in_range AS (SELECT id FROM runs)';
-  return `in_range AS (
-        SELECT id FROM runs WHERE created_at >= :since
-        UNION SELECT id FROM runs WHERE done_at >= :since
-        UNION SELECT child.id FROM runs child WHERE child.parent_run_id IN (SELECT id FROM runs WHERE done_at >= :since)
-      )`;
 }
 
 /**

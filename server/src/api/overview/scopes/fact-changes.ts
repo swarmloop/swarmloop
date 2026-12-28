@@ -33,7 +33,7 @@ export interface BacklogFactsRead {
   etas: ReadonlyMap<number, RunEta | null>;
   /** The kept cost of every milestone, the proposed ones included, by milestone id. */
   costs: ReadonlyMap<number, MilestoneCost>;
-  /** The runs that hold a task of a backlog that is open or in an active milestone: the task counts, times and Where we are read them. */
+  /** The runs that hold a task of a backlog that is open or in an active milestone: the task counts and times read them. */
   tasks: StatsTaskRow[];
 }
 
@@ -267,14 +267,6 @@ async function applyBacklogChanges(
 /** The columns of a run row that move what the database counts over the runs: what ended, where it counts and what it belongs to. */
 const UNIT_COLUMNS = ['mergeOutcome', 'doneAt', 'parentRunId', 'milestoneId', 'backlogId', 'taskStatus'];
 
-/** Whether the batch moves the runs the database counts: a run that ended or is gone, a run that moved, a task or a milestone written. */
-export function movesUnits(live: readonly LiveChange[], backlogChanges: readonly BacklogChange[]): boolean {
-  return (
-    live.some((change) => change.kind === 'removed' || writes(change, ...UNIT_COLUMNS)) ||
-    backlogChanges.some(namesTasks)
-  );
-}
-
 /**
  * The task rows of the runs the batch names, laid over the held ones by key. A task that is settled outside an active
  * milestone is no row, and the keys that give no row leave the held rows. The estimate reads a task row's own
@@ -348,7 +340,7 @@ export async function applyChanges(
 /** What the database counts again for the runs the batch moved: the settled tasks of their scope and the shape of the milestones asked. */
 const readMoved = (sources: FactSources, scope: UnitScope | undefined, shapeIds: readonly number[]) =>
   scope || shapeIds.length > 0
-    ? sources.unitReads.of(null, { settled: scope !== undefined, scope, shapeOf: shapeIds })
+    ? sources.unitReads.of({ settled: scope !== undefined, scope, shapeOf: shapeIds })
     : undefined;
 
 /** The held settled groups with the groups of the scope read again laid over them. */

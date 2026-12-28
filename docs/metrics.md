@@ -27,31 +27,32 @@ Each visit stores only its own cost and tokens, so a resumed chat does not count
 A backlog planner works in turns, and a turn belongs to no run.
 Its spend and tokens still count:
 
-- In the **Stats** page, in the split of spend by step (**Where the money goes**, by **Step**), as the row **Backlog planner**, and in the split by **Model** and by **Effort**.
+- In the **Stats** page, in the split of spend by step (**Where the money goes**, by **Step**), as the row **backlog planner**, and in the split by **Model** and by **Effort**.
 - In the totals of the Stats page and of the Overview.
-- In the Overview's **Where the money goes**, as the line **Backlog planner**, beside **Reviewers with their report**, **Writing code and fixing returns** and **Planning and research**.
-  The four lines add up to the range's spend.
+- In the Overview's **Money** of a milestone, as its planner share beside its total.
 
 The readers a planner hands its reading to count in the cost of the run or turn that asked.
 
 ## The Overview's one counting rule
 
 Every figure of the Overview is counted by one rule, in one place.
-Every figure is read from numbers kept when their data arrives, and a figure is counted in the hour or the day, in your time zone, when it happened.
+Every figure is read from numbers kept when their data arrives, by the writer of that data, and a read counts none again.
 A visit's spend falls in the time it finished, a merge in the time the run was done, and a return in the time it was recorded, as Stats counts it.
-The backlog planner's turns are added to the same days and the same totals.
+The backlog planner's turns are added to the same totals.
 A return counts for its milestone and for its run, and for its epic, whenever the run was created.
-So the spend in **Where the money goes**, the daily chart and the cost of the tasks and epics are parts of one sum, and a figure never counts the same work twice.
+So the money of a milestone and the spend on the Stats page are parts of one sum, and a figure never counts the same work twice.
 
-**Tasks and epics** shows, for the range you chose, how many tasks and epics merged, their **Average cost**, **Median cost** and **Median time** (an epic's cost includes all its tasks). **Worth knowing** says how many tasks merged on the first try, and how an epic compares with a task. **Where we are** shows the active milestone of each backlog and what has been spent on it.
+**Time** shows the milestone's elapsed time and its time left.
+**Working now** lists every running task, newest first.
 
 ## Review rounds and returns
 
 A return is work sent back to implement, with the reason. swarmloop counts each one, by what sent it back:
 
-- On the **Overview**, **What sends work back** lists the sources, the largest first: each check by its name, and each reviewer as "requirements reviewer", "code reviewer" or "behavior reviewer", and CI.
+- On the **Overview**, **Sent back before main** lists the sources, the largest first: each check by its name, and each reviewer as "requirements reviewer", "code reviewer" or "behavior reviewer", and CI.
   One return can name several sources, so the bars can add up to more than the returns.
-- On the **Stats** page, **Returns** is the count and the kinds of return in the range; **Why work came back** lists the reasons, a CI return as **CI pipeline**; **Returns per run** shows how many runs went back once, twice and so on; and **First-pass rate** is the share of done runs that never went back.
+- On the **Stats** page, **Sent back** lists the returns of the period by who sent them (**Who**) or by check and CI job (**Checks** and **CI**), and a return can name several sources.
+- The tasks and epics cards of the **Stats** page show **Came back** and **Returns, median**.
 - The limits on returns are [MAX_RETURNS](configuration.md) for the checks and the reviewers and [MAX_PIPELINE_RETURNS](configuration.md) for CI.
   A loop that passes them stops in a wait for the planner, not in a failure.
   See [Returns and loops](../architecture/returns-and-loops.md).
@@ -62,7 +63,7 @@ A run is in one of five states: working, waiting, stopped, done or failed.
 The word on the run list and on the run page says what it waits on:
 
 - **Waiting for you**: a person has to answer, approve or reconnect.
-  These runs are listed on the Overview under **Needs you**, with a button (**Answer** or **Resume**), together with failed runs and milestones that ask to run.
+  The Overview's milestone chips count the runs that wait for you.
 - **Waiting for the planner**: a question went to a planner and its answer is still to come.
 - **Waiting for subtasks**: an epic waits for its tasks.
 - **Waiting to start**: a planned task waits for its turn, for a free place or for a task it depends on.

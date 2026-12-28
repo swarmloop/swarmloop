@@ -1,21 +1,14 @@
 import { isReturn, NON_RETURN_COUNTERS } from '../../history/visits/loop-detail';
-import { localDay } from '../done-lately/local-day';
-import { quarterOf, returnFigures } from '../../history/kept-figures/figure-writes';
+import { localDay } from '../../core/runtime/local-day';
+import { quarterOf } from '../../history/kept-figures/figure-writes';
 import { keptBucketsOf, localHour, spendGroupOf, totalOf } from './counting';
 
 const WARSAW = -60;
 
-type Written = { at: string; usd: number; merged: number; returns: Record<string, number> };
+type Written = { at: string; usd: number };
 
-/** The rows the writers keep: a spend, a merge and a return each add to the quarter of their own time. */
-const spend = (at: string, usd: number): Written => ({ at, usd, merged: 0, returns: {} });
-const merge = (at: string): Written => ({ at, usd: 0, merged: 1, returns: {} });
-const back = (at: string, counter: string): Written => ({
-  at,
-  usd: 0,
-  merged: 0,
-  returns: returnFigures({ counter, reason: 'r' }).returns ?? {},
-});
+/** The rows the writers keep: a spend adds to the quarter of its own time. */
+const spend = (at: string, usd: number): Written => ({ at, usd });
 
 /** The kept quarter rows as the reader gives them: each with the local hour or day its start falls in. */
 function quartersOf(written: Written[], tzOffset: number, unit: 'hour' | 'day') {
@@ -27,15 +20,9 @@ function range(unit: 'hour' | 'day') {
   return { from: '2026-11-09', to: '2026-11-10', unit };
 }
 
-/** The buckets that hold anything, by key. */
-function filled(
-  buckets: ReturnType<typeof keptBucketsOf>,
-): Record<string, { usd: number; returns: number; merged: number }> {
-  return Object.fromEntries(
-    buckets
-      .filter(({ usd, returns, merged }) => usd + returns + merged > 0)
-      .map(({ key, ...figures }) => [key, figures]),
-  );
+/** The buckets that hold any spend, by key. */
+function filled(buckets: ReturnType<typeof keptBucketsOf>): Record<string, number> {
+  return Object.fromEntries(buckets.filter(({ usd }) => usd > 0).map(({ key, usd }) => [key, usd]));
 }
 
 describe('counting', () => {
@@ -51,55 +38,41 @@ describe('counting', () => {
       spend('2026-11-09T23:30:00.000Z', 1),
       spend('2026-11-10T08:10:00.000Z', 2),
       spend('2026-11-10T08:50:00.000Z', 4),
-      merge('2026-11-10T08:20:00.000Z'),
-      back('2026-11-10T08:30:00.000Z', 'review'),
     ];
 
     const hours = keptBucketsOf(quartersOf(written, WARSAW, 'hour'), range('hour'));
     const days = keptBucketsOf(quartersOf(written, WARSAW, 'day'), range('day'));
 
-    expect(hours.find((bucket) => bucket.key === '2026-11-10T00')).toMatchObject({ usd: 1 });
-    expect(hours.find((bucket) => bucket.key === '2026-11-10T09')).toEqual({
-      key: '2026-11-10T09',
-      usd: 6,
-      returns: 1,
-      merged: 1,
-    });
+    expect(hours.find((bucket) => bucket.key === '2026-11-10T00')).toEqual({ key: '2026-11-10T00', usd: 1 });
+    expect(hours.find((bucket) => bucket.key === '2026-11-10T09')).toEqual({ key: '2026-11-10T09', usd: 6 });
     expect(days.map(({ key, usd }) => [key, usd])).toEqual([
       ['2026-11-09', 0],
       ['2026-11-10', 7],
     ]);
     expect(totalOf(hours)).toEqual(totalOf(days));
-    expect(totalOf(days)).toEqual({ usd: 7, returns: 1, merged: 1 });
+    expect(totalOf(days)).toEqual({ usd: 7 });
   });
-
-  const figures = (usd: number, returns: number, merged: number) => ({ usd, returns, merged });
 
   it.each([
     {
       tzOffset: 0,
-      days: { '2026-11-09': figures(3, 1, 0), '2026-11-10': figures(4, 1, 1) },
-      hours: { '2026-11-09T18': figures(3, 1, 0), '2026-11-10T08': figures(4, 1, 1) },
+      days: { '2026-11-09': 3, '2026-11-10': 4 },
+      hours: { '2026-11-09T18': 3, '2026-11-10T08': 4 },
     },
     {
       tzOffset: -330,
-      days: { '2026-11-09': figures(1, 0, 0), '2026-11-10': figures(6, 2, 1) },
-      hours: {
-        '2026-11-09T23': figures(1, 0, 0),
-        '2026-11-10T00': figures(2, 1, 0),
-        '2026-11-10T13': figures(0, 0, 1),
-        '2026-11-10T14': figures(4, 1, 0),
-      },
+      days: { '2026-11-09': 1, '2026-11-10': 6 },
+      hours: { '2026-11-09T23': 1, '2026-11-10T00': 2, '2026-11-10T14': 4 },
     },
     {
       tzOffset: -345,
-      days: { '2026-11-10': figures(7, 2, 1) },
-      hours: { '2026-11-10T00': figures(3, 1, 0), '2026-11-10T14': figures(4, 1, 1) },
+      days: { '2026-11-10': 7 },
+      hours: { '2026-11-10T00': 3, '2026-11-10T14': 4 },
     },
     {
       tzOffset: -60,
-      days: { '2026-11-09': figures(3, 1, 0), '2026-11-10': figures(4, 1, 1) },
-      hours: { '2026-11-09T19': figures(3, 1, 0), '2026-11-10T09': figures(4, 1, 1) },
+      days: { '2026-11-09': 3, '2026-11-10': 4 },
+      hours: { '2026-11-09T19': 3, '2026-11-10T09': 4 },
     },
   ])(
     'cuts the kept quarter rows at an offset of $tzOffset minutes into local hours and days',
@@ -109,9 +82,6 @@ describe('counting', () => {
         spend('2026-11-09T18:20:00.000Z', 1),
         spend('2026-11-09T18:40:00.000Z', 2),
         spend('2026-11-10T08:50:00.000Z', 4),
-        merge('2026-11-10T08:20:00.000Z'),
-        back('2026-11-10T08:30:00.000Z', 'review'),
-        back('2026-11-09T18:45:00.000Z', 'checks'),
       ];
 
       const byHour = keptBucketsOf(quartersOf(written, tzOffset, 'hour'), range('hour'));
@@ -121,19 +91,19 @@ describe('counting', () => {
       expect(byDay).toHaveLength(2);
       expect(filled(byHour)).toEqual(hours);
       expect(filled(byDay)).toEqual(days);
-      expect(totalOf(byHour)).toEqual({ usd: 7, returns: 2, merged: 1 });
+      expect(totalOf(byHour)).toEqual({ usd: 7 });
       expect(totalOf(byDay)).toEqual(totalOf(byHour));
     },
   );
 
   it('leaves out of the kept buckets a row of a day outside them', () => {
-    const buckets = keptBucketsOf([{ key: '2026-11-01', usd: 5, merged: 1, returns: { review: 1 } }], {
+    const buckets = keptBucketsOf([{ key: '2026-11-01', usd: 5 }], {
       from: '2026-11-09',
       to: '2026-11-10',
       unit: 'day',
     });
 
-    expect(totalOf(buckets)).toEqual({ usd: 0, returns: 0, merged: 0 });
+    expect(totalOf(buckets)).toEqual({ usd: 0 });
   });
 
   it('leaves out of the returns the watches and the stall, which are no return of a step', () => {

@@ -64,7 +64,6 @@ export class BacklogFiguresService {
     const kept = this.overview.backlogFiguresOf(facts, sentBack);
     const now = this.clock.now();
     const scopes = kept.scopesOf(runs, facts, now, facts.costs);
-    const milestones = kept.milestonesOf(runs, facts);
     const proposed = proposedOf(facts, kept.blocksByMilestone(now, proposedReads(facts)));
     const all = scopes.find(({ backlog }) => backlog === null) as OverviewScope;
     const backlogs = facts.backlogs.flatMap((record): BacklogFigures[] => {
@@ -81,7 +80,6 @@ export class BacklogFiguresService {
           proposed: proposed.get(record.name) ?? [],
           group,
           shown,
-          active: milestones.find(({ backlog }) => backlog === record.name) ?? null,
           changedAt: record.changedAt,
         },
       ];
@@ -105,7 +103,7 @@ export class BacklogFiguresService {
     const named = await this.namedBy(records, changes);
     const wanted = records.filter(({ name, id }) => named.has(id as number) || !heldNames.has(name));
     const { view: runs } = await this.rows.read();
-    const sentBack = await this.figures.returnsOf(null, workingKeysOf(runs));
+    const sentBack = await this.figures.returnsOf(workingKeysOf(runs));
     const read = this.figuresOf(scopedTo(facts, wanted), runs, sentBack);
     const readByName = new Map(read.backlogs.map((figures) => [figures.backlog, figures]));
     const heldByName = new Map(held.backlogs.map((figures) => [figures.backlog, figures]));

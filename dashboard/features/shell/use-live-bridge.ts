@@ -6,10 +6,10 @@ import { getRunLogPage } from '../../lib/endpoints/endpoints';
 import { liveSocket } from '../../lib/live';
 import { reportRead } from '../../lib/reads-busy';
 import type { LiveBacklog } from '@contract/backlog/chat';
-import type { ListPart, LiveFlow, LiveLog, LiveStats, ViewPart, WatchAck } from '@contract/views/live';
+import type { LiveFlow, LiveLog, LiveStats, ViewPart, WatchAck } from '@contract/views/live';
 import { applyFlowPart, applyViewPart } from '@contract/views/live-parts';
-import type { DoneLatelyItem } from '@contract/views/overview/done';
-import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
+import type { OverviewView } from '@contract/views/overview/period';
+import type { StatsRangeWord } from '@contract/views/stats';
 import type { RunsQuery } from '@contract/views/run-list';
 import type { ServerState } from '@contract/states/server-pause';
 import { LiveContext, type LiveSnapshot, type LiveStore } from './live/bridge-hooks';
@@ -18,7 +18,7 @@ import { HeldWatches, runsQueryKey, WATCH_MESSAGES } from './live/held-watches';
 import { LogFollower } from './live/log-follower';
 import { PendingWatches } from './live/pending-watches';
 import { ACTIVE_VIEW, RunRowsLive, type RunsParts } from './live/run-rows-live';
-import { onDone, onOverview, onStats } from './live/views-live';
+import { onOverview, onStats } from './live/views-live';
 
 export {
   useActiveList,
@@ -69,15 +69,14 @@ function createStore(): LiveStore {
     lastMessageAt: {},
     flow: null,
     logs: [],
-    done: null,
     overview: null,
     stats: null,
     statsFailed: null,
     paused: false,
   };
   let watched: string | null = null;
-  let overviewQuery: { range: OverviewRange; tz: number } | null = null;
-  let statsQuery: { days: number; tz: number } | null = null;
+  let overviewQuery: { tz: number } | null = null;
+  let statsQuery: { range: StatsRangeWord; tz: number } | null = null;
   const watches = new HeldWatches();
   const rows = new RunRowsLive((query) => watches.holds('runs', query));
   // The watches asked for and not answered yet: the document stays busy while any is left.
@@ -136,16 +135,16 @@ function createStore(): LiveStore {
       follower.reset();
       update({ flow: null, logs: [] });
     },
-    watchOverview(range, tz) {
-      overviewQuery = { range, tz };
+    watchOverview(tz) {
+      overviewQuery = { tz };
       send('overview', overviewQuery);
     },
     unwatchOverview() {
       overviewQuery = null;
       send('overview', null);
     },
-    watchStats(days, tz) {
-      statsQuery = { days, tz };
+    watchStats(range, tz) {
+      statsQuery = { range, tz };
       update({ statsFailed: null });
       send('stats', statsQuery);
     },
@@ -206,8 +205,7 @@ function createStore(): LiveStore {
         update(onBacklog(snapshot, entry));
         backlogListeners.forEach((listener) => listener(entry));
       };
-      const onDoneLately = (part: ListPart<DoneLatelyItem>): void => update(onDone(snapshot, part));
-      const onOverviewPart = (entry: { range: OverviewRange; part: ViewPart<OverviewView> }): void => {
+      const onOverviewPart = (entry: { part: ViewPart<OverviewView> }): void => {
         pending.answer('overview', entry);
         update(onOverview(snapshot, entry));
       };
@@ -225,7 +223,6 @@ function createStore(): LiveStore {
       socket.on('flow', onFlow);
       socket.on('log', onLog);
       socket.on('backlog', onBacklogEvent);
-      socket.on('done', onDoneLately);
       socket.on('overview', onOverviewPart);
       socket.on('stats', onStatsPart);
       socket.on('server', onServer);
@@ -250,7 +247,6 @@ function createStore(): LiveStore {
         socket.off('flow', onFlow);
         socket.off('log', onLog);
         socket.off('backlog', onBacklogEvent);
-        socket.off('done', onDoneLately);
         socket.off('overview', onOverviewPart);
         socket.off('stats', onStatsPart);
         socket.off('server', onServer);

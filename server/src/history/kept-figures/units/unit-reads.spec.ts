@@ -60,114 +60,6 @@ async function withDb(body: (db: Db, reads: UnitReads) => Promise<void>): Promis
 }
 
 describe('UnitReads', () => {
-  it('counts the tasks and the epics merged, an epic with the cost of its tasks and the tasks inside it', () =>
-    withDb(async (db, reads) => {
-      await save(db, { spentUsd: 2, activeMs: 1000 });
-      const epic = await save(db, { spentUsd: 1, subtasksUsd: 15 });
-      await save(db, { parentRunId: epic.id, spentUsd: 3, activeMs: 3000 });
-      await save(db, { parentRunId: epic.id, spentUsd: 5, activeMs: 4000 });
-      await save(db, { parentRunId: epic.id, spentUsd: 7, mergeOutcome: null });
-
-      const { units } = await reads.of(null, { whole: true });
-
-      // The run alone and the two merged subtasks; the skipped subtask is no task.
-      expect(units.tasks).toEqual({ count: 3, usd: 10, firstTry: 3, medianCents: 300, medianMs: 3000 });
-      // The epic: 1 + 15, two tasks inside it, from its start to its done time.
-      expect(units.epics).toEqual({
-        count: 1,
-        usd: 16,
-        medianCents: 1600,
-        medianMs: 4 * 3_600_000,
-        medianTasks: 2,
-      });
-    }));
-
-  it('counts a task as first try without a return, and takes no time of 0 into the median', () =>
-    withDb(async (db, reads) => {
-      await save(db, { returns: 1, activeMs: 1000 });
-      const epic = await save(db);
-      await save(db, { parentRunId: epic.id, returns: 2, activeMs: 0 });
-
-      const { units } = await reads.of(null, { whole: true });
-
-      expect(units.tasks).toMatchObject({ count: 2, firstTry: 0, medianMs: 1000 });
-    }));
-
-  it('rounds a median of two to a whole number as the statistics do, and gives null for none', () =>
-    withDb(async (db, reads) => {
-      expect((await reads.of(null, { whole: true })).units.tasks).toMatchObject({
-        count: 0,
-        medianCents: null,
-        medianMs: null,
-      });
-      await save(db, { spentUsd: 0.01, activeMs: 1 });
-      await save(db, { spentUsd: 0.02, activeMs: 2 });
-
-      expect((await reads.of(null, { whole: true })).units.tasks).toMatchObject({ medianCents: 2, medianMs: 2 });
-    }));
-
-  it('leaves out a planned run, a run that did not merge and the subtasks of a run with no done time', () =>
-    withDb(async (db, reads) => {
-      await save(db, { state: 'waiting', stateReason: PLANNED_REASON, mergeOutcome: null });
-      await save(db, { mergeOutcome: CLOSED });
-      const open = await save(db, { state: 'working', status: 'running', doneAt: null, mergeOutcome: null });
-      await save(db, { parentRunId: open.id });
-
-      const { units } = await reads.of(null, { whole: true });
-
-      expect(units.tasks.count).toBe(0);
-      expect(units.epics.count).toBe(0);
-    }));
-
-  it('counts the top-level runs done in the range and their subtasks, whenever they were created', () =>
-    withDb(async (db, reads) => {
-      const inside = await save(db, { doneAt: '2026-11-05T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z' });
-      await save(db, { parentRunId: inside.id, doneAt: null, createdAt: '2026-10-02T00:00:00.000Z' });
-      await save(db, { doneAt: '2026-10-05T00:00:00.000Z' });
-
-      expect((await reads.of('2026-11-01T00:00:00.000Z', { whole: true })).units.tasks.count).toBe(1);
-      expect((await reads.of('2026-11-01T00:00:00.000Z', { whole: true })).units.epics.count).toBe(1);
-      expect((await reads.of(null, { whole: true })).units.tasks.count).toBe(2);
-    }));
-
-  it('adds up each milestone, the shape of its runs in the range and what they spent', () =>
-    withDb(async (db, reads) => {
-      const manager = db.app.get(DataSource).manager;
-      const [{ id: backlogId }] = await manager.query<{ id: number }[]>(
-        `INSERT INTO backlogs (name, owner, repositories, merge_mode, paused, created_at)
-         VALUES ('b', 'ada', '[]', 'green', false, '2026-11-01T00:00:00.000Z') RETURNING id`,
-      );
-      const milestone = await manager.save(MilestoneEntity, {
-        backlogId,
-        number: 1,
-        title: 'M1',
-        goal: '',
-        status: 'active',
-        queuedAfterId: null,
-        createdAt: '2026-11-01T00:00:00.000Z',
-      });
-      const milestoneId = milestone.id;
-      const epic = await save(db, { milestoneId, spentUsd: 1, subtasksUsd: 5 });
-      await save(db, { parentRunId: epic.id, milestoneId, spentUsd: 2, activeMs: 3000 });
-      await save(db, { parentRunId: epic.id, milestoneId, spentUsd: 3, activeMs: 0 });
-      await save(db, { milestoneId, spentUsd: 4 });
-      await save(db, { spentUsd: 9 });
-
-      const since = '2026-11-01T00:00:00.000Z';
-      const [figures] = (await reads.of(since)).milestones;
-
-      expect(figures).toEqual({
-        milestoneId,
-        epics: { count: 1, micro: 6_000_000, ms: 4 * 3_600_000, timed: 1, inside: 2 },
-        subtasks: { count: 2, micro: 5_000_000, ms: 3000, timed: 1, inside: 0 },
-        shape: { epics: 1, subtasks: 2 },
-      });
-      // The epic's own spend and its subtasks', done in the range, and the lone task; no run of no milestone.
-      expect(await reads.spentIn(since)).toEqual(new Map([[milestoneId, 10]]));
-      // A range that starts after it all ended counts nothing but what is created later.
-      expect(await reads.spentIn('2026-11-11T00:00:00.000Z')).toEqual(new Map());
-    }));
-
   it('keeps a read to the milestones and the backlogs named, and finds where a run counts by its key', () =>
     withDb(async (db, reads) => {
       const manager = db.app.get(DataSource).manager;
@@ -191,12 +83,10 @@ describe('UnitReads', () => {
       await save(db, { backlogId, milestoneId: second.id, taskStatus: 'merged' });
       await save(db, { backlogId, taskStatus: 'skipped' });
 
-      const whole = await reads.of(null, { settled: true, shapeOf: [first.id, second.id] });
-      const scoped = await reads.of(null, { settled: true, scope: { milestoneIds: [first.id], backlogIds: [] } });
+      const whole = await reads.of({ settled: true, shapeOf: [first.id, second.id] });
+      const scoped = await reads.of({ settled: true, scope: { milestoneIds: [first.id], backlogIds: [] } });
 
-      // All time's figures of a milestone are kept in its totals; a read of all time works out none, and the shape it
-      // is asked for is found by the index on the milestone.
-      expect(whole.milestones).toEqual([]);
+      // The shape each milestone is asked for is found by the index on the milestone.
       expect(whole.shapes).toEqual(
         new Map([
           [first.id, { epics: 1, subtasks: 1 }],
@@ -205,52 +95,11 @@ describe('UnitReads', () => {
       );
       expect(scoped.settled.map(({ milestoneId }) => milestoneId)).toEqual([first.id]);
       // The tasks of no milestone are named by their backlog.
-      const orphans = await reads.of(null, { settled: true, scope: { milestoneIds: [], backlogIds: [backlogId] } });
+      const orphans = await reads.of({ settled: true, scope: { milestoneIds: [], backlogIds: [backlogId] } });
       expect(orphans.settled).toEqual(whole.settled.filter(({ milestoneId }) => milestoneId === null));
       // A subtask counts where its top-level run does.
       expect(await reads.scopesOf([part.key, inFirst.key])).toEqual([{ milestoneId: first.id, backlogId }]);
       expect(await reads.scopesOf(['gone'])).toEqual([]);
-    }));
-
-  it('lists a subtask of a run done in the range whenever it was created, and a run created before it that is still open not at all', () =>
-    withDb(async (db, reads) => {
-      const manager = db.app.get(DataSource).manager;
-      const [{ id: backlogId }] = await manager.query<{ id: number }[]>(
-        `INSERT INTO backlogs (name, owner, repositories, merge_mode, paused, created_at)
-         VALUES ('b', 'ada', '[]', 'green', false, '2026-11-01T00:00:00.000Z') RETURNING id`,
-      );
-      const { id: milestoneId } = await manager.save(MilestoneEntity, {
-        backlogId,
-        number: 1,
-        title: 'M1',
-        goal: '',
-        status: 'active',
-        queuedAfterId: null,
-        createdAt: '2026-11-01T00:00:00.000Z',
-      });
-      const epic = await save(db, { milestoneId, spentUsd: 1, subtasksUsd: 2 });
-      await save(db, {
-        parentRunId: epic.id,
-        spentUsd: 2,
-        createdAt: '2026-10-01T00:00:00.000Z',
-        doneAt: '2026-10-02T00:00:00.000Z',
-      });
-      await save(db, {
-        milestoneId,
-        spentUsd: 5,
-        state: 'working',
-        status: 'running',
-        createdAt: '2026-10-01T00:00:00.000Z',
-        doneAt: null,
-        mergeOutcome: null,
-      });
-      const since = '2026-11-10T00:00:00.000Z';
-
-      const [figures] = (await reads.of(since)).milestones;
-
-      expect(figures.shape).toEqual({ epics: 1, subtasks: 1 });
-      // The epic's spend with its subtask's, which its done time in the range brings in; the open run before the range is out.
-      expect(await reads.spentIn(since)).toEqual(new Map([[milestoneId, 3]]));
     }));
 
   it('counts the settled tasks outside an active milestone by backlog, milestone and status', () =>
@@ -303,7 +152,7 @@ describe('UnitReads', () => {
       await save(db, { ...task, milestoneId: null });
       await save(db, { ...task, milestoneId: open.id });
 
-      const { settled } = await reads.of(null, { settled: true });
+      const { settled } = await reads.of({ settled: true });
 
       expect(settled).toEqual(
         expect.arrayContaining([
@@ -334,22 +183,92 @@ describe('UnitReads', () => {
       const epic = await save(db, { key: 'epic', returns: 1, subtasksReturns: 2 });
       await save(db, { key: 'other', returns: 5 });
 
-      const { sentBack } = await reads.of(null, { returnsOf: [epic.key, 'missing'] });
+      const { sentBack } = await reads.of({ returnsOf: [epic.key, 'missing'] });
 
       expect(sentBack).toEqual(new Map([['epic', 3]]));
     }));
 });
 
+/** A run saved as the writers store it, then counted as its outcome change counts it. */
+async function endedRun(db: Db, extra: Partial<RunEntity> = {}): Promise<RunEntity> {
+  const run = await save(db, extra);
+  await db.app.get(DataSource).transaction((manager) => addOutcomeChange(manager, run.id, OPEN));
+  return run;
+}
+
 describe('the kept medians', () => {
+  it('leave out a time of 0 from the median time', () =>
+    withDb(async (db) => {
+      const totals = async () => (await db.app.get(FigureReads).totals(['all']))[0];
+      await endedRun(db, { activeMs: 1000, returns: 1 });
+      await endedRun(db, { activeMs: 0, returns: 0 });
+
+      expect(await totals()).toMatchObject({ taskMedianMs: 1000, firstTry: 1 });
+    }));
+
+  it('round a median of two half up, to the whole cent and the whole millisecond', () =>
+    withDb(async (db) => {
+      await endedRun(db, { activeMs: 1, spentUsd: 0.01 });
+      await endedRun(db, { activeMs: 2, spentUsd: 0.02 });
+
+      expect((await db.app.get(FigureReads).totals(['all']))[0]).toMatchObject({
+        taskMedianCents: 2,
+        taskMedianMs: 2,
+      });
+    }));
+
+  it('leave out a planned run and a run that did not merge', () =>
+    withDb(async (db) => {
+      // The left-out values are larger than the merged run's, so a median that took them in would show.
+      const planned = await endedRun(db, {
+        state: 'waiting',
+        stateReason: PLANNED_REASON,
+        mergeOutcome: null,
+        activeMs: 9000,
+        spentUsd: 9,
+      });
+      await endedRun(db, { parentRunId: planned.id, activeMs: 9000, spentUsd: 9 });
+      await endedRun(db, { mergeOutcome: CLOSED, activeMs: 9000, spentUsd: 9 });
+      // Ending a merged run works the medians out, from the runs that count only.
+      await endedRun(db, { activeMs: 2000, spentUsd: 1 });
+
+      expect((await db.app.get(FigureReads).totals(['all']))[0]).toMatchObject({
+        taskMedianMs: 2000,
+        taskMedianCents: 100,
+      });
+    }));
+
+  it('count a merged subtask of a run with no done time in the merged totals, and leave it out of the task medians', () =>
+    withDb(async (db) => {
+      const open = await save(db, { state: 'working', status: 'running', doneAt: null, mergeOutcome: null });
+      await endedRun(db, { parentRunId: open.id, activeMs: 1000, returns: 0 });
+
+      expect((await db.app.get(FigureReads).totals(['all']))[0]).toMatchObject({
+        merged: 1,
+        firstTry: 1,
+        taskMedianMs: null,
+      });
+    }));
+
+  it('leave out a skipped subtask from the tasks inside an epic', () =>
+    withDb(async (db) => {
+      const epic = await save(db, { spentUsd: 1, subtasksUsd: 15 });
+      await endedRun(db, { parentRunId: epic.id, spentUsd: 3, activeMs: 3000 });
+      await endedRun(db, { parentRunId: epic.id, spentUsd: 5, activeMs: 4000 });
+      await endedRun(db, { parentRunId: epic.id, spentUsd: 7, mergeOutcome: null });
+      await db.app.get(DataSource).transaction((manager) => addOutcomeChange(manager, epic.id, OPEN));
+
+      expect((await db.app.get(FigureReads).totals(['all']))[0]).toMatchObject({
+        epicMedianTasks: 2,
+        epicMedianCents: 1600,
+      });
+    }));
+
   it('are worked out when a run ends merged, and again when a merge is taken back', () =>
     withDb(async (db) => {
       const data = db.app.get(DataSource);
       const totals = () => db.app.get(FigureReads).totals(['all']);
-      const ended = async (extra: Partial<RunEntity>) => {
-        const run = await save(db, extra);
-        await data.transaction((manager) => addOutcomeChange(manager, run.id, OPEN));
-        return run;
-      };
+      const ended = (extra: Partial<RunEntity>) => endedRun(db, extra);
 
       const first = await ended({ activeMs: 1000, spentUsd: 1 });
       await ended({ activeMs: 3000, spentUsd: 3 });
@@ -415,8 +334,8 @@ describe('the kept figures of a merged run', () => {
 });
 
 describe('the kept figures of a milestone', () => {
-  it('are what a read of a range that holds every run counts, and follow a merge and its take-back', () =>
-    withDb(async (db, reads) => {
+  it('are kept in its totals, and follow a merge and its take-back', () =>
+    withDb(async (db) => {
       const manager = db.app.get(DataSource).manager;
       const [{ id: backlogId }] = await manager.query<{ id: number }[]>(
         `INSERT INTO backlogs (name, owner, repositories, merge_mode, paused, created_at)
@@ -453,13 +372,6 @@ describe('the kept figures of a milestone', () => {
         subtaskTimed: 1,
         shapeEpics: 1,
         shapeSubtasks: 2,
-      });
-      const [counted] = (await reads.of('1970-01-01T00:00:00.000Z')).milestones;
-      expect(counted).toEqual({
-        milestoneId,
-        epics: { count: 1, micro: 6_000_000, ms: 4 * 3_600_000, timed: 1, inside: 2 },
-        subtasks: { count: 2, micro: 5_000_000, ms: 3000, timed: 1, inside: 0 },
-        shape: { epics: 1, subtasks: 2 },
       });
 
       await manager.transaction((inner) => takeBackOutcome(inner, epic.id));

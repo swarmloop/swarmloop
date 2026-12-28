@@ -13,7 +13,6 @@ import type { ChatNamed } from '../../contract/backlog/chat-names';
 import type { BacklogItemsPart } from '../../contract/backlog/chat';
 import type { ListChanges } from '../../contract/views/list-changes';
 import type { SubtaskStatus } from '../../contract/steps/subtask';
-import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { timed, type PhaseTimes } from '../../core/output/phase-times';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { BacklogRecord } from '../../history/backlog/writers';
@@ -175,19 +174,6 @@ export class BacklogQueries {
   async subtaskLines(name: string, slug: string): Promise<BacklogSubtaskView[]> {
     const { task, run } = await this.taskOf(name, slug);
     return task.runKey === null ? [] : this.figures.linesOf(run);
-  }
-
-  /**
-   * The accepted milestones of every backlog and the run keys of their tasks. It reads the milestones and the task
-   * runs' state columns only, never a run's flow, so its statements do not grow with the runs.
-   */
-  acceptedMilestones(): Promise<AcceptedMilestone[]> {
-    return this.backlogs.acceptedMilestoneRuns();
-  }
-
-  /** Which of the given milestones of a backlog are accepted now: a narrow read of their status, no runs. */
-  acceptedAmong(backlog: string, numbers: number[]): Promise<number[]> {
-    return this.backlogs.acceptedAmong(backlog, numbers);
   }
 
   private async taskOf(name: string, slug: string) {

@@ -6,7 +6,7 @@ import { join } from 'path';
 import type { INestApplicationContext } from '@nestjs/common';
 import { RunListRows } from '../api/run-queries/run-list/rows';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
-import { StatsReport } from '../api/stats/report';
+import { StatsPageReport } from '../api/stats/page/report';
 import { AppConfig } from '../config/env/env';
 import { Clock } from '../core/clock';
 import { etaPhase } from '../contract/views/eta';
@@ -18,9 +18,7 @@ import { REASON, type RunOutcome, type RunState } from '../contract/states/run-s
 import { NEEDS_PERSON } from '../contract/commands/run-actions';
 import { CommandRepository } from '../history/commands/command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
-import { FigureReads } from '../history/kept-figures/figure-reads';
 import { RunRepository } from '../history/runs/run.repository';
-import { StatsRepository } from '../history/stats/stats.repository';
 import { storedState, writeRunState, type RunStateChange } from '../history/run-state';
 import { backlogHarness } from '../pipeline/backlog/main/backlog.spec-helpers';
 import { MergeWatch } from '../pipeline/merges/merge-watch';
@@ -38,8 +36,8 @@ interface Readings {
   /** The status a task shows for this run's state, and whether the phase of its estimate is a person. */
   task: string;
   phase: string;
-  /** Merged and closed runs the stats count, and whether retention frees the run's workspace at once. */
-  stats: { merged: number; closed: number };
+  /** Merged runs the stats count, and whether retention frees the run's workspace at once. */
+  stats: { merged: number };
   freed: boolean;
 }
 
@@ -82,10 +80,7 @@ async function readings(setup: Setup): Promise<Readings> {
   const { view } = await app.get(RunListRows).read();
   const row = view.runs.find((item) => item.key === key)!;
   const column = storedState(stored);
-  const stats = await new StatsReport(app.get(FigureReads), app.get(StatsRepository), app.get(Clock)).report({
-    days: 0,
-    tz: 0,
-  });
+  const stats = await app.get(StatsPageReport).report({ range: 'all', tz: 0 });
   const retention = new RunRetention(
     runs,
     { remove: async () => undefined, removeLeftTmp: async () => undefined } as never,
@@ -100,7 +95,7 @@ async function readings(setup: Setup): Promise<Readings> {
     list: { state: row.state, code: row.stateReason?.code },
     task: runTaskStatus(taskRunState(stored)),
     phase: etaPhase(column.state, column.reason),
-    stats: { merged: stats.totals.merged, closed: stats.totals.closed },
+    stats: { merged: stats.runs.merged },
     freed: (await retention.apply(0)).includes(key),
   };
 }
@@ -122,7 +117,7 @@ function expectAgreement(read: Readings, state: RunState, code?: string, outcome
   expect(read.flow).toMatchObject({ state, code });
   expect(read.list).toEqual({ state, code });
   const ended = outcome === 'merged' || outcome === 'closed';
-  expect(read.stats).toEqual({ merged: outcome === 'merged' ? 1 : 0, closed: outcome === 'closed' ? 1 : 0 });
+  expect(read.stats).toEqual({ merged: outcome === 'merged' ? 1 : 0 });
   expect(read.freed).toBe(ended);
 }
 

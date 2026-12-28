@@ -3,7 +3,6 @@ import { api, runLogPage } from '../api';
 import {
   createRun,
   disconnectIntegration,
-  getDoneLately,
   getFlow,
   getIntegrationCards,
   getSignIn,
@@ -20,6 +19,7 @@ import {
   logout,
   getRunLogPage,
   getOverview,
+  getStatsRows,
   getStep,
   getStepEvents,
   getRunTranscript,
@@ -46,6 +46,26 @@ beforeEach(() => {
 });
 
 describe('endpoints', () => {
+  it('reads the rows of a period with the sort, the order and a bucket or unit only when set', async () => {
+    vi.mocked(api).mockResolvedValue({ rows: [], total: 0 });
+
+    await getStatsRows({ range: '30d', tz: -60, sort: 'cost', order: 'desc', all: false });
+    await getStatsRows({
+      range: '7d',
+      tz: 0,
+      sort: 'time',
+      order: 'asc',
+      all: true,
+      bucket: '2026-11-28',
+      unit: 'tasks',
+    });
+
+    expect(vi.mocked(api).mock.calls).toEqual([
+      ['/stats/runs?range=30d&tz=-60&sort=cost&order=desc&all=false'],
+      ['/stats/runs?range=7d&tz=0&sort=time&order=asc&all=true&bucket=2026-11-28&unit=tasks'],
+    ]);
+  });
+
   it('asks for a page of 500 events of one step or of the whole run', async () => {
     vi.mocked(api).mockResolvedValue({ events: [], next: null });
 
@@ -102,12 +122,6 @@ describe('endpoints', () => {
     ]);
   });
 
-  it('reads the items of Done lately from its own route', async () => {
-    await getDoneLately();
-
-    expect(vi.mocked(api).mock.calls).toEqual([['/overview/done']]);
-  });
-
   it('sends the backlog, outcome and ended filters only when set, an open side of the range as an empty string', async () => {
     const from = '2026-11-01T00:00:00.000Z';
     const to = '2026-11-30T00:00:00.000Z';
@@ -148,7 +162,7 @@ describe('endpoints', () => {
     await getDocument('run-1', 'requirements');
     await getCallTexts('run 1', 7);
     await listProjects();
-    await getOverview('week', -60);
+    await getOverview(-60);
 
     expect(vi.mocked(api).mock.calls).toEqual([
       ['/runs?part=done&q=a+b&cursor=c1'],
@@ -160,7 +174,7 @@ describe('endpoints', () => {
       ['/runs/run-1/documents/requirements'],
       ['/runs/run%201/calls/7/texts'],
       ['/checkouts/projects'],
-      ['/overview?range=week&tz=-60'],
+      ['/overview?tz=-60'],
     ]);
   });
 

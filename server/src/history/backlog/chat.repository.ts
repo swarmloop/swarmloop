@@ -13,7 +13,8 @@ import { messageWritersOn } from './rows/message-writers';
 import { toEvent, type BacklogEventRecord } from './writers';
 import { rows as readRows, write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
-import { addToQuarter, PLANNER_STEP, type QuarterSplit } from '../kept-figures/figure-writes';
+import { PLANNER_STEP } from '../../contract/steps/steps';
+import { addToQuarter, type QuarterSplit } from '../kept-figures/figure-writes';
 import { keepPersonMessage } from '../kept-figures/person-messages';
 
 /** The record of what a person or the planner did is state the planner reads, never an event that wakes it. */

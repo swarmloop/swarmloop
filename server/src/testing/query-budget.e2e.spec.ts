@@ -39,8 +39,6 @@ interface Measure {
   scanned: string[];
   /** The indexes the plans read (large database only). */
   indexes: string[];
-  /** The indexes the plan of the statements that work out a median read (large database only). */
-  medianIndexes: string[];
   /** What each statement did when it ran, by statement text. */
   plans: Map<string, Plan>;
   /** Whether it counted the merged runs: a statement over the units. */
@@ -58,6 +56,8 @@ interface Measured {
   /** The operations the app has and the spec holds no data for. */
   missing: string[];
   tables: Map<string, number>;
+  /** The bytes of the all-time Stats answer. */
+  allTimeBytes: number;
 }
 
 const FAKE_OVERVIEW_SOCKET = { id: 'budget-overview', emit: () => undefined };
@@ -115,7 +115,6 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
         scans,
         scanned,
         indexes: planned.flatMap((one) => one.indexes),
-        medianIndexes: planned.filter((one) => one.text.includes('PERCENTILE_CONT')).flatMap((one) => one.indexes),
         plans: new Map(planned.map((one) => [one.text, plansOf(one)])),
         countsUnits: counted.sources.some((text) => text.includes('unit_values')),
         readsMedians: counted.sources.some((text) => text.includes('PERCENTILE_CONT')),
@@ -137,14 +136,11 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
       await measure(`GET ${route}`, get);
     }
 
-    const week = requests['/overview'].replace('range=all', 'range=week');
-    const getWeek = async () => void (await (await fetch(`${app.url}${week}`, { headers: app.auth })).text());
-    await getWeek();
-    await measure('GET /overview (a week)', getWeek);
-    const statsWeek = requests['/stats'].replace('days=0', 'days=7');
+    const statsWeek = requests['/stats'].replace('range=all', 'range=7d');
     const getStatsWeek = async () => void (await (await fetch(`${app.url}${statsWeek}`, { headers: app.auth })).text());
     await getStatsWeek();
     await measure('GET /stats (a week)', getStatsWeek);
+    const allTimeAnswer = await (await fetch(`${app.url}${requests['/stats']}`, { headers: app.auth })).text();
 
     const watches = app.app.get(LiveWatches);
     const step = await (await fetch(`${app.url}/runs/${RUNNING_RUN}/steps/implement`, { headers: app.auth })).json();
@@ -169,13 +165,10 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
     const push = app.app.get(LivePush);
     const view = (await app.app.get(RunListRows).read()).view;
     const spend = () => push.refresh(view, [{ kind: 'run', key: RUNNING_RUN, columns: ['spentUsd'] }], []);
-    await push.watch(FAKE_OVERVIEW_SOCKET, { range: 'all', tz: OVERVIEW_TZ }, view);
+    await push.watch(FAKE_OVERVIEW_SOCKET, { tz: OVERVIEW_TZ }, view);
     await measure('live overview', spend);
     const ended = [{ kind: 'run' as const, key: RUNNING_RUN, columns: ['state', 'doneAt'] }];
-    await measure('live overview (all time, a run ended)', () => push.refresh(view, ended, []));
-    push.forget(FAKE_OVERVIEW_SOCKET.id);
-    await push.watch(FAKE_OVERVIEW_SOCKET, { range: 'week', tz: OVERVIEW_TZ }, view);
-    await measure('live overview (a week)', spend);
+    await measure('live overview (a run ended)', () => push.refresh(view, ended, []));
     const stateOnly = [{ kind: 'run' as const, key: RUNNING_RUN, columns: ['state', 'stateReason'] }];
     await measure('live overview (a state change)', () => push.refresh(view, stateOnly, []));
     const estimate = [{ kind: 'run' as const, key: RUNNING_RUN, columns: ['eta'] }];
@@ -203,11 +196,11 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
     await measure('live overview (a run ended in an accepted milestone)', () => push.refresh(view, settled, []));
     await measure('live overview (a run taken back in an accepted milestone)', () => push.refresh(view, taken, []));
 
-    // The Stats of a week, held by a watching socket: a running run's spend re-sends its table, and only a run that ended reads the medians again.
+    // The Stats of a week, held by a watching socket: a running run's spend reads no period, and a run that ended reads the periods again.
     const stats = app.app.get(StatsPush);
-    await stats.watch({ id: 'budget-stats', emit: () => undefined }, { days: 7, tz: OVERVIEW_TZ });
+    await stats.watch({ id: 'budget-stats', emit: () => undefined }, { range: '7d', tz: OVERVIEW_TZ });
     const stat = (changes: typeof ended) => () =>
-      inOperation({ kind: 'live', name: 'live stats' }, () => stats.refresh(changes, []));
+      inOperation({ kind: 'live', name: 'live stats' }, () => stats.refresh(changes, [], view.runs));
     await measure('live stats (a week)', stat([{ kind: 'run', key: RUNNING_RUN, columns: ['spentUsd'] }]));
     // A run finishes with no done time: the columns its finishing write names are its status, state, step and end time.
     const finished = [
@@ -233,26 +226,32 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
       await plansWhile(() => latestNonEmptyOfKind(source.getRepository(DocumentEntity), 'no-such-kind')),
     );
     probes.set('a run by its key', await plansWhile(() => app.app.get(RunRepository).findRun(HISTORY_RUN)));
-    return { measures, probes, missing, tables: await tableCounts(source) };
+    return {
+      measures,
+      probes,
+      missing,
+      tables: await tableCounts(source),
+      allTimeBytes: Buffer.byteLength(allTimeAnswer),
+    };
   } finally {
     await app.close();
   }
 }
 
+/** Why the Stats answer reads more rows on the large database: its figures of a period and its count of all runs are aggregates over the runs of the period. */
+const STATS_READS =
+  'the figures of a period and the count of all runs are aggregates over its runs, so the rows they read grow with the runs';
+
 /**
- * The operations that read more rows on the large database, and why: each lists what the person opened. The backlog page
- * and its task names list the tasks of the backlog, the done list the tasks of the accepted milestones, and Stats the
- * runs of the range in a table the person sorts. Every other operation, the Overview, the backlog figures and the live
- * figures included, reads the same rows on both: the database counts, and only counts come back.
+ * The operations that read more rows on the large database, and why. The backlog page and its task names list the tasks
+ * of the backlog the person opened; the Stats answer aggregates over the runs of its period. Every other operation, the
+ * Overview, the backlog figures and the live figures included, reads the same rows on both: the database counts, and only
+ * counts come back.
  */
 const LISTED_ANSWERS: Record<string, string> = {
-  'GET /overview/done': 'it lists the tasks of the accepted milestones',
   'GET /backlogs/:name': "the answer is the backlog's task list the person opened",
   'GET /backlogs/:name/task-names': "the answer is the backlog's task list the person opened",
-  'GET /stats': 'the answer is the table of the runs of the range, which the person sorts in the page',
-  'GET /stats (a week)': 'the answer is the table of the runs of the range, which the person sorts in the page',
-  'live stats (a week)': 'the answer is the table of the runs of the range, which the person sorts in the page',
-  'live stats (a run ended)': 'the answer is the table of the runs of the range, which the person sorts in the page',
+  'GET /stats': STATS_READS,
   'live checks':
     'the medians are over the runs finished in the last week, and the history of a large backlog holds more of them',
 };
@@ -333,8 +332,6 @@ function readsTenfold(big: Plan, little: Plan): [number, number] | null {
 /** The measures of one live change laid over what is held. */
 const CHANGES = [
   'live overview',
-  'live overview (all time, a run ended)',
-  'live overview (a week)',
   'live overview (a state change)',
   'live overview (an estimate)',
   'live overview (a run ended)',
@@ -369,6 +366,10 @@ describe('every operation has a budget that holds on a small and on a large data
     }
   });
 
+  it('answers the all-time Stats in under 60 KB', () => {
+    for (const { allTimeBytes } of [small, large]) expect(allTimeBytes).toBeLessThan(60_000);
+  });
+
   it('has data for every operation the app has', () => {
     expect([...small.missing, ...large.missing]).toEqual([]);
   });
@@ -391,18 +392,15 @@ describe('every operation has a budget that holds on a small and on a large data
   it('counts the merged runs for a range by their indexes, and again only when a run ended', () => {
     for (const { measures } of [small, large]) {
       expect(measures.get('live overview (an estimate)')?.countsUnits).toBe(false);
-      expect(measures.get('GET /overview (a week)')?.countsUnits).toBe(true);
       expect(measures.get('live overview')?.countsUnits).toBe(false);
-      expect(measures.get('live overview (a week)')?.countsUnits).toBe(false);
       expect(measures.get('live overview (a state change)')?.countsUnits).toBe(false);
       expect(measures.get('held facts (a state change)')?.countsUnits).toBe(false);
-      expect(measures.get('live overview (all time, a run ended)')?.countsUnits).toBe(false);
-      expect(measures.get('live overview (a run ended)')?.countsUnits).toBe(true);
       // The figures of a milestone and of all time are kept in their totals: a run ended, or a whole read, counts no unit.
+      expect(measures.get('live overview (a run ended)')?.countsUnits).toBe(false);
       expect(measures.get('held facts (a run ended)')?.countsUnits).toBe(false);
       expect(measures.get('held facts (a whole read)')?.countsUnits).toBe(false);
-      // The medians of a range are worked out again only for a run that ended: not for a spend, a state or an estimate.
-      for (const name of ['live stats (a week)', 'live overview (a week)', 'live overview (a state change)']) {
+      // The periods of a range are worked out again only for a run that ended: not for a spend, a state or an estimate.
+      for (const name of ['live stats (a week)', 'live overview (a state change)']) {
         expect([name, measures.get(name)?.readsMedians]).toEqual([name, false]);
       }
       expect(measures.get('live overview (an estimate)')?.readsMedians).toBe(false);
@@ -411,12 +409,9 @@ describe('every operation has a budget that holds on a small and on a large data
       for (const name of CHANGES) expect([name, measures.get(name)?.readsEveryRun]).toEqual([name, false]);
     }
     const indexes = (name: string) => large.measures.get(name)?.indexes ?? [];
-    expect(indexes('GET /overview (a week)')).toEqual(
-      expect.arrayContaining(['IDX_runs_done_at', 'IDX_runs_created_at']),
-    );
     expect(indexes('GET /stats (a week)')).toContain('IDX_runs_created_at');
-    // The median statement of the Stats goes by the index of the top-level runs by when they were created, not over every one.
-    expect(large.measures.get('GET /stats (a week)')?.medianIndexes).toContain('IDX_runs_top_created_at');
+    // The week's answer reads the top-level runs of the week by their creation day, not every run.
+    expect(indexes('GET /stats (a week)')).toContain('IDX_runs_top_created_at');
     // The first start and the last merge of the settled tasks are one seek each, and no read goes by the runs of a state.
     expect(indexes('held facts (a whole read)')).toEqual(
       expect.arrayContaining(['IDX_runs_settled_created', 'IDX_runs_settled_done']),

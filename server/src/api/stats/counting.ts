@@ -1,13 +1,16 @@
 import type { QuarterRow } from '../../history/kept-figures/figure-reads';
-import { MINUTE_MS } from '../done-lately/local-day';
+import { MINUTE_MS } from '../../core/runtime/local-day';
 
 /**
  * The one counting rule of the statistics. Each kept figure counts once, at one instant, in the viewer's local hour or
- * day: a step's spend when the step finished, a backlog planner turn's when its last launch ended, a merge when the run
- * is done with a merged outcome, a return when it was recorded. A range's totals are the sum of its buckets.
+ * day: a step's spend when the step finished, a backlog planner turn's when its last launch ended. A range's totals are
+ * the sum of its buckets.
  */
 
 const DAY_MS = 24 * 60 * MINUTE_MS;
+
+/** The widest time-zone offset a viewer's clock can have, in minutes. */
+export const MAX_TZ_OFFSET = 14 * 60;
 
 /** Where a step's spend goes in the split of the money: the reviewers' report, planning and research, the planner of a backlog, the rest. */
 type SpendGroup = 'reviewers' | 'planning' | 'backlogPlanner' | 'code';
@@ -23,16 +26,11 @@ export function spendGroupOf(step: string): Exclude<SpendGroup, 'backlogPlanner'
 
 type BucketUnit = 'hour' | 'day';
 
-/** What one bucket holds: the dollars spent, the returns recorded and the runs merged in it. */
-interface Counted {
-  usd: number;
-  returns: number;
-  merged: number;
-}
-
-interface CountBucket extends Counted {
+/** One bucket of a range: its local day or hour, and the dollars spent in it. */
+interface CountBucket {
   /** The local day `YYYY-MM-DD`, or the local hour `YYYY-MM-DDTHH`. */
   key: string;
+  usd: number;
 }
 
 export function shiftDay(day: string, by: number): string {
@@ -56,35 +54,26 @@ function bucketKeys(from: string, to: string, unit: BucketUnit): string[] {
 }
 
 /**
- * The buckets of the local days `from` to `to`, by hour or by day, from kept quarter rows: each bucket adds the spend, the
- * merges and the returns of the rows whose local key it is. A row outside the days is left out.
+ * The buckets of the local days `from` to `to`, by hour or by day, from kept quarter rows: each bucket adds the spend of
+ * the rows whose local key it is. A row outside the days is left out.
  */
 export function keptBucketsOf(
-  quarters: Pick<QuarterRow, 'key' | 'usd' | 'merged' | 'returns'>[],
+  quarters: Pick<QuarterRow, 'key' | 'usd'>[],
   range: { from: string; to: string; unit: BucketUnit },
 ): CountBucket[] {
   const buckets = new Map<string, CountBucket>(
-    bucketKeys(range.from, range.to, range.unit).map((key) => [key, { key, usd: 0, returns: 0, merged: 0 }]),
+    bucketKeys(range.from, range.to, range.unit).map((key) => [key, { key, usd: 0 }]),
   );
   for (const row of quarters) {
     const bucket = buckets.get(row.key);
     if (bucket) {
       bucket.usd += row.usd;
-      bucket.merged += row.merged;
-      bucket.returns += Object.values(row.returns).reduce((sum, count) => sum + count, 0);
     }
   }
   return [...buckets.values()];
 }
 
-/** A range's totals: the sum of its buckets. */
-export function totalOf(buckets: Counted[]): Counted {
-  return buckets.reduce(
-    (sum, bucket) => ({
-      usd: sum.usd + bucket.usd,
-      returns: sum.returns + bucket.returns,
-      merged: sum.merged + bucket.merged,
-    }),
-    { usd: 0, returns: 0, merged: 0 },
-  );
+/** A range's totals: the dollars of the sum of its buckets. */
+export function totalOf(buckets: Pick<CountBucket, 'usd'>[]): { usd: number } {
+  return { usd: buckets.reduce((sum, bucket) => sum + bucket.usd, 0) };
 }
