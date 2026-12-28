@@ -21,7 +21,7 @@ Give one of these; swarmloop reads the first it finds on the committed branch:
    | `image` | The image to work in. Give this or `dockerfile`, not both. |
    | `dockerfile` | A file under `.swarmloop/` that builds the image, with `.swarmloop/` as its build context. |
    | `setup` | One command that installs dependencies. Optional. |
-   | `checks` | Commands the agent must run and see pass before it finishes. Optional. Each entry is a command string, or `{ "run", "name"?, "paths"?, "browser"?, "artifacts"?, "cores"?, "browserCores"? }`: `name` is the short name the dashboard shows, `paths` are git pathspecs relative to the repository, and a command with `paths` runs only when the run's change touches them or the last return named it. A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`; so is a command without `paths` that passed earlier in the run on the very same tree. A change to `services` or to the compose file they name runs the command again, even when its `paths` are untouched. `"browser": true` makes it a browser check (see below); `artifacts` is the folder it writes screenshots, videos, traces and reports to, `test-results/` by default for a browser check; any check may name one. `cores` is the cores the command uses, four when absent, and all of Docker's CPUs when it is more than Docker has. `browserCores` is the cores a browser check's browser uses on the renderer while it runs, two when absent, and only for a check with `"browser": true`; `services` lists the services of `services.use` the command needs, `[]` starts none, and without the key all of them start. |
+   | `checks` | Commands the agent must run and see pass before it finishes; optional. |
    | `docs` | Git pathspecs of the documentation files. Optional. |
    | `cache` | Absolute paths below `/home/sandbox/` that survive between runs, such as a package-manager cache. |
    | `network` | `registries` (default): the agent may install and upgrade packages itself. `setup`: only the setup reaches the registries, and the agent gets the model API alone. Choose `setup` when dependencies should change only by hand. Optional. |
@@ -32,6 +32,16 @@ Give one of these; swarmloop reads the first it finds on the committed branch:
    | `services` | The project's own containers (a database, a cache, a legacy system) that run beside its checks, its screens and the implementing agent: `compose` names the repository's compose file and `use` the services to start, with their extras. See [Services](#services). Optional. |
    | `architecture` | Which check holds each rule of the architecture standard. See [Architecture section](#architecture-section). Optional. |
 
+   A `checks` entry is a command string, or an object with `run` and these keys, each optional:
+
+   - `name` is the short name the dashboard shows.
+   - `paths` are git pathspecs relative to the repository, and a command with them runs only as [Checks](#checks) says.
+   - `"browser": true` makes it a browser check, see [Browser checks](#browser-checks).
+   - `artifacts` is the folder it writes screenshots, videos, traces and reports to; a browser check uses `test-results/` by default, and any check may name one.
+   - `cores` is the cores the command uses: four when absent, and all of Docker's CPUs when it is more than Docker has.
+   - `browserCores` is the cores a browser check's browser uses on the renderer while it runs: two when absent, and only for a check with `"browser": true`.
+   - `services` lists the services of `services.use` the command needs: `[]` starts none, and without the key all of them start.
+
 2. `.devcontainer/devcontainer.json`, if the project already has one: `image`, or `build.dockerfile` with `build.context`, and `onCreateCommand`, `updateContentCommand` and `postCreateCommand` as the setup.
    Add the checks as `"customizations": { "swarmloop": { "checks": ["npm test"] } }`, and `"network": "setup"` there too if you want it. `features` and Docker Compose are not supported yet: put those tools in the Dockerfile.
 
@@ -39,15 +49,14 @@ How it runs:
 
 - The image is pulled once, or built from the committed Dockerfile and reused until a file in its build context changes.
   It must be Debian or Ubuntu based and have `bash`, because the Claude and Cursor CLIs need glibc; Alpine images do not work for them, and Codex is one static binary that starts anywhere.
-  From a clone, `scripts/agent-env-probe.sh <image>` tells you whether an image works.
-  If it does not, the step stops and says so.
+  If the image does not work, the step stops and says so.
 - `setup` runs before implementation, in the project image, with the package registries and no model key.
   A successful setup is reused.
   A failure stops the step with its exit code and last lines; Resume retries setup.
 - `implement` and `implement-improve` run in the image, with the agent CLI mounted read-only from its own image.
   The agent may run any command in its worktree: tests, lint, type checks and the package manager, so it can add or upgrade a dependency.
   The lockfile it writes is committed with the code.
-  The sandbox's limits are in [Sandbox and network](../architecture/sandbox-and-network.md).
+  The sandbox's limits are in [The sandbox and its network](#the-sandbox-and-its-network).
 - After `implement-improve`, the `checks` step runs every declared check in each repository's project image, without network or model credentials.
   It has no agent.
   Commands run at once on the whole server, each on the cores it names, as far as the memory of the machine allows: a check and its services are one need that fits in the room beside what runs, or the check waits with none of its services started.
@@ -58,15 +67,12 @@ How it runs:
   When any failed, one return lists every failed command with its repository, exit code and the last lines of its output, and the run goes back to `implement`.
   A services failure is said once, first in the return, with its service, its repository, its commit, its path (the Dockerfile of a build, else the compose file) and docker's output.
   No command is named as its cause: each command that needed the services is in the return, and implement runs each of them again.
-  The full output of every command is kept in the data volume under `data/`, and its CPU and memory are sampled like the agent's.
+  The full output of every command is kept with the run, and a log that is cut says how many lines are left out.
+  Its CPU and memory are sampled like the agent's.
 - A command without a `name` is shown by a short label made from it (at most 24 characters), unique within the repository.
-  A command with `paths` runs only when the run's diff against its base touches one of them; otherwise it is skipped with `no change under <paths>`, except when the last return named it.
-  A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`, and so is a command without `paths` that passed earlier in the run on the very same tree.
-  A change to `services` or to the compose file they name runs the command again, even when its `paths` are untouched.
-  When CI fails in a job named like a command that its paths skipped on the same commit, the return says `<name> was skipped by its paths`.
   Checks must be executable shell commands, without placeholders.
   Without declared checks there is no local completion gate; CI remains the final judge.
-  The rules of checks are in [Checks and the project environment](../architecture/checks-and-the-project-environment.md).
+  The rules of checks are in [Checks](#checks).
 - The reviewers and CI come after it.
   CI stays the final judge.
   The environment is frozen during a run: an explicit Rebase refreshes it from the new base commit, including its Dockerfile, and reruns setup.
@@ -79,20 +85,60 @@ How it runs:
   Any other run waits (`waits for the environment of <repository> to build`) until main's environment builds again, and then goes on by itself after a rebase.
   A backlog's planner is told once which file broke the build and adds the fix task first; nobody has to change main by hand.
 - Keep it the same as CI: the same image or version, and one command, such as `npm run check`, that both CI and `checks` call.
-- Project containers receive their own small Git metadata files (HEAD, refs, index and config) over the checkout's objects, mounted read-only, so tools can read tracked files and diffs even in linked worktrees.
-  Host configuration, remotes, credentials and hooks are not mounted.
+- Project containers can read tracked files and diffs even in linked worktrees, as [What is mounted](#what-is-mounted) says.
 - Planning and read-only review limits belong to those stages; they are not implementation requirements.
   Implementation and Resume receive the current environment's execution rules.
   Without a project environment, the agent keeps the local test restriction.
   Explicit task restrictions are preserved, and a conflict with a required check is reported.
 
+## Checks
+
+Checks have no network.
+A plain check, one with no `services` and no browser, runs with no network at all.
+A check that starts services runs on an internal network of its own with no route out, where its command reaches its services and the call that runs commands in them, and nothing else.
+A browser check is served its app on a network of its own, which has no route out either.
+Its browser reaches the app on every port, a WebSocket included.
+The browser reaches other hosts only over HTTPS on port 443 or over plain HTTP, and only the `screens.hosts` that `PROJECT_HOSTS_ALLOW` allows.
+A check has no Docker socket, so nothing it runs can start another container.
+What needs the network, such as installing or upgrading a package, fetching a dependency or looking up known security holes, does not work in a check and runs in CI.
+CI runs every command of the checks and may run more.
+A command that does not pay for itself in a run's checks runs in CI only: the project decides which, and CI keeps every job it has.
+The agent's shell has a network, unlike a check, so a command that passes there does not prove that the check passes.
+Each command records when it waited for a place, when it started and when it ended, and the cores it holds, with its browser's cores.
+A browser check's renderer CPU is sampled as well, and stored with the visit.
+The files a check leaves in its artifacts folder are kept with the run when they are images, videos, traces (`.zip`), pages (`.html`, `.htm`), data (`.json`) or text (`.txt`, `.md`, `.log`, `.csv`).
+Other file kinds in that folder are counted and not kept.
+A folder that is missing, or that leads out of the worktree, keeps nothing.
+A command with `paths` runs only when the run's diff against its base touches one of them; otherwise it is skipped with `no change under <paths>`, except when a failed pipeline named it and it has not passed in the run since.
+A checks return forces nothing, and the implement step's rerun of a failed command follows the same rule.
+A command with `paths` that passed earlier in the run on the same files under those `paths` is skipped with `passed on these files at <time>`.
+A command without `paths` that passed earlier in the run on the very same tree is skipped with `passed on these files at <time>`.
+Neither skip applies to a command that a failed pipeline named and that has not passed in the run since.
+A change to `services` or to the compose file they name runs the command again, even when its `paths` are untouched.
+When CI fails in a job named like a command that its paths skipped on the same commit, the return says `<name> was skipped by its paths`.
+
+## What is mounted
+
+A step or check that works on a repository gets its worktree, at the commit under test.
+An implementing step may write in its worktree; reviewers get it read-only.
+The agent CLI is mounted read-only from its own image.
+An agent step gets the run's log folder at `/work/logs`, read-only, where a cut log is kept in full.
+`/work/brief` holds the skills of a step that has a brief, and among them `skills/project-environment.md`, this contract.
+Each `cache` folder of `.swarmloop.json` is mounted writable in the project's containers and is kept between runs; nothing else of a container survives from one run to the next.
+Project containers receive their Git metadata (HEAD, refs, index and config) read-only, over the checkout's objects.
+Host configuration, remotes, credentials and hooks are not mounted.
+A service gets each repository folder it mounts as a volume filled from the commit under test, a new named volume for each step or check, and any single file it names, copied in from that commit.
+When a service has `clock`, the project's container sees the clock file at `/swarmloop/clock/now`.
+A service with `code` has its copy at `/swarmloop/services/<name>` in the project's container.
+Secrets never enter a worktree: they reach an agent as its environment.
+
 ## The sandbox and its network
 
 Every model step and every check runs in a fresh container that the server starts for the step and removes when it ends.
-[Sandbox and network](../architecture/sandbox-and-network.md) holds the rules; this is what it means for a project.
+This section says what the sandbox means for a project; a check's network is in [Checks](#checks).
 
 - **Disk.**
-  Only this run's worktrees are mounted, and reviewers get them read-only.
+  This run's worktrees are mounted, and reviewers get them read-only; the other mounts are listed in [What is mounted](#what-is-mounted).
   Home, `~/.ssh` and other repositories are not there.
   A worktree holds only what is in git and what the run wrote; secrets never enter it, they live in Connections and reach an agent as its environment.
 - **Process.**
@@ -175,7 +221,6 @@ The screens may name `schemes`, `light` and `dark`, and every page and every dra
 - A picture must be approved before the work that builds on it goes on.
   With `person`, the question reaches a person; with `planner`, the planner above the run decides (in a backlog's run, the backlog planner), and with `agent` the implementing agent does.
 - Every approved picture is held against a real screenshot, a state's saved by the project's browser test as `looks/<page>/<state>-<width>x<height>-<scheme>.png` in its check's artifacts folder.
-- How this fits the flow is in [How it works](how-it-works.md#screens-judged-by-looking).
 
 ## Browser checks
 
@@ -246,7 +291,7 @@ What the server takes from the compose file:
 - With `repository` and `commit` in `use`, the named context of that repository is its checkout at that commit, in place of an `additional_contexts` entry of the same name, while the main context and the Dockerfile stay with the repository that holds the compose file.
 - The order of `depends_on`.
 - Readiness: a healthcheck that is healthy, else a container port of `ports` or `expose` that answers, else running and not exited.
-- A bind mount of the repository, which comes from the commit under test.
+- A repository folder it mounts is a volume filled from the commit under test, and no host path reaches a service.
 - Named volumes, which are new for each step or check.
 - `tmpfs`, `shm_size`, `init`, `ulimits`, `platform` and `hostname`, each as its plain docker flag.
 - A mount, a tmpfs entry, a secret or a config exactly at the clock directory or the code path is left out, because the server mounts those itself.
@@ -271,6 +316,7 @@ How a service runs:
 
 - It keeps its image's own user, root included, and its own entrypoint.
 - It has no added capability, no host path, no Docker socket, no credential and no route out.
+- No port is published to the host, so a service answers only on the network of its own step or check.
 - It runs under a process cap and on the cores and memory of what it serves.
 
 ### The call
@@ -292,11 +338,17 @@ There the same compose file is started with `docker compose up --wait`, and the 
 ### The copy
 
 A service with `code` has a new copy of its code for each step and check, readable and writable by all.
-The service sees it at its `code` path, and the project's container sees it at `/swarmloop/services/<name>`.
+The copy is filled from the service's image at its `code` path, and the service sees it there.
+A repository folder that the compose file mounts exactly at that path fills the copy instead, from the commit under test.
+The copy is never filled from the run's repository apart from that exact-path case.
+A repository folder mounted inside the code path covers that part in the service only, so the copy the project's container sees at `/swarmloop/services/<name>` does not show it.
+The project's container sees the copy at `/swarmloop/services/<name>`.
 A test changes a service's code by editing the copy and restarting the service.
+A change made in the copy does not reach the next step or check, which gets a new copy.
 
 ### The clock
 
 `/swarmloop/clock/now` starts at `SWARMLOOP_NOW`, in the form `@YYYY-MM-DD HH:MM:SS`.
+The clock file is made only when a service of the step or check has `clock`.
 The project's container writes it, and a service with `clock` reads it through the faketime library of its own image: its Dockerfile installs the faketime package of its own distribution and sets `LD_PRELOAD`, and a `clock` service with no `LD_PRELOAD` in its image or compose file is refused.
 A program that does not take its time from the C library is not moved by it: a Go program, or a legacy that takes its time from its database.

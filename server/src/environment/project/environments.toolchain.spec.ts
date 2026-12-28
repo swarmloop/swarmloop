@@ -1,7 +1,7 @@
 import { basename } from 'path';
 import { writeFiles } from '../../git/repo.spec-helpers';
 import { RequiredCheckFailed } from './environments';
-import { manifest, setup } from './environments.spec-helpers';
+import { manifest, nothingWaits, setup } from './environments.spec-helpers';
 
 const HEAD_IMAGE = 'node:24-bookworm';
 const dockerfileManifest = { version: 1, dockerfile: '.swarmloop/Dockerfile', checks: ['npm test'], cache: [] };
@@ -103,7 +103,7 @@ describe('ProjectEnvironments checks on the toolchain the run changed', () => {
   it('runs the named commands again in the head image', async () => {
     const { service, input, images } = movedToNewImage({ checkCode: 1 });
     const repo = basename(input.mounts[0].hostPath);
-    const red = await service.rerun(input, [{ repo, command: 'npm test', tail: 'old' }]);
+    const red = await service.rerun(input, [{ repo, command: 'npm test', tail: 'old' }], nothingWaits);
     expect(images('npm test')).toEqual([HEAD_IMAGE]);
     expect(red.map((item) => item.command)).toEqual(['npm test']);
   });
@@ -112,7 +112,7 @@ describe('ProjectEnvironments checks on the toolchain the run changed', () => {
     const { service, input, spawned } = setup({ writes: true });
     writeFiles(input.mounts[0].hostPath, { '.swarmloop.json': '{}\n' });
     const repo = basename(input.mounts[0].hostPath);
-    const red = await service.rerun(input, [{ repo, command: 'npm test', tail: 'old' }]);
+    const red = await service.rerun(input, [{ repo, command: 'npm test', tail: 'old' }], nothingWaits);
     expect(red).toHaveLength(1);
     expect(red[0]?.tail).toContain('cannot be used');
     expect(spawned).toHaveLength(0);
@@ -189,7 +189,7 @@ describe('ProjectEnvironments checks of a changed image whose setup fails', () =
     expect((failure as RequiredCheckFailed).message).toContain('added 12 packages');
     expect(images('npm ci')).toEqual([HEAD_IMAGE]);
     const repo = basename(input.mounts[0].hostPath);
-    const red = await service.rerun(input, [{ repo, command: 'npm test', tail: 'old' }]);
+    const red = await service.rerun(input, [{ repo, command: 'npm test', tail: 'old' }], nothingWaits);
     expect(red).toHaveLength(1);
     expect(red[0]?.tail).toContain('environment setup failed (exit 3)');
   });

@@ -5,7 +5,7 @@ import { join } from 'path';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { runInStepScope } from '../core/output/step-event-scope';
 import type { StepEventDraft } from '../contract/steps/step-events';
-import { authorArgs, commitIdentity, git, gitDetail, gitRaw, withSafeDirectory } from './git';
+import { addressOf, authorArgs, commitIdentity, git, gitDetail, gitRaw, withSafeDirectory } from './git';
 
 describe('git errors', () => {
   it('preserves the exit code when a reference is missing', async () => {
@@ -89,6 +89,21 @@ describe('gitDetail of a timeout', () => {
     const error = { stderr: 'remote: Counting objects\n', message: 'git fetch timed out after 180 s' };
 
     expect(gitDetail(error)).toBe('git fetch timed out after 180 s');
+  });
+});
+
+describe('addressOf', () => {
+  it('gives an address with no user or token in it', () => {
+    expect(addressOf('https://user:token@host.example/x.git')).toBe('https://host.example/x.git');
+  });
+
+  it('gives a scp-like address unchanged, since it holds no password', () => {
+    expect(addressOf('git@host.example:team/x.git')).toBe('git@host.example:team/x.git');
+  });
+
+  it('gives null for no origin, and for an origin that is empty', () => {
+    expect(addressOf(null)).toBeNull();
+    expect(addressOf('')).toBeNull();
   });
 });
 

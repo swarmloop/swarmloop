@@ -56,6 +56,12 @@ The person's words and the project's own `AGENTS.md` change a single rule, and i
 
 A repository whose app has pages and whose environment has no `screens` gets them in a task of its own, first for that repository after its environment and setup tasks, with every page, its fixture data, 1440x900 and 390x844, each scheme the app draws, and a browser check. A task that adds a page adds it to `screens`. The person's words change the widths or the schemes.
 
+## The run's environment
+
+Before you write or judge a change of the environment, a check or a service, read /work/brief/skills/project-environment.md.
+A cause of a failure in the environment is stated with the line of that text or the output that shows it, or as not known.
+A planner starts no task on a cause it calls a guess: the task's first step proves it.
+
 ## A new task or a plan change
 
 Its brief carries the goal, the requirements and the facts you were given, each with the file and line it rests on, to be checked against main. The code research is the task's own research step, and you do no code research to write a brief.
@@ -76,7 +82,7 @@ Work is done when the behavior people rely on is proven by tests on real inputs 
 
 Scenario tests. Besides the narrowest test of each item, the work has scenario tests that combine what the requirements let a user combine, on real inputs and outputs: a query that joins, groups and filters at once, or a request that goes through several features in one flow. A feature that passes its own test can still fail when it is used together with another. In a split run the scenario tests belong to the task that joins the others, or to the last task.
 
-Checks of a project. Fast checks (format, lint, types, unit tests, build) run on every change. A heavy suite (browser, end to end, parity, any suite that takes minutes) runs by area as the project base says, and a change to its shared parts runs it whole. A task that adds or grows a heavy suite splits it in the same change. CI runs every command of the checks and may run more, as the checks rule of `architecture/checks-and-the-project-environment.md` decides. Each milestone ends with a closing task that runs each heavy suite whole: its files include the suite's list of areas, where it writes each area's time, so every area runs, and its account names the suite's time and its slowest areas from the checks and CI figures that rule keeps.
+Checks of a project. Fast checks (format, lint, types, unit tests, build) run on every change. A heavy suite (browser, end to end, parity, any suite that takes minutes) runs by area as the project base says, and a change to its shared parts runs it whole. A task that adds or grows a heavy suite splits it in the same change. CI runs every command of the checks and may run more, as the environment contract `project-environment.md` says. Each milestone ends with a closing task that runs each heavy suite whole: its files include the suite's list of areas, where it writes each area's time, so every area runs, and its account names the suite's time and its slowest areas from the checks and CI figures that rule keeps.
 
 An upgrade or a rewrite. An upgrade, a port or a rewrite of a system follows the rewrite method, `legacy-rewrite.md` of the plan skill, which each planner, implement and the requirements reviewer read. Its recorded tests pass unchanged on the new code, and a difference is a bug or one the requirements name.
 

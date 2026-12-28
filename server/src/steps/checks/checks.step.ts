@@ -19,7 +19,6 @@ import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
-import { failedCommands } from '../implement/returns/failed-commands';
 import { checkRepeatedBlock, checksLine, implementFacts } from '../implement/state/record';
 import { BeforeChecksMove } from '../shared/base-moves/before-checks';
 import { FlakyRecorder } from '../shared/reports/flaky-recorder';
@@ -103,8 +102,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       stateLooks: held.some((look) => look.state !== undefined),
     };
     try {
-      const named = await failedCommands(this.environments, await ctx.reread(ARTIFACTS.issues), place);
-      const result = await ctx.activity('Server checks', () => this.environments.check(place, named), checksLine);
+      const result = await ctx.activity('Server checks', () => this.environments.check(place), checksLine);
       const checks = checksLine(result);
       if (result.flaky.length > 0) {
         const found = await Promise.all(

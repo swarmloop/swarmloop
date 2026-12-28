@@ -12,6 +12,7 @@ import type { SandboxMount } from '../core/files/sandbox-mount';
 const GOLDEN = join(__dirname, '../testing/golden');
 const BASE = '/work/brief/skills/implement/project-base.md';
 const METHOD = '/work/brief/skills/plan/legacy-rewrite.md';
+const ENVIRONMENT = '/work/brief/skills/project-environment.md';
 const STANDARD = '/work/brief/skills/plan/architecture-standard.md';
 const MOUNTS = [{ hostPath: '/tmp/prompt-reads-missing', containerPath: '/work/api' }];
 
@@ -69,7 +70,7 @@ describe('every path a prompt asks an agent to read is allowed by its block', ()
     }
   });
 
-  it.each(['research', 'plan-improve', 'implement-improve', 'code-review/report'])(
+  it.each(['research', 'implement-improve', 'code-review/report'])(
     'adds no Also read line to the %s prompt',
     (skill) => {
       expect(agentText(skill, '{}', ['api'], [], MOUNTS)).not.toContain('Also read');
@@ -82,13 +83,22 @@ describe('every path a prompt asks an agent to read is allowed by its block', ()
     expect(unallowedReads(prompt)).toEqual([]);
   });
 
+  it.each(['plan', 'plan-improve', 'implement', 'code-review/requirements'])(
+    'allows the environment contract in the %s prompt',
+    (skill) => {
+      const prompt = agentText(skill, '{}', ['api'], [], MOUNTS);
+      expect(prompt).toContain(ENVIRONMENT);
+      expect(unallowedReads(prompt)).toEqual([]);
+    },
+  );
+
   it('allows the diff in a reviewer prompt, and in its resumed and continued prompts', () => {
     const sections = [{ heading: 'Diff', body: `The complete diff is ${REVIEW_DIFF_PATH}. Read that file.` }];
     const first = agentText('code-review/requirements', '{}', ['api'], sections, MOUNTS, {
       reads: [REVIEW_DIFF_READ],
     });
     expect(first).toContain(
-      `Also read, and nothing else outside: ${REVIEW_DIFF_PATH} (the complete diff), ${BASE} (a skill file), ${STANDARD} (a skill file), ${METHOD} (a skill file).`,
+      `Also read, and nothing else outside: ${REVIEW_DIFF_PATH} (the complete diff), ${BASE} (a skill file), ${STANDARD} (a skill file), ${METHOD} (a skill file), ${ENVIRONMENT} (a skill file).`,
     );
     expect(unallowedReads(first)).toEqual([]);
     expect(unallowedReads(reviewResume('requirements', 'done', 'checked'), first)).toEqual([]);

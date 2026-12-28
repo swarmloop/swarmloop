@@ -9,6 +9,8 @@ import { agentStateDir } from '../../sandbox/launch/launch';
 import { AgentLaunchPrep } from './prep';
 import { copySkillBriefs, SKILLS_DIR } from './skill-briefs';
 
+const CONTRACT = 'docs/project-environment.md';
+
 function put(root: string, path: string, text: string): void {
   const file = join(root, path);
   mkdirSync(dirname(file), { recursive: true });
@@ -19,12 +21,14 @@ const mode = (path: string): number => statSync(path).mode & 0o777;
 
 describe('copySkillBriefs', () => {
   it('copies every file but SKILL.md with fixed modes and overwrites earlier copies', () => {
-    const skills = mkdtempSync(join(tmpdir(), 'skills-'));
+    const root = mkdtempSync(join(tmpdir(), 'skills-'));
+    const skills = join(root, 'skills');
     const briefs = mkdtempSync(join(tmpdir(), 'briefs-'));
     put(skills, 'a/SKILL.md', 'skill a');
     put(skills, 'a/extra.md', 'extra');
     put(skills, 'b/c/SKILL.md', 'skill c');
     put(skills, 'b/c/note.md', 'note');
+    put(root, CONTRACT, 'contract');
     copySkillBriefs(skills, briefs);
     const out = join(briefs, 'skills');
     expect(readFileSync(join(out, 'a/extra.md'), 'utf8')).toBe('extra');
@@ -41,21 +45,46 @@ describe('copySkillBriefs', () => {
     expect(readFileSync(join(out, 'a/extra.md'), 'utf8')).toBe('changed');
   });
 
+  it('copies the environment contract beside the skills, with mode 0644', () => {
+    const root = mkdtempSync(join(tmpdir(), 'skill-contract-'));
+    put(root, 'skills/a/extra.md', 'extra');
+    put(root, CONTRACT, 'contract');
+    const briefs = join(root, 'state/briefs');
+
+    copySkillBriefs(join(root, 'skills'), briefs);
+
+    const copy = join(briefs, 'skills/project-environment.md');
+    expect(readFileSync(copy, 'utf8')).toBe('contract');
+    expect(mode(copy)).toBe(0o644);
+  });
+
+  it('copies the repository contract that sits beside the repository skills', () => {
+    const briefs = mkdtempSync(join(tmpdir(), 'briefs-repo-'));
+
+    copySkillBriefs(SKILLS_DIR, briefs);
+
+    expect(readFileSync(join(briefs, 'skills/project-environment.md'), 'utf8')).toBe(
+      readFileSync(join(SKILLS_DIR, '..', CONTRACT), 'utf8'),
+    );
+  });
+
   it.each([
-    'state',
-    'state/briefs',
-    'state/briefs/skills',
-    'state/briefs/skills/a',
-    'state/briefs/skills/a/b',
-    'state/briefs/skills/a/b/extra.md',
-  ])('refuses a destination symlink at %s without changing its target', (path) => {
+    ['state', 'skills/a/b/extra.md'],
+    ['state/briefs', 'skills/a/b/extra.md'],
+    ['state/briefs/skills', 'skills/a/b/extra.md'],
+    ['state/briefs/skills/a', 'skills/a/b/extra.md'],
+    ['state/briefs/skills/a/b', 'skills/a/b/extra.md'],
+    ['state/briefs/skills/a/b/extra.md', 'skills/a/b/extra.md'],
+    ['state/briefs/skills/project-environment.md', 'skills/project-environment.md'],
+  ])('refuses a destination symlink at %s without changing its target', (path, written) => {
     const root = mkdtempSync(join(tmpdir(), 'skill-links-'));
     const skills = join(root, 'source');
     const briefs = join(root, 'state/briefs');
     put(skills, 'a/b/extra.md', 'skill content');
+    put(root, CONTRACT, 'contract');
     const link = join(root, path);
     const target = join(root, 'service');
-    const outside = join(target, relative(link, join(briefs, 'skills/a/b/extra.md')));
+    const outside = join(target, relative(link, join(briefs, written)));
     put(root, relative(root, outside), 'service content');
     mkdirSync(dirname(link), { recursive: true });
     symlinkSync(target, link);
@@ -68,6 +97,7 @@ describe('copySkillBriefs', () => {
     const root = mkdtempSync(join(tmpdir(), 'skill-above-'));
     const skills = join(root, 'source');
     put(skills, 'a/extra.md', 'extra');
+    put(root, CONTRACT, 'contract');
     mkdirSync(join(root, 'real/state'), { recursive: true });
     symlinkSync(join(root, 'real'), join(root, 'data'));
 
