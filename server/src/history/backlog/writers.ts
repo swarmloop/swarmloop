@@ -133,7 +133,8 @@ export interface BacklogWriters {
   /** Writes the message once per backlog and key; false when the key was written before. */
   addMessage(record: BacklogMessageRecord): Promise<boolean>;
   saveTurn(record: BacklogTurnRecord): Promise<BacklogTurnRecord>;
-  findBacklog(name: string): Promise<BacklogRecord | null>;
+  /** The backlog by name; with `lock`, its row is locked to the end of the transaction, for a write built on what it holds. */
+  findBacklog(name: string, lock?: boolean): Promise<BacklogRecord | null>;
   milestones(backlogId: number): Promise<MilestoneRecord[]>;
   requirements(backlogId: number): Promise<RequirementRecord[]>;
   tasks(backlogId: number): Promise<BacklogTaskRecord[]>;
@@ -373,8 +374,11 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
       );
     },
     ...messageWritersOn(manager),
-    async findBacklog(name) {
-      const row = await manager.findOne(BacklogEntity, { where: { name, deleting: false } });
+    async findBacklog(name, lock) {
+      const row = await manager.findOne(BacklogEntity, {
+        where: { name, deleting: false },
+        lock: lock ? { mode: 'pessimistic_write' } : undefined,
+      });
       return row ? toBacklog(row) : null;
     },
     milestones,
