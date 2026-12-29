@@ -200,8 +200,18 @@ export class BacklogActions {
     return this.scope.addRepository(actor, name, checkInput<AddRepositoryBody>(addRepositoryBody, body));
   }
 
-  async setRepositoryAccess(actor: string | null, name: string, body: RepositoryAccessBody): Promise<BacklogItemsPart> {
-    return this.scope.setRepositoryAccess(actor, name, checkInput<RepositoryAccessBody>(repositoryAccessBody, body));
+  async setRepositoryAccess<Context extends PlannerContext | undefined = undefined>(
+    actor: string | null,
+    name: string,
+    body: RepositoryAccessBody,
+    context?: Context,
+  ): Promise<Outcome<Context>> {
+    return this.scope.setRepositoryAccess(
+      actor,
+      name,
+      checkInput<RepositoryAccessBody>(repositoryAccessBody, body),
+      context,
+    );
   }
 
   async recordDecision<Context extends PlannerContext | undefined = undefined>(
