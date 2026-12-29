@@ -53,10 +53,8 @@ import { SubtaskMergeRecord } from './merge-record';
 import { SubtaskRebases } from './rebases';
 import { SubtaskRequestCloser } from '../../steps/shared/subtasks/subtask-requests-close';
 import type { LookStart } from '../../steps/shared/prompts/look-start';
-import { RepositoryDocs } from '../../steps/shared/subtasks/repository-docs';
-import { PlanConversation } from '../../steps/shared/planning/plan-conversation';
+import { fallbackConversation, PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
-import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { PlanChange, StarterPlan } from '../../steps/implement/asking/starter-actions';
 import type { StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
 
@@ -111,17 +109,7 @@ export class SubtaskPort extends SubtaskOps {
       publisher,
       documents,
     );
-    const planning =
-      conversation ??
-      new PlanConversation(
-        door,
-        visits,
-        documents,
-        config,
-        clock,
-        new PlanChatStore(runs, documents),
-        new RepositoryDocs(config, documents),
-      );
+    const planning = conversation ?? fallbackConversation(door, visits, documents, config, clock, runs);
     this.asks = new SubtaskAsks(documents, commands, gate, planning, runs, (parent, task) =>
       this.started().launch(parent, task),
     );

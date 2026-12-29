@@ -20,11 +20,16 @@ import { ARTIFACTS } from '../steps/contract/artifacts';
 import { lateInput } from '../steps/agent-step';
 import type { InputSpec, StepResult } from '../steps/contract/step-contract';
 import { ResearchStep } from '../steps/research/research.step';
+import { RepositoryAccess } from '../steps/shared/git-work/repository-access';
+import type { BacklogRepository } from '../history/backlog/backlog.repository';
 import { StepKernel } from '../steps/step-kernel';
 import { resultAnswer } from './result-answer';
 import { git as setupGit } from './git-fixture';
 import { goldenApp } from '../steps/shared/prompts/model-golden.spec-helpers';
 import { recordStepEvent } from '../core/output/step-event-scope';
+
+/** Research with no read-only repository, so every launch mounts its repositories as written. */
+const noReadOnly = new RepositoryAccess({ readOnlyOfRun: async () => [] } as unknown as BacklogRepository);
 
 const INPUTS = { requirements: { artifact: ARTIFACTS.requirements, need: 'run' } } as const satisfies InputSpec;
 
@@ -216,6 +221,7 @@ describe('step events', () => {
       ),
       golden.sandbox,
       golden.door,
+      noReadOnly,
     );
     await step.execute('E-1');
     const events = await eventsOf('E-1');
@@ -323,6 +329,7 @@ describe('step events', () => {
       ),
       golden.sandbox,
       golden.door,
+      noReadOnly,
     );
     await step.execute('E-1');
     const events = await eventsOf('E-1');
@@ -373,6 +380,7 @@ describe('step events', () => {
       ),
       golden.sandbox,
       golden.door,
+      noReadOnly,
     );
     await step.execute('E-1').catch(() => undefined);
     const events = await eventsOf('E-1');

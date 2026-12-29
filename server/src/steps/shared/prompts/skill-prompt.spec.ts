@@ -14,6 +14,7 @@ import {
   skillMessage,
   skillSection,
   skillText,
+  workingDirectoryBlock,
 } from './skill-prompt';
 
 const skill = (name: string): string =>
@@ -585,6 +586,22 @@ describe('skillMessage', () => {
 
   it('lists the worktrees when it has no mounts', () => {
     expect(skillMessage('plan', '{}', ['api'])).toContain('Worktrees:\n- api');
+  });
+});
+
+describe('workingDirectoryBlock', () => {
+  it('says a scratch copy is read only, on its own line and on no other', () => {
+    const block = workingDirectoryBlock(
+      ['api', 'web'],
+      [
+        { hostPath: '/nonexistent', containerPath: '/work/api', scratch: true },
+        { hostPath: '/nonexistent', containerPath: '/work/web' },
+      ],
+    );
+    const sentence = 'It is read only: a throwaway copy where nothing is committed.';
+    const [api, web] = block.split('\n').filter((line) => line.startsWith('- '));
+    expect(api).toContain(sentence);
+    expect(web).not.toContain(sentence);
   });
 });
 
