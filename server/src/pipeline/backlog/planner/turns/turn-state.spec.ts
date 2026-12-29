@@ -56,6 +56,7 @@ describe('BacklogTurnState', () => {
         id,
         name: 'alpha',
         repositories,
+        readOnly: [],
         mergeMode: 'green',
         paused: false,
       });

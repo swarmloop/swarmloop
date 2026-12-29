@@ -271,7 +271,12 @@ describe('BacklogQueries itemsPart', () => {
 
       const part = await queries.itemsPart(changeOf({ own: true, mergeMode: true, requirements: true }));
 
-      expect(part.own).toEqual({ repositories: view.repositories, mergeMode: view.mergeMode, paused: view.paused });
+      expect(part.own).toEqual({
+        repositories: view.repositories,
+        readOnly: view.readOnly,
+        mergeMode: view.mergeMode,
+        paused: view.paused,
+      });
       expect(part.tasks.changed).toEqual(view.tasks);
       expect(part.requirements).toEqual(view.requirements);
     }));

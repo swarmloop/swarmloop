@@ -9,21 +9,16 @@ import { SandboxModule } from '../sandbox/sandbox.module';
 import { BranchStep } from '../steps/branch/branch.step';
 import { CommitStep } from '../steps/commit/commit.step';
 import { CommitPublish } from '../steps/commit/publish';
-import { GitRefusal } from '../steps/shared/git-work/git-refusal';
-import { BranchCheckout } from '../steps/shared/git-work/branch-checkout';
 import { CaptureService } from '../environment/screens/capture-service';
 import { SCREEN_CAPTURE } from '../steps/shared/screens/screen-capture';
 import { RunNames } from '../steps/shared/reports/run-names';
 import { RunAuthor } from '../steps/shared/reports/run-author';
 import { SubtaskRequestCloser } from '../steps/shared/subtasks/subtask-requests-close';
-import { GitRulesWriter } from '../steps/shared/git-work/git-rules-writer';
-import { CheckoutService } from '../steps/shared/git-work/checkout.service';
 import { RebasedPublisher } from '../steps/shared/publishing/rebased-publisher';
 import { MainReruns } from '../steps/shared/ci-outage/main-reruns';
 import { RepositoryHost } from '../steps/shared/git-work/repository-host';
 import { MergeLanding } from '../steps/shared/publishing/merge-landing';
 import { MergedFilesRecord } from '../steps/shared/publishing/merged-files-record';
-import { RepositoryOrigins } from '../steps/shared/git-work/repository-origins';
 import { RepositoryDocs } from '../steps/shared/subtasks/repository-docs';
 import { MergeRequestStep } from '../steps/merge-request/merge-request.step';
 import { MergeRequestTemplate } from '../steps/merge-request/template';
@@ -40,6 +35,7 @@ import { EpicRound } from '../steps/shared/epics/epic-round';
 import { EpicTasksMove } from '../steps/shared/epics/epic-tasks-move';
 import { EpicPlaces } from '../steps/shared/epics/epic-places';
 import { subtaskExports, subtaskProviders } from './subtasks/subtask-providers';
+import { gitWorkProviders } from './git-work-providers';
 import { EpicPlacePort } from './places/epic-places';
 import { PlaceKeeper } from './places/place-keeper';
 import { PlaceWakes } from './places/place-wakes';
@@ -161,20 +157,14 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     BranchStep,
     CommitStep,
     CommitPublish,
-    GitRefusal,
-    RebasedPublisher,
-    RepositoryOrigins,
+    ...gitWorkProviders,
     RepositoryDocs,
-    RepositoryHost,
     MainReruns,
     MergeLanding,
     MergedFilesRecord,
-    CheckoutService,
-    BranchCheckout,
     RunNames,
     RunAuthor,
     SubtaskRequestCloser,
-    GitRulesWriter,
     WorkspaceGuard,
     RunFolders,
     RunRetention,
