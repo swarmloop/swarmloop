@@ -2,12 +2,12 @@ import { realpathSync } from 'fs';
 import type { AppConfig } from '../../../config/env/env';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { FlowRepository } from '../../../history/documents/flow.repository';
-import type { RunRepository } from '../../../history/runs/run.repository';
 import { root } from '../../../history/files/run-paths';
 import { assertInsideWork, workRoots } from '../../../sandbox/mounts/allowed-path';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import type { StepContext } from '../../step-core';
 import type { CheckoutService } from '../../shared/git-work/checkout.service';
+import { writtenMounts, type RepositoryAccess } from '../../shared/git-work/repository-access';
 import { checkoutFingerprint, gateCounts, worktreesFingerprint } from '../../shared/visits/gate';
 import { returnedNotes } from '../../shared/visits/handoff';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -24,7 +24,7 @@ import { selectReviewers } from '../round/review-select';
 
 /** What the preparation reads. */
 export interface PrepareDeps {
-  runs: RunRepository;
+  access: RepositoryAccess;
   flows: FlowRepository;
   documents: DocumentRepository;
   worktrees: CheckoutService;
@@ -72,14 +72,14 @@ export async function prepareReview(deps: PrepareDeps, notes: string | null, ctx
     throw new SwarmloopError('requirements is missing');
   }
   const repos = await runRepoNames(deps.documents, key);
-  const mounts = checkout ? pathMount(checkout) : await repoMounts(deps.runs, root(deps.config), key, repos);
+  const mounts = checkout ? pathMount(checkout) : await repoMounts(deps.access, opened.run, root(deps.config), repos);
   const fresh = ((await ctx.reread(ARTIFACTS.rebaseConflict)) ?? '').trim() === 'review';
   const retry = fresh ? false : retrying(opened);
   const attemptId = retry ? interruptedAttempt(opened) : null;
   const returned = await returnedNotes(deps.documents, opened.run.id);
   const diff = await reviewDiffSection(mounts, [], opened.run.prompt);
   const fingerprint = await (opened.run.targetPath ? checkoutFingerprint : worktreesFingerprint)(
-    mounts.map((mount) => mount.hostPath),
+    writtenMounts(mounts).map((mount) => mount.hostPath),
   );
   const { kept, pending, recovered } = await selectReviewers(deps.documents, deps.events, {
     key,

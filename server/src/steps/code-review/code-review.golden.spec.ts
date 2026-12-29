@@ -20,6 +20,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
 import { CheckoutService } from '../shared/git-work/checkout.service';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { CodeReviewStep } from './code-review.step';
 import { boot, reply, reportReply, result, seed, writeEnv } from './code-review.step.spec-helpers';
 
@@ -61,6 +62,7 @@ describe('code-review step golden traces', () => {
       app.get(SandboxService),
       app.get(AgentDoor),
       app.get(RunReport),
+      app.get(RepositoryAccess),
     );
     const done = await step.execute(KEY);
     // The reviewers run inside the step: each of their visits shares the kinds the step read.
