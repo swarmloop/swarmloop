@@ -40,6 +40,7 @@ export class PlaceKeeper implements OnModuleDestroy {
   private freeNow: number | null = null;
   private handOuts = 0;
   private wake: (() => void) | null = null;
+  private drivenKeys: () => readonly string[] = () => [];
 
   constructor(
     private readonly runs: RunRepository,
@@ -120,6 +121,11 @@ export class PlaceKeeper implements OnModuleDestroy {
     this.wake?.();
   }
 
+  /** Registers the keys of the runs this server drives: each keeps its place between its steps, as the count reads it. */
+  drivenBy(source: () => readonly string[]): void {
+    this.drivenKeys = source;
+  }
+
   /** Registers who hears a hand-out that kept places for a source other than the one that called. */
   onKept(listener: (kept: KeptPlaces) => void): () => void {
     this.listeners.add(listener);
@@ -149,7 +155,7 @@ export class PlaceKeeper implements OnModuleDestroy {
   private async serve(changed: ReadonlySet<string>, callers: ReadonlySet<string>): Promise<void> {
     const asleep = await this.settleEpics(callers);
     if (this.line.size === 0 && this.kept.size === 0 && changed.size === 0) return;
-    const held = await this.runs.heldPlaces();
+    const held = await this.runs.heldPlaces(this.drivenKeys());
     const free = Math.max(0, this.limit() - held - this.keptTotal());
     const { chosen, last } = handOverTurns(this.turns(asleep), this.lastServed, free);
     let given = 0;

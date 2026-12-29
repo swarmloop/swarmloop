@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/states/run-state';
 import { CommandRepository } from '../commands/command.repository';
 import { repositoryDatabase } from '../repository.spec-helpers';
@@ -99,6 +100,72 @@ describe('RunRepository.heldPlaces', () => {
       expect((await runs.begin('existing', 'implement', 'split')).runner).toBe('split');
       expect((await runs.begin('fresh', 'implement', 'split')).runner).toBe('split');
       expect((await runs.begin('plain', 'implement')).runner).toBe('agent');
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('RunRepository.heldPlaces for the runs a drive holds', () => {
+  it('counts each driven run between its steps once: waiting with no reason, returned to implement, failed', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      await made(db, 'no-reason');
+      await made(db, 'returned', waitingOn(REASON.returned));
+      await made(db, 'failed', { state: 'failed' });
+      await made(db, 'queued', waitingOn(REASON.queued));
+
+      expect(await runs.heldPlaces(['no-reason', 'returned', 'failed', 'queued'])).toBe(4);
+      // A key given twice counts its run once; the queued run holds its place by its turn, driven or not.
+      expect(await runs.heldPlaces(['no-reason', 'no-reason'])).toBe(2);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('counts none of the same rows when no drive holds them', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      await made(db, 'no-reason');
+      await made(db, 'returned', waitingOn(REASON.returned));
+      await made(db, 'failed', { state: 'failed' });
+
+      expect(await runs.heldPlaces()).toBe(0);
+      expect(await runs.heldPlaces(['some-other-run'])).toBe(0);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('counts none of the driven runs with a wait of their own, at the pipeline step, at a split pass, stopped or done', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      await made(db, 'asks-planner', waitingOn(REASON.asksPlanner));
+      await made(db, 'subtask-wait', waitingOn(ERROR_CODES.SUBTASK_WAITING));
+      await made(db, 'host-unavailable', waitingOn(ERROR_CODES.HOST_UNAVAILABLE));
+      await made(db, 'waits-for-main', waitingOn(REASON.waitsForMain));
+      await made(db, 'pipeline-no-reason', { currentStep: 'pipeline' });
+      await made(db, 'pipeline-failed', { state: 'failed', currentStep: 'pipeline' });
+      await made(db, 'split-pass', { currentStep: 'implement', runner: 'split' });
+      await made(db, 'stopped', { state: 'stopped' });
+      await made(db, 'done', { state: 'done' });
+
+      expect(
+        await runs.heldPlaces([
+          'asks-planner',
+          'subtask-wait',
+          'host-unavailable',
+          'waits-for-main',
+          'pipeline-no-reason',
+          'pipeline-failed',
+          'split-pass',
+          'stopped',
+          'done',
+        ]),
+      ).toBe(0);
     } finally {
       await db.close();
     }

@@ -42,6 +42,10 @@ Rule 10.
   Runs working at once on the whole server are bounded by one limit, `RUNS_PARALLEL` as an upper bound.
   When it is empty the limit is half of Docker's CPUs, at least 1, and 1 until Docker has answered; `PlaceKeeper.limit()` gives it and the run estimates read it there.
   A place is held by a run with a step going (`stepRuns`: `working`, or its agent start waits for a free place or the server's pause), a backlog task, a part of an epic and a run started by hand alike, and by a run whose start is accepted and not claimed yet.
+  A run that a drive of this server holds keeps its place between its steps: while it waits with no reason or returned to implement, or is `failed` while the drive tries again.
+  The place is free when the drive leaves, through the hand-out that the drive's end causes (`RunDrives.release`), with no timer and nothing stored.
+  A run that nothing drives is counted by its row and its pending start alone, so it holds none when `failed`, and a restart leaves none held.
+  The keys a drive holds (`RunDrives.keys`) are passed to the count, which stays one query.
   A backlog task's run, and the run of a part, is stored as queued for its turn when its start is sent, so it holds its place until its first step is claimed.
   A queued start ends only by its first claim or by going back to the wait the run had before, through the one writer `handBackStart` in `server/src/history/backlog/task-rows.ts`: the planned wait of a backlog task, and no reason for a part, which its epic's pass sends again.
   It goes back when the start command fails, when this process's start of the run ends without a claim (its drive resolves or rejects, or the start returns without a drive, never on the busy refusal, where another drive owns the run), and in the startup pass after a restart.
@@ -54,9 +58,9 @@ Rule 10.
   A part that goes back holds no place, and a pass of its epic is not quiet while a running part has never started and no start of it is on its way, so the pass offers the part to the keeper like a ready part, and it is sent only when the keeper grants it a place, with the place words otherwise.
   When the start of a part ended without a failure, its epic is woken at once, with a key that names that end; after a failed start the epic's timer finds the part, because the part's row changed.
   A held start of a part is still sent again by its epic's next pass.
-  A place is not held by a run in its `pipeline` step, which waits for CI, or by an epic whose implement is the server's split pass over its parts, also while that pass runs.
+  A run with a wait of its own holds none, driven or not, and so does a run in its `pipeline` step, which waits for CI, or an epic whose implement is the server's split pass over its parts, also while that pass runs.
   An epic holds one like any run when its own agent works (a conflict, a fix, its review, its merge request).
-  Every other wait, `failed` and `stopped` hold none.
+  A `stopped` run holds none, and a `failed` run holds one only while a drive of this server tries it again.
   Every claim stores which runner works the claimed step (`agent` or `split`), so the count of held places is one query.
   A run that goes on from a wait is never held back by the count: one that comes back red from CI, gets an answer or is resumed starts at once, and only new starts wait until the count is under the limit.
 - **The place keeper** (`PlaceKeeper`) is the one that hands the places out, for the backlog scheduler and the epics' passes alike, one hand-out at a time, so two passes that run together never give the same place twice.

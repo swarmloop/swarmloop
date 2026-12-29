@@ -42,6 +42,7 @@ import { openHarness } from './open-harnesses';
 
 const REPO = 'demo';
 const PROJECT = 'group/demo';
+export const ORIGIN = `https://gitlab.example/${PROJECT}.git`;
 /** The shipped `RECONCILE_MS`, which the test env keeps. */
 const RECONCILE_MS = Number(readDefaultSettings().RECONCILE_MS);
 
@@ -151,6 +152,8 @@ async function bootFlowHarness(
   key: string,
   options: {
     realHost?: boolean;
+    /** The scripted prepare gives each run the fake gitlab host, as a real prepare does on a gitlab checkout. */
+    preparedHost?: boolean;
     /** Every run takes the real implement and implement-improve steps. */
     realImplement?: boolean | 'all';
     /** Every run takes the real code-review step. */
@@ -185,6 +188,7 @@ async function bootFlowHarness(
   const first = await createTestApp({
     realImplement: options.realImplement ?? 'all',
     realHost: options.realHost,
+    preparedHost: options.preparedHost,
     realReview: options.realReview,
     realSteps: options.realSteps,
     blocks,

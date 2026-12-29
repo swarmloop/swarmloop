@@ -14,6 +14,7 @@ import type { AddTaskBody } from '../contract/commands/backlog-actions';
 import { BlockAgentRunner } from './result-answer';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
+import { assignCodeHost, type CodeHostName } from '../integrations/code-host/code-host.registry';
 
 export class ScriptedFakeAgentRunner {
   readonly steps: string[] = [];
@@ -23,6 +24,9 @@ export class ScriptedFakeAgentRunner {
     return Promise.resolve();
   }
 }
+
+/** The host a prepared run takes, as a real prepare takes the host its checkout's origin names. */
+const FAKE_HOST_NAME: CodeHostName = 'gitlab';
 
 export class FakeCodeHost {
   open(): Promise<{ url: string }> {
@@ -41,6 +45,8 @@ export class ScriptedStep extends BaseStep<Record<string, never>> {
     kernel: StepKernel,
     private readonly runner: { run(input: { step: string }): Promise<void> },
     private readonly codeHost: FakeCodeHost,
+    /** The scripted prepare gives the run the fake host, as the real prepare does for a checkout on that host. */
+    private readonly preparesHost = false,
   ) {
     super(kernel);
     this.capabilities = { prompt: name === 'requirements', projects: name === 'prepare' };
@@ -53,6 +59,7 @@ export class ScriptedStep extends BaseStep<Record<string, never>> {
   protected async work(_input: object, context: StepContext): Promise<StepResult> {
     await this.runner.run({ step: this.name });
     if (this.name === 'merge-request') await this.codeHost.open();
+    if (this.name === 'prepare' && this.preparesHost) assignCodeHost(context.opened.run, [FAKE_HOST_NAME], true);
     return { route: { to: 'next' }, summary: `${context.opened.startedAt} complete`, outputs: [] };
   }
 }

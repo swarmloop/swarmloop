@@ -137,10 +137,7 @@ export function epicMainKit(flow: () => Flow) {
       ]) {
         await documents().putDocument(run, kind, body);
       }
-      mkdirSync(join(treeOf(item.id), '..'), { recursive: true });
-      const branch = branchName(run.key, summaryForBranch(requirements, run.key));
-      git(clone(), ['worktree', 'add', '-b', branch, treeOf(item.id), `origin/${FEATURE}`]);
-      commitIn(treeOf(item.id), `src/${item.id}.ts`, `export const ${item.id} = 1;\n`);
+      partWorktree(item.id);
     }
     writeRunState(parent, {
       status: 'waiting',
@@ -156,6 +153,16 @@ export function epicMainKit(flow: () => Flow) {
     writeFileSync(join(tree, file), text);
     git(tree, ['add', file]);
     git(tree, [...OWN, 'commit', '-m', `feat: ${file}`]);
+  }
+
+  /** The worktree of a part on the epic's branch, with one commit of its own; the branch of the part. */
+  function partWorktree(id: string): string {
+    const key = childKey(id);
+    mkdirSync(join(treeOf(id), '..'), { recursive: true });
+    const branch = branchName(key, summaryForBranch(requirements, key));
+    git(clone(), ['worktree', 'add', '-b', branch, treeOf(id), `origin/${FEATURE}`]);
+    commitIn(treeOf(id), `src/${id}.ts`, `export const ${id} = 1;\n`);
+    return branch;
   }
 
   /** A backlog whose one task is the epic, as a start of the backlog left it. */
@@ -317,6 +324,7 @@ export function epicMainKit(flow: () => Flow) {
     childKey,
     seedEpic,
     seedBacklog,
+    partWorktree,
     landOnMain,
     mergeFix,
     backlogPass,

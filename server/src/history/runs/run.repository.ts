@@ -167,9 +167,12 @@ export class RunRepository extends RunReads {
     return this.insertRun(run);
   }
 
-  /** The runs on the whole server that hold a place, in one query. */
-  heldPlaces(): Promise<number> {
-    return heldPlaces(this.dataSource.manager);
+  /**
+   * The runs on the whole server that hold a place, in one query. `driven` are the keys of the runs a drive of this
+   * server holds: such a run keeps its place between its steps (`heldPlaces`).
+   */
+  heldPlaces(driven: readonly string[] = []): Promise<number> {
+    return heldPlaces(this.dataSource.manager, driven);
   }
 
   /** The keys of the backlog tasks queued for their turn with no start command accepted or executing, in one query. */

@@ -295,8 +295,8 @@ Each process has its own file under `architecture/` with its target and its rule
    A block becomes *waiting on a person* or *failed*.
    *Done* means merged, closed or skipped, and a run whose merge request is ready waits on its merge.
 3. **One merge rule and one merge path** for children into an epic and for tasks into `main` (rule 7).
-4. **A waiting run holds no place.**
-   A run that waits on a person, a merge or a sibling frees its place, and takes one again when it goes on.
+4. **A run waiting on its own thing holds no place.**
+   A run that waits on a person, a merge or a sibling frees its place, and takes one again when it goes on; a run that a drive of this server holds keeps its place between its steps (`architecture/waits-places-and-timers.md`).
 5. **The IDE bridge goes**, and with it `chat`, `shell`, `rewind`, the snapshots and the CLI login flow.
    A person steers only through planners (rule 9).
 6. **The backlog planner's turns go through the same door** as every other agent start (rule 2).

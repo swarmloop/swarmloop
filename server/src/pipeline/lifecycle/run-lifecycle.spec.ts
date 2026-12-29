@@ -149,4 +149,46 @@ describe('RunLifecycle.startDetached of a queued backlog start', () => {
     await app.settled();
     expect(isPlannedRun((await runs().findRun(TASK))!)).toBe(true);
   });
+
+  /** A run the lifecycle drives, stored `status` while its drive holds it, keeps its place until the drive leaves. */
+  async function heldWhileDriven(
+    status: 'waiting' | 'failed',
+    result: { exitCode: number; message: string },
+  ): Promise<void> {
+    let leave!: () => void;
+    const left = new Promise<{ exitCode: number; message: string }>((done) => {
+      leave = () => done(result);
+    });
+    let stored!: () => void;
+    const written = new Promise<void>((done) => {
+      stored = done;
+    });
+    jest.spyOn(RunDriver.prototype, 'drive').mockImplementationOnce(async () => {
+      await runs().change(TASK, (row) => {
+        writeRunState(row, { status, currentStep: 'implement', reason: null });
+      });
+      stored();
+      return left;
+    });
+    const keeper = app.app.get(PlaceKeeper);
+
+    await app.app.get(PipelineService).startDetached(TASK);
+    try {
+      await written;
+      await keeper.handOut(new Set([TASK]));
+      // The queued part holds one place, and the run its drive holds holds the other.
+      expect(keeper.held()).toBe(2);
+    } finally {
+      leave();
+    }
+    await app.settled();
+    await keeper.handOut(new Set([TASK]));
+    expect(keeper.held()).toBe(1);
+  }
+
+  it('keeps the place of a run between its steps while its drive holds it, and frees it when the drive leaves', () =>
+    heldWhileDriven('waiting', { exitCode: 0, message: 'done' }));
+
+  it('keeps the place of a run stored failed while its drive tries again, and frees it when the drive leaves', () =>
+    heldWhileDriven('failed', { exitCode: 1, message: 'the step failed' }));
 });

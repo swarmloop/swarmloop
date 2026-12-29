@@ -79,6 +79,27 @@ describe('run driver blocks', () => {
     expect(state).toBe('failed');
     expect(launches).toBe(3);
   });
+
+  it('relaunches a failed step once and goes on when the relaunch succeeds', async () => {
+    let launches = 0;
+    const { state, trace } = await drive(
+      {
+        research: () => {
+          launches += 1;
+          return launches === 1 ? { outcome: 'failed', exitCode: 1 } : { outcome: 'ok', exitCode: 0 };
+        },
+      },
+      { auto: true },
+      undefined,
+      { MAX_LAUNCHES: '3' },
+    );
+    expect(launches).toBe(2);
+    expect(trace.visits.filter((visit) => visit.step === 'research').map((visit) => visit.status)).toEqual([
+      'failed',
+      'done',
+    ]);
+    expect(state).not.toBe('failed');
+  });
 });
 
 describe('run driver of a server that left its runs', () => {
