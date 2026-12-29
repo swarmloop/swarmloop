@@ -107,8 +107,9 @@ export class AgentLaunch {
     const hold = new StartHold(input.onStartWait);
     const scope = new LaunchScope(input, this.live);
     const { live } = scope;
+    // A scratch copy is the one mount a read-only tree leaves writable: its changes stay in the copy.
     const workMounts = readOnlyTree(runtime, input.mode)
-      ? input.mounts.map((mount) => ({ ...mount, readonly: true }))
+      ? input.mounts.map((mount) => (mount.scratch ? mount : { ...mount, readonly: true }))
       : input.mounts;
     const step = input.liveStep ?? input.step;
     const onPaused = (): void => {

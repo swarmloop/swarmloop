@@ -6,6 +6,7 @@ import { join } from 'path';
 import type { AgentRunInput } from '../../agent/run/runner';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
@@ -95,6 +96,19 @@ describe('plan step with a person message', () => {
       expect((await flow.planBody())?.items).toEqual(NEW);
       expect((await flow.planBody())?.decision).toBeNull();
       expect((await flow.runs.findRun(KEY))?.currentStep).toBe('plan-improve');
+    } finally {
+      await flow.app.close();
+    }
+  });
+
+  it('answers a message with a read-only repository of the backlog as a scratch copy', async () => {
+    const flow = await planned([reply({ reply: 'Added an index.', summary: ['index'], plan: NEW, covers: [['R1']] })]);
+    try {
+      jest.spyOn(flow.app.get(BacklogRepository), 'readOnlyOfRun').mockResolvedValue(['billing-api']);
+      await flow.store.appendEntry(KEY, message('Please add an index too'));
+      await flow.step();
+      const scratch = flow.launched(0).mounts.filter((mount) => mount.scratch);
+      expect(scratch.map((mount) => mount.containerPath)).toEqual(['/work/billing-api']);
     } finally {
       await flow.app.close();
     }

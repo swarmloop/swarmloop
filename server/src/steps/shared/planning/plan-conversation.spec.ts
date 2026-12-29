@@ -21,6 +21,8 @@ import { ModelHostUnavailable, HOST_VISIT } from '../limits/model-host-unavailab
 import { ResultInvalid } from '../questions/answer-errors';
 import { answerErrorsDocument } from '../questions/stored-answer-errors';
 import { StartRefused } from '../agent-start/start-refused';
+import { RepositoryAccess } from '../git-work/repository-access';
+import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
 
 const answered = {
   responseText: '',
@@ -41,10 +43,22 @@ const answered = {
 const OLD = ['old item - files: a.ts - proof: a.spec.ts'];
 const NEW = ['new item - files: a.ts - proof: a.spec.ts'];
 
-function setup(options: { chat?: boolean; split?: boolean; epic?: boolean; env?: Record<string, string> } = {}) {
+function setup(
+  options: {
+    chat?: boolean;
+    split?: boolean;
+    epic?: boolean;
+    /** The run has no target path, so its repositories are mounted from the worktrees. */
+    noTarget?: boolean;
+    /** The repositories the backlog marks read only. */
+    readOnly?: string[];
+    env?: Record<string, string>;
+  } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'swarmloop-plan-conversation-'));
   mkdirSync(join(dir, 'data'), { recursive: true });
   mkdirSync(agentStateDir(dir, 'run-1', sessionHome('plan')), { recursive: true });
+  mkdirSync(join(dir, 'worktrees', 'run-1', 'billing-api'), { recursive: true });
   const steps = memoryAgentSteps(
     options.chat === false
       ? []
@@ -52,7 +66,7 @@ function setup(options: { chat?: boolean; split?: boolean; epic?: boolean; env?:
   );
   const run = {
     key: 'run-1',
-    targetPath: dir,
+    targetPath: options.noTarget ? null : dir,
     epicAt: options.epic ? '2026-01-01T00:00:00.000Z' : null,
     agentCalls: 0,
     spentUsd: 0,
@@ -104,6 +118,7 @@ function setup(options: { chat?: boolean; split?: boolean; epic?: boolean; env?:
     new FakeClock(),
     store as never,
     { of: async () => new Map(), ofRun: async () => new Map() } as unknown as RepositoryDocs,
+    new RepositoryAccess({ readOnlyOfRun: async () => options.readOnly ?? [] } as unknown as BacklogRepository),
   );
   const relaunch = jest.fn();
   const ctx = {
@@ -136,6 +151,17 @@ describe('PlanConversation.visit', () => {
     expect(request.instructionsFor('claude')).toContain('# Plan');
     expect(request.prompt).not.toContain('# Plan');
     expect(finished).toMatchObject([{ step: 'plan', mode: 'plan', status: 'done', exitCode: 0 }]);
+  });
+
+  it('launches a read-only repository of the backlog as a scratch copy', async () => {
+    const { conversation, launch, run } = setup({ noTarget: true, readOnly: ['billing-api'] });
+    const opened = { run, startedAt: '2026-11-17T10:00:00.000Z' } as never;
+
+    await conversation.visit(opened, (received) => `asked after ${received}`, subtaskAnswer);
+
+    expect(launch.mock.calls[0][0].mounts).toEqual([
+      expect.objectContaining({ containerPath: '/work/billing-api', scratch: true }),
+    ]);
   });
 
   it('launches with the reader under the shipped READ_ROLES, and with none when plan-answers is left out', async () => {

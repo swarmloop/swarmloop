@@ -8,12 +8,15 @@ import { StepStopped } from '../../../agent/run/step-stopped';
 import { Clock } from '../../../core/clock';
 import { visitStatus } from '../../../core/errors/pipeline-result';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
-import { mountsForStep, repoNames, checkedRepoNames } from '../../../git/repo-names';
+import { repoNames, checkedRepoNames } from '../../../git/repo-names';
+import { RepositoryAccess } from '../git-work/repository-access';
+import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { root } from '../../../history/files/run-paths';
 import { VisitRepository } from '../../../history/visits/visit.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
 import { isSubtask } from '../../../contract/steps/subtask';
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import { completePlan, type PlanResult } from '../../../agent-result/definitions/plan/plan';
@@ -74,6 +77,7 @@ export class PlanConversation {
     readonly clock: Clock,
     readonly chat: PlanChatStore,
     readonly docs: RepositoryDocs,
+    private readonly access: RepositoryAccess,
   ) {}
 
   private readonly replyingKeys = new Set<string>();
@@ -152,7 +156,7 @@ export class PlanConversation {
       const brief = requirementsBrief((await this.documents.latestBody(run.key, ARTIFACTS.requirements.kind)) ?? '');
       // A chat the visit opens is a one-off: research and plan open the plan chat themselves, with the project rules.
       if (chat.fresh) text = `${brief}\n\n${text}`;
-      const mounts = mountsForStep(dir, run.key, names, run.targetPath);
+      const mounts = await this.access.mounts(run, dir, run.key, names, run.targetPath);
       result = await this.door.outside(
         {
           step: 'plan',
@@ -311,7 +315,7 @@ export class PlanConversation {
     const subtask = isSubtask(run);
     const coverage = (await ctx.reread(ARTIFACTS.requirementCoverage)) ?? [];
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
-    const mounts = mountsForStep(root(this.config), run.key, names, run.targetPath);
+    const mounts = await this.access.mounts(run, root(this.config), run.key, names, run.targetPath);
     return correctCoverage(
       ctx,
       {
@@ -353,4 +357,26 @@ export class PlanConversation {
       ...(revision ? { version: revision.version } : {}),
     });
   }
+}
+
+/** The planner's conversation of a port built without the server's own: its chat and its docs are built here. */
+export function fallbackConversation(
+  door: AgentDoor,
+  visits: VisitRepository,
+  documents: DocumentRepository,
+  config: AppConfig,
+  clock: Clock,
+  runs: RunRepository,
+): PlanConversation {
+  return new PlanConversation(
+    door,
+    visits,
+    documents,
+    config,
+    clock,
+    new PlanChatStore(runs, documents),
+    new RepositoryDocs(config, documents),
+    // Only specs build a port without the server's conversation, and they mark no repository read only.
+    new RepositoryAccess({ readOnlyOfRun: () => Promise.resolve([]) } as unknown as BacklogRepository),
+  );
 }
