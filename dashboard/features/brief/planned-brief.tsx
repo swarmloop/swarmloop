@@ -45,7 +45,7 @@ export function PlannedBrief({
           setEditing(false);
           if (saved) {
             reload();
-            openPlanner({ backlog: task.backlog, about: task.slug });
+            openPlanner({ about: task.slug });
           }
         }}
       />

@@ -195,10 +195,7 @@ describe('Overview page', () => {
     await screen.findByRole('heading', { level: 1, name: 'One look' });
     const links = within(screen.getByRole('navigation', { name: 'Links' }));
     expect(links.getByRole('link', { name: 'Backlog' })).toHaveAttribute('href', '/backlogs/swarmloop');
-    expect(links.getByRole('link', { name: 'Planner chat' })).toHaveAttribute(
-      'href',
-      '/?in=swarmloop&planner=swarmloop',
-    );
+    expect(links.getByRole('link', { name: 'Planner chat' })).toHaveAttribute('href', '/?in=swarmloop&planner=');
     expect(links.getByRole('link', { name: 'All statistics' })).toHaveAttribute('href', '/stats');
     expect(screen.getByRole('heading', { name: 'Working now 4' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute('href', '/?in=swarmloop&show=active');

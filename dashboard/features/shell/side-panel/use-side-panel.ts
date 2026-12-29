@@ -15,8 +15,8 @@ export interface PanelPage {
 
 interface SidePanelApi {
   panel: Panel | null;
-  /** Opens the planner; `backlog` and `about` default to the page's own. */
-  openPlanner: (target?: { backlog?: string | null; about?: string | null }, options?: { replace?: boolean }) => void;
+  /** Opens the planner on the selected backlog; `about` defaults to the page's own task. */
+  openPlanner: (target?: { about?: string | null }, options?: { replace?: boolean }) => void;
   close: () => void;
 }
 
@@ -73,10 +73,9 @@ export function useSidePanelState(): SidePanelState {
   const [container, setContainer] = useState<HTMLElement | null>(null);
   useCarriedPanel(panel);
   const openPlanner = useCallback(
-    (target: { backlog?: string | null; about?: string | null } = {}, options: { replace?: boolean } = {}) => {
-      const backlog = target.backlog !== undefined ? target.backlog : page.backlog;
+    (target: { about?: string | null } = {}, options: { replace?: boolean } = {}) => {
       const about = target.about !== undefined ? target.about : page.task;
-      const change = { words: panelWords({ kind: 'planner', backlog, about }) };
+      const change = { words: panelWords({ kind: 'planner', about }) };
       if (options.replace === true) replace(change);
       else go(change);
     },
@@ -102,9 +101,10 @@ export function usePageState(): PanelPage {
   return useContext(SidePanelContext)?.page ?? NO_PAGE;
 }
 
-export function useSidePanel(): SidePanelApi {
-  const { panel, openPlanner, close } = useProvided();
-  return { panel, openPlanner, close };
+/** The panel and its openers, with the task of the page on screen, which a task chip of another backlog is checked against. */
+export function useSidePanel(): SidePanelApi & { task: string | null } {
+  const { panel, openPlanner, close, page } = useProvided();
+  return { panel, task: page.task, openPlanner, close };
 }
 
 /** The element the open panel draws into, for the host and the slot. */

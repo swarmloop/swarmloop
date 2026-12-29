@@ -56,7 +56,7 @@ function BacklogBoard({ name, scope, pick, items, selectedItems, onSelect }: Bac
     if (loaded && decided.current !== name) {
       decided.current = name;
       if (empty) {
-        openPlanner({ backlog: name }, { replace: true });
+        openPlanner({}, { replace: true });
       }
     }
   }, [loaded, empty, name, openPlanner]);

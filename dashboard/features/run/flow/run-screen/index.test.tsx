@@ -85,7 +85,7 @@ function PlannerProbe(): React.ReactElement {
   return (
     <>
       <button onClick={() => openPlanner()}>open planner</button>
-      <p>{panel?.kind === 'planner' ? `planner of ${panel.backlog} about ${panel.about}` : 'planner closed'}</p>
+      <p>{panel?.kind === 'planner' ? `planner about ${panel.about}` : 'planner closed'}</p>
     </>
   );
 }
@@ -105,7 +105,7 @@ describe('RunScreen', () => {
 
     await user.click(screen.getByText('open planner'));
 
-    expect(screen.getByText('planner of swarmloop about b04')).toBeInTheDocument();
+    expect(screen.getByText('planner about b04')).toBeInTheDocument();
   });
 
   it('says at the top of the page that the run waits for a provider limit', async () => {

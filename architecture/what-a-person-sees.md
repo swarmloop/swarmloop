@@ -129,7 +129,13 @@ Its screens:
   the Requirements heading carries one `newest report` link, to the newest report of the last task that closed a listed requirement, and none while no task closed one;
   the list on the left holds the backlog's milestones newest first, by number whatever their status, each with its status icon, and its `+ New` opens the Planner;
   picking a milestone in the list opens it without scrolling the list or the page, and the Planner chat's message box takes no focus on its own;
-- **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen as a drawer over the page, on one conversation; the chat's own read carries the backlog's latest events and the names of the tasks they and the messages name, so the panel never reads the task list, and a planner message sent live carries the names of the tasks it offers or proposes; a task's or a run's page adds that task to the message as a chip; the chat shows a turn at work and where each of the person's messages stands, and each decision as a small grey `planner decided:` line among the messages;
+- **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen as a drawer over the page, on one conversation.
+  The panel is on the selected backlog, as the Backlog switch entry decides, and has no switch of its own.
+  It shows that backlog's name.
+  The `planner` word of the address only says the panel is open and names no backlog, so an old address with a name in it opens the panel on the selected backlog.
+  A change of the selected backlog changes the chat and drops the task chip of the other backlog.
+  Text typed and not sent stays with the backlog it was typed for.
+  The chat's own read carries the backlog's latest events and the names of the tasks they and the messages name, so the panel never reads the task list, and a planner message sent live carries the names of the tasks it offers or proposes; a task's or a run's page adds that task to the message as a chip; the chat shows a turn at work and where each of the person's messages stands, and each decision as a small grey `planner decided:` line among the messages.
 - **Stats, Settings, Connections:** Stats has two tabs, `Overview` and `Checks and CI`, at `/stats` and `/stats/checks`, and a tab change keeps the query words, the header's `in` among them.
   The Checks and CI tab shows the backlog chosen in the header from the `checks` watch, which is sent again only when a run finishes.
   The Overview tab opens with the At a glance section (the header with its range, what needs a person, the parts and the readiness line), whose range is the `period` word of the URL, above the statistics, which keep their own `range` word.

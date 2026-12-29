@@ -61,9 +61,7 @@ describe('MilestonePanel', () => {
 
     await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: '+ New' }));
 
-    await waitFor(() =>
-      expect(new URLSearchParams(window.location.search).get('planner')).toBe('inshop-crm-legacy-rewrite'),
-    );
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('planner')).toBe(''));
   });
 
   it('tells the page a row was picked', async () => {
