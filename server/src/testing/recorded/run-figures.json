@@ -115,10 +115,8 @@
         "items": null,
         "lastMergeAt": null,
         "main": {
-          "green": 0,
           "red": [],
-          "repositories": 0,
-          "unchecked": 0
+          "repositories": 0
         },
         "milestones": [],
         "sinceMergeMs": null,

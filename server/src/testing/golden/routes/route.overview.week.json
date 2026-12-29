@@ -216,10 +216,8 @@
       "items": null,
       "lastMergeAt": "2026-11-30T10:00:00Z",
       "main": {
-        "green": 0,
         "red": [],
-        "repositories": 1,
-        "unchecked": 1
+        "repositories": 1
       },
       "milestones": [
         {
@@ -407,10 +405,8 @@
       "items": null,
       "lastMergeAt": "2026-11-30T10:00:00Z",
       "main": {
-        "green": 0,
         "red": [],
-        "repositories": 1,
-        "unchecked": 1
+        "repositories": 1
       },
       "milestones": [],
       "sinceMergeMs": 50400000,

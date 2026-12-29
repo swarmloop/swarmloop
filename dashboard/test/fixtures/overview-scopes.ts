@@ -12,7 +12,7 @@ const HOUR = 3_600_000;
 const SINCE_MERGE_MS = 2 * HOUR + 33 * 60_000;
 const LAST_MERGE_AT = '2026-01-07T09:27:00.000Z';
 
-const MAIN: OverviewMain = { repositories: 4, red: [], green: 4, unchecked: 0 };
+const MAIN: OverviewMain = { repositories: 4, red: [] };
 
 function counts(merged: number, running: number, total: number): OverviewTaskCounts {
   return {

@@ -268,7 +268,7 @@ describe('OverviewService scopes', () => {
       expect(shop.all.tasks).toMatchObject({ merged: 3, total: 6, repositories: 2 });
       expect(shop.lastMergeAt).toBe('2026-11-10T10:00:00.000Z');
       expect(shop.sinceMergeMs).toBe(NOW - Date.parse('2026-11-10T10:00:00.000Z'));
-      expect(shop.main).toEqual({ repositories: 2, red: ['web'], green: 1, unchecked: 0 });
+      expect(shop.main).toEqual({ repositories: 2, red: ['web'] });
       expect(shop.state).toEqual({ kind: 'moving' });
       expect(shop.working.runs.map(({ key }) => key)).toEqual(['live']);
       expect(shop.working.count).toBe(1);
@@ -276,7 +276,7 @@ describe('OverviewService scopes', () => {
       expect(all.working.count).toBe(1);
 
       expect(blog.state).toEqual({ kind: 'waits', count: 1 });
-      expect(blog.main).toEqual({ repositories: 1, red: [], green: 0, unchecked: 1 });
+      expect(blog.main).toEqual({ repositories: 1, red: [] });
       expect(blog.milestones.map(({ number }) => number)).toEqual([1, 2]);
       expect(all.state).toEqual({ kind: 'waits', count: 1 });
       expect(all.milestones).toEqual([]);
