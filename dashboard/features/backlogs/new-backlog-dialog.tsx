@@ -6,7 +6,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
@@ -25,8 +24,7 @@ import { createBacklog } from '../../lib/endpoints/backlog-endpoints';
 import { listProjects } from '../../lib/endpoints/endpoints';
 import { mergeNames } from '../../lib/format/names';
 import { ProjectPicker, useRemoteList } from '../run';
-
-const TOUCH = { minHeight: { xs: 40, md: 'auto' } };
+import { ReadOnlyCheckbox } from './read-only-checkbox';
 
 export function NewBacklogDialog({ open, onClose }: { open: boolean; onClose: () => void }): ReactElement {
   const router = useRouter();
@@ -112,22 +110,15 @@ export function NewBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 1,
-                minHeight: { xs: 40, md: 'auto' },
-                py: 0.5,
+                minHeight: 40,
                 borderBottom: '1px solid',
                 borderColor: 'divider',
               }}
             >
-              <Typography sx={{ fontFamily: 'var(--font-mono)' }}>{repository}</Typography>
-              <FormControlLabel
-                sx={TOUCH}
-                label="Read only"
-                control={
-                  <Checkbox
-                    checked={readOnly.includes(repository)}
-                    onChange={(event) => tick(repository, event.target.checked)}
-                  />
-                }
+              <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}>{repository}</Typography>
+              <ReadOnlyCheckbox
+                checked={readOnly.includes(repository)}
+                onChange={(checked) => tick(repository, checked)}
               />
             </Box>
           ))}

@@ -3,12 +3,10 @@
 import { type ReactElement, useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import FormControlLabel from '@mui/material/FormControlLabel';
 import type { RemoteEntry } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogItemsPart } from '@contract/backlog/chat';
@@ -16,6 +14,7 @@ import { addBacklogRepository } from '../../lib/endpoints/backlog-endpoints';
 import { listProjects } from '../../lib/endpoints/endpoints';
 import { mergeNames } from '../../lib/format/names';
 import { ProjectPicker, useRemoteList } from '../run';
+import { ReadOnlyCheckbox } from './read-only-checkbox';
 
 interface AddRepositoryDialogProps {
   open: boolean;
@@ -87,11 +86,7 @@ export function AddRepositoryDialog({ open, view, onClose, onItems }: AddReposit
           onRemoteLost={reload}
           onCreated={created}
         />
-        <FormControlLabel
-          sx={TOUCH}
-          label="Read only"
-          control={<Checkbox checked={readOnly} onChange={(event) => setReadOnly(event.target.checked)} />}
-        />
+        <ReadOnlyCheckbox checked={readOnly} onChange={setReadOnly} />
         {error ? <Alert severity="error">{error}</Alert> : null}
       </DialogContent>
       <DialogActions>

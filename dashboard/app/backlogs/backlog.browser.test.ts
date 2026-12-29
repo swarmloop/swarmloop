@@ -184,7 +184,17 @@ async function answerCheckoutLists(page: Page): Promise<void> {
   await page.route('**/swarmloop-api/checkouts/remote', (route) =>
     route.fulfill({
       json: {
-        repositories: [],
+        // One cloned repository is listed, so the picker does not say that none is listed (it is not an option).
+        repositories: [
+          {
+            host: 'github',
+            owner: 'inshop',
+            name: 'inshop-docs',
+            visibility: 'private',
+            defaultBranch: 'main',
+            cloned: true,
+          },
+        ],
         owners: [{ host: 'github', login: 'inshop', kind: 'organization' }],
         reason: null,
         allowedNames: [],
@@ -195,9 +205,15 @@ async function answerCheckoutLists(page: Page): Promise<void> {
   );
 }
 
-/** Picks one project in the open dialog's Projects list, as a person does. */
+/**
+ * Picks one project in the open dialog's Projects list, as a person does.
+ * The list stays open after a pick (the picker closes nothing on select), so the box is opened only when it is closed.
+ */
 async function pickProject(page: Page, name: string): Promise<void> {
-  await page.getByRole('combobox', { name: 'Projects' }).click();
+  const projects = page.getByRole('combobox', { name: 'Projects' });
+  if ((await projects.getAttribute('aria-expanded')) !== 'true') {
+    await projects.click();
+  }
   await page.getByRole('listbox').getByRole('option', { name }).click();
 }
 
@@ -325,6 +341,8 @@ for (const size of SIZES) {
       await page.getByRole('button', { name: 'Add a repository' }).click();
       await expect(page.getByRole('dialog', { name: 'Add a repository' })).toBeVisible();
       await pickProject(page, 'inshop-payments-legacy');
+      // The pick keeps the Projects list open; Escape closes that list alone, as the drawing has it closed.
+      await page.keyboard.press('Escape');
       await settledPage(page);
       await saveLook(page, testInfo, { page: 'backlogs', state: 'add-repository-dialog', scheme, ...size });
     });
@@ -343,6 +361,8 @@ for (const size of SIZES) {
       await pickProject(page, 'inshop-admin');
       await pickProject(page, 'inshop-legacy');
       await pickProject(page, 'inshop-docs');
+      // The picks keep the Projects list open, and its popup covers the rows; Escape closes that list alone.
+      await page.keyboard.press('Escape');
       await page.getByRole('group', { name: 'inshop-legacy' }).getByRole('checkbox').check();
       await settledPage(page);
       await saveLook(page, testInfo, { page: 'backlogs', state: 'new-backlog-dialog', scheme, ...size });

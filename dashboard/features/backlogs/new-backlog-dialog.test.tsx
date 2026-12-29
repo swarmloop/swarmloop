@@ -9,6 +9,7 @@ import { itemsPart } from '../../test/fixtures/backlog-fixtures';
 import { receive } from '../../test/environment/fake-socket';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { LiveBridgeProvider } from '../shell';
+import { allowCreatingPayments, createPaymentsThroughPicker } from './create-repository.spec-helpers';
 import { NewBacklogDialog } from './new-backlog-dialog';
 
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ createBacklog: vi.fn() }));
@@ -52,49 +53,9 @@ async function fill(): Promise<void> {
   await user.click(screen.getByRole('radio', { name: 'wait for my OK' }));
 }
 
-/** The host lets the person create `payments` in `acme`: set before the dialog reads the remote list. */
-function allowCreatingPayments(): void {
-  vi.mocked(listRemote).mockResolvedValue({
-    repositories: [],
-    owners: [{ host: 'github', login: 'acme', kind: 'organization' }],
-    reason: null,
-    allowedNames: [],
-    loading: false,
-    error: null,
-  });
-  vi.mocked(createRepository).mockImplementation(async () => {
-    act(() =>
-      receive('command', {
-        commandId: 'c1',
-        part: {
-          view: {
-            commandId: 'c1',
-            type: 'create-repository',
-            state: 'succeeded',
-            error: null,
-            value: {
-              host: 'github',
-              owner: 'acme',
-              name: 'payments',
-              visibility: 'private',
-              defaultBranch: 'main',
-              cloned: true,
-            },
-          },
-        },
-      }),
-    );
-    return { commandId: 'c1' };
-  });
-}
-
-/** Creates `payments` through ProjectPicker with the dialog's New repository, so it is picked after `shop`. */
+/** Creates `payments` through ProjectPicker, so it is picked after `shop`, and waits until the dialog is back on its name. */
 async function createPayments(): Promise<void> {
-  await waitFor(() => expect(screen.getByRole('button', { name: 'New repository' })).toBeEnabled());
-  await user.click(screen.getByRole('button', { name: 'New repository' }));
-  await user.click(await screen.findByRole('textbox', { name: 'Name' }));
-  await user.paste('payments');
-  await user.click(screen.getByRole('button', { name: 'Create' }));
+  await createPaymentsThroughPicker(user);
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('checkout'));
 }
 

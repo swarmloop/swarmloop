@@ -1,12 +1,12 @@
-import { act, render as renderInto, screen, waitFor, within } from '@testing-library/react';
+import { render as renderInto, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addBacklogRepository } from '../../lib/endpoints/backlog-endpoints';
-import { createRepository, listProjects, listRemote } from '../../lib/endpoints/endpoints';
+import { listProjects, listRemote } from '../../lib/endpoints/endpoints';
 import { backlogView, itemsPart } from '../../test/fixtures/backlog-fixtures';
-import { receive } from '../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../shell';
+import { allowCreatingPayments, createPaymentsThroughPicker } from './create-repository.spec-helpers';
 import { AddRepositoryDialog } from './add-repository-dialog';
 
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ addBacklogRepository: vi.fn() }));
@@ -103,46 +103,11 @@ describe('AddRepositoryDialog', () => {
   });
 
   it('makes a repository created through ProjectPicker the pick', async () => {
-    vi.mocked(listRemote).mockResolvedValue({
-      repositories: [],
-      owners: [{ host: 'github', login: 'acme', kind: 'organization' }],
-      reason: null,
-      allowedNames: [],
-      loading: false,
-      error: null,
-    });
-    vi.mocked(createRepository).mockImplementation(async () => {
-      act(() =>
-        receive('command', {
-          commandId: 'c1',
-          part: {
-            view: {
-              commandId: 'c1',
-              type: 'create-repository',
-              state: 'succeeded',
-              error: null,
-              value: {
-                host: 'github',
-                owner: 'acme',
-                name: 'payments',
-                visibility: 'private',
-                defaultBranch: 'main',
-                cloned: true,
-              },
-            },
-          },
-        }),
-      );
-      return { commandId: 'c1' };
-    });
+    allowCreatingPayments();
     vi.mocked(addBacklogRepository).mockResolvedValue(itemsPart());
     render(<AddRepositoryDialog open view={view} onClose={vi.fn()} onItems={vi.fn()} />);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'New repository' })).toBeEnabled());
-    await user.click(screen.getByRole('button', { name: 'New repository' }));
-    await user.click(await screen.findByRole('textbox', { name: 'Name' }));
-    await user.paste('payments');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await createPaymentsThroughPicker(user);
     await waitFor(() => expect(addButton()).toBeEnabled());
     await user.click(addButton());
 

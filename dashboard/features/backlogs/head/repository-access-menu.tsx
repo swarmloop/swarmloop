@@ -51,7 +51,12 @@ export function RepositoryAccessMenu({
       >
         <MoreVertIcon fontSize="small" />
       </IconButton>
-      <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}>
+      <Menu
+        anchorEl={anchor}
+        open={anchor !== null}
+        onClose={() => setAnchor(null)}
+        slotProps={{ paper: { sx: { minWidth: '10.5rem' } } }}
+      >
         <MenuItem
           role="menuitemcheckbox"
           aria-checked={readOnly}
@@ -59,9 +64,13 @@ export function RepositoryAccessMenu({
           sx={{ minHeight: { xs: 40, md: 'auto' } }}
         >
           <ListItemIcon>
-            {readOnly ? <CheckBoxIcon fontSize="small" /> : <CheckBoxOutlineBlankIcon fontSize="small" />}
+            {readOnly ? (
+              <CheckBoxIcon fontSize="small" color="primary" />
+            ) : (
+              <CheckBoxOutlineBlankIcon fontSize="small" />
+            )}
           </ListItemIcon>
-          <ListItemText>Read only</ListItemText>
+          <ListItemText slotProps={{ primary: { variant: 'body2' } }}>Read only</ListItemText>
         </MenuItem>
       </Menu>
     </>
