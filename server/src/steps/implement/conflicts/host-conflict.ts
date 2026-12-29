@@ -1,5 +1,5 @@
 import { root } from '../../../history/files/run-paths';
-import { mountsForStep } from '../../../git/repo-names';
+import { writtenMounts } from '../../shared/git-work/repository-access';
 import {
   rebaseResolution,
   type RebaseResolutionResult,
@@ -28,12 +28,13 @@ export async function settleHostConflict(
   deps: RebaseDeps,
   requirements: string,
   ctx: ModelStepContext,
-  names: string[],
+  allNames: string[],
   text: string,
   answers: PlanChatEntry[] = [],
 ): Promise<StepResult> {
   const { run } = ctx.opened;
-  const mounts = mountsForStep(root(deps.config), run.key, names, run.targetPath);
+  const names = await deps.access.written(run, allNames);
+  const mounts = await deps.access.mounts(run, root(deps.config), run.key, allNames, run.targetPath);
   const place = {
     run,
     key: run.key,
@@ -58,5 +59,5 @@ export async function settleHostConflict(
   });
   await takeAnswers(deps.chat, run.key, answers);
   await ctx.write(ARTIFACTS.rebaseResolutionResult, resolved.resultValue as RebaseResolutionResult);
-  return resolvedResult(deps, ctx, mounts, '- resolved the conflict the code host reported\n');
+  return resolvedResult(deps, ctx, writtenMounts(mounts), '- resolved the conflict the code host reported\n');
 }

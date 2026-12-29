@@ -4,8 +4,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { AgentProfile, StepInput, StepResult } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
-import { root } from '../../history/files/run-paths';
-import { isSubtask, isEpic } from '../../contract/steps/subtask';
+import { isSubtask } from '../../contract/steps/subtask';
 import { StepOptions } from '../../core/errors/pipeline-result';
 import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
@@ -20,27 +19,16 @@ import { AgentStep, ModelStepContext } from '../agent-step';
 import { AgentDoor } from '../shared/agent-start/agent-door';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
-import {
-  pipelineAnswers,
-  returnedNotes,
-  withMechanisms,
-  withContract,
-  withHandoff,
-  withSubtasks,
-} from '../shared/visits/handoff';
-import { currentPlan, holdsPlan, PLAN_KINDS } from '../shared/planning/current-plan';
+import { pipelineAnswers, withMechanisms, withHandoff } from '../shared/visits/handoff';
+import { holdsPlan, PLAN_KINDS } from '../shared/planning/current-plan';
 import type { HeldInputs } from '../contract/input-reader';
-import { requireApprovedPlan } from '../plan/record';
-import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { EnvironmentService } from '../../environment/environment.service';
-import { storedMechanisms } from '../shared/requirement-reads/research-reads';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import { settleRebase } from './conflicts/rebase';
 import type { RebaseDeps } from './conflicts/rebase-resolved';
 import { assertUncommitted } from '../../git/worktree-git';
 import { unchangedSincePipeline } from '../pipeline/report/report';
-import { implementAsk, planAmendment } from './implement.prompts';
-import { amendmentOf } from '../shared/planning/amendment';
+import { implementAsk } from './implement.prompts';
 import { implementExchange } from './asking/asks';
 import { answerSection, readAnswers } from './asking/question';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
@@ -57,6 +45,7 @@ import { visitPrompt, type VisitPrompt } from './visit-prompt';
 import { rerunChecks } from './returns/check-reruns';
 import { launchFirst, type VisitLaunchDeps } from './visit-launch';
 import { openWorkplace, type OpenWorkplace } from './state/workplace';
+import { visitStart } from './state/visit-start';
 import { withStepServices } from './state/services-launch';
 import { renderOffer } from './screen-renders';
 import { judgedLooks } from '../shared/screens/look-judgement';
@@ -64,6 +53,7 @@ import { pairedLooks } from '../shared/screens/look-pairs';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { INPUTS } from './inputs';
 import { concluded } from './conclusion';
+import { RepositoryAccess, writtenMounts } from '../shared/git-work/repository-access';
 
 @Injectable()
 export class ImplementStep extends AgentStep<typeof INPUTS> {
@@ -105,6 +95,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     private readonly runAuthor: RunAuthor,
     private readonly gitRules: GitRulesWriter,
     private readonly checkouts: CheckoutRepository,
+    private readonly access: RepositoryAccess,
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() @Inject(SCREEN_CAPTURE) private readonly capture?: ScreenCapture,
     @Optional() private readonly live?: LiveHub,
@@ -207,30 +198,12 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     return 'stop' in followed ? followed : { followed, assumed: asks.assumed };
   }
 
-  private async startOf(ctx: ModelStepContext): Promise<VisitStart> {
-    const { key } = ctx.opened.run;
-    const current = await currentPlan(this.documents, key);
-    const plan = requireApprovedPlan(current);
-    const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
-    const mounts = mountsForStep(root(this.config), key, names, ctx.opened.run.targetPath);
-    const notes = await returnedNotes(this.documents, ctx.opened.run.id);
-    const merged = await this.mergedSections(ctx);
-    const mechanisms = storedMechanisms(
-      await ctx.reread(ARTIFACTS.researchResult),
-      await ctx.reread(ARTIFACTS.mechanisms),
-    );
-    const handoff = await ctx.reread(ARTIFACTS.handoff);
-    const branch = await this.runNames.branchOf(ctx.opened.run, names);
+  private startOf(ctx: ModelStepContext): Promise<VisitStart> {
     const { runtime } = this.profile(this.config.env, ctx.opened.run);
-    return { key, current, plan, names, mounts, notes, merged, mechanisms, handoff, branch, runtime };
-  }
-
-  /** The subtask list and contract of a split run, then the amendment its answers made. */
-  private async mergedSections(ctx: ModelStepContext): Promise<VisitStart['merged']> {
-    const split = isEpic(ctx.opened.run)
-      ? withSubtasks(withContract([], await ctx.reread(ARTIFACTS.contract)), await ctx.reread(ARTIFACTS.subtasks))
-      : [];
-    return [...split, ...planAmendment(await amendmentOf(this.documents, ctx.opened.stats, ctx.opened.run))];
+    return visitStart(
+      { config: this.config, documents: this.documents, runNames: this.runNames, access: this.access, runtime },
+      ctx,
+    );
   }
 
   /** Resolves a parked conflict of the run's own branch. Returns its result, or null when there is none. */
@@ -306,9 +279,10 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     const { workplace } = first;
     // The newest checklist an answer of this visit corrected.
     let state: Followed = { value: first.value, corrected: first.value.plan?.length ? first.value.plan : undefined };
+    const repos = writtenMounts(mounts);
     const unchanged = async (): Promise<boolean> =>
-      (await unchangedSincePipeline(await ctx.reread(ARTIFACTS.pipelineRef), mounts, this.checkouts)) ??
-      (await workplace.snapshot(mounts)) === workplace.before;
+      (await unchangedSincePipeline(await ctx.reread(ARTIFACTS.pipelineRef), repos, this.checkouts)) ??
+      (await workplace.snapshot(repos)) === workplace.before;
     const pipelineReturn = isPipelineReturn(notes);
     const answers = pipelineReturn ? await pipelineAnswers(this.documents, ctx.opened.run) : null;
     if (answers && (await unchanged())) {
@@ -324,12 +298,12 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
           notes,
           ...answers,
           documents: this.documents,
-          mounts,
+          mounts: repos,
           origins: this.checkouts,
           workplace: workplace.sameWorkplace,
           executionRules: workplace.executionRules,
           unchanged,
-          assertUncommitted: () => assertUncommitted(mounts, branch, workplace.heads),
+          assertUncommitted: () => assertUncommitted(repos, branch, workplace.heads),
         },
         state.value,
       );
@@ -348,6 +322,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       flows: this.flows,
       publisher: this.publisher,
       checkouts: this.checkouts,
+      access: this.access,
       tips: new BaseTips(this.runs, this.documents),
       names: this.runNames,
       author: this.runAuthor,
