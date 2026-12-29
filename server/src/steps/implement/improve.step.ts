@@ -21,10 +21,12 @@ import { currentPlan, plannedFiles } from '../shared/planning/current-plan';
 import { correctedPlan, renderSummary, requireApprovedPlan } from '../plan/record';
 import { type ImplementationImproveResult } from '../../agent-result/definitions/implementation/improve';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
-import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
+import { checkedRepoNames } from '../../git/repo-names';
 import { EnvironmentService } from '../../environment/environment.service';
 import { agentWorkplace, projectFor } from '../shared/agent-start/agent-environment';
-import { assertUncommitted, featureHeads, worktreeStatus } from '../../git/worktree-git';
+import { assertUncommitted, worktreeStatus } from '../../git/worktree-git';
+import { RepositoryAccess, writtenMounts } from '../shared/git-work/repository-access';
+import { stepHeads } from './state/workplace';
 import { implementImproveAsk, implementImproveFollowUp, resultTextFor } from './implement.prompts';
 import { answerFollowUp, answerSection, mayAsk, readAnswers, takeAnswers } from './asking/question';
 import { withAssumptions } from './asking/asks';
@@ -80,6 +82,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     private readonly environments: EnvironmentService,
     private readonly runNames: RunNames,
     private readonly gitRules: GitRulesWriter,
+    private readonly access: RepositoryAccess,
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() private readonly live?: LiveHub,
     @Optional() private readonly startWaits?: StartWaits,
@@ -106,7 +109,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       throw new SwarmloopError('implementation is missing');
     }
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
-    const mounts = mountsForStep(root(this.config), key, names, ctx.opened.run.targetPath);
+    const mounts = await this.access.mounts(ctx.opened.run, root(this.config), key, names, ctx.opened.run.targetPath);
     const returned = await returnedNotes(this.documents, ctx.opened.run.id);
     const answers = await readAnswers(this.planChat, key, this.name);
     const sections = [
@@ -123,7 +126,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       ...(answers.length > 0 ? [answerSection(answers)] : []),
     ];
     const branch = await this.runNames.branchOf(ctx.opened.run, names);
-    const heads = await featureHeads(mounts, branch);
+    const heads = await stepHeads(mounts, branch);
     const { runtime } = this.profile(this.config.env, ctx.opened.run);
     const continued = await resumableChat(this.door.agentSteps, root(this.config), key, 'implement-improve', runtime);
     const subtask = isSubtask(ctx.opened.run);
@@ -185,7 +188,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
           freshPrompt: continued?.chatId ? withEnvironment(withAddedRepos(full, added), executionRules) : undefined,
         }),
     );
-    await assertUncommitted(mounts, branch, heads);
+    await assertUncommitted(writtenMounts(mounts), branch, heads);
     await takeAnswers(this.planChat, key, answers);
     const value = agentResult.resultValue as ImplementationImproveResult;
     const asks = await this.exchangeOf(ctx, exchange, value, answers);
@@ -227,7 +230,8 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       assumed: string[];
     },
   ): Promise<StepResult> {
-    const { value, pass, current, mounts } = done;
+    const { value, pass, current } = done;
+    const repos = writtenMounts(done.mounts);
     // An empty implementation means this pass left the first pass as it was.
     const items = value.implementation?.length ? value.implementation : pass.implementation;
     const body = renderImplementation(items);
@@ -238,12 +242,12 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     const why = corrected ? `${reasons.trimEnd()}\n${corrected.handoff}` : reasons;
     const handoffBody = withAssumptions(value.cause?.length ? `${renderCause(value.cause)}${why}` : why, done.assumed);
     const written = await this.gitRules.write(
-      mounts,
+      repos,
       value.gitRules,
       await this.runNames.learnedRules(ctx.opened.run),
       ctx.opened.run.baseTips,
     );
-    const status = await worktreeStatus(mounts);
+    const status = await worktreeStatus(repos);
     const line = `${ctx.opened.startedAt} implement-improve done\n${body.trimEnd()}\n${status}`;
     return {
       route: { to: 'next' },

@@ -19,6 +19,7 @@ import type { ScreenCapture } from '../shared/screens/screen-capture';
 import { unchangedSinceChecks } from './returns/unchanged-tree';
 import type { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import type { OpenWorkplace } from './state/workplace';
+import { writtenMounts } from '../shared/git-work/repository-access';
 
 /** What the first launch of a visit needs from its step. */
 export interface VisitLaunchDeps {
@@ -54,7 +55,12 @@ export async function launchFirst(
   const exchange = new StarterExchange(deps.planChat, deps.clock);
   const { facts } = deps;
   // A visit that carries the planner's answers to its own question follows them, with or without a file change.
-  const unchanged = unchangedSinceChecks(deps.documents, key, answers.length > 0 ? null : start.notes, mounts);
+  const unchanged = unchangedSinceChecks(
+    deps.documents,
+    key,
+    answers.length > 0 ? null : start.notes,
+    writtenMounts(mounts),
+  );
   const asked = async (value: unknown): Promise<string[]> =>
     implementErrors(ctx.opened.run, value as ImplementationResult, mayQuestion, exchange, facts, await unchanged());
   const first = await ctx.launch({
@@ -78,7 +84,7 @@ export async function launchFirst(
         value: first.resultValue as ImplementationResult,
       })
     : (first.resultValue as ImplementationResult);
-  await assertUncommitted(mounts, branch, workplace.heads);
+  await assertUncommitted(writtenMounts(mounts), branch, workplace.heads);
   await takeAnswers(deps.planChat, key, answers);
   return { workplace, exchange, mayQuestion, asked, value };
 }

@@ -23,6 +23,7 @@ import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import { ImplementImproveStep } from './improve.step';
 import { GitRulesWriter } from '../shared/git-work/git-rules-writer';
 import { RunAuthor } from '../shared/reports/run-author';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { ImplementStep } from './implement.step';
 import { SplitImplementStep } from './split-implement.step';
 import { boot, featureTree, seed, writeEnv } from './implement.step.spec-helpers';
@@ -88,6 +89,7 @@ export async function goldenRun(input: GoldenCase): Promise<PipelineResult> {
             app.get(RunAuthor),
             app.get(GitRulesWriter),
             app.get(CheckoutRepository),
+            app.get(RepositoryAccess),
           )
         : new ImplementImproveStep(
             ...common,
@@ -95,6 +97,7 @@ export async function goldenRun(input: GoldenCase): Promise<PipelineResult> {
             app.get(EnvironmentService),
             app.get(RunNames),
             app.get(GitRulesWriter),
+            app.get(RepositoryAccess),
           );
     const result = await step.execute(input.key, input.options ?? {});
     const trace = await traceRun(app.get(DataSource), input.key, { [input.step]: documents.kinds });
