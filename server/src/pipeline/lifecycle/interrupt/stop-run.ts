@@ -55,7 +55,7 @@ export class StopInterrupt {
     return this.running.whileStopping(key, async () => {
       const stopped = await this.running.stopRunning(key, run, { by });
       if (stopped) return stopped;
-      return this.storeLeft(key, by);
+      return this.storeLeft(run, by);
     });
   }
 
@@ -68,16 +68,16 @@ export class StopInterrupt {
     if (interrupts.leaving && !claimed) {
       // The interrupt was still stopping the step's containers when no drive was left: the Stop writes their cleanup.
       await this.running.overtaken(key, run, interrupts.by);
-      const outcome = await this.releaseStopped(key, interrupts.by);
+      const outcome = await this.releaseStopped(run, interrupts.by);
       this.runStop.clear(key);
       return outcome;
     }
     if (await this.waitsUnheld(run)) {
-      return this.releaseStopped(key, interrupts.by);
+      return this.releaseStopped(run, interrupts.by);
     }
     if (interrupts.interrupted && !claimed) {
       // The interrupt waits on a silent Docker or holds the run: no drive is left to end the step, so the Stop stores it now.
-      const outcome = await this.releaseStopped(key, interrupts.by);
+      const outcome = await this.releaseStopped(run, interrupts.by);
       this.runStop.clear(key);
       return outcome;
     }
@@ -88,10 +88,10 @@ export class StopInterrupt {
    * The drive has left and no labeled container is listed. A step that closed into a wait is stopped too; a step that
    * closed on its own as done stays as it ended.
    */
-  private async storeLeft(key: string, by?: string): Promise<RunOutcome> {
-    const outcome = await this.releaseStopped(key, by);
+  private async storeLeft(run: RunEntity, by?: string): Promise<RunOutcome> {
+    const outcome = await this.releaseStopped(run, by);
     // The halt stays until the drive has left: a drive still holding the run reads it at its next check.
-    if (!this.drives.claimed(key)) this.runStop.clear(key);
+    if (!this.drives.claimed(run.key)) this.runStop.clear(run.key);
     return outcome;
   }
 
@@ -105,14 +105,15 @@ export class StopInterrupt {
 
   /**
    * Stores the run stopped, unless its step already ended it: a run that reads done, or already stopped, keeps what it
-   * stored. Returns the outcome the Stop answers with.
+   * stored. The release writes against the attempt of the run the Stop read. When the step closed that attempt in the
+   * meantime, the release writes nothing and returns the row the step left, so a row that still reads running, waiting
+   * or failed is released once more from it, without a read of its own. Returns the outcome the Stop answers with.
    */
-  private async releaseStopped(key: string, by?: string): Promise<RunOutcome> {
-    const fresh = await this.runs.findRun(key);
-    if (fresh && storesStop(fresh.status)) {
-      await this.runs.release(fresh, { status: 'stopped', reason: stoppedReason(by), stepStartedAt: null });
-    }
-    return fresh?.status === 'done' ? { kind: 'done' } : { kind: 'stopped' };
+  private async releaseStopped(run: RunEntity, by?: string): Promise<RunOutcome> {
+    const change = { status: 'stopped', reason: stoppedReason(by), stepStartedAt: null } as const;
+    const first = storesStop(run.status) ? await this.runs.release(run, change) : run;
+    const current = storesStop(first.status) ? await this.runs.release(first, change) : first;
+    return current.status === 'done' ? { kind: 'done' } : { kind: 'stopped' };
   }
 }
 

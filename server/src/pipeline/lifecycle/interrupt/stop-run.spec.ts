@@ -28,18 +28,23 @@ function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown'; gate?:
     id: 1,
     status: 'running',
     currentStep: 'implement',
-    activeAttempt: 'a1',
+    activeAttempt: 'a1' as string | null,
     stepStartedAt: null,
   };
   /** What `leaving` reads at each notify: the dashboard reads the wait from it when it hears the change. */
   const notices: Array<ReturnType<RunningInterrupt['leaving']>> = [];
   const runs = {
-    findRun: async () => run,
+    // Each read is a copy, as a read of the database is: a copy taken before the step closed keeps its attempt.
+    findRun: async () => ({ ...run }),
     notify: () => notices.push(running.leaving(KEY)),
-    release: async (_run: unknown, change: { status: string; reason?: { code: string; by?: string } }) => {
+    // As the database does: a release writes only against the attempt the stored run still holds; otherwise it adopts
+    // the stored row and writes nothing.
+    release: async (copy: typeof run, change: { status: string; reason?: { code: string; by?: string } }) => {
+      if (copy.activeAttempt !== run.activeAttempt) return Object.assign(copy, run);
       releases.push({ status: change.status, code: change.reason?.code, by: change.reason?.by });
       run.status = change.status;
-      return run;
+      run.activeAttempt = null;
+      return Object.assign(copy, run);
     },
   };
   const drives = new RunDrives(runs as never, runStop);
@@ -50,7 +55,11 @@ function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown'; gate?:
     stopRun: async (key: string) => {
       seenHalts.push(runStop.haltOf(key));
       if (options.gate) await options.gate;
-      if (docker.answer === 'gone') run.status = 'waiting';
+      // The step closes into a wait during the kill, and closing the step clears its attempt.
+      if (docker.answer === 'gone') {
+        run.status = 'waiting';
+        run.activeAttempt = null;
+      }
       return docker.answer;
     },
   };

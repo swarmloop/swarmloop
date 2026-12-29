@@ -118,7 +118,8 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
   const finalized: { attemptId: string | null; status: string; killReason: string | null; code?: string }[] = [];
   const written: { kind: string; body: string }[] = [];
   const runs = {
-    findRun: jest.fn(async () => state),
+    // Each read is a copy, as a read of the database is: a copy taken before the step closed keeps its attempt.
+    findRun: jest.fn(async () => ({ ...state })),
     held: async () => false,
     change: jest.fn(async (_key: string, apply: (run: RunEntity) => void) => {
       apply(state);
@@ -126,11 +127,15 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
     }),
     notify: jest.fn(),
     recordPassFailure: jest.fn(async () => undefined),
-    release: jest.fn(async (_run: RunEntity, change: RunStateChange) => {
+    // As the database does: a release writes only against the attempt the stored run still holds; otherwise it adopts
+    // the stored row and writes nothing.
+    release: jest.fn(async (run: RunEntity, change: RunStateChange) => {
       onRelease();
+      if (run.activeAttempt !== state.activeAttempt) return Object.assign(run, { ...state });
       writeRunState(state, { status: change.status, reason: change.reason });
+      state.activeAttempt = null;
       released.push({ status: change.status, code: change.reason?.code });
-      return state;
+      return Object.assign(run, { ...state });
     }),
   };
   const visits = {
@@ -267,6 +272,7 @@ describe('RunLifecycle.stop', () => {
     await Promise.resolve();
     // The step closes as done and the driver leaves, then the kill returns.
     world.state.status = 'done';
+    world.state.activeAttempt = null;
     await world.leave();
     gate.resolve();
     await stopping;
@@ -286,6 +292,7 @@ describe('RunLifecycle.stop', () => {
     const stopping = world.lifecycle.stop('KEY-1');
     await Promise.resolve();
     world.state.status = 'failed';
+    world.state.activeAttempt = null;
     await world.leave();
     gate.resolve();
     await stopping;
@@ -313,6 +320,7 @@ describe('RunLifecycle.stop', () => {
     const stopping = world.lifecycle.stop('KEY-1');
     await Promise.resolve();
     world.state.status = 'waiting';
+    world.state.activeAttempt = null;
     await world.leave();
     gate.resolve();
     await stopping;
