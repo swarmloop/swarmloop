@@ -81,7 +81,7 @@ export class TaskMoves implements OnApplicationBootstrap {
     checkNotStartedForChange(task);
     checkNotSettled(task);
     const milestoneId = this.milestoneId(await reads.milestones(backlog.id as number), body.milestone);
-    checkRunnable({ ...task, milestoneId });
+    checkRunnable({ ...task, milestoneId }, backlog.readOnly);
     const others = existing.filter((other) => other.slug !== slug);
     const { chained, mine } = await this.chainChecked(backlog, others, [{ ...task, milestoneId }], reads);
     const change = await this.support.change(context, name, async (writers) => {
@@ -237,6 +237,11 @@ export class TaskMoves implements OnApplicationBootstrap {
     reads: Pick<BacklogWriters, 'requirements'> = this.backlogs,
   ): Promise<TaskScope> {
     const requirements = await reads.requirements(backlog.id as number);
-    return { repositories: backlog.repositories, refs: requirements.map(({ ref }) => ref), others };
+    return {
+      repositories: backlog.repositories,
+      readOnly: backlog.readOnly,
+      refs: requirements.map(({ ref }) => ref),
+      others,
+    };
   }
 }

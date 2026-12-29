@@ -69,7 +69,7 @@ export class BacklogTaskActions {
     );
     if (context) this.moves.fixesFirst(added, existing);
     added.forEach(checkFiles);
-    added.forEach(checkRunnable);
+    added.forEach((task) => checkRunnable(task, backlog.readOnly));
     const { chained, mine } = await this.moves.chainChecked(backlog, existing, added, reads);
     const change = await this.support.change(context, name, async (writers) => {
       const saved: BacklogTaskRecord[] = [];
@@ -115,7 +115,7 @@ export class BacklogTaskActions {
       milestoneId: body.milestone === undefined ? task.milestoneId : this.moves.milestoneId(milestones, body.milestone),
     };
     checkFiles(changed);
-    checkRunnable(changed);
+    checkRunnable(changed, backlog.readOnly);
     const rest = existing.filter((other) => other.slug !== slug);
     const { placed, moved } =
       body.position === undefined
@@ -197,7 +197,7 @@ export class BacklogTaskActions {
     const task = this.moves.find(await this.backlogs.tasks(backlog.id as number), slug);
     checkNotStartedForChange(task);
     checkNotSettled(task);
-    checkRunnable({ ...task, runNow: true });
+    checkRunnable({ ...task, runNow: true }, backlog.readOnly);
     const change = await this.support.change(undefined, name, async (writers) => {
       await writers.saveTask({ ...task, runNow: true });
       await this.support.record(writers, backlog.id as number, who, 'run task now', { task: slug });

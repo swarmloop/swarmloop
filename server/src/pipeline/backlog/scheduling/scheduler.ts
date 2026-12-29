@@ -273,7 +273,7 @@ export class BacklogScheduler implements OnModuleDestroy {
 
   /** The backlog's tasks as their runs show them. */
   private read(
-    backlog: { id?: number; name: string; owner: string; paused: boolean },
+    backlog: { id?: number; name: string; owner: string; paused: boolean; readOnly: string[] },
     state: PassState,
     unread: readonly string[] = [],
   ): BacklogPass {
@@ -292,7 +292,7 @@ export class BacklogScheduler implements OnModuleDestroy {
       const run = record.runKey === null ? undefined : runs.runOf(record.runKey);
       if (run) facts.set(record.runKey as string, taskRunState(run));
     }
-    const tasks = backlogTasks(stored, active, facts, new Set(unread));
+    const tasks = backlogTasks(stored, active, facts, new Set(unread), backlog.readOnly);
     const records = new Map(stored.map((record) => [record.slug, record]));
     const rows = new Map(state.rowsOf(id).map((row) => [row.taskId as string, row]));
     const milestoneNumbers = new Map(

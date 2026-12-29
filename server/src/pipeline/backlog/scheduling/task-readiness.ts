@@ -10,6 +10,7 @@ import {
 } from '../../../contract/steps/subtask';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { cycleFrom, dependencyEdges } from './task-graph';
+import { unwritten } from './task-rules';
 
 /** A backlog task as the epic's functions read it, with what the layer adds. */
 export interface BacklogTask extends Subtask {
@@ -27,6 +28,8 @@ export interface BacklogTask extends Subtask {
   runNow: boolean;
   /** A task it depends on that merged and whose merge the planner has not read yet. A task with it set waits. */
   unreadMerge?: string;
+  /** Every repository it names is read only, so nothing it names can be written: it does not start. */
+  unwritten?: boolean;
 }
 
 /**
@@ -56,6 +59,7 @@ export function backlogTasks(
   activeMilestones: ReadonlySet<number>,
   runs: ReadonlyMap<string, TaskRunState>,
   unreadMerges: ReadonlySet<string> = new Set(),
+  readOnly: readonly string[] = [],
 ): BacklogTask[] {
   const unsettled = records.filter((record) => !settled(record));
   return records.map((record) => {
@@ -79,6 +83,7 @@ export function backlogTasks(
       mayStart: mayStart(record, activeMilestones),
       runNow: record.runNow,
       ...(unread === undefined ? {} : { unreadMerge: unread }),
+      ...(unwritten(record.repositories, readOnly) ? { unwritten: true } : {}),
     };
     const run = record.runKey === null ? undefined : runs.get(record.runKey);
     return { ...task, status: shownTaskState(task, run) };
@@ -127,8 +132,12 @@ export function mainReadWait(task: BacklogTask, mains: ReadonlyMap<string, MainR
   return null;
 }
 
-/** Why a task may not start now for main's state, or null. A start never waits for main's CI; a person's Run does not wait for a fix task either. */
+/**
+ * Why a task may not start now, or null. A task whose repositories are all read only never starts, not even when a person
+ * asked to run it. Otherwise a start never waits for main's CI; a person's Run does not wait for a fix task either.
+ */
 export function startWait(task: BacklogTask, tasks: BacklogTask[]): string | null {
+  if (task.unwritten) return 'every repository of this task is read only';
   return task.runNow ? null : mainWait(task, tasks);
 }
 

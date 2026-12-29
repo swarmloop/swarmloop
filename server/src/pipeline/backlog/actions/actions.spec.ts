@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { HostUnavailable } from '../../../core/errors/swarmloop-error';
-import { actionsHarness } from '../main/backlog.spec-helpers';
+import { actionsHarness, backlogHarness } from '../main/backlog.spec-helpers';
 
 async function withActions(body: (harness: Awaited<ReturnType<typeof actionsHarness>>) => Promise<void>) {
   const harness = await actionsHarness();
@@ -226,6 +226,22 @@ describe('BacklogActions', () => {
       expect(await harness.actionEvents('shop')).toEqual(before);
     }));
 
+  it('holds a task whose repositories are all marked read only after it was added, and the tick says why', async () => {
+    const harness = await backlogHarness();
+    try {
+      harness.setMain('web');
+      const backlog = (await harness.seedBacklog('shop', { owner: 'ada' })) as { id: number };
+      const milestone = (await harness.seedMilestone(backlog.id, 1)) as { id: number };
+      await harness.seedTask(backlog.id, 'one', { milestoneId: milestone.id });
+      await harness.actions.setRepositoryAccess('ada', 'shop', { repository: 'web', readOnly: true });
+      await harness.tick();
+      expect(harness.started()).toEqual([]);
+      expect((await harness.task(backlog.id, 'one')).note).toBe('every repository of this task is read only');
+    } finally {
+      await harness.db.close();
+    }
+  });
+
   it('refuses a call with nobody logged in', () =>
     withActions(async (harness) => {
       await expect(harness.actions.createBacklog(null, NEW)).rejects.toThrow(UnauthorizedException);
@@ -295,6 +311,93 @@ describe('BacklogActions', () => {
       expect((await harness.queries.view('shop')).repositories).toEqual(['web', 'demo']);
       const adds = (await harness.actionEvents('shop')).filter((event) => event.facts.action === 'add repository');
       expect(adds.map((event) => event.facts.repository)).toEqual(['demo']);
+    }));
+
+  it('stores the read only picks of a new backlog by their folders, a remote pick included', () =>
+    withActions(async (harness) => {
+      const part = await harness.actions.createBacklog('ada', {
+        ...NEW,
+        repositories: ['web', 'acme/demo'],
+        readOnly: ['acme/demo'],
+      });
+      expect(part.own?.readOnly).toEqual(['demo']);
+      expect((await harness.queries.view('shop')).readOnly).toEqual(['demo']);
+    }));
+
+  it('keeps two access changes and a pause that run together, none overwriting another', () =>
+    withActions(async (harness) => {
+      await harness.actions.createBacklog('ada', { ...NEW, repositories: ['web', 'server'] });
+      await Promise.all([
+        harness.actions.setRepositoryAccess('ada', 'shop', { repository: 'web', readOnly: true }),
+        harness.actions.setRepositoryAccess('ada', 'shop', { repository: 'server', readOnly: true }),
+        harness.actions.pause('ada', 'shop'),
+      ]);
+      expect([...(await harness.queries.view('shop')).readOnly].sort()).toEqual(['server', 'web']);
+      expect((await harness.queries.list()).find((backlog) => backlog.name === 'shop')?.paused).toBe(true);
+    }));
+
+  it('stores a repository added read only as read only, a plain add as written, and changes nothing for one in scope', () =>
+    withActions(async (harness) => {
+      await harness.actions.createBacklog('ada', NEW);
+      await harness.actions.addRepository('ada', 'shop', { repository: 'acme/demo', readOnly: true });
+      await harness.actions.addRepository('ada', 'shop', { repository: 'server' });
+      expect((await harness.queries.view('shop')).readOnly).toEqual(['demo']);
+      const again = await harness.actions.addRepository('ada', 'shop', { repository: 'acme/demo', readOnly: false });
+      expect(again.own).toBeUndefined();
+      expect((await harness.queries.view('shop')).readOnly).toEqual(['demo']);
+    }));
+
+  it('lets the owner set a repository read only and back, one event per change, and the answer carries the value', () =>
+    withActions(async (harness) => {
+      await harness.actions.createBacklog('ada', { ...NEW, repositories: ['web', 'server'] });
+      const on = await harness.actions.setRepositoryAccess('ada', 'shop', { repository: 'server', readOnly: true });
+      expect(on.own?.readOnly).toEqual(['server']);
+      expect((await harness.queries.view('shop')).readOnly).toEqual(['server']);
+      const same = await harness.actions.setRepositoryAccess('ada', 'shop', { repository: 'server', readOnly: true });
+      expect(same.own).toBeUndefined();
+      const off = await harness.actions.setRepositoryAccess('ada', 'shop', { repository: 'server', readOnly: false });
+      expect(off.own?.readOnly).toEqual([]);
+      expect((await harness.queries.view('shop')).readOnly).toEqual([]);
+      const events = (await harness.actionEvents('shop')).filter(
+        (event) => event.facts.action === 'set repository access',
+      );
+      expect(events.map((event) => event.facts.access)).toEqual(['read only', 'written']);
+    }));
+
+  it('refuses another person and a repository outside the backlog, and writes nothing', () =>
+    withActions(async (harness) => {
+      await harness.actions.createBacklog('ada', NEW);
+      await expect(
+        harness.actions.setRepositoryAccess('bob', 'shop', { repository: 'web', readOnly: true }),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        harness.actions.setRepositoryAccess('ada', 'shop', { repository: 'server', readOnly: true }),
+      ).rejects.toThrow('server is not a repository of shop');
+      expect((await harness.queries.view('shop')).readOnly).toEqual([]);
+      expect((await harness.actionEvents('shop')).some((event) => event.facts.action === 'set repository access')).toBe(
+        false,
+      );
+    }));
+
+  it('takes a task with one written repository beside a read only one, and refuses one that names only read only work', () =>
+    withActions(async (harness) => {
+      await harness.actions.createBacklog('ada', {
+        ...NEW,
+        repositories: ['web', 'acme/demo'],
+        readOnly: ['acme/demo'],
+      });
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Part', goal: 'Goal' });
+      const mixed = { title: 'T', description: 'D', milestone: 1, repositories: ['web', 'demo'], files: ['web/a.ts'] };
+      await harness.actions.addTasks('ada', 'shop', [{ id: 'mixed', ...mixed }]);
+      await expect(
+        harness.actions.addTasks('ada', 'shop', [{ id: 'locked', ...mixed, repositories: ['demo'], files: ['a.ts'] }]),
+      ).rejects.toThrow('locked needs a repository that is not read only');
+      await expect(
+        harness.actions.addTasks('ada', 'shop', [{ id: 'file', ...mixed, files: ['demo/src/a.ts'] }]),
+      ).rejects.toThrow('file: demo/src/a.ts is in demo, which is read only');
+      await expect(
+        harness.actions.addTasks('ada', 'shop', [{ id: 'fix', ...mixed, fixesMain: 'demo' }]),
+      ).rejects.toThrow('fix: demo is read only');
     }));
 
   it('refuses a picked repository that cannot be cloned with the reason, passes a host outage on, and writes nothing', () =>

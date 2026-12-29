@@ -5,6 +5,7 @@ import {
   checkNotSettled,
   checkNotStartedForChange,
   checkNotStartedForDelete,
+  checkRunnable,
   checkSlug,
   checkTasks,
   isStarted,
@@ -15,9 +16,12 @@ import {
 
 const SCOPE: TaskScope = {
   repositories: ['web', 'server'],
+  readOnly: [],
   refs: ['M1.R1'],
   others: [{ slug: 'base', depends: [] }],
 };
+
+const LOCKED: TaskScope = { ...SCOPE, readOnly: ['server'] };
 
 function task(overrides: Partial<CheckedTask> = {}): CheckedTask {
   return {
@@ -27,6 +31,7 @@ function task(overrides: Partial<CheckedTask> = {}): CheckedTask {
     depends: [],
     fixesMain: null,
     tunesChecks: null,
+    files: [],
     ...overrides,
   };
 }
@@ -92,6 +97,38 @@ describe('task rules', () => {
     expect(() => checkTasks([task({ tunesChecks: 'server' })], SCOPE)).toThrow('not one of its repositories');
   });
 
+  it('refuses a task whose repositories are all read only, and takes one written repository beside them', () => {
+    expect(() => checkTasks([task({ repositories: ['server'] })], LOCKED)).toThrow(
+      'one needs a repository that is not read only',
+    );
+    expect(() => checkTasks([task({ repositories: ['web', 'server'] })], LOCKED)).not.toThrow();
+    expect(() =>
+      checkRunnable({ ...task({ repositories: ['server'] }), milestoneId: 3, runNow: false }, ['server']),
+    ).toThrow('one needs a repository that is not read only');
+    expect(() =>
+      checkRunnable({ ...task({ repositories: ['web'] }), milestoneId: 3, runNow: false }, ['server']),
+    ).not.toThrow();
+  });
+
+  it('refuses a fixes_main or tunes_checks repository that is read only', () => {
+    const both = ['web', 'server'];
+    expect(() => checkTasks([task({ repositories: both, fixesMain: 'server' })], LOCKED)).toThrow(
+      'one: server is read only',
+    );
+    expect(() => checkTasks([task({ repositories: both, tunesChecks: 'server' })], LOCKED)).toThrow(
+      'one: server is read only',
+    );
+    expect(() => checkTasks([task({ repositories: both, fixesMain: 'web' })], LOCKED)).not.toThrow();
+  });
+
+  it('refuses a file that its prefix names in a read only repository, and not a file with no prefix', () => {
+    const both = ['web', 'server'];
+    expect(() => checkTasks([task({ repositories: both, files: ['server/src/a.ts'] })], LOCKED)).toThrow(
+      'one: server/src/a.ts is in server, which is read only',
+    );
+    expect(() => checkTasks([task({ repositories: both, files: ['web/a.ts', 'shared.ts'] })], LOCKED)).not.toThrow();
+  });
+
   it('says a task has started when it has a run key, and where its changes go', () => {
     expect(isStarted({ runKey: 'one-1' })).toBe(true);
     expect(isStarted({ runKey: null })).toBe(false);
@@ -106,7 +143,7 @@ describe('task rules', () => {
 });
 
 describe('task rules through requirements', () => {
-  const scope: TaskScope = { repositories: ['web'], refs: ['M1.R1', 'M1.R2'], others: [] };
+  const scope: TaskScope = { repositories: ['web'], readOnly: [], refs: ['M1.R1', 'M1.R2'], others: [] };
   const a = task({ slug: 'a', covers: ['M1.R1'], depends: ['M1.R2'] });
   const b = task({ slug: 'b', covers: ['M1.R2'], depends: ['M1.R1'] });
 
