@@ -13,7 +13,7 @@ import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { root } from '../../../history/files/run-paths';
 import { RemoteRepositories } from '../../../steps/prepare/remote-repositories.service';
 import { emptyChange } from '../../../live/change';
-import { BacklogActionSupport, outcome } from './action-support';
+import { BacklogActionSupport, outcome, type Outcome, type PlannerContext } from './action-support';
 import { clonePicked } from '../clones';
 import { BacklogQueries } from '../queries';
 import { checkRepositories } from '../scheduling/rules';
@@ -80,25 +80,34 @@ export class BacklogScopeActions {
   }
 
   /** The owner's change of a repository's access: a repository of the backlog, and a value that differs, writes one change. */
-  async setRepositoryAccess(actor: string | null, name: string, body: RepositoryAccessBody): Promise<BacklogItemsPart> {
-    const { who, backlog } = await this.support.owned(actor, name);
+  async setRepositoryAccess<Context extends PlannerContext | undefined = undefined>(
+    actor: string | null,
+    name: string,
+    body: RepositoryAccessBody,
+    context?: Context,
+  ): Promise<Outcome<Context>> {
+    const { who, backlog } = await this.support.owned(actor, name, context);
     const { repository, readOnly } = body;
     if (!backlog.repositories.includes(repository)) {
       throw new BadRequestException(`${repository} is not a repository of ${name}`);
     }
-    if (backlog.readOnly.includes(repository) === readOnly) return this.queries.itemsPart(emptyChange(name));
-    const change = await this.support.change(undefined, name, async (writers) => {
+    if (backlog.readOnly.includes(repository) === readOnly) return outcome(this.queries, emptyChange(name), context);
+    const change = await this.support.change(context, name, async (writers) => {
       // The write is built on the locked row, so another change written meanwhile is kept, and an equal value writes nothing.
       const current = await this.support.locked(writers, name);
       if (current.readOnly.includes(repository) === readOnly) return;
       const others = current.readOnly.filter((other) => other !== repository);
       await writers.saveBacklog({ ...current, readOnly: readOnly ? [...others, repository] : others });
-      await this.support.record(writers, current.id as number, who, 'set repository access', {
-        repository,
-        access: readOnly ? 'read only' : 'written',
-      });
+      await this.support.record(
+        writers,
+        current.id as number,
+        who,
+        'set repository access',
+        { repository, access: readOnly ? 'read only' : 'written' },
+        context,
+      );
     });
-    return outcome<undefined>(this.queries, change);
+    return outcome(this.queries, change, context);
   }
 
   private checkouts(): string[] {

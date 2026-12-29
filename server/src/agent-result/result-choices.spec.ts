@@ -22,6 +22,7 @@ const RECORDED = [
   '- dropItem needs: task (string); may also give: reason (string)',
   '- pause needs: nothing; may also give: reason (string)',
   '- unpause needs: nothing; may also give: reason (string)',
+  '- setRepositoryAccess needs: repository (string), readOnly (boolean); may also give: reason (string)',
   '- closeRequirement needs: id (string), evidence (string); may also give: reason (string)',
   '- answerRun needs: run (string), answers (array of object), source (one of "planner", "person"); may also give: personMessage (number), reason (string)',
   '- passQuestion needs: run (string), reason (string); may also give: question (string)',
@@ -32,7 +33,7 @@ const RECORDED = [
   '- skipTask needs: run (string), task (string); may also give: reason (string)',
   '- stop needs: run (string); may also give: reason (string)',
   '- offerRun needs: nothing; may also give: milestone (number), task (string), reason (string)',
-  '- actions[].action (one of "proposeMilestone", "acceptMilestone", "deleteMilestone", "addRequirements", "recordDecision", "addTasks", "changeTask", "deleteTask", "skipBacklogTask", "addItem", "moveItem", "dropItem", "pause", "unpause", "closeRequirement", "answerRun", "passQuestion", "planChat", "resume", "replay", "rebase", "skipTask", "stop", "offerRun", required): The action to take; the fields it needs are listed under it',
+  '- actions[].action (one of "proposeMilestone", "acceptMilestone", "deleteMilestone", "addRequirements", "recordDecision", "addTasks", "changeTask", "deleteTask", "skipBacklogTask", "addItem", "moveItem", "dropItem", "pause", "unpause", "setRepositoryAccess", "closeRequirement", "answerRun", "passQuestion", "planChat", "resume", "replay", "rebase", "skipTask", "stop", "offerRun", required): The action to take; the fields it needs are listed under it',
   '- actions[].reason (string, optional): One line that says why. For answerRun, passQuestion and recordDecision it is shown to the person as an info line; for answerRun it is also kept as a decision. passQuestion needs it',
   '- actions[].title (string, optional): The title',
   '- actions[].description (string, optional): The brief of the task',
@@ -76,6 +77,8 @@ const RECORDED = [
   '- actions[].message (string, optional): planChat: the message for the planner of the run',
   '- actions[].step (string, optional): replay: replay a run from a step with an instruction; the step to start from',
   '- actions[].instruction (string, optional): replay: what the step starts with, as a person writes it in Replay',
+  '- actions[].repository (string, optional): setRepositoryAccess: the repository of the backlog whose access it sets',
+  '- actions[].readOnly (boolean, optional): setRepositoryAccess: true marks the repository read only, false marks it written',
 ];
 
 const actionNames = (): string[] => {
@@ -85,7 +88,7 @@ const actionNames = (): string[] => {
 
 describe('choiceList for the backlog turn', () => {
   it('has one line for each of the actions the definition allows, in order', () => {
-    expect(actionNames()).toHaveLength(24);
+    expect(actionNames()).toHaveLength(25);
     expect(choiceLines.map((line) => line.split(' ')[1])).toEqual(actionNames());
   });
 
