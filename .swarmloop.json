@@ -4,16 +4,10 @@
   "setup": "npm ci --prefix server && npm ci --prefix dashboard && bash scripts/ci-tools.sh lint",
   "checks": [
     {
-      "run": "npm run typecheck --prefix server",
-      "name": "server types",
+      "run": "node scripts/run-each.mjs 'npm run typecheck --prefix server' 'npm run typecheck --prefix dashboard'",
+      "name": "types",
       "cores": 1,
-      "paths": ["server/"]
-    },
-    {
-      "run": "npm run typecheck --prefix dashboard",
-      "name": "dashboard types",
-      "cores": 1,
-      "paths": ["dashboard/", "server/src/contract", "package.json", "package-lock.json", "scripts/ci-tools.sh"]
+      "paths": ["server/", "dashboard/", "package.json", "package-lock.json", "scripts/ci-tools.sh"]
     },
     {
       "run": "bash scripts/lint-changed.sh origin/main",
@@ -26,12 +20,12 @@
       "cores": 1
     },
     {
-      "run": "node_modules/.bin/knip --include files,exports,types",
-      "name": "knip",
+      "run": "node scripts/run-each.mjs 'node_modules/.bin/knip --include files,exports,types' 'node --test scripts/architecture-files.test.mjs scripts/check-structure.test.mjs scripts/folder-structure.test.mjs scripts/root-structure.test.mjs scripts/doc-sentences.test.mjs scripts/skill-copies.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs && node scripts/check-structure.mjs' 'node scripts/check-worktree.mjs'",
+      "name": "lint and structure",
       "cores": 1
     },
     {
-      "run": "node --test scripts/ci-tools.test.mjs scripts/check-installed.test.mjs scripts/lint-run-state.test.mjs scripts/lint-run-write.test.mjs scripts/lint-browser-settled.test.mjs scripts/lint-a11y-disable.test.mjs scripts/lint-door-rules.test.mjs scripts/lint-host-door.test.mjs scripts/lint-state-door.test.mjs scripts/lint-git-process.test.mjs scripts/lint-sync-directory.test.mjs scripts/lint-layers.test.mjs scripts/dependency-audit.test.mjs scripts/lint-test-imports.test.mjs scripts/lint-spec-rules.test.mjs scripts/complexity-baseline.test.mjs scripts/changed-files.test.mjs scripts/autofix.test.mjs scripts/slowest-files.test.mjs scripts/update-command.test.mjs scripts/check-cli-launches.test.mjs docker/egress/proxy.test.mjs docker/server/build-version.test.mjs",
+      "run": "node --test scripts/ci-tools.test.mjs scripts/check-installed.test.mjs scripts/lint-run-state.test.mjs scripts/lint-run-write.test.mjs scripts/lint-browser-settled.test.mjs scripts/lint-a11y-disable.test.mjs scripts/lint-door-rules.test.mjs scripts/lint-host-door.test.mjs scripts/lint-state-door.test.mjs scripts/lint-git-process.test.mjs scripts/lint-sync-directory.test.mjs scripts/lint-layers.test.mjs scripts/dependency-audit.test.mjs scripts/lint-test-imports.test.mjs scripts/lint-spec-rules.test.mjs scripts/complexity-baseline.test.mjs scripts/changed-files.test.mjs scripts/autofix.test.mjs scripts/slowest-files.test.mjs scripts/update-command.test.mjs scripts/check-cli-launches.test.mjs scripts/run-each.test.mjs docker/egress/proxy.test.mjs docker/server/build-version.test.mjs",
       "name": "script tests",
       "cores": 2,
       "paths": [
@@ -49,21 +43,11 @@
       ]
     },
     {
-      "run": "node --test scripts/architecture-files.test.mjs scripts/check-structure.test.mjs scripts/folder-structure.test.mjs scripts/root-structure.test.mjs scripts/doc-sentences.test.mjs scripts/skill-copies.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs && node scripts/check-structure.mjs",
-      "name": "structure",
-      "cores": 1
-    },
-    {
-      "run": "node scripts/check-worktree.mjs",
-      "name": "worktree lint",
-      "cores": 1
-    },
-    {
-      "run": "npm run test:browser --prefix dashboard",
+      "run": "npm run test:browser --prefix dashboard -- --workers=3",
       "name": "dashboard browser",
-      "cores": 2,
+      "cores": 1,
       "paths": ["dashboard/", "server/src/contract"],
-      "browserCores": 2,
+      "browserCores": 3,
       "browser": true,
       "artifacts": "dashboard/test-results/"
     }
