@@ -20,6 +20,7 @@ import { ARTIFACTS } from '../contract/artifacts';
 import { lateInput } from '../agent-step';
 import { latestChange, renderImplementation } from '../implement/state/record';
 import { worktreesFingerprint } from '../shared/visits/gate';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { jumpBackToReview } from '../shared/review-rounds/back-to-review';
 import { RunReport } from '../shared/reports/run-report';
 import { StaleReview } from '../shared/review-rounds/stale-review';
@@ -62,6 +63,7 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
     private readonly template: MergeRequestTemplate,
     private readonly refusal: GitRefusal,
     private readonly checkouts: CheckoutRepository,
+    private readonly access: RepositoryAccess,
   ) {
     super(kernel);
   }
@@ -101,11 +103,12 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
       client,
       learned,
     );
-    // The review judged every repository of the run, so its gate is checked against all of them, read ones too.
+    // The review judges the written repositories of the run: its gate is checked against those, not the read-only copies.
+    const written = await this.access.written(opened.run, repos);
     const built = await this.summary(
       ctx,
       phases,
-      repos.map((name) => worktreePath(root(this.config), key, name)),
+      written.map((name) => worktreePath(root(this.config), key, name)),
     );
     if ('route' in built) {
       return built;

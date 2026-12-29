@@ -18,7 +18,8 @@ import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { storeOrigins } from '../../testing/stored-origins.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
-import { stampStored } from '../shared/visits/gate.spec-helpers';
+import { markReadOnly, stampStored } from '../shared/visits/gate.spec-helpers';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
@@ -67,26 +68,7 @@ describe('merge-request step golden traces', () => {
     await storeOrigins(app, root);
     await seed(app, options.implementation !== false, options.report === true);
     const documents = recordingDocuments(app.get(DocumentRepository));
-    const kernel = new StepKernel(
-      app.get(RunRepository),
-      documents,
-      app.get(VisitRepository),
-      app.get(FlowRepository),
-      app.get(Clock),
-      app.get(AppConfig),
-      app.get(StepEventLog),
-    );
-    const step = new MergeRequestStep(
-      kernel,
-      app.get(CodeHostRegistry),
-      new RunStop(),
-      app.get(RunReport),
-      app.get(StaleReview),
-      app.get(RunNames),
-      app.get(MergeRequestTemplate),
-      app.get(GitRefusal),
-      app.get(CheckoutRepository),
-    );
+    const step = stepFor(app, documents);
     const result = await step.execute(KEY);
     expectGolden(`merge-request.${name}`, {
       result: { exitCode: result.exitCode, message: result.message },
@@ -108,6 +90,28 @@ describe('merge-request step golden traces', () => {
 
   it('creates the merge request', async () => {
     await trace('created', { ahead: true, report: true });
+  });
+
+  it('opens the merge request when a read-only repository changed after the review', async () => {
+    featureTree(root, true);
+    await storeOrigins(app, root);
+    await seed(app, true, false);
+    const documents = app.get(DocumentRepository);
+    const run = (await app.get(RunRepository).findRun(KEY))!;
+    const legacy = join(root, 'worktrees', KEY, 'legacy');
+    mkdirSync(legacy, { recursive: true });
+    runGit(legacy, ['init', '-q', '-b', 'main']);
+    writeFileSync(join(legacy, 'notes.txt'), 'legacy\n');
+    runGit(legacy, ['add', '.']);
+    runGit(legacy, ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'legacy']);
+    await documents.putDocument(run, 'repos', 'demo\nlegacy\n');
+    await documents.putDocument(run, 'delivery', 'demo published\nlegacy read\n');
+    await markReadOnly(app, KEY, ['legacy']);
+    writeFileSync(join(legacy, 'notes.txt'), 'edited\n');
+
+    await stepFor(app, documents).execute(KEY);
+
+    expect(host.openMergeRequest).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the stored report text as the body for a legacy result', async () => {
@@ -143,6 +147,31 @@ async function boot(root: string) {
   return Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   }).compile();
+}
+
+/** The merge request step of the app, writing its documents through `documents`. */
+function stepFor(app: Awaited<ReturnType<typeof boot>>, documents: DocumentRepository): MergeRequestStep {
+  const kernel = new StepKernel(
+    app.get(RunRepository),
+    documents,
+    app.get(VisitRepository),
+    app.get(FlowRepository),
+    app.get(Clock),
+    app.get(AppConfig),
+    app.get(StepEventLog),
+  );
+  return new MergeRequestStep(
+    kernel,
+    app.get(CodeHostRegistry),
+    new RunStop(),
+    app.get(RunReport),
+    app.get(StaleReview),
+    app.get(RunNames),
+    app.get(MergeRequestTemplate),
+    app.get(GitRefusal),
+    app.get(CheckoutRepository),
+    app.get(RepositoryAccess),
+  );
 }
 
 async function seed(app: Awaited<ReturnType<typeof boot>>, implementation: boolean, report: boolean): Promise<void> {
