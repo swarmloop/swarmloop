@@ -136,7 +136,7 @@ describe('command recovery after a restart', () => {
     const app = await seededBoot(root, {
       startDetached: jest.fn(),
       replay: jest.fn(async (_key, _name, _prompt, _start, before) => {
-        await before?.();
+        await before?.(() => false);
         return { kind: 'started' };
       }),
     });

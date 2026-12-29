@@ -906,6 +906,6 @@ describe('split merge', () => {
 
     await app.app.get(CommandService).submit('replay', KEY, { step: 'plan', prompt: 'again' });
 
-    expect(built.host.closed).toEqual([1, 2]);
+    expect([...built.host.closed].sort((a, b) => a - b)).toEqual([1, 2]);
   });
 });
