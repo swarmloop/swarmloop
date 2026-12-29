@@ -151,7 +151,14 @@ export class BacklogLiveParts {
     );
     const items: BacklogItemsPart = {
       ...(change.own
-        ? { own: { repositories: backlog.repositories, mergeMode: backlog.mergeMode, paused: backlog.paused } }
+        ? {
+            own: {
+              repositories: backlog.repositories,
+              readOnly: backlog.readOnly,
+              mergeMode: backlog.mergeMode,
+              paused: backlog.paused,
+            },
+          }
         : {}),
       tasks: {
         changed: rows.map((task) => taskViewOf(task, sources)),

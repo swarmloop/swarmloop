@@ -16,6 +16,10 @@ export class BacklogEntity {
   @Column({ type: 'text' })
   repositories!: string;
 
+  /** The names of the read-only repositories, a JSON array; a name not in it is written. */
+  @Column({ name: 'read_only', type: 'text', default: '[]' })
+  readOnly!: string;
+
   @Column({ name: 'merge_mode', type: 'text' })
   mergeMode!: string;
 

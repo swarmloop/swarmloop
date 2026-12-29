@@ -133,7 +133,10 @@ export async function boot(
         inject: [DocumentRepository, AppConfig, RunRepository],
       },
       { provide: RunAuthor, useValue: { of: async () => null } },
-      { provide: RebasedPublisher, useValue: { publishRebased: async () => undefined } },
+      {
+        provide: RebasedPublisher,
+        useValue: { publishRebased: async () => undefined, written: async (_run: unknown, names: string[]) => names },
+      },
       MergeRequestDrafts,
       { provide: WorkspaceGuard, useValue: { ensureForRequest: async () => undefined } },
       { provide: RunRebaseEnvironment, useExisting: EnvironmentService },

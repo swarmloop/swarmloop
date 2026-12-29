@@ -120,7 +120,14 @@ export interface RepositoryState {
 
 /** Everything a planner turn knows, read from the database at the start of the turn; its repositories come from the turn's worktrees. */
 export interface TurnState {
-  backlog: { id: number; name: string; repositories: RepositoryState[]; mergeMode: MergeMode; paused: boolean };
+  backlog: {
+    id: number;
+    name: string;
+    repositories: RepositoryState[];
+    readOnly: string[];
+    mergeMode: MergeMode;
+    paused: boolean;
+  };
   active: MilestoneState | null;
   planned: MilestoneState[];
   /** The tasks that belong to no milestone. */
@@ -190,6 +197,7 @@ export class BacklogTurnState {
         id,
         name: backlog.name,
         repositories,
+        readOnly: backlog.readOnly,
         mergeMode: backlog.mergeMode,
         paused: backlog.paused,
       },

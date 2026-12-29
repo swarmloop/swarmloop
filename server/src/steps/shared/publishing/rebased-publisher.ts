@@ -23,6 +23,7 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import { StepKernel } from '../../step-kernel';
 import { stampGate, worktreesFingerprint } from '../visits/gate';
 import { hasWorkToMerge } from '../git-work/branch-work';
+import { RepositoryAccess } from '../git-work/repository-access';
 import { CheckoutRepository } from '../../../history/accounts/checkout.repository';
 import type { RunEntity } from '../../../history/entities';
 import type { RebaseHosts } from '../../../git/rebase/types';
@@ -47,7 +48,13 @@ export class RebasedPublisher {
     private readonly kernel: StepKernel,
     private readonly registry: CodeHostRegistry,
     private readonly checkouts: CheckoutRepository,
+    private readonly access: RepositoryAccess,
   ) {}
+
+  /** The names of a run's repositories that are written, not read only: the access reader decides. */
+  written(run: RunEntity, names: string[]): Promise<string[]> {
+    return this.access.written(run, names);
+  }
 
   /** The origin stored with the tree's checkout. Null when it has none. */
   async origin(tree: Tree): Promise<string | null> {
