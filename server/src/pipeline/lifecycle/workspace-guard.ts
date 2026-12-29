@@ -9,8 +9,8 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { git, GIT_LIMITS, gitDetail, gitUnrecorded } from '../../git/git';
 import { ignoredDirectories } from '../../git/ignored-entries';
 import { parseJournal, REBASE_JOURNAL, storedBase, unfinished } from '../../git/rebase';
+import { parseBranchNames } from '../../git/naming/stored-branch';
 import { repoNames } from '../../git/repo-names';
-import { withWorktree } from '../../git/worktree-lock';
 import { readOnce } from '../../core/runtime/concurrency/read-once';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -54,13 +54,21 @@ interface RunFacts {
   made: () => Promise<boolean>;
   /** The run's pipeline ref document: the commits of its branch. Null when it has none. */
   pipelineRef: () => Promise<string | null>;
+  /**
+   * The run's branch names document: one line per written repository the branch step gave a branch. Read once, and read
+   * again only after the pass stored a name, which changes it.
+   */
+  branchNames: () => Promise<string | null>;
+  /** Drops the names document read so far, after a store of this pass changed it. */
+  forgetBranchNames: () => void;
 }
 
 /**
  * Brings the worktrees of a run back before anything mounts them: a worktree that retention removed is added again
  * on the run's branch, one whose registration the host pruned is added fresh with its files copied back. A read-only
- * repository comes back detached on main; a written one left detached is put back on the run's branch. A run whose
- * worktrees are in place and on a branch costs no git call.
+ * repository comes back detached on main; a written one left detached is put back on the run's branch, and a written one
+ * that never had a branch is put on main and then on its new branch. A run whose worktrees are in place and on a branch
+ * costs no git call.
  */
 @Injectable()
 export class WorkspaceGuard {
@@ -87,10 +95,15 @@ export class WorkspaceGuard {
       return;
     }
     const hosts = await this.publisher.hostsFor(run);
+    let names: Promise<string | null> | null = null;
     const facts: RunFacts = {
       readOnly: readOnce(() => this.access.readOnly(run)),
       made: readOnce(() => this.branches.made(run.id)),
       pipelineRef: readOnce(() => this.documents.latestBody(run.key, ARTIFACTS.pipelineRef.kind)),
+      branchNames: () => (names ??= this.documents.latestBody(run.key, ARTIFACTS.branchNames.kind)),
+      forgetBranchNames: () => {
+        names = null;
+      },
     };
     for (const name of validNames(body)) {
       await this.ensureRepo(run, name, removed, hosts, facts);
@@ -139,13 +152,19 @@ export class WorkspaceGuard {
     }
     await this.checkouts.assertGit(checkout);
     if ((await facts.readOnly()).includes(name)) {
-      return this.restoreReadOnly(run, checkout, worktree, present, hosts);
+      return this.restoreOnMain(run, checkout, worktree, present, hosts);
     }
     await this.assertNoOpenRebase(run, name);
-    const branch = await this.branches.branchFor(run, name);
+    const branch = await this.branches.branchFor(run, name, await facts.branchNames());
     const refs = parsePipelineRefs((await facts.pipelineRef()) ?? '');
     const project = await originProject(this.origins, name);
     const sha = refs.find((ref) => ref.project === project)?.sha || null;
+    const keeps = present && !leftoverOnly(worktree);
+    if (await this.neverBranched(name, keeps, sha, facts)) {
+      await this.restoreOnMain(run, checkout, worktree, present, hosts);
+      await this.putOnBranch(run, name, false, facts);
+      return;
+    }
     const base = await baseOf(this.origins, join(root(this.config), 'worktrees'), checkout, branch, sha, hosts);
     if (!base) {
       if (removed) {
@@ -158,7 +177,7 @@ export class WorkspaceGuard {
       }
       return;
     }
-    if (present && !leftoverOnly(worktree)) {
+    if (keeps) {
       await this.restoreFiles(run, checkout, worktree, base, branch);
     } else {
       rmSync(worktree, { recursive: true, force: true });
@@ -172,10 +191,12 @@ export class WorkspaceGuard {
   }
 
   /**
-   * A read-only repository stands detached on origin's main or master, from a fetch that may fail (the error propagates).
-   * Its files are kept when only the registration was pruned. No branch, no rebase check, no lost workspace.
+   * A repository that stands on main stands detached on origin's main or master, from a fetch that may fail (the error
+   * propagates). Its files are kept when only the registration was pruned. Its base tip is recorded, as prepare records
+   * it, and it is recorded as read only: a written one is then put on its branch by the branch checkout, which discards
+   * this copy's throwaway changes first.
    */
-  private async restoreReadOnly(
+  private async restoreOnMain(
     run: RunEntity,
     checkout: Checkout,
     worktree: string,
@@ -197,14 +218,27 @@ export class WorkspaceGuard {
       rmSync(worktree, { recursive: true, force: true });
       await this.add(run, checkout, worktree, base);
     }
+    await this.checkouts.recordTip(run.key, checkout.name, worktree);
     await this.checkouts.recordScratch(worktree, true);
     await this.markSetupStale(run, checkout.name);
   }
 
   /**
-   * A written copy that a read-only stay left detached goes back to the run's branch, once the branch step made it.
-   * Only a copy that swarmloop recorded as read only is discarded, so a copy a person detached is never touched; its
-   * ignored files stay. A copy in an unfinished rebase, or one of a read-only repository, is left.
+   * A written repository that the branch step never gave a branch, with no files left and no published commit: the run
+   * never made a branch for it. Only the branch step being done and the name missing from `branch_names` say so.
+   */
+  private async neverBranched(name: string, keeps: boolean, sha: string | null, facts: RunFacts): Promise<boolean> {
+    if (keeps || sha !== null || !(await facts.made())) {
+      return false;
+    }
+    return !parseBranchNames(await facts.branchNames()).has(name);
+  }
+
+  /**
+   * A written copy that a read-only stay left detached goes back to the run's branch, once the branch step made it. The
+   * branch checkout discards its throwaway changes, but only for a copy swarmloop recorded as read only, so a copy a
+   * person detached is never touched; its ignored files stay. A copy in an unfinished rebase, or one of a read-only
+   * repository, is left. The record stays until the switch worked, so a failed switch is retried by the next pass.
    */
   private async reattach(run: RunEntity, name: string, worktree: string, facts: RunFacts): Promise<void> {
     const gitDir = detachedGitDir(worktree);
@@ -214,12 +248,19 @@ export class WorkspaceGuard {
     if ((await facts.readOnly()).includes(name) || !(await facts.made())) {
       return;
     }
-    await withWorktree(worktree, async () => {
-      await git(['-C', worktree, 'reset', '--hard'], undefined, { timeoutMs: GIT_LIMITS.worktree });
-      await git(['-C', worktree, 'clean', '-fd'], undefined, { timeoutMs: GIT_LIMITS.worktree });
-    });
-    await this.branches.ensure(run, name, (await facts.pipelineRef()) !== null);
-    rmSync(join(gitDir, SCRATCH_RECORD), { force: true });
+    await this.putOnBranch(run, name, (await facts.pipelineRef()) !== null, facts);
+  }
+
+  /**
+   * Puts a repository on its branch with the names document of this pass. A name the store adds changes the document, so
+   * the next repository of the pass reads it again.
+   */
+  private async putOnBranch(run: RunEntity, name: string, committed: boolean, facts: RunFacts): Promise<void> {
+    const names = await facts.branchNames();
+    await this.branches.ensure(run, name, committed, names);
+    if (!parseBranchNames(names).has(name)) {
+      facts.forgetBranchNames();
+    }
   }
 
   /** A worktree that is recreated does not carry a rebase on: the run is blocked as for a changed fingerprint. */

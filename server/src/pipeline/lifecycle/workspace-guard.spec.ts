@@ -4,6 +4,7 @@ import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import type { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { parseBranchNames } from '../../git/naming/stored-branch';
 import { REBASE_JOURNAL } from '../../git/rebase';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { NOW } from '../../history/backlog/backlog.repository.spec-helpers';
@@ -69,6 +70,15 @@ function leftDetached(world: World): void {
   writeFileSync(join(world.worktree, '.env'), 'TOKEN=1\n');
   writeFileSync(join(world.worktree, 'scratch.txt'), 'new\n');
   writeFileSync(join(world.worktree, 'feature.txt'), 'edited\n');
+}
+
+/** The run's branch is gone everywhere, and no commit was published: the branch step made it, and nothing is left of it. */
+async function branchGone(world: World): Promise<void> {
+  await clean(world);
+  git(world.clone, ['branch', '-D', world.branch]);
+  git(world.remote, ['branch', '-D', world.branch]);
+  await world.app.get(DocumentRepository).putDocument(await freshRun(world), 'pipeline_ref', '');
+  await branchStepDone(world);
 }
 
 /** What a host's prune leaves: the registration is gone and the files are where they were. */
@@ -378,6 +388,22 @@ describe('WorkspaceGuard', () => {
     expect(readFileSync(join(world.worktree, '.env'), 'utf8')).toBe('TOKEN=1\n');
   });
 
+  it('keeps the record of a written copy whose switch failed, and puts it on the branch on the next pass', async () => {
+    world = await makeWorld('PROJ-27');
+    leftDetached(world);
+    await world.app.get(CheckoutService).recordScratch(world.worktree, true);
+    await branchStepDone(world);
+    git(world.clone, ['checkout', world.branch]);
+
+    await expect(ensure(world)).rejects.toThrow('branch failed');
+    expect(existsSync(join(world.worktree, 'scratch.txt'))).toBe(false);
+
+    git(world.clone, ['checkout', 'main']);
+    await ensure(world);
+
+    expect(git(world.worktree, ['branch', '--show-current'])).toBe(world.branch);
+  });
+
   it('leaves a detached written copy as it is before the branch step is done, and during a rebase', async () => {
     world = await makeWorld('PROJ-23');
     leftDetached(world);
@@ -421,6 +447,37 @@ describe('WorkspaceGuard', () => {
 
     expect(git(world.worktree, ['branch', '--show-current'])).toBe('');
     expect(existsSync(join(world.worktree, 'scratch.txt'))).toBe(true);
+  });
+
+  it('puts a written repository the branch step never gave a branch on the run branch, from origin main', async () => {
+    world = await makeWorld('PROJ-28');
+    await branchGone(world);
+    git(world.clone, ['checkout', 'main']);
+    commitFile(world.clone, 'next.txt', 'next\n', 'next');
+    git(world.clone, ['push', 'origin', 'main']);
+
+    await ensure(world);
+
+    const newMain = git(world.remote, ['rev-parse', 'main']);
+    const stored = parseBranchNames(await world.app.get(DocumentRepository).latestBody('PROJ-28', 'branch_names'));
+    expect(git(world.worktree, ['branch', '--show-current'])).toBe(stored.get('demo'));
+    expect(git(world.worktree, ['rev-parse', 'HEAD'])).toBe(newMain);
+    expect((await freshRun(world)).baseTips?.demo).toBe(newMain);
+    expect((await freshRun(world)).workspace).toBeNull();
+  });
+
+  it('reports the workspace lost for a written repository whose branch the run made and that is gone', async () => {
+    world = await makeWorld('PROJ-29');
+    await branchGone(world);
+    await world.app
+      .get(DocumentRepository)
+      .putDocument(await freshRun(world), 'branch_names', `demo ${world.branch}\n`);
+
+    const error = await failure(world);
+
+    expect(error.code).toBe(ERROR_CODES.WORKSPACE_LOST);
+    expect(error.message).toContain('demo');
+    expect(existsSync(world.worktree)).toBe(false);
   });
 
   it('leaves a detached copy that swarmloop never recorded as read only, even after the branch step is done', async () => {

@@ -34,9 +34,13 @@ export class BranchCheckout {
     }
   }
 
-  /** The branch of a repository of the run, as stored when the branch step ran. */
-  branchFor(run: Pick<RunEntity, 'id' | 'key' | 'parentRunId' | 'taskId' | 'title'>, repo: string): Promise<string> {
-    return this.names.branch(run, repo);
+  /** The branch of a repository of the run, as stored when the branch step ran. `stored` is the names document, when read. */
+  branchFor(
+    run: Pick<RunEntity, 'id' | 'key' | 'parentRunId' | 'taskId' | 'title'>,
+    repo: string,
+    stored?: string | null,
+  ): Promise<string> {
+    return this.names.branch(run, repo, stored);
   }
 
   /** Whether the run's branch step is done: only then do its written repositories have a branch to join. */
@@ -45,23 +49,28 @@ export class BranchCheckout {
     return [...stats].reverse().find((stat) => stat.step === 'branch')?.status === 'done';
   }
 
-  /** Puts a repository added to the run on its branch, storing the name first when it has none. */
-  async ensure(run: RunEntity, repo: string, committed: boolean): Promise<void> {
-    const lines = await this.names.store(run, [repo], isEpic(run));
+  /**
+   * Puts a repository added to the run on its branch, storing the name first when it has none. `stored` is the names
+   * document, when the caller has read it, so the store does not read it again.
+   */
+  async ensure(run: RunEntity, repo: string, committed: boolean, stored?: string | null): Promise<void> {
+    const lines = await this.names.store(run, [repo], isEpic(run), undefined, stored);
     await this.checkout(run.key, repo, lines.get(repo) ?? '', committed);
   }
 
   /**
-   * Puts the worktree on the branch. A changed path the run did not write makes the switch refuse. The read-only record
-   * goes first: a copy on its way to a branch is never treated as one a person may have detached.
+   * Puts the worktree on the branch. A copy recorded as read only loses its throwaway changes first, and a changed path
+   * the run did not write makes the switch refuse. The read-only record goes only after the switch worked, so a failed
+   * switch leaves the copy for the guard to retry.
    */
   async checkout(key: string, repo: string, branch: string, committed: boolean): Promise<void> {
     const worktree = worktreePath(root(this.kernel.config), key, repo);
     if (!existsSync(worktree) || !statSync(worktree).isDirectory()) {
       throw new SwarmloopError(`${repo} is not a worktree`);
     }
-    await this.checkouts.recordScratch(worktree, false);
-    await withWorktree(worktree, () => this.switchTo(worktree, repo, branch, committed));
+    await withWorktree(worktree, () =>
+      this.checkouts.leaveScratch(worktree, () => this.switchTo(worktree, repo, branch, committed)),
+    );
   }
 
   private async switchTo(worktree: string, repo: string, branch: string, committed: boolean): Promise<void> {
