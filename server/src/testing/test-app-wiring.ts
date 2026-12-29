@@ -23,6 +23,7 @@ interface WiringOptions {
   realImplement?: boolean | 'all';
   realReview?: boolean;
   realHost?: boolean;
+  preparedHost?: boolean;
 }
 
 /** Fills the step registry: scripted steps first, then the real ones this app is set to run. */
@@ -35,7 +36,10 @@ export function wireSteps(
 ): void {
   for (const name of STEPS) {
     if (name === 'done') continue;
-    steps.set(name, new ScriptedStep(name, module.get(StepKernel), module.get(AGENT_RUNNER), codeHost));
+    steps.set(
+      name,
+      new ScriptedStep(name, module.get(StepKernel), module.get(AGENT_RUNNER), codeHost, options.preparedHost),
+    );
   }
 
   for (const name of options.realSteps ?? []) steps.set(name, realStep(module, name));

@@ -27,6 +27,11 @@ export class RunDrives {
     return this.inflight.has(key);
   }
 
+  /** The keys of the runs a drive holds now. */
+  keys(): string[] {
+    return [...this.inflight.keys()];
+  }
+
   /** Resolves when the key's drive leaves, at once when no drive holds the key. */
   left(key: string): Promise<void> {
     return this.inflight.get(key)?.left ?? Promise.resolve();
