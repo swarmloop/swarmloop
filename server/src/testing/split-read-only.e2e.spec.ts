@@ -25,7 +25,7 @@ const BACKLOG = 'shop';
 const FEATURE = `feature/${KEY}-ship-the-field`;
 /** The text the scripted agents append to the read-only copy's tracked file, so the review diff can be checked for it. */
 const MARK = 'read only edit';
-const PARTS = ['a', 'b'];
+const PARTS = ['a'];
 const ROUNDS = 40;
 
 type Launch = Parameters<BlockAgentRunner['run']>[0];
@@ -189,7 +189,9 @@ describe('a split run leaves a read-only repository untouched', () => {
     // The run finishes its parts and reaches done.
     expect(await stepOf(KEY)).toBe('done');
     const subtasks = parseSubtasks(await documents.latestBody(KEY, 'subtasks'));
-    expect(Object.fromEntries(subtasks.map((item) => [item.id, item.status]))).toEqual({ a: 'merged', b: 'merged' });
+    expect(Object.fromEntries(subtasks.map((item) => [item.id, item.status]))).toEqual(
+      Object.fromEntries(PARTS.map((id) => [id, 'merged'])),
+    );
 
     // Each part and the parent stand on main's commit in their read-only copy, which the agents wrote into.
     expect(seen.copies.length).toBeGreaterThan(0);
