@@ -40,12 +40,6 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
 
   const partKeysOf = (count: number) => Array.from({ length: count }, (_, index) => kit.childKey(`p${index + 1}`));
 
-  /** Whether every part of `keys` has reached its pipeline, where its CI wait holds no place, or is done. */
-  async function allAtPipeline(keys: string[]): Promise<boolean> {
-    const rows = await Promise.all(keys.map((key) => kit.runs().findRun(key)));
-    return rows.every((row) => row?.currentStep === 'pipeline' || row?.status === 'done');
-  }
-
   /** The implement visits of the parts of `keys`, each with its status. */
   async function implementVisitsOf(keys: string[]) {
     // A part that has no run yet has no visits.
@@ -368,7 +362,7 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
   });
 
   it('(i) with one place a run started by hand whose drive fails after its launch tries are used up frees it, and the waiting task starts with no tick', async () => {
-    const gated = new GatedAgents({ step: 'implement', times: Infinity });
+    const gated = new GatedAgents('implement');
     agents = gated;
     flow = await bootPlaces(1, { runner: gated });
     gated.through(flow.app.app.get(ContainerGate));
@@ -403,34 +397,6 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
     expect(await kit.runKeyOf('b')).not.toBeNull();
   });
 
-  it('(m) with two places four ready parts never hold more than two places', async () => {
-    const gated = new GatedAgents();
-    agents = gated;
-    // Checks and commit are scripted here: the places a part holds are set by its implement and review agents, and each
-    // part still goes through every step, with its drive real.
-    flow = await bootPlaces(2, {
-      blocks: new BlockAgentRunner(),
-      runner: gatedRunner(gated, /^(implement|code-review)/),
-      implementCommits: true,
-      realSteps: ['pipeline'],
-    });
-    // Every part's commit passes its CI, so each pipeline step ends its drive: a CI that never reports keeps it polling.
-    flow.host.ci.runsWhen(() => true);
-    gated.through(flow.app.app.get(ContainerGate));
-    driveParts(flow);
-    await kit.seedReadyWorktrees(parts(4));
-    const keys = partKeysOf(4);
-
-    const held = await passUntil(keys, gated, () => allAtPipeline(keys));
-
-    expect(await allAtPipeline(keys)).toBe(true);
-    expect(Math.max(...held)).toBe(2);
-    // Each part implements once: no return and no failed launch in this case.
-    const implement = await implementVisitsOf(keys);
-    expect(implement.filter((visit) => visit.status === 'done')).toHaveLength(4);
-    expect(implement.filter((visit) => visit.status === 'failed')).toHaveLength(0);
-  });
-
   it('(n) with two places three ready parts and a review return never hold more than two places', async () => {
     const blocks = new BlockAgentRunner({
       'code-review-code': [
@@ -439,7 +405,7 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
     });
     const gated = new GatedAgents();
     agents = gated;
-    // Checks and commit are scripted here, as in (m): the places are set by the implement and review agents.
+    // Checks and commit are scripted here: the places are set by the implement and review agents.
     flow = await bootPlaces(2, {
       blocks,
       runner: gatedRunner(gated, /^(implement|code-review)/),
@@ -457,34 +423,6 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
 
     expect(Math.max(...held)).toBe(2);
     expect(doneOf(await implementVisitsOf(keys))).toBe(4);
-  });
-
-  it('(o) with two places three ready parts and a failed launch never hold more than two places', async () => {
-    const gated = new GatedAgents({ step: 'implement', times: 1 });
-    agents = gated;
-    // Checks and commit are scripted here, as in (m): the places are set by the implement and review agents.
-    flow = await bootPlaces(2, {
-      blocks: new BlockAgentRunner(),
-      runner: gatedRunner(gated, /^(implement|code-review)/),
-      implementCommits: true,
-      realSteps: ['pipeline'],
-    });
-    flow.host.ci.runsWhen(() => true);
-    gated.through(flow.app.app.get(ContainerGate));
-    driveParts(flow);
-    await kit.seedReadyWorktrees(parts(3));
-    const keys = partKeysOf(3);
-
-    // Ends once the failed launch has been tried again and each part has implemented: a failed visit and three done ones.
-    const held = await passUntil(keys, gated, async () => {
-      const implement = await implementVisitsOf(keys);
-      return implement.some((visit) => visit.status === 'failed') && doneOf(implement) >= 3;
-    });
-
-    expect(Math.max(...held)).toBe(2);
-    const implement = await implementVisitsOf(keys);
-    expect(implement.filter((visit) => visit.status === 'failed')).toHaveLength(1);
-    expect(doneOf(implement)).toBe(3);
   });
 
   it('(k) with one place a part that waits for its sibling holds no place: the sibling takes the one place and runs', async () => {

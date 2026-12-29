@@ -19,8 +19,7 @@ const DIED = {
  * real `ContainerGate`, stays open until the spec lets it end, and gives the place back. A launch of a scripted step
  * names no run and is not an agent container. The peak is the most that ever ran at once; `waited` is every wait the
  * gate told. A launch answers nothing, so the real step reads its answer from the app's blocks, unless it dies: `failing`
- * names a step whose first `times` launches die when the spec ends them, after they held their place, and answer a
- * failed launch (`Infinity` for every launch).
+ * names a step whose launches all die when the spec ends them, after they held their place, and answer a failed launch.
  */
 export class GatedAgents implements FakeAgentRunner {
   peak = 0;
@@ -32,7 +31,7 @@ export class GatedAgents implements FakeAgentRunner {
   private readonly ends: (() => void)[] = [];
   private readonly opening: (() => void)[] = [];
 
-  constructor(private failing: { step: string; times: number } | null = null) {}
+  constructor(private readonly failing: string | null = null) {}
 
   /** The gate the app admits its containers through: `app.app.get(ContainerGate)`. */
   through(gate: ContainerGate): void {
@@ -53,7 +52,7 @@ export class GatedAgents implements FakeAgentRunner {
     this.steps.push(step);
     const runKey = (input as Partial<AgentRunInput>).runKey;
     if (!this.gate || !runKey) return undefined;
-    const dies = this.dies(step);
+    const dies = step === this.failing;
     // As AgentLaunch tells its owner: when the start waits, and once more when the spawn is over.
     const told: Promise<void>[] = [];
     const tell = (): void => {
@@ -76,13 +75,6 @@ export class GatedAgents implements FakeAgentRunner {
     this.running -= 1;
     release();
     return dies ? DIED : undefined;
-  }
-
-  /** Whether this launch of `step` is one of the failing ones, which uses up one of them. */
-  private dies(step: string): boolean {
-    if (this.failing?.step !== step || this.failing.times <= 0) return false;
-    this.failing.times -= 1;
-    return true;
   }
 
   /** Lets the agent that has run the longest end. False when none runs. */
