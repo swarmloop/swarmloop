@@ -38,6 +38,9 @@ interface LookPass extends Pick<EpicPlan, 'requirements' | 'keep'> {
   refused?: StartRefused;
 }
 
+/** The part of a look's state that one visit changes: a visit that drops a task spends its id for the visits after it. */
+type LookState = Pick<LookPass, 'contract' | 'tasks' | 'requirements' | 'keep'> & Pick<StarterState, 'spent'>;
+
 /** What the look reads and asks through. */
 interface MergeLookDeps {
   subtasks: SubtaskOps;
@@ -67,7 +70,12 @@ export class MergeLook {
     return this.unlooked(tasks, await this.stored(parent.key)).length > 0;
   }
 
-  async run(ctx: StepContext, tasks: Subtask[], contract: string, plan: EpicPlan): Promise<LookPass> {
+  async run(
+    ctx: StepContext,
+    tasks: Subtask[],
+    contract: string,
+    plan: EpicPlan & { spent: readonly string[] },
+  ): Promise<LookPass> {
     const { run, startedAt } = ctx.opened;
     const stored = await this.stored(run.key);
     const due = this.unlooked(tasks, stored);
@@ -79,7 +87,7 @@ export class MergeLook {
       due.map(async (task) => ({ task, child: await this.deps.subtasks.find(run, task.id) })),
     );
     const names = await this.deps.docs.namesOfRuns(found.flatMap(({ child }) => (child ? [child.key] : [])));
-    let current = { contract, tasks, requirements, keep };
+    let current: LookState = { contract, tasks, requirements, keep, spent: plan.spent };
     let limits: TaskLimits | undefined;
     for (const { task, child } of found) {
       const marks = child ? await this.deps.marks.subtaskMarks(child.key, task, names.get(child.key) ?? []) : [];
@@ -110,7 +118,7 @@ export class MergeLook {
     ctx: StepContext,
     merged: { task: Subtask; child: RunEntity | null; marks: string[]; limits?: TaskLimits },
     state: StarterState,
-  ): Promise<Pick<LookPass, 'contract' | 'tasks' | 'requirements' | 'keep'> | StartRefused | null> {
+  ): Promise<LookState | StartRefused | null> {
     const { conversation, subtasks } = this.deps;
     const { run, startedAt } = ctx.opened;
     const { task, child, marks, limits } = merged;
@@ -139,7 +147,7 @@ export class MergeLook {
     if ('refused' in visit) return visit.refused;
     const applied = applyStarterAnswer(state, visit.value as StarterAnswerResult, startedAt, source);
     await subtasks.recordRevisions(run, applied.changes, startedAt);
-    const { contract, tasks, requirements, keep } = applied;
-    return { contract, tasks, requirements, keep };
+    const { contract, tasks, requirements, keep, spent } = applied;
+    return { contract, tasks, requirements, keep, spent };
   }
 }

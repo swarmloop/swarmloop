@@ -32,6 +32,8 @@ interface GapState {
   requirements: Requirement[];
   keep: KeepLine[];
   docs: DocsLists;
+  /** The task ids of the epic's parts that have ended: the gap task takes none of them. */
+  spent: readonly string[];
 }
 
 /** What taking a gap did: the new contract and task list, the plan changes, and the question for whoever started the run. */
@@ -135,13 +137,20 @@ function gapTitle(ids: string[], state: GapState): string {
   return title.length > TITLE_LIMIT ? `${title.slice(0, TITLE_LIMIT - 1)}…` : title;
 }
 
+/** The first `gap-<n>` id that neither the list nor an ended part holds, counting from the gap tasks the list has. */
+function gapId(state: GapState): string {
+  const used = new Set([...state.tasks.map((task) => task.id), ...state.spent]);
+  let count = state.tasks.filter((task) => task.id.startsWith(GAP_PREFIX)).length + 1;
+  while (used.has(`${GAP_PREFIX}${count}`)) count += 1;
+  return `${GAP_PREFIX}${count}`;
+}
+
 function gapTask(gap: Gap, state: GapState): SplitTask {
   const ids = idsOf(gap.marks);
   const known = new Set(state.requirements.map((requirement) => requirement.id));
   const lines = gap.marks.map((mark) => `- ${mark.id} is ${mark.status}: ${mark.note}`);
-  const count = state.tasks.filter((task) => task.id.startsWith(GAP_PREFIX)).length;
   return {
-    id: `${GAP_PREFIX}${count + 1}`,
+    id: gapId(state),
     title: gapTitle(ids, state),
     description: [
       `The final requirements review marked these as not delivered:`,

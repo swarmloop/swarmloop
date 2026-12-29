@@ -120,7 +120,7 @@ describe('the fixture API', () => {
     expect(all.milestones).toEqual([]);
     expect(all.state).toEqual({ kind: 'moving' });
     expect(all.sinceMergeMs).toBe(153 * 60_000);
-    expect(all.main).toMatchObject({ repositories: 4, green: 4, red: [] });
+    expect(all.main).toMatchObject({ repositories: 4, red: [] });
     expect(all.working.count).toBe(4);
     expect(crm.working.runs).toHaveLength(4);
     expect(crm.working.count).toBe(4);

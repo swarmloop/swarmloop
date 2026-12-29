@@ -6,6 +6,7 @@ import { backlogLine } from '../../contract/backlog/backlog';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { save } from '../../testing/runs.spec-helpers';
+import { storeRun } from '../../testing/store-run.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { RunQueriesService } from './run-queries.service';
 
@@ -83,4 +84,28 @@ describe('run backlog label', () => {
       expect((await queries.flow('one-1')).backlog).toEqual({ name: 'swarmloop', milestone: 3, task: 'one' });
       expect(await queries.flow('plain-1')).not.toHaveProperty('backlog');
     }));
+
+  it("names a part's epic backlog on the part and no backlog of its own, and only a part of an epic with a backlog", () =>
+    withApp(async (app) => {
+      await seedTaskRun(app);
+      const runs = app.get(RunRepository);
+      await save(runs, 'one-1-a', 'implement', 'waiting');
+      await save(runs, 'plain-1-a', 'implement', 'waiting');
+      await asPartOf(runs, 'one-1-a', 'one-1');
+      await asPartOf(runs, 'plain-1-a', 'plain-1');
+      const queries = app.get(RunQueriesService);
+
+      expect(await queries.flow('one-1-a')).toMatchObject({ epicBacklog: 'swarmloop' });
+      expect(await queries.flow('one-1-a')).not.toHaveProperty('backlog');
+      expect(await queries.flow('one-1')).not.toHaveProperty('epicBacklog');
+      expect(await queries.flow('plain-1-a')).not.toHaveProperty('epicBacklog');
+      expect(await queries.flow('plain-1-a')).not.toHaveProperty('backlog');
+    }));
 });
+
+/** Makes the run `part` a subtask of the run `epic`. */
+async function asPartOf(runs: RunRepository, part: string, epic: string): Promise<void> {
+  const row = (await runs.findRun(part))!;
+  row.parentRunId = (await runs.findRun(epic))!.id;
+  await storeRun(runs, row);
+}

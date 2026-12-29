@@ -1,6 +1,10 @@
 import 'reflect-metadata';
 import { REASON, STOP_NOTE } from '../contract/states/run-state';
-import { writeRunState } from '../history/run-state';
+import { storedState, writeRunState } from '../history/run-state';
+import { RunQueriesService } from '../api/run-queries/run-queries.service';
+import { RunListRows } from '../api/run-queries/run-list/rows';
+import { OverviewService } from '../api/overview/overview.service';
+import { BacklogQueries } from '../pipeline/backlog/queries';
 import { ARTIFACTS } from '../steps/contract/artifacts';
 import { InputReader } from '../steps/contract/input-reader';
 import { StarterBriefing } from '../steps/shared/starters/starter-briefing';
@@ -201,5 +205,26 @@ describe('every turn of the planner of an epic with started parts', () => {
     await kit.flow().person('resume');
 
     expect((await kit.left()).tasks.map((task) => task.id)).toEqual(['a', 'z', 'b', 'c', 'd']);
+  });
+
+  it('skips a part the planner drops in a message, and the run list, the Backlogs page and the Overview count three parts', async () => {
+    await kit.boot(OWN, [answerOf(OWN, { dropTask: [{ id: 'b', reason: REASON_TEXT }] })]);
+
+    await kit.say('Drop b, it is not needed');
+
+    const app = kit.flow().app.app;
+    const { outcome, reason } = storedState((await kit.runs().findRun(kit.childKey('b')))!);
+    expect([outcome, reason?.message]).toEqual(['skipped', `skipped by its epic: ${REASON_TEXT}`]);
+    const total = (counts: Partial<Record<string, number>>) =>
+      Object.values(counts).reduce<number>((sum, n) => sum + (n ?? 0), 0);
+    const listed = (await app.get(RunQueriesService).list()).runs.find((run) => run.key === KEY)?.taskCounts ?? {};
+    expect(listed).not.toHaveProperty('skipped');
+    expect(total(listed)).toBe(3);
+    const backlog = await app.get(BacklogQueries).view('shop', 'all');
+    expect(backlog.tasks.find((task) => task.runKey === KEY)?.subtaskCounts?.total).toBe(3);
+    const { view } = await app.get(RunListRows).read();
+    const overview = await app.get(OverviewService).answer(view, 0);
+    const working = overview.scopes.flatMap((scope) => scope.working.runs).find((run) => run.key === KEY);
+    expect(working?.subtasks?.total).toBe(3);
   });
 });

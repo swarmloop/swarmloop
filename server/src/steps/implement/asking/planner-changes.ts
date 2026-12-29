@@ -53,6 +53,7 @@ export function withPending(
       tasks: applied.tasks,
       requirements: applied.requirements,
       keep: applied.keep,
+      spent: applied.spent,
     };
     done.push({ change, applied });
   }

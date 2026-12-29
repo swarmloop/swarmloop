@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTheme } from '@mui/material/styles';
 import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
 import { MilestoneHeading } from './heading';
@@ -44,12 +45,12 @@ describe('MilestoneHeading', () => {
     expect(screen.queryByText('Move the deals to the new CRM.')).not.toBeInTheDocument();
   });
 
-  it('shows moving, last merge and main green, with the figures bold', () => {
+  it('shows moving, last merge and no red main, with the figures bold', () => {
     const { container } = heading();
     expect(chipsOf(container)).toEqual([
       'All moving · nothing waits for you',
       'last merge 2 h 33 min ago',
-      'main green',
+      'no red main',
     ]);
     expect(screen.getByText('2 h 33 min').tagName).toBe('STRONG');
   });
@@ -60,23 +61,21 @@ describe('MilestoneHeading', () => {
       state: { kind: 'waits', count: 3 },
       lastMergeAt: null,
       sinceMergeMs: null,
-      main: { repositories: 4, red: ['api', 'web'], green: 2, unchecked: 0 },
+      main: { repositories: 4, red: ['api', 'web'] },
     };
     const { container } = heading(scope);
     expect(chipsOf(container)).toEqual(['3 waits for you', 'no merge yet', 'main red in api, web']);
   });
 
-  it('draws the main chip dot neutral when no main is checked, apart from green and red', () => {
-    const dotOf = (main: OverviewScope['main']): string => {
-      const { container, unmount } = heading({ ...inshop, main });
+  it('draws the main chip dot in success with no red main, and in error with a red one', () => {
+    const palette = createTheme().palette;
+    const mainDotOf = (main: OverviewScope['main']): HTMLElement => {
+      const { container } = heading({ ...inshop, main });
       const chip = Array.from(container.querySelectorAll('.MuiChip-root')).at(-1) as HTMLElement;
-      const color = getComputedStyle(chip.querySelector('span[aria-hidden]') as HTMLElement).backgroundColor;
-      unmount();
-      return color;
+      return chip.querySelector('span[aria-hidden]') as HTMLElement;
     };
-    const unchecked = dotOf({ repositories: 4, red: [], green: 0, unchecked: 4 });
-    expect(unchecked).not.toBe(dotOf({ repositories: 4, red: [], green: 4, unchecked: 0 }));
-    expect(unchecked).not.toBe(dotOf({ repositories: 4, red: ['api'], green: 3, unchecked: 0 }));
+    expect(mainDotOf({ repositories: 4, red: [] })).toHaveStyle({ backgroundColor: palette.success.main });
+    expect(mainDotOf({ repositories: 4, red: ['api'] })).toHaveStyle({ backgroundColor: palette.error.main });
   });
 
   it('names Backlog items with its one line, and no goal, while the items pill is picked', () => {
@@ -95,17 +94,17 @@ describe('MilestoneHeading', () => {
     expect(screen.queryByText('Move the deals to the new CRM.')).not.toBeInTheDocument();
   });
 
-  it('shows Blocked with why and main not checked yet', () => {
+  it('shows Blocked with why and no red main', () => {
     const scope: OverviewScope = {
       ...inshop,
       state: { kind: 'blocked', why: 'Docker is not reachable' },
-      main: { repositories: 4, red: [], green: 0, unchecked: 4 },
+      main: { repositories: 4, red: [] },
     };
     const { container } = heading(scope);
     expect(chipsOf(container)).toEqual([
       'Blocked · Docker is not reachable',
       'last merge 2 h 33 min ago',
-      'main not checked yet',
+      'no red main',
     ]);
   });
 });
