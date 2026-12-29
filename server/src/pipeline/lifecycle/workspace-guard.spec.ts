@@ -1,15 +1,21 @@
 import 'reflect-metadata';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import { DataSource } from 'typeorm';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import type { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { REBASE_JOURNAL } from '../../git/rebase';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { NOW } from '../../history/backlog/backlog.repository.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
+import { RunEntity } from '../../history/entities';
 import { storedState } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { HELD_ACTION } from '../../steps/contract/route';
 import { commitFile, git } from '../../steps/prepare/prepare.step.spec-helpers';
+import { CheckoutService } from '../../steps/shared/git-work/checkout.service';
 import { RunGuards } from './run-guards';
 import { WorkspaceGuard } from './workspace-guard';
 import { clean, freshRun, makeWorld, type World } from './workspace.spec-helpers';
@@ -18,6 +24,60 @@ const SETUP = JSON.stringify({ repo: 'demo', ref: 'abc', config: {}, setup: { co
 
 async function ensure(world: World): Promise<void> {
   await world.app.get(WorkspaceGuard).ensure(await freshRun(world));
+}
+
+/** Links the run to a backlog that marks `readOnly` repositories, as the run of a backlog task is linked. */
+async function linkBacklog(world: World, readOnly: string[]): Promise<void> {
+  const backlog = await world.app.get(BacklogRepository).saveBacklog({
+    name: 'swarmloop',
+    owner: 'ada',
+    repositories: ['demo'],
+    readOnly,
+    mergeMode: 'ok',
+    paused: false,
+    createdAt: NOW,
+  });
+  await world.app.get(DataSource).manager.update(RunEntity, { key: world.key }, { backlogId: backlog.id });
+}
+
+/** Records that the run's branch step is done, as the step does when it finishes. */
+async function branchStepDone(world: World): Promise<void> {
+  const now = new Date().toISOString();
+  await world.app.get(VisitRepository).finishVisit(await freshRun(world), {
+    step: 'branch',
+    model: null,
+    mode: null,
+    startedAt: now,
+    finishedAt: now,
+    durationMs: 0,
+    status: 'done',
+    exitCode: 0,
+    killReason: null,
+    tokensIn: 0,
+    tokensOut: 0,
+    usd: 0,
+    samples: [],
+    document: null,
+    resumed: false,
+  });
+}
+
+/** A copy a read-only stay left detached: its HEAD is off the branch, and it holds an ignored file and changes. */
+function leftDetached(world: World): void {
+  commitFile(world.worktree, '.gitignore', '.env\n', 'ignore');
+  git(world.worktree, ['checkout', '--detach']);
+  writeFileSync(join(world.worktree, '.env'), 'TOKEN=1\n');
+  writeFileSync(join(world.worktree, 'scratch.txt'), 'new\n');
+  writeFileSync(join(world.worktree, 'feature.txt'), 'edited\n');
+}
+
+/** What a host's prune leaves: the registration is gone and the files are where they were. */
+function prunedRegistration(world: World): void {
+  git(world.clone, ['worktree', 'unlock', world.worktree]);
+  git(world.clone, ['worktree', 'prune', '--expire', 'now']);
+  renameSync(world.worktree, `${world.worktree}-hold`);
+  git(world.clone, ['worktree', 'prune', '--expire', 'now']);
+  renameSync(`${world.worktree}-hold`, world.worktree);
 }
 
 async function failure(world: World): Promise<SwarmloopError> {
@@ -278,5 +338,99 @@ describe('WorkspaceGuard', () => {
     await world.app.get(WorkspaceGuard).ensure(fresh);
 
     expect(existsSync(join(world.swarm, 'worktrees', 'PROJ-13'))).toBe(false);
+  });
+
+  it('adds a removed read-only worktree back detached at main, with no branch and no lost workspace', async () => {
+    world = await makeWorld('PROJ-20');
+    await linkBacklog(world, ['demo']);
+    await clean(world);
+
+    await ensure(world);
+
+    expect(git(world.worktree, ['branch', '--show-current'])).toBe('');
+    expect(git(world.worktree, ['rev-parse', 'HEAD'])).toBe(git(world.remote, ['rev-parse', 'main']));
+  });
+
+  it('brings back a pruned read-only worktree detached, with its files kept', async () => {
+    world = await makeWorld('PROJ-21');
+    await linkBacklog(world, ['demo']);
+    writeFileSync(join(world.worktree, 'scratch.txt'), 'installed\n');
+    prunedRegistration(world);
+
+    await ensure(world);
+
+    expect(readFileSync(join(world.worktree, 'scratch.txt'), 'utf8')).toBe('installed\n');
+    expect(git(world.worktree, ['branch', '--show-current'])).toBe('');
+    expect(git(world.clone, ['worktree', 'list', '--porcelain'])).toContain(world.worktree);
+  });
+
+  it('puts a written copy left detached back on the run branch, clean, with ignored files kept', async () => {
+    world = await makeWorld('PROJ-22');
+    leftDetached(world);
+    await world.app.get(CheckoutService).recordScratch(world.worktree, true);
+    await branchStepDone(world);
+
+    await ensure(world);
+
+    expect(git(world.worktree, ['branch', '--show-current'])).toBe(world.branch);
+    expect(readFileSync(join(world.worktree, 'feature.txt'), 'utf8')).toBe('feature\n');
+    expect(existsSync(join(world.worktree, 'scratch.txt'))).toBe(false);
+    expect(readFileSync(join(world.worktree, '.env'), 'utf8')).toBe('TOKEN=1\n');
+  });
+
+  it('leaves a detached written copy as it is before the branch step is done, and during a rebase', async () => {
+    world = await makeWorld('PROJ-23');
+    leftDetached(world);
+    await world.app.get(CheckoutService).recordScratch(world.worktree, true);
+
+    await ensure(world);
+
+    expect(git(world.worktree, ['branch', '--show-current'])).toBe('');
+    expect(existsSync(join(world.worktree, 'scratch.txt'))).toBe(true);
+
+    await branchStepDone(world);
+    mkdirSync(join(git(world.worktree, ['rev-parse', '--absolute-git-dir']), 'rebase-merge'), { recursive: true });
+    await ensure(world);
+
+    expect(git(world.worktree, ['branch', '--show-current'])).toBe('');
+    expect(existsSync(join(world.worktree, 'scratch.txt'))).toBe(true);
+  });
+
+  it('leaves a detached read-only copy as it is, even after the branch step is done', async () => {
+    world = await makeWorld('PROJ-24');
+    await linkBacklog(world, ['demo']);
+    leftDetached(world);
+    await world.app.get(CheckoutService).recordScratch(world.worktree, true);
+    await branchStepDone(world);
+
+    await ensure(world);
+
+    expect(git(world.worktree, ['branch', '--show-current'])).toBe('');
+    expect(existsSync(join(world.worktree, 'scratch.txt'))).toBe(true);
+  });
+
+  it('leaves a copy alone once it is prepared as written, even if it stood as read only before', async () => {
+    world = await makeWorld('PROJ-26');
+    const checkouts = world.app.get(CheckoutService);
+    await checkouts.recordScratch(world.worktree, true);
+    await checkouts.recordScratch(world.worktree, false);
+    leftDetached(world);
+    await branchStepDone(world);
+
+    await ensure(world);
+
+    expect(git(world.worktree, ['branch', '--show-current'])).toBe('');
+    expect(existsSync(join(world.worktree, 'scratch.txt'))).toBe(true);
+  });
+
+  it('leaves a detached copy that swarmloop never recorded as read only, even after the branch step is done', async () => {
+    world = await makeWorld('PROJ-25');
+    leftDetached(world);
+    await branchStepDone(world);
+
+    await ensure(world);
+
+    expect(git(world.worktree, ['branch', '--show-current'])).toBe('');
+    expect(readFileSync(join(world.worktree, 'scratch.txt'), 'utf8')).toBe('new\n');
   });
 });

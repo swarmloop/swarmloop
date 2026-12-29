@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'fs';
 import { isAbsolute, join } from 'path';
 import { Injectable } from '@nestjs/common';
 import { root } from '../../../history/files/run-paths';
@@ -14,6 +14,10 @@ import { git as quietGit } from '../../../git/worktree-tree';
 import { assertRepoAllowed, CHECKOUT_NAME, resolveCheckoutPath } from '../../../config/agents/checkout-path';
 import { CheckoutRepository } from '../../../history/accounts/checkout.repository';
 import { StepKernel } from '../../step-kernel';
+import { RepositoryAccess } from './repository-access';
+
+/** The file in a copy's git dir that records it stood as read only, until a branch is put on it. */
+export const SCRATCH_RECORD = 'swarmloop-scratch';
 
 /** Puts the run's worktrees in place: one detached worktree per project, at the stored base. */
 @Injectable()
@@ -22,35 +26,51 @@ export class CheckoutService {
     private readonly kernel: StepKernel,
     private readonly registry: CodeHostRegistry,
     private readonly origins: CheckoutRepository,
+    private readonly access: RepositoryAccess,
   ) {}
 
+  /** Puts the names on detached worktrees; a read-only one stands on main. Returns the run's read-only names. */
   async ensureDetached(
-    run: { key: string; codeHost: string; startedBy?: string | null },
+    run: { id: number; parentRunId: number | null; key: string; codeHost: string; startedBy?: string | null },
     names: string[],
     prompt: string | null,
     replace: boolean,
-  ): Promise<void> {
+  ): Promise<string[]> {
+    const readOnly = await this.access.readOnly(run);
     const hosts: (CodeHostName | null)[] = [];
     for (const name of names) {
-      const located = await this.prepareCheckout(run.key, { name, path: '' }, prompt, run.startedBy, run.codeHost);
+      const located = await this.prepareCheckout(
+        run.key,
+        { name, path: '' },
+        prompt,
+        run.startedBy,
+        run.codeHost,
+        readOnly.includes(name),
+      );
       hosts.push(await this.classified(located));
     }
     assignCodeHost(run, hosts, replace);
+    return readOnly;
   }
 
+  /**
+   * Puts the worktree of a repository on its stored base. A `scratch` (read-only) copy starts from main, whatever the
+   * prompt names, and a dirty one is left as it is.
+   */
   async prepareCheckout(
     key: string,
     checkout: { name: string; path: string },
     prompt: string | null,
     startedBy?: string | null,
     codeHost?: string,
+    scratch = false,
   ): Promise<{ name: string; path: string }> {
     const { located, hosts } = await this.locate(checkout, startedBy, codeHost);
     const ref = await storedBase(
       located.path,
       located.name,
       await this.origins.originOf(located.name),
-      prompt,
+      scratch ? null : prompt,
       hosts,
       'prepare',
     );
@@ -58,7 +78,7 @@ export class CheckoutService {
     if (!existsSync(worktree)) {
       mkdirSync(join(root(this.kernel.config), 'worktrees', key), { recursive: true });
       await this.addWorktree(key, located, worktree, ref);
-      await this.recordTip(key, located.name, worktree);
+      await this.settle(key, located, worktree, scratch);
       return located;
     }
     if (!(await this.registered(located, worktree))) {
@@ -67,12 +87,12 @@ export class CheckoutService {
       }
       rmSync(worktree, { recursive: true, force: true });
       await this.addWorktree(key, located, worktree, ref);
-      await this.recordTip(key, located.name, worktree);
+      await this.settle(key, located, worktree, scratch);
       return located;
     }
     if (ref !== 'HEAD') {
-      await this.align(located, worktree, ref);
-      await this.recordTip(key, located.name, worktree);
+      await this.align(located, worktree, ref, scratch);
+      await this.settle(key, located, worktree, scratch);
     }
     return located;
   }
@@ -118,6 +138,31 @@ export class CheckoutService {
     // Bookkeeping, not a step of the run: it records no command in the trace.
     const tip = (await quietGit(worktree, ['rev-parse', 'HEAD'])).trim();
     await this.kernel.runs.recordBaseTips(key, { [name]: tip });
+  }
+
+  /** Once a worktree stands: its base tip, and whether it stands as read only. */
+  private async settle(
+    key: string,
+    checkout: { name: string; path: string },
+    worktree: string,
+    scratch: boolean,
+  ): Promise<void> {
+    await this.recordTip(key, checkout.name, worktree);
+    await this.recordScratch(worktree, scratch);
+  }
+
+  /**
+   * Records on a copy whether it stands as read only: the guard puts it back on the run's branch only when the record
+   * says it stood read only. A copy that is written again loses the record.
+   */
+  async recordScratch(worktree: string, scratch: boolean): Promise<void> {
+    const gitDir = (await quietGit(worktree, ['rev-parse', '--absolute-git-dir'])).trim();
+    const record = join(gitDir, SCRATCH_RECORD);
+    if (scratch) {
+      writeFileSync(record, '');
+    } else {
+      rmSync(record, { force: true });
+    }
   }
 
   async classified(checkout: { name: string; path: string }): Promise<CodeHostName | null> {
@@ -215,14 +260,23 @@ export class CheckoutService {
     }
   }
 
-  private async align(checkout: { name: string; path: string }, worktree: string, ref: string): Promise<void> {
+  /** Moves a worktree to `ref`. A scratch copy is detached there even at the same commit, and a dirty one stays. */
+  private async align(
+    checkout: { name: string; path: string },
+    worktree: string,
+    ref: string,
+    scratch: boolean,
+  ): Promise<void> {
     const head = await git(['-C', worktree, 'rev-parse', 'HEAD'], undefined, { timeoutMs: GIT_LIMITS.query });
     const target = await git(['-C', checkout.path, 'rev-parse', ref], undefined, { timeoutMs: GIT_LIMITS.query });
-    if (head === target) {
+    if (head === target && !scratch) {
       return;
     }
     const dirty = await git(['-C', worktree, 'status', '--porcelain'], undefined, { timeoutMs: GIT_LIMITS.status });
     if (dirty) {
+      if (scratch) {
+        return;
+      }
       throw new SwarmloopError(`${checkout.name} worktree is dirty`);
     }
     try {

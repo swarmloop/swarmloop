@@ -20,6 +20,7 @@ import { PipelineModule } from '../../pipeline/pipeline.module';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
 import { BranchCheckout } from '../shared/git-work/branch-checkout';
+import { CheckoutService } from '../shared/git-work/checkout.service';
 import { RunNames } from '../shared/reports/run-names';
 import { RunAuthor } from '../shared/reports/run-author';
 import { GitRefusal } from '../shared/git-work/git-refusal';
@@ -60,7 +61,7 @@ describe('branch step golden traces', () => {
     const names = app.get(RunNames);
     const step = new BranchStep(
       kernel,
-      new BranchCheckout(kernel, names),
+      new BranchCheckout(kernel, names, app.get(CheckoutService)),
       names,
       app.get(RebasedPublisher),
       app.get(GitRefusal),
