@@ -114,6 +114,25 @@ describe('plan step with a person message', () => {
     }
   });
 
+  it('sends a reply that names a file of a read-only repository back to the planner with the reason', async () => {
+    const naming = ['add the field - files: billing-api/a.ts - proof: a.spec.ts'];
+    const flow = await planned([
+      reply({ reply: 'Added.', summary: ['s'], plan: naming, covers: [['R1']] }),
+      reply({ reply: 'Added an index.', summary: ['index'], plan: NEW, covers: [['R1']] }),
+    ]);
+    try {
+      jest.spyOn(flow.app.get(BacklogRepository), 'readOnlyOfRun').mockResolvedValue(['billing-api']);
+      await flow.store.appendEntry(KEY, message('Please add an index too'));
+      await flow.step();
+      expect(flow.launched(1).prompt).toContain(
+        'billing-api/a.ts: the repository billing-api is read only and the file cannot be changed',
+      );
+      expect((await flow.planBody())?.items).toEqual(NEW);
+    } finally {
+      await flow.app.close();
+    }
+  });
+
   it('keeps the plan for a reply with no plan, takes the message and goes on', async () => {
     const flow = await planned([reply({ reply: 'It already does that.' })]);
     try {

@@ -173,6 +173,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       names,
       ctx.opened.run.targetPath,
     );
+    const readOnly = await this.access.readOnlyAmong(ctx.opened.run, names);
     const prior = await ctx.reread(ARTIFACTS.handoff);
     const impact = storedImpact(reads.researched, await ctx.reread(ARTIFACTS.impact));
     const mechanismsText = storedMechanisms(reads.researched, await ctx.reread(ARTIFACTS.mechanisms));
@@ -204,6 +205,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const asked = planFor({ split: limits.maySplit, subtask, screens: Boolean(environment) });
     return {
       names,
+      readOnly,
       mounts,
       impact,
       mechanisms: reads.researched?.mechanisms ?? [],

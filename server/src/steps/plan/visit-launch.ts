@@ -111,7 +111,7 @@ export async function launchPlan(
   const check = async (value: unknown): Promise<string[]> => {
     const read = completePlan(value as Partial<PlanResult>);
     const errors = [
-      ...planErrors(read, limits, subtask, visit.mechanisms, visit.names),
+      ...planErrors(read, limits, subtask, visit.mechanisms, visit.names, visit.readOnly),
       ...exchange.check(ctx.opened.run, read, facts, deps.step),
       // A question the person answered before is not asked again: the agent is told the answer.
       ...(subtask ? [] : askedAgain(read.questions, facts.record, askerOf(ctx.opened.run, deps.step))),
