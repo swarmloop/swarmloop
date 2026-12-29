@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, renameSync, symlinkSync, writeFileSync } from '
 import { mkdir, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { monitorEventLoopDelay } from 'perf_hooks';
 import { Worker } from 'worker_threads';
 import { threadScriptFromSource } from '../thread-source.spec-helpers';
 import type { HandOverRequest } from './hand-over-thread';
@@ -12,13 +11,21 @@ import { handToSandbox, SandboxOwnership } from './owner';
 describe('handToSandbox', () => {
   const own = process.getuid?.() ?? 0;
 
-  /** The hand-over thread from its source; the specs run as a user that cannot give a file away, so its lchown does nothing. */
-  function startFromSource(request: HandOverRequest): Worker {
-    const script = "require('fs/promises').lchown = async () => undefined;\n";
-    return new Worker(script + threadScriptFromSource(__dirname, 'hand-over-thread.ts'), {
-      eval: true,
-      workerData: request,
-    });
+  /** The lchown the specs give the thread: they run as a user that cannot give a file away, so it does nothing. */
+  const NO_CHOWN = "require('fs/promises').lchown = async () => undefined;\n";
+
+  /** The lchown that holds the walk at its first entry until the parent posts a message, so the walk ends only if the main loop turned. */
+  const HOLD_CHOWN = [
+    "const { parentPort } = require('worker_threads');",
+    'let released;',
+    "require('fs/promises').lchown = () => (released ??= new Promise((resolve) => parentPort.once('message', resolve)));",
+    '',
+  ].join('\n');
+
+  /** The hand-over thread from its source, with the lchown the script gives it. */
+  function startFromSource(lchown: string): (request: HandOverRequest) => Worker {
+    const script = lchown + threadScriptFromSource(__dirname, 'hand-over-thread.ts');
+    return (request) => new Worker(script, { eval: true, workerData: request });
   }
 
   function tree(): string {
@@ -42,12 +49,12 @@ describe('handToSandbox', () => {
   it('tells how many entries the thread handed over, the same as walkTree', async () => {
     const root = tree();
     const walked = await walkTree(root, own + 1, async () => undefined);
-    expect(await handToSandbox(root, own + 1, startFromSource)).toBe(walked.length);
+    expect(await handToSandbox(root, own + 1, startFromSource(NO_CHOWN))).toBe(walked.length);
   });
 
   it('rejects with the error for a missing root', async () => {
     const root = tree();
-    await expect(handToSandbox(join(root, 'missing'), own + 1, startFromSource)).rejects.toThrow('ENOENT');
+    await expect(handToSandbox(join(root, 'missing'), own + 1, startFromSource(NO_CHOWN))).rejects.toThrow('ENOENT');
   });
 
   it('reuses a hand-over across parallel launches until Git changes or the uid changes', async () => {
@@ -56,7 +63,8 @@ describe('handToSandbox', () => {
     mkdirSync(gitDir);
     writeFileSync(join(root, '.git'), `gitdir: ${gitDir}\n`);
     writeFileSync(join(gitDir, 'index'), 'old');
-    const owner = new SandboxOwnership((path, uid) => handToSandbox(path, uid, startFromSource));
+    const fromSource = startFromSource(NO_CHOWN);
+    const owner = new SandboxOwnership((path, uid) => handToSandbox(path, uid, fromSource));
     const mounts = [{ hostPath: root, containerPath: '/work', volume: 'worktrees', volumeSubpath: 'run/repo' }];
     const [first, second] = await Promise.all([owner.prepare(mounts, own + 1), owner.prepare(mounts, own + 1)]);
     expect(first).toBeGreaterThan(0);
@@ -76,8 +84,6 @@ describe('handToSandbox', () => {
     let bigRoot = '';
 
     beforeAll(async () => {
-      // The thread's script is compiled here, so the timing below measures the hand-over and not the compile.
-      threadScriptFromSource(__dirname, 'hand-over-thread.ts');
       bigRoot = mkdtempSync(join(tmpdir(), 'swarmloop-big-'));
       const files = entries - 1 - folders;
       for (let folder = 0; folder < folders; folder++) {
@@ -93,11 +99,20 @@ describe('handToSandbox', () => {
     });
 
     it('keeps the main loop on time while 20,000 entries are handed over', async () => {
-      const delay = monitorEventLoopDelay({ resolution: 10 });
-      delay.enable();
-      const handed = await handToSandbox(bigRoot, own + 1, startFromSource).finally(() => delay.disable());
+      const startHeld = startFromSource(HOLD_CHOWN);
+      let turned = false;
+      const start = (request: HandOverRequest): Worker => {
+        const thread = startHeld(request);
+        // The walk waits for this message at its first entry, so it finishes only if the main loop turned while the thread held it.
+        setImmediate(() => {
+          turned = true;
+          thread.postMessage('released');
+        });
+        return thread;
+      };
+      const handed = await handToSandbox(bigRoot, own + 1, start);
       expect(handed).toBe(entries);
-      expect(delay.max / 1e6).toBeLessThan(100);
+      expect(turned).toBe(true);
     });
   });
 });
