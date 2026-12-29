@@ -119,6 +119,8 @@ export class PlannerRules {
         return this.verdict(action, await this.deleteRefusal(reads, backlog, tasks, action.milestone));
       case 'offerRun':
         return this.verdict(action, await this.offerRefusal(reads, backlog, tasks, action));
+      case 'setRepositoryAccess':
+        return this.verdict(action, this.scopeRefusal(backlog, [action.repository]));
       case 'proposeMilestone':
       case 'acceptMilestone':
       case 'addRequirements':

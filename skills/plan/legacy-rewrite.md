@@ -13,6 +13,7 @@ The person's words change a default only where they name it.
 ## The legacy runs
 
 A legacy repository is never changed.
+Every legacy repository of the backlog is set read only with `setRepositoryAccess`.
 Every task that reads the legacy system names the legacy system's repository among the task's repositories.
 The new repository's environment runs each legacy repository at a pinned commit as services of the new repository's compose file, each named in `use` of `services` with its `repository` and `commit`.
 The `services` rule itself is in the planner core's `A repository's environment` and in `project-base.md`, and this method does not restate it.

@@ -133,6 +133,13 @@ export class PlannerBacklogCalls {
         return this.actions.pause(owner, name, context);
       case 'unpause':
         return this.actions.unpause(owner, name, context);
+      case 'setRepositoryAccess':
+        return this.actions.setRepositoryAccess(
+          owner,
+          name,
+          { repository: action.repository, readOnly: action.readOnly },
+          context,
+        );
       case 'closeRequirement':
         return this.actions.closeRequirement(owner, name, action.id, { evidence: action.evidence }, context);
     }
