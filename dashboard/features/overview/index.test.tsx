@@ -49,10 +49,7 @@ describe('the Overview links', () => {
       </>,
     );
     expect(screen.getByRole('link', { name: 'Backlog' })).toHaveAttribute('href', '/backlogs/swarmloop');
-    expect(screen.getByRole('link', { name: 'Planner chat' })).toHaveAttribute(
-      'href',
-      '/?backlog=swarmloop&planner=swarmloop',
-    );
+    expect(screen.getByRole('link', { name: 'Planner chat' })).toHaveAttribute('href', '/?backlog=swarmloop&planner=');
     expect(screen.getByRole('link', { name: 'All statistics' })).toHaveAttribute('href', '/stats');
     expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute('href', '/?backlog=swarmloop&show=active');
   });

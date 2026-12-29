@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { usePathname } from 'next/navigation';
 import { ThemeProvider } from '@mui/material/styles';
@@ -12,10 +12,12 @@ import { theme } from '../lib/appearance/theme';
 import {
   getBacklog,
   getBacklogChat,
+  getBacklogDecisions,
   getBacklogFigures,
   getBacklogSubtasks,
   getRepositoryMain,
   listBacklogs,
+  sendBacklogMessage,
 } from '../lib/endpoints/backlog-endpoints';
 import {
   getDoneLately,
@@ -61,10 +63,12 @@ vi.mock('../lib/endpoints/backlog-endpoints', () => ({
   listBacklogs: vi.fn(),
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
+  getBacklogDecisions: vi.fn(),
   getBacklogFigures: vi.fn(),
   getBacklogSubtasks: vi.fn(),
   getRepositoryMain: vi.fn(),
   createBacklog: vi.fn(),
+  sendBacklogMessage: vi.fn(),
 }));
 vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
@@ -101,6 +105,7 @@ function footerLinks(name: string): { planned: string; done: string } {
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.sessionStorage.clear();
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });
   vi.mocked(getFlow).mockReset();
@@ -128,6 +133,8 @@ beforeEach(() => {
   vi.mocked(getBacklogFigures).mockResolvedValue(figures);
   vi.mocked(getBacklog).mockImplementation(async (name) => backlogView({ name, owner: 'ada' }));
   vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView());
+  vi.mocked(getBacklogDecisions).mockResolvedValue([]);
+  vi.mocked(sendBacklogMessage).mockResolvedValue(backlogChatView());
   vi.mocked(getBacklogSubtasks).mockResolvedValue([]);
   vi.mocked(getRepositoryMain).mockRejectedValue(new Error('offline'));
 });
@@ -241,7 +248,7 @@ describe('The header on a run page, the Runs page and the pages that name no bac
 
   beforeEach(() => {
     vi.mocked(getFlow).mockResolvedValue(
-      flowView({ key: 'crm-1', title: 'Sync the deal stages', backlog: { name: CRM, milestone: 1 } }),
+      flowView({ key: 'crm-1', title: 'Sync the deal stages', backlog: { name: CRM, milestone: 1, task: 'b04' } }),
     );
     // The run's step reads stay pending: these cases are about the header and the lists, not the step panel.
     vi.mocked(getStep).mockReturnValue(new Promise<never>(() => undefined));
@@ -308,6 +315,35 @@ describe('The header on a run page, the Runs page and the pages that name no bac
     window.history.pushState(null, '', '/stats');
 
     expect(await screen.findByRole('button', { name: 'swarmloop' })).toBeInTheDocument();
+  });
+
+  it('moves the open planner with the run and the header: its chat, name and task chip follow the selected backlog', async () => {
+    window.history.pushState(null, '', '/?in=swarmloop&planner=&about=f125');
+    renderApp(<Pages />);
+    const chat = (): ReturnType<typeof within> => within(screen.getByRole('dialog', { name: 'Planner' }));
+    expect(await chat().findByText('about f125')).toBeInTheDocument();
+    const box = (): HTMLElement => chat().getByRole('textbox', { name: 'Message to the planner' });
+    await user.type(box(), 'Plan the ring');
+
+    act(() => window.history.pushState(null, '', '/runs/crm-1'));
+    expect(await chat().findByText(CRM)).toBeInTheDocument();
+    expect(chat().queryByText('about f125')).not.toBeInTheDocument();
+    expect(box()).toHaveValue('');
+
+    await user.click(chat().getByRole('button', { name: 'Close panel' }));
+    await user.click(screen.getByRole('button', { name: /^Planner/ }));
+    expect(await chat().findByText('about b04')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: CRM, hidden: true }));
+    await user.click(await screen.findByRole('menuitem', { name: 'swarmloop' }));
+    expect(await chat().findByText('swarmloop')).toBeInTheDocument();
+    expect(chat().queryByText('about b04')).not.toBeInTheDocument();
+    expect(box()).toHaveValue('Plan the ring');
+
+    await user.click(chat().getByRole('button', { name: 'Send' }));
+    await waitFor(() =>
+      expect(sendBacklogMessage).toHaveBeenCalledWith('swarmloop', 'Plan the ring', [], expect.any(String)),
+    );
   });
 
   it.each(['/settings', '/connections'])(
