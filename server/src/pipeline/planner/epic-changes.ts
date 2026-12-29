@@ -8,6 +8,8 @@ import type { RunEntity } from '../../history/entities';
 import { readEpic, readStoredChanges, type EpicRead } from '../../steps/implement/asking/epic-plan';
 import { replyAnswer, withPendingChange } from '../../steps/implement/asking/planner-changes';
 import { applyStarterAnswer } from '../../steps/implement/asking/starter-actions';
+import { answerReadOnlyErrors } from '../../steps/shared/planning/answer-checks/plan-errors';
+import { RepositoryAccess } from '../../steps/shared/git-work/repository-access';
 import { RepositoryDocs } from '../../steps/shared/subtasks/repository-docs';
 import { endedTaskIds } from '../../steps/shared/subtasks/subtask-status';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -27,26 +29,34 @@ export class EpicChanges {
     private readonly docs: RepositoryDocs,
     private readonly gate: StartGate,
     private readonly runs: RunRepository,
+    private readonly access: RepositoryAccess,
   ) {
     this.reader = new InputReader(documents);
   }
 
   /**
    * The epic's tasks, contract, ended ids and plan with the stored changes the pass did not take yet applied in order.
-   * The epic's subtask lines are read once for the ended ids.
+   * The epic's subtask lines are read once for the ended ids, and its repositories' access once for the read-only names.
    */
   async stateOf(epic: RunEntity, at: string): Promise<EpicRead> {
     const { key } = epic;
     const tasks = (await this.reader.reread(key, ARTIFACTS.subtasks)) ?? [];
     const contract = (await this.reader.reread(key, ARTIFACTS.contract)) ?? '';
     const spent = endedTaskIds(await this.runs.childLines(epic), tasks);
-    return readEpic(this.reader, key, { tasks, contract, docs: await this.docs.ofRun(key), spent }, at);
+    const docs = await this.docs.ofRun(key);
+    const readOnly = await this.access.readOnlyAmong(epic, [...docs.keys()]);
+    return readEpic(this.reader, key, { tasks, contract, docs, spent, readOnly }, at);
   }
 
-  /** What the one apply refuses in the reply's actions against the epic as read; none when the reply gives no action. */
+  /**
+   * What the one apply and the read-only check refuse in the reply's actions against the epic as read; none when the reply
+   * gives no action.
+   */
   errorsOf(read: EpicRead, reply: PlanReplyResult, at: string, source: string): string[] {
     const answer = replyAnswer(reply);
-    return answer ? applyStarterAnswer(read.state, answer, at, source).errors : [];
+    return answer
+      ? [...applyStarterAnswer(read.state, answer, at, source).errors, ...answerReadOnlyErrors(answer, read.readOnly)]
+      : [];
   }
 
   /**

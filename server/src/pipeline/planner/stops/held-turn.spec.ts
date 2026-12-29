@@ -8,6 +8,7 @@ import { plannerCoreSection } from '../../../steps/shared/planning/planner-core'
 import type { Subtask } from '../../../contract/steps/subtask';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
+import type { RepositoryAccess } from '../../../steps/shared/git-work/repository-access';
 import type { RepositoryDocs } from '../../../steps/shared/subtasks/repository-docs';
 import type { StartGate } from '../../commands/start-gate';
 import { EpicChanges } from '../epic-changes';
@@ -112,6 +113,7 @@ function setup(options: {
     { ofRun: async () => new Map() } as unknown as RepositoryDocs,
     { resume } as unknown as StartGate,
     { childLines: async () => [] } as unknown as RunRepository,
+    { readOnlyAmong: async () => [] } as unknown as RepositoryAccess,
   );
   const stored = () => ARTIFACTS.plannerChanges.parse(bodies.get(ARTIFACTS.plannerChanges.kind) ?? '[]');
   const held = new HeldTurn(

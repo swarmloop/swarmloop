@@ -77,7 +77,7 @@ export class PlanConversation {
     readonly clock: Clock,
     readonly chat: PlanChatStore,
     readonly docs: RepositoryDocs,
-    private readonly access: RepositoryAccess,
+    readonly access: RepositoryAccess,
   ) {}
 
   private readonly replyingKeys = new Set<string>();
@@ -316,13 +316,15 @@ export class PlanConversation {
     const coverage = (await ctx.reread(ARTIFACTS.requirementCoverage)) ?? [];
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
     const mounts = await this.access.mounts(run, root(this.config), run.key, names, run.targetPath);
+    const readOnly = await this.access.readOnlyAmong(run, names);
     return correctCoverage(
       ctx,
       {
         mounts,
         instructionsFor: await planInstructions(names, mounts, limits.maySplit),
         result: planReplyFor({ split: limits.maySplit, subtask }),
-        check: (value) => planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms, names),
+        check: (value) =>
+          planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms, names, readOnly),
         read: (value) => ({ ...(value as PlanReplyResult), requirements: reply.requirements }),
         listOf: () => grown,
         unitsOf: (value) => improveUnits(completePlan(value), coverage),

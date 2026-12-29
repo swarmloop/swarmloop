@@ -38,7 +38,7 @@ interface EntryPair {
 }
 
 /** The repository that an entry names with its name or `<name>/`, when the map holds several. */
-function namedRepository(entry: string, names: readonly string[]): string | undefined {
+export function namedRepository(entry: string, names: readonly string[]): string | undefined {
   return names.find((name) => entry === name || entry.startsWith(`${name}/`));
 }
 
