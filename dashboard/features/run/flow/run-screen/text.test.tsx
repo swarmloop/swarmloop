@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,6 +10,7 @@ import {
   getSession,
 } from '../../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider, SidePanelProvider } from '../../../shell';
+import { RunsListProvider } from '../../../runs';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
 import { flowView, stepView } from '../../../../test/fixtures/fixtures';
 import { RunScreen } from './index';
@@ -31,11 +32,15 @@ vi.mock('../../../../lib/endpoints/endpoints', () => ({
 }));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
+const RUNS_LIST = { runs: [] } as unknown as ComponentProps<typeof RunsListProvider>['value'];
+
 function Wrapper({ children }: { children: ReactNode }) {
   return (
     <QueryWrapper>
       <LiveBridgeProvider>
-        <SidePanelProvider>{children}</SidePanelProvider>
+        <RunsListProvider value={RUNS_LIST}>
+          <SidePanelProvider>{children}</SidePanelProvider>
+        </RunsListProvider>
       </LiveBridgeProvider>
     </QueryWrapper>
   );

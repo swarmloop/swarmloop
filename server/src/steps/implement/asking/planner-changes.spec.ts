@@ -38,6 +38,7 @@ const state: StarterState = {
   requirements: [{ id: 'R1', text: 'one' }],
   keep: [],
   mechanisms: [],
+  spent: [],
   asker: 'epic planner',
   docs: new Map(),
 };

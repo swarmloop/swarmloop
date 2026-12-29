@@ -7,7 +7,15 @@ Rule 17.
 The dashboard reads the run's own state live over the websocket.
 Its screens:
 - **Backlog switch:** the header holds it after the logo: a button with the selected backlog's name, a list of backlog names with the selected one marked, and `+ New backlog` under the list.
-  One backlog at a time scopes the Overview, the Backlog page and both left panels, through the `/backlogs/<name>` path or the `in` word of the URL, with the default: the first backlog with an active milestone, else the first.
+  One backlog at a time scopes the Overview, the Backlog page and both left panels.
+  The selected backlog is decided only in `useSelectedBacklog`, in this order: the page's own backlog, else the `in` word, else the backlog selected before in this tab, else the default (the first backlog with an active milestone, else the first).
+  The page's own backlog is the `/backlogs/<name>` path, on a run's page the run's backlog (a part's is its epic's), and on the Runs page a `backlog` filter that names a backlog.
+  A run's page answers from its own report once that report is the run's.
+  Until then it shows the backlog the run holds in the active runs or the shown list, a part's being its epic's, and with no such row no name.
+  A run of no backlog keeps the backlog selected before.
+  A run's address is `/runs/<key>` and names no backlog, so an `in` word on it is taken out.
+  Picking another backlog on a run's page opens that backlog's Overview, since the run does not belong to it.
+  On the Runs page a pick moves the `backlog` filter when one is set, and the filter All leaves the header on the backlog it shows.
   There is no All backlogs scope.
 - **Overview:** one milestone of the selected backlog at a glance, every figure from the server's `scopes` (one per backlog, in the answer to the viewer's time zone, which the page asks for): a milestone switch (with All milestones, the same blocks summed), the milestone's title and goal as the backlog holds them, three chips (the state: all moving, N waits for you, or blocked by a failing readiness item or a blocked task; the time since the backlog's last merge; its repositories' main), one milestone progress card (a status line with Pause, Resume, Start or Accept, a ring of merged, running and the rest, merged of total, running, money so far, time left and the merge mode), its time, its money in three tiles, what was sent back before main by source, Working now (every running task as the task row, newest first, and how many run in all) and the links.
   Live, the server sends an `overview` event for each viewer's own time zone, only when what it would answer changes, for as long as the page is open (leaving it ends the watch).
@@ -119,7 +127,13 @@ Its screens:
   the Requirements heading carries one `newest report` link, to the newest report of the last task that closed a listed requirement, and none while no task closed one;
   the list on the left holds the backlog's milestones newest first, by number whatever their status, each with its status icon, and its `+ New` opens the Planner;
   picking a milestone in the list opens it without scrolling the list or the page, and the Planner chat's message box takes no focus on its own;
-- **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen as a drawer over the page, on one conversation; the chat's own read carries the backlog's latest events and the names of the tasks they and the messages name, so the panel never reads the task list, and a planner message sent live carries the names of the tasks it offers or proposes; a task's or a run's page adds that task to the message as a chip; the chat shows a turn at work and where each of the person's messages stands, and each decision as a small grey `planner decided:` line among the messages;
+- **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen as a drawer over the page, on one conversation.
+  The panel is on the selected backlog, as the Backlog switch entry decides, and has no switch of its own.
+  It shows that backlog's name.
+  The `planner` word of the address only says the panel is open and names no backlog, so an old address with a name in it opens the panel on the selected backlog.
+  A change of the selected backlog changes the chat and drops the task chip of the other backlog.
+  Text typed and not sent stays with the backlog it was typed for.
+  The chat's own read carries the backlog's latest events and the names of the tasks they and the messages name, so the panel never reads the task list, and a planner message sent live carries the names of the tasks it offers or proposes; a task's or a run's page adds that task to the message as a chip; the chat shows a turn at work and where each of the person's messages stands, and each decision as a small grey `planner decided:` line among the messages.
 - **Stats, Settings, Connections:** Stats has one period at `/stats`, and its `Checks and CI` tab is at `/stats/checks`, where a tab change keeps the query words, the header's `in` among them.
   The `range` word of the URL (`1d`, `7d`, `30d` or `all`, `30d` by default) picks the period, and its seven figures show the period before beside them except for All time.
   The figure, spend, back, sort, order and the picked day (`at`) are URL words too, and each choice is one history entry.

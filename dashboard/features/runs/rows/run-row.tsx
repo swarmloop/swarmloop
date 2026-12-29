@@ -12,13 +12,13 @@ import type { epicFigures } from '@contract/steps/epic-figures';
 import type { RunEta } from '@contract/views/eta';
 import { etaText } from '../../../lib/format/eta-words';
 import { hoursMinutes, money, when } from '../../../lib/format/format';
-import { runWord } from '../../run';
+import { runWord } from '../../../components/ui/run-word';
 import { BacklogLabel } from '../../../components/ui/backlog-label';
 import { RunStateIcon } from '../../../components/ui/status/state-icon';
 import { toneColor } from '../../../components/ui/status/tone-color';
 import { stepSegments } from '../../../components/ui/progress/step-segments';
 import { ListRow } from '../../../components/ui/panel/list-row';
-import { backlogHref } from '../../shell';
+import { runPath } from '../../../lib/view-paths';
 import { RowDelete, useRowReveal } from './row-delete';
 
 const MONO = 'var(--font-mono)';
@@ -96,7 +96,7 @@ export function RunRow({
   run: RunSummary;
   selected: boolean;
   now: number;
-  /** The selected backlog's name: the link carries it as the `in` word. Null on a list of every backlog's runs: the row names the run's own backlog then. */
+  /** Null on a list of every backlog's runs: the row names the run's own backlog then. A link to a run names no backlog. */
   backlog: string | null;
   /** An epic's time and money with the parts they add up from; the same figures as the run page. */
   figures?: ReturnType<typeof epicFigures>;
@@ -135,7 +135,7 @@ export function RunRow({
       }
       bar={bar ?? steps}
       selected={selected}
-      href={backlogHref(`/runs/${run.key}`, backlog)}
+      href={runPath(run.key)}
       onClick={() => onOpen(run.key)}
       toggle={toggle}
       action={<RowDelete run={run} shown={shown} onRemove={onRemove} />}

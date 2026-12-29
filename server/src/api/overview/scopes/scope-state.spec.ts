@@ -55,16 +55,21 @@ describe('mainOf', () => {
     { backlogId: 2, name: 'web' },
   ];
 
-  it('names the red repositories and counts the green and the unchecked', () => {
+  it('names the red repositories', () => {
     const events = [
       { backlogId: 1, repository: 'web', kind: 'main-red' as const },
       { backlogId: 1, repository: 'api', kind: 'main-green' as const },
       { backlogId: 2, repository: 'web', kind: 'main-green' as const },
     ];
-    expect(mainOf(repositories, events)).toEqual({ repositories: 4, red: ['web'], green: 2, unchecked: 1 });
+    expect(mainOf(repositories, events)).toEqual({ repositories: 4, red: ['web'] });
   });
 
-  it('leaves every repository unchecked before the first main event', () => {
-    expect(mainOf(repositories, [])).toEqual({ repositories: 4, red: [], green: 0, unchecked: 4 });
+  it('gives no red before the first main event', () => {
+    expect(mainOf(repositories, [])).toEqual({ repositories: 4, red: [] });
+  });
+
+  it('gives no red when the latest event of a repository is green after red', () => {
+    const events = [{ backlogId: 1, repository: 'web', kind: 'main-green' as const }];
+    expect(mainOf(repositories, events)).toEqual({ repositories: 4, red: [] });
   });
 });

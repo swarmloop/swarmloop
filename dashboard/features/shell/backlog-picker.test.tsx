@@ -57,6 +57,18 @@ describe('BacklogPicker', () => {
     expect(onNewBacklog).toHaveBeenCalledTimes(1);
   });
 
+  it('is named Backlog with no text when no name is shown but backlogs are listed', async () => {
+    selectBacklogs(null);
+    render(<BacklogPicker onNewBacklog={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'Backlog' });
+    expect(button).toHaveTextContent('');
+    await userEvent.click(button);
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      ...backlogs.map((entry) => entry.backlog),
+      '+ New backlog',
+    ]);
+  });
+
   it('reads No backlog and lists only + New backlog when there are none', async () => {
     selectBacklogs(null, []);
     render(<BacklogPicker onNewBacklog={vi.fn()} />);

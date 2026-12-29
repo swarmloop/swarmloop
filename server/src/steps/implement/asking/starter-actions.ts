@@ -23,10 +23,12 @@ export interface StarterState {
   asker: string;
   /** The docs list of each of the parent's repositories, by name: a file under its repository's own list orders no tasks. */
   docs: DocsLists;
+  /** The task ids of the epic's parts that have ended: an added task may not take one of them. */
+  spent: readonly string[];
 }
 
 /** The part of the state that the task list, the requirements, the kept capabilities and the mechanisms give. */
-export type StarterPlan = Pick<StarterState, 'tasks' | 'requirements' | 'keep' | 'mechanisms'>;
+export type StarterPlan = Pick<StarterState, 'tasks' | 'requirements' | 'keep' | 'mechanisms' | 'spent'>;
 
 /** One change of the task list with its reason, as the plan items of the task before and after it. */
 export interface PlanChange {
@@ -96,6 +98,13 @@ function changeErrors(tasks: Subtask[], answer: StarterAnswerResult, repos: stri
   });
 }
 
+/** An added task may not take the id of a part that has ended: that part's run stays as it ended and cannot start again. */
+function spentErrors(answer: StarterAnswerResult, spent: readonly string[]): string[] {
+  return (answer.addTask ?? [])
+    .filter((task) => spent.includes(task.id))
+    .map((task) => `${task.id} belongs to a part that has ended: give the new task another id`);
+}
+
 /** The task list after the changes and drops of the answer, and one plan change for each. */
 function changedTasks(tasks: Subtask[], answer: StarterAnswerResult): { tasks: Subtask[]; changes: PlanChange[] } {
   const changes: PlanChange[] = [];
@@ -137,7 +146,11 @@ export function applyStarterAnswer(
   });
   // The parent's repositories are the names its docs lists are keyed by.
   const repos = [...state.docs.keys()];
-  const early = [...decisionErrors(answer, true), ...changeErrors(state.tasks, answer, repos)];
+  const early = [
+    ...decisionErrors(answer, true),
+    ...changeErrors(state.tasks, answer, repos),
+    ...spentErrors(answer, state.spent),
+  ];
   if (early.length > 0) return refused(early);
   const changed = changedTasks(state.tasks, answer);
   const limits = { maySplit: true, maxTasks: Number.POSITIVE_INFINITY };

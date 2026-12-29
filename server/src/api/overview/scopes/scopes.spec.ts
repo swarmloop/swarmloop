@@ -140,9 +140,9 @@ describe('scopesOf', () => {
     expect(shop.working.runs.map(({ key }) => key)).toEqual(['a']);
     expect(blog.state).toEqual({ kind: 'waits', count: 1 });
     expect(all.state).toEqual({ kind: 'waits', count: 1 });
-    expect(shop.main).toEqual({ repositories: 2, red: ['web'], green: 0, unchecked: 1 });
-    expect(blog.main).toEqual({ repositories: 1, red: [], green: 0, unchecked: 1 });
-    expect(all.main).toEqual({ repositories: 3, red: ['web'], green: 0, unchecked: 2 });
+    expect(shop.main).toEqual({ repositories: 2, red: ['web'] });
+    expect(blog.main).toEqual({ repositories: 1, red: [] });
+    expect(all.main).toEqual({ repositories: 3, red: ['web'] });
   });
 
   describe('the items: the tasks of a backlog with no milestone', () => {

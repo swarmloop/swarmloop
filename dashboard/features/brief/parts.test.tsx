@@ -73,7 +73,7 @@ const entry = (id: string, index: number, status: TaskEntry['status'], title = `
 /** Shows which panel is open, so a test sees where Edit sends the person. */
 function Panel(): ReactElement {
   const { panel } = useSidePanel();
-  return <p data-testid="panel">{panel === null ? 'none' : `planner ${panel.backlog} about ${panel.about}`}</p>;
+  return <p data-testid="panel">{panel === null ? 'none' : `planner about ${panel.about}`}</p>;
 }
 
 function show(flow: Partial<FlowView> = {}): () => void {
@@ -212,7 +212,7 @@ describe('the Brief part', () => {
         expectedRevision: 3,
       }),
     );
-    await waitFor(() => expect(screen.getByTestId('panel')).toHaveTextContent('planner shop about b04'));
+    await waitFor(() => expect(screen.getByTestId('panel')).toHaveTextContent('planner about b04'));
     await waitFor(() => expect(getBrief).toHaveBeenCalledTimes(2));
   });
 

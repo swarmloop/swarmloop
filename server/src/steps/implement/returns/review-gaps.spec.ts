@@ -5,7 +5,7 @@ import type { TestApp } from '../../../testing/test-app';
 import { reviewResultOf } from '../../contract/artifacts';
 import { parseSubtasks } from '../../../contract/steps/subtask';
 import { SubtaskOps } from '../../shared/subtasks/subtask-ops';
-import { gapOf, gapTaken } from './review-gaps';
+import { gapOf, gapTaken, takeGap } from './review-gaps';
 import { KEY, pass, seedParent, task, tasksOf, world } from '../split-implement.spec-helpers';
 
 const KIND = reviewResultOf('requirements').kind;
@@ -18,6 +18,27 @@ const review = (marks: Record<string, 'met' | 'partial' | 'missing'>, decision: 
   review: 'Checked.',
   summary: [],
   requirements: Object.entries(marks).map(([id, status]) => ({ id, status, note: `note for ${id}` })),
+});
+
+describe('a gap task among the ids of parts that have ended', () => {
+  it('takes the first gap id that no ended part holds, and is not refused', () => {
+    const gapped = takeGap(
+      {
+        contract: '- api (owner a): the api\n',
+        tasks: [{ ...task('a'), status: 'merged', covers: ['R2'] }],
+        requirements: [{ id: 'R2', text: 'two' }],
+        keep: [],
+        docs: new Map(),
+        spent: ['gap-1'],
+      },
+      { key: 'gap-9', marks: [{ id: 'R2', status: 'missing', note: 'none' }] },
+      [],
+      '2026-01-01T00:00:00.000Z',
+    );
+
+    expect(gapped.asks).toEqual([]);
+    expect(gapped.tasks.map((item) => item.id)).toEqual(['a', 'gap-2']);
+  });
 });
 
 describe('final review gaps', () => {

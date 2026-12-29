@@ -7,7 +7,7 @@ import type { FlowView } from '@contract/api';
 import { useDocumentTitle } from '../../../../lib/appearance/document-title';
 import { briefTabWords } from '../../../../lib/view-paths';
 import { useViewUrl } from '../../../../lib/view-url';
-import { usePanelPage } from '../../../shell';
+import { usePageBacklog } from '../../use-page-backlog';
 import { useRunFlow } from '../../use-run-flow';
 import { expandReviewPhases } from '../../status/phases';
 import { FlowBoard } from '../board';
@@ -48,7 +48,7 @@ export function RunScreen({ runKey, brief }: { runKey: string; brief?: (flow: Fl
 
   const { go } = useViewUrl();
   useDocumentTitle(flow?.title ?? null);
-  usePanelPage({ backlog: flow?.backlog?.name ?? null, task: flow?.backlog?.task ?? null });
+  usePageBacklog(runKey, flow);
 
   if (!flow) {
     return <MissingFlow error={error} reload={reload} />;

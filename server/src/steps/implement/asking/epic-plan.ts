@@ -39,13 +39,13 @@ export async function readStoredChanges(
 }
 
 /**
- * The epic every turn of its planner checks a reply against: the given tasks, contract and docs, the plan documents,
- * and the changes the pass did not take yet applied in order.
+ * The epic every turn of its planner checks a reply against: the given tasks, contract, docs and ended ids, the plan
+ * documents, and the changes the pass did not take yet applied in order.
  */
 export async function readEpic(
   reader: Pick<InputReader, 'reread'>,
   key: string,
-  start: Pick<StarterState, 'tasks' | 'contract' | 'docs'>,
+  start: Pick<StarterState, 'tasks' | 'contract' | 'docs' | 'spent'>,
   at: string,
 ): Promise<EpicRead> {
   const plan = await readEpicPlan(reader, key);
