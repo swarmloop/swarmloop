@@ -1,14 +1,24 @@
 import type { PlanResult } from '../../../../agent-result/definitions/plan/plan';
+import type { AlsoPlace } from '../../../../agent-result/definitions/plan/mechanisms';
+import type { ApartPlace } from '../../../../agent-result/definitions/plan/split-fields';
+import { sameFile } from '../../subtasks/file-overlap';
 import { itemFiles } from './item-files';
 
 /** A mechanism of the run's Mechanisms section: its name, and `new` when the code does not have it yet. */
 export interface MechanismName {
   name: string;
   new?: boolean;
+  /** The files of the one path that stays. */
+  owner?: string[];
+  /** The other places that do the job of the mechanism, which the plan joins or lists in `apart`. */
+  also?: AlsoPlace[];
 }
 
 /** The fields of a plan answer the mechanism check reads. */
 type MechanismValue = Pick<PlanResult, 'plan' | 'tasks' | 'mechanism'>;
+
+/** The fields of a plan answer the `also` check reads: the mechanism check's, and the places the plan keeps apart. */
+type AlsoValue = MechanismValue & { apart?: ApartPlace[] };
 
 /** One checklist item or one task: its label in the error lines, the mechanisms it names and the files it changes. */
 interface Site {
@@ -67,4 +77,48 @@ export function mechanismErrors(value: MechanismValue, mechanisms: MechanismName
   const listed = mechanisms.map((mechanism) => mechanism.name);
   const sites = sitesOf(value);
   return [...sites.flatMap((site) => unlistedLines(site, listed)), ...newMechanismLines(sites, mechanisms)];
+}
+
+/** A site that works in the mechanism and holds the place's file; in a split, one that also holds a file of the owner. */
+function joinedBy(
+  place: AlsoPlace,
+  mechanism: MechanismName,
+  value: AlsoValue,
+  sites: Site[],
+  repos: string[],
+): boolean {
+  const owner = mechanism.owner ?? [];
+  const ownerHeld = (site: Site) =>
+    value.tasks.length === 0 || site.files.some((file) => owner.some((item) => sameFile(file, item, repos)));
+  return sites.some(
+    (site) =>
+      site.names.includes(mechanism.name) &&
+      site.files.some((file) => sameFile(file, place.file, repos)) &&
+      ownerHeld(site),
+  );
+}
+
+function alsoLine(mechanism: MechanismName, place: AlsoPlace, splitting: boolean): string {
+  const where = splitting
+    ? `a task that works in ${mechanism.name} and also holds a file of its owner`
+    : `a plan item that works in ${mechanism.name}`;
+  return `${mechanism.name} has a second place, ${place.file} ${place.symbol}: join it, with ${place.file} in the files of ${where}, or list ${place.file} in apart with why`;
+}
+
+/** The lines the `also` check refuses: a second place the plan neither joins nor lists in `apart`. A plan with no items or tasks refuses nothing. */
+export function alsoPlaceErrors(value: AlsoValue, mechanisms: MechanismName[], repos: string[] = []): string[] {
+  const sites = sitesOf(value);
+  if (sites.length === 0) {
+    return [];
+  }
+  const apart = value.apart ?? [];
+  return mechanisms.flatMap((mechanism) =>
+    (mechanism.also ?? [])
+      .filter(
+        (place) =>
+          !apart.some((item) => sameFile(item.file, place.file, repos)) &&
+          !joinedBy(place, mechanism, value, sites, repos),
+      )
+      .map((place) => alsoLine(mechanism, place, value.tasks.length > 0)),
+  );
 }

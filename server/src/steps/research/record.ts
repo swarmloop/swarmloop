@@ -22,7 +22,8 @@ export function renderImpact(list: ImpactItem[]): string {
 function renderMechanism(item: Mechanism): string {
   const owners = item.owner.length > 0 ? item.owner.join(', ') : 'none';
   const reuse = item.reuse?.length ? item.reuse.map((use) => `${use.job} in ${use.place}`).join('; ') : 'none';
-  const fields = [item.name, owners, item.rule, reuse];
+  const also = (item.also ?? []).map((place) => `also done in ${place.file} ${place.symbol}`);
+  const fields = [item.name, owners, item.rule, reuse, ...(also.length > 0 ? [also.join('; ')] : [])];
   return (item.new ? [...fields, `new: ${item.why ?? ''}`] : fields).join(' | ');
 }
 

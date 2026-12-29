@@ -112,6 +112,28 @@ describe('currentPlan', () => {
   });
 });
 
+describe('currentPlan with the places the plan keeps apart', () => {
+  const APART = [{ file: 'src/other.ts', why: 'it does another job' }];
+  const plannedApart = (items: string[], apart: typeof APART): [string, string] => [
+    ARTIFACTS.planResult.kind,
+    ARTIFACTS.planResult.format({ summary: [], plan: items, questions: [], contract: [], tasks: [], keep: [], apart }),
+  ];
+
+  it('carries the places the newest plan keeps apart with its checklist', async () => {
+    const documents = documentsOf(plannedApart(['plan'], APART), requirements(['record']));
+    expect(await currentPlan(documents, 'K')).toMatchObject({ items: ['plan'], apart: APART });
+  });
+
+  it('keeps them after an implement result corrected the checklist later', async () => {
+    const documents = documentsOf(plannedApart(['plan'], APART), implemented(['corrected']));
+    expect(await currentPlan(documents, 'K')).toMatchObject({ items: ['corrected'], apart: APART });
+  });
+
+  it('leaves the field out when the plan keeps none', async () => {
+    expect(await currentPlan(documentsOf(planned(['plan'])), 'K')).not.toHaveProperty('apart');
+  });
+});
+
 describe('holdsPlan', () => {
   const bodyOf = (...written: [string, string][]) => {
     const stored = new Map(written);

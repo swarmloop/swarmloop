@@ -1,5 +1,5 @@
 import { completePlan } from '../../../../agent-result/definitions/plan/plan';
-import { mechanismErrors, type MechanismName } from './mechanism-errors';
+import { alsoPlaceErrors, mechanismErrors, type MechanismName } from './mechanism-errors';
 
 const LISTED: MechanismName[] = [{ name: 'backlog' }, { name: 'cache', new: true }];
 const CONTRACT = [{ id: 'api', text: 'one rule', owner: 'a' }];
@@ -92,5 +92,87 @@ describe('mechanism check on a split', () => {
       tasks: [{ ...TASK, mechanisms: ['cache'], files: ['src/a.ts', 'architecture/cache.md'] }],
     });
     expect(mechanismErrors(architecture, LISTED)).toEqual([]);
+  });
+});
+
+const ALSO_LISTED: MechanismName[] = [
+  { name: 'backlog', owner: ['src/backlog.ts'], also: [{ file: 'src/other.ts', symbol: 'pick' }] },
+];
+const OWNER_ITEM = 'add it - files: src/backlog.ts - proof: backlog.spec.ts';
+const JOINED_ITEM = 'add it - files: src/backlog.ts, src/other.ts - proof: backlog.spec.ts';
+
+describe('also check on a checklist', () => {
+  it('refuses a plan that lists only the owner, and names the second place', () => {
+    const value = completePlan({ summary: ['why'], plan: [OWNER_ITEM], mechanism: ['backlog'] });
+    expect(alsoPlaceErrors(value, ALSO_LISTED)).toEqual([
+      expect.stringMatching(/^backlog has a second place, src\/other\.ts pick: join it/),
+    ]);
+  });
+
+  it('accepts a plan whose item of the mechanism joins the second place', () => {
+    const value = completePlan({ summary: ['why'], plan: [JOINED_ITEM], mechanism: ['backlog'] });
+    expect(alsoPlaceErrors(value, ALSO_LISTED)).toEqual([]);
+  });
+
+  it('accepts a second place the plan lists in apart with why', () => {
+    const value = completePlan({
+      summary: ['why'],
+      plan: [OWNER_ITEM],
+      mechanism: ['backlog'],
+      apart: [{ file: 'src/other.ts', why: 'it does another job' }],
+    });
+    expect(alsoPlaceErrors(value, ALSO_LISTED)).toEqual([]);
+  });
+
+  it('refuses a second place in an item that works in another mechanism', () => {
+    const value = completePlan({ summary: ['why'], plan: [JOINED_ITEM], mechanism: ['cache'] });
+    expect(alsoPlaceErrors(value, [...ALSO_LISTED, { name: 'cache' }])).toEqual([
+      expect.stringContaining('backlog has a second place'),
+    ]);
+  });
+
+  it('matches a file that carries its repository name', () => {
+    const value = completePlan({
+      summary: ['why'],
+      plan: ['add it - files: app/src/backlog.ts, app/src/other.ts - proof: backlog.spec.ts'],
+      mechanism: ['backlog'],
+    });
+    expect(alsoPlaceErrors(value, ALSO_LISTED, ['app', 'lib'])).toEqual([]);
+  });
+
+  it('asks nothing when the answer has no plan items and no tasks', () => {
+    expect(alsoPlaceErrors(completePlan({ summary: [] }), ALSO_LISTED)).toEqual([]);
+  });
+});
+
+describe('also check on a split', () => {
+  const task = (id: string, files: string[]) => ({
+    id,
+    title: 'Add it',
+    depends: [],
+    files,
+    proof: 'backlog.spec.ts',
+    description: 'Adds it.',
+    mechanisms: ['backlog'],
+  });
+
+  it('refuses a split that puts the owner and the second place in different tasks', () => {
+    const value = completePlan({
+      summary: [],
+      contract: CONTRACT,
+      tasks: [task('a', ['src/backlog.ts']), task('b', ['src/other.ts'])],
+    });
+    expect(alsoPlaceErrors(value, ALSO_LISTED)).toEqual([
+      expect.stringContaining('a task that works in backlog and also holds a file of its owner'),
+    ]);
+  });
+
+  it('accepts a split that holds the owner and the second place in one task', () => {
+    const value = completePlan({
+      summary: [],
+      contract: CONTRACT,
+      tasks: [task('a', ['src/backlog.ts', 'src/other.ts'])],
+    });
+    expect(alsoPlaceErrors(value, ALSO_LISTED)).toEqual([]);
   });
 });
