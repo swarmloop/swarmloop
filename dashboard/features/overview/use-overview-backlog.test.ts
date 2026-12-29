@@ -62,7 +62,7 @@ describe('useOverviewBacklog', () => {
       receive('backlog', {
         backlog: 'swarmloop',
         message: null,
-        items: itemsPart({ own: { repositories: ['shop'], mergeMode: 'ok', paused: true } }),
+        items: itemsPart({ own: { repositories: ['shop'], readOnly: [], mergeMode: 'ok', paused: true } }),
       }),
     );
     await settle();

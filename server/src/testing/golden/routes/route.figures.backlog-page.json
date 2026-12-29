@@ -130,6 +130,7 @@
     "name": "swarmloop",
     "owner": "test-admin",
     "paused": false,
+    "readOnly": [],
     "repositories": ["demo"],
     "requirements": [],
     "shown": "all",

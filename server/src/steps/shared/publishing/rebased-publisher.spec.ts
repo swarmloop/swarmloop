@@ -34,7 +34,12 @@ async function setup() {
   };
   const stored: { origin: string | null } = { origin };
   const checkouts = { originOf: async () => stored.origin };
-  const publisher = new RebasedPublisher({ clock: new FakeClock() } as never, registry as never, checkouts as never);
+  const publisher = new RebasedPublisher(
+    { clock: new FakeClock() } as never,
+    registry as never,
+    checkouts as never,
+    {} as never,
+  );
   const remoteTip = () => git(tree, ['ls-remote', origin, `refs/heads/${branch}`]).split(/\s/)[0];
   return { tree: { repo: 'demo', path: tree }, origin, publisher, remoteTip, stored };
 }
@@ -232,7 +237,7 @@ describe('RebasedPublisher changed projects only', () => {
     };
     const stored: { origin: string | null } = { origin };
     const checkouts = { originOf: async () => stored.origin };
-    const publisher = new RebasedPublisher(kernel as never, registry as never, checkouts as never);
+    const publisher = new RebasedPublisher(kernel as never, registry as never, checkouts as never, {} as never);
     jest.spyOn(publisher, 'stampRefs').mockResolvedValue();
     const remoteTip = () => git(tree, ['ls-remote', origin, `refs/heads/${branch}`]).split(/\s/)[0];
     return { tree: { repo: 'demo', path: tree }, publisher, written, remoteTip, stored };
@@ -401,5 +406,14 @@ describe('RebasedPublisher run identity', () => {
     };
 
     await expect(publisher.pushRef(tree, branch, null, run, origin, 'commit', unread)).resolves.toBe(true);
+  });
+});
+
+describe('RebasedPublisher written repositories', () => {
+  it('answers which names are written with the access reader', async () => {
+    const access = { written: async (_run: unknown, names: string[]) => names.filter((name) => name !== 'server') };
+    const publisher = new RebasedPublisher({} as never, {} as never, {} as never, access as never);
+
+    await expect(publisher.written({ id: 1, parentRunId: null } as never, ['web', 'server'])).resolves.toEqual(['web']);
   });
 });

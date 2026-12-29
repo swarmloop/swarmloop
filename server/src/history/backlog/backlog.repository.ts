@@ -243,6 +243,18 @@ export class BacklogRepository implements BacklogWriters {
     return reads.findTaskOfRun(this.dataSource.manager, run);
   }
 
+  /** The read-only repository names of a run's backlog: a part has none, so its epic's row is the one found; [] for a run outside a backlog. */
+  async readOnlyOfRun(run: { id: number; parentRunId: number | null }): Promise<string[]> {
+    const [row] = await rows<{ read_only: string }>(
+      this.dataSource.manager,
+      `SELECT backlog.read_only FROM runs
+       JOIN backlogs backlog ON backlog.id = runs.backlog_id
+       WHERE runs.id = :id OR runs.id = :parentRunId`,
+      { id: run.id, parentRunId: run.parentRunId },
+    );
+    return row ? (JSON.parse(row.read_only) as string[]) : [];
+  }
+
   /** For each run key, the backlog task run it belongs to: its own, or its epic's, with its backlog, slug and milestone; keys of no task are left out. */
   taskOwnersOf(runKeys: string[]): Promise<Map<string, TaskOwner>> {
     return reads.taskOwnersOf(this.dataSource.manager, runKeys);

@@ -46,7 +46,9 @@ async function openOptions(): Promise<HTMLElement> {
 
 describe('AddRepositoryDialog', () => {
   it('offers the folders not in scope and the repositories not cloned yet, and sends the pick by owner and name', async () => {
-    const answer = itemsPart({ own: { repositories: ['shop', 'app'], mergeMode: 'green', paused: false } });
+    const answer = itemsPart({
+      own: { repositories: ['shop', 'app'], readOnly: [], mergeMode: 'green', paused: false },
+    });
     vi.mocked(addBacklogRepository).mockResolvedValue(answer);
     const onItems = vi.fn();
     const onClose = vi.fn();

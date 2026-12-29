@@ -30,6 +30,7 @@ import { RunLeftAt1803000000000 } from './1803000000000-run-left-at';
 import { BacklogDeleting1803100000000 } from './1803100000000-backlog-deleting';
 import { StatsPage1803200000000 } from './1803200000000-stats-page';
 import { ReplayCommand1803300000000 } from './1803300000000-replay-command';
+import { ReadOnlyRepositories1803400000000 } from './1803400000000-read-only-repositories';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -67,5 +68,6 @@ export function postgresMigrations(): MigrationClass[] {
     BacklogDeleting1803100000000,
     StatsPage1803200000000,
     ReplayCommand1803300000000,
+    ReadOnlyRepositories1803400000000,
   ];
 }

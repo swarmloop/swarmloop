@@ -117,7 +117,12 @@ describe('BacklogLive', () => {
       const batch = await heard(harness, () => harness.actions.pause('ada', 'shop').then(() => undefined));
       const [event] = await liveOf(harness).parts(batch);
 
-      expect(event.items?.own).toEqual({ repositories: ['web', 'server'], mergeMode: 'green', paused: true });
+      expect(event.items?.own).toEqual({
+        repositories: ['web', 'server'],
+        readOnly: [],
+        mergeMode: 'green',
+        paused: true,
+      });
       expect(event.summaries?.changed[0].paused).toBe(true);
       expect(event.items).toMatchObject({ tasks: { changed: [] }, milestones: { changed: [] } });
     }));
