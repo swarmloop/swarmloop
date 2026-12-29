@@ -98,6 +98,17 @@ describe('applyStarterAnswer', () => {
       expect(applied.tasks.map((item) => item.id)).toEqual(['a', 'b']);
     });
 
+    it('refuses an added task that takes the id of a task the same answer drops, and changes nothing', () => {
+      const applied = applyStarterAnswer(
+        state(),
+        answer({ dropTask: [{ id: 'b', reason: 'a does it' }], addTask: [added('b', ['R2'])] }),
+        AT,
+      );
+
+      expect(applied.errors).toEqual(['b belongs to a part that has ended: give the new task another id']);
+      expect(applied.tasks.map((item) => item.id)).toEqual(['a', 'b']);
+    });
+
     it('gives the reason of an added task the source a caller names', () => {
       const applied = applyStarterAnswer(state(), answer({ addTask: [added('c', ['R2'])] }), AT, 'Task a merged');
 

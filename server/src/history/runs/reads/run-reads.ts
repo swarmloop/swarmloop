@@ -84,16 +84,6 @@ export class RunReads {
     return lines.flatMap((line) => rows.get(line.key) ?? []);
   }
 
-  /** The name of the backlog a run holds, by the run's id, in one read by primary keys; none when it holds none. */
-  async parentBacklogName(parentRunId: number): Promise<string | undefined> {
-    const [found] = await rows<{ name: string }>(
-      this.dataSource,
-      `SELECT backlog.name AS name FROM runs epic JOIN backlogs backlog ON backlog.id = epic.backlog_id WHERE epic.id = :id`,
-      { id: parentRunId },
-    );
-    return found?.name;
-  }
-
   /** The id and task of the epic's parts that run one of `taskIds`, in one read by the parent's index; none for no task. */
   async partsOfTasks(epic: Pick<RunEntity, 'id'>, taskIds: readonly string[]): Promise<Array<Pick<RunEntity, 'id' | 'taskId'>>> {
     if (taskIds.length === 0) return [];

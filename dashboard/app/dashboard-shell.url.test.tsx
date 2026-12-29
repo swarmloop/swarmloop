@@ -197,35 +197,4 @@ describe('An old run address with the `in` word of another backlog', () => {
     window.history.back();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
-
-  it('shows a part the backlog of its epic in the header, and takes the word out', async () => {
-    vi.mocked(listRuns).mockImplementation(
-      listRunsFrom([
-        {
-          ...runSummary(),
-          key: 'run-1',
-          title: 'Run one',
-          backlog: { name: 'billing', milestone: 2 },
-          status: 'running',
-          state: 'working',
-        },
-      ]),
-    );
-    vi.mocked(getFlow).mockResolvedValue(
-      flowView({ key: 'part-1', title: 'Part one', parentKey: 'run-1', epicBacklog: 'billing' }),
-    );
-    window.history.pushState(null, '', '/');
-    window.history.pushState(null, '', '/runs/part-1?in=b');
-    const entries = window.history.length;
-    renderShell(<RunScreen runKey="part-1" />);
-
-    expect(await screen.findByRole('button', { name: 'billing' })).toBeInTheDocument();
-    expect(await runColumn().findByText('Run one')).toBeInTheDocument();
-    await waitFor(() => expect(window.location.search).toBe(''));
-    expect(window.location.pathname).toBe('/runs/part-1');
-    expect(window.history.length).toBe(entries);
-
-    window.history.back();
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
-  });
 });

@@ -47,6 +47,8 @@ export interface AppliedAnswer {
   keep: KeepLine[];
   waitFor: Need[];
   changes: PlanChange[];
+  /** The ended task ids after the answer: the ones it had, and those its drops take out of the list. */
+  spent: readonly string[];
 }
 
 const lineOf = (task: Subtask): string => planItemsFromTasks([task])[0];
@@ -105,6 +107,11 @@ function spentErrors(answer: StarterAnswerResult, spent: readonly string[]): str
     .map((task) => `${task.id} belongs to a part that has ended: give the new task another id`);
 }
 
+/** The ids the answer's drops take out of the list: a task no longer listed has ended, so its id is spent. */
+function droppedIds(answer: StarterAnswerResult): string[] {
+  return (answer.dropTask ?? []).map((drop) => drop.id);
+}
+
 /** The task list after the changes and drops of the answer, and one plan change for each. */
 function changedTasks(tasks: Subtask[], answer: StarterAnswerResult): { tasks: Subtask[]; changes: PlanChange[] } {
   const changes: PlanChange[] = [];
@@ -143,13 +150,15 @@ export function applyStarterAnswer(
     keep: state.keep,
     waitFor: [],
     changes: [],
+    spent: state.spent,
   });
   // The parent's repositories are the names its docs lists are keyed by.
   const repos = [...state.docs.keys()];
+  const spent = [...state.spent, ...droppedIds(answer)];
   const early = [
     ...decisionErrors(answer, true),
     ...changeErrors(state.tasks, answer, repos),
-    ...spentErrors(answer, state.spent),
+    ...spentErrors(answer, spent),
   ];
   if (early.length > 0) return refused(early);
   const changed = changedTasks(state.tasks, answer);
@@ -185,5 +194,6 @@ export function applyStarterAnswer(
       ...changed.changes,
       ...appended.map((task) => ({ taskId: task.id, reason, before: [], after: [lineOf(task)] })),
     ],
+    spent,
   };
 }

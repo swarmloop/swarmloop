@@ -223,7 +223,7 @@ describe('every turn of the planner of an epic with started parts', () => {
     const backlog = await app.get(BacklogQueries).view('shop', 'all');
     expect(backlog.tasks.find((task) => task.runKey === KEY)?.subtaskCounts?.total).toBe(3);
     const { view } = await app.get(RunListRows).read();
-    const overview = await app.get(OverviewService).answer(view, 'all', 0);
+    const overview = await app.get(OverviewService).answer(view, 0);
     const working = overview.scopes.flatMap((scope) => scope.working.runs).find((run) => run.key === KEY);
     expect(working?.subtasks?.total).toBe(3);
   });

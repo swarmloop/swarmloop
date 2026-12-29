@@ -17,6 +17,7 @@ import type {
   DocumentEntity,
   FlowEntity,
   LoopEventEntity,
+  RunEntity,
   StepStatEntity,
 } from '../../history/entities';
 import type { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
@@ -160,17 +161,24 @@ export class PageReads {
     return this.once('label', () => this.sources.runs.labelOf(this.run));
   }
 
-  /** The name of a part's epic's backlog, read for a part that holds no backlog of its own and for no other run. */
-  epicBacklog(): Promise<string | undefined> {
-    return this.once('epicBacklog', async () =>
-      this.run.parentRunId === null || this.run.backlogId !== null
-        ? undefined
-        : this.sources.runs.parentBacklogName(this.run.parentRunId),
+  /** The parent row of a subtask, read once for its link and for its epic's backlog; null for a run with no parent. */
+  parentRun(): Promise<RunEntity | null> {
+    return this.once('parentRun', async () =>
+      typeof this.run.parentRunId === 'number' ? this.sources.runs.findById(this.run.parentRunId) : null,
     );
   }
 
+  /** The name of a part's epic's backlog, read for a part that holds no backlog of its own and for no other run. */
+  epicBacklog(): Promise<string | undefined> {
+    return this.once('epicBacklog', async () => {
+      if (this.run.parentRunId === null || this.run.backlogId !== null) return undefined;
+      const parent = await this.parentRun();
+      return parent ? (await this.sources.runs.labelOf(parent))?.name : undefined;
+    });
+  }
+
   parent(): Promise<{ parentKey?: string; mergeWait?: string }> {
-    return this.once('parent', () => parentOf(this.sources.runs, this.sources.documents, this.run));
+    return this.once('parent', async () => parentOf(this.sources.documents, this.run, await this.parentRun()));
   }
 
   /** The open items and the state of the run, read the same way for every part that shows them. */

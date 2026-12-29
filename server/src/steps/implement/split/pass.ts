@@ -23,15 +23,7 @@ import type { OwnEdits, SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { refusedRoute } from '../../shared/agent-start/start-refused';
 import { questionTask, withoutSkipped } from '../../shared/subtasks/subtask-question-line';
 import { skippedByEpic } from '../../shared/subtasks/subtask-skip-reason';
-import {
-  endedTaskIds,
-  mergedOf,
-  moveNote,
-  neverLaunched,
-  neverStarted,
-  taskStatusOf,
-  type PartLine,
-} from '../../shared/subtasks/subtask-status';
+import { mergedOf, moveNote, neverLaunched, neverStarted, taskStatusOf } from '../../shared/subtasks/subtask-status';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -129,7 +121,7 @@ export class SplitPass {
     const delivered = await this.questions.deliver(run, read, asked, answers, startedAt, stored);
     const held = this.questions.pending(delivered.body, answers);
     const answered = await this.deps.inbox.take(ctx, stored, delivered.contract, held, lines);
-    const gapped = await this.gaps(ctx, answered, lines);
+    const gapped = await this.gaps(ctx, answered);
     const needed = await this.deps.needs.run(ctx.opened, gapped.tasks, gapped.contract, held);
     const followed = await this.refresh(run, needed.tasks);
     const { tasks: merged, refusal, unfetched, unmoved: mergeNote } = await this.deps.merges.run(run, followed.tasks);
@@ -137,12 +129,11 @@ export class SplitPass {
     const unmoved = [followed.unmoved, mergeNote, ownConflictNote(own)].filter(Boolean).join('; ') || null;
     const { stored: planRead } = gapped;
     // The ids that ended by this pass too: a part whose task the answers dropped is closed below, and its id is not reused.
-    const spent = endedTaskIds(lines, gapped.tasks);
     const looked = await this.deps.look.run(ctx, merged, needed.contract, {
       requirements: gapped.requirements,
       keep: gapped.keep,
       mechanisms: planRead.mechanisms,
-      spent,
+      spent: gapped.spent,
     });
     // A refused look holds the dependents back: they start after the planner has seen the merge.
     const starting = looked.refused ? await this.hold(run, looked.tasks) : await this.start(run, looked.tasks);
@@ -262,7 +253,7 @@ export class SplitPass {
    * Once every task is settled, a final review that marks requirements partial or missing becomes a task of the list,
    * and the review is taken, so the parent's own implement does not get it.
    */
-  private async gaps(ctx: StepContext, answered: InboxPass, parts: readonly PartLine[]): Promise<InboxPass> {
+  private async gaps(ctx: StepContext, answered: InboxPass): Promise<InboxPass> {
     const { run, startedAt } = ctx.opened;
     const stored = answered.taken ?? (JSON.parse((await ctx.reread(ARTIFACTS.starterTaken)) || '[]') as string[]);
     const gap = answered.tasks.every(settled)
@@ -276,7 +267,7 @@ export class SplitPass {
         requirements: answered.requirements,
         keep: answered.keep,
         docs: await this.deps.docs.ofRun(run.key),
-        spent: endedTaskIds(parts, answered.tasks),
+        spent: answered.spent,
       },
       gap,
       stored,
