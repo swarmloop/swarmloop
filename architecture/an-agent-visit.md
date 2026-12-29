@@ -40,6 +40,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
    What goes into a repository, and the `change` of a result, stay in English: the branch, the commit and the merge request title are made from the `change`.
 
    It mounts the run's worktrees (read-only for reviewers) and the run's log folder, and starts the container behind the egress proxy.
+   The copy of a read-only repository stays writable.
+   No review diff or fingerprint reads it.
    A part of an epic also mounts, read-only, the attachments and images folders of each epic above it, the nearest first, under `/work/brief/epics/<epic key>/`.
    The chat of the step's session group resumes.
    A launch may give its agent read-only helpers on another model of its own runtime, inside its container and on the same mounts; their cost is the visit's.

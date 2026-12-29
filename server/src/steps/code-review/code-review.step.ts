@@ -27,6 +27,7 @@ import { StarterBriefing } from '../shared/starters/starter-briefing';
 import { RunReport } from '../shared/reports/run-report';
 import { OpenReviewRounds } from '../shared/review-rounds/open-review-rounds';
 import { CheckoutService } from '../shared/git-work/checkout.service';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { MergeMarks } from '../shared/publishing/merge-marks';
 import { writeReviewDiff } from './input/review-diff';
 import { reviewImages } from './input/review-images';
@@ -98,6 +99,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     private readonly sandbox: SandboxService,
     private readonly door: AgentDoor,
     private readonly runReport: RunReport,
+    private readonly access: RepositoryAccess,
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() private readonly openRounds?: OpenReviewRounds,
     @Optional() epicRound?: EpicRound,
@@ -115,7 +117,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
 
   private prepareDeps(): PrepareDeps {
     return {
-      runs: this.runs,
+      access: this.access,
       flows: this.flows,
       documents: this.documents,
       worktrees: this.worktrees,

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,13 +26,11 @@ import type { OpenedStep } from '../../step-run';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { AgentLauncher } from './agent-launcher';
 import type { LaunchResult } from '../visits/result-exchange';
-import { answerErrorsOf } from '../questions/stored-answer-errors';
 import { refusalLine, refusalQuestion, refusalWho, sameInput, sameInputCode } from '../visits/same-input';
 import { QuestionHolds } from '../questions/question-holds';
-import { answeredQuestions, OPEN_ITEM_KINDS } from '../questions/open-items';
-import { ARTIFACTS } from '../../contract/artifacts';
 import { SpendLimit } from '../limits/spend-limit';
-import { StartRefused } from './start-refused';
+import { RepositoryAccess } from '../git-work/repository-access';
+import { answeredSinceStart, StartRefused, statsWithErrors } from './start-refused';
 import type { Admission, AdmittedStart, ChainRefusal, OutsideStart } from './start-refused';
 import { TurnInput } from '../visits/turn-input';
 import type { TurnStart } from '../visits/turn-input';
@@ -76,6 +74,7 @@ export class AgentDoor {
     readonly agentSteps: AgentStepRepository,
     private readonly holds: QuestionHolds,
     private readonly chat: PlanChatStore,
+    @Optional() private readonly access?: RepositoryAccess,
   ) {}
 
   /**
@@ -102,7 +101,8 @@ export class AgentDoor {
     const digest = await this.inputOf(run, step, options);
     const starts = await this.hopStarts(run);
     const decision = await this.hopDecision(run, step, digest, await this.comparedCode(run, by), starts);
-    const answered = by === 'machine' && decision.kind === 'same' && (await this.answeredSinceStart(run, step, starts));
+    const answered =
+      by === 'machine' && decision.kind === 'same' && (await answeredSinceStart(this.documents, run, step, starts));
     if (decision.kind === 'new' || by === 'person' || answered) {
       const rerunUnfinished = decision.kind === 'new' && decision.rerunUnfinished;
       return { kind: 'admitted', start: { agent: true, digest, rerunUnfinished, reason } };
@@ -163,7 +163,11 @@ export class AgentDoor {
     if (request.tools === 'write') throw await this.refused(request, StartRefused.write());
     const run = await this.checked(request, start.step, start.by, start.round);
     const digest = run
-      ? await startInput({ documents: this.documents, worktrees: this.worktreesOf(run) }, run, start.input)
+      ? await startInput(
+          { documents: this.documents, worktrees: this.worktreesOf(run), access: this.access },
+          run,
+          start.input,
+        )
       : null;
     if (run && start.by !== 'person') {
       await this.compareOutside(request, run, start, digest);
@@ -288,19 +292,6 @@ export class AgentDoor {
     return waits ? code : null;
   }
 
-  /**
-   * True when the person answered every open question of the run after the step's last start: those answers are input
-   * the step has not read, so a machine's start on the same input goes on. A start with no new answer is refused. The
-   * documents are read only for a start the check would refuse; the starts are the ones admitStep already read.
-   */
-  private async answeredSinceStart(run: RunEntity, step: string, starts: HopStarts): Promise<boolean> {
-    const documents = await this.documents.latestDocuments([run.id], OPEN_ITEM_KINDS);
-    if (answeredQuestions(run, documents) === null) return false;
-    const last = starts.filter((start) => start.step === step).at(-1);
-    const answers = documents.find((document) => document.kind === ARTIFACTS.answers.kind);
-    return (answers?.createdAt ?? '') > (last?.createdAt ?? '');
-  }
-
   /** The starts of the run that a hop started, read once for a check of the hop's start. */
   private async hopStarts(run: Pick<RunEntity, 'id'>): Promise<HopStarts> {
     return (await this.starts.forRun(run.id)).filter((start) => !start.outside);
@@ -317,25 +308,10 @@ export class AgentDoor {
     return sameInput({
       step,
       digest,
-      stats: await this.statsWithErrors(run.id, step, await this.visits.listStats(run.id)),
+      stats: await statsWithErrors(this.documents, run.id, step, await this.visits.listStats(run.id)),
       starts,
       reasonCode: reason,
     });
-  }
-
-  /**
-   * The visits, the last visit of the step with the errors its answer was refused for: the one visit the same-input
-   * check and its refusal read the errors of, so no other visit's document is read.
-   */
-  private async statsWithErrors<Stat extends { id: number; step: string }>(
-    runId: number,
-    step: string,
-    stats: Stat[],
-  ): Promise<(Stat & { answerErrors?: string[] })[]> {
-    const last = stats.filter((stat) => stat.step === step).at(-1);
-    if (!last) return stats;
-    const errors = await answerErrorsOf({ documents: this.documents }, runId, [last.id]);
-    return stats.map((stat) => (stat.id === last.id ? { ...stat, answerErrors: errors.get(last.id) } : stat));
   }
 
   /** Refuses an outside start of the machine or a planner that has the input of the last visit of its step. */
@@ -350,7 +326,7 @@ export class AgentDoor {
       const linked = own.find((row) => row.statId === stat.id);
       return linked ? [{ ...stat, step: start.step, attemptId: linked.attemptId }] : [];
     });
-    const stats = await this.statsWithErrors(run.id, start.step, linkedStats);
+    const stats = await statsWithErrors(this.documents, run.id, start.step, linkedStats);
     const decision = sameInput({ step: start.step, digest, stats, starts: own, reasonCode: null });
     if (decision.kind === 'same') {
       await this.refuse(request, run, start.step, start.by, start.level, start.plannerLevel, decision);
@@ -437,6 +413,11 @@ export class AgentDoor {
   private async inputOf(run: RunEntity, step: StepName, options: StepOptions): Promise<string | null> {
     const worktrees = this.worktreesOf(run);
     if (!run.targetPath && !existsSync(worktrees)) return null;
-    return readVisitInput({ documents: this.documents, worktrees }, run, step, options.prompt ?? '');
+    return readVisitInput(
+      { documents: this.documents, worktrees, access: this.access },
+      run,
+      step,
+      options.prompt ?? '',
+    );
   }
 }

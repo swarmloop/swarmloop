@@ -1,11 +1,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { PLAN_CHAT_KIND, type PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import { copyMainWithOrigin, git } from '../../../testing/git-fixture';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { withPlan } from '../../plan/record';
+import { RepositoryAccess } from '../git-work/repository-access';
 import { sameInput } from './same-input';
 import { normalizedText, readVisitInput, textDigest, visitInput, type VisitInputParts } from './visit-input';
 
@@ -75,7 +77,7 @@ describe('readVisitInput', () => {
   let root: string;
   let stored: Map<string, string>;
   let documents: DocumentRepository;
-  const run = { key: 'run-1', targetPath: null, prompt: 'Build it.' };
+  const run = { id: 1, parentRunId: null, key: 'run-1', targetPath: null, prompt: 'Build it.' };
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'visit-input-'));
@@ -225,6 +227,25 @@ describe('readVisitInput', () => {
       expect(await readVisitInput(deps, target, 'checks')).toBe(checks);
     },
   );
+
+  it('leaves the code-review input the same after a change in a read-only copy, and changes it for a written repository', async () => {
+    const worktrees = join(root, 'worktrees', 'run-1');
+    const written = copyMainWithOrigin(worktrees, 'api').clone;
+    const copy = copyMainWithOrigin(worktrees, 'web').clone;
+    const access = new RepositoryAccess({ readOnlyOfRun: async () => ['web'] } as unknown as BacklogRepository);
+    const deps = { documents, worktrees, access };
+    const target = { ...run, targetPath: null };
+    const first = await readVisitInput(deps, target, 'code-review');
+
+    writeFileSync(join(copy, 'README'), 'edited in the copy\n');
+    writeFileSync(join(copy, 'new.txt'), 'new in the copy\n');
+    git(copy, ['add', 'new.txt']);
+    git(copy, ['commit', '-m', 'copy']);
+    expect(await readVisitInput(deps, target, 'code-review')).toBe(first);
+
+    writeFileSync(join(written, 'README'), 'edited in the written repository\n');
+    expect(await readVisitInput(deps, target, 'code-review')).not.toBe(first);
+  });
 
   it('reads a run with no prompt as an empty prompt, not the word null', async () => {
     const { clone } = copyMainWithOrigin(root, 'main');
