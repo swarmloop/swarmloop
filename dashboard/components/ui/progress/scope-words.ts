@@ -7,6 +7,5 @@ export function stateWords(state: OverviewState): string {
 }
 
 export function mainWords(main: OverviewMain): string {
-  if (main.red.length > 0) return `main red in ${main.red.join(', ')}`;
-  return main.green > 0 ? 'main green' : 'main not checked yet';
+  return main.red.length > 0 ? `main red in ${main.red.join(', ')}` : 'no red main';
 }

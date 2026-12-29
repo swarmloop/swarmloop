@@ -463,4 +463,95 @@ describe('BacklogChat message box', () => {
       expect(sendBacklogMessage).toHaveBeenCalledWith('swarmloop', 'Split it', [], expect.any(String)),
     );
   });
+
+  it('does not offer the sent text to a box shown again while the send is pending, and keeps text typed in it', async () => {
+    const user = userEvent.setup({ delay: null });
+    const drafts = new Map<string, string>();
+    let answer: (chat: BacklogChatView) => void = () => undefined;
+    vi.mocked(sendBacklogMessage).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const { unmount } = render(
+      <BacklogChat
+        view={backlogView()}
+        chat={backlogChatView()}
+        login="ada"
+        drafts={drafts}
+        onItems={onItems}
+        onChat={onChat}
+      />,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message to the planner' }), {
+      target: { value: 'Split it' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    unmount();
+
+    const shownAgain = render(
+      <BacklogChat
+        view={backlogView()}
+        chat={backlogChatView()}
+        login="ada"
+        drafts={drafts}
+        onItems={onItems}
+        onChat={onChat}
+      />,
+    );
+    expect(screen.getByRole('textbox', { name: 'Message to the planner' })).toHaveValue('');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message to the planner' }), {
+      target: { value: 'Ship it' },
+    });
+    answer(backlogChatView());
+    await waitFor(() => expect(onChat).toHaveBeenCalled());
+    expect(screen.getByRole('textbox', { name: 'Message to the planner' })).toHaveValue('Ship it');
+    shownAgain.unmount();
+
+    render(
+      <BacklogChat
+        view={backlogView()}
+        chat={backlogChatView()}
+        login="ada"
+        drafts={drafts}
+        onItems={onItems}
+        onChat={onChat}
+      />,
+    );
+    expect(screen.getByRole('textbox', { name: 'Message to the planner' })).toHaveValue('Ship it');
+  });
+
+  it('keeps the draft when the send fails, and starts the box of that backlog with it', async () => {
+    const user = userEvent.setup({ delay: null });
+    const drafts = new Map<string, string>();
+    vi.mocked(sendBacklogMessage).mockRejectedValue(new Error('The planner is offline'));
+    const { unmount } = render(
+      <BacklogChat
+        view={backlogView()}
+        chat={backlogChatView()}
+        login="ada"
+        drafts={drafts}
+        onItems={onItems}
+        onChat={onChat}
+      />,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message to the planner' }), {
+      target: { value: 'Split it' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The planner is offline');
+    unmount();
+
+    render(
+      <BacklogChat
+        view={backlogView()}
+        chat={backlogChatView()}
+        login="ada"
+        drafts={drafts}
+        onItems={onItems}
+        onChat={onChat}
+      />,
+    );
+    expect(screen.getByRole('textbox', { name: 'Message to the planner' })).toHaveValue('Split it');
+  });
 });

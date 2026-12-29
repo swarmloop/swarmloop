@@ -11,22 +11,25 @@ import { sendBacklogMessage } from '../../../lib/endpoints/backlog-endpoints';
 /**
  * The message box of a backlog's planner. Only the owner writes; anyone else is told who does.
  * With `about` (a task's slug) it carries a removable chip, and a message goes as `About <slug>: <text>` while the chip stays.
+ * With `drafts` the unsent text of each backlog is kept there by backlog name, so it comes back when the box is shown again.
  */
 export function BacklogMessageBox({
   name,
   owner,
   isOwner,
   about = null,
+  drafts,
   onChat,
 }: {
   name: string;
   owner: string;
   isOwner: boolean;
   about?: string | null;
+  drafts?: Map<string, string>;
   onChat: (chat: BacklogChatView) => void;
 }): ReactElement {
   const [chip, setChip] = useState(about !== null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => drafts?.get(name) ?? '');
   const [sent, setSent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,9 +40,15 @@ export function BacklogMessageBox({
       </Typography>
     );
   }
+  const change = (value: string): void => {
+    drafts?.set(name, value);
+    setText(value);
+  };
   const send = (message: string, files: { id: string }[]): void => {
     setBusy(true);
     setError(null);
+    // The sent text leaves the draft while it is on its way, so a box shown again does not offer it a second time.
+    drafts?.delete(name);
     sendBacklogMessage(
       name,
       about !== null && chip ? `About ${about}: ${message}` : message,
@@ -47,11 +56,16 @@ export function BacklogMessageBox({
       crypto.randomUUID(),
     )
       .then((next) => {
-        setText('');
+        // Runs even when the box is gone by now. It clears only the sent text, never text typed after the send.
+        setText((current) => (current === message ? '' : current));
         setSent((count) => count + 1);
         onChat(next);
       })
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'The message was not sent'))
+      .catch((cause: unknown) => {
+        // A failed send puts its text back into the draft, unless the box has typed text in its place.
+        if (!drafts?.has(name)) drafts?.set(name, message);
+        setError(cause instanceof Error ? cause.message : 'The message was not sent');
+      })
       .finally(() => setBusy(false));
   };
   return (
@@ -64,7 +78,7 @@ export function BacklogMessageBox({
       <Composer
         key={sent}
         value={text}
-        onChange={setText}
+        onChange={change}
         onSend={send}
         label="Message to the planner"
         sendLabel="Send"

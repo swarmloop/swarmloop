@@ -15,6 +15,7 @@ import { applyStarterAnswer, type StarterState } from './starter-actions';
 import { readEpicPlan, readPlannerChanges, type EpicPlan } from './epic-plan';
 import { untaken, withPending } from './planner-changes';
 import { askedQuestion } from '../split/questions';
+import { endedTaskIds, type PartLine } from '../../shared/subtasks/subtask-status';
 
 /** One attempt's report of a subtask, as `starter_report` stores it. */
 interface Report {
@@ -30,6 +31,8 @@ interface Report {
 export interface InboxPass extends EpicPlan {
   contract: string;
   tasks: Subtask[];
+  /** The ended task ids: the parts that ended as the pass read them, and the ids the answers of this pass dropped. */
+  spent: readonly string[];
   asks: StoredQuestion[];
   /** The reports and changes taken so far, or null when this pass took none. */
   taken: string[] | null;
@@ -57,11 +60,19 @@ interface StarterInboxDeps {
 export class StarterInbox {
   constructor(private readonly deps: StarterInboxDeps) {}
 
-  async take(ctx: StepContext, tasks: Subtask[], contract: string, waiting: string[]): Promise<InboxPass> {
+  /** `parts` are the epic's part lines as the pass read them: an added task may not take the id of one that has ended. */
+  async take(
+    ctx: StepContext,
+    tasks: Subtask[],
+    contract: string,
+    waiting: string[],
+    parts: readonly PartLine[] = [],
+  ): Promise<InboxPass> {
     const { run, startedAt } = ctx.opened;
     const reported = await this.reports(run, tasks, contract, startedAt);
     const stored = await readEpicPlan(this.deps.reader, run.key);
-    const changed = await this.changes(ctx, { tasks, contract: reported.contract, ...stored }, reported.stored);
+    const spent = endedTaskIds(parts, tasks);
+    const changed = await this.changes(ctx, { tasks, contract: reported.contract, ...stored, spent }, reported.stored);
     const answered = await this.answer(ctx, changed.state, waiting);
     const keys = [...(reported.taken ?? reported.stored), ...changed.keys];
     return { ...answered, stored, taken: keys.length === reported.stored.length ? null : keys };
@@ -103,7 +114,7 @@ export class StarterInbox {
     }
     const { contract, tasks, requirements, keep, mechanisms } = folded.state;
     return {
-      state: { contract, tasks, requirements, keep, mechanisms },
+      state: { contract, tasks, requirements, keep, mechanisms, spent: folded.state.spent },
       keys: folded.taken.map((item) => item.change.key),
     };
   }
@@ -159,9 +170,10 @@ export class StarterInbox {
       }
       const given: StarterState = { ...state, asker: task.id, docs: await this.deps.docs.ofRun(run.key) };
       const applied = applyStarterAnswer(given, answer, startedAt);
+      if (applied.errors.length > 0) await this.refusedAnswer(run.key, task.id, applied.errors, startedAt);
       await this.deps.subtasks.recordRevisions(run, applied.changes, startedAt);
-      const { contract, requirements, keep } = applied;
-      return { ...state, contract, tasks: applied.tasks, requirements, keep, asks: [] };
+      const { contract, requirements, keep, spent } = applied;
+      return { ...state, contract, tasks: applied.tasks, requirements, keep, spent, asks: [] };
     }
     return idle;
   }
@@ -171,6 +183,18 @@ export class StarterInbox {
     const asked = child.currentStep === 'code-review' ? ARTIFACTS.reviewQuestions : ARTIFACTS.questions;
     const questions = (await this.deps.reader.reread(child.key, asked)) ?? '';
     return askedQuestion(task.id, questions, at, words === undefined ? [] : [{ who: 'epic planner', text: words }]);
+  }
+
+  /** One line of the epic's chat for an answer whose actions were refused: the same line a refused stored change leaves. */
+  private async refusedAnswer(runKey: string, taskId: string, errors: string[], at: string): Promise<void> {
+    await this.deps.chat?.appendEntry(runKey, {
+      key: `planner-change-refused-answer-${taskId}-${at}`,
+      role: 'planner',
+      kind: 'info',
+      state: 'taken',
+      at,
+      text: `Subtask ${taskId} asked for it: the change was not made: ${errors.join('; ')}`,
+    });
   }
 
   /**

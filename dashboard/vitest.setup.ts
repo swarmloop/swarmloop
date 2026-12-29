@@ -16,6 +16,7 @@ afterEach(() => {
   vi.resetAllMocks();
   resetFakeSocket();
   resetNavigation();
+  window.sessionStorage.clear();
 });
 
 vi.mock('next/navigation', () => import('./test/environment/fake-navigation'));

@@ -6,6 +6,7 @@
   "currentStep": "requirements",
   "delivery": [],
   "dependsOn": [],
+  "epicBacklog": "swarmloop",
   "eta": {
     "doneAt": "2026-01-01T01:20:00.000Z",
     "leftMs": 0

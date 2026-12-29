@@ -26,6 +26,15 @@ describe('panelOrder', () => {
     expect(panelOrder(runs, 'main').tops.map((top) => top.key)).toEqual(['mine']);
   });
 
+  it('lists the epic of a part picked while the part loads: the part row holds no backlog, so the epic is the one narrowed', () => {
+    const runs = [
+      run('epic', '2026-11-12T09:00:00.000Z'),
+      listRun({ key: 'epic-1', name: 'epic-1', parentKey: 'epic', backlog: undefined }),
+    ];
+
+    expect(panelOrder(runs, 'main').tops.map((top) => top.key)).toEqual(['epic']);
+  });
+
   it('shows no run when no backlog is selected', () => {
     expect(panelOrder([run('mine', '2026-11-12T09:00:00.000Z')], null).tops).toEqual([]);
   });

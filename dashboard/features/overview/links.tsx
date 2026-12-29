@@ -38,7 +38,7 @@ export function SeeAllLink(): ReactElement {
   );
 }
 
-/** The footer: Backlog, Planner chat and All statistics, aligned right; All backlogs (no name) opens the backlog list and the planner without a backlog. */
+/** The footer: Backlog, Planner chat and All statistics, aligned right; the Planner chat opens on the selected backlog, and All backlogs (no name) opens the backlog list. */
 export function Links({ backlog }: { backlog: string | null }): ReactElement {
   const hrefOf = useWordHref();
   return (
@@ -59,7 +59,7 @@ export function Links({ backlog }: { backlog: string | null }): ReactElement {
       <MuiLink component={Link} href={backlogHref(backlog)} sx={linkSx}>
         Backlog
       </MuiLink>
-      <MuiLink component={Link} href={hrefOf('planner', backlog ?? '')} sx={linkSx}>
+      <MuiLink component={Link} href={hrefOf('planner', '')} sx={linkSx}>
         Planner chat
       </MuiLink>
       <MuiLink component={Link} href="/stats" sx={linkSx}>

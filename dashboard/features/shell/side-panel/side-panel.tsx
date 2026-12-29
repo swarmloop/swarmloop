@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import CloseIcon from '@mui/icons-material/Close';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import { usePhone } from '../../../lib/appearance/use-phone';
+import { useSelectedBacklog } from '../use-selected-backlog';
 import type { Panel } from './panel-url';
 import { SidePanelContext, usePanelContainer, useSidePanel, useSidePanelState } from './use-side-panel';
 
@@ -65,7 +66,7 @@ export function SidePanelHost(): ReactElement | null {
         <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>
           {TITLES[panel.kind]}
         </Typography>
-        {panel.backlog === null ? null : <Chip size="small" variant="outlined" label={panel.backlog} />}
+        <TalksTo />
         <Typography variant="body2" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>
           {ABOUT[panel.kind]}
         </Typography>
@@ -76,6 +77,12 @@ export function SidePanelHost(): ReactElement | null {
       <Box ref={setContainer} sx={{ flex: 1, minHeight: 0, overflow: 'auto' }} />
     </Drawer>
   );
+}
+
+/** The name of the backlog the planner talks to: the selected one, so the header and the chat show the same. */
+function TalksTo(): ReactElement | null {
+  const { name } = useSelectedBacklog();
+  return name === null ? null : <Chip size="small" variant="outlined" label={name} />;
 }
 
 /** Gives the panel of one kind its content, drawn into the host while that panel is open. */

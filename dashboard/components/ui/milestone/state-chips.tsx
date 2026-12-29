@@ -42,7 +42,7 @@ export function StateChips({ scope }: { scope: OverviewScope }): ReactElement {
   const now = useNow();
   const color = { moving: 'success', waits: 'warning', blocked: 'error' }[scope.state.kind] as
     'success' | 'warning' | 'error';
-  const mainColor = scope.main.red.length > 0 ? 'error.main' : scope.main.green > 0 ? 'success.main' : 'text.secondary';
+  const mainColor = scope.main.red.length > 0 ? 'error.main' : 'success.main';
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
       <Chip

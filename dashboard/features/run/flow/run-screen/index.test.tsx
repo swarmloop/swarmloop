@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mediaWidth } from '../../../../test/environment/viewport';
@@ -15,6 +15,7 @@ import {
   getSession,
 } from '../../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../../../shell';
+import { RunsListProvider } from '../../../runs';
 import { emitted, receive, resetFakeSocket } from '../../../../test/environment/fake-socket';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
 import { flowView, stepView, transcriptPage, visitView } from '../../../../test/fixtures/fixtures';
@@ -41,11 +42,15 @@ vi.mock('../../../../lib/endpoints/endpoints', () => ({
 }));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
+const RUNS_LIST = { runs: [] } as unknown as ComponentProps<typeof RunsListProvider>['value'];
+
 function Wrapper({ children }: { children: ReactNode }) {
   return (
     <QueryWrapper>
       <LiveBridgeProvider>
-        <SidePanelProvider>{children}</SidePanelProvider>
+        <RunsListProvider value={RUNS_LIST}>
+          <SidePanelProvider>{children}</SidePanelProvider>
+        </RunsListProvider>
       </LiveBridgeProvider>
     </QueryWrapper>
   );
@@ -80,7 +85,7 @@ function PlannerProbe(): React.ReactElement {
   return (
     <>
       <button onClick={() => openPlanner()}>open planner</button>
-      <p>{panel?.kind === 'planner' ? `planner of ${panel.backlog} about ${panel.about}` : 'planner closed'}</p>
+      <p>{panel?.kind === 'planner' ? `planner about ${panel.about}` : 'planner closed'}</p>
     </>
   );
 }
@@ -100,7 +105,7 @@ describe('RunScreen', () => {
 
     await user.click(screen.getByText('open planner'));
 
-    expect(screen.getByText('planner of swarmloop about b04')).toBeInTheDocument();
+    expect(screen.getByText('planner about b04')).toBeInTheDocument();
   });
 
   it('says at the top of the page that the run waits for a provider limit', async () => {

@@ -5,6 +5,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import type { RepositoryDocs } from '../../steps/shared/subtasks/repository-docs';
+import type { RunRepository } from '../../history/runs/run.repository';
 import type { StartGate } from '../commands/start-gate';
 import { EpicChanges } from './epic-changes';
 
@@ -28,7 +29,9 @@ const unlink = (id: string, key: string, source = 'A person asked'): PlannerChan
   answer: { decision: 'No link.', changeTask: [{ id, reason: 'Needless', depends: [] }] },
 });
 
-function setup(stored: { changes?: PlannerChange[]; taken?: string[] } = {}) {
+function setup(
+  stored: { changes?: PlannerChange[]; taken?: string[]; parts?: { taskId: string; status: string }[] } = {},
+) {
   const bodies = new Map<string, string>([
     [ARTIFACTS.subtasks.kind, ARTIFACTS.subtasks.format([task('a', 'running'), task('b', 'waiting', ['a'])])],
     [ARTIFACTS.contract.kind, '- api (owner a): the api\n'],
@@ -46,6 +49,7 @@ function setup(stored: { changes?: PlannerChange[]; taken?: string[] } = {}) {
     documents as unknown as DocumentRepository,
     { ofRun: async () => new Map() } as unknown as RepositoryDocs,
     { resume } as unknown as StartGate,
+    { childLines: async () => stored.parts ?? [] } as unknown as RunRepository,
   );
   const storedChanges = () => ARTIFACTS.plannerChanges.parse(bodies.get(ARTIFACTS.plannerChanges.kind) ?? '[]');
   return { changes, documents, resume, storedChanges };
@@ -94,5 +98,28 @@ describe('EpicChanges', () => {
     const read = await changes.stateOf(epic, AT);
     const reply = { reply: 'Done.', dropTask: [{ id: 'a', reason: 'Needless' }] } as PlanReplyResult;
     expect(changes.errorsOf(read, reply, AT, 'A person asked')[0]).toContain('a has started');
+  });
+
+  it('refuses a change that adds a task under the id of a part that has ended, and stores nothing', async () => {
+    const { changes } = setup({ parts: [{ taskId: 'z', status: 'done' }] });
+    const read = await changes.stateOf(epic, AT);
+    const reply = {
+      reply: 'Done.',
+      decision: 'z joins the epic.',
+      addTask: [
+        {
+          id: 'z',
+          title: 'Task z',
+          description: 'Do z.',
+          depends: [],
+          files: ['z.ts'],
+          proof: 'z.spec.ts',
+          covers: [],
+        },
+      ],
+    } as PlanReplyResult;
+    expect(changes.errorsOf(read, reply, AT, 'A person asked')).toEqual([
+      'z belongs to a part that has ended: give the new task another id',
+    ]);
   });
 });

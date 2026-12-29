@@ -1,15 +1,17 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getBacklog,
   getBacklogChat,
   getBacklogDecisions,
+  getBacklogFigures,
   listBacklogs,
   runMilestone,
   sendBacklogMessage,
 } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
+import { backlogFiguresFor } from '../../test/fixtures/backlog-figures-fixtures';
 import {
   backlogChatView,
   backlogView,
@@ -28,6 +30,7 @@ vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
   getBacklogDecisions: vi.fn(),
+  getBacklogFigures: vi.fn(),
   sendBacklogMessage: vi.fn(),
   runMilestone: vi.fn(),
   runBacklog: vi.fn(),
@@ -64,8 +67,9 @@ const chats: Record<string, string> = { shop: 'Shop plan', swarmloop: 'Swarmloop
 
 beforeEach(() => {
   vi.resetAllMocks();
-  window.localStorage.clear();
+  window.sessionStorage.clear();
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
+  vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresFor(['shop', 'swarmloop']));
   vi.mocked(listBacklogs).mockResolvedValue([shop, swarmloop].map(summaryOf));
   vi.mocked(getBacklog).mockImplementation((name) => Promise.resolve(name === 'shop' ? shop : swarmloop));
   vi.mocked(getBacklogDecisions).mockResolvedValue([]);
@@ -142,54 +146,42 @@ describe('PlannerPanel', () => {
     expect(screen.queryByText('about b04')).not.toBeInTheDocument();
   });
 
-  it('opens on the backlog and task chip the URL names', async () => {
-    window.history.pushState(null, '', '/?planner=shop&about=b07');
+  it('opens on the selected backlog and the task chip the URL names, whatever the planner word names', async () => {
+    window.history.pushState(null, '', '/?planner=swarmloop&about=b07');
     show(<Page />);
 
     expect(await screen.findByText('Shop plan')).toBeInTheDocument();
     expect(screen.getByText('about b07')).toBeInTheDocument();
   });
 
-  it('opens on the remembered backlog when the planner word is empty', async () => {
-    window.localStorage.setItem('swarmloop.planner.backlog', 'swarmloop');
-    window.history.pushState(null, '', '/?planner=');
+  it('opens on the backlog the in word names, not on the one an old planner word names', async () => {
+    window.history.pushState(null, '', '/?in=swarmloop&planner=shop');
     show(<Page />);
 
     expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+    expect(screen.queryByText('Shop plan')).not.toBeInTheDocument();
   });
 
-  it('opens on the last chosen backlog when one was kept', async () => {
-    window.localStorage.setItem('swarmloop.planner.backlog', 'swarmloop');
-    show(<Page />);
-    await open();
-
-    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
-  });
-
-  it('shows the backlog switch for several backlogs, drops the chip on a choice and keeps it for the next time', async () => {
+  it('has no Backlog switch: the header picks the backlog the panel talks to', async () => {
     show(<Page backlog="shop" task="b04" />);
-    const user = await open();
-    await screen.findByText('Shop plan');
-
-    await user.click(screen.getByRole('combobox', { name: 'Backlog' }));
-    await user.click(await screen.findByRole('option', { name: 'swarmloop' }));
-
-    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
-    expect(screen.queryByText('about b04')).not.toBeInTheDocument();
-    expect(window.localStorage.getItem('swarmloop.planner.backlog')).toBe('swarmloop');
-  });
-
-  it('shows no switch for one backlog', async () => {
-    vi.mocked(listBacklogs).mockResolvedValue([summaryOf(shop)]);
-    show(<Page backlog="shop" />);
     await open();
     await screen.findByText('Shop plan');
 
     expect(screen.queryByRole('combobox', { name: 'Backlog' })).not.toBeInTheDocument();
   });
 
-  it('says there is no backlog when there is none', async () => {
+  it('shows the busy box, not the no-backlog text, on a run whose backlog is not known yet', async () => {
+    window.history.pushState(null, '', '/runs/crm-1?planner=');
+    show(<Page />);
+    const dialog = await screen.findByRole('dialog', { name: 'Planner' });
+
+    expect(dialog.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(within(dialog).queryByText('There is no backlog to talk to yet.')).not.toBeInTheDocument();
+  });
+
+  it('says there is no backlog when the loaded list is empty', async () => {
     vi.mocked(listBacklogs).mockResolvedValue([]);
+    vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresFor([]));
     show(<Page />);
     await open();
 
@@ -218,6 +210,84 @@ describe('PlannerPanel', () => {
     await user.click(await screen.findByRole('button', { name: 'Run M1' }));
 
     expect(runMilestone).toHaveBeenCalledWith('shop', 1);
+  });
+
+  it('keeps the text typed for each backlog with that backlog, and sends it to the backlog shown', async () => {
+    window.history.pushState(null, '', '/');
+    vi.mocked(sendBacklogMessage).mockResolvedValue(backlogChatView());
+    show(<Page backlog="shop" />);
+    const user = await open();
+    await screen.findByText('Shop plan');
+    const box = (): HTMLElement => screen.getByRole('textbox', { name: 'Message to the planner' });
+    const select = (name: string): void => act(() => window.history.pushState(null, '', `/?in=${name}&planner=`));
+
+    fireEvent.change(box(), { target: { value: 'Plan the shop' } });
+    select('swarmloop');
+    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+    expect(box()).toHaveValue('');
+
+    select('shop');
+    expect(await screen.findByText('Shop plan')).toBeInTheDocument();
+    expect(box()).toHaveValue('Plan the shop');
+
+    await user.click(screen.getByRole('button', { name: 'Close panel' }));
+    await user.click(screen.getByText('open planner'));
+    expect(await screen.findByText('Shop plan')).toBeInTheDocument();
+    expect(box()).toHaveValue('Plan the shop');
+
+    select('swarmloop');
+    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+    await user.type(box(), 'Ship it');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() =>
+      expect(sendBacklogMessage).toHaveBeenCalledWith('swarmloop', 'Ship it', [], expect.any(String)),
+    );
+    expect(sendBacklogMessage).toHaveBeenCalledTimes(1);
+    select('shop');
+    expect(await screen.findByText('Shop plan')).toBeInTheDocument();
+    expect(box()).toHaveValue('Plan the shop');
+  });
+});
+
+describe('PlannerPanel task chip', () => {
+  mediaWidth(1280);
+
+  it('drops the chip of a task of the other backlog when the selected backlog changes, without a new entry', async () => {
+    window.history.pushState(null, '', '/?planner=&about=b04');
+    show(<Page />);
+    expect(await screen.findByText('about b04')).toBeInTheDocument();
+    const entries = window.history.length;
+
+    act(() => window.history.pushState(null, '', '/?in=swarmloop&planner=&about=b04'));
+
+    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('about b04')).not.toBeInTheDocument());
+    expect(window.location.search).toBe('?in=swarmloop&planner=');
+    expect(window.history.length).toBe(entries + 1);
+  });
+
+  it("keeps the chip of the page's own task when the selected backlog changes", async () => {
+    window.history.pushState(null, '', '/?planner=&about=b04');
+    show(<Page backlog="shop" task="b04" />);
+    expect(await screen.findByText('about b04')).toBeInTheDocument();
+
+    act(() => window.history.pushState(null, '', '/?in=swarmloop&planner=&about=b04'));
+
+    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+    expect(screen.getByText('about b04')).toBeInTheDocument();
+  });
+
+  it('keeps a chip that names another task when the selected backlog changes', async () => {
+    window.history.pushState(null, '', '/?planner=&about=b04');
+    show(<Page />);
+    expect(await screen.findByText('about b04')).toBeInTheDocument();
+
+    act(() => window.history.pushState(null, '', '/?in=swarmloop&planner=&about=b09'));
+
+    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+    expect(screen.getByText('about b09')).toBeInTheDocument();
+    expect(window.location.search).toBe('?in=swarmloop&planner=&about=b09');
   });
 });
 

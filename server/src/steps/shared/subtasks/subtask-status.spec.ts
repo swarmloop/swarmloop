@@ -1,7 +1,21 @@
 import type { RunEntity } from '../../../history/entities';
 import { writeRunState, type RunStateChange } from '../../../history/run-state';
 import type { Subtask } from '../../../contract/steps/subtask';
-import { disagrees, mergedOf, moveNote, neverStarted, taskStatusOf } from './subtask-status';
+import { disagrees, endedTaskIds, mergedOf, moveNote, neverStarted, taskStatusOf } from './subtask-status';
+
+describe('the ids of the parts that have ended', () => {
+  const line = (taskId: string, status = 'waiting') => ({ taskId, status });
+
+  it('names the done parts and the parts whose task the list no longer holds, and no part the list holds', () => {
+    const parts = [line('b'), line('c'), line('d', 'done'), line('e')];
+
+    expect(endedTaskIds(parts, [{ id: 'b' }, { id: 'e' }])).toEqual(['c', 'd']);
+  });
+
+  it('names a done part even while the list holds its task', () => {
+    expect(endedTaskIds([line('b', 'done')], [{ id: 'b' }])).toEqual(['b']);
+  });
+});
 
 const task = (status: Subtask['status']): Subtask => ({
   id: 'a',
