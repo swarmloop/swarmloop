@@ -10,6 +10,7 @@ import { featureWorktree, git } from '../../testing/runs.spec-helpers';
 import { storedOrigin } from '../../testing/stored-origins.spec-helpers';
 import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import type { BaseTips } from '../../steps/shared/prompts/base-tips';
+import type { RebasedPublisher } from '../../steps/shared/publishing/rebased-publisher';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import { REBASE_JOURNAL } from '../../git/rebase';
 import { SubtaskWorktrees } from './worktrees';
@@ -76,6 +77,67 @@ function rewriteEpicOnOrigin(tree: string, clone: string, branch: string): { old
 
 /** The table of stored origins, for a worktree of a clone: the origin its folder shows. */
 const checkoutsOf = (tree: string) => ({ originOf: storedOrigin(tree) }) as unknown as CheckoutRepository;
+
+describe('the worktree of a read-only repository of the parent', () => {
+  const branch = 'feature/proj-94-ship-the-field';
+  const clock: Clock = { now: () => 0, iso: () => '2026-11-13T00:00:00.000Z' };
+  const run = { key: 'proj-94' } as RunEntity;
+  /** A publisher for which every repository of the run is read only: `demo` is one. Its hosts are the server's own. */
+  const readOnly = { written: async () => [], hostsFor: async () => null } as unknown as RebasedPublisher;
+  const setup = async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-read-only-parent-'));
+    const { tree } = featureWorktree(root, 'proj-94');
+    const config = { env: { SWARMLOOP_ROOT: root, GITLAB_TOKEN: '', GITHUB_TOKEN: '' } } as unknown as AppConfig;
+    const commit = (name: string) => {
+      writeFileSync(join(tree, 'src', name), `${name}\n`);
+      git(tree, ['add', '.']);
+      git(tree, ['commit', '-m', name]);
+      return git(tree, ['rev-parse', 'HEAD']);
+    };
+    // The branch on origin has a commit the worktree of the parent does not have.
+    const remote = commit('a.ts');
+    git(tree, ['push', 'origin', branch]);
+    git(tree, ['reset', '--hard', 'HEAD~1']);
+    const worktrees = new SubtaskWorktrees(config, clock, memoryTips().tips, checkoutsOf(tree), readOnly);
+    return { tree, remote, worktrees };
+  };
+
+  it('is not moved to the feature branch', async () => {
+    const { tree, remote, worktrees } = await setup();
+    const head = git(tree, ['rev-parse', 'HEAD']);
+
+    expect(await worktrees.fastForward(run, ['demo'], branch)).toBeNull();
+    expect(git(tree, ['rev-parse', 'HEAD'])).toBe(head);
+    expect(git(tree, ['rev-parse', 'HEAD'])).not.toBe(remote);
+  });
+
+  it('keeps its uncommitted edits: none is committed on top of the feature branch', async () => {
+    const { tree, worktrees } = await setup();
+    const head = git(tree, ['rev-parse', 'HEAD']);
+    writeFileSync(join(tree, 'src', 'b.ts'), 'b.ts\n');
+
+    const result = await worktrees.commitOwnEdits(
+      run,
+      ['demo'],
+      branch,
+      async () => ({ message: () => 'own edits', author: null }),
+      false,
+    );
+
+    expect(result).toEqual({ committed: null, conflict: null });
+    expect(git(tree, ['rev-parse', 'HEAD'])).toBe(head);
+    expect(git(tree, ['status', '--porcelain'])).toContain('b.ts');
+  });
+
+  it('lists none of its files as conflicting with the feature branch', async () => {
+    const { tree, worktrees } = await setup();
+    writeFileSync(join(tree, 'src', 'a.ts'), 'local a\n');
+    git(tree, ['add', '.']);
+    git(tree, ['commit', '-m', 'local a']);
+
+    expect(await worktrees.conflictFiles(run, ['demo'], branch)).toEqual([]);
+  });
+});
 
 describe('the project of a repository', () => {
   it('comes from the stored origin of its checkout, not from the folder', async () => {

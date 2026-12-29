@@ -30,11 +30,14 @@ import type { RebaseHosts } from '../../../git/rebase/types';
 import { forRepo, type PerRepo } from '../../../git/per-repo';
 import { remakeUnpushed, type IdentityOf } from './unpushed-identity';
 
-/** The fields of a run a push needs: the host, and whose token it uses. */
-type PublishedBy = Pick<RunEntity, 'codeHost' | 'startedBy'>;
+/** The fields of a run that say which of its repositories are written: the access reader asks by them. */
+type Accessed = Pick<RunEntity, 'id' | 'parentRunId'>;
+
+/** The fields of a run a push needs: the host, whose token it uses, and the access that decides what it may push. */
+type PublishedBy = Accessed & Pick<RunEntity, 'codeHost' | 'startedBy'>;
 
 /** The fields of a run that say which base its branches start from. */
-type BasedOn = Pick<RunEntity, 'prompt'>;
+type BasedOn = Accessed & Pick<RunEntity, 'prompt'>;
 
 /** A push that stopped before git ran (a missing token or code host) or that ended at the host's wait never sent anything to check; a git failure or an unknown one may have landed. */
 function mayHaveLanded(error: unknown): boolean {
@@ -52,8 +55,19 @@ export class RebasedPublisher {
   ) {}
 
   /** The names of a run's repositories that are written, not read only: the access reader decides. */
-  written(run: RunEntity, names: string[]): Promise<string[]> {
+  written(run: Accessed, names: string[]): Promise<string[]> {
     return this.access.written(run, names);
+  }
+
+  /** The trees of a run's written repositories: a read-only one is never pushed, ref'd or fingerprinted. */
+  private async writtenTrees(run: Accessed, trees: Tree[]): Promise<Tree[]> {
+    const names = new Set(
+      await this.written(
+        run,
+        trees.map((tree) => tree.repo),
+      ),
+    );
+    return trees.filter((tree) => names.has(tree.repo));
   }
 
   /** The origin stored with the tree's checkout. Null when it has none. */
@@ -119,7 +133,10 @@ export class RebasedPublisher {
     }
     const trees = this.trees(
       key,
-      leases.map((lease) => lease.repo),
+      await this.written(
+        run,
+        leases.map((lease) => lease.repo),
+      ),
     );
     for (const tree of trees) {
       const origin = await this.origin(tree);
@@ -142,7 +159,7 @@ export class RebasedPublisher {
 
   /** Ties the published SHAs, and so the CI result read next to them, to this generation and these files. */
   async stampRefs(run: RunEntity, trees: Tree[]): Promise<void> {
-    const paths = trees.map((tree) => tree.path);
+    const paths = (await this.writtenTrees(run, trees)).map((tree) => tree.path);
     const fingerprint = await withWorktrees(paths, () => worktreesFingerprint(paths));
     await stampGate(this.kernel.documents, run, ARTIFACTS.pipelineRef.kind, fingerprint);
   }
@@ -156,6 +173,9 @@ export class RebasedPublisher {
     kind: 'branch' | 'commit',
     identity: IdentityOf,
   ): Promise<boolean> {
+    if ((await this.written(run, [tree.repo])).length === 0) {
+      throw new SwarmloopError(`${tree.repo} is read only and is never pushed`);
+    }
     const registry = await this.registry.forRun(run.startedBy, run.codeHost);
     const pushed = await withWorktree(tree.path, async () => {
       await remakeUnpushed(tree, identity);
@@ -331,7 +351,7 @@ export class RebasedPublisher {
   ): Promise<boolean> {
     const blocks: string[] = [];
     const named = baseBranch(run.prompt);
-    for (const tree of trees) {
+    for (const tree of await this.writtenTrees(run, trees)) {
       if (!(await this.hasOwnWork(tree, named))) {
         continue;
       }
