@@ -458,7 +458,7 @@ describe('crash matrix', () => {
     const runs = app.app.get(RunRepository);
     const run = await runs.openWaiting(KEY, '');
     const commands = app.app.get(CommandRepository);
-    const { command } = await commands.accept({ type: 'resume', key: KEY, payload: {}, admit: () => undefined });
+    const { command } = await commands.accept({ type: 'answer', key: KEY, payload: {}, admit: () => undefined });
     await commands.start(command.id);
     run.status = 'done';
     await storeRun(runs, run);
@@ -473,7 +473,7 @@ describe('crash matrix', () => {
     app = await createTestApp();
     const commands = app.app.get(CommandRepository);
     const dead = await orphan(app);
-    const { command } = await commands.accept({ type: 'resume', key: KEY, payload: {}, admit: () => undefined });
+    const { command } = await commands.accept({ type: 'answer', key: KEY, payload: {}, admit: () => undefined });
     await commands.start(command.id);
 
     await app.app.get(Reconciler).start(() => false);

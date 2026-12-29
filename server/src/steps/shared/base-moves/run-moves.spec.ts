@@ -97,4 +97,25 @@ describe('RunMoves', () => {
     release();
     expect(moves.stepping('A-1')).toBe(false);
   });
+
+  it('settles at once for a run with no move under a signal that has not aborted', async () => {
+    expect(await resolved(new RunMoves().whenNoMove('A-1', new AbortController().signal))).toBe(true);
+  });
+
+  it('ends both the move wait and the step start when the run halts while a move is in flight, and never marks the run stepping', async () => {
+    const moves = new RunMoves();
+    const move = held<void>();
+    void moves.track('A-1', move.work);
+    const halt = new AbortController();
+    const reason = new Error('halted');
+
+    const waiting = moves.whenNoMove('A-1', halt.signal);
+    const beginning = moves.beginStep('A-1', halt.signal);
+    halt.abort(reason);
+
+    await expect(waiting).rejects.toBe(reason);
+    await expect(beginning).rejects.toBe(reason);
+    expect(moves.stepping('A-1')).toBe(false);
+    move.end();
+  });
 });

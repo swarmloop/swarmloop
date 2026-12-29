@@ -148,7 +148,7 @@ describe('runs api', () => {
     writeFileSync(join(tree, 'src', 'readme.ts'), 'export const readme = 9;\n');
     git(tree, ['update-index', '--skip-worktree', '--', 'src/readme.ts']);
     expect(git(tree, ['status', '--porcelain'])).toBe('');
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-63 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);

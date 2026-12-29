@@ -61,10 +61,19 @@ export const REASON = {
   waitsForMain: 'WAITS_FOR_MAIN',
   notStarted: 'NOT_STARTED',
   passedOn: 'PASSED_ON',
+  /** A command of the run waits for its running step to end. Derived from the interrupt, never stored. */
+  leaving: 'LEAVING_STEP',
 } as const;
 
 /** The reason code of a run that waits for answers. */
 export const NEEDS_ANSWERS = 'NEEDS_ANSWERS';
+
+/** The sentence of a command that waits for its running step: the command, the step, and the next try of a Docker that did not answer. */
+export function leavingWords(wait: { command: string; step: string; retryAt?: string }): string {
+  const command = `${wait.command.charAt(0).toUpperCase()}${wait.command.slice(1)}`;
+  const docker = wait.retryAt ? ` Docker did not answer; it is tried again at ${wait.retryAt}.` : '';
+  return `${command} waits for the running ${wait.step} step to end.${docker}`;
+}
 
 /** Who acts next: the server (`working`), a person (`person`), nobody (`done`, `neutral`), or a fault (`error`). */
 export type StateTone = 'working' | 'person' | 'error' | 'done' | 'neutral';

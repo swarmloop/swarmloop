@@ -42,7 +42,7 @@ function mergeRequestOf(iid: number): string {
 describe('runs api', () => {
   it('removes the run of a backlog task, finished or not, with the rows where it waits and is waited for', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-task-'));
-    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
+    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ kind: 'stopped' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -182,11 +182,17 @@ describe('runs api', () => {
   it('stops a run before deleting its rows and files', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-'));
     const events: string[] = [];
+    const hold = {
+      stopped: () => false,
+      release: () => {
+        events.push('release');
+      },
+    };
     const pipeline = {
       startDetached: jest.fn(),
-      stop: jest.fn(async () => {
-        events.push('stop');
-        return { exitCode: 0, message: 'proj-70 stopped' };
+      interrupt: jest.fn(async () => {
+        events.push('interrupt');
+        return { kind: 'left', hold };
       }),
     };
     const folders = { remove: jest.fn() };
@@ -203,8 +209,8 @@ describe('runs api', () => {
         expect(await runs.findRun('proj-70')).not.toBeNull();
       });
       expect(await app.get(RunCommandsService).remove('proj-70')).toEqual({ key: 'proj-70' });
-      expect(events).toEqual(['stop', 'worktrees']);
-      expect(pipeline.stop).toHaveBeenCalledWith('proj-70');
+      expect(events).toEqual(['interrupt', 'worktrees', 'release']);
+      expect(pipeline.interrupt).toHaveBeenCalledWith('proj-70', { command: 'remove' });
       expect(folders.remove).toHaveBeenCalledWith('proj-70');
       expect(await runs.findRun('proj-70')).toBeNull();
       expect(existsSync(file)).toBe(false);
@@ -215,7 +221,7 @@ describe('runs api', () => {
 
   it("deletes a run with its worktrees, agent state, /tmp folders and setup output, and keeps another run's", async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-folders-'));
-    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
+    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ kind: 'stopped' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -260,7 +266,7 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-busy-'));
     const pipeline = {
       startDetached: jest.fn(),
-      stop: jest.fn().mockResolvedValue({ exitCode: 1, message: 'proj-71 is still running' }),
+      interrupt: jest.fn().mockResolvedValue({ kind: 'stopped' }),
     };
     const folders = { remove: jest.fn() };
     const app = await seededBoot(root, pipeline, folders);
@@ -278,15 +284,73 @@ describe('runs api', () => {
     }
   });
 
+  it('ends refused when a Stop overtakes it', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-overtaken-'));
+    const release = jest.fn();
+    const hold = { stopped: () => true, release };
+    const pipeline = { startDetached: jest.fn(), interrupt: jest.fn().mockResolvedValue({ kind: 'left', hold }) };
+    const folders = { remove: jest.fn() };
+    const app = await seededBoot(root, pipeline, folders);
+    try {
+      const runs = app.get(RunRepository);
+      await save(runs, 'proj-72', 'implement', 'running');
+      await expect(app.get(RunCommandsService).remove('proj-72')).rejects.toBeInstanceOf(ConflictException);
+      expect(folders.remove).not.toHaveBeenCalled();
+      expect(await runs.findRun('proj-72')).not.toBeNull();
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('deletes nothing until the drive has left', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-wait-'));
+    let asked!: () => void;
+    const askedNow = new Promise<void>((resolve) => (asked = resolve));
+    let leave!: (value: unknown) => void;
+    const release = jest.fn();
+    const hold = { stopped: () => false, release };
+    const pipeline = {
+      startDetached: jest.fn(),
+      interrupt: jest.fn(() => {
+        asked();
+        return new Promise((resolve) => (leave = resolve));
+      }),
+    };
+    const folders = { remove: jest.fn() };
+    const app = await seededBoot(root, pipeline, folders);
+    try {
+      const runs = app.get(RunRepository);
+      await save(runs, 'proj-73', 'implement', 'running');
+      const file = join(root, 'data', 'runs', 'proj-73', 'logs', 'a-log.txt');
+      await mkdir(join(file, '..'), { recursive: true });
+      await writeFile(file, 'out\n');
+      const removing = app.get(RunCommandsService).remove('proj-73');
+      await askedNow;
+
+      expect(folders.remove).not.toHaveBeenCalled();
+      expect(await runs.findRun('proj-73')).not.toBeNull();
+      expect(existsSync(file)).toBe(true);
+
+      leave({ kind: 'left', hold });
+      expect(await removing).toEqual({ key: 'proj-73' });
+      expect(folders.remove).toHaveBeenCalledWith('proj-73');
+      expect(await runs.findRun('proj-73')).toBeNull();
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('answers not found when the run is missing and rejects a bad key', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-missing-'));
-    const pipeline = { startDetached: jest.fn(), stop: jest.fn() };
+    const pipeline = { startDetached: jest.fn(), interrupt: jest.fn() };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunCommandsService);
       await expect(runs.remove('missing-run')).rejects.toBeInstanceOf(NotFoundException);
       await expect(runs.remove('Bad Key')).rejects.toBeInstanceOf(BadRequestException);
-      expect(pipeline.stop).not.toHaveBeenCalled();
+      expect(pipeline.interrupt).not.toHaveBeenCalled();
     } finally {
       await app.close();
     }
@@ -294,7 +358,7 @@ describe('runs api', () => {
 
   it('removes an epic with its parts and closes none of their merge requests when removal keeps them', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-keep-'));
-    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
+    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ kind: 'stopped' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -331,7 +395,7 @@ describe('runs api', () => {
 
   it('closes an epic parts merge requests as removal always did, and leaves the request of a plain run open', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-close-'));
-    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
+    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ kind: 'stopped' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -365,5 +429,130 @@ describe('runs api', () => {
     } finally {
       await app.close();
     }
+  });
+
+  it("closes a working part's merge request only after the part's step has left, and removes the part then", async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-working-'));
+    let partLeft: () => void = () => undefined;
+    const leaving = new Promise<void>((resolve) => (partLeft = resolve));
+    let partAsked: () => void = () => undefined;
+    const asked = new Promise<void>((resolve) => (partAsked = resolve));
+    const release = jest.fn();
+    const hold = { stopped: () => false, release };
+    const interrupt = jest.fn(async (key: string) => {
+      if (key === 'PROJ-60-a') {
+        partAsked();
+        await leaving;
+      }
+      return { kind: 'left', hold };
+    });
+    const app = await seededBoot(root, { startDetached: jest.fn(), interrupt });
+    try {
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      await save(runs, 'PROJ-60', 'implement', 'idle');
+      await runs.change('PROJ-60', (row) => {
+        row.epicAt = '2026-11-12T10:00:00.000Z';
+      });
+      const parent = (await runs.findRun('PROJ-60'))!;
+      await runs.openSubtask('PROJ-60-a', parent.id, 'a', null, null);
+      const part = (await runs.findRun('PROJ-60-a'))!;
+      await documents.putDocument(part, ARTIFACTS.repos.kind, 'web');
+      await documents.putDocument(part, ARTIFACTS.mergeRequest.kind, mergeRequestOf(9));
+      const closeMergeRequest = jest.fn().mockResolvedValue(undefined);
+      Object.assign(app.get(CodeHostRegistry), { hostFor: () => Promise.resolve({ closeMergeRequest }) });
+      const service = app.get(RunCommandsService);
+      app.get(CommandService).register('remove', (key, payload) => service.remove(key, payload.keepRequests === true));
+
+      const removing = service.remove('PROJ-60');
+      await asked;
+      expect(closeMergeRequest).not.toHaveBeenCalled();
+      expect(await runs.findRun('PROJ-60-a')).not.toBeNull();
+
+      partLeft();
+      await removing;
+      expect(closeMergeRequest).toHaveBeenCalledWith('group/web', 9);
+      expect(release).toHaveBeenCalled();
+      expect(await runs.findRun('PROJ-60-a')).toBeNull();
+      expect(await runs.findRun('PROJ-60')).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
+  describe('a Stop that overtakes a Remove waiting on a working part', () => {
+    /** Boots an epic whose part `PROJ-60-a` is working, with an open merge request, and asks its Remove. */
+    async function removingWorkingPart(root: string, interrupts: Record<string, () => Promise<unknown>>) {
+      const folders = { remove: jest.fn() };
+      const closeMergeRequest = jest.fn().mockResolvedValue(undefined);
+      let partAsked: () => void = () => undefined;
+      const asked = new Promise<void>((resolve) => (partAsked = resolve));
+      const interrupt = jest.fn(async (key: string) => {
+        if (key === 'PROJ-60-a') partAsked();
+        return interrupts[key]?.() ?? { kind: 'left', hold: { stopped: () => false, release: () => undefined } };
+      });
+      const app = await seededBoot(root, { startDetached: jest.fn(), interrupt }, folders);
+      const runs = app.get(RunRepository);
+      await save(runs, 'PROJ-60', 'implement', 'idle');
+      await runs.change('PROJ-60', (row) => {
+        row.epicAt = '2026-11-12T10:00:00.000Z';
+      });
+      const parent = (await runs.findRun('PROJ-60'))!;
+      await runs.openSubtask('PROJ-60-a', parent.id, 'a', null, null);
+      const part = (await runs.findRun('PROJ-60-a'))!;
+      await app.get(DocumentRepository).putDocument(part, ARTIFACTS.repos.kind, 'web');
+      await app.get(DocumentRepository).putDocument(part, ARTIFACTS.mergeRequest.kind, mergeRequestOf(9));
+      Object.assign(app.get(CodeHostRegistry), { hostFor: () => Promise.resolve({ closeMergeRequest }) });
+      const service = app.get(RunCommandsService);
+      app.get(CommandService).register('remove', (key, payload) => service.remove(key, payload.keepRequests === true));
+      return { app, runs, folders, closeMergeRequest, asked, removing: service.remove('PROJ-60') };
+    }
+
+    it('ends refused when a Stop on the working part overtakes it: the part and its open request stay', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-stopped-part-'));
+      let partStopped: (value: unknown) => void = () => undefined;
+      const stopped = new Promise((resolve) => (partStopped = resolve));
+      const { app, runs, folders, closeMergeRequest, asked, removing } = await removingWorkingPart(root, {
+        'PROJ-60-a': () => stopped,
+      });
+      try {
+        await asked;
+        partStopped({ kind: 'stopped' });
+
+        await expect(removing).rejects.toBeInstanceOf(ConflictException);
+        expect(closeMergeRequest).not.toHaveBeenCalled();
+        expect(await runs.findRun('PROJ-60-a')).not.toBeNull();
+        expect(folders.remove).not.toHaveBeenCalled();
+        expect(await runs.findRun('PROJ-60')).not.toBeNull();
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('ends refused when a Stop on the epic overtakes it: no part is removed and the epic stays', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-stopped-epic-'));
+      let epicStopped = false;
+      const epicRelease = jest.fn();
+      let partLeft: () => void = () => undefined;
+      const leaving = new Promise<void>((resolve) => (partLeft = resolve));
+      const { app, runs, folders, asked, removing } = await removingWorkingPart(root, {
+        'PROJ-60': async () => ({ kind: 'left', hold: { stopped: () => epicStopped, release: epicRelease } }),
+        'PROJ-60-a': () =>
+          leaving.then(() => ({ kind: 'left', hold: { stopped: () => false, release: () => undefined } })),
+      });
+      try {
+        await asked;
+        epicStopped = true;
+        partLeft();
+
+        await expect(removing).rejects.toBeInstanceOf(ConflictException);
+        expect(await runs.findRun('PROJ-60-a')).not.toBeNull();
+        expect(folders.remove).not.toHaveBeenCalled();
+        expect(await runs.findRun('PROJ-60')).not.toBeNull();
+        expect(epicRelease).toHaveBeenCalledTimes(1);
+      } finally {
+        await app.close();
+      }
+    });
   });
 });

@@ -9,6 +9,7 @@ import { CheckoutRepository } from '../../../history/accounts/checkout.repositor
 import type { RunEntity } from '../../../history/entities';
 import { root } from '../../../history/files/run-paths';
 import { RebasedPublisher } from '../publishing/rebased-publisher';
+import { haltSignal } from '../../../core/runtime/halt-scope';
 
 /** A repository whose work does not merge into its target: the target ref and the files git cannot merge. */
 interface TargetConflict {
@@ -58,6 +59,7 @@ export class TargetMerge {
             conflicts.push({ repo, base, files });
           }
         } catch (error) {
+          haltSignal()?.throwIfAborted();
           unchecked.push({ repo, reason: error instanceof Error ? error.message : String(error) });
         }
       });

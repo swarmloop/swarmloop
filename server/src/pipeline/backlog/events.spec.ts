@@ -11,7 +11,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { storedState } from '../../history/run-state';
 import { VisitRepository } from '../../history/visits/visit.repository';
-import { stoppedReason } from '../commands/stop-close';
+import { stoppedReason } from '../../steps/step-error-end';
 import { copyMainWithOrigin, git } from '../../testing/git-fixture';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { askedQuestion } from '../../steps/implement/split/questions';

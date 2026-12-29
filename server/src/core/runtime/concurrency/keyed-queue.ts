@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'async_hooks';
-import { backgroundWork, type WorkOwner } from './background-work';
+import { backgroundWork, type WorkOwner } from '../background-work';
 
 interface KeyedQueueOptions {
   /** The name of the queue's owner in the register of background work; a default name when none is given. */

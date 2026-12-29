@@ -20,7 +20,7 @@ import { createTestApp } from '../../testing/test-app';
 import type { TestApp } from '../../testing/test-app';
 import { watchRunReads } from '../../testing/run-reads.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { STOP_CLEANUP } from '../commands/stopped-cleanup';
+import { STOP_CLEANUP } from '../commands/halting/stopped-cleanup';
 import { DiskGuard } from '../housekeeping/disk-guard';
 import { Reconciler } from './reconciler';
 

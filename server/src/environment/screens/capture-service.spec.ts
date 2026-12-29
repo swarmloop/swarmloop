@@ -4,8 +4,10 @@ import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { fileRoute } from '../../contract/documents/run-files';
+import { untilSignal } from '../../core/errors/halted-runs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { RunEntity } from '../../history/entities';
+import { settleAfterHalt } from '../../testing/halt-clock.spec-helpers';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { CheckNetworks } from '../../sandbox/containers/check-network';
 import { ServicesFailed } from '../services/failed';
@@ -17,15 +19,15 @@ import type { EnvironmentService } from '../environment.service';
 import type { ScreensConfig } from '../image/manifest-types';
 import type { RenderDrawingInput } from './capture-types';
 import { CaptureService } from './capture-service';
-import { BUILD, screens as baseScreens, setupServing, type ServingOptions } from './serve-container.spec-helpers';
+import { BUILD, NAME, screens as baseScreens, setupServing, type ServingOptions } from './serve-container.spec-helpers';
 
 const ADDRESS = '10.9.0.7';
 const SERVICE_ADDRESS = '10.9.0.9';
 
 interface Options extends ServingOptions {
   screens?: Partial<ScreensConfig>;
-  /** What the renderer answers to a render, or a failure to throw. */
-  render?: (request: RenderRequest) => Promise<{ ok: boolean; log: string }>;
+  /** What the renderer answers to a render, or a failure to throw. The signal is the run's halt. */
+  render?: (request: RenderRequest, signal?: AbortSignal) => Promise<{ ok: boolean; log: string }>;
   egress?: boolean;
   /** The run row is missing. */
   noRun?: boolean;
@@ -49,6 +51,7 @@ function setup(options: Options = {}) {
     ready: () => Promise.resolve(),
   });
   const answer = options.render ?? (() => Promise.resolve({ ok: true, log: 'rendered' }));
+  const halt = new AbortController();
   const render = jest.fn<ReturnType<NonNullable<Options['render']>>, [RenderRequest]>(answer);
   const prepared = () =>
     Promise.resolve({
@@ -81,7 +84,12 @@ function setup(options: Options = {}) {
     {
       findRun: () => Promise.resolve(options.noRun ? null : ({ key: 'r1', targetPath: null } as RunEntity)),
     } as unknown as RunRepository,
-    { halted: serving.halted, onHalted: () => undefined },
+    {
+      halted: serving.halted,
+      onHalted: () => undefined,
+      signal: () => halt.signal,
+      haltOf: () => null,
+    },
     { withServices } as unknown as ProjectServices,
   );
   const screens: ScreensConfig = { ...baseScreens, ...options.screens, ...(options.build ? { build: BUILD } : {}) };
@@ -98,9 +106,11 @@ function setup(options: Options = {}) {
     withServices,
     root,
     environment,
+    halt,
     sandbox: serving.sandbox,
     events: serving.events,
     serveLaunches: serving.launches,
+    buildStarted: serving.buildStarted,
   };
 }
 
@@ -156,15 +166,19 @@ describe('CaptureService', () => {
       expect(serveLaunches.map((launch) => launch.project?.shell)).toEqual([BUILD]);
     });
 
-    it('a screens build that a person stops is a failed capture without an out-of-memory line, and nothing is rendered', async () => {
-      const { call, render } = setup({
-        build: { output: 'building', code: 137, takesMs: 30_000, memoryCapBytes: 6 * 1024 ** 3, stopped: true },
-      });
-      const result = await call();
-      expect(result.ok).toBe(false);
-      expect(result.log).toContain('exit 137');
-      expect(result.log).not.toContain('out of memory');
-      expect(render).not.toHaveBeenCalled();
+    it('a screens build that a person stops rejects with the halt, and nothing is rendered', async () => {
+      jest.useFakeTimers();
+      try {
+        const { call, render, halt, buildStarted } = setup({ build: { output: 'building', code: 0, hangs: true } });
+        const reason = new Error('halted');
+        const pending = call().catch((error: unknown) => error);
+        await buildStarted;
+        const { value } = await settleAfterHalt(halt, reason, pending);
+        expect(value).toBe(reason);
+        expect(render).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('refuses a key that is not a run', async () => {
@@ -488,6 +502,31 @@ describe('CaptureService', () => {
       const unavailable = new SwarmloopError('the renderer did not answer', { code: ERROR_CODES.DOCKER_UNAVAILABLE });
       const made = setup({ render: () => Promise.reject(unavailable) });
       await expect(draw(made)).rejects.toBe(unavailable);
+    });
+  });
+
+  describe('a halt of the run during a render', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('rejects with the halt, kills the serve container and drops the network', async () => {
+      let rendering = () => undefined as void;
+      const started = new Promise<void>((resolve) => {
+        rendering = resolve;
+      });
+      const { call, halt, sandbox, docker } = setup({
+        render: (_request, signal) => {
+          rendering();
+          return untilSignal(new Promise<{ ok: boolean; log: string }>(() => undefined), signal);
+        },
+      });
+      const reason = new Error('halted');
+      const pending = call();
+      await started;
+      const { value } = await settleAfterHalt(halt, reason, pending);
+      expect(value).toBe(reason);
+      expect(sandbox.kill).toHaveBeenCalledWith(NAME);
+      expect(docker).toContainEqual(['network', 'rm', 'swarmloop-check-r1-1']);
     });
   });
 });

@@ -12,6 +12,7 @@ import type {
   ProjectsView,
   ProjectListView,
   RemoteListView,
+  RemovedRunView,
   ReplayBody,
   SkipTaskBody,
   RunRef,
@@ -23,7 +24,7 @@ import type {
 } from '@contract/api';
 import type { ConversationView } from '@contract/backlog/plan-chat';
 import type { RunBriefView } from '@contract/views/run-brief';
-import type { CommandAccepted, CommandView } from '@contract/commands/command';
+import type { CommandAccepted, CommandReceipt, CommandTaken, CommandView } from '@contract/commands/command';
 import type { UploadView } from '@contract/documents/attachments';
 import type { ConnectionCard, IntegrationCardsView, SignInView } from '@contract/people/connections';
 import type { CreateTokenBody, CreatedTokenView, TokensView, UseTokenBody } from '@contract/people/people';
@@ -34,6 +35,9 @@ import type { StatsRows, StatsRowsQuery } from '@contract/views/stats';
 import type { AgentCallTextsView } from '@contract/steps/agent-call';
 import type { RawLogPage } from '@contract/readable-log/raw-page';
 import type { StepEventPage } from '@contract/steps/step-events';
+
+/** What a run's command answers: its end with the run's receipt, or taken while it is still at work (its end comes live). */
+type CommandAnswer<T> = (T & CommandReceipt) | CommandTaken;
 
 const run = (key: string): string => `/runs/${encodeURIComponent(key)}`;
 const step = (key: string, name: string): string => `${run(key)}/steps/${encodeURIComponent(name)}`;
@@ -183,7 +187,9 @@ export const getRunLogPage = (
   paging?: LogPaging,
 ): Promise<LogPage | null> => runLogPage(key, name, attempt, paging);
 
-export const createRun = (body: CreateRunBody): Promise<RunRef> => api<RunRef>('/runs', post(body));
+/** A taken create carries the run's key too, so the new run opens by it either way. */
+export const createRun = (body: CreateRunBody): Promise<RunRef | CommandTaken> =>
+  api<RunRef | CommandTaken>('/runs', post(body));
 /** Stores the create as a command; `idempotencyKey` names the attempt, so a repeated send is the same command. */
 export const createRepository = (body: CreateRepositoryBody, idempotencyKey: string): Promise<CommandAccepted> =>
   api<CommandAccepted>('/checkouts/repositories', {
@@ -192,19 +198,26 @@ export const createRepository = (body: CreateRepositoryBody, idempotencyKey: str
   });
 export const ticketKeys = (body: TicketKeysBody): Promise<TicketKeysView> =>
   api<TicketKeysView>('/runs/ticket-keys', post(body));
-export const setRunProjects = (key: string, name: string): Promise<ProjectsView> =>
-  api<ProjectsView>(`${run(key)}/projects`, post({ name } satisfies AddProjectBody));
+export const setRunProjects = (key: string, name: string): Promise<CommandAnswer<ProjectsView>> =>
+  api<CommandAnswer<ProjectsView>>(`${run(key)}/projects`, post({ name } satisfies AddProjectBody));
 /** Sends a message to the planner of the run, with the ids of the uploaded files; returns the run as it is now. */
-export const sendPlanChat = (key: string, message: string, attachments: string[] = []): Promise<FlowView> =>
-  api<FlowView>(`${run(key)}/plan-chat`, post({ message, ...(attachments.length > 0 ? { attachments } : {}) }));
-export const resumeRun = (key: string): Promise<unknown> => api(`${run(key)}/resume`, post());
-export const stopRun = (key: string): Promise<unknown> => api(`${run(key)}/stop`, post());
-export const skipTask = (key: string, taskId: string): Promise<unknown> =>
+export const sendPlanChat = (
+  key: string,
+  message: string,
+  attachments: string[] = [],
+): Promise<CommandAnswer<FlowView>> =>
+  api<CommandAnswer<FlowView>>(
+    `${run(key)}/plan-chat`,
+    post({ message, ...(attachments.length > 0 ? { attachments } : {}) }),
+  );
+export const resumeRun = (key: string): Promise<CommandAnswer<RunRef>> => api(`${run(key)}/resume`, post());
+export const stopRun = (key: string): Promise<CommandAnswer<RunRef>> => api(`${run(key)}/stop`, post());
+export const skipTask = (key: string, taskId: string): Promise<CommandAnswer<RunRef>> =>
   api(`${run(key)}/skip-task`, post({ taskId } satisfies SkipTaskBody));
-export const rebaseRun = (key: string): Promise<unknown> => api(`${run(key)}/rebase`, post());
-export const replayStep = (key: string, name: string, body: ReplayBody): Promise<unknown> =>
+export const rebaseRun = (key: string): Promise<CommandAnswer<RunRef>> => api(`${run(key)}/rebase`, post());
+export const replayStep = (key: string, name: string, body: ReplayBody): Promise<CommandAnswer<RunRef>> =>
   api(`${step(key, name)}/replay`, post(body));
-export const removeRun = (key: string): Promise<unknown> => api(run(key), { method: 'DELETE' });
+export const removeRun = (key: string): Promise<CommandAnswer<RemovedRunView>> => api(run(key), { method: 'DELETE' });
 
 const token = (id: number): string => `/tokens/${id}`;
 export const listTokens = (): Promise<TokensView> => api<TokensView>('/tokens');

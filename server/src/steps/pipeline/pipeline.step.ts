@@ -243,6 +243,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
         host,
         load: (jobs) => loadSeen(scope.records, host, jobs),
         awakeTime: () => this.awakeTime(env),
+        signal: this.runStop.signal(opened.run.key),
       });
       if (!settled.traces) {
         return red(this.redDeps, ctx, env, settled.seen, host, { note: settled.note, traces: false, rerun });

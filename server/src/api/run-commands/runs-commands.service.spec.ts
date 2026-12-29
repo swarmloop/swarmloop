@@ -18,6 +18,9 @@ import { PHASES } from '../../contract/steps/steps';
 import { RunAnswersService } from './run-answers.service';
 import { RunCommandsService } from './run-commands.service';
 import { RunSubtaskCommandsService } from './run-subtask-commands.service';
+import { CommandRepository } from '../../history/commands/command.repository';
+import { SubtaskPort } from '../../pipeline/subtasks/port';
+import type { Interrupted } from '../../pipeline/lifecycle/interrupt/running';
 import { RunQueriesService } from '../run-queries/run-queries.service';
 import { httpStatus } from '../runs.controller';
 import { save, visit } from '../../testing/runs.spec-helpers';
@@ -122,7 +125,7 @@ describe('runs api', () => {
     const pipeline = {
       startDetached: jest.fn(async () => {
         claimed = true;
-        return { exitCode: 0, message: 'proj-3 started' };
+        return { kind: 'started' };
       }),
       claimed: () => claimed,
     };
@@ -150,7 +153,7 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-replay-'));
     const pipeline = {
       startDetached: jest.fn(),
-      replay: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-11 started' }),
+      replay: jest.fn().mockResolvedValue({ kind: 'started' }),
     };
     const app = await seededBoot(root, pipeline);
     try {
@@ -158,7 +161,14 @@ describe('runs api', () => {
       const result = await app.get(RunCommandsService).replay('proj-11', 'implement', 'Use the other parser');
       expect(result).toEqual({ key: 'proj-11', status: 'started' });
       expect(httpStatus(result)).toBe(202);
-      expect(pipeline.replay).toHaveBeenCalledWith('proj-11', 'implement', 'Use the other parser');
+      expect(pipeline.replay).toHaveBeenCalledWith(
+        'proj-11',
+        'implement',
+        'Use the other parser',
+        undefined,
+        expect.any(Function),
+        undefined,
+      );
     } finally {
       await app.close();
     }
@@ -192,7 +202,7 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-replay-person-'));
     const pipeline = {
       startDetached: jest.fn(),
-      replay: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }),
+      replay: jest.fn().mockResolvedValue({ kind: 'started' }),
     };
     const app = await seededBoot(root, pipeline);
     try {
@@ -202,7 +212,14 @@ describe('runs api', () => {
       await storeRun(repository, saved);
       const start = { by: 'person', level: null } as const;
       await app.get(RunCommandsService).replay('proj-15', 'implement', 'Try again', undefined, start);
-      expect(pipeline.replay).toHaveBeenCalledWith('proj-15', 'implement', 'Try again', start);
+      expect(pipeline.replay).toHaveBeenCalledWith(
+        'proj-15',
+        'implement',
+        'Try again',
+        start,
+        expect.any(Function),
+        undefined,
+      );
     } finally {
       await app.close();
     }
@@ -228,8 +245,12 @@ describe('runs api', () => {
   it('keeps the original phase list and records a different replay', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-phases-'));
     const pipeline = {
-      startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }),
-      replay: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }),
+      startDetached: jest.fn().mockResolvedValue({ kind: 'started' }),
+      // The replay runs its `before` once the step has left, as the pipeline does.
+      replay: jest.fn(async (_key, _name, _prompt, _start, before?: () => Promise<void>) => {
+        await before?.();
+        return { kind: 'started' };
+      }),
     };
     const app = await seededBoot(root, pipeline);
     try {
@@ -261,7 +282,7 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-stop-'));
     const pipeline = {
       startDetached: jest.fn(),
-      stop: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-9 stopped' }),
+      stop: jest.fn().mockResolvedValue({ kind: 'stopped' }),
     };
     const app = await seededBoot(root, pipeline);
     try {
@@ -296,7 +317,7 @@ describe('runs api', () => {
       ['stops the subtasks of a run whose plan split', '2026-01-01T00:00:00.000Z', ['proj-mark-a']],
       ['leaves the subtasks of a run whose plan did not split', null, []],
     ])('%s', async (_name, epicAt, stopped) => {
-      const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: 'ok' }) };
+      const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ kind: 'stopped' }) };
       const { app } = await withChild(epicAt, pipeline);
       try {
         const seen: string[] = [];
@@ -315,7 +336,7 @@ describe('runs api', () => {
       ['removes the subtask runs of a run whose plan split', '2026-01-01T00:00:00.000Z', false],
       ['leaves the subtask runs of a run whose plan did not split', null, true],
     ])('%s', async (_name, epicAt, kept) => {
-      const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: 'ok' }) };
+      const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ kind: 'stopped' }) };
       const { app, runs } = await withChild(epicAt, pipeline);
       try {
         const commands = app.get(RunCommandsService);
@@ -343,7 +364,7 @@ describe('runs api', () => {
   it('resumes a blocked looping step', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-loop-'));
     const pipeline = {
-      startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }),
+      startDetached: jest.fn().mockResolvedValue({ kind: 'started' }),
       claimed: () => false,
     };
     const app = await seededBoot(root, pipeline);
@@ -364,7 +385,7 @@ describe('runs api', () => {
   it('still resumes a code-review that an older server blocked as not fitting the call budget', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-fit-'));
     const pipeline = {
-      startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }),
+      startDetached: jest.fn().mockResolvedValue({ kind: 'started' }),
       claimed: () => false,
     };
     const app = await seededBoot(root, pipeline);
@@ -388,7 +409,7 @@ describe('runs api', () => {
   it('resumes a block from a repeated required check into implement-improve with the stored notes', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-check-'));
     const pipeline = {
-      startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }),
+      startDetached: jest.fn().mockResolvedValue({ kind: 'started' }),
       claimed: () => false,
     };
     const app = await seededBoot(root, pipeline);
@@ -434,7 +455,7 @@ describe('runs api', () => {
 
   it('keeps the prompt when a checkout starts code review', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-path-'));
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-7 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const path = join(root, 'worktrees', 'checkout');
@@ -464,7 +485,7 @@ describe('runs api', () => {
 
   it('opens the next session even when an earlier one is still running', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-parked-'));
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -497,7 +518,7 @@ describe('runs api', () => {
 
   it('opens a new session when the ticket run is done', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-session-'));
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       await save(app.get(RunRepository), 'PROJ-12', 'done', 'done');
@@ -522,7 +543,7 @@ describe('runs api', () => {
 
   it('uses a ticket key from the prompt when no run id is sent', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-ticket-'));
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const started = await app
@@ -542,7 +563,7 @@ describe('runs api', () => {
 
   it('assigns a run id when the prompt has no ticket key', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-slug-'));
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const started = await app.get(RunCommandsService).start({ prompt: 'Ship the field', projects: ['demo'] });
@@ -575,7 +596,7 @@ describe('runs api', () => {
 
   it('starts a new run in the background', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-start-'));
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-5 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const started = await app
@@ -623,7 +644,7 @@ describe('runs api', () => {
       const pipeline = {
         startDetached: jest.fn(async (key: string) => {
           started.push(key);
-          return { exitCode: 0, message: 'started' };
+          return { kind: 'started' };
         }),
       };
       const app = await seededBoot(root, pipeline);
@@ -649,7 +670,7 @@ describe('runs api', () => {
 
     it('starts from the task, the parent brief and one branch line, without the contract', async () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-subtask-prompt-'));
-      const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }) };
+      const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
       const app = await seededBoot(root, pipeline);
       try {
         await app.get(RunSubtaskCommandsService).startSubtask(await parentRun(app), task);
@@ -673,7 +694,7 @@ describe('runs api', () => {
     it('lists a subtask with its parent key and the parent page names its parent', async () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-subtask-list-'));
       const app = await seededBoot(root, {
-        startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }),
+        startDetached: jest.fn().mockResolvedValue({ kind: 'started' }),
       });
       try {
         await app.get(RunSubtaskCommandsService).startSubtask(await parentRun(app), task);
@@ -722,8 +743,16 @@ describe('runs api', () => {
         child.taskId = 'a';
         await storeRun(runs, child);
 
-        app.get(CommandService).register('stop', async (key) => ({ key, status: 'stopped' }));
-        await app.get(RunSubtaskCommandsService).skipTask('proj-skip', 'a');
+        const hold = { stopped: () => false, release: () => undefined };
+        const interrupt = async (): Promise<Interrupted> => ({ kind: 'left', hold });
+        const unused = () => Promise.reject(new Error('a skip neither opens nor launches a part'));
+        app.get(SubtaskPort).register({
+          open: unused,
+          launch: unused,
+          interrupt,
+          supersede: (runId) => app.get(CommandRepository).supersede(runId),
+        });
+        await app.get(RunSubtaskCommandsService).skipTask('proj-skip', 'a', 'cmd-1');
 
         expect(storedState((await runs.findRun('proj-skip-a'))!)).toMatchObject({ state: 'done', outcome: 'skipped' });
         expect(storedState((await runs.findRun('proj-skip-a'))!).reason?.code).toBe(REASON.skipped);
@@ -733,7 +762,7 @@ describe('runs api', () => {
             'this task was skipped',
           );
         }
-        await expect(app.get(RunSubtaskCommandsService).skipTask('proj-skip', 'a')).resolves.toBeDefined();
+        await expect(app.get(RunSubtaskCommandsService).skipTask('proj-skip', 'a', 'cmd-1')).resolves.toBeDefined();
       } finally {
         await app.close();
       }
@@ -773,11 +802,11 @@ describe('runs api', () => {
     try {
       const commands = app.get(RunCommandsService);
 
-      expect(() => commands.demandStart('proj-1', { exitCode: 0, message: 'proj-1 started' })).not.toThrow();
-      expect(() => commands.demandStart('proj-1', { exitCode: 1, message: 'x', code: ERROR_CODES.RUN_BUSY })).toThrow(
-        expect.objectContaining({ response: expect.objectContaining({ code: ERROR_CODES.RUN_BUSY }) }),
-      );
-      expect(() => commands.demandStart('proj-1', { exitCode: 1, message: 'proj-1 is already running' })).toThrow(
+      expect(() => commands.demandStart('proj-1', { kind: 'started' })).not.toThrow();
+      expect(() =>
+        commands.demandStart('proj-1', { kind: 'refused', message: 'x', code: ERROR_CODES.RUN_BUSY }),
+      ).toThrow(expect.objectContaining({ response: expect.objectContaining({ code: ERROR_CODES.RUN_BUSY }) }));
+      expect(() => commands.demandStart('proj-1', { kind: 'refused', message: 'proj-1 is already running' })).toThrow(
         BadRequestException,
       );
     } finally {

@@ -2,6 +2,7 @@ import type { AppConfig, SwarmloopEnv } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import { request } from '../../http';
 import { isHostOutage } from '../../../core/errors/swarmloop-error';
+import { outsideHaltScope, untilScopeHalted } from '../../../core/runtime/halt-scope';
 
 const KEY_IN_TEXT = /[A-Z][A-Z0-9]+-\d+/g;
 
@@ -56,11 +57,12 @@ export class JiraTicketKeys {
     const id = `${site.owner}\n${project}`;
     let known = this.projects.get(id);
     if (!known) {
-      known = this.lookupProject(site, project, id);
+      // Shared by every run that asks for the project: a halt of one run only ends its own wait.
+      known = outsideHaltScope(() => this.lookupProject(site, project, id));
       this.projects.set(id, known);
       known.catch(() => this.projects.delete(id));
     }
-    return known;
+    return untilScopeHalted(known);
   }
 
   /** A 404 is an answer and stays cached. Any other failure ignores the project for this call only. */

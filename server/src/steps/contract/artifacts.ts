@@ -344,7 +344,7 @@ export const SERVICE_KINDS: Readonly<Record<string, string>> = {
   [REBASE_JOURNAL]: 'git/rebase/journal',
   loop_mark: 'pipeline/lifecycle/driving/run-driver',
   spend: 'pipeline/lifecycle/driving/run-driver',
-  stop_cleanup: 'pipeline/commands/stopped-cleanup',
+  stop_cleanup: 'pipeline/commands/halting/stopped-cleanup',
   epic_stopped_tasks: 'pipeline/subtasks/wakes',
   epic_held_parts: 'pipeline/backlog/main/blocked-parts',
   question_levels: 'pipeline/planner/chain',

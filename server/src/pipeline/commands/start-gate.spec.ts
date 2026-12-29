@@ -5,6 +5,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { seededBoot } from '../../api/runs-boot.spec-helpers';
 import { backgroundWork } from '../../core/runtime/background-work';
+import { runInHaltScope } from '../../core/runtime/halt-scope';
 import { REASON } from '../../contract/states/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { seedCall, seedTexts } from '../../history/agent-calls/agent-call.spec-helpers';
@@ -103,6 +104,43 @@ describe('StartGate', () => {
         { by: 'person', level: null },
         { by: 'person', level: 0 },
       ]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('ends the wait of a halted caller at once, and the resume goes on by itself', async () => {
+    const { app, gate, run } = await setup();
+    try {
+      let finish: () => void = () => undefined;
+      const ended = new Promise<void>((resolve) => (finish = resolve));
+      const handled = jest.fn(async () => {
+        await ended;
+        return { key: run.key, status: 'started' };
+      });
+      app.get(CommandService).register('resume', handled);
+      const halt = new AbortController();
+      const reason = new Error('the step is halted');
+      const waiting = runInHaltScope(halt.signal, () => gate.resume(run, { by: 'machine', event: 'a', wait: true }));
+
+      halt.abort(reason);
+      await expect(waiting).rejects.toBe(reason);
+      finish();
+      await backgroundWork.settled();
+      expect(handled).toHaveBeenCalledTimes(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('tells the caller once the command is accepted', async () => {
+    const { app, gate, run } = await setup();
+    try {
+      app.get(CommandService).register('resume', async () => ({ key: run.key, status: 'started' }));
+      const accepted = jest.fn();
+
+      expect(await gate.resume(run, { by: 'machine', event: 'b', onAccepted: accepted })).toBe('accepted');
+      expect(accepted).toHaveBeenCalledTimes(1);
     } finally {
       await app.close();
     }

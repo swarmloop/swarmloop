@@ -15,9 +15,10 @@ import { automaticRebase } from './automatic-rebase';
  */
 async function afterClose(
   failure: Error | null,
-  options: { halted?: boolean; record?: (to: string | null) => Promise<void> } = {},
+  options: { halted?: boolean; haltedDuringMove?: boolean; record?: (to: string | null) => Promise<void> } = {},
   run = { key: 'PROJ-1', status: 'running', currentStep: 'pipeline', stepStartedAt: 'x' } as unknown as RunEntity,
 ) {
+  let halted = options.halted ?? false;
   const runs = {
     change: async (_key: string, change: (fresh: RunEntity) => void) => change(run),
     findRun: () => Promise.resolve(run),
@@ -30,6 +31,7 @@ async function afterClose(
   } as unknown as StepContext;
   const rebase = {
     rebase: () => {
+      if (options.haltedDuringMove) halted = true;
       if (failure) return Promise.reject(failure);
       run.currentStep = 'implement';
       return Promise.resolve('resolve');
@@ -39,7 +41,7 @@ async function afterClose(
     ctx,
     runs,
     rebase,
-    halted: () => options.halted ?? false,
+    halted: () => halted,
     record: options.record,
   })({
     exitCode: 0,
@@ -76,6 +78,21 @@ describe('automatic rebase', () => {
 
     expect(recorded).toEqual([null]);
     expect(ended.message).toBe('automatic rebase cancelled by Stop');
+  });
+
+  it('returns the cancelled message for a move that throws after the run is halted, and writes neither the run nor an error', async () => {
+    const recorded: (string | null)[] = [];
+
+    const { run, ended, written } = await afterClose(new Error('move cut by the halt'), {
+      haltedDuringMove: true,
+      record: (to) => Promise.resolve(void recorded.push(to)),
+    });
+
+    expect(ended.message).toBe('automatic rebase cancelled by Stop');
+    expect(recorded).toEqual([null]);
+    expect(written).toEqual([]);
+    expect(run.stepStartedAt).toBe('x');
+    expect(storedState(run).reason).toBeNull();
   });
 
   it('does not take a failed row write for a failed move', async () => {

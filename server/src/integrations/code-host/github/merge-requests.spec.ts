@@ -1,5 +1,7 @@
 import { instantBackoff } from '../../instant-backoff.spec-helpers';
 import { FetchFailed, HostUnavailable, MergeConflict } from '../../../core/errors/swarmloop-error';
+import { runInHaltScope } from '../../../core/runtime/halt-scope';
+import { StepStopped } from '../../../agent/run/step-stopped';
 import { TOKEN, mockFetch, opened, service } from './code-host.spec-helpers';
 
 describe('github merge requests', () => {
@@ -190,6 +192,19 @@ describe('github merge requests', () => {
       await expect(service().mergeMergeRequest('acme/demo', 12)).rejects.toThrow(
         'Resource not accessible by personal access token',
       );
+    });
+
+    it('ends a merge that a halt of the step cuts with the halt, not with a refusal of the host', async () => {
+      const halt = new AbortController();
+      global.fetch = jest.fn(() => {
+        halt.abort(new StepStopped());
+        return Promise.reject(new TypeError('fetch failed'));
+      });
+      const error: unknown = await runInHaltScope(halt.signal, () =>
+        service().mergeMergeRequest('acme/demo', 12),
+      ).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(StepStopped);
+      expect(error).not.toBeInstanceOf(FetchFailed);
     });
 
     it('reads whether a pull request is merged, with its commit, and whether it conflicts', async () => {

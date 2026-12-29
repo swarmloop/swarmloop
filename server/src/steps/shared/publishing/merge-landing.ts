@@ -6,7 +6,7 @@ import { MergedFilesRecord } from './merged-files-record';
 import { RepositoryHost } from '../git-work/repository-host';
 import { RunNames } from '../reports/run-names';
 import type { LearnedRules } from '../../../git/naming/learned-rules';
-import { readOnce } from '../../../core/runtime/read-once';
+import { readOnce } from '../../../core/runtime/concurrency/read-once';
 
 /** One merge request of an item, with the branch of the run in its repository. */
 interface LandingRequest {

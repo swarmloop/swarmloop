@@ -1,7 +1,20 @@
+import { StepStopped } from '../agent/run/step-stopped';
+import { haltSignal, runInHaltScope } from '../core/runtime/halt-scope';
 import type { BacklogChange, LiveChange } from './change';
 import { LiveHub } from './live.hub';
 
 describe('LiveHub', () => {
+  it('hands a change to its listeners outside the halt of the step that made it', async () => {
+    const hub = new LiveHub();
+    const signals: (AbortSignal | undefined)[] = [];
+    const stop = hub.onChanged(() => signals.push(haltSignal()));
+    const halt = new AbortController();
+    halt.abort(new StepStopped());
+    await runInHaltScope(halt.signal, async () => hub.changed({ kind: 'run', key: 'run-1', columns: ['state'] }));
+    stop();
+    expect(signals).toEqual([undefined]);
+  });
+
   it('tells listeners when a run changes and when its log grows', () => {
     const hub = new LiveHub();
     const heard: LiveChange[] = [];

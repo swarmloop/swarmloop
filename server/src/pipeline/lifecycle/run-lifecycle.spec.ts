@@ -125,7 +125,7 @@ describe('RunLifecycle.startDetached of a queued backlog start', () => {
     const result = await app.app.get(PipelineService).startDetached(TASK, {}, 'nowhere' as StepName);
     await app.settled();
 
-    expect(result).toEqual({ exitCode: 1, message: 'nowhere is unknown' });
+    expect(result).toEqual({ kind: 'refused', message: 'nowhere is unknown' });
     await expectHandedBack();
   });
 
@@ -141,7 +141,7 @@ describe('RunLifecycle.startDetached of a queued backlog start', () => {
       await pipeline.startDetached(TASK);
       const second = await pipeline.startDetached(TASK);
 
-      expect(second.code).toBe(ERROR_CODES.RUN_BUSY);
+      expect(second).toMatchObject({ kind: 'refused', code: ERROR_CODES.RUN_BUSY });
       expect(storedState((await runs().findRun(TASK))!).reason?.code).toBe(REASON.queued);
     } finally {
       leave();

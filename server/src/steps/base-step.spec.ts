@@ -15,7 +15,10 @@ import { AGENT_RUNNER } from '../agent/run/runner';
 import { PipelineModule } from '../pipeline/pipeline.module';
 import { StepName } from '../contract/steps/steps';
 import { PASTE_READER } from '../integrations/linked-pages/paste-page.reader';
-import { FetchFailed, HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error';
+import { FetchFailed, GitCommandFailed, HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error';
+import { RunStop } from '../agent/run/stop';
+import { HaltedRuns } from '../core/errors/halted-runs';
+import { runInHaltScope } from '../core/runtime/halt-scope';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { actionsFor } from '../contract/commands/run-actions';
 import { failedLaunches } from '../core/errors/pipeline-result';
@@ -32,6 +35,9 @@ import { StepEventLog } from '../history/documents/step-event.log';
 import { storedState, writeRunState } from '../history/run-state';
 import { storeRun } from '../testing/store-run.spec-helpers';
 import { reportOf } from '../testing/query-count.spec-helpers';
+
+/** The halts the stub step's kernel reads: the one the step test halts. */
+const haltedRuns = new RunStop();
 
 const STUB_INPUTS = {
   repos: { artifact: ARTIFACTS.repos, need: 'start', late: true },
@@ -131,6 +137,24 @@ describe('base step', () => {
       expect(documents.filter((document) => document.kind === 'error').map((document) => document.body)).toEqual([
         expect.stringMatching(/^branch failed: boom \(E-[0-9a-z]{8}\)\n$/),
       ]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('ends a step whose wrapped git error came from its halt as stopped, and as failed when no halt came', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-base-halt-'));
+    const app = await boot(root);
+    try {
+      const step = app.get(StubStep);
+      step.thrown = new GitCommandFailed('fatal: unable to access the remote', 128, false);
+      haltedRuns.halt('BASE-HALT-1', { by: 'a person' });
+      await runInHaltScope(haltedRuns.signal('BASE-HALT-1'), () => step.execute('BASE-HALT-1'));
+      expect((await app.get(RunRepository).findRun('BASE-HALT-1'))?.status).toBe('stopped');
+
+      step.thrown = new GitCommandFailed('fatal: unable to access the remote', 128, false);
+      await step.execute('BASE-HALT-2');
+      expect((await app.get(RunRepository).findRun('BASE-HALT-2'))?.status).toBe('failed');
     } finally {
       await app.close();
     }
@@ -519,7 +543,7 @@ async function boot(root: string, clock?: Clock): Promise<TestingModule> {
   await seedMigratedDatabase(root);
   const builder = Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
-    providers: [StepKernel, StubStep],
+    providers: [StepKernel, StubStep, { provide: HaltedRuns, useValue: haltedRuns }],
   });
   if (clock) {
     builder.overrideProvider(Clock).useValue(clock);

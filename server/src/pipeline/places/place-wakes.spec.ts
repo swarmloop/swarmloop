@@ -10,6 +10,8 @@ import { PlaceKeeper } from './place-keeper';
 import { PlaceWakes } from './place-wakes';
 import { dueEpic } from './place-epics.spec-helpers';
 import { epicSource, type PlaceOffer } from './place-line';
+import { haltSignal, runInHaltScope } from '../../core/runtime/halt-scope';
+import { StepStopped } from '../../agent/run/step-stopped';
 
 type Db = Awaited<ReturnType<typeof repositoryDatabase>>;
 
@@ -20,16 +22,25 @@ interface Woken {
 
 /** The keeper and the wakes on a real database with one place, and a port that records the epics it is told to wake. */
 async function withWakes(
-  body: (setup: { db: Db; hub: LiveHub; keeper: PlaceKeeper; woken: Woken[]; handOuts: string[] }) => Promise<void>,
+  body: (setup: {
+    db: Db;
+    hub: LiveHub;
+    keeper: PlaceKeeper;
+    woken: Woken[];
+    handOuts: string[];
+    wokenUnder: (AbortSignal | undefined)[];
+  }) => Promise<void>,
 ): Promise<void> {
   const db = await repositoryDatabase({ RUNS_PARALLEL: 1 });
   const runs = db.app.get(RunRepository);
   const keeper = new PlaceKeeper(runs, db.config);
   const hub = new LiveHub();
   const woken: Woken[] = [];
+  const wokenUnder: (AbortSignal | undefined)[] = [];
   const port = {
     resumeParent: (run: RunEntity, idempotencyKey: string) => {
       woken.push({ key: run.key, idempotencyKey });
+      wokenUnder.push(haltSignal());
       return Promise.resolve();
     },
   } as unknown as SubtaskPort;
@@ -37,7 +48,7 @@ async function withWakes(
   const handOuts: string[] = [];
   keeper.onKept((kept) => handOuts.push(kept.handOutId));
   try {
-    await body({ db, hub, keeper, woken, handOuts });
+    await body({ db, hub, keeper, woken, handOuts, wokenUnder });
   } finally {
     await wakes.onModuleDestroy();
     await keeper.onModuleDestroy();
@@ -77,6 +88,38 @@ describe('PlaceWakes', () => {
       });
     },
   );
+
+  it('wakes the epic outside the halt of the step whose change frees the place', async () => {
+    await withWakes(async ({ db, hub, keeper, woken, wokenUnder }) => {
+      await epicWaitingForPlace(db, keeper);
+      const halt = new AbortController();
+      halt.abort(new StepStopped());
+
+      await runInHaltScope(halt.signal, async () => {
+        await update(db, 'busy', { currentStep: 'pipeline' });
+        hub.changed({ kind: 'run', key: 'busy', columns: ['currentStep'] });
+      });
+      await backgroundWork.settled();
+
+      expect(woken).toHaveLength(1);
+      expect(wokenUnder).toEqual([undefined]);
+    });
+  });
+
+  it('wakes the epic outside the halt of the step that makes a hand-out directly', async () => {
+    await withWakes(async ({ db, keeper, woken, wokenUnder }) => {
+      await epicWaitingForPlace(db, keeper);
+      await update(db, 'busy', { currentStep: 'pipeline' });
+      const halt = new AbortController();
+      halt.abort(new StepStopped());
+
+      await runInHaltScope(halt.signal, () => keeper.handOut(new Set(['busy'])));
+      await backgroundWork.settled();
+
+      expect(woken).toHaveLength(1);
+      expect(wokenUnder).toEqual([undefined]);
+    });
+  });
 
   it('hands out for no change of other columns', async () => {
     await withWakes(async ({ db, hub, keeper, woken }) => {

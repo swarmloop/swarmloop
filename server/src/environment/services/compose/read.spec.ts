@@ -4,7 +4,14 @@ import type { ComposeReadDeps } from './read';
 import { fakeDocker, fakeSpawn } from '../call/exec.spec-helpers';
 
 const PROJECT = '{"services":{"db":{"image":"postgres:16"}}}';
-const request = { repoPath: '/srv/checkouts/app', file: 'docker/compose.yaml', names: ['db', 'web'] };
+const request = {
+  repoPath: '/srv/checkouts/app',
+  file: 'docker/compose.yaml',
+  names: ['db', 'web'],
+  runKey: 'PROJ-1',
+  step: 'implement',
+  attemptId: 'attempt-1',
+};
 
 function harness(docker = fakeDocker()) {
   const spawned = fakeSpawn();
@@ -44,6 +51,12 @@ describe('readCompose', () => {
       '--rm',
       '--name',
       name,
+      '--label',
+      'swarmloop.run=PROJ-1',
+      '--label',
+      'swarmloop.step=implement',
+      '--label',
+      'swarmloop.attempt=attempt-1',
       '--network',
       'none',
       '--read-only',
@@ -169,6 +182,26 @@ describe('readCompose', () => {
       'the compose file docker/compose.yaml could not be read:\n… 3 earlier lines not shown; the whole output: /work/logs/compose-log.txt\nboom',
     );
     expect(setup.keep).toHaveBeenCalledWith('compose', 'a\nb\nc\nboom');
+  });
+
+  it('hands the run halt to the client, and a halt ends the read with its reason and removes the container', async () => {
+    const setup = harness();
+    const spawn = jest.fn(setup.deps.sandbox.spawnDocker);
+    setup.deps.sandbox.spawnDocker = spawn;
+    const halt = new AbortController();
+    setup.deps.signal = halt.signal;
+    const reason = new Error('the run is stopped');
+    const read = readCompose(setup.deps, request).catch((error: unknown) => error);
+    const child = await setup.spawned.child(0);
+    expect(spawn).toHaveBeenCalledWith(expect.any(Array), { signal: halt.signal });
+    // What spawnDocker does with an aborted signal: the client is killed and ends with the signal's reason.
+    halt.abort(reason);
+    child.emit('error', reason);
+    const failure = (await read) as ServicesFailed;
+    expect(failure).toBeInstanceOf(ServicesFailed);
+    expect(failure.message).toContain('the run is stopped');
+    const name = (setup.spawned.calls[0] ?? [])[3];
+    expect(setup.docker.calls).toEqual([['rm', '-f', '-v', name]]);
   });
 
   describe('at its time limit', () => {

@@ -60,7 +60,7 @@ describe('prepare step', () => {
       const runs = app.get(RunRepository);
       const pipeline = app.get(PipelineService);
       const started = await pipeline.startDetached('PROJ-3', { prompt: 'ship the field', projects: ['app'] });
-      expect(started.exitCode).toBe(0);
+      expect(started).toEqual({ kind: 'started' });
       const pinned = await runs.findRun('PROJ-3');
       expect(pinned?.projects).toBe('app\n');
       await backgroundWork.settled();

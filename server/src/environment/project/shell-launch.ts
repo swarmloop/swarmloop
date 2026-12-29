@@ -76,19 +76,20 @@ function shellLaunch(args: ShellLaunchInput): Parameters<SandboxService['spawn']
   };
 }
 
-/** Starts the shell with its admission allocation and closes the caller's output on a failed launch. */
+/** Starts the shell with its admission allocation and closes the caller's output on a failed launch. A halt of `signal` ends the start. */
 export async function startShell(
   sandbox: Pick<SandboxService, 'spawn'>,
   args: ShellLaunchInput,
   onPaused: () => void,
   onFailure: () => Promise<void>,
+  signal?: AbortSignal,
 ): ReturnType<SandboxService['spawn']> {
   try {
     const hold =
       args.phase === 'setup'
         ? { onPaused, work: 'setup' as const, need: args.need, onWait: args.onWait }
         : { onPaused, work: 'check' as const, start: args.input.start };
-    return await sandbox.spawn(shellLaunch(args), hold);
+    return await sandbox.spawn(shellLaunch(args), hold, signal);
   } catch (error) {
     await onFailure();
     throw error;

@@ -116,7 +116,7 @@ describe('the final figures of a run', () => {
     withApp(async (app, test) => {
       await seedScenario(app);
       const runs = app.get(RunRepository);
-      jest.spyOn(test.pipeline, 'startDetached').mockResolvedValue({ exitCode: 0, message: 'started' });
+      jest.spyOn(test.pipeline, 'startDetached').mockResolvedValue({ kind: 'started' });
       const plain = (await runs.findRun('plain-1'))!;
       await app.get(DataSource).getRepository(StepStatEntity).insert({
         runId: plain.id,
