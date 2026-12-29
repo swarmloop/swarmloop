@@ -59,11 +59,34 @@ function stepRunsSql(alias: string): string {
   return `(${alias}.state = 'working' OR (${alias}.state = 'waiting' AND ${waitsForPlace}))`;
 }
 
+/** The SQL condition of a raw read over the run table `alias` that holds for a stored wait reason whose code is `code`. */
+function reasonCodeSql(alias: string, code: string): string {
+  const reason = `${alias}.state_reason`;
+  const codeIs = `CASE WHEN ${jsonText(reason, 'code')} = '${code}' THEN 1 ELSE 0 END`;
+  return `CASE WHEN ${isJson(reason)} THEN ${codeIs} ELSE 0 END = 1`;
+}
+
 /** The SQL condition of a raw read over the run table `alias` that holds for a run waiting for its turn (`REASON.queued`). */
 function queuedSql(alias: string): string {
-  const reason = `${alias}.state_reason`;
-  const queuedCode = `CASE WHEN ${jsonText(reason, 'code')} = '${REASON.queued}' THEN 1 ELSE 0 END`;
-  return `(${alias}.state = 'waiting' AND CASE WHEN ${isJson(reason)} THEN ${queuedCode} ELSE 0 END = 1)`;
+  return `(${alias}.state = 'waiting' AND ${reasonCodeSql(alias, REASON.queued)})`;
+}
+
+/**
+ * The SQL condition of a raw read over the run table `alias` that holds for a run whose step is not one that holds no
+ * place: not its pipeline step, which waits for CI, and not an epic's split pass over its parts (`runner` says `split`).
+ */
+function placeStepSql(alias: string): string {
+  return `${alias}.current_step <> 'pipeline' AND NOT (${alias}.current_step = 'implement' AND ${alias}.runner = 'split')`;
+}
+
+/**
+ * The SQL condition of a raw read over the run table `alias` that holds for a driven run between its steps: a run that
+ * failed while its drive tries again, or one waiting with no reason or returned to implement, and not a run at a wait of
+ * its own.
+ */
+function drivenWaitSql(alias: string): string {
+  const noReason = `${alias}.state_reason IS NULL`;
+  return `(${alias}.state = 'failed' OR (${alias}.state = 'waiting' AND (${noReason} OR ${reasonCodeSql(alias, REASON.returned)})))`;
 }
 
 /** The ids of the runs whose start a person sent and no claim took yet. */
@@ -76,28 +99,47 @@ function startPendingSql(alias: string): string {
 
 /**
  * The SQL condition of a raw read over the run table `alias` that holds for a run with a step going that holds a place:
- * a step going (`stepRunsSql`) that is not the pipeline step, which waits for CI, and not an epic's split pass over its
- * parts (`runner` says `split`); or a run waiting for its turn (`queuedSql`). `backlog_id` plays no part: a task, a
- * part and a run alike.
+ * a step going (`stepRunsSql`) in a step that holds a place (`placeStepSql`); or a run waiting for its turn (`queuedSql`).
+ * `backlog_id` plays no part: a task, a part and a run alike.
  */
 function stepHoldsSql(alias: string): string {
-  const going = `(${stepRunsSql(alias)} AND ${alias}.current_step <> 'pipeline' AND NOT (${alias}.current_step = 'implement' AND ${alias}.runner = 'split'))`;
+  const going = `(${stepRunsSql(alias)} AND ${placeStepSql(alias)})`;
   return `(${alias}.state IN ('working', 'waiting') AND (${going} OR ${queuedSql(alias)}))`;
+}
+
+/** The SQL condition of a raw read over the run table `alias` that holds for a driven run between its steps (`drivenWaitSql`) in a step that holds a place. */
+function drivenHoldsSql(alias: string): string {
+  return `(${drivenWaitSql(alias)} AND ${placeStepSql(alias)})`;
 }
 
 /**
  * The runs on the whole server that hold a place, each counted once, in one query: the runs that hold one by their
- * step or their turn (`stepHoldsSql`), and the runs whose start a person sent and no claim took yet. The two are
- * counted as a union of their ids, so each reads by its own index and not by one scan of the run table.
+ * step or their turn (`stepHoldsSql`), the runs whose start a person sent and no claim took yet, and, when `driven` is
+ * given, the driven runs between their steps (`drivenHoldsSql`). The branches are counted as a union of their ids, so
+ * each reads by its own index and not by one scan of the run table. Only the driven branch has parameters, so its
+ * numbering starts at one.
  */
-export async function heldPlaces(manager: EntityManager): Promise<number> {
+export async function heldPlaces(manager: EntityManager, driven: readonly string[] = []): Promise<number> {
   const stepped = manager
     .createQueryBuilder(RunEntity, 'run')
     .select('run.id', 'id')
     .where(stepHoldsSql('run'))
     .getQuery();
+  const branches = [stepped, PENDING_STARTS];
+  const parameters: unknown[] = [];
+  if (driven.length > 0) {
+    const [drivenSql, drivenParameters]: [string, unknown[]] = manager
+      .createQueryBuilder(RunEntity, 'run')
+      .select('run.id', 'id')
+      .where(drivenHoldsSql('run'))
+      .andWhere('run.key IN (:...driven)', { driven: [...driven] })
+      .getQueryAndParameters();
+    branches.push(drivenSql);
+    parameters.push(...drivenParameters);
+  }
   const rows: { held: string | number }[] = await manager.query(
-    `SELECT COUNT(*) AS held FROM (${stepped} UNION ${PENDING_STARTS}) AS held_runs`,
+    `SELECT COUNT(*) AS held FROM (${branches.join(' UNION ')}) AS held_runs`,
+    parameters,
   );
   return Number(rows[0]?.held ?? 0);
 }

@@ -149,4 +149,36 @@ describe('RunLifecycle.startDetached of a queued backlog start', () => {
     await app.settled();
     expect(isPlannedRun((await runs().findRun(TASK))!)).toBe(true);
   });
+
+  it('keeps the place of a run between its steps while its drive holds it, and frees it when the drive leaves', async () => {
+    let leave!: () => void;
+    const left = new Promise<{ exitCode: number; message: string }>((done) => {
+      leave = () => done({ exitCode: 0, message: 'done' });
+    });
+    let betweenSteps!: () => void;
+    const written = new Promise<void>((done) => {
+      betweenSteps = done;
+    });
+    jest.spyOn(RunDriver.prototype, 'drive').mockImplementationOnce(async () => {
+      await runs().change(TASK, (row) => {
+        writeRunState(row, { status: 'waiting', currentStep: 'implement', reason: null });
+      });
+      betweenSteps();
+      return left;
+    });
+    const keeper = app.app.get(PlaceKeeper);
+
+    await app.app.get(PipelineService).startDetached(TASK);
+    try {
+      await written;
+      await keeper.handOut(new Set([TASK]));
+      // The queued part holds one place, and the run between its steps holds the other.
+      expect(keeper.held()).toBe(2);
+    } finally {
+      leave();
+    }
+    await app.settled();
+    await keeper.handOut(new Set([TASK]));
+    expect(keeper.held()).toBe(1);
+  });
 });

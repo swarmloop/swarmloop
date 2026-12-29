@@ -101,6 +101,23 @@ describe('PlaceKeeper', () => {
     });
   });
 
+  it('holds the place of a run between its steps while the source names it, and hands it out once the source drops it', async () => {
+    await withKeeper(1, async (keeper, db, kept) => {
+      await db.app.get(RunRepository).openWaiting('between-steps', '/target');
+      let driven = ['between-steps'];
+      keeper.drivenBy(() => driven);
+
+      expect((await keeper.take([offer('backlog:1', 'backlog:1', 1)])).get('backlog:1')?.places).toBe(0);
+      expect(keeper.held()).toBe(1);
+
+      driven = [];
+      await keeper.handOut(new Set(['between-steps']));
+
+      expect(kept.map((one) => one.sources)).toEqual([['backlog:1']]);
+      expect(keeper.available('backlog:1')).toBe(1);
+    });
+  });
+
   it('gives a kept place to no other source until it is released', async () => {
     await withKeeper(1, async (keeper, db, kept) => {
       await dueEpic(db, 'a');
