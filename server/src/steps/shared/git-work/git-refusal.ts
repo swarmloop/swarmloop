@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
 import { GitRulesError } from '../../../core/errors/swarmloop-error';
 import { SWARMLOOP_FILE } from '../../../environment/project/config';
@@ -113,8 +114,7 @@ export class GitRefusal {
     }
     const answer = asked.value as RefusalAnswer;
     await this.kernel.documents.putDocument(run, ARTIFACTS.gitRefusal.kind, formatRefusal(key, answer));
-    const mounts = mountsForStep(root(this.kernel.config), run.key, scope.repos, run.targetPath);
-    const written = await this.writer.write(mounts, answer.gitRules, learned, run.baseTips);
+    const written = await this.writer.write(await this.mountsOf(scope), answer.gitRules, learned, run.baseTips);
     if (written.learned) {
       await this.kernel.documents.putDocument(run, ARTIFACTS.learnedGitRules.kind, formatLearned(written.learned));
     }
@@ -133,13 +133,19 @@ export class GitRefusal {
    * A rule a person put into a repository's `.swarmloop.json` after the refusal is learned by the run, before the name is
    * rendered. Returns the learned rules as they stand after it.
    */
-  private async adopt({ run, repos }: RefusalScope, learned: LearnedRules[]): Promise<LearnedRules[]> {
-    const mounts = mountsForStep(root(this.kernel.config), run.key, repos, run.targetPath);
-    const records = await this.writer.adopt(mounts, learned, run.baseTips);
+  private async adopt(scope: RefusalScope, learned: LearnedRules[]): Promise<LearnedRules[]> {
+    const { run } = scope;
+    const records = await this.writer.adopt(await this.mountsOf(scope), learned, run.baseTips);
     for (const record of records) {
       await this.kernel.documents.putDocument(run, ARTIFACTS.learnedGitRules.kind, formatLearned(record));
     }
     return [...learned, ...records];
+  }
+
+  /** The mounts of a refusal's written repositories: a read-only repository's rule file is never written or adopted. */
+  private async mountsOf({ run, repos }: RefusalScope): Promise<SandboxMount[]> {
+    const names = await this.publisher.written(run, repos);
+    return mountsForStep(root(this.kernel.config), run.key, names, run.targetPath);
   }
 
   /** The name again, from the format as it is now and the latest answer. A title is rendered by its caller. */
@@ -168,16 +174,18 @@ export class GitRefusal {
     if (next === current) {
       return;
     }
-    for (const name of await this.names.sharing(run, repo)) {
+    const reach = await this.publisher.written(run, await this.names.sharing(run, repo));
+    for (const name of reach) {
       const tree = { repo: name, path: worktreePath(root(this.kernel.config), run.key, name) };
       const from = await this.names.branch(run, name);
       await withWorktree(tree.path, () => gitAt(tree, ['branch', '-m', from, next], 'branch failed'));
     }
-    await this.names.rename(run, repo, next);
+    await this.names.rename(run, repo, next, reach);
   }
 
   /** The head commit, while it is not pushed, takes the message the format gives now and the rule files learned. */
   private async amendCommit({ run, repo }: RefusalScope, learned: LearnedRules[]): Promise<void> {
+    if ((await this.publisher.written(run, [repo])).length === 0) return;
     const [tree] = this.publisher.trees(run.key, [repo]);
     await withWorktree(tree.path, () => this.amendHeld(run, repo, tree, learned));
   }

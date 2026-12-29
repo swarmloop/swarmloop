@@ -27,6 +27,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A push that the host refuses because of a commit's author address goes to no agent and writes no rule.
   It ends in the held stop of a refused push, whose words name the cause, the commit, its address and what a person can do.
   Each code host adapter tells the two refusals apart in its own words.
+  A read-only repository is never committed, pushed or rebased.
+  `RebasedPublisher.pushRef` refuses it, and neither the stamp nor the comparison of the pipeline ref reads it.
 - **Merge request.**
   The server opens or updates it from the repository's template, with the report in its body between markers, and keeps the report current.
 - **CI.**
@@ -68,8 +70,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Counted: the branch's own runs (push and pull request events on it; on GitLab its own push and merge request pipelines, never a tag's or a schedule's) and the check runs and commit statuses of outside CI apps.
   Shown with the branch's checks but never red or pending: runs of a tag, a schedule or a dynamic event (CodeQL's default setup), and code scanning results.
 - **Delivery list.**
-  A run stores one list, one entry per repository of the run: `read` (no work of its own), `publishing` (it has work, but its branch, pipeline ref or merge request are not all made yet) or `published` (all three made).
-  Only the steps that make them write it: commit decides `read` or `publishing` through `hasOwnWork`, the one place that decides it, and the merge request step marks `published` and writes `read` for a repository the code host answers nothing-to-merge for.
+  A run stores one list, one entry per repository of the run: `read` (no work of its own, or read only), `publishing` (it has work, but its branch, pipeline ref or merge request are not all made yet) or `published` (all three made).
+  Only the steps that make them write it: commit decides `read` or `publishing` through `hasOwnWork`, the one place that decides it for a written repository, and a read-only repository is always `read`; the merge request step marks `published` and writes `read` for a repository the code host answers nothing-to-merge for.
   Commit, the merge request step, the pipeline step, the merge watch, backlog merge and the run page read the list and derive nothing of their own.
   A `read` repository is never asked for a branch check, a merge request, a CI wait or a merge.
   A run is done only when no entry is `publishing`, except a run whose CI was skipped, which ends skipped as before and never reaches a merge request.

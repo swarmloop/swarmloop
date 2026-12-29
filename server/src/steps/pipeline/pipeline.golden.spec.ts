@@ -22,6 +22,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
 import { RunRebase } from '../run-rebase';
 import { PipelineStep } from './pipeline.step';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { boot, job, one, seed, shot } from './pipeline.step.spec-helpers';
 
 const KEY = 'PROJ-300';
