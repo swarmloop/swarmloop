@@ -87,7 +87,10 @@ async function replyRoute(
       ? messageCheck(read, deps.conversation.clock.iso(), source)
       : (value: unknown) => {
           const given = completePlan(value as Partial<PlanResult>);
-          return [...planErrors(given, limits, subtask, mechanisms), ...deps.exchange.check(run, given, facts, 'plan')];
+          return [
+            ...planErrors(given, limits, subtask, mechanisms, [...docs.keys()]),
+            ...deps.exchange.check(run, given, facts, 'plan'),
+          ];
         },
   };
 }

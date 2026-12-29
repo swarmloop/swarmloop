@@ -4,6 +4,7 @@ import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { CoveredRequirement } from '../../contract/documents/requirement-list';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import type { Subtask } from '../../contract/steps/subtask';
+import type { ApartPlace } from '../../agent-result/definitions/plan/split-fields';
 import { skillSection } from '../shared/prompts/skill-prompt';
 import { oneLine } from '../shared/reports/report-text';
 import { REVIEW_DIFF_PATH } from './input/review-diff';
@@ -129,6 +130,12 @@ function withCovers(item: string, coverage: readonly CoveredRequirement[] | null
 
 export function approvedChecklist(items: string[], coverage: readonly CoveredRequirement[] | null = null): string {
   return items.map((item) => `- ${withCovers(item, coverage)}`).join('\n');
+}
+
+/** The places the approved plan keeps apart, with why, after its checklist; empty when it keeps none. */
+export function keptApartList(apart: ApartPlace[] = []): string {
+  if (apart.length === 0) return '';
+  return `\n\nKept apart by the plan:\n${apart.map((place) => `- ${place.file}: ${place.why}`).join('\n')}`;
 }
 
 /** What the requirements reviewer is asked about the subtasks of a split run. */

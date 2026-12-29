@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { plannerCore, plannerCoreSection } from '../shared/planning/planner-core';
 import { skillInstructions, skillSection } from '../shared/prompts/skill-prompt';
+import { ONE_PATH_LINES } from '../shared/prompts/one-path.spec-helpers';
 import type { Subtask } from '../../contract/steps/subtask';
 import {
   planAnswersStep,
@@ -408,7 +409,7 @@ describe('the checks, screens and rewrite rules of the planner core', () => {
     expect(proving).toContain('`legacy-rewrite.md` of the plan skill');
     expect(proving).not.toContain('/work/brief/skills');
     expect(proving).toContain(
-      'Review. The requirements reviewer returns work whose combinable features have no scenario test that combines them, work where a feature is built as a separate path beside the one the architecture names (its own evaluator, its own copy of shared state), and an upgrade whose recorded tests do not pass unchanged on the new code.',
+      'Review. The requirements reviewer returns work whose combinable features have no scenario test that combines them, and an upgrade whose recorded tests do not pass unchanged on the new code.',
     );
   });
 
@@ -579,5 +580,48 @@ describe('the plan skill, one rule for every turn of an epic whose parts have st
   it('quotes the rule in the prompts of the turns that carry the task list', () => {
     expect(subtaskAsks(task, 'Which?', '- c', null, [task])).toContain(rule[0]);
     expect(planChatTakes([{ text: 'hi' }], 'RESULT')).toContain(sections.noStepRuns);
+  });
+});
+
+describe('the one-path rule in the planning skills', () => {
+  const prompts = {
+    research: skillInstructions('research', { screens: true }),
+    plan: skillInstructions('plan', { split: true }),
+    'plan-improve': skillInstructions('plan-improve', { split: true }),
+  };
+
+  it('holds the shared one-path text once in research, plan and plan-improve', () => {
+    for (const prompt of Object.values(prompts)) {
+      for (const line of ONE_PATH_LINES) expect(prompt.split(line)).toHaveLength(2);
+    }
+  });
+
+  it('drops the old second-path wording from every planning prompt', () => {
+    for (const prompt of Object.values(prompts)) {
+      expect(prompt).not.toContain('never builds a second path to what the owner does');
+      expect(prompt).not.toContain('builds no second path to what the owner does');
+      expect(prompt).not.toContain('rewrite it onto the existing path');
+    }
+  });
+
+  it('holds each limit of the join: only the places edited anyway, no caller moved, one job, apart when behavior would change', () => {
+    const text = ONE_PATH_LINES.join('\n');
+    expect(text).toContain('The join touches only the places the task has to edit anyway');
+    expect(text).toContain('No caller is moved for it, and nothing else is tidied.');
+    expect(text).toContain('Only that job is joined');
+    expect(text).toContain('When the join would change what a person or another part gets from one of the places');
+    expect(text).toContain('the places stay apart: the task edits both, and the plan says why.');
+  });
+
+  it('gives plan and plan-improve the join-or-apart check and the server refusal, and research the also field', () => {
+    expect(prompts.plan).toContain(
+      'listed in `apart` with why, including when research was wrong and the two are not one job; the server refuses a plan that does neither.',
+    );
+    expect(prompts['plan-improve']).toContain(
+      'Add the join or the `apart` entry that is missing, because the server refuses an answer that does neither.',
+    );
+    expect(prompts['plan-improve']).toContain('cut it down to what the work needs.');
+    expect(prompts.research).toContain('`also`: as the result format defines it');
+    expect(prompts.research).toContain('and sends no `also`.');
   });
 });

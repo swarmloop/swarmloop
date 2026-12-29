@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { skillInstructions } from '../shared/prompts/skill-prompt';
+import { ONE_PATH_LINES } from '../shared/prompts/one-path.spec-helpers';
 
 const raw = skillInstructions('implement', { screens: true });
 
@@ -110,5 +111,44 @@ describe('the project base, the architecture standard', () => {
     expect(base).toContain('/work/brief/skills/plan/architecture-standard.md');
     expect(base).toContain('Each rule whose entry is `review` is written here as a rule the reviewer reads by hand.');
     expect(base).toContain('A repository that already has its checks is not touched by this base.');
+  });
+
+  it('words its one-path lines in its own sentences, with the second home, the same edit and the reason to stay apart', () => {
+    expect(base).toContain('a change that gives a job of the map a second home is returned');
+    expect(base).toContain(
+      'An edit that two places of one job would both need is made in one of them, or the change says why they stay apart.',
+    );
+    expect(base).toContain('a second copy of shared state or a second read of data the flow already holds is returned');
+    expect(base).toContain('a mechanism change that leaves the map untrue');
+    for (const line of ONE_PATH_LINES) expect(base).not.toContain(line);
+  });
+});
+
+describe('the one-path rule in the implement skills', () => {
+  const skills = {
+    implement: skillInstructions('implement', { screens: true }),
+    'implement-improve': skillInstructions('implement-improve'),
+  };
+
+  it('holds the shared one-path text once in implement and in implement-improve', () => {
+    for (const prompt of Object.values(skills)) {
+      for (const line of ONE_PATH_LINES) expect(prompt.split(line)).toHaveLength(2);
+    }
+  });
+
+  it('keeps the ban on a new state or kind of run and drops the second way from it', () => {
+    expect(raw).toContain('Do not add a new state or a new kind of run for one case.');
+    expect(raw).not.toContain('Do not add a second way');
+  });
+
+  it('joins a second place that shows while it works or that a return names, else edits both, and says which in its own summary line', () => {
+    for (const prompt of Object.values(skills)) {
+      expect(prompt).toContain(
+        'when the second place shows only while you work or a return names it; otherwise you edit both.',
+      );
+      expect(prompt).toContain(
+        'Say which in a `summary` line of its own that does not begin `not built:`, so no task comes from it.',
+      );
+    }
   });
 });

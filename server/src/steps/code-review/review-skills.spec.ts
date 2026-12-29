@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { skillInstructions } from '../shared/prompts/skill-prompt';
+import { ONE_PATH_LINES } from '../shared/prompts/one-path.spec-helpers';
 
 /** A reviewer skill as the agent reads it, its shared files in place. */
 const skill = (name: string) => skillInstructions(`code-review/${name}`, { screens: true });
@@ -123,9 +124,7 @@ describe('code-review skills', () => {
 
   it('has the requirements skill return what `Proving the work` names, and name it in its decision', () => {
     const text = skill('requirements');
-    expect(text).toContain(
-      'return what it says the reviewer returns, naming the features, the second path or the recorded behavior',
-    );
+    expect(text).toContain('return what it says the reviewer returns, naming the features or the recorded behavior');
     expect(text).toContain('and `Proving the work` finds nothing to return');
   });
 
@@ -409,5 +408,54 @@ describe('the review skills and the architecture standard', () => {
     expect(text).toContain('keeps its form as a budget exception with its reason, until milestone 4');
     expect(text).toContain('the structure rules only when the person asks');
     expect(text).toContain('is of kind `security`');
+  });
+});
+
+describe('the one-path rule in the reviewer skills', () => {
+  const REVIEWERS = ['requirements', 'code', 'behavior'];
+
+  it('holds the shared one-path text once in each reviewer skill', () => {
+    for (const name of REVIEWERS) {
+      for (const line of ONE_PATH_LINES) {
+        expect(skill(name).split(line)).toHaveLength(2);
+      }
+    }
+  });
+
+  it('states the join limits for every reviewer once, and the both-places return for the code reviewer alone', () => {
+    for (const name of REVIEWERS) {
+      expect(skill(name).split('A join inside the limits of that text is part of the task')).toHaveLength(2);
+      expect(
+        skill(name).split('A finding that lies in two places that do one job asks for one place that does it'),
+      ).toHaveLength(2);
+    }
+    expect(skill('code')).toContain(
+      "Returning a diff that edits both places of one job with no reason, or that adds a second place, is the code reviewer's alone.",
+    );
+  });
+
+  it('has the code reviewer name both places and the true reasons, and no second-path finding', () => {
+    const text = skill('code');
+    expect(text).toContain(
+      'a diff that makes the same edit in two places that do one job and gives no reason for keeping them apart, or that adds a second place',
+    );
+    expect(text).toContain('A finding about two places names both places and which one stays.');
+    expect(text).toContain(
+      "A reason to keep two places apart counts only when the code bears it out and the plan's kept-apart list or implement's account gives it",
+    );
+    expect(text).toContain('The finding names no place that the diff does not edit.');
+    expect(text).toContain('In a later round it raises this only for what the new changes made.');
+    expect(text).toContain(
+      'A second place for one job is not a quality finding: it is named in the Architecture section.',
+    );
+    expect(text).not.toContain('a second path for one job');
+  });
+
+  it('has no reviewer keep the old second-path wording', () => {
+    for (const name of REVIEWERS) {
+      expect(skill(name)).not.toContain('a second path for one job');
+      expect(skill(name)).not.toContain('work where a feature is built as a separate path');
+    }
+    expect(skill('requirements')).not.toContain('the second path');
   });
 });

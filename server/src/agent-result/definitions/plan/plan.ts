@@ -4,7 +4,16 @@ import { defineResult, type ResultDefinition } from '../../result-definition';
 import type { Need } from './research';
 import { CHANGE_KEY, type GitChange } from '../implementation/git-change';
 import { starterKeys, type OutOfScope, type StarterDecision } from '../starter/fields';
-import { coversKey, keysFor, mechanismKey, splitKeys, storedContractKey, type SplitFields } from './split-fields';
+import {
+  apartKey,
+  coversKey,
+  keysFor,
+  mechanismKey,
+  splitKeys,
+  storedContractKey,
+  type ApartPlace,
+  type SplitFields,
+} from './split-fields';
 
 /** A picture the plan draws of a page, or of one state of it, as one HTML file the run keeps beside its renders. */
 export interface PlanDrawing {
@@ -21,6 +30,8 @@ export interface PlanResult extends SplitFields {
   covers?: string[][];
   /** The mechanism each plan item works in, in the order of the plan. */
   mechanism?: string[];
+  /** The second places of the mechanisms the plan keeps apart, with why; a stored plan may have none. */
+  apart?: ApartPlace[];
   /** What the change means, for its branch, commit and merge request title; a stored plan may have none. */
   change?: GitChange;
   questions: string[];
@@ -129,6 +140,7 @@ const keys = {
     ),
   covers: coversKey(),
   mechanism: mechanismKey(),
+  apart: apartKey(),
   change: CHANGE_KEY,
   ...starterKeys(),
   ...splitKeys(),
@@ -186,6 +198,7 @@ export function completePlan(value: Partial<PlanResult>): PlanResult {
     plan: [],
     covers: [],
     mechanism: [],
+    apart: [],
     questions: [],
     contract: [],
     tasks: [],

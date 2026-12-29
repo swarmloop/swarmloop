@@ -15,7 +15,7 @@ import { storedProjects } from '../../../config/agents/checkout-path';
 import type { CheckoutService } from '../../shared/git-work/checkout.service';
 import { handoffSection } from '../../shared/visits/handoff';
 import { mountsForStep } from '../../../git/repo-names';
-import { approvedChecklist } from '../code-review.prompts';
+import { approvedChecklist, keptApartList } from '../code-review.prompts';
 import type { CoveredRequirement } from '../../../contract/documents/requirement-list';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { renderKeep, type KeepLine } from '../../shared/prompts/keep-lines';
@@ -102,7 +102,7 @@ export async function approvedPlan(
   if (!plan || plan.decision !== 'approve' || plan.items.length === 0) {
     return '';
   }
-  return approvedChecklist(plan.items, coverage);
+  return approvedChecklist(plan.items, coverage) + keptApartList(plan.apart);
 }
 
 /** What each implement pass did, oldest first: from its stored result, or for a run from before results its `implementation` document. */

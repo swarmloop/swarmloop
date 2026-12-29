@@ -106,6 +106,7 @@ describe('plan-improve step', () => {
   describe('the Mechanisms section and its check', () => {
     const live = 'add the field - files: step-documents.tsx - proof: plan-improve.step.spec.ts';
     const withArchitecture = 'add the field - files: ARCHITECTURE.md - proof: plan-improve.step.spec.ts';
+    const ALSO_MECHANISM = { ...LIVE_MECHANISM, also: [{ file: 'live-log.ts', symbol: 'tail' }] };
 
     it('puts the Mechanisms section in the full and the resumed prompt, and leaves it out with no list', async () => {
       const named = improved(['add the field'], { mechanism: ['live agent log'] });
@@ -169,6 +170,45 @@ describe('plan-improve step', () => {
       expect(out.done.exitCode).toBe(0);
       expect(out.prompts).toHaveLength(1);
       expect(JSON.parse(out.requirements ?? '{}').plan.items).toEqual(['add the field']);
+    });
+
+    it('lists the second place in the Mechanisms section, refuses a plan that leaves it out, and goes on once the plan joins it', async () => {
+      const joined = 'add the field - files: step-documents.tsx, live-log.ts - proof: plan-improve.step.spec.ts';
+      const out = await improveSplit(
+        'PROJ-237',
+        [improved([live], { mechanism: ['live agent log'] }), improved([joined], { mechanism: ['live agent log'] })],
+        { split: false, tasks: false, mechanisms: [ALSO_MECHANISM] },
+      );
+      expect(out.prompts[0]).toContain('also done in live-log.ts tail');
+      expect(out.prompts).toHaveLength(2);
+      expect(out.prompts[1]).toContain('live agent log has a second place, live-log.ts tail');
+      expect(out.done.exitCode).toBe(0);
+    });
+
+    it('accepts an empty plan with a second place open, since it keeps the stored plan', async () => {
+      const out = await improveSplit('PROJ-238', [improved([])], {
+        split: false,
+        tasks: false,
+        mechanisms: [ALSO_MECHANISM],
+      });
+      expect(out.done.exitCode).toBe(0);
+      expect(out.prompts).toHaveLength(1);
+    });
+
+    it('keeps the places the plan keeps apart out of the requirements record', async () => {
+      const apart = [{ file: 'live-log.ts', why: 'it does another job' }];
+      const out = await improveSplit('PROJ-239', [improved([live], { mechanism: ['live agent log'], apart })], {
+        split: false,
+        tasks: false,
+        mechanisms: [ALSO_MECHANISM],
+      });
+      expect(out.done.exitCode).toBe(0);
+      expect(Object.keys(JSON.parse(out.requirements ?? '{}').plan).sort()).toEqual([
+        'decision',
+        'items',
+        'name',
+        'overview',
+      ]);
     });
   });
 

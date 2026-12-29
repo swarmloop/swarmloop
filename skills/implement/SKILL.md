@@ -4,6 +4,7 @@ Apply the plan checklist in the working directory named at the top of this promp
 
 The requirements record, the approved plan, any return notes, and what previous steps did are already in the prompt. Use them. Do not rewrite them.
 [shared: plan/task-scope.md]
+[shared: plan/one-path.md]
 
 Write the smallest change that does the checklist.
 [shared: plan/code-quality.md]
@@ -12,7 +13,7 @@ When a change has to add to a function listed in the project's complexity baseli
 Implement works in the owners the Mechanisms section names.
 New code of a mechanism goes into its owner, and a job the section says the code already does is done by calling that code.
 A case its owner cannot take is a `not built:` line in the summary, or the plan's change to the design and the map.
-Do not add a second way, a new state or a new kind of run for one case.
+Do not add a new state or a new kind of run for one case.
 A change to a rule or to the design of a mechanism updates that mechanism's architecture file (`ARCHITECTURE.md` or the process file its index links) in the same change.
 A change that carries out a rule as written touches no architecture file.
 
