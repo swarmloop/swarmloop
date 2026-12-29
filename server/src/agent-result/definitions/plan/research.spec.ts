@@ -163,7 +163,7 @@ describe('research mechanisms', () => {
     const { reuse: _reuse, ...bare } = MECHANISM;
     expect(readResult(research, block({ ...VALID, mechanisms: [MECHANISM] }))).toEqual({
       ok: true,
-      value: { ...VALID, mechanisms: [{ ...MECHANISM, new: false }] },
+      value: { ...VALID, mechanisms: [{ ...MECHANISM, new: false, also: [] }] },
     });
     expect(readResult(research, block({ ...VALID, mechanisms: [bare] }))).toMatchObject({
       ok: true,
@@ -178,6 +178,19 @@ describe('research mechanisms', () => {
       readResult(research, block({ ...VALID, mechanisms: [{ ...fresh, new: true, why: 'no log exists' }] })).ok,
     ).toBe(true);
     expect(readResult(research, block({ ...VALID, mechanisms: [fresh] })).ok).toBe(true);
+  });
+
+  it('reads the also places of a mechanism, and a stored entry without them as []', () => {
+    const also = [{ file: 'server/src/b.ts', symbol: 'readLog' }];
+    expect(readResult(research, block({ ...VALID, mechanisms: [{ ...MECHANISM, also }] }))).toMatchObject({
+      ok: true,
+      value: { mechanisms: [{ also }] },
+    });
+    const { reuse: _reuse, ...stored } = MECHANISM;
+    expect(readResult(research, block({ ...VALID, mechanisms: [stored] }))).toMatchObject({
+      ok: true,
+      value: { mechanisms: [{ also: [] }] },
+    });
   });
 
   it('reads a result with no mechanisms as []', () => {

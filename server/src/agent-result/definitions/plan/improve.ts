@@ -2,7 +2,16 @@ import Joi from 'joi';
 import { defineResult, type ResultDefinition } from '../../result-definition';
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import { CHANGE_KEY, type GitChange } from '../implementation/git-change';
-import { coversKey, keysFor, mechanismKey, splitKeys, storedContractKey, type SplitFields } from './split-fields';
+import {
+  apartKey,
+  coversKey,
+  keysFor,
+  mechanismKey,
+  splitKeys,
+  storedContractKey,
+  type ApartPlace,
+  type SplitFields,
+} from './split-fields';
 
 /** What plan-improve hands to the server: the checked checklist or the checked split. An empty plan keeps the stored one. */
 export interface PlanImproveResult extends SplitFields {
@@ -12,6 +21,8 @@ export interface PlanImproveResult extends SplitFields {
   covers?: string[][];
   /** The mechanism each plan item works in, in the order of the plan. */
   mechanism?: string[];
+  /** The second places of the mechanisms the plan keeps apart, with why; a stored result may have none. */
+  apart?: ApartPlace[];
   /** What the change means, for its branch, commit and merge request title; a stored result may have none. */
   change?: GitChange;
   /** The requirements added or corrected, with the reason in the summary. */
@@ -26,6 +37,7 @@ const keys = {
     .description('The full corrected checklist, one per entry; [] keeps the plan, or when you split'),
   covers: coversKey(),
   mechanism: mechanismKey(),
+  apart: apartKey(),
   change: CHANGE_KEY,
   requirements: Joi.array()
     .items(
@@ -68,6 +80,7 @@ export function completePlanImprove(value: Partial<PlanImproveResult>): PlanImpr
     plan: [],
     covers: [],
     mechanism: [],
+    apart: [],
     requirements: [],
     contract: [],
     tasks: [],

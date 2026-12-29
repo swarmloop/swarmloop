@@ -22,7 +22,7 @@ Code that shortens text an agent or a person reads must mark the cut and point t
 A new file outside the folder of its responsibility, a folder pushed past the project's structure rules, or a file name that repeats its folder is a return. A new file at the repository root that neither a tool nor the project's own manifest reads there is a return, and its place is the folder of its responsibility.
 
 The quality decision is ok when the requested behavior is clear, the change left no unused component, file, export, import, comment, or commented-out code, and the last return of this angle is fixed. The quality decision is return only when that behavior is still broken, that leftover remains, a function is over its complexity limit as above, code was squeezed to pass a rule (joined lines, shortened names, branches moved into tables to pass a count), or new logic duplicates existing code. For the last two, name the file in the diff, and for a duplicate also the path of the existing code.
-A second path for one job is an architecture finding, named in the Architecture section, and not a quality one.
+A second place for one job is not a quality finding: it is named in the Architecture section.
 
 ## Security
 
@@ -40,8 +40,12 @@ Before writing this section, search the tree for code that already does what eac
 Search by its name and by the calls it makes.
 Check the diff against the Mechanisms section of your prompt and against the repository's architecture map, `ARCHITECTURE.md`.
 
-A finding is one of these: a second path for one job, including a new state or reason of a run or a new kind of run; a second copy of shared state; a second read of data the flow already holds; state the flow needs that lives only in memory; or a mechanism change that leaves the map untrue.
-Each finding names the new code and the existing path it duplicates or bypasses.
+A finding is one of these: a diff that makes the same edit in two places that do one job and gives no reason for keeping them apart, or that adds a second place; a new state or reason of a run, or a new kind of run; a second copy of shared state; a second read of data the flow already holds; state the flow needs that lives only in memory; or a mechanism change that leaves the map untrue.
+A finding about two places names both places and which one stays.
+Every other finding names the new code and the existing path it duplicates or bypasses.
+A reason to keep two places apart counts only when the code bears it out and the plan's kept-apart list or implement's account gives it, and the finding asks for no join wider than the limits of the shared one-path text.
+The finding names no place that the diff does not edit.
+In a later round it raises this only for what the new changes made.
 A timer that works out stored data again, a write of a value that did not change, and a write for each piece of a stream are findings too, because work follows an event and a write repeats nothing already stored.
 A loop that sends one query for each item and a change that reads all stored data again are findings too, because the cost of a change follows what changed, not how much is stored.
 Such a finding names the new code and the event or the change that the work should follow.

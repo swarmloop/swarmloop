@@ -11,6 +11,7 @@ Do not edit files. Do not run git. Do not call Jira. Do not create a plan. The r
 Research finds what plan and implement need. The task's work is theirs: the plan and implement steps after research do it, so it is never a part research leaves out or hands back.
 
 [shared: plan/task-scope.md]
+[shared: plan/one-path.md]
 Do not treat another ticket as work to do, and do not ask a question about it.
 
 A capability is something a person or a later step relies on: what a screen shows, what a button or command does, what a step receives in its prompt or input, what the server guarantees (a check runs, a return reaches the agent). Dead code that nothing relies on (an unused export, file, helper or flag, a branch no data reaches and no person sees) is not a capability. Remove it as the task needs, and raise no question about it.
@@ -28,11 +29,12 @@ When the repository has an `ARCHITECTURE.md`, read its core, its map of the code
 When the repository has no map, read the mechanisms from the tree: name each by the job it does and the files that do the job.
 Each entry has these fields:
 - `name`: the mechanism's name as the map gives it, or as you name it from the tree when there is no map;
-- `owner`: as the result format defines it;
+- `owner`: as the result format defines it, the files of the one path that stays;
+- `also`: as the result format defines it, one `{ file, symbol }` for each other place of the same repository that does the same job and that the task would have to edit too;
 - `rule`: the map's rule for the mechanism, in one line;
 - `reuse`: one `{ job, place }` for each job the task needs that the code already does somewhere, with the place where it is done;
 - `new`: `true` for a mechanism the task needs and the tree lacks, with `why`: one line on why no listed owner can take the case.
-A part of an epic lists only the mechanisms its epic listed and never a new one.
+A part of an epic lists only the mechanisms its epic listed, never a new one, and sends no `also`.
 The server keeps the list and gives it to plan, plan-improve, implement and the reviewers as the `Mechanisms` section.
 
 A subtask of a split run may need a sibling task before it can go on: something it must use is made by a sibling task that is not merged yet (the task map in the prompt says who makes what). Then send `needs` and nothing else: do not do that task's work, do not write `assumed:` for it, and send empty lists for the other fields.

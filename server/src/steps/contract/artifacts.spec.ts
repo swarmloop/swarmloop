@@ -232,6 +232,7 @@ describe('artifact catalog', () => {
       plan: ['a - files: b: c'],
       covers: [],
       mechanism: [],
+      apart: [],
       questions: [],
       contract: [],
       tasks: [],

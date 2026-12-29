@@ -20,4 +20,16 @@ describe('partMechanismErrors', () => {
   it('refuses nothing when the epic lists no mechanism', () => {
     expect(partMechanismErrors([], [mechanism('billing')])).toEqual([]);
   });
+
+  it('refuses an also place from a part, and names the mechanism', () => {
+    const named = { ...mechanism('run-state'), also: [{ file: 'server/src/b.ts', symbol: 'read' }] };
+    expect(partMechanismErrors([mechanism('run-state')], [named])).toEqual([
+      expect.stringMatching(/^mechanisms: run-state lists an also place, which a part does not send/),
+    ]);
+  });
+
+  it('refuses an also place from a part even when the epic lists no mechanism', () => {
+    const named = { ...mechanism('run-state'), also: [{ file: 'server/src/b.ts', symbol: 'read' }] };
+    expect(partMechanismErrors([], [named])).toEqual([expect.stringMatching(/^mechanisms: run-state lists an also/)]);
+  });
 });

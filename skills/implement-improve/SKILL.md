@@ -5,6 +5,7 @@ The first pass is already in the working directory named at the top of this prom
 [near tests rule]
 
 [shared: plan/task-scope.md]
+[shared: plan/one-path.md]
 
 The scenario tests and the recorded-behavior tests that `Proving the work` names are part of the work, and a gap in them is a gap to fix:
 

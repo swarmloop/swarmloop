@@ -6,17 +6,18 @@ Then check that every requirement is covered by a plan item or, in a split run, 
 
 The plan is already in the prompt. Check it for correctness, logical gaps, and inconsistencies. Fix those in the checklist. Return the full checklist implementation should follow.
 
-Check each item against the `Mechanisms` section of the prompt: it names a listed mechanism in `mechanism`, in the order of `plan`; it changes that mechanism's owner and builds no second path to what the owner does; and a `new` mechanism's item lists an architecture file (`ARCHITECTURE.md`, or a file under an `architecture` folder). Fix an item that does not, because the server refuses an answer that names no listed mechanism or a `new` mechanism with no architecture file.
+Check each item against the `Mechanisms` section of the prompt: it names a listed mechanism in `mechanism`, in the order of `plan`; it changes that mechanism's owner; and a `new` mechanism's item lists an architecture file (`ARCHITECTURE.md`, or a file under an `architecture` folder). Fix an item that does not, because the server refuses an answer that names no listed mechanism or a `new` mechanism with no architecture file. Check each `also` place of those mechanisms the same way: it is joined by an item that works in the mechanism (in a split, by a task of it that also holds a file of the owner), or listed in `apart` with why. Add the join or the `apart` entry that is missing, because the server refuses an answer that does neither.
 
 When an item is already right, keep it. When a choice is open, pick one ordinary path and put that choice in the checklist. The plan in your result replaces the checklist; an empty plan keeps it.
 [shared: plan/task-scope.md]
+[shared: plan/one-path.md]
 Check that the checklist covers every behavior the task requires, and add an item for each one that is missing.
 [shared: plan/other-ticket.md]
 
 [shared: plan/impact-section.md]
 Every `kept` capability that the checklist touches needs an item `keep: <capability> - files: <paths> - proof: <test>`. Add each one that is missing. A capability marked `removed` or `unreachable` that the requirements do not name in a `Removes` or `Behavior change` section, and that no answer confirmed, is left as the checklist has it. Note it in `summary` as `unnamed removal: <capability>`, because this step cannot ask.
 
-Keep each item the smallest change that does the work; when an item adds more, rewrite it onto the existing path.
+Keep each item the smallest change that does the work; when an item adds more, cut it down to what the work needs.
 An item that adds or changes a check of a rule follows /work/brief/skills/plan/architecture-standard.md: fix an item whose check would pass while the rule is broken.
 [shared: plan/code-quality.md]
 

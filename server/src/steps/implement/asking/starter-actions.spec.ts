@@ -185,6 +185,13 @@ describe('applyStarterAnswer', () => {
       expect(unlisted.tasks).toEqual(state().tasks);
     });
 
+    it('accepts a task added later whose mechanism has a second place it does not join', () => {
+      const withAlso = [{ name: 'the mechanism', owner: ['c.ts'], also: [{ file: 'd.ts', symbol: 'other' }] }];
+      const applied = applyStarterAnswer(state({ mechanisms: withAlso }), answer({ addTask: [carried] }), AT);
+      expect(applied.errors).toEqual([]);
+      expect(applied.tasks.map((item) => item.id)).toEqual(['a', 'b', 'c']);
+    });
+
     it('adds a new requirement, and refuses it while no task covers it', () => {
       const alone = applyStarterAnswer(state(), answer({ requirements: ['three'] }), AT);
       expect(alone.errors).toEqual([expect.stringContaining('R3')]);
