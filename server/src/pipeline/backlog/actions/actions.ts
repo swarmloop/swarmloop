@@ -12,6 +12,7 @@ import type {
   MoveMilestoneBody,
   ProposeMilestoneBody,
   RecordDecisionBody,
+  RepositoryAccessBody,
 } from '../../../contract/commands/backlog-actions';
 import { Clock } from '../../../core/clock';
 import {
@@ -26,6 +27,7 @@ import {
   moveMilestoneBody,
   proposeMilestoneBody,
   recordDecisionBody,
+  repositoryAccessBody,
 } from '../../../core/input/backlog-inputs';
 import { checkInput } from '../../../core/input/check-input';
 import { BacklogActionSupport, outcome, type Outcome, type PlannerContext } from './action-support';
@@ -198,6 +200,10 @@ export class BacklogActions {
     return this.scope.addRepository(actor, name, checkInput<AddRepositoryBody>(addRepositoryBody, body));
   }
 
+  async setRepositoryAccess(actor: string | null, name: string, body: RepositoryAccessBody): Promise<BacklogItemsPart> {
+    return this.scope.setRepositoryAccess(actor, name, checkInput<RepositoryAccessBody>(repositoryAccessBody, body));
+  }
+
   async recordDecision<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,
@@ -311,8 +317,8 @@ export class BacklogActions {
     context?: Context,
   ): Promise<Outcome<Context>> {
     const who = this.support.person(actor);
-    const backlog = await this.support.load(name, context);
     const change = await this.support.change(context, name, async (writers) => {
+      const backlog = await this.support.locked(writers, name);
       await writers.saveBacklog({ ...backlog, paused });
       await this.support.record(writers, backlog.id as number, who, paused ? 'pause' : 'unpause', {}, context);
     });
