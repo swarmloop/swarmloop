@@ -2,8 +2,14 @@ import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { REASON } from '../../../contract/states/run-state';
 import type { StartBy } from '../../../core/errors/pipeline-result';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { RunEntity } from '../../../history/entities';
+import type { VisitStartEntity } from '../../../history/visits/visit-start.entity';
 import type { Route } from '../../contract/step-contract';
+import { ARTIFACTS } from '../../contract/artifacts';
 import type { ChainQuestion } from '../subtasks/subtask-ops';
+import { answerErrorsOf } from '../questions/stored-answer-errors';
+import { answeredQuestions, OPEN_ITEM_KINDS } from '../questions/open-items';
 import type { StartInputParts } from '../visits/visit-input';
 
 /** The words a person reads when write tools are asked for outside a step's visit. */
@@ -93,4 +99,38 @@ export function refusedRoute(error: StartRefused): Route {
   if (error.kind === 'limit') return { to: 'wait', code: ERROR_CODES.SPEND_LIMIT, reason: error.message };
   if (error.kind === 'same-input') return { to: 'wait', code: REASON.sameInput, reason: error.message };
   throw error;
+}
+
+/**
+ * True when the person answered every open question of the run after the step's last start: those answers are input
+ * the step has not read, so a machine's start on the same input goes on. A start with no new answer is refused. The
+ * documents are read only for a start the check would refuse; the starts are the ones the door already read.
+ */
+export async function answeredSinceStart(
+  documents: DocumentRepository,
+  run: RunEntity,
+  step: string,
+  starts: VisitStartEntity[],
+): Promise<boolean> {
+  const open = await documents.latestDocuments([run.id], OPEN_ITEM_KINDS);
+  if (answeredQuestions(run, open) === null) return false;
+  const last = starts.filter((start) => start.step === step).at(-1);
+  const answers = open.find((document) => document.kind === ARTIFACTS.answers.kind);
+  return (answers?.createdAt ?? '') > (last?.createdAt ?? '');
+}
+
+/**
+ * The visits, the last visit of the step with the errors its answer was refused for: the one visit the same-input
+ * check and its refusal read the errors of, so no other visit's document is read.
+ */
+export async function statsWithErrors<Stat extends { id: number; step: string }>(
+  documents: DocumentRepository,
+  runId: number,
+  step: string,
+  stats: Stat[],
+): Promise<(Stat & { answerErrors?: string[] })[]> {
+  const last = stats.filter((stat) => stat.step === step).at(-1);
+  if (!last) return stats;
+  const errors = await answerErrorsOf({ documents }, runId, [last.id]);
+  return stats.map((stat) => (stat.id === last.id ? { ...stat, answerErrors: errors.get(last.id) } : stat));
 }

@@ -197,7 +197,7 @@ export async function observeDoor(): Promise<'same' | 'new'> {
         stored.has(kind) ? { id: 1, body: stored.get(kind) } : null,
     } as unknown as DocumentRepository;
     const { clone } = copyMainWithOrigin(root, 'main');
-    const run = { key: 'run-1', targetPath: clone, prompt: 'Build it.' };
+    const run = { id: 1, parentRunId: null, key: 'run-1', targetPath: clone, prompt: 'Build it.' };
     const deps = { documents, worktrees: root };
     const before = await readVisitInput(deps, run, 'code-review');
     const answer: PlanChatEntry = {

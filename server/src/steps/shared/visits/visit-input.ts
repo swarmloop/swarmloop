@@ -11,6 +11,7 @@ import { mountsForRun } from '../../../sandbox/launch/launch';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Issue } from '../../contract/step-contract';
 import { currentPlan } from '../planning/current-plan';
+import type { RepositoryAccess } from '../git-work/repository-access';
 import { handoffText } from './handoff';
 
 /** What an agent visit is given, as texts. Nothing here is a time, an id or a counter. */
@@ -77,6 +78,8 @@ interface VisitInputDeps {
   documents: DocumentRepository;
   /** The folder of the run's worktrees, as the sandbox mounts it. */
   worktrees: string;
+  /** Which of the run's repositories are written; the code-review input reads those only. */
+  access?: RepositoryAccess;
 }
 
 type Reader = Pick<(typeof ARTIFACTS)[keyof typeof ARTIFACTS], 'readers'>;
@@ -106,6 +109,26 @@ export async function headsOf(
   return { heads, paths };
 }
 
+/** The heads and paths of the written repositories only, with the same indexes; a target path is no repository and stays. */
+async function writtenHeadsOf(
+  deps: VisitInputDeps,
+  run: Pick<RunEntity, 'id' | 'parentRunId' | 'targetPath'>,
+): Promise<{ heads: VisitInputParts['heads']; paths: string[] }> {
+  const found = await headsOf(deps, run);
+  if (!deps.access || run.targetPath) return found;
+  const written = new Set(
+    await deps.access.written(
+      run,
+      found.heads.map((head) => head.repo),
+    ),
+  );
+  const keep = found.heads.map((head) => written.has(head.repo));
+  return {
+    heads: found.heads.filter((_, at) => keep[at]),
+    paths: found.paths.filter((_, at) => keep[at]),
+  };
+}
+
 function findingsOf(body: string | null): string[] {
   const issues: Issue[] = body ? ARTIFACTS.issues.parse(body) : [];
   return issues.map((issue) => `${issue.source}\n${issue.title}\n${issue.body}`);
@@ -124,12 +147,12 @@ const TREE_BRIEF_AND_ACCOUNT_STEPS: readonly string[] = ['code-review'];
 /** Gathers the parts of the input of one step's visit from the run's documents, its plan chat and its worktrees. */
 export async function readVisitInput(
   deps: VisitInputDeps,
-  run: Pick<RunEntity, 'key' | 'targetPath' | 'prompt'>,
+  run: Pick<RunEntity, 'id' | 'parentRunId' | 'key' | 'targetPath' | 'prompt'>,
   step: string,
   instruction = '',
 ): Promise<string> {
   if (TREE_BRIEF_AND_ACCOUNT_STEPS.includes(step)) {
-    const { heads, paths } = await headsOf(deps, run);
+    const { heads, paths } = await writtenHeadsOf(deps, run);
     const changes = await Promise.all(paths.map((path) => changeFingerprint(path)));
     const account = await Promise.all(
       [ARTIFACTS.implementationResult, ARTIFACTS.implementationImproveResult].map((artifact) =>
@@ -197,7 +220,7 @@ export interface StartInputParts {
  */
 export async function startInput(
   deps: VisitInputDeps,
-  run: Pick<RunEntity, 'key' | 'targetPath' | 'prompt'>,
+  run: Pick<RunEntity, 'id' | 'parentRunId' | 'key' | 'targetPath' | 'prompt'>,
   input: StartInputParts,
 ): Promise<string | null> {
   let base = '';
