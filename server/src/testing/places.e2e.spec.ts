@@ -57,30 +57,54 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
   /** How many of the visits ended done. */
   const doneOf = (visits: { status: string }[]) => visits.filter((visit) => visit.status === 'done').length;
 
+  /** Set when the case ends: its pass loop stops, so a loop of a case that overran never drives the next case's app. */
+  let caseEnded = false;
+  /** The pass loop of the running case, which the end of the case waits for. */
+  let passing: Promise<void> = Promise.resolve();
+
+  beforeEach(() => {
+    caseEnded = false;
+  });
+
   /**
-   * Passes the epic and ends one held agent at a time until `finished` holds. Returns the places held at each launch and
-   * at each end of an agent: a run's reviewers open together, so a count of agents is not the count of runs.
+   * Passes the epic and ends one held agent at a time until `finished` holds, or until the case ends. Returns the places
+   * held at each launch and at each end of an agent: a run's reviewers open together, so a count of agents is not the count
+   * of runs.
    */
   async function passUntil(keys: string[], gated: GatedAgents, finished: () => Promise<boolean>): Promise<number[]> {
+    const held: number[] = [];
+    passing = passTurns(keys, gated, finished, held);
+    await passing;
+    return held;
+  }
+
+  /** The turns of `passUntil`, each pushing its places into `held`. */
+  async function passTurns(
+    keys: string[],
+    gated: GatedAgents,
+    finished: () => Promise<boolean>,
+    held: number[],
+  ): Promise<void> {
     const keeper = flow!.app.app.get(PlaceKeeper);
     const claimedAny = () => keys.some((key) => flow!.app.pipeline.claimed(key));
-    const held: number[] = [];
-    for (let turn = 0; turn < 80 && !(await finished()); turn++) {
+    for (let turn = 0; turn < 80 && !caseEnded && !(await finished()); turn++) {
       // The epic's pass starts the parts that a free place lets it start, as the scheduler's pass does.
       await kit.epicPass(KEY, false);
       // A held agent ends the wait, and so does an idle state: no drive claimed and no place held. A drive's place is handed
       // out once its change reaches the keeper, after the claim is gone, so the wait reads the keeper's count in memory.
-      await kit.until(async () => gated.open > 0 || (!claimedAny() && keeper.held() === 0));
+      await kit.until(async () => caseEnded || gated.open > 0 || (!claimedAny() && keeper.held() === 0));
       if (gated.open === 0) continue;
       held.push(keeper.held());
       expect(gated.endOldest()).toBe(true);
       await flow!.settle();
       held.push(keeper.held());
     }
-    return held;
   }
 
   afterEach(async () => {
+    caseEnded = true;
+    // A loop that failed has already failed its case, through the body's own await of it.
+    await passing.catch(() => undefined);
     agents?.endAll();
     agents = undefined;
     jest.restoreAllMocks();
@@ -415,10 +439,12 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
     });
     const gated = new GatedAgents();
     agents = gated;
+    // Checks and commit are scripted here, as in (m): the places are set by the implement and review agents.
     flow = await bootPlaces(2, {
       blocks,
       runner: gatedRunner(gated, /^(implement|code-review)/),
       implementCommits: true,
+      realSteps: ['pipeline'],
     });
     flow.host.ci.runsWhen(() => true);
     gated.through(flow.app.app.get(ContainerGate));
@@ -436,10 +462,12 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
   it('(o) with two places three ready parts and a failed launch never hold more than two places', async () => {
     const gated = new GatedAgents({ step: 'implement', times: 1 });
     agents = gated;
+    // Checks and commit are scripted here, as in (m): the places are set by the implement and review agents.
     flow = await bootPlaces(2, {
       blocks: new BlockAgentRunner(),
       runner: gatedRunner(gated, /^(implement|code-review)/),
       implementCommits: true,
+      realSteps: ['pipeline'],
     });
     flow.host.ci.runsWhen(() => true);
     gated.through(flow.app.app.get(ContainerGate));
