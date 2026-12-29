@@ -10,13 +10,11 @@ import { visitStatus } from '../../../core/errors/pipeline-result';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { repoNames, checkedRepoNames } from '../../../git/repo-names';
 import { RepositoryAccess } from '../git-work/repository-access';
-import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { root } from '../../../history/files/run-paths';
 import { VisitRepository } from '../../../history/visits/visit.repository';
-import type { RunRepository } from '../../../history/runs/run.repository';
 import { isSubtask } from '../../../contract/steps/subtask';
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import { completePlan, type PlanResult } from '../../../agent-result/definitions/plan/plan';
@@ -359,26 +357,4 @@ export class PlanConversation {
       ...(revision ? { version: revision.version } : {}),
     });
   }
-}
-
-/** The planner's conversation of a port built without the server's own: its chat and its docs are built here. */
-export function fallbackConversation(
-  door: AgentDoor,
-  visits: VisitRepository,
-  documents: DocumentRepository,
-  config: AppConfig,
-  clock: Clock,
-  runs: RunRepository,
-): PlanConversation {
-  return new PlanConversation(
-    door,
-    visits,
-    documents,
-    config,
-    clock,
-    new PlanChatStore(runs, documents),
-    new RepositoryDocs(config, documents),
-    // Only specs build a port without the server's conversation, and they mark no repository read only.
-    new RepositoryAccess({ readOnlyOfRun: () => Promise.resolve([]) } as unknown as BacklogRepository),
-  );
 }

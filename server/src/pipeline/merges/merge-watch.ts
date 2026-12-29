@@ -18,6 +18,7 @@ import { requirementsFact } from '../../steps/shared/requirement-reads/requireme
 import { parseMergeRequests } from '../../steps/merge-request/record';
 import { deliveryOf, stillPublishing } from '../../steps/contract/delivery-list';
 import { parsedDelivery } from './run-delivery';
+import { RepositoryAccess } from '../../steps/shared/git-work/repository-access';
 
 const DAY_MS = 86_400_000;
 /** How long a done run waits for its merge request to be merged or closed. */
@@ -32,6 +33,8 @@ interface PassBodies {
   requests: ReadonlyMap<string, string>;
   /** The latest delivery list of each run that has a merge request record. */
   deliveries: ReadonlyMap<string, string>;
+  /** The read-only repository names of each run, by run id. */
+  readOnly: ReadonlyMap<number, string[]>;
 }
 
 /** What the pass found for one run to write: the release the run gets, and the history line of a run that was not done. */
@@ -99,6 +102,7 @@ export class MergeWatch {
     private readonly events: EventRepository,
     private readonly lookup: MergeRequestLookup,
     private readonly clock: Clock,
+    private readonly access: RepositoryAccess,
   ) {}
 
   /**
@@ -124,10 +128,30 @@ export class MergeWatch {
   }
 
   private async bodiesOf(runs: readonly RunEntity[]): Promise<PassBodies> {
-    const keys = runs.filter((run) => !this.expired(run)).map((run) => run.key);
+    const live = runs.filter((run) => !this.expired(run));
+    const keys = live.map((run) => run.key);
     const requests = await this.documents.latestBodyOfRuns(keys, 'merge_request');
     const withRequest = keys.filter((key) => requests.get(key));
-    return { requests, deliveries: await this.documents.latestBodyOfRuns(withRequest, ARTIFACTS.delivery.kind) };
+    return {
+      requests,
+      deliveries: await this.documents.latestBodyOfRuns(withRequest, ARTIFACTS.delivery.kind),
+      readOnly: await this.access.readOnlyOfRuns(live),
+    };
+  }
+
+  /**
+   * The records of the repositories a run writes. A request in a repository marked read only stays open and is not
+   * watched: its record is matched to its repository by the project the delivery list gives it. A run with no list
+   * keeps all its records.
+   */
+  private writtenRecords<T extends { project: string }>(run: RunEntity, records: T[], bodies: PassBodies): T[] {
+    const readOnly = bodies.readOnly.get(run.id) ?? [];
+    const readOnlyProjects = new Set(
+      (parsedDelivery(bodies.deliveries.get(run.key)) ?? [])
+        .filter((entry) => entry.project !== undefined && readOnly.includes(entry.repo))
+        .map((entry) => entry.project),
+    );
+    return records.filter((record) => !readOnlyProjects.has(record.project));
   }
 
   /** Asks the host about each run and gathers what to write. It stops after the run whose host did not answer. */
@@ -187,7 +211,7 @@ export class MergeWatch {
     if (!body || this.stillPublishing(run, bodies)) return NOTHING;
     let merge: MergeOutcome | null;
     try {
-      merge = await this.read(run, parseMergeRequests(body));
+      merge = await this.read(run, this.writtenRecords(run, parseMergeRequests(body), bodies));
     } catch (error) {
       return {
         settlement: this.note(run, doneAt, {
@@ -213,14 +237,23 @@ export class MergeWatch {
     if (!body || this.stillPublishing(run, bodies)) return NOTHING;
     let merge: MergeOutcome | null;
     try {
-      merge = await this.read(run, parseMergeRequests(body), false);
+      merge = await this.read(run, this.writtenRecords(run, parseMergeRequests(body), bodies), false);
     } catch (error) {
       return { settlement: null, hostDown: isHostOutage(error) };
     }
     if (!merge) return NOTHING;
-    const ended = 'merged' in merge ? 'merged' : 'closed';
-    const line = `The merge request was ${ended} on ${this.lookup.label(run.codeHost)} while the run was ${run.state}; the run is done.`;
+    const line = this.endedLine(run, merge);
     return { settlement: { run, release: { doneAt: this.clock.iso(), merge }, line }, hostDown: false };
+  }
+
+  /** The history line of a run that ended while it was not done; a run whose requests are all read only merged nothing. */
+  private endedLine(run: RunEntity, merge: MergeOutcome): string {
+    const state = `while the run was ${run.state}; the run is done.`;
+    if ('closed' in merge) return `The merge request was closed on ${this.lookup.label(run.codeHost)} ${state}`;
+    if (Object.keys(merge.merged).length === 0) {
+      return `Its merge requests are in read-only repositories, so nothing was merged ${state}`;
+    }
+    return `The merge request was merged on ${this.lookup.label(run.codeHost)} ${state}`;
   }
 
   /** A repository with work that has no request yet: the run delivers nothing complete, so no outcome can be settled. */

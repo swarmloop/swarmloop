@@ -593,6 +593,11 @@ export async function backlogHarness(parallel = 3) {
       const backlog = await backlogs.findBacklog(name);
       await backlogs.saveBacklog({ ...(backlog as NonNullable<typeof backlog>), paused });
     },
+    /** Sets the read-only repositories of a backlog, as the owner's access change does. */
+    async setReadOnly(name: string, readOnly: string[]): Promise<void> {
+      const backlog = await backlogs.findBacklog(name);
+      await backlogs.saveBacklog({ ...(backlog as NonNullable<typeof backlog>), readOnly });
+    },
     seedMilestone(
       backlogId: number,
       number: number,

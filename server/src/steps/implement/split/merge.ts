@@ -5,12 +5,14 @@ import { FetchFailed } from '../../../core/errors/swarmloop-error';
 import { readOnce } from '../../../core/runtime/concurrency/read-once';
 import { outsideHaltScope } from '../../../core/runtime/halt-scope';
 import { MergeLanding, type Landing, type LandingQueue } from '../../shared/publishing/merge-landing';
+import { RepositoryAccess } from '../../shared/git-work/repository-access';
 import { RepositoryHost } from '../../shared/git-work/repository-host';
 import { RunNames } from '../../shared/reports/run-names';
 import { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { SplitRebase } from './rebase';
 
 const MOVED_NOTE = 'rebased onto the epic: the feature branch moved on';
+const READ_ONLY_NOTE = 'the request stays open: its repository is read only, so it is not merged into the epic';
 
 interface MergeOutcome {
   tasks: Subtask[];
@@ -37,6 +39,7 @@ export class SplitMerge {
     private readonly host: RepositoryHost,
     private readonly rebases: SplitRebase,
     private readonly names: RunNames,
+    private readonly access: RepositoryAccess,
   ) {}
 
   async run(parent: RunEntity, tasks: Subtask[]): Promise<MergeOutcome> {
@@ -44,6 +47,8 @@ export class SplitMerge {
     const unmoved: string[] = [];
     // The parent's learned rules name every subtask's merge title: one read for the pass, sent at its first merge.
     const parentRules = readOnce(() => this.names.learnedRules(parent));
+    // A part reads the access of its epic's backlog, the one the parent reads: the pass reads it once, when a part has a request.
+    const parentReadOnly = readOnce(() => this.access.readOnly(parent));
     const replace = (next: Subtask) => current.map((item) => (item.id === next.id ? next : item));
     const outcome = (stop: Pick<MergeOutcome, 'refusal' | 'unfetched'>): MergeOutcome => ({
       tasks: current,
@@ -54,8 +59,18 @@ export class SplitMerge {
       const task = current.find((item) => item.id === queued.id) ?? queued;
       if (task.status !== 'green') continue;
       const child = await this.subtasks.find(parent, task.id);
-      const requests = child ? await this.subtasks.mergeRequests(child) : [];
-      if (!child || requests.length === 0) continue;
+      const found = child ? await this.subtasks.mergeRequests(child) : [];
+      if (!child || found.length === 0) continue;
+      // A request in a repository marked read only after the part published it stays open and is not merged.
+      const readOnly = await parentReadOnly();
+      const requests = found.filter((request) => !readOnly.includes(request.repo));
+      if (requests.length === 0) {
+        // Nothing of the part is merged here: its request stays open and its branch is kept, and the part is merged with what it already merged.
+        const kept = { ...task, status: 'merged' as const, merged: task.merged ?? {}, note: READ_ONLY_NOTE };
+        await this.subtasks.recordMerged(parent, child, kept.merged);
+        current = replace(kept);
+        continue;
+      }
       const branch = await this.subtasks.branchOf(child);
       let landing: Landing;
       try {

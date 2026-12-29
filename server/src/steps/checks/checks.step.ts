@@ -86,9 +86,10 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     if (moved) {
       return moved;
     }
-    const mounts = writtenMounts(
-      await this.access.mounts(opened.run, root(this.config), key, repos, opened.run.targetPath),
-    );
+    // Every mount goes into the check containers, a read-only copy included, so a check of a written repository can read it.
+    // Only the written mounts are judged, recorded and looked at.
+    const everyMount = await this.access.mounts(opened.run, root(this.config), key, repos, opened.run.targetPath);
+    const mounts = writtenMounts(everyMount);
     const samples: SampleDraft[] = [];
     const peaks = new WorkPeaks();
     const looksDeps = { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents };
@@ -98,7 +99,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       run: opened.run,
       key,
       step: this.name,
-      mounts,
+      mounts: everyMount,
       runtime: agentFor(this.config.env, opened.run, 'implement').runtime,
       samples,
       peaks,

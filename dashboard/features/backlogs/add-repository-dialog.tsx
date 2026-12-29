@@ -85,6 +85,7 @@ export function AddRepositoryDialog({ open, view, onClose, onItems }: AddReposit
           onRefresh={refresh}
           onRemoteLost={reload}
           onCreated={created}
+          links="refreshEnd"
         />
         <ReadOnlyCheckbox checked={readOnly} onChange={setReadOnly} />
         {error ? <Alert severity="error">{error}</Alert> : null}

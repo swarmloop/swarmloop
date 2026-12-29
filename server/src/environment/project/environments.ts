@@ -132,6 +132,8 @@ export class ProjectEnvironments extends ProjectPreparation {
     let passed = 0;
     let total = 0;
     for (const mount of input.mounts) {
+      // A read-only copy is mounted in the containers, so a check can read it, but it is never judged, as `rerunnable` does.
+      if (mount.scratch) continue;
       let prepared: PreparedEnvironment | null;
       try {
         prepared = await this.prepareForChecks({ ...input, mounts: [mount] });

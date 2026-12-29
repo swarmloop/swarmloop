@@ -98,31 +98,33 @@ export function NewBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
           onRefresh={refresh}
           onRemoteLost={reload}
           onCreated={created}
-        />
-        <Box>
-          {picked.map((repository) => (
-            <Box
-              key={repository}
-              role="group"
-              aria-label={repository}
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 1,
-                minHeight: 40,
-                borderBottom: '1px solid',
-                borderColor: 'divider',
-              }}
-            >
-              <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}>{repository}</Typography>
-              <ReadOnlyCheckbox
-                checked={readOnly.includes(repository)}
-                onChange={(checked) => tick(repository, checked)}
-              />
-            </Box>
-          ))}
-        </Box>
+          links="line"
+        >
+          <Box>
+            {picked.map((repository) => (
+              <Box
+                key={repository}
+                role="group"
+                aria-label={repository}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1,
+                  minHeight: 40,
+                  borderBottom: '1px solid',
+                  borderColor: 'divider',
+                }}
+              >
+                <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}>{repository}</Typography>
+                <ReadOnlyCheckbox
+                  checked={readOnly.includes(repository)}
+                  onChange={(checked) => tick(repository, checked)}
+                />
+              </Box>
+            ))}
+          </Box>
+        </ProjectPicker>
         <FormControl>
           <FormLabel id="backlog-merge-mode">Merge mode</FormLabel>
           <RadioGroup
@@ -130,9 +132,22 @@ export function NewBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
             aria-labelledby="backlog-merge-mode"
             value={mergeMode}
             onChange={(event) => setMergeMode(event.target.value as MergeMode)}
+            sx={{ flexWrap: 'nowrap' }}
           >
-            <FormControlLabel value="green" control={<Radio />} label="merge on green" />
-            <FormControlLabel value="ok" control={<Radio />} label="wait for my OK" />
+            <FormControlLabel
+              value="green"
+              control={<Radio />}
+              label="merge on green"
+              sx={{ mr: 1, whiteSpace: 'nowrap' }}
+              slotProps={{ typography: { variant: 'body2' } }}
+            />
+            <FormControlLabel
+              value="ok"
+              control={<Radio />}
+              label="wait for my OK"
+              sx={{ mr: 0, whiteSpace: 'nowrap' }}
+              slotProps={{ typography: { variant: 'body2' } }}
+            />
           </RadioGroup>
         </FormControl>
         {error ? <Alert severity="error">{error}</Alert> : null}

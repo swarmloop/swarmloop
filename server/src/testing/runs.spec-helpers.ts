@@ -20,6 +20,10 @@ import { CommandService } from '../pipeline/commands/command.service';
 import { StartGate } from '../pipeline/commands/start-gate';
 import { RunGuards } from '../pipeline/lifecycle/run-guards';
 import { SubtaskPort } from '../pipeline/subtasks/port';
+import { specPlanning } from '../pipeline/subtasks/port.spec-helpers';
+import { PlanConversation } from '../steps/shared/planning/plan-conversation';
+import { Clock } from '../core/clock';
+import { VisitRepository } from '../history/visits/visit.repository';
 import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
 import { EpicTasksMove } from '../steps/shared/epics/epic-tasks-move';
 import { AgentDoor } from '../steps/shared/agent-start/agent-door';
@@ -113,6 +117,11 @@ export async function boot(
         useFactory: (runs: RunRepository, documents: DocumentRepository, limit: SpendLimit) =>
           new RunGuards(runs, documents, limit, {} as never, {} as never),
         inject: [RunRepository, DocumentRepository, SpendLimit],
+      },
+      {
+        provide: PlanConversation,
+        useFactory: specPlanning,
+        inject: [AgentDoor, VisitRepository, DocumentRepository, AppConfig, Clock, RunRepository],
       },
       SubtaskPort,
       { provide: SubtaskOps, useExisting: SubtaskPort },

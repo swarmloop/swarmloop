@@ -42,6 +42,11 @@ export class RepositoryAccess {
     return perRun;
   }
 
+  /** The read-only repository names of each run, by run id, in one read: a watch pass reads access for all its runs together. */
+  readOnlyOfRuns(runs: { id: number; parentRunId: number | null }[]): Promise<Map<number, string[]>> {
+    return this.backlogs.readOnlyOfRuns(runs);
+  }
+
   /** The given names that are read only; a marked name the run does not have is left out, as the names given are the run's own. */
   async readOnlyAmong(run: { id: number; parentRunId: number | null }, names: string[]): Promise<string[]> {
     const readOnly = await this.readOnly(run);

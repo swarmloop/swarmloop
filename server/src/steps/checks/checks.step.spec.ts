@@ -135,14 +135,17 @@ describe('checks step', () => {
     it('runs no command of it, checks only the written repository, and moves on', async () => {
       const { app, runs, billingTree, legacyTree } = await withReadOnly('PROJ-230');
       try {
-        const check = jest.spyOn(app.get(EnvironmentService), 'check').mockImplementation(async (place) => {
-          if (place.mounts.some((mount) => mount.hostPath === legacyTree)) throw new RequiredCheckFailed(failure);
-          return { passed: 1, total: 1, flaky: [] };
-        });
+        const check = jest
+          .spyOn(app.get(EnvironmentService), 'check')
+          .mockResolvedValue({ passed: 1, total: 1, flaky: [] });
         await app.get(PipelineService).step('checks', 'PROJ-230');
         const run = (await runs.findRun('PROJ-230'))!;
         expect(run.currentStep).toBe('code-review');
-        expect(check.mock.calls[0][0].mounts.map((mount) => mount.hostPath)).toEqual([billingTree]);
+        // The copy is mounted for the checks to read; the environment judges no scratch mount, so none of its commands runs.
+        expect(check.mock.calls[0][0].mounts.map((mount) => [mount.hostPath, mount.scratch === true])).toEqual([
+          [billingTree, false],
+          [legacyTree, true],
+        ]);
         const checked = await app.get(VisitRepository).latestChecked(run.id);
         expect(Object.keys(checked ?? {})).toEqual(['acme/billing-api']);
       } finally {
