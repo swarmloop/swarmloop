@@ -123,7 +123,7 @@ function waitingActions(reasonCode: string | null, facts: ActionFacts): RunActio
 }
 
 function workingActions(reasonCode: string | null): RunAction[] {
-  if (reasonCode === REASON.stopping) return ['stop'];
+  if (reasonCode === REASON.stopping || reasonCode === REASON.leaving) return ['stop'];
   return ['stop', 'replay'];
 }
 

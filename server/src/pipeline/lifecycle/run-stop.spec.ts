@@ -10,7 +10,7 @@ import { REASON } from '../../contract/states/run-state';
 import { waitOf } from '../../contract/states/waits';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { waitsForMain } from '../backlog/main/readings';
-import type { PipelineResult } from '../../core/errors/pipeline-result';
+import type { RunOutcome } from '../../core/errors/run-outcome';
 import type { VisitDraft } from '../../history/visits/visit';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { AgentLauncher } from '../../steps/shared/agent-start/agent-launcher';
@@ -118,7 +118,8 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
   const finalized: { attemptId: string | null; status: string; killReason: string | null; code?: string }[] = [];
   const written: { kind: string; body: string }[] = [];
   const runs = {
-    findRun: jest.fn(async () => state),
+    // Each read is a copy, as a read of the database is: a copy taken before the step closed keeps its attempt.
+    findRun: jest.fn(async () => ({ ...state })),
     held: async () => false,
     change: jest.fn(async (_key: string, apply: (run: RunEntity) => void) => {
       apply(state);
@@ -126,11 +127,15 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
     }),
     notify: jest.fn(),
     recordPassFailure: jest.fn(async () => undefined),
-    release: jest.fn(async (_run: RunEntity, change: RunStateChange) => {
+    // As the database does: a release writes only against the attempt the stored run still holds; otherwise it adopts
+    // the stored row and writes nothing.
+    release: jest.fn(async (run: RunEntity, change: RunStateChange) => {
       onRelease();
+      if (run.activeAttempt !== state.activeAttempt) return Object.assign(run, { ...state });
       writeRunState(state, { status: change.status, reason: change.reason });
+      state.activeAttempt = null;
       released.push({ status: change.status, code: change.reason?.code });
-      return state;
+      return Object.assign(run, { ...state });
     }),
   };
   const visits = {
@@ -203,7 +208,7 @@ describe('RunLifecycle.stop', () => {
 
     const result = await world.lifecycle.stop('KEY-1');
 
-    expect(result).toEqual({ exitCode: 0, message: 'KEY-1 stopped' });
+    expect(result).toEqual({ kind: 'stopped' });
     expect(world.released).toEqual([{ status: 'stopped', code: 'STOPPED' }]);
     expect(listedAtRelease).toEqual([0]);
     expect(stopRun).toHaveBeenCalledWith('KEY-1', 'implement', 10);
@@ -215,7 +220,7 @@ describe('RunLifecycle.stop', () => {
 
     const result = await world.lifecycle.stop('KEY-1');
 
-    expect(result).toEqual({ exitCode: 0, message: 'KEY-1 stopped' });
+    expect(result).toEqual({ kind: 'stopped' });
     expect(world.finalized).toEqual([{ attemptId: 'a1', status: 'killed', killReason: 'stop', code: 'STOPPED' }]);
     expect(world.written).toEqual([{ kind: 'stop_cleanup', body: 'implement' }]);
     expect(world.released).toEqual([]);
@@ -227,7 +232,7 @@ describe('RunLifecycle.stop', () => {
 
     const result = await world.lifecycle.stop('KEY-1');
 
-    expect(result.message).toBe('KEY-1 stopped');
+    expect(result).toEqual({ kind: 'stopped' });
     expect(world.finalized.map((item) => item.code)).toEqual(['STOPPED']);
     expect(world.written).toEqual([{ kind: 'stop_cleanup', body: 'implement' }]);
   });
@@ -235,7 +240,7 @@ describe('RunLifecycle.stop', () => {
   it('stores STOPPED with no cleanup document when the driver does not leave in time and docker answers', async () => {
     const world = lifecycleWith(RUNNING, jest.fn().mockResolvedValue('gone'));
     await world.claim();
-    let result: PipelineResult;
+    let result: RunOutcome;
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
     try {
       const stopping = world.lifecycle.stop('KEY-1');
@@ -248,7 +253,7 @@ describe('RunLifecycle.stop', () => {
       jest.useRealTimers();
     }
 
-    expect(result).toEqual({ exitCode: 0, message: 'KEY-1 stopped' });
+    expect(result).toEqual({ kind: 'stopped' });
     expect(world.finalized).toEqual([{ attemptId: 'a1', status: 'killed', killReason: 'stop', code: 'STOPPED' }]);
     expect(world.written).toEqual([]);
     await world.leave();
@@ -267,6 +272,7 @@ describe('RunLifecycle.stop', () => {
     await Promise.resolve();
     // The step closes as done and the driver leaves, then the kill returns.
     world.state.status = 'done';
+    world.state.activeAttempt = null;
     await world.leave();
     gate.resolve();
     await stopping;
@@ -286,6 +292,7 @@ describe('RunLifecycle.stop', () => {
     const stopping = world.lifecycle.stop('KEY-1');
     await Promise.resolve();
     world.state.status = 'failed';
+    world.state.activeAttempt = null;
     await world.leave();
     gate.resolve();
     await stopping;
@@ -297,7 +304,7 @@ describe('RunLifecycle.stop', () => {
     const stopRun = jest.fn();
     const world = lifecycleWith({ ...RUNNING, status: 'done' }, stopRun);
 
-    expect(await world.lifecycle.stop('KEY-1')).toEqual({ exitCode: 0, message: 'KEY-1 is stopped' });
+    expect(await world.lifecycle.stop('KEY-1')).toEqual({ kind: 'done' });
     expect(stopRun).not.toHaveBeenCalled();
     expect(world.released).toEqual([]);
   });
@@ -313,6 +320,7 @@ describe('RunLifecycle.stop', () => {
     const stopping = world.lifecycle.stop('KEY-1');
     await Promise.resolve();
     world.state.status = 'waiting';
+    world.state.activeAttempt = null;
     await world.leave();
     gate.resolve();
     await stopping;
@@ -324,7 +332,7 @@ describe('RunLifecycle.stop', () => {
     const stopRun = jest.fn();
     const world = lifecycleWith({ key: 'KEY-1', status: 'waiting', currentStep: 'requirements' }, stopRun);
 
-    expect(await world.lifecycle.stop('KEY-1', 'ana')).toEqual({ exitCode: 0, message: 'KEY-1 is stopped' });
+    expect(await world.lifecycle.stop('KEY-1', 'ana')).toEqual({ kind: 'stopped' });
     expect(world.released).toEqual([]);
   });
 
@@ -352,7 +360,7 @@ describe('RunLifecycle.stop', () => {
         const stopRun = jest.fn();
         const world = waitingRun(step, code, stopRun);
 
-        expect(await world.lifecycle.stop('KEY-1', 'ana')).toEqual({ exitCode: 0, message: 'KEY-1 stopped' });
+        expect(await world.lifecycle.stop('KEY-1', 'ana')).toEqual({ kind: 'stopped' });
 
         expect(stopRun).not.toHaveBeenCalled();
         const stored = storedState(world.state);

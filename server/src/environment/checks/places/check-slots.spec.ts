@@ -1,5 +1,9 @@
+import { runInHaltScope } from '../../../core/runtime/halt-scope';
+import { settleAfterHalt } from '../../../testing/halt-clock.spec-helpers';
 import { RunningWork } from '../../../sandbox/containers/running-work';
 import { WorkRoom } from '../../../sandbox/limits/work-room';
+import type { EnvironmentInput } from '../../project/types';
+import { CheckPlaces } from './check-places';
 import { CheckSlots, waitingText } from './check-slots';
 
 /** The order of a command whose run is as old as every other run of a test that sets no age. */
@@ -484,5 +488,41 @@ describe('CheckSlots', () => {
       first?.release();
       expect(await second.taken).toMatchObject({ place: 0 });
     });
+  });
+});
+
+describe('CheckPlaces under a halt of the run', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('ends a check that waits for the core reading with the halt, and holds no place for the next check', async () => {
+    let reads = 0;
+    const places = new CheckPlaces({
+      checksParallel: () => 1,
+      readCores: () => (reads++ === 0 ? new Promise(() => undefined) : Promise.resolve({ cpus: 4 })),
+    });
+    const need = { command: 1, browser: 0 };
+    const input = (key: string) =>
+      ({ key, run: { createdAt: '2026-01-01T00:00:00.000Z' } }) as unknown as EnvironmentInput;
+    const halt = new AbortController();
+    const reason = new Error('halted');
+    const waiting = runInHaltScope(halt.signal, () =>
+      places.withPlace(
+        input('r1'),
+        need,
+        () => undefined,
+        () => Promise.resolve('ran'),
+      ),
+    );
+    const { value } = await settleAfterHalt(halt, reason, waiting);
+    expect(value).toBe(reason);
+    expect(
+      await places.withPlace(
+        input('r2'),
+        need,
+        () => undefined,
+        () => Promise.resolve('ran'),
+      ),
+    ).toBe('ran');
   });
 });

@@ -1,4 +1,6 @@
+import { untilSignal } from '../../core/errors/halted-runs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { haltSignal } from '../../core/runtime/halt-scope';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import { SERVICES_LABEL } from '../launch/service-names';
 import { EGRESS_CONTAINER, type Egress } from './egress';
@@ -56,12 +58,17 @@ export class CheckNetworks {
     },
   ) {}
 
-  /** `prefix` names the network: a check's by default, an agent step's services network with its own prefix. */
+  /**
+   * `prefix` names the network: a check's by default, an agent step's services network with its own prefix. A halt of
+   * `signal` ends the waits before the network exists, and ends the call once it does, before `use` starts; the network
+   * is dropped either way. The docker calls that create and connect it are not cut.
+   */
   async withNetwork<T>(
     key: string,
     runtime: RuntimeName,
     use: (network: CheckNetwork) => Promise<T>,
     prefix = CHECK_PREFIX,
+    signal: AbortSignal | undefined = haltSignal(),
   ): Promise<T> {
     const egress = this.deps.egress();
     if (!egress) {
@@ -69,19 +76,24 @@ export class CheckNetworks {
         'project services, a screen capture and a browser check need the egress proxy: set SANDBOX_EGRESS to proxy',
       );
     }
-    await egress.ensure();
-    await this.removeLeftovers(key, prefix);
+    await egress.ensure(signal);
+    await untilSignal(this.removeLeftovers(key, prefix), signal);
+    signal?.throwIfAborted();
     this.counter += 1;
     const name = `${prefix}${key}-${this.counter}`;
     this.live.add(name);
     const ready = () => this.deps.ready(runtime);
     try {
       await this.deps.docker(['network', 'create', '--internal', name]).catch(async (error: unknown) => {
+        signal?.throwIfAborted();
         throw await dockerFailure(ready, `docker network create ${name}`, error);
       });
+      signal?.throwIfAborted();
       await this.deps.docker(['network', 'connect', name, EGRESS_CONTAINER]).catch(async (error: unknown) => {
+        signal?.throwIfAborted();
         throw await dockerFailure(ready, `docker network connect ${name} ${EGRESS_CONTAINER}`, error);
       });
+      signal?.throwIfAborted();
       return await use({
         name,
         egress,

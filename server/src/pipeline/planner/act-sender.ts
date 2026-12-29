@@ -1,5 +1,6 @@
 import type { Logger } from '@nestjs/common';
 import type { CommandService } from '../commands/command.service';
+import { ServerClosing } from '../../core/errors/server-closing';
 
 /** What a planner's reply asks a run to do: the command, its payload and the key of the message or stop entry that asked. */
 export interface Act {
@@ -24,6 +25,8 @@ export async function sendAct(
     await commands.submit(act.command, target, act.payload, { idempotencyKey: `${act.command}-${act.first}` });
     return null;
   } catch (error) {
+    // The server closes: the act is not refused, and the command runs at the next start.
+    if (error instanceof ServerClosing) return null;
     const why = error instanceof Error ? error.message : String(error);
     logger.warn(`${target}: the planner's ${act.command} was refused: ${why}`);
     return why;

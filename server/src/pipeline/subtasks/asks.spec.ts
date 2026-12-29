@@ -4,6 +4,7 @@ import type { Subtask } from '../../contract/steps/subtask';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import type { OpenedStep } from '../../steps/step-run';
 import type { StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
+import type { StartGate } from '../commands/start-gate';
 import { SubtaskAsks } from './asks';
 import { SubtaskPlannerAnswer } from './planner-answer';
 
@@ -11,14 +12,15 @@ const opened = { run: { key: 'epic' }, startedAt: '2026-01-01T00:00:00.000Z' } a
 const task = { id: 'a' } as Subtask;
 const asker = { key: 'epic-a' } as RunEntity;
 
-function asks() {
+function asks(gate: Partial<StartGate> = {}) {
   const stored = new Map<string, string>();
   const documents = {
     putDocument: async (run: RunEntity, kind: string, body: string) => void stored.set(`${run.key}/${kind}`, body),
+    latestBody: async (key: string, kind: string) => stored.get(`${key}/${kind}`) ?? null,
   } as unknown as DocumentRepository;
   const conversation = { chat: {}, clock: {} } as unknown as PlanConversation;
   return {
-    asks: new SubtaskAsks(documents, {} as never, {} as never, conversation, {} as never, async () => {}),
+    asks: new SubtaskAsks(documents, {} as never, gate as StartGate, conversation, {} as never, async () => {}),
     stored,
   };
 }
@@ -46,5 +48,43 @@ describe('SubtaskAsks askAbout', () => {
     await found.askAbout(opened, task, 'question', 'contract');
 
     expect([...stored.keys()]).toEqual([]);
+  });
+});
+
+describe('SubtaskAsks rerun', () => {
+  const part = { key: 'epic-a', currentStep: 'implement' } as RunEntity;
+
+  it('keeps the answers and the cleared needs when a halt ends the wait of an accepted resume', async () => {
+    const halt = new Error('the step is halted');
+    const gate: Partial<StartGate> = {
+      stopped: async () => false,
+      resume: async (_run, request) => {
+        request.onAccepted?.();
+        throw halt;
+      },
+    };
+    const { asks: found, stored } = asks(gate);
+    stored.set('epic-a/needs', 'needs:\n- b: the writers\n');
+
+    await expect(found.rerun(part, ['Use the writers.'])).rejects.toBe(halt);
+
+    expect(stored.get('epic-a/needs')).toBe('');
+    expect(stored.get('epic-a/handoff')).toContain('Use the writers.');
+  });
+
+  it('puts the needs and the handoff back when the resume was never accepted', async () => {
+    const gate: Partial<StartGate> = {
+      stopped: async () => false,
+      resume: async () => {
+        throw new Error('the command was not taken');
+      },
+    };
+    const { asks: found, stored } = asks(gate);
+    stored.set('epic-a/needs', 'needs:\n- b: the writers\n');
+
+    await expect(found.rerun(part, ['Use the writers.'])).rejects.toThrow('the command was not taken');
+
+    expect(stored.get('epic-a/needs')).toBe('needs:\n- b: the writers\n');
+    expect(stored.get('epic-a/handoff')).toBe('');
   });
 });

@@ -70,7 +70,7 @@ describe('runs api', () => {
     git(clone, ['commit', '-m', 'base']);
     git(clone, ['push', 'origin', 'main']);
     const base = git(clone, ['rev-parse', 'main']);
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-50 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -111,7 +111,7 @@ describe('runs api', () => {
     git(clone, ['branch', 'release']);
     git(clone, ['push', 'origin', 'release']);
     const release = git(clone, ['rev-parse', 'release']);
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-51 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -158,7 +158,7 @@ describe('runs api', () => {
     git(clone, ['commit', '-m', 'base']);
     git(clone, ['push', 'origin', 'main']);
     git(tree, ['push', '-u', 'origin', 'feature/proj-52-ship-the-field']);
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-52 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -191,7 +191,7 @@ describe('runs api', () => {
   it('sends a done run with no implementation notes to implement', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-rebase-unfinished-'));
     const { tree } = featureWorktree(root, 'proj-54');
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-54 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -218,7 +218,7 @@ describe('runs api', () => {
   it('resumes a finished failed run on its step', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-rebase-resume-'));
     const { tree } = featureWorktree(root, 'proj-55');
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-55 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -239,7 +239,7 @@ describe('runs api', () => {
   it('rebases a waiting run and resumes that step', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-rebase-waiting-'));
     const { tree } = featureWorktree(root, 'proj-58');
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-58 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -261,7 +261,7 @@ describe('runs api', () => {
   it('takes a Rebase of a run waiting on an unfixed pipeline and starts it again at implement', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-rebase-unfixed-'));
     featureWorktree(root, 'proj-63');
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-63 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -290,7 +290,7 @@ describe('runs api', () => {
   it('rebases a run waiting on a conflict that is not parked and resumes its step', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-rebase-conflict-wait-'));
     featureWorktree(root, 'proj-64');
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-64 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -347,7 +347,7 @@ describe('runs api', () => {
     git(laterClone, ['commit', '-m', 'next']);
     git(laterClone, ['push', 'origin', 'main']);
     const laterBase = git(laterClone, ['rev-parse', 'main']);
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-56 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -405,7 +405,7 @@ describe('runs api', () => {
     const restore = hostFetch(bare, 'token');
     const previousSsh = process.env.GIT_SSH_COMMAND;
     process.env.GIT_SSH_COMMAND = 'false';
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-57 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -461,7 +461,7 @@ describe('runs api', () => {
       "#!/bin/sh\nprintf 'export const added = 1;\\n' > src/added.ts\nexit 0\n",
       { mode: 0o755 },
     );
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-59 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
@@ -498,7 +498,7 @@ describe('runs api', () => {
     git(clone, ['commit', '-m', 'base']);
     git(clone, ['push', 'origin', 'main']);
     const base = git(clone, ['rev-parse', 'main']);
-    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-62 started' }) };
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
     const app = await seededBoot(root, pipeline);
     const temps = new Set(readdirSync(tmpdir()).filter((name) => name.startsWith('swarmloop-rebase-')));
     try {
@@ -548,7 +548,7 @@ describe('runs api', () => {
       git(clone, ['add', 'src/base.ts']);
       git(clone, ['commit', '-m', 'base']);
       git(clone, ['push', 'origin', 'main']);
-      const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-60 started' }) };
+      const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
       const app = await seededBoot(root, pipeline);
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);
@@ -604,7 +604,7 @@ describe('runs api', () => {
       git(clone, ['add', 'src/field.ts']);
       git(clone, ['commit', '-m', 'base']);
       git(clone, ['push', 'origin', 'main']);
-      const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-61 started' }) };
+      const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }) };
       const app = await seededBoot(root, pipeline);
       try {
         const runs = app.get(RunRepository);

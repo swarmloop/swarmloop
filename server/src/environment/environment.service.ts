@@ -40,6 +40,7 @@ export class EnvironmentService extends ProjectEnvironments {
     @Optional() keptNeeds?: KeptNeedsRepository,
   ) {
     const halted = (key: string) => haltedRuns?.halted(key) ?? false;
+    const signal = haltedRuns ? (key: string) => haltedRuns.signal(key) : undefined;
     super({
       config,
       env: () => config.env,
@@ -50,6 +51,7 @@ export class EnvironmentService extends ProjectEnvironments {
       checkouts,
       live,
       halted,
+      signal,
       services,
       networks,
       keptNeeds,

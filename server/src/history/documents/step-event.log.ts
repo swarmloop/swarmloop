@@ -4,7 +4,7 @@ import { EntityManager, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import type { StepEvent, StepEventDraft } from '../../contract/steps/step-events';
 import { Clock } from '../../core/clock';
-import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../core/runtime/concurrency/keyed-queue';
 import { redact } from '../../config/env/redact';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity, StepEventEntity } from '../entities';

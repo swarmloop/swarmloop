@@ -14,6 +14,9 @@ import type { StepName } from '../contract/steps/steps';
 import type { AttemptFacts } from '../contract/steps/step-events';
 import type { LimitState } from '../contract/states/run-state';
 import { holdStepEvent, recordStepEvent, runActivity, runInStepScope } from '../core/output/step-event-scope';
+import { haltReason } from '../core/errors/halted-runs';
+import { haltSignal } from '../core/runtime/halt-scope';
+import { StepStopped } from '../agent/run/step-stopped';
 import type { RunEntity } from '../history/entities';
 import type { OpenedStep } from '../steps/step-run';
 import { closeStep, openStep, preparedMs } from '../steps/step-run';
@@ -203,14 +206,17 @@ export abstract class StepCore implements Step {
       if (closed) {
         throw error;
       }
-      const ending = errorEnd(error, opened.startedAt, this.clock, this.config.env);
+      // A wrapper may have turned the halt's abort into its own error: the halt is what ended the step.
+      const halt = haltSignal();
+      const failure = halt?.aborted && !(error instanceof StepStopped) ? haltReason(halt) : error;
+      const ending = errorEnd(failure, opened.startedAt, this.clock, this.config.env);
       if (ending) {
         return ctx.end(ending);
       }
       return ctx.end({
         outcome: 'failed',
         exitCode: 1,
-        line: `${opened.startedAt} ${this.failureText(error)}`,
+        line: `${opened.startedAt} ${this.failureText(failure)}`,
         visit: this.failureVisit(opened),
       });
     }
@@ -275,6 +281,7 @@ export abstract class StepCore implements Step {
       previousStep: opened.previousStep,
       previousStatus: opened.previousStatus,
       previousReason: opened.prior ? storedState(opened.prior).reason : null,
+      halt: this.kernel.haltedRuns?.haltOf(opened.run.key),
       step: this.name,
       outcome: input.outcome,
       exitCode: input.exitCode,

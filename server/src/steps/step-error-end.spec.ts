@@ -92,10 +92,6 @@ describe('stoppedEndReason', () => {
   ])('keeps who stopped the run when %s ends the step late', (_name, error) => {
     const end = errorEnd(error, '10:00', clock, { RECONCILE_MS: 1000 });
     expect(end?.outcome).toBe('stopped');
-    expect(stoppedEndReason({ ...stopByL, message: 'old' }, end?.line ?? '')).toEqual(stopByL);
-  });
-
-  it('says what the step saw when no Stop stored its reason', () => {
-    expect(stoppedEndReason(null, STOP_NOTE)).toEqual({ code: REASON.stopped, message: STOP_NOTE });
+    expect(stoppedEndReason({ ...stopByL, message: 'old' })).toEqual(stopByL);
   });
 });

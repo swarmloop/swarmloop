@@ -1,19 +1,12 @@
-import type { Clock } from '../../core/clock';
-import type { RunEntity } from '../../history/entities';
-import type { VisitRepository } from '../../history/visits/visit.repository';
-import { writeRunState } from '../../history/run-state';
-import type { StateReason } from '../../contract/states/run-state';
-import { REASON } from '../../contract/states/run-state';
-import { stoppedWords } from '../../contract/states/state-words';
-import { neverStarted } from '../../steps/shared/subtasks/subtask-status';
+import type { Clock } from '../../../core/clock';
+import type { RunEntity } from '../../../history/entities';
+import type { VisitRepository } from '../../../history/visits/visit.repository';
+import { writeRunState } from '../../../history/run-state';
+import { neverStarted } from '../../../steps/shared/subtasks/subtask-status';
+import { stoppedReason } from '../../../steps/step-error-end';
 
 /** The kill reason a Stop leaves on the visit it ends. */
 const STOP_KILL_REASON = 'stop';
-
-/** The reason a Stop stores: who stopped the run, a person's login or a planner, is kept when it is known. */
-export function stoppedReason(by?: string): StateReason {
-  return { code: REASON.stopped, message: stoppedWords(by), ...(by ? { by } : {}) };
-}
 
 /**
  * A Stop reaches a run whose step runs or waits for a place, and a run that waits on anything after a start took it.

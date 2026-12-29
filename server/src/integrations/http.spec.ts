@@ -1,5 +1,7 @@
 import type { StepEventDraft } from '../contract/steps/step-events';
 import { runInStepScope } from '../core/output/step-event-scope';
+import { runInHaltScope } from '../core/runtime/halt-scope';
+import { StepStopped } from '../agent/run/step-stopped';
 import { nextTryAt } from '../contract/states/waits';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { HostUnavailable } from '../core/errors/swarmloop-error';
@@ -174,6 +176,61 @@ describe('request retry policy', () => {
       const events = await recorded(call);
       expect(events).toHaveLength(1);
       expect(events[0]).toMatchObject({ kind: 'http.call', statusCode: 503, url: 'https://api.example.com/x' });
+    });
+  });
+
+  describe('a halt of the step during a host call', () => {
+    let halt: AbortController;
+    /** The default policy, with its own sleeps, run inside the halt of the step. */
+    const haltedCall = () =>
+      runInHaltScope(halt.signal, () => request(clock, URL_, {}, {})).catch((caught: unknown) => caught);
+
+    beforeEach(() => {
+      halt = new AbortController();
+      jest.useFakeTimers();
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('ends the default retry sleep at once with the halt, with no later try and no host outage', async () => {
+      let tries = 0;
+      global.fetch = (async () => {
+        tries += 1;
+        return {
+          status: 503,
+          ok: false,
+          url: URL_,
+          headers: { get: () => null },
+          arrayBuffer: async () => Buffer.from('{}'),
+        };
+      }) as unknown as typeof fetch;
+
+      const pending = haltedCall();
+      // The first try answers 503 and the default sleep starts, pending on fake time, before the halt lands.
+      await jest.advanceTimersByTimeAsync(0);
+      halt.abort(new StepStopped());
+      const error = await pending;
+
+      expect(error).toBeInstanceOf(StepStopped);
+      expect(error).not.toBeInstanceOf(HostUnavailable);
+      expect(tries).toBe(1);
+    });
+
+    it('ends a fetch that the halt aborts with the halt, not with a timeout that a later try could fix', async () => {
+      let tries = 0;
+      global.fetch = ((_url: string, init?: RequestInit) =>
+        new Promise((_, reject) => {
+          tries += 1;
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          halt.abort(new StepStopped());
+        })) as unknown as typeof fetch;
+
+      const error = await haltedCall();
+
+      expect(error).toBeInstanceOf(StepStopped);
+      expect(error).not.toBeInstanceOf(HostUnavailable);
+      expect(tries).toBe(1);
     });
   });
 });

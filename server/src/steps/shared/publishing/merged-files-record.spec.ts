@@ -7,6 +7,8 @@ import type { AppConfig } from '../../../config/env/env';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { featureWorktree, git } from '../../../testing/runs.spec-helpers';
+import { StepStopped } from '../../../agent/run/step-stopped';
+import { runInHaltScope } from '../../../core/runtime/halt-scope';
 import type { StepKernel } from '../../step-kernel';
 import { MergedFilesRecord } from './merged-files-record';
 
@@ -71,6 +73,22 @@ describe('MergedFilesRecord', () => {
       expect((stored[0]?.body ?? '').split('\n').sort()).toEqual(['src/a.ts', 'src/b.ts']);
     },
   );
+
+  it('rethrows a halt of the step that cuts the head read, and stores no files', async () => {
+    const { root, stored, record } = await setup();
+    const { tree } = featureWorktree(root, 'proj-91');
+    const run = runAt(tree);
+    const halt = new AbortController();
+    const cutHead = async (): Promise<string> => {
+      halt.abort(new StepStopped());
+      throw new Error('the head read was cut');
+    };
+
+    await expect(runInHaltScope(halt.signal, () => record.record(run, ['demo'], cutHead))).rejects.toBeInstanceOf(
+      StepStopped,
+    );
+    expect(stored).toEqual([]);
+  });
 
   it('prefixes each path with its repository when the merge has several', async () => {
     const { root, stored, record } = await setup();

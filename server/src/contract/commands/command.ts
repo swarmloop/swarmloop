@@ -31,6 +31,16 @@ export interface CommandAccepted {
   commandId: string;
 }
 
+/** What a run's route answers when its command is still at work after the wait the page allows: its end comes live. */
+export interface CommandTaken extends CommandReceipt {
+  taken: true;
+  key: string;
+}
+
+export function isTaken(answer: unknown): answer is CommandTaken {
+  return typeof answer === 'object' && answer !== null && (answer as { taken?: unknown }).taken === true;
+}
+
 /** A command as its actor reads it: where it stands, what it returned or why it failed. */
 export interface CommandView {
   commandId: string;

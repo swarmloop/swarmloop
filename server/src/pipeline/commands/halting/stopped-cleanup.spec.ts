@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { FindOperator } from 'typeorm';
-import type { AppConfig } from '../../config/env/env';
-import { stateOfStatus } from '../../history/run-state';
+import type { AppConfig } from '../../../config/env/env';
+import { stateOfStatus } from '../../../history/run-state';
 import { StoppedCleanup } from './stopped-cleanup';
 
 type Answer = 'gone' | 'unknown' | Error;

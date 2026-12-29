@@ -346,4 +346,8 @@ export class RunEntity {
   /** The failure of the last pass of a run that waits, as JSON; null when the last pass did not fail. */
   @Column({ name: 'last_pass_failure', type: 'text', nullable: true })
   lastPassFailure!: string | null;
+
+  /** The id of the Replay command that last raised the generation. Null before any Replay. */
+  @Column({ name: 'replay_command', type: 'text', nullable: true })
+  replayCommand!: string | null;
 }

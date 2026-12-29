@@ -1,10 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { In } from 'typeorm';
-import type { AppConfig } from '../../config/env/env';
-import type { DocumentRepository } from '../../history/documents/document.repository';
-import type { RunRepository } from '../../history/runs/run.repository';
-import { storedState } from '../../history/run-state';
-import type { SandboxService } from '../../sandbox/sandbox.service';
+import type { AppConfig } from '../../../config/env/env';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
+import { storedState } from '../../../history/run-state';
+import type { SandboxService } from '../../../sandbox/sandbox.service';
 
 /** The document a Stop writes when Docker did not answer: its body is the step whose containers are still to go. */
 export const STOP_CLEANUP = 'stop_cleanup';

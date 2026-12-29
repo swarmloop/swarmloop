@@ -3,7 +3,7 @@ import type { RunEntity } from '../../history/entities';
 import { writeRunState } from '../../history/run-state';
 import { REASON } from '../../contract/states/run-state';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
-import { stoppedReason } from '../commands/stop-close';
+import { stoppedReason } from '../../steps/step-error-end';
 import { SubtaskWakes } from './wakes';
 import type { StopHolder } from '../planner/stops/stop-holder';
 
@@ -38,10 +38,17 @@ function partsWith(rows: Row[]): RunEntity[] {
 
 type Holder = { hold: (run: RunEntity) => Promise<void> };
 
+/** The keys whose submit fails, and the keys whose run is already gone. */
+interface Removals {
+  failing?: string[];
+  gone?: string[];
+}
+
 function wakesWith(
   children: RunEntity[],
   holder: Holder = { hold: async () => undefined },
   parentRun: RunEntity | null = null,
+  removals: Removals = {},
 ) {
   const bodies = new Map<string, string>();
   const warnings: string[] = [];
@@ -56,12 +63,15 @@ function wakesWith(
     {
       childRuns: async () => children,
       childLines: async () => children,
-      findRun: async (key: string) => children.find((child) => child.key === key) ?? null,
+      findRun: async (key: string) =>
+        removals.gone?.includes(key) ? null : (children.find((child) => child.key === key) ?? null),
       findById: async () => parentRun,
     } as never,
     {
-      submit: async (kind: string, key: string, _input: unknown, options: { actor?: string }) =>
-        void submitted.push({ kind, key, actor: options?.actor }),
+      submit: async (kind: string, key: string, _input: unknown, options: { actor?: string }) => {
+        if (removals.failing?.includes(key)) throw new Error(`${key} could not be ${kind}d`);
+        submitted.push({ kind, key, actor: options?.actor });
+      },
     } as never,
     {
       resume: async (run: RunEntity, options: { by: string }) => void resumed.push({ key: run.key, by: options.by }),
@@ -101,6 +111,31 @@ describe('SubtaskWakes', () => {
     await world.wakes.stopAll(parent, 'ana');
 
     expect(lines(world.bodies.get(RECORD))).toEqual(['earlier', ...STOPPED_BY_THE_STOP]);
+  });
+
+  it('removes the other parts when one is already gone', async () => {
+    const parts = partsWith([
+      { name: 'gone', step: 'implement', change: { status: 'done' } },
+      { name: 'working', step: 'implement', change: { status: 'running' } },
+    ]);
+    const world = wakesWith(parts, undefined, undefined, { failing: ['gone'], gone: ['gone'] });
+
+    await world.wakes.removeAll(parent);
+
+    expect(world.submitted.map((call) => call.key)).toEqual(['working']);
+  });
+
+  it('throws a removal that fails for a part that still exists', async () => {
+    const world = wakesWith(
+      partsWith([{ name: 'working', step: 'implement', change: { status: 'running' } }]),
+      undefined,
+      undefined,
+      {
+        failing: ['working'],
+      },
+    );
+
+    await expect(world.wakes.removeAll(parent)).rejects.toThrow('working could not be removed');
   });
 
   it("a person's Resume of the epic brings back exactly the recorded parts", async () => {

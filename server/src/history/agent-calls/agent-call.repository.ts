@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Not } from 'typeorm';
-import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../core/runtime/concurrency/keyed-queue';
 import { rows, write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
 import { addOutcomeChange } from '../kept-figures/run-outcome';

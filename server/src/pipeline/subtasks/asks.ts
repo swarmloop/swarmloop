@@ -12,6 +12,7 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { mergeHandoff } from '../../steps/shared/visits/handoff';
 import { storedNeeds, type Need } from '../../steps/shared/subtasks/needs';
 import { storedAsks } from '../lifecycle/stored-research';
+import { untilScopeHalted } from '../../core/runtime/halt-scope';
 import { SubtaskPlannerAnswer } from './planner-answer';
 import type { PartDelivery } from '../merges/part-delivery';
 import type { RunRepository } from '../../history/runs/run.repository';
@@ -116,11 +117,13 @@ export class SubtaskAsks {
       start: () => this.launchPart(parent, task),
       resume: () => this.gate.resume(child, { by: record.by, level, event: record.key, wait: true }),
       answer: () =>
-        this.commands.submit(
-          'answer',
-          child.key,
-          { answers: record.answers ?? [], source: record.by === 'person' ? 'person' : 'planner' },
-          { idempotencyKey: record.key },
+        untilScopeHalted(
+          this.commands.submit(
+            'answer',
+            child.key,
+            { answers: record.answers ?? [], source: record.by === 'person' ? 'person' : 'planner' },
+            { idempotencyKey: record.key },
+          ),
         ),
     };
     return this.deliveries.start(child, record, senders[record.type]);
@@ -190,16 +193,26 @@ export class SubtaskAsks {
       .digest('hex');
     const event = `subtask-needs-${run.key}-${digest}`;
     let resumed: Awaited<ReturnType<StartGate['resume']>> | undefined;
+    let accepted = false;
     const record = { type: 'resume', key: event, by: start.by, level: start.level } as const;
     try {
       const delivery = await this.planner.deliveries.start(run, record, async () => {
-        resumed = await this.gate.resume(run, { by: start.by, level: start.level ?? undefined, event, wait: true });
+        resumed = await this.gate.resume(run, {
+          by: start.by,
+          level: start.level ?? undefined,
+          event,
+          wait: true,
+          onAccepted: () => {
+            accepted = true;
+          },
+        });
         return resumed;
       });
       if (resumed === 'stopped') await this.restore(run, needs, handoff);
       return delivery;
     } catch (error) {
-      await this.restore(run, needs, handoff);
+      // A halt that ends only the wait of an accepted resume leaves the command to go on, with the needs it took.
+      if (!accepted) await this.restore(run, needs, handoff);
       throw error;
     }
   }

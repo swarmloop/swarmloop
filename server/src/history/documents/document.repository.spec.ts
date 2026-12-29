@@ -92,6 +92,24 @@ describe('DocumentRepository', () => {
     }
   });
 
+  it('stores a file of a command once, and a new command writes its row even with the same body', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
+      await documents.putDocument(run, 'instructions:plan', 'use tabs', 'person', undefined, 'cmd-1');
+      await documents.putDocument(run, 'instructions:plan', 'use tabs', 'person', undefined, 'cmd-1');
+      expect((await documents.listDocuments(run.id)).map((row) => row.path)).toEqual(['cmd-1']);
+      await documents.putDocument(run, 'instructions:plan', 'use tabs', 'person', undefined, 'cmd-2');
+      expect((await documents.listDocuments(run.id)).map((row) => [row.body, row.path])).toEqual([
+        ['use tabs', 'cmd-1'],
+        ['use tabs', 'cmd-2'],
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('keeps who wrote a document, and an empty author for a document with none', async () => {
     const db = await repositoryDatabase();
     try {

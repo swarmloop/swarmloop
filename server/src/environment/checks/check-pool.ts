@@ -225,10 +225,15 @@ export class CheckPool {
     if (folder === undefined) return inPlace();
     // A check that keeps a folder waits in the line for its turn on it, and a browser check also for its repository's other checks. It holds no place meanwhile.
     const folderTurn = this.turns.take(artifactsPath(repo.mount, folder));
+    const ready = Promise.all([this.browserEntry(repo, row) ? othersEnded : undefined, folderTurn]);
+    void ready.catch(() => undefined);
     try {
-      return await inPlace(Promise.all([this.browserEntry(repo, row) ? othersEnded : undefined, folderTurn]));
+      return await inPlace(ready);
     } finally {
-      (await folderTurn)();
+      await folderTurn.then(
+        (end) => end(),
+        () => undefined,
+      );
     }
   }
 

@@ -12,6 +12,7 @@ import { headedAnswer, openQuestions, readAnswerHead, unanswered } from '../../s
 import { renderQuestions } from '../../steps/research/record';
 import { SUBTASK_ASKING_STEPS } from '../../steps/implement/asking/question';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
+import { untilScopeHalted } from '../../core/runtime/halt-scope';
 import { readWithEarlierAnswer } from '../planner/escalation';
 import { storedAsks } from '../lifecycle/stored-research';
 import { subtaskAsks } from '../../steps/plan/plan.prompts';
@@ -282,7 +283,7 @@ export class SubtaskPlannerAnswer {
     );
     const record = { type: 'answer', key, by: source, level: null, answers } as const;
     return this.deliveries.start(child, record, () =>
-      this.commands.submit('answer', child.key, { answers, source }, { idempotencyKey: key }),
+      untilScopeHalted(this.commands.submit('answer', child.key, { answers, source }, { idempotencyKey: key })),
     );
   }
 

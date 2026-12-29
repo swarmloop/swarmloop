@@ -2,10 +2,13 @@ import { createHash } from 'crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
+import { StepStopped } from '../../agent/run/step-stopped';
+import { haltReason } from '../../core/errors/halted-runs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { TailKeeper } from '../../core/output/run-logs';
 import type { DockerRunner } from '../../sandbox/sandbox.service';
 import { commitFiles, makeRepo, runGit } from '../../git/repo.spec-helpers';
+import { settleAfterHalt } from '../../testing/halt-clock.spec-helpers';
 import { clearGitFaults, distrustGit } from '../../testing/git-fault.spec-helpers';
 import type { EnvironmentConfig } from './manifest-types';
 import {
@@ -332,6 +335,99 @@ describe('imagePath', () => {
     expect(await imagePath(broken, 'x')).toBe(DEFAULT_PATH);
     const odd: DockerRunner = () => Promise.resolve('["PATH=/a b;rm"]');
     expect(await imagePath(odd, 'x')).toBe(DEFAULT_PATH);
+  });
+});
+
+/**
+ * A docker that answers `image inspect` with "no such image", and hangs the `verb` call until its own signal aborts, then
+ * rejects with the signal's reason, as defaultDocker does. `reached` resolves when the hung call starts.
+ */
+function hangingDocker(verb: string) {
+  const calls: string[][] = [];
+  let arrived: () => void = () => undefined;
+  const reached = new Promise<void>((resolve) => {
+    arrived = () => resolve();
+  });
+  const docker: DockerRunner = (args, _timeoutMs, signal) => {
+    calls.push(args);
+    if (args[0] !== verb) {
+      return Promise.reject(new Error('No such image'));
+    }
+    arrived();
+    return new Promise<string>((_resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(haltReason(signal)), { once: true });
+    });
+  };
+  return { docker, calls, reached };
+}
+
+describe('a halt during the image work', () => {
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }));
+  afterEach(() => jest.useRealTimers());
+
+  it('ends a halt during the pull with the halt reason within ten seconds, and starts no build', async () => {
+    const { docker, calls, reached } = hangingDocker('pull');
+    const controller = new AbortController();
+    const reason = new StepStopped();
+    const config = { source: 'x', image: 'node:22', cache: [], checks: [] };
+    const pending = buildImage(docker, makeRepo(), 'demo', config, 'HEAD', keepWhole, undefined, controller.signal);
+    await reached;
+    expect(await settleAfterHalt(controller, reason, pending)).toEqual({ value: reason });
+    expect(calls.some((call) => call[0] === 'buildx')).toBe(false);
+  });
+
+  it('ends a halt during the build within ten seconds with the halt reason, not a failed build, and removes the export', async () => {
+    const repo = makeRepo({ '.swarmloop/Dockerfile': 'FROM node:22\n' });
+    const { docker, calls, reached } = hangingDocker('buildx');
+    const controller = new AbortController();
+    const reason = new StepStopped();
+    const pending = buildImage(docker, repo, 'demo', own, 'HEAD', keepWhole, undefined, controller.signal);
+    await reached;
+    const build = calls.find((call) => call[0] === 'buildx') ?? [];
+    const file = valueAfter(build, '-f');
+    expect(existsSync(file)).toBe(true);
+    expect(await settleAfterHalt(controller, reason, pending)).toEqual({ value: reason });
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('stops at once when the signal is already aborted: no build starts', async () => {
+    const controller = new AbortController();
+    const reason = new StepStopped();
+    controller.abort(reason);
+    const fake = fakeDocker();
+    const repo = makeRepo({ '.swarmloop/Dockerfile': 'FROM node:22\n' });
+    await expect(
+      buildImage(fake.docker, repo, 'demo', own, 'HEAD', keepWhole, undefined, controller.signal),
+    ).rejects.toBe(reason);
+    expect(fake.count('buildx')).toBe(0);
+  });
+
+  it('stops after the tag check when the halt comes then: no export, no build, and no temp folder left', async () => {
+    const repo = makeRepo({ '.swarmloop/Dockerfile': 'FROM node:22\n' });
+    const controller = new AbortController();
+    const reason = new StepStopped();
+    const fake = fakeDocker();
+    const docker: DockerRunner = (args, timeoutMs, signal) => {
+      if (args[0] === 'image') setImmediate(() => controller.abort(reason));
+      return fake.docker(args, timeoutMs, signal);
+    };
+    const tmp = mkdtempSync(join(tmpdir(), 'swarmloop-halt-export-'));
+    const saved = process.env.TMPDIR;
+    process.env.TMPDIR = tmp;
+    try {
+      await expect(buildImage(docker, repo, 'demo', own, 'HEAD', keepWhole, undefined, controller.signal)).rejects.toBe(
+        reason,
+      );
+      expect(fake.count('buildx')).toBe(0);
+      expect(readdirSync(tmp)).toEqual([]);
+    } finally {
+      if (saved === undefined) {
+        delete process.env.TMPDIR;
+      } else {
+        process.env.TMPDIR = saved;
+      }
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
 

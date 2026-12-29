@@ -29,6 +29,7 @@ import { TuningMerges1802900000000 } from './1802900000000-tuning-merges';
 import { RunLeftAt1803000000000 } from './1803000000000-run-left-at';
 import { BacklogDeleting1803100000000 } from './1803100000000-backlog-deleting';
 import { StatsPage1803200000000 } from './1803200000000-stats-page';
+import { ReplayCommand1803300000000 } from './1803300000000-replay-command';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -65,5 +66,6 @@ export function postgresMigrations(): MigrationClass[] {
     RunLeftAt1803000000000,
     BacklogDeleting1803100000000,
     StatsPage1803200000000,
+    ReplayCommand1803300000000,
   ];
 }

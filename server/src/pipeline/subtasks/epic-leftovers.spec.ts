@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
-import { REASON, type MergeOutcome } from '../../contract/states/run-state';
+import { REASON, SKIPPED_NOTE, type MergeOutcome } from '../../contract/states/run-state';
 import { actionsFor } from '../../contract/commands/run-actions';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -39,7 +39,7 @@ describe('EpicLeftovers', () => {
   ];
 
   /** An epic with a waiting task a, a failed task b and a merged task c, each with an open merge request and folders. */
-  async function endedEpic(outcome: MergeOutcome) {
+  async function endedEpic(outcome: MergeOutcome | 'skipped') {
     const built = await mergeWorld();
     app = built.app;
     await seedMergeParent(app, [task('a'), task('b'), task('c')]);
@@ -62,13 +62,19 @@ describe('EpicLeftovers', () => {
       { ...task('c'), status: 'merged' },
     ];
     await app.app.get(DocumentRepository).putDocument(parent, 'subtasks', `${JSON.stringify(list)}\n`);
-    writeRunState(parent, { status: 'done', currentStep: 'done', merge: outcome });
+    writeRunState(
+      parent,
+      outcome === 'skipped'
+        ? { status: 'done', currentStep: 'done', reason: { code: REASON.skipped, message: SKIPPED_NOTE } }
+        : { status: 'done', currentStep: 'done', merge: outcome },
+    );
     await storeRun(runs, parent);
     return built.host;
   }
 
-  const pass = () =>
-    new EpicLeftovers(app.app.get(RunRepository), app.app.get(DocumentRepository), app.app.get(SubtaskOps)).run();
+  const leftovers = (claimed: (key: string) => boolean = () => false) =>
+    new EpicLeftovers(app.app.get(RunRepository), app.app.get(DocumentRepository), app.app.get(SubtaskOps), claimed);
+  const pass = () => leftovers().run();
 
   it('closes the waiting and the failed task of a merged epic and leaves the merged one alone', async () => {
     const host = await endedEpic(MERGED);
@@ -108,12 +114,49 @@ describe('EpicLeftovers', () => {
   it('leaves a child as it was when its stop fails, and closes it on the next pass', async () => {
     const host = await endedEpic(MERGED);
     const before = storedState(await child(app, 'a')).state;
-    jest.spyOn(app.app.get(SubtaskPort), 'stop').mockRejectedValueOnce(new Error('no stop'));
+    jest.spyOn(app.app.get(SubtaskPort), 'skipping').mockImplementationOnce(() => {
+      throw new Error('no skip');
+    });
 
     await pass();
 
     expect([storedState(await child(app, 'a')).state, host.closed]).toEqual([before, [2]]);
     await pass();
+    expect([storedState(await child(app, 'a')).outcome, host.closed]).toEqual(['skipped', [2, 1]]);
+  });
+
+  it('ends the parts of a skipped epic on a later pass when the first close did not finish, a ready-to-merge one included', async () => {
+    const host = await endedEpic('skipped');
+    jest.spyOn(app.app.get(SubtaskPort), 'skipping').mockImplementationOnce(() => {
+      throw new Error('no skip');
+    });
+
+    await pass();
+
+    expect(host.closed).toEqual([2]);
+    await pass();
+    expect([storedState(await child(app, 'a')).outcome, host.closed]).toEqual(['skipped', [2, 1]]);
+  });
+
+  it('returns while a part whose drive has not left is ended in the background, and ends it once the drive has left', async () => {
+    const host = await endedEpic('skipped');
+    const ops = app.app.get(SubtaskOps);
+    const closeSkipped = ops.closeSkipped.bind(ops);
+    let leave!: () => void;
+    const left = new Promise<void>((resolve) => {
+      leave = resolve;
+    });
+    jest.spyOn(ops, 'closeSkipped').mockImplementation(async (parent, run, reason) => {
+      if (run.key === `${KEY}-a`) await left;
+      return closeSkipped(parent, run, reason);
+    });
+    const sweep = leftovers((key) => key === `${KEY}-a`);
+
+    await sweep.run();
+
+    expect(host.closed).toEqual([2]);
+    leave();
+    await sweep.close();
     expect([storedState(await child(app, 'a')).outcome, host.closed]).toEqual(['skipped', [2, 1]]);
   });
 

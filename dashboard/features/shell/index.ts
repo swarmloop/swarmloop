@@ -7,6 +7,7 @@ export { BacklogPicker } from './backlog-picker';
 export { MainNav } from './main-nav';
 export { Shell, useNewRun } from './shell';
 export { useCommandOutcome } from './live/use-command-outcome';
+export { useTakenCommands } from './live/use-taken-commands';
 export {
   LiveBridgeProvider,
   useActiveList,

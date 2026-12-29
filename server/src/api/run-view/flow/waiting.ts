@@ -29,8 +29,9 @@ export function resumeState(
   run: RunRow,
   open: FlowItem[],
   stored: { parkedConflict?: boolean } = {},
+  live: LiveFacts = {},
 ): FlowView['resume'] {
-  const { state, reason, actions } = stateView(run, {}, stored);
+  const { state, reason, actions } = stateView(run, live, stored);
   if (waitsOnMerge(state, reason)) {
     return 'done';
   }

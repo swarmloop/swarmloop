@@ -1,4 +1,3 @@
-import { spawn, ChildProcess } from 'child_process';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'path';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
@@ -7,21 +6,22 @@ import { rawEnv } from '../config/env/process-env';
 import { resolveRepoRoot } from '../config/env/repo-root';
 import { Clock, SystemClock } from '../core/clock';
 import { RuntimeName } from '../integrations/agent-runtime/agent-runtime.registry';
-import { barrier } from '../core/runtime/barrier';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { SwarmloopError } from '../core/errors/swarmloop-error';
+import { unlessHalted, untilSignal, untilStartedOrHalted } from '../core/errors/halted-runs';
 import type { SandboxMount } from '../core/files/sandbox-mount';
-import { agentImage, prepareStateDir, SandboxLaunch, sandboxArgs, sandboxUserId } from './launch/launch';
-import { hostName, isLocalHost, sandboxNetworkName } from './launch/hosts';
-import { attemptRunning, killAttempt, stopRun } from './containers/run-containers';
-import type { DockerRunner } from './containers/run-containers';
+import { agentImage, prepareStateDir, sandboxArgs, SandboxLaunch, sandboxUserId } from './launch/launch';
+import { resolveLaunch, startContainer } from './launch/start-container';
 import { workRootsAt } from './mounts/allowed-path';
 import { emptyWorkPath } from './mounts/empty-work-mount';
+import { attemptRunning, killAttempt, stopRun } from './containers/run-containers';
+import type { DockerRunner } from './containers/run-containers';
 import { Egress, egressMode } from './containers/egress';
 import { imageMissing } from './images/image-resolver';
 import { withEgress } from './containers/proxy/egress-launch';
 import { gitMetadataDir, projectGitMounts } from './mounts/project-git';
 import { defaultDocker } from './containers/default-docker';
+import { spawnDockerChild, type SandboxChild } from './containers/docker-child';
 import type { DockerMachine } from './containers/docker-machine';
 import { RunningWork } from './containers/running-work';
 import { ContainerStats } from './containers/container-stats';
@@ -35,7 +35,9 @@ import type { DaemonPlace } from './mounts/own-mounts';
 import { handToSandbox, SandboxOwnership } from './launch/owner';
 import type { AgentHold } from './containers/container-gate';
 
-export type { DockerRunner };
+export type { DockerRunner, SandboxChild };
+
+type EgressLaunch = Parameters<typeof withEgress>[1];
 
 /** What a held spawn carries: the pause, its hold in the gate's line, and the start and need its container is counted under. */
 interface SpawnHold {
@@ -45,12 +47,6 @@ interface SpawnHold {
   need?: WorkNeed;
   onWait?: (text: string) => void;
   start?: string;
-}
-
-export interface SandboxChild extends ChildProcess {
-  containerName: string;
-  /** The memory cap the container started with. Unset for a container that did not go through `spawn`. */
-  memoryCapBytes?: number;
 }
 
 @Injectable()
@@ -193,11 +189,16 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
    * as a planner's does. A check is not asked by the gate: its own line asks the room and passes its start and need.
    * Without `held`, the container starts at once and is not counted.
    */
-  async spawn(given: Omit<SandboxLaunch, 'workRoots' | 'emptyWork'>, held?: SpawnHold): Promise<SandboxChild> {
+  async spawn(
+    given: Omit<SandboxLaunch, 'workRoots' | 'emptyWork'>,
+    held?: SpawnHold,
+    signal?: AbortSignal,
+  ): Promise<SandboxChild> {
+    signal?.throwIfAborted();
     const egress = this.egress();
     const start = held?.start ?? held?.agent?.start ?? randomUUID();
     const admitted = held
-      ? await this.gate.admit(held.onPaused, given.runKey, lineHold({ ...held, start }))
+      ? await this.gate.admit(held.onPaused, given.runKey, lineHold({ ...held, start })).catch(unlessHalted(signal))
       : () => undefined;
     let metadata: SandboxMount[] = [];
     let owned: string[] = [];
@@ -210,26 +211,45 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
       this.metadataRemoval.remove(owned);
     };
     try {
-      const memoryCapBytes = await this.limits.containerCap();
+      const memoryCapBytes = await untilSignal(this.limits.containerCap(), signal);
       if (given.project && given.statePath) {
         prepareStateDir(given.statePath, given.userId);
+        // Not raced with the halt: the folders it owns are read back here, so the cleanup removes them.
         ({ mounts: metadata, owned } = await projectGitMounts(given.mounts, gitMetadataDir(dirname(given.statePath))));
+        signal?.throwIfAborted();
       }
       const cpuSlice = given.cpuSlice !== undefined ? (given.cpuSlice ?? undefined) : this.limits.coreSlice(given);
       const prepared = { ...given, mounts: [...given.mounts, ...metadata], memoryCapBytes, cpuSlice };
-      const acquired = egress ? await withEgress(egress, prepared) : { launch: prepared, release: () => undefined };
+      const acquired = egress
+        ? await this.acquireEgress(egress, prepared, signal)
+        : { launch: prepared, release: () => undefined };
       release = acquired.release;
-      const { launch } = acquired;
-      const child = await this.spawnLaunch(launch);
+      const resolved = await resolveLaunch(this, acquired.launch, signal);
+      const env = rawEnv();
+      const root = resolveRepoRoot(env.SWARMLOOP_ROOT, __dirname);
+      const workRoots = workRootsAt(root, env.CHECKOUTS_ROOT, splitList(env.SWARMLOOP_REPOS));
+      const full: SandboxLaunch = { ...resolved, workRoots, emptyWork: emptyWorkPath(root) };
+      const child = await startContainer(this, full, sandboxArgs(full), signal, cleanup);
       child.memoryCapBytes = memoryCapBytes;
       started = this.count(child.containerName, start, held);
       child.once('close', cleanup);
-      child.once('error', cleanup);
       return child;
     } catch (error) {
       cleanup();
       throw error;
     }
+  }
+
+  /**
+   * The egress lease of a launch. A halt ends the wait at once; when the shared acquire resolves later, its lease is
+   * given back, so the halt leaves no lease held.
+   */
+  private async acquireEgress<T extends EgressLaunch>(
+    egress: Egress,
+    prepared: T,
+    signal: AbortSignal | undefined,
+  ): ReturnType<typeof withEgress<T>> {
+    return untilStartedOrHalted(withEgress(egress, prepared), signal, (acquired) => acquired.release());
   }
 
   /** Counts a started container in the running work under its start, linked to its need. Returns its name, or '' for a container that is not counted. */
@@ -242,57 +262,18 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
     return name;
   }
 
-  private async spawnLaunch(launch: Omit<SandboxLaunch, 'workRoots' | 'emptyWork'>): Promise<SandboxChild> {
-    const mounts = await this.withDaemonPaths(launch.mounts);
-    const tmp = launch.tmp ? (await this.withDaemonPaths([launch.tmp]))[0] : undefined;
-    await this.prepareMounts(mounts, launch.userId);
-    if (launch.statePath) {
-      prepareStateDir(launch.statePath, launch.userId);
-    }
-    const [stateMount] = launch.statePath
-      ? await this.withDaemonPaths([{ hostPath: launch.statePath, containerPath: '/home/sandbox', readonly: false }])
-      : [];
-    const env = rawEnv();
-    const root = resolveRepoRoot(env.SWARMLOOP_ROOT, __dirname);
-    const workRoots = workRootsAt(root, env.CHECKOUTS_ROOT, splitList(env.SWARMLOOP_REPOS));
-    const full: SandboxLaunch = {
-      ...launch,
-      mounts,
-      ...(tmp ? { tmp } : {}),
-      workRoots,
-      emptyWork: emptyWorkPath(root),
-      ...(stateMount ? { stateMount } : {}),
-    };
-    const args = sandboxArgs(full);
-    const network = full.egress ? null : sandboxNetworkName(full.allowHosts);
-    if (network) {
-      await this.ensureNetwork(
-        network,
-        full.allowHosts.every((entry) => isLocalHost(hostName(entry))),
-      );
-    }
-    const name = args[args.indexOf('--name') + 1] ?? '';
-    await this.remove(name);
-    const child = this.spawnDocker(args);
-    await barrier('after-container-create');
-    return child;
-  }
-
   /** Runs one docker command through the same runner as the other calls. */
-  run(args: string[], timeoutMs?: number): Promise<string> {
-    return this.docker(args, timeoutMs);
+  run(args: string[], timeoutMs?: number, signal?: AbortSignal): Promise<string> {
+    return this.docker(args, timeoutMs, signal);
   }
 
   /**
    * Starts a docker command that streams its output. The caller builds and checks the args.
    * Stdin is a pipe for a launch with `-i` before `--name`, and for a command the caller asks it for (`docker cp -`).
+   * With a signal, an abort kills the child and ends it with the signal's reason.
    */
-  spawnDocker(args: string[], options: { stdin?: boolean } = {}): SandboxChild {
-    const interactive = options.stdin === true || args.slice(0, args.indexOf('--name')).includes('-i');
-    const stdin = interactive ? 'pipe' : 'ignore';
-    const child = spawn('docker', args, { stdio: [stdin, 'pipe', 'pipe'] }) as SandboxChild;
-    child.containerName = args[args.indexOf('--name') + 1] ?? '';
-    return child;
+  spawnDocker(args: string[], options: { stdin?: boolean; signal?: AbortSignal } = {}): SandboxChild {
+    return spawnDockerChild(args, options);
   }
 
   async stats(name: string): Promise<{ cpuPercent: number; rssBytes: number }> {

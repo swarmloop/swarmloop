@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
-import { createWriteStream, mkdirSync, writeFileSync } from 'fs';
+import { createWriteStream, mkdirSync, writeFileSync, type WriteStream } from 'fs';
 import { basename, dirname } from 'path';
+import { haltReason } from '../../core/errors/halted-runs';
 import { SAMPLE_MS } from '../../core/runtime/awake-time';
 import type { Clock } from '../../core/clock';
 import { markedInterval } from '../../core/output/entered-marks';
@@ -16,7 +17,7 @@ import type { ManifestHosts, ProjectLaunch } from '../../sandbox/launch/launch';
 import { killedByMemoryCap } from '../../sandbox/limits/memory-cap-kill';
 import { prepareRunTmp, runTmpDir } from '../../sandbox/mounts/run-tmp';
 import { agentStateDir, sandboxUserId } from '../../sandbox/launch/launch';
-import type { SandboxService } from '../../sandbox/sandbox.service';
+import type { SandboxChild, SandboxService } from '../../sandbox/sandbox.service';
 import type { CpuSlice } from '../../sandbox/launch/types';
 import { startShell, type ShellInput } from './shell-launch';
 import { ShellLive } from './shell-live';
@@ -28,12 +29,33 @@ const TAIL_CHARS = 6000;
 export interface ShellDeps {
   root: string;
   clock: Clock;
-  sandbox: Pick<SandboxService, 'spawn' | 'kill' | 'stats'>;
+  sandbox: Pick<SandboxService, 'spawn' | 'kill' | 'stats' | 'remove'>;
   /** The kept need of a setup, for its place in the gate's line. Without it a setup counts by its samples. */
   needs?: Pick<KeptNeedsRepository, 'need'>;
   live?: Pick<LiveHub, 'log'>;
   /** True for a run the user stopped: its containers die by docker stop and kill, not by their memory cap. */
   halted?: (key: string) => boolean;
+  /** The halt signal of a run: a halt ends the shell's start and its wait, and removes its container. */
+  signal?: (key: string) => AbortSignal;
+}
+
+/**
+ * A shell a halt ended: its sampler stops, its span and log file close, its container is removed, and the halt's reason
+ * is thrown. This runs before the exit code is read, so an aborted child never reads as a failed command.
+ */
+async function endHalted(
+  sandbox: Pick<SandboxService, 'remove'>,
+  containerName: string,
+  signal: AbortSignal,
+  sampler: NodeJS.Timeout,
+  finish: (end: { exitCode: number | null }) => void,
+  file: WriteStream,
+): Promise<never> {
+  clearInterval(sampler);
+  finish({ exitCode: null });
+  await new Promise<void>((done) => file.end(done));
+  await sandbox.remove(containerName);
+  throw haltReason(signal);
 }
 
 /** The kept need of a setup: its repository, kind setup and name 'setup'. */
@@ -50,6 +72,104 @@ export function shellWorkKey(mount: SandboxMount, command: string, phase: 'setup
 /** A setup waits in the gate's line with its kept need, and its log says why; a check's own line asks the room. */
 function setupHold(deps: ShellDeps, key: WorkKey, phase: 'setup' | 'checks', add: (text: string) => void) {
   return phase === 'checks' ? {} : { need: deps.needs?.need(key, false), onWait: (text: string) => add(text) };
+}
+
+/**
+ * Splits the child's output into lines for `add`. The returned function stops reading the output and gives the last line
+ * still missing its end, so nothing is added after the caller closes the log.
+ */
+function attachOutput(child: SandboxChild, add: (...added: string[]) => void, show: () => void): () => string {
+  let partial = '';
+  const read = (chunk: Buffer) => {
+    const text = partial + chunk.toString('utf8');
+    const parts = text.split(/\r?\n/);
+    partial = parts.pop() ?? '';
+    add(...parts);
+    show();
+  };
+  const streams = [child.stdout, child.stderr];
+  for (const stream of streams) {
+    stream?.on('data', read);
+  }
+  return () => {
+    for (const stream of streams) {
+      stream?.off('data', read);
+    }
+    return partial;
+  };
+}
+
+/** Samples the child's container until the shell ends; a check's samples also go to its live view. */
+function sampleChild(
+  deps: ShellDeps,
+  input: ShellInput,
+  child: SandboxChild,
+  key: WorkKey,
+  check: { index: number } | undefined,
+  view: ShellLive,
+): ReturnType<typeof markedInterval> {
+  const take = containerSampler(
+    deps.sandbox,
+    deps.clock,
+    child.containerName,
+    check ? String(check.index) : 'setup',
+    (sample) => {
+      input.samples?.push(sample);
+      input.peaks?.note(key, sample);
+      if (check) {
+        view.sampled(sample);
+        view.show(true);
+      }
+    },
+  );
+  take();
+  return markedInterval('check sample', take, SAMPLE_MS);
+}
+
+/** The result of a shell: its exit code and tail, and the memory cap it hit when the kernel killed it for memory. */
+function shellResult(
+  child: SandboxChild,
+  exitCode: number,
+  timedOut: boolean,
+  stopped: boolean,
+  tail: string,
+): { exitCode: number; tail: string; outOfMemoryBytes?: number } {
+  return killedByMemoryCap({ exitCode, memoryCapBytes: child.memoryCapBytes, killedBySwarmloop: timedOut, stopped })
+    ? { exitCode, tail, outOfMemoryBytes: child.memoryCapBytes }
+    : { exitCode, tail };
+}
+
+/**
+ * Waits for a shell's exit. A command that runs out of its time is killed and answers 124; a child that does not start
+ * answers 1. A halt ends the child with its reason, so the caller checks the signal before it uses the code.
+ */
+function awaitExit(
+  sandbox: Pick<SandboxService, 'kill'>,
+  child: SandboxChild,
+  phase: 'setup' | 'checks',
+  add: (...added: string[]) => void,
+  signal: AbortSignal | undefined,
+): Promise<{ exitCode: number; timedOut: boolean }> {
+  let timedOut = false;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      timedOut = true;
+      add(`${phase} timed out after ${SETUP_TIMEOUT_MS / 60_000} min`);
+      void sandbox.kill(child.containerName).then(
+        () => resolve({ exitCode: 124, timedOut }),
+        () => resolve({ exitCode: 124, timedOut }),
+      );
+    }, SETUP_TIMEOUT_MS);
+    child.once('error', (error: Error) => {
+      clearTimeout(timer);
+      if (!signal?.aborted) add(`docker could not start: ${error.message}`);
+      resolve({ exitCode: 1, timedOut });
+    });
+    child.once('close', (code: number | null) => {
+      clearTimeout(timer);
+      resolve({ exitCode: timedOut ? 124 : (code ?? 1), timedOut });
+    });
+  });
 }
 
 /**
@@ -114,8 +234,8 @@ export async function runShell(
     executable: 'sh',
     args: [command],
   });
-  let timedOut = false;
   const key = shellWorkKey(mount, command, phase, check?.name ?? input.checkName);
+  const signal = deps.signal?.(input.key);
   const child = await startShell(
     sandbox,
     {
@@ -138,56 +258,19 @@ export async function runShell(
       finish({ exitCode: null });
       await new Promise<void>((done) => file.end(done));
     },
+    signal,
   );
-  const take = containerSampler(
-    sandbox,
-    clock,
-    child.containerName,
-    check ? String(check.index) : 'setup',
-    (sample) => {
-      input.samples?.push(sample);
-      input.peaks?.note(key, sample);
-      if (check) {
-        view.sampled(sample);
-        view.show(true);
-      }
-    },
-  );
-  take();
-  const sampler = markedInterval('check sample', take, SAMPLE_MS);
-  let partial = '';
-  const read = (chunk: Buffer) => {
-    const text = partial + chunk.toString('utf8');
-    const parts = text.split(/\r?\n/);
-    partial = parts.pop() ?? '';
-    add(...parts);
-    view.show();
-  };
-  child.stdout?.on('data', read);
-  child.stderr?.on('data', read);
-  const exitCode = await new Promise<number>((resolve) => {
-    const timer = setTimeout(() => {
-      timedOut = true;
-      add(`${phase} timed out after ${SETUP_TIMEOUT_MS / 60_000} min`);
-      void sandbox.kill(child.containerName).then(
-        () => resolve(124),
-        () => resolve(124),
-      );
-    }, SETUP_TIMEOUT_MS);
-    child.once('error', (error: Error) => {
-      clearTimeout(timer);
-      add(`docker could not start: ${error.message}`);
-      resolve(1);
-    });
-    child.once('close', (code: number | null) => {
-      clearTimeout(timer);
-      resolve(timedOut ? 124 : (code ?? 1));
-    });
-  });
-  clearInterval(sampler);
+  const sampler = sampleChild(deps, input, child, key, check, view);
+  const stopOutput = attachOutput(child, add, () => view.show());
+  const { exitCode, timedOut } = await awaitExit(sandbox, child, phase, add, signal);
+  const partial = stopOutput();
   if (partial) {
     add(partial);
   }
+  if (signal?.aborted) {
+    return endHalted(sandbox, child.containerName, signal, sampler, finish, file);
+  }
+  clearInterval(sampler);
   add(`exit ${exitCode}`);
   view.show(true);
   finish({ exitCode, timedOut, output: lines.join('\n'), outputLines: total });
@@ -197,12 +280,5 @@ export async function runShell(
     writeFileSync(outputFile, `${lines.join('\n')}\n`);
   }
   const tail = markedTail(lines, total, TAIL_LINES, TAIL_CHARS, logFile);
-  return killedByMemoryCap({
-    exitCode,
-    memoryCapBytes: child.memoryCapBytes,
-    killedBySwarmloop: timedOut,
-    stopped: deps.halted?.(input.key) ?? false,
-  })
-    ? { exitCode, tail, outOfMemoryBytes: child.memoryCapBytes }
-    : { exitCode, tail };
+  return shellResult(child, exitCode, timedOut, deps.halted?.(input.key) ?? false, tail);
 }

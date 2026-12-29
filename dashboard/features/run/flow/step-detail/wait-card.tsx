@@ -51,7 +51,7 @@ function ReasonDetail({ reason }: { reason: Reason | undefined }): ReactElement 
 /** The card of what holds the run now: what it waits for, since when, in the words of the run, and whether it goes on by itself. */
 export function WaitCard({ flow }: { flow: FlowView }): ReactElement | null {
   const reason = flow.stateReason;
-  if (flow.state !== 'waiting' && reason?.code !== REASON.stopped) {
+  if (flow.state !== 'waiting' && reason?.code !== REASON.stopped && reason?.code !== REASON.leaving) {
     return null;
   }
   const byPerson = reason?.on === 'person' || reason?.code === REASON.stopped || movesOnlyByPerson(reason?.code);

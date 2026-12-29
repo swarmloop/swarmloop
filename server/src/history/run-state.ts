@@ -1,5 +1,6 @@
 import { inOperation, noteChanged } from '../core/runtime/operation';
 import { SERVER_INSTANCE } from '../core/runtime/server-instance';
+import { leavingWords } from '../contract/reasons/reason-words';
 import { NEEDS_ANSWERS, REASON } from '../contract/states/run-state';
 import type { MergeOutcome, RunOutcome, RunState, StateReason } from '../contract/states/run-state';
 import type { TaskRunState } from '../contract/steps/subtask';
@@ -179,15 +180,20 @@ export function storedState(run: StoredRow): DerivedState {
   return { state, reason, outcome: state === 'done' ? outcomeOf(run, reason) : null };
 }
 
-/** What a run view knows beyond the row: a request in flight. */
+/** What a run view knows beyond the row: a request in flight, and a command that waits for its running step. */
 export interface LiveFacts {
   queued?: boolean;
   stopping?: boolean;
+  /** A command of the run waits for its step to leave: the command, the step and the next Docker try. Never stored. */
+  leaving?: { command: string; step: string; retryAt?: string } | null;
 }
 
 /** The stored state with the live facts a request or the process adds. Without any, it is the stored state. */
 export function liveState(run: StoredRow, live: LiveFacts): DerivedState {
   const stored = storedState(run);
+  if (live.leaving) {
+    return { state: 'working', reason: reasonOf(REASON.leaving, leavingWords(live.leaving)), outcome: null };
+  }
   if (live.queued && stored.state === 'waiting' && stored.reason?.on !== 'merge') {
     return { state: 'waiting', reason: reasonOf(REASON.queued, 'queued for its turn'), outcome: null };
   }

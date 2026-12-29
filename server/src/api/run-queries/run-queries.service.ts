@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
-import { SharedBuilds } from '../../core/runtime/shared-builds';
+import { SharedBuilds } from '../../core/runtime/concurrency/shared-builds';
 import { RunEntity } from '../../history/entities';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { RunRepository } from '../../history/runs/run.repository';

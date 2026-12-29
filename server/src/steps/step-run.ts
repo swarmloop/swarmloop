@@ -1,4 +1,4 @@
-import type { LimitState, StateReason } from '../contract/states/run-state';
+import { REASON, type LimitState, type StateReason } from '../contract/states/run-state';
 import type { RunEntity, StepStatEntity } from '../history/entities';
 import type { FlowRepository } from '../history/documents/flow.repository';
 import { storedState, writeRunState } from '../history/run-state';
@@ -8,11 +8,12 @@ import type { VisitDraft } from '../history/visits/visit';
 import { barrier } from '../core/runtime/barrier';
 import type { PipelineResult } from '../core/errors/pipeline-result';
 import { settle } from '../core/errors/pipeline-result';
+import type { HaltedRuns } from '../core/errors/halted-runs';
 import type { StepName } from '../contract/steps/steps';
 import type { Clock } from '../core/clock';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { ARTIFACTS } from './contract/artifacts';
-import { stoppedEndReason } from './step-error-end';
+import { stoppedEndReason, stoppedReason } from './step-error-end';
 import { reasonText } from './contract/route';
 
 export interface OpenedStep {
@@ -64,17 +65,17 @@ export function preparedMs(stats: StepStatEntity[], startedAt: string): number |
   return previous ? Math.max(0, Date.parse(startedAt) - Date.parse(previous.finishedAt)) : null;
 }
 
+type HaltOf = ReturnType<HaltedRuns['haltOf']>;
+
 /**
- * The wait record of a waiting end, the stop of a stopped end, or the failure of a failed end that names its code.
+ * The wait record of a waiting end, or the failure of a failed end that names its code.
  * A failed state that settle kept from a later step, while this visit did not fail, keeps its own reason, as a Stop's does.
  */
 function reasonOf(
   status: string,
   input: Pick<Parameters<typeof closeStep>[0], 'step' | 'outcome' | 'code' | 'limit' | 'retryAt' | 'previousReason'>,
   text: string,
-  stopped: StateReason | null,
 ): StateReason | undefined {
-  if (status === 'stopped') return stoppedEndReason(stopped, text);
   if (status === 'failed') {
     if (input.outcome !== 'failed' && input.previousReason) return input.previousReason;
     return { code: input.code ?? ERROR_CODES.STEP_FAILED, message: `${input.step} step failed: ${text}` };
@@ -87,6 +88,34 @@ function reasonOf(
     ...(input.limit ? { limit: input.limit } : {}),
     ...(input.retryAt ? { retryAt: input.retryAt } : {}),
   };
+}
+
+/**
+ * The Stop record a stopped end keeps. A halt with a Stop is one, built by `stoppedReason`; otherwise the STOPPED reason
+ * the run already stores, which is the row's, or the reason a later step's stop kept when settle did not move the run.
+ */
+async function stopRecordOf(
+  input: Pick<Parameters<typeof closeStep>[0], 'runs' | 'run' | 'step' | 'previousReason' | 'halt'>,
+  currentStep: string,
+): Promise<StateReason | null> {
+  if (input.halt?.stop) return stoppedReason(input.halt.stop.by);
+  const row = await input.runs.findRun(input.run.key);
+  const kept = currentStep !== input.step ? input.previousReason : row ? storedState(row).reason : null;
+  return kept?.code === REASON.stopped ? kept : null;
+}
+
+/**
+ * The status and reason a step's end stores. A stopped end stores STOPPED only with a Stop's record; without one, the run
+ * waits at its step with no reason.
+ */
+function stateOf(
+  status: string,
+  input: Parameters<typeof reasonOf>[1],
+  text: string,
+  stop: StateReason | null,
+): { status: string; reason: StateReason | undefined } {
+  if (status !== 'stopped') return { status, reason: reasonOf(status, input, text) };
+  return stop ? { status, reason: stoppedEndReason(stop) } : { status: 'waiting', reason: undefined };
 }
 
 export async function closeStep(input: {
@@ -103,6 +132,8 @@ export async function closeStep(input: {
   previousStatus: string;
   /** The reason the run stored before this step opened. */
   previousReason?: StateReason | null;
+  /** The halt of the run when the step closes: a halt with a Stop is the only thing that stores a stopped end. */
+  halt?: HaltOf;
   step: StepName;
   outcome: 'ok' | 'failed' | 'stopped' | 'waiting';
   visit: VisitDraft;
@@ -124,12 +155,12 @@ export async function closeStep(input: {
     input.visit.document = null;
   }
   const text = failureText(input.line);
-  // A Stop stored the run's reason with who stopped it: the step's late end keeps it.
-  const stored = settled.status === 'stopped' ? await input.runs.findRun(input.run.key) : null;
+  const stop = settled.status === 'stopped' ? await stopRecordOf(input, settled.currentStep) : null;
+  const state = stateOf(settled.status, input, text, stop);
   writeRunState(input.run, {
-    status: settled.status,
+    status: state.status,
     currentStep: settled.currentStep,
-    reason: reasonOf(settled.status, input, text, stored ? storedState(stored).reason : null),
+    reason: state.reason,
     at: input.clock.iso(),
   });
   await barrier('before-finalize');

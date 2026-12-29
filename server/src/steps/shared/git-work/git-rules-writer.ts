@@ -4,7 +4,7 @@ import { basename, join } from 'path';
 import { Injectable } from '@nestjs/common';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
-import { KeyedQueue } from '../../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../../core/runtime/concurrency/keyed-queue';
 import {
   fromSwarmloop,
   readEnvironmentConfig,

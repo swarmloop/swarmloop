@@ -71,7 +71,7 @@ describe('split implement: a skipped task and its merge request', () => {
     await seedMergeParent(app, [task('a')]);
     await opened(app, built.host, 'a', { demo: 1 });
 
-    await app.app.get(RunSubtaskCommandsService).skipTask(KEY, 'a');
+    await app.app.get(RunSubtaskCommandsService).skipTask(KEY, 'a', 'cmd-1');
 
     expect(await statuses(app)).toEqual({ a: 'skipped' });
     expect(built.host.closed).toEqual([1]);
@@ -99,7 +99,7 @@ describe('split implement: a skipped task and its merge request', () => {
     await opened(app, built.host, 'a', { demo: 1 });
     const entries = await escalated('a');
 
-    await app.app.get(RunSubtaskCommandsService).skipTask(KEY, 'a');
+    await app.app.get(RunSubtaskCommandsService).skipTask(KEY, 'a', 'cmd-1');
 
     expect(await entries()).toEqual([['taken', SKIPPED_NOTE]]);
     expect(storedState(await child(app, 'a')).outcome).toBe('skipped');

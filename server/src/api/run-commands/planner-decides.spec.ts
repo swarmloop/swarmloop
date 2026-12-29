@@ -7,6 +7,7 @@ import { Clock } from '../../core/clock';
 import { CommandService } from '../../pipeline/commands/command.service';
 import type { PlannerTurnActions } from '../../pipeline/backlog/planner/actions';
 import { plannerTurnActions, turnResult } from '../../pipeline/backlog/planner/planner-scenarios.spec-helpers';
+import { skipDriveFake } from '../../pipeline/backlog/main/backlog.spec-helpers';
 import { save } from '../../testing/runs.spec-helpers';
 import { withAnswerRoutes } from './answer-routes.spec-helpers';
 
@@ -14,14 +15,16 @@ type Parts = Parameters<Parameters<typeof withAnswerRoutes>[0]>[0];
 
 /** The planner's apply path over the app's repositories, sending through the real run port. */
 function turnActions({ app, port }: Parts): PlannerTurnActions {
+  const runs = app.get(RunRepository);
   return plannerTurnActions({
     app,
     backlogs: app.get(BacklogRepository),
     chat: app.get(BacklogChatRepository),
-    runs: app.get(RunRepository),
+    runs,
     clock: app.get(Clock),
     config: app.get(AppConfig),
     commands: app.get(CommandService),
+    drives: skipDriveFake(runs, []),
     port,
   }).turns;
 }

@@ -4,6 +4,8 @@ import { CommandService } from '../../pipeline/commands/command.service';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
 import { startByOf } from '../../pipeline/commands/resume-sender';
 import { SubtaskPort } from '../../pipeline/subtasks/port';
+import { PipelineService } from '../../pipeline/pipeline.service';
+import { CommandRepository } from '../../history/commands/command.repository';
 import { RunAnswersService } from './run-answers.service';
 import { RunCommandsService, StartPlan } from './run-commands.service';
 import { RunSubtaskCommandsService } from './run-subtask-commands.service';
@@ -42,6 +44,8 @@ export class CommandHandlers implements OnModuleInit, OnApplicationBootstrap {
     private readonly taskCommands: RunSubtaskCommandsService,
     private readonly rebases: RunRebaseService,
     private readonly subtasks: SubtaskPort,
+    private readonly pipeline: PipelineService,
+    private readonly commandRepository: CommandRepository,
     private readonly planChat: PlanChatService,
     private readonly files: AttachmentStore,
     private readonly remote: RemoteRepositories,
@@ -51,6 +55,8 @@ export class CommandHandlers implements OnModuleInit, OnApplicationBootstrap {
     this.subtasks.register({
       open: (parent, task) => this.taskCommands.openSubtask(parent, task),
       launch: (parent, task) => this.taskCommands.launchSubtask(parent, task),
+      interrupt: (key) => this.pipeline.interrupt(key, { command: 'skip' }),
+      supersede: (runId) => this.commandRepository.supersede(runId),
     });
     const on = this.executor.register.bind(this.executor);
     on('start', async (key, payload) => {
@@ -60,30 +66,36 @@ export class CommandHandlers implements OnModuleInit, OnApplicationBootstrap {
     on('resume', (key, payload) =>
       this.runs.resume(key, payload.prompt as string | undefined, startByOf({ payload: JSON.stringify(payload) })),
     );
-    on('answer', (key, payload) =>
-      typeof payload.message === 'string'
-        ? this.answering.fromMessage(
-            key,
-            payload.message,
-            payload.source as AnswerSource,
-            payload.waitsForMain as string | undefined,
-          )
-        : this.answering.answers(
-            key,
-            payload,
-            payload.source as AnswerSource,
-            payload.waitsForMain as string | undefined,
-          ),
-    );
+    on('answer', async (key, payload, context) => {
+      if (typeof payload.message !== 'string') {
+        return this.answering.answers(
+          key,
+          payload,
+          payload.source as AnswerSource,
+          payload.waitsForMain as string | undefined,
+        );
+      }
+      const answered = await this.answering.fromMessage(
+        key,
+        payload.message,
+        payload.source as AnswerSource,
+        payload.waitsForMain as string | undefined,
+      );
+      // A person's message is kept in the conversation once it is answered; a planner's answer is not a message of the person.
+      if (payload.source === 'person') await this.planChat.recordAnswer(key, payload, context.commandId);
+      return answered;
+    });
     on('plan-chat', (key, payload, context) => this.planChat.record(key, payload, context.commandId));
-    on('replay', async (key, payload) => {
+    on('replay', async (key, payload, context) => {
       const replay = payload as unknown as ReplayPayload;
       await this.files.claim(key, replay.attachments);
-      return this.runs.replay(key, replay.step, replay.prompt, replay.phases, replayStarter(replay));
+      return this.runs.replay(key, replay.step, replay.prompt, replay.phases, replayStarter(replay), context.commandId);
     });
     on('stop', (key, _payload, context) => this.runs.stop(key, context.actor ?? undefined));
     on('remove', (key, payload) => this.runs.remove(key, payload.keepRequests === true));
-    on('skip', (key, payload) => this.taskCommands.skipTask(key, (payload.taskId as string | undefined) ?? ''));
+    on('skip', (key, payload, context) =>
+      this.taskCommands.skipTask(key, (payload.taskId as string | undefined) ?? '', context.commandId),
+    );
     on('projects', (key, payload) => this.runs.addProject(key, (payload as AddProjectBody).name ?? ''));
     on('create-repository', (_key, payload, context) =>
       this.remote.create(payload as unknown as CreateRepositoryBody, context.actor),
