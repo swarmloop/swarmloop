@@ -8,10 +8,9 @@ import { ProjectAppendService } from './project-append.service';
 describe('ProjectAppendService', () => {
   const prompt = 'branch: feature/PROJ-12-add-field\n';
 
-  function harness(status: string, repos: string | null = null) {
+  function harness(status: string, repos: string | null = null, readOnly: string[] = []) {
     const run = { id: 7, key: 'PROJ-20', status, projects: 'billing-api\n', prompt } as RunEntity;
     const docs: { kind: string; body: string }[] = repos === null ? [] : [{ kind: 'repos', body: repos }];
-    const stats: { step: string; status: string }[] = [];
     const runs = {
       findRun: jest.fn(async () => run),
       change: jest.fn(async (_key: string, apply: (row: RunEntity) => void) => {
@@ -27,10 +26,9 @@ describe('ProjectAppendService', () => {
         docs.push({ kind, body });
       }),
     };
-    const visits = { listStats: jest.fn(async () => stats) };
     const prepare = { listProjects: () => ({ projects: ['billing-api', 'worker', 'handbook'] }) };
-    const worktrees = { ensureDetached: jest.fn(async () => undefined) };
-    const branch = { ensure: jest.fn(async () => undefined) };
+    const worktrees = { ensureDetached: jest.fn(async () => readOnly) };
+    const branch = { ensure: jest.fn(async () => undefined), made: jest.fn(async () => false) };
     const remote = {
       offers: jest.fn(async (name: string) => name === 'fresh'),
       clone: jest.fn(async (name: string) => name),
@@ -38,13 +36,12 @@ describe('ProjectAppendService', () => {
     const service = new ProjectAppendService(
       runs as never,
       documents as never,
-      visits as never,
       prepare as unknown as PrepareStep,
       worktrees as unknown as CheckoutService,
       branch as unknown as BranchCheckout,
       remote as unknown as RemoteRepositories,
     );
-    return { run, docs, stats, worktrees, branch, remote, service };
+    return { run, docs, readOnly, worktrees, branch, remote, service };
   }
 
   it('prepares only the new worktree and leaves the feature branch for later', async () => {
@@ -67,7 +64,10 @@ describe('ProjectAppendService', () => {
       order.push('clone');
       return name;
     });
-    worktrees.ensureDetached.mockImplementation(async () => void order.push('worktree'));
+    worktrees.ensureDetached.mockImplementation(async () => {
+      order.push('worktree');
+      return [];
+    });
     const result = await service.add('PROJ-20', 'fresh');
     expect(result.projects).toEqual(['billing-api', 'fresh']);
     expect(remote.clone).toHaveBeenCalledWith('fresh', 'ana');
@@ -113,10 +113,43 @@ describe('ProjectAppendService', () => {
   });
 
   it('checks out the feature branch when branch already finished', async () => {
-    const { run, stats, branch, service } = harness('waiting', 'billing-api\n');
-    stats.push({ step: 'branch', status: 'done' });
+    const { run, branch, service } = harness('waiting', 'billing-api\n');
+    branch.made.mockResolvedValue(true);
     await service.add('PROJ-20', 'handbook');
     expect(branch.ensure).toHaveBeenCalledWith(run, 'handbook', false);
+  });
+
+  it('gives a read-only repository no branch once the branch step is done, and marks it in the note', async () => {
+    const { run, docs, branch, service } = harness('waiting', 'billing-api\n', ['handbook']);
+    branch.made.mockResolvedValue(true);
+    await service.add('PROJ-20', 'handbook');
+    await service.add('PROJ-20', 'worker');
+    expect(branch.ensure).toHaveBeenCalledTimes(1);
+    expect(branch.ensure).toHaveBeenCalledWith(run, 'worker', false);
+    const note = docs.filter((item) => item.kind === 'added_repos').at(-1)?.body ?? '';
+    expect(note).toContain('- handbook is mounted at /work/handbook. It is read only: write no change there.\n');
+    expect(note).toContain('- worker is mounted at /work/worker.\n');
+    expect(note).toContain("Write this task's contract changes there");
+  });
+
+  it('drops the read-only mark from the note once the run no longer marks the repository read only', async () => {
+    const { docs, readOnly, service } = harness('waiting', 'billing-api\n', ['handbook']);
+    await service.add('PROJ-20', 'handbook');
+    readOnly.length = 0;
+    await service.add('PROJ-20', 'worker');
+    const note = docs.filter((item) => item.kind === 'added_repos').at(-1)?.body ?? '';
+    expect(note).toContain('- handbook is mounted at /work/handbook.\n');
+    expect(note).not.toContain('read only');
+  });
+
+  it('marks a repository in the note once the run marks it read only', async () => {
+    const { docs, readOnly, service } = harness('waiting', 'billing-api\n');
+    await service.add('PROJ-20', 'handbook');
+    readOnly.push('handbook');
+    await service.add('PROJ-20', 'worker');
+    const note = docs.filter((item) => item.kind === 'added_repos').at(-1)?.body ?? '';
+    expect(note).toContain('- handbook is mounted at /work/handbook. It is read only: write no change there.\n');
+    expect(note).toContain('- worker is mounted at /work/worker.\n');
   });
 
   it('waits until the running step closes, then prepares the worktree', async () => {

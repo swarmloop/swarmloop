@@ -34,6 +34,8 @@ function backlogSentence(facts: Facts): string | undefined {
       return 'added requirements';
     case 'add repository':
       return `added the repository ${facts.repository}`;
+    case 'set repository access':
+      return `set ${facts.repository} to ${facts.access}`;
     case 'record decision':
       return 'recorded a decision';
     case 'pause':

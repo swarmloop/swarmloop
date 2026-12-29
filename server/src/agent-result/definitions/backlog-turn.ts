@@ -1,5 +1,5 @@
 import Joi from 'joi';
-import type { AddTaskBody, ChangeTaskBody } from '../../contract/commands/backlog-actions';
+import type { AddTaskBody, ChangeTaskBody, RepositoryAccessBody } from '../../contract/commands/backlog-actions';
 import type { AnswerSource } from '../../contract/api';
 import {
   addItemBody,
@@ -13,6 +13,7 @@ import {
   position,
   proposeMilestoneBody,
   recordDecisionBody,
+  repositoryAccessBody,
   requirementRef,
   revision,
   taskSlug,
@@ -51,6 +52,7 @@ export type BacklogTurnAction = Reasoned &
     | { action: 'dropItem'; task: string }
     | { action: 'pause' }
     | { action: 'unpause' }
+    | ({ action: 'setRepositoryAccess' } & RepositoryAccessBody)
     | { action: 'closeRequirement'; id: string; evidence: string }
     | { action: 'answerRun'; run: string; answers: TurnAnswer[]; source: AnswerSource; personMessage?: number }
     | { action: 'passQuestion'; run: string; question?: string }
@@ -114,6 +116,7 @@ const ACTIONS: Record<BacklogTurnAction['action'], Joi.ObjectSchema> = {
   dropItem: onBacklog({ task: taskSlug.required() }),
   pause: onBacklog({}),
   unpause: onBacklog({}),
+  setRepositoryAccess: onBacklog({}, repositoryAccessBody),
   closeRequirement: onBacklog({ id: requirementRef.required() }, closeRequirementBody),
   answerRun: onRun({
     run: runKey.required(),
@@ -238,6 +241,16 @@ const action = requiredBy(
     message: message.description('planChat: the message for the planner of the run'),
     step: step.description('replay: replay a run from a step with an instruction; the step to start from'),
     instruction: instruction.description('replay: what the step starts with, as a person writes it in Replay'),
+    repository: optionalOf(
+      repositoryAccessBody,
+      'repository',
+      'setRepositoryAccess: the repository of the backlog whose access it sets',
+    ),
+    readOnly: optionalOf(
+      repositoryAccessBody,
+      'readOnly',
+      'setRepositoryAccess: true marks the repository read only, false marks it written',
+    ),
   }).unknown(false),
   'action',
   REQUIRED,

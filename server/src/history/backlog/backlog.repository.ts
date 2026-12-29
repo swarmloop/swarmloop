@@ -243,6 +243,31 @@ export class BacklogRepository implements BacklogWriters {
     return reads.findTaskOfRun(this.dataSource.manager, run);
   }
 
+  /** The read-only repository names of a run's backlog: a part has none, so its epic's row is the one found; [] for a run outside a backlog. */
+  async readOnlyOfRun(run: { id: number; parentRunId: number | null }): Promise<string[]> {
+    return (await this.readOnlyOfRuns([run])).get(run.id) ?? [];
+  }
+
+  /** The read-only repository names of each run's backlog, by run id, in one read: a run with no row of its own takes its epic's. */
+  async readOnlyOfRuns(runs: { id: number; parentRunId: number | null }[]): Promise<Map<number, string[]>> {
+    if (runs.length === 0) return new Map();
+    const ids = [...new Set(runs.flatMap((run) => [run.id, run.parentRunId ?? run.id]))];
+    const found = await rows<{ id: number; read_only: string }>(
+      this.dataSource.manager,
+      `SELECT runs.id, backlog.read_only FROM runs
+       JOIN backlogs backlog ON backlog.id = runs.backlog_id
+       WHERE runs.id = ANY(:ids)`,
+      { ids },
+    );
+    const byRun = new Map(found.map((row) => [row.id, JSON.parse(row.read_only) as string[]]));
+    return new Map(
+      runs.map((run) => [
+        run.id,
+        byRun.get(run.id) ?? (run.parentRunId === null ? undefined : byRun.get(run.parentRunId)) ?? [],
+      ]),
+    );
+  }
+
   /** For each run key, the backlog task run it belongs to: its own, or its epic's, with its backlog, slug and milestone; keys of no task are left out. */
   taskOwnersOf(runKeys: string[]): Promise<Map<string, TaskOwner>> {
     return reads.taskOwnersOf(this.dataSource.manager, runKeys);

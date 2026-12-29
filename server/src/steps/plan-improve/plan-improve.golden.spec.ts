@@ -1,5 +1,8 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { RepositoryDocs } from '../shared/subtasks/repository-docs';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
+import type { BacklogRepository } from '../../history/backlog/backlog.repository';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { StepKernel } from '../step-kernel';
 import { result } from '../implement/implement.step.spec-helpers';
 import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
@@ -37,7 +40,7 @@ const splitAnswer = (tasks: Subtask[]): string =>
     change: PLAN_CHANGE,
   });
 
-async function improve(agent: jest.Mock, tasks: Subtask[] = []) {
+async function improve(agent: jest.Mock, tasks: Subtask[] = [], readOnly: string[] = []) {
   const golden = await goldenApp('plan-improve-golden', {
     agent,
     worktrees: [`${KEY}/billing-api`],
@@ -67,6 +70,7 @@ async function improve(agent: jest.Mock, tasks: Subtask[] = []) {
     golden.sandbox,
     golden.door,
     { of: async () => new Map(), ofRun: async () => new Map() } as unknown as RepositoryDocs,
+    new RepositoryAccess({ readOnlyOfRun: async () => readOnly } as unknown as BacklogRepository),
   );
   return { golden, step };
 }
@@ -116,6 +120,42 @@ describe('plan-improve step golden traces', () => {
     try {
       await step.execute(KEY);
       expectGolden(`plan-improve.${name}`, await golden.trace(KEY, 'plan-improve'));
+    } finally {
+      await golden.close();
+    }
+  });
+
+  it('sends a plan that names a file of a read-only repository back to the agent with the reason', async () => {
+    const naming = result(
+      resultAnswer('Done.', {
+        summary: ['changes the read-only file'],
+        plan: ['change it - files: billing-api/a.ts - proof: a.spec.ts'],
+        change: PLAN_CHANGE,
+      }),
+    );
+    const ok = result(resultAnswer('Done.', { summary: ['why'], plan: ['add the field'], change: PLAN_CHANGE }));
+    const agent = jest.fn().mockResolvedValueOnce(naming).mockResolvedValueOnce(ok);
+    const { golden, step } = await improve(agent, [], ['billing-api']);
+    try {
+      await step.execute(KEY);
+      expect(agent).toHaveBeenCalledTimes(2);
+      expect((agent.mock.calls[1][0] as { prompt: string }).prompt).toContain(
+        'billing-api/a.ts: the repository billing-api is read only and the file cannot be changed',
+      );
+    } finally {
+      await golden.close();
+    }
+  });
+
+  it('launches only the read-only repository as a scratch copy', async () => {
+    const agent = jest.fn().mockRejectedValue(new SwarmloopError('agent refused the task'));
+    const { golden, step } = await improve(agent, [], ['billing-api']);
+    try {
+      await step.execute(KEY);
+      const launched = agent.mock.calls[0][0] as { mounts: SandboxMount[] };
+      expect(launched.mounts.filter((mount) => mount.scratch).map((mount) => mount.containerPath)).toEqual([
+        '/work/billing-api',
+      ]);
     } finally {
       await golden.close();
     }

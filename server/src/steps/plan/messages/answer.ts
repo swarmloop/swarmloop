@@ -7,7 +7,8 @@ import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import type { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
-import { checkedRepoNames, mountsForStep } from '../../../git/repo-names';
+import { checkedRepoNames } from '../../../git/repo-names';
+import type { RepositoryAccess } from '../../shared/git-work/repository-access';
 import { completePlan, type PlanResult } from '../../../agent-result/definitions/plan/plan';
 import { planReplyFor, type PlanReplyResult } from '../../../agent-result/definitions/plan/reply';
 import { resultPromptFor } from '../../../agent-result/result-prompt';
@@ -41,6 +42,8 @@ export interface MessageDeps {
   conversation: PlanConversation;
   documents: DocumentRepository;
   visits: VisitRepository;
+  /** The one reader of the run's repository access, which marks a read-only repository as a scratch copy. */
+  access: RepositoryAccess;
   /** Where the plan chat's session is kept. */
   agentSteps: AgentStepRepository;
   /** The root the run's worktrees and chats live under. */
@@ -71,6 +74,8 @@ async function replyRoute(
   source: string,
 ) {
   const { run } = ctx.opened;
+  const repos = [...docs.keys()];
+  const readOnly = await deps.access.readOnlyAmong(run, repos);
   const graph = await storedGraph(reads);
   const adding = limits.maySplit && !subtask && startedTasks(graph.tasks).length > 0;
   const implemented =
@@ -81,7 +86,15 @@ async function replyRoute(
       ? (messages: readonly { text: string }[], text: string) => planChatAmends(messages, text, subtask)
       : (messages: readonly { text: string }[], text: string) => planChatFollowUp(messages, text, subtask);
   const read = adding
-    ? await readMessageState(reads, run.key, graph, docs, await deps.parts(run), deps.conversation.clock.iso())
+    ? await readMessageState(
+        reads,
+        run.key,
+        graph,
+        docs,
+        await deps.parts(run),
+        deps.conversation.clock.iso(),
+        readOnly,
+      )
     : null;
   return {
     asked: planReplyFor({ split: limits.maySplit, subtask, ...(adding ? { partActions: true as const } : {}) }),
@@ -93,7 +106,7 @@ async function replyRoute(
       : (value: unknown) => {
           const given = completePlan(value as Partial<PlanResult>);
           return [
-            ...planErrors(given, limits, subtask, mechanisms, [...docs.keys()]),
+            ...planErrors(given, limits, subtask, mechanisms, repos, readOnly),
             ...deps.exchange.check(run, given, facts, 'plan'),
           ];
         },
@@ -181,7 +194,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
   // The chat can exist before the first plan (research shares it): a message waits until there is a plan to change.
   if (!chat?.chatId || !readPlan(await ctx.reread(ARTIFACTS.requirements))) return null;
   const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
-  const mounts = mountsForStep(deps.root, run.key, names, run.targetPath);
+  const mounts = await deps.access.mounts(run, deps.root, run.key, names, run.targetPath);
   const limits = await conversation.limits(run);
   const subtask = isSubtask(run);
   const parent = subtask ? await deps.parentOf(run) : null;

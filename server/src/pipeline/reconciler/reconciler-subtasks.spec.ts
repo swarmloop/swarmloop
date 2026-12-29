@@ -23,6 +23,7 @@ import { agentStateDir } from '../../sandbox/launch/launch';
 import { Reconciler } from './reconciler';
 import { launchingDoor } from '../../testing/agent-door.spec-helpers';
 import { SubtaskPort } from '../subtasks/port';
+import { specPlanning } from '../subtasks/port.spec-helpers';
 
 const KEY = 'PROJ-500';
 
@@ -204,22 +205,32 @@ describe('the agents of an epic parent and of its subtasks', () => {
       AGENTS_PLAN: 'claude:claude-opus-5-5:high',
       AGENTS_SUBTASK_PLAN: 'claude:claude-sonnet-5-5:medium',
     });
+    const runs = { findRun: async (key: string) => ({ key }) } as never;
+    const documents = {
+      latestBody: async (_key: string, kind: string) =>
+        ['research_result', 'plan_result', 'implementation_result', 'part_start'].includes(kind) ? null : 'app\n',
+      latestDocument: async () => null,
+      putDocument: async () => undefined,
+    } as never;
+    const door = launchingDoor(launch, [], steps);
+    const visits = {
+      finishVisit: async () => ({ id: 1 }),
+      listStats: async () => [],
+      hasAgentVisit: async () => false,
+    } as never;
+    const config = new AppConfig(env);
+    const clock = new FakeClock();
     const port = new SubtaskPort(
-      { findRun: async (key: string) => ({ key }) } as never,
-      {
-        latestBody: async (_key: string, kind: string) =>
-          ['research_result', 'plan_result', 'implementation_result', 'part_start'].includes(kind) ? null : 'app\n',
-        latestDocument: async () => null,
-        putDocument: async () => undefined,
-      } as never,
+      runs,
+      documents,
       { submit: async () => undefined } as never,
-      launchingDoor(launch, [], steps),
-      { finishVisit: async () => ({ id: 1 }), listStats: async () => [], hasAgentVisit: async () => false } as never,
-      new AppConfig(env),
-      new FakeClock(),
+      visits,
+      config,
+      clock,
       {} as never,
       { originOf: async () => null } as never,
       { of: async () => null } as never,
+      specPlanning(door, visits, documents, config, clock, runs),
     );
 
     await port.answer(

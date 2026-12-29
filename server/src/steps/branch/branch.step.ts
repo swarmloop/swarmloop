@@ -42,7 +42,13 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
   protected async work(input: StepInput<typeof INPUTS>, ctx: StepContext): Promise<StepResult> {
     const { run } = ctx.opened;
     const { key } = run;
-    const repos = checkedRepoNames(input.repos ?? []);
+    // A read-only repository has no branch and no push: it stays detached on main, recorded as read only.
+    const named = checkedRepoNames(input.repos ?? []);
+    const repos = await this.publisher.written(run, named);
+    await this.branches.leaveDetached(
+      key,
+      named.filter((repo) => !repos.includes(repo)),
+    );
     const splits = await this.splits(ctx);
     // The learned rules are read once for the step, and only when a name is stored or a branch is pushed.
     const learned = readOnce(() => this.names.learnedRules(run));

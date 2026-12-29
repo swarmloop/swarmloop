@@ -20,5 +20,6 @@ Both queues use one order rule per target branch: ready items are offered to the
 An item that comes back rebased is running again, so it holds nothing; an item that is not ready never holds.
 
 A run that is not in a backlog is merged by a person on the host.
-The merge watch reads how every done run's merge requests ended, every `MERGE_WATCH_MIN`, and marks the run merged or closed.
+The merge watch reads how the merge requests of a done run's written repositories ended, every `MERGE_WATCH_MIN`, and marks the run merged or closed.
+Requests in a read-only repository are left out, as the [commit, merge request and CI](commit-merge-request-and-ci.md) file states.
 A merge method is tried in its order (squash, rebase, merge commit).

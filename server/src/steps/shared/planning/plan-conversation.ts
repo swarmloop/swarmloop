@@ -8,7 +8,8 @@ import { StepStopped } from '../../../agent/run/step-stopped';
 import { Clock } from '../../../core/clock';
 import { visitStatus } from '../../../core/errors/pipeline-result';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
-import { mountsForStep, repoNames, checkedRepoNames } from '../../../git/repo-names';
+import { repoNames, checkedRepoNames } from '../../../git/repo-names';
+import { RepositoryAccess } from '../git-work/repository-access';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
@@ -74,6 +75,7 @@ export class PlanConversation {
     readonly clock: Clock,
     readonly chat: PlanChatStore,
     readonly docs: RepositoryDocs,
+    readonly access: RepositoryAccess,
   ) {}
 
   private readonly replyingKeys = new Set<string>();
@@ -152,7 +154,7 @@ export class PlanConversation {
       const brief = requirementsBrief((await this.documents.latestBody(run.key, ARTIFACTS.requirements.kind)) ?? '');
       // A chat the visit opens is a one-off: research and plan open the plan chat themselves, with the project rules.
       if (chat.fresh) text = `${brief}\n\n${text}`;
-      const mounts = mountsForStep(dir, run.key, names, run.targetPath);
+      const mounts = await this.access.mounts(run, dir, run.key, names, run.targetPath);
       result = await this.door.outside(
         {
           step: 'plan',
@@ -311,14 +313,16 @@ export class PlanConversation {
     const subtask = isSubtask(run);
     const coverage = (await ctx.reread(ARTIFACTS.requirementCoverage)) ?? [];
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
-    const mounts = mountsForStep(root(this.config), run.key, names, run.targetPath);
+    const mounts = await this.access.mounts(run, root(this.config), run.key, names, run.targetPath);
+    const readOnly = await this.access.readOnlyAmong(run, names);
     return correctCoverage(
       ctx,
       {
         mounts,
         instructionsFor: await planInstructions(names, mounts, limits.maySplit),
         result: planReplyFor({ split: limits.maySplit, subtask }),
-        check: (value) => planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms, names),
+        check: (value) =>
+          planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms, names, readOnly),
         read: (value) => ({ ...(value as PlanReplyResult), requirements: reply.requirements }),
         listOf: () => grown,
         unitsOf: (value) => improveUnits(completePlan(value), coverage),

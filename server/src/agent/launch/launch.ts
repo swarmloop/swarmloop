@@ -20,7 +20,7 @@ import type { KillReason } from '../limits/limits';
 import type { RunStop } from '../run/stop';
 import type { StoredModels } from '../models/stored-models';
 import { LaunchScope } from './scope';
-import { readOnlyTree } from './args';
+import { launchMounts, readOnlyTree } from './args';
 import type { AgentLaunchEnv } from './env';
 import type { AgentLaunchPrep } from './prep';
 import { AgentProcess } from './process';
@@ -107,9 +107,7 @@ export class AgentLaunch {
     const hold = new StartHold(input.onStartWait);
     const scope = new LaunchScope(input, this.live);
     const { live } = scope;
-    const workMounts = readOnlyTree(runtime, input.mode)
-      ? input.mounts.map((mount) => ({ ...mount, readonly: true }))
-      : input.mounts;
+    const workMounts = launchMounts(input.mounts, readOnlyTree(runtime, input.mode));
     const step = input.liveStep ?? input.step;
     const onPaused = (): void => {
       hold.waits();

@@ -33,7 +33,7 @@ async function setup(
   const runner = new AgentProcessRunner(cfg, clock, sandbox(spawn), new RunStop(), pricedStored());
   const run = (more: Partial<Parameters<typeof input>[1]> = {}) =>
     runner.run(input(root, { resumeChatId: null, ...patch, ...more }));
-  return { root, gate, run, clock, room };
+  return { root, gate, run, clock, room, spawn };
 }
 
 async function settle(): Promise<void> {
@@ -234,5 +234,27 @@ describe('an agent place after a launch ends', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('the mounts of a read-only tree', () => {
+  it('keeps a scratch mount writable in plan mode', async () => {
+    const { run, spawn } = await setup(
+      [() => Promise.resolve(fakeChild(['x\n'], 0))],
+      { CODEX_API_KEY: 'codex-key' },
+      {
+        runtime: 'codex',
+        mode: 'plan',
+        mounts: [
+          { hostPath: '/work/ordinary-tree', containerPath: '/work/ordinary' },
+          { hostPath: '/work/scratch-copy', containerPath: '/work/scratch', scratch: true },
+        ],
+      },
+    );
+    await run();
+    const launch = spawn.mock.calls[0][0] as { mounts: { containerPath: string; readonly?: boolean }[] };
+    const mountAt = (containerPath: string) => launch.mounts.find((mount) => mount.containerPath === containerPath);
+    expect(mountAt('/work/ordinary')?.readonly).toBe(true);
+    expect(mountAt('/work/scratch')?.readonly).not.toBe(true);
   });
 });

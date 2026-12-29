@@ -12,6 +12,8 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { seedBacklog, task } from '../../history/backlog/backlog.repository.spec-helpers';
 import { CI_SKIPPED } from './commit.step';
 import { featureWorktree } from '../../testing/runs.spec-helpers';
 import { boot, featureTree, git, hostPush, seed } from './commit.step.spec-helpers';
@@ -542,6 +544,43 @@ describe('commit step', () => {
     } finally {
       restoreOther();
       restoreDemo();
+    }
+  });
+
+  it('leaves an edit in a read-only repository uncommitted and unpushed, and lists it as read', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-commit-read-only-edit-'));
+    const branch = 'feature/PROJ-142-ship-the-field';
+    const changed = featureTree(root, 'PROJ-142');
+    const read = featureWorktree(root, 'PROJ-142', 'other').tree;
+    git(read, ['switch', '--detach']);
+    writeFileSync(join(changed, 'src', 'field.ts'), 'export const field = 1;\n');
+    writeFileSync(join(read, 'src', 'other.ts'), 'export const other = 1;\n');
+    const readBefore = git(read, ['rev-parse', 'HEAD']);
+    const app = await boot(root);
+    try {
+      const backlogs = app.get(BacklogRepository);
+      const backlog = await backlogs.saveBacklog({
+        ...(await seedBacklog(backlogs)),
+        paused: false,
+        readOnly: ['other'],
+      });
+      await backlogs.saveTask(task(backlog.id as number, 'PROJ-142', { key: 'PROJ-142' }));
+      await seed(app, 'PROJ-142');
+      const seeded = await app.get(RunRepository).findRun('PROJ-142');
+      await app.get(DocumentRepository).putDocument(seeded!, 'repos', 'demo\nother\n');
+      const done = await app.get(PipelineService).step('commit', 'PROJ-142');
+      expect(done.exitCode).toBe(0);
+      expect(git(join(root, 'demo.git'), ['rev-parse', `refs/heads/${branch}`])).toBe(
+        git(changed, ['rev-parse', 'HEAD']),
+      );
+      expect(git(read, ['rev-parse', 'HEAD'])).toBe(readBefore);
+      expect(git(read, ['status', '--porcelain'])).toContain('src/other.ts');
+      expect(git(join(root, 'other.git'), ['branch', '--list', branch])).toBe('');
+      expect(await app.get(DocumentRepository).latestBody('PROJ-142', 'delivery')).toBe(
+        'demo publishing\nother read\n',
+      );
+    } finally {
+      await app.close();
     }
   });
 });

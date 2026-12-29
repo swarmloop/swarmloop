@@ -15,7 +15,7 @@ import { AgentDoor } from '../shared/agent-start/agent-door';
 import { assumptions, withHandoff, withImpact, withMechanisms } from '../shared/visits/handoff';
 import { unanswered } from '../shared/questions/answers';
 import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
-import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
+import { checkedRepoNames } from '../../git/repo-names';
 import { planFields, readPlan, renderSummary, withPlan } from './record';
 import { renderQuestions } from '../research/record';
 import { buildGraph, isSplit, planItemsFromTasks, splitLimits, splitOutputs } from './tasks';
@@ -29,6 +29,7 @@ import { waitingForAnswers } from './waiting';
 import { readExchangeFacts } from '../shared/starters/exchange-facts';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { RepositoryDocs } from '../shared/subtasks/repository-docs';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { PlanConversation } from '../shared/planning/plan-conversation';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { splitFacts } from './task-depth';
@@ -86,6 +87,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     door: AgentDoor,
     @Inject(SCREEN_CAPTURE) private readonly capture: ScreenCapture,
     private readonly repositoryDocs: RepositoryDocs,
+    private readonly access: RepositoryAccess,
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() private readonly conversation?: PlanConversation,
     @Optional() private readonly subtasks?: SubtaskOps,
@@ -164,7 +166,14 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
 
   private async visitOf(input: StepInput<typeof INPUTS>, ctx: ModelStepContext, reads: PlanReads): Promise<PlanVisit> {
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
-    const mounts = mountsForStep(root(this.config), ctx.opened.run.key, names, ctx.opened.run.targetPath);
+    const mounts = await this.access.mounts(
+      ctx.opened.run,
+      root(this.config),
+      ctx.opened.run.key,
+      names,
+      ctx.opened.run.targetPath,
+    );
+    const readOnly = await this.access.readOnlyAmong(ctx.opened.run, names);
     const prior = await ctx.reread(ARTIFACTS.handoff);
     const impact = storedImpact(reads.researched, await ctx.reread(ARTIFACTS.impact));
     const mechanismsText = storedMechanisms(reads.researched, await ctx.reread(ARTIFACTS.mechanisms));
@@ -196,6 +205,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const asked = planFor({ split: limits.maySplit, subtask, screens: Boolean(environment) });
     return {
       names,
+      readOnly,
       mounts,
       impact,
       mechanisms: reads.researched?.mechanisms ?? [],
@@ -320,6 +330,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       parts: (run) => this.runs.childLines(run),
       documents: this.documents,
       visits: this.visits,
+      access: this.access,
       agentSteps: this.door.agentSteps,
       root: root(this.config),
       runtimeOf: (run) => this.profile(this.config.env, run).runtime,

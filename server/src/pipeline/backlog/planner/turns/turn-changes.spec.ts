@@ -31,6 +31,7 @@ function stateOf(tasks: TaskState[], decisions: { id: number; text: string }[] =
       id: 1,
       name: 'alpha',
       repositories: [{ name: 'web', address: null, commit: 'abc123' }],
+      readOnly: [],
       mergeMode: 'green',
       paused: false,
     },

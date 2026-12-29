@@ -7,4 +7,10 @@ describe('actionSentence', () => {
       'ada deleted milestone M3.',
     );
   });
+
+  it('a repository access change reads as the repository and its new access', () => {
+    expect(
+      actionSentence([], { action: 'set repository access', repository: 'web', access: 'read only', who: 'ada' }),
+    ).toBe('ada set web to read only.');
+  });
 });

@@ -15,6 +15,7 @@ import type { EnvironmentService } from '../../../environment/environment.servic
 import { textDocument } from '../../shared/visits/handoff';
 import type { BaseTips } from '../../shared/prompts/base-tips';
 import type { RebasedPublisher } from '../../shared/publishing/rebased-publisher';
+import type { RepositoryAccess } from '../../shared/git-work/repository-access';
 import type { RunAuthor } from '../../shared/reports/run-author';
 import type { RunNames } from '../../shared/reports/run-names';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -31,6 +32,7 @@ export interface RebaseDeps {
   flows: FlowRepository;
   publisher: RebasedPublisher;
   checkouts: CheckoutRepository;
+  access: RepositoryAccess;
   /** What each repository of a run stood on: the base its own change is measured from. */
   tips: BaseTips;
   names: RunNames;
