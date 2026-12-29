@@ -111,6 +111,12 @@ Its implement step is the **split pass**, which runs on every change and in this
 8. Then wait on the open tasks, or go on when all are settled.
    The epic then runs its own checks, review, merge request and CI on the whole branch like any run.
 
+A pass that drops a task closes its run at once, with the planner's reason.
+Every pass closes an open part run whose task the list no longer holds, so a close that failed is tried again.
+A part has ended when its run is done or its task the list no longer holds; a closed part's id is not used again.
+A task the planner adds under the id of a part that has ended is refused, in a stored change, in an answer to a part's question, in a message and in the epic planner's own turn, so the planner gives it another id.
+A gap task takes the first `gap-<n>` id that no part that has ended holds.
+
 An epic takes `main` (rule 6) when a green head of `main` carries a merged fix of main (a task of its backlog with `fixesMain` for that repository) that the epic's worktree does not hold, also while its parts run.
 It also takes `main` at its merge, on the main wake of a held run (the epic or one of its parts), and on a planner's or a person's Rebase.
 Any other new head of `main` waits for the epic's merge.

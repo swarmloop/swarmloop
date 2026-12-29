@@ -160,6 +160,15 @@ export class PageReads {
     return this.once('label', () => this.sources.runs.labelOf(this.run));
   }
 
+  /** The name of a part's epic's backlog, read for a part that holds no backlog of its own and for no other run. */
+  epicBacklog(): Promise<string | undefined> {
+    return this.once('epicBacklog', async () =>
+      this.run.parentRunId === null || this.run.backlogId !== null
+        ? undefined
+        : this.sources.runs.parentBacklogName(this.run.parentRunId),
+    );
+  }
+
   parent(): Promise<{ parentKey?: string; mergeWait?: string }> {
     return this.once('parent', () => parentOf(this.sources.runs, this.sources.documents, this.run));
   }
@@ -201,6 +210,7 @@ type PartBuilder = (reads: PageReads) => Partial<FlowView> | Promise<Partial<Flo
 async function identity(reads: PageReads): Promise<Partial<FlowView>> {
   const { run, documents, shown, sources } = reads;
   const label = await reads.label();
+  const epicBacklog = await reads.epicBacklog();
   return {
     key: run.key,
     name: runName(run.key, run.briefHead),
@@ -211,6 +221,7 @@ async function identity(reads: PageReads): Promise<Partial<FlowView>> {
     stepStartedAt: run.stepStartedAt,
     ...(await reads.parent()),
     ...(label ? { backlog: label } : {}),
+    ...(epicBacklog ? { epicBacklog } : {}),
     ...(await dependencyChips(sources.dependencies, sources.runs, run)),
     ...(run.startedBy ? { startedBy: run.startedBy } : {}),
     ...(run.mainAtStart ? { mainAtStart: run.mainAtStart } : {}),

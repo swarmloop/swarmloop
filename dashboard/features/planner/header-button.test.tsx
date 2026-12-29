@@ -1,21 +1,21 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getBacklog, getBacklogChat, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
+import { getBacklog, getBacklogChat, getBacklogFigures, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
 import { receive } from '../../test/environment/fake-socket';
+import { backlogFiguresFor } from '../../test/fixtures/backlog-figures-fixtures';
 import { backlogView, chatMessage, summaryOf } from '../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
-import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel } from '../shell';
-import { PlannerPanel } from './chat-panel';
+import { LiveBridgeProvider, SidePanelProvider, useSelectedBacklog, useSidePanel } from '../shell';
 import { PlannerButton } from './header-button';
-import { usePlannerTarget } from './use-planner-dot';
 
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   listBacklogs: vi.fn(),
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
+  getBacklogFigures: vi.fn(),
 }));
 vi.mock('../../lib/endpoints/endpoints', () => ({ getSession: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
@@ -30,7 +30,8 @@ function Panel(): React.ReactElement {
 }
 
 function Target(): React.ReactElement {
-  return <span>{`target ${usePlannerTarget() ?? 'none'}`}</span>;
+  const { name } = useSelectedBacklog();
+  return <span>{`target ${name ?? 'none'}`}</span>;
 }
 
 function show(phone = false): void {
@@ -49,7 +50,9 @@ function show(phone = false): void {
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.sessionStorage.clear();
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
+  vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresFor(['swarmloop']));
   vi.mocked(listBacklogs).mockResolvedValue([{ ...summaryOf(backlogView()), lastMessageAt: OLD }]);
   // The dot reads the list and the event only: the api refuses the backlog page and its chat.
   vi.mocked(getBacklog).mockRejectedValue(new Error('GET /backlogs/:name is refused'));
@@ -128,32 +131,9 @@ describe('PlannerButton', () => {
     expect(getBacklogChat).not.toHaveBeenCalled();
   });
 
-  it('plans with a listed backlog when the open panel names one the list does not hold', async () => {
-    window.history.replaceState(null, '', '/runs?planner=gone');
-    show();
-    expect(await screen.findByText('target swarmloop')).toBeInTheDocument();
-    window.history.replaceState(null, '', '/');
-  });
-
-  it('moves an open panel that names a backlog the list does not hold to the listed one, in its address', async () => {
-    window.history.replaceState(null, '', '/runs?planner=gone&about=a');
-    render(
-      <QueryWrapper>
-        <LiveBridgeProvider>
-          <SidePanelProvider>
-            <SidePanelHost />
-            <PlannerPanel />
-          </SidePanelProvider>
-        </LiveBridgeProvider>
-      </QueryWrapper>,
-    );
-    await vi.waitFor(() => expect(window.location.search).toBe('?planner=swarmloop'));
-    expect(screen.queryByText('gone')).toBeNull();
-    window.history.replaceState(null, '', '/');
-  });
-
   it('shows no dot without a backlog', async () => {
     vi.mocked(listBacklogs).mockResolvedValue([]);
+    vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresFor([]));
     show();
 
     await waitFor(() => expect(listBacklogs).toHaveBeenCalled());

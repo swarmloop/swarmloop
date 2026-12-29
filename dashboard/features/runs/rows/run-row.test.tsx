@@ -72,10 +72,10 @@ describe('RunRow of a working run', () => {
     expect(screen.queryByText(/^~/)).not.toBeInTheDocument();
   });
 
-  it('links to the run with the selected backlog, names no backlog, and draws a thin step bar', () => {
+  it('links to the run at its own address, names no backlog, and draws a thin step bar', () => {
     row(WORKING);
 
-    expect(screen.getByRole('link')).toHaveAttribute('href', `/runs/${runSummary().key}?in=main`);
+    expect(screen.getByRole('link')).toHaveAttribute('href', `/runs/${runSummary().key}`);
     expect(screen.queryByText(/swarmloop · M3/)).not.toBeInTheDocument();
     expect(
       within(screen.getByRole('img', { name: '4 steps done: done 4, running 1, waiting 3, blocked 0' })).getByTestId(

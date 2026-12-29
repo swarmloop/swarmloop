@@ -111,6 +111,7 @@ function setup(options: {
     } as unknown as DocumentRepository,
     { ofRun: async () => new Map() } as unknown as RepositoryDocs,
     { resume } as unknown as StartGate,
+    { childLines: async () => [] } as unknown as RunRepository,
   );
   const stored = () => ARTIFACTS.plannerChanges.parse(bodies.get(ARTIFACTS.plannerChanges.kind) ?? '[]');
   const held = new HeldTurn(

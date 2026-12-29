@@ -15,6 +15,7 @@ import { applyStarterAnswer, type StarterState } from './starter-actions';
 import { readEpicPlan, readPlannerChanges, type EpicPlan } from './epic-plan';
 import { untaken, withPending } from './planner-changes';
 import { askedQuestion } from '../split/questions';
+import { endedTaskIds, type PartLine } from '../../shared/subtasks/subtask-status';
 
 /** One attempt's report of a subtask, as `starter_report` stores it. */
 interface Report {
@@ -57,12 +58,20 @@ interface StarterInboxDeps {
 export class StarterInbox {
   constructor(private readonly deps: StarterInboxDeps) {}
 
-  async take(ctx: StepContext, tasks: Subtask[], contract: string, waiting: string[]): Promise<InboxPass> {
+  /** `parts` are the epic's part lines as the pass read them: an added task may not take the id of one that has ended. */
+  async take(
+    ctx: StepContext,
+    tasks: Subtask[],
+    contract: string,
+    waiting: string[],
+    parts: readonly PartLine[] = [],
+  ): Promise<InboxPass> {
     const { run, startedAt } = ctx.opened;
     const reported = await this.reports(run, tasks, contract, startedAt);
     const stored = await readEpicPlan(this.deps.reader, run.key);
-    const changed = await this.changes(ctx, { tasks, contract: reported.contract, ...stored }, reported.stored);
-    const answered = await this.answer(ctx, changed.state, waiting);
+    const spent = endedTaskIds(parts, tasks);
+    const changed = await this.changes(ctx, { tasks, contract: reported.contract, ...stored }, reported.stored, spent);
+    const answered = await this.answer(ctx, changed.state, waiting, parts);
     const keys = [...(reported.taken ?? reported.stored), ...changed.keys];
     return { ...answered, stored, taken: keys.length === reported.stored.length ? null : keys };
   }
@@ -83,11 +92,12 @@ export class StarterInbox {
     ctx: StepContext,
     state: InboxState,
     taken: string[],
+    spent: readonly string[],
   ): Promise<{ state: InboxState; keys: string[] }> {
     const { run, startedAt } = ctx.opened;
     const pending = untaken(await readPlannerChanges(this.deps.reader, run.key), taken);
     if (pending.length === 0) return { state, keys: [] };
-    const start = { ...state, asker: 'planner', docs: await this.deps.docs.ofRun(run.key) };
+    const start = { ...state, asker: 'planner', docs: await this.deps.docs.ofRun(run.key), spent };
     const folded = withPending(start, pending, taken, startedAt);
     for (const { change, applied } of folded.taken) {
       await this.deps.subtasks.recordRevisions(run, applied.changes, startedAt);
@@ -144,21 +154,24 @@ export class StarterInbox {
     ctx: StepContext,
     state: InboxState,
     waiting: string[],
+    parts: readonly PartLine[],
   ): Promise<Omit<InboxPass, 'taken' | 'stored'>> {
     const { run, startedAt } = ctx.opened;
     const { tasks } = state;
+    const spent = endedTaskIds(parts, tasks);
     const idle = { ...state, asks: [] };
     for (const task of tasks.filter((item) => !settled(item) && !waiting.includes(item.id))) {
       const child = await this.deps.subtasks.find(run, task.id);
       if (!child || (await this.deps.subtasks.needsOf(child)).length > 0) continue;
       if (!(await this.deps.subtasks.asking(child))) continue;
-      const answer = await this.asked(ctx, child, task, state);
+      const answer = await this.asked(ctx, child, task, { ...state, spent });
       if (answer === 'held') return idle;
       if (answer === null || isEscalated(answer)) {
         return { ...idle, asks: [await this.held(child, task, startedAt, answer?.escalate)] };
       }
-      const given: StarterState = { ...state, asker: task.id, docs: await this.deps.docs.ofRun(run.key) };
+      const given: StarterState = { ...state, spent, asker: task.id, docs: await this.deps.docs.ofRun(run.key) };
       const applied = applyStarterAnswer(given, answer, startedAt);
+      if (applied.errors.length > 0) await this.refusedAnswer(run.key, task.id, applied.errors, startedAt);
       await this.deps.subtasks.recordRevisions(run, applied.changes, startedAt);
       const { contract, requirements, keep } = applied;
       return { ...state, contract, tasks: applied.tasks, requirements, keep, asks: [] };
@@ -173,6 +186,18 @@ export class StarterInbox {
     return askedQuestion(task.id, questions, at, words === undefined ? [] : [{ who: 'epic planner', text: words }]);
   }
 
+  /** One line of the epic's chat for an answer whose actions were refused: the same line a refused stored change leaves. */
+  private async refusedAnswer(runKey: string, taskId: string, errors: string[], at: string): Promise<void> {
+    await this.deps.chat?.appendEntry(runKey, {
+      key: `planner-change-refused-answer-${taskId}-${at}`,
+      role: 'planner',
+      kind: 'info',
+      state: 'taken',
+      at,
+      text: `Subtask ${taskId} asked for it: the change was not made: ${errors.join('; ')}`,
+    });
+  }
+
   /**
    * The planner's answer for a subtask, or its escalation, or null when it gave none. A subtask that holds a start the
    * door refused is not asked again: `held` says the epic sends that start first.
@@ -181,7 +206,7 @@ export class StarterInbox {
     ctx: StepContext,
     child: RunEntity,
     task: Subtask,
-    state: InboxState,
+    state: InboxState & { spent: readonly string[] },
   ): Promise<StarterAnswerResult | Escalated | 'held' | null> {
     const { subtasks } = this.deps;
     if (await subtasks.held(child)) return 'held';

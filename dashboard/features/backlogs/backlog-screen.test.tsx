@@ -79,9 +79,7 @@ function PanelProbe() {
   const { panel, close } = useSidePanel();
   return (
     <>
-      <output aria-label="Panel">
-        {panel === null ? 'closed' : `${panel.kind}:${panel.kind === 'planner' ? panel.backlog : ''}`}
-      </output>
+      <output aria-label="Panel">{panel === null ? 'closed' : panel.kind}</output>
       <button onClick={close}>Close the panel</button>
     </>
   );
@@ -183,15 +181,15 @@ describe('BacklogScreen', () => {
     const entries = window.history.length;
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
 
-    await vi.waitFor(() => expect(screen.getByLabelText('Panel')).toHaveTextContent('planner:swarmloop'));
-    expect(window.location.search).toContain('planner=swarmloop');
+    await vi.waitFor(() => expect(screen.getByLabelText('Panel')).toHaveTextContent('planner'));
+    expect(window.location.search).toContain('planner=');
     expect(window.history.length).toBe(entries);
   });
 
   it('does not open the panel again once the person closed it', async () => {
     vi.mocked(getBacklog).mockResolvedValue(backlogView({ tasks: [] }));
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
-    await vi.waitFor(() => expect(screen.getByLabelText('Panel')).toHaveTextContent('planner:swarmloop'));
+    await vi.waitFor(() => expect(screen.getByLabelText('Panel')).toHaveTextContent('planner'));
 
     await userEvent.click(screen.getByRole('button', { name: 'Close the panel' }));
     act(() => receive('connect'));

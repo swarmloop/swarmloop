@@ -1,11 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
 import { useBacklogs } from '../backlogs';
 import { useBacklogLastMessage, useSidePanel } from '../shell';
 
-const CHOSEN_KEY = 'swarmloop.planner.backlog';
 const OPENED_KEY = 'swarmloop.planner.opened';
 
 function read(key: string): string | null {
@@ -20,7 +18,7 @@ function write(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // A browser that keeps nothing still shows the planner; it only forgets the choice.
+    // A browser that keeps nothing still shows the planner; it only forgets when each backlog was last opened.
   }
 }
 
@@ -33,40 +31,14 @@ function readOpened(): Record<string, string> {
   }
 }
 
-/** Keeps the backlog the person chose last, so a screen of no backlog opens the planner on it. */
-export function rememberBacklog(name: string): void {
-  write(CHOSEN_KEY, name);
-}
-
 function laterOf(first: string | null, second: string | null): string | null {
   if (first === null || second === null) return first ?? second;
   return Date.parse(second) > Date.parse(first) ? second : first;
 }
 
 /**
- * The backlog the planner talks to: the open panel's own, else the one of the `/backlogs/<name>` route, else the last
- * chosen one that still exists, else the first. Once the list is loaded, a name it does not hold (a deleted backlog)
- * is skipped. Null when there is no backlog.
- */
-export function usePlannerTarget(): string | null {
-  const { panel } = useSidePanel();
-  const pathname = usePathname();
-  const { backlogs, loaded } = useBacklogs();
-  const names = backlogs.map((backlog) => backlog.name);
-  const holds = (name: string | null): name is string => name !== null && (!loaded || names.includes(name));
-  const opened = panel?.kind === 'planner' ? panel.backlog : null;
-  if (holds(opened)) return opened;
-  const routed = pathname.match(/^\/backlogs\/([^/]+)/)?.[1];
-  const routedName = routed ? decodeURIComponent(routed) : null;
-  if (holds(routedName)) return routedName;
-  const chosen = read(CHOSEN_KEY);
-  if (chosen !== null && names.includes(chosen)) return chosen;
-  return names[0] ?? null;
-}
-
-/**
  * Whether a backlog has a message newer than the last time the person opened the planner on it. The newest message
- * time comes from the backlog list, which the planner target already loads, and the `backlog` socket event raises it
+ * time comes from the backlog list, which the page already loads, and the `backlog` socket event raises it
  * live; neither reads the backlog page or its chat. While the panel is open on the backlog, what arrives counts as seen.
  * `markOpened` records the time of the newest message as seen. The last open is read in the same render as the name, so
  * the dot is never drawn against no last open or another backlog's.

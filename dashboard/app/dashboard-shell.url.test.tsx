@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,12 +10,21 @@ import {
   getRepositoryMain,
   listBacklogs,
 } from '../lib/endpoints/backlog-endpoints';
-import { getReadiness, getSession, listProjects, listRemote, listRuns } from '../lib/endpoints/endpoints';
+import {
+  getFlow,
+  getReadiness,
+  getSession,
+  getStep,
+  listProjects,
+  listRemote,
+  listRuns,
+} from '../lib/endpoints/endpoints';
 import { BacklogScreen } from '../features/backlogs';
+import { RunScreen } from '../features/run';
 import { backlogFiguresFor } from '../test/fixtures/backlog-figures-fixtures';
 import { backlogChatView, backlogView, summaryOf, task } from '../test/fixtures/backlog-fixtures';
 import type { RunSummary } from '@contract/api';
-import { runSummary as plainRunSummary } from '../test/fixtures/fixtures';
+import { flowView, runSummary as plainRunSummary } from '../test/fixtures/fixtures';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import { listRunsFrom } from '../test/fixtures/runs-page';
@@ -143,5 +152,80 @@ describe('The shell around the backlog page, with several view states in one URL
     await shown('Reports renamed');
     expect(screen.queryByRole('heading', { name: 'Reports', hidden: true })).not.toBeInTheDocument();
     expect(window.location.pathname + window.location.search).toBe(url);
+  });
+});
+
+describe('An old run address with the `in` word of another backlog', () => {
+  mediaWidth(1280);
+
+  /** The run column of the shell, which lists the selected backlog's active runs. */
+  const runColumn = () => within(screen.getByText(/^Active runs/).closest('.MuiDrawer-paper') as HTMLElement);
+
+  beforeEach(() => {
+    vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresFor(['b', 'billing']));
+    // The run's step read stays pending: these cases are about the header and the run column.
+    vi.mocked(getStep).mockReturnValue(new Promise<never>(() => undefined));
+  });
+
+  it('shows a run its own backlog in the header and the run column, takes the word out with no history entry, and Back returns', async () => {
+    vi.mocked(listRuns).mockImplementation(
+      listRunsFrom([
+        {
+          ...runSummary(),
+          key: 'run-1',
+          title: 'Run one',
+          backlog: { name: 'billing', milestone: 2 },
+          status: 'running',
+          state: 'working',
+        },
+      ]),
+    );
+    vi.mocked(getFlow).mockResolvedValue(
+      flowView({ key: 'run-1', title: 'Run one', backlog: { name: 'billing', milestone: 2 } }),
+    );
+    window.history.pushState(null, '', '/');
+    window.history.pushState(null, '', '/runs/run-1?in=b');
+    const entries = window.history.length;
+    renderShell(<RunScreen runKey="run-1" />);
+
+    expect(await screen.findByRole('button', { name: 'billing' })).toBeInTheDocument();
+    expect(await runColumn().findByText('Run one')).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(window.location.pathname).toBe('/runs/run-1');
+    expect(window.history.length).toBe(entries);
+
+    window.history.back();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+  });
+
+  it('shows a part the backlog of its epic in the header, and takes the word out', async () => {
+    vi.mocked(listRuns).mockImplementation(
+      listRunsFrom([
+        {
+          ...runSummary(),
+          key: 'run-1',
+          title: 'Run one',
+          backlog: { name: 'billing', milestone: 2 },
+          status: 'running',
+          state: 'working',
+        },
+      ]),
+    );
+    vi.mocked(getFlow).mockResolvedValue(
+      flowView({ key: 'part-1', title: 'Part one', parentKey: 'run-1', epicBacklog: 'billing' }),
+    );
+    window.history.pushState(null, '', '/');
+    window.history.pushState(null, '', '/runs/part-1?in=b');
+    const entries = window.history.length;
+    renderShell(<RunScreen runKey="part-1" />);
+
+    expect(await screen.findByRole('button', { name: 'billing' })).toBeInTheDocument();
+    expect(await runColumn().findByText('Run one')).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(window.location.pathname).toBe('/runs/part-1');
+    expect(window.history.length).toBe(entries);
+
+    window.history.back();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
 });

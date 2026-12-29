@@ -67,7 +67,12 @@ export class MergeLook {
     return this.unlooked(tasks, await this.stored(parent.key)).length > 0;
   }
 
-  async run(ctx: StepContext, tasks: Subtask[], contract: string, plan: EpicPlan): Promise<LookPass> {
+  async run(
+    ctx: StepContext,
+    tasks: Subtask[],
+    contract: string,
+    plan: EpicPlan & { spent: readonly string[] },
+  ): Promise<LookPass> {
     const { run, startedAt } = ctx.opened;
     const stored = await this.stored(run.key);
     const due = this.unlooked(tasks, stored);
@@ -84,7 +89,7 @@ export class MergeLook {
     for (const { task, child } of found) {
       const marks = child ? await this.deps.marks.subtaskMarks(child.key, task, names.get(child.key) ?? []) : [];
       if (marks.length > 0 || this.deps.config.env.EPIC_REPLAN_EVERY_MERGE) {
-        const state = { ...current, mechanisms: plan.mechanisms, asker: task.id, docs };
+        const state = { ...current, mechanisms: plan.mechanisms, asker: task.id, docs, spent: plan.spent };
         limits ??= await this.deps.conversation?.limits(run);
         const visited = await this.visit(ctx, { task, child, marks, limits }, state);
         if (visited instanceof StartRefused) {

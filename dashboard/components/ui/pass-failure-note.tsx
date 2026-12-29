@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
-import { when } from '../../../lib/format/format';
+import { when } from '../../lib/format/format';
 import type { LastPassFailure } from '@contract/views/run-summary';
 
 const MONO = 'var(--font-mono)';

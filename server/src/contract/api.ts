@@ -116,6 +116,8 @@ export interface FlowView {
   parentKey?: string;
   /** Set on a run a backlog task holds: the backlog and its milestone. */
   backlog?: RunBacklog;
+  /** Set on a part only: the name of its epic's backlog. */
+  epicBacklog?: string;
   /** Set on a done subtask the parent has not merged yet: what the merge waits for, when it waits for something. */
   mergeWait?: string;
   /** Who started the run. Missing for an old run with no starter. */

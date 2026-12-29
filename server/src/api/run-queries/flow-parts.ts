@@ -94,6 +94,7 @@ export const PART_SOURCES: Record<FlowPartName, PartSources> = {
       'parentKey',
       'mergeWait',
       'backlog',
+      'epicBacklog',
       'dependsOn',
       'neededBy',
       'startedBy',

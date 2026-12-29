@@ -4,6 +4,8 @@ import type { Clock } from '../../../core/clock';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { FlowRepository } from '../../../history/documents/flow.repository';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
+import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import {
   readyTasks,
   settled,
@@ -21,7 +23,15 @@ import type { OwnEdits, SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { refusedRoute } from '../../shared/agent-start/start-refused';
 import { questionTask, withoutSkipped } from '../../shared/subtasks/subtask-question-line';
 import { skippedByEpic } from '../../shared/subtasks/subtask-skip-reason';
-import { mergedOf, moveNote, neverLaunched, neverStarted, taskStatusOf } from '../../shared/subtasks/subtask-status';
+import {
+  endedTaskIds,
+  mergedOf,
+  moveNote,
+  neverLaunched,
+  neverStarted,
+  taskStatusOf,
+  type PartLine,
+} from '../../shared/subtasks/subtask-status';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -36,6 +46,7 @@ import type { RepositoryDocs } from '../../shared/subtasks/repository-docs';
 import { SplitRoute } from './route';
 import type { InboxPass, StarterInbox } from '../asking/starter-inbox';
 import { gapOf, gapReturn, takeGap } from '../returns/review-gaps';
+import { closeDropped } from './dropped';
 
 export const NO_CI_NOTE = 'no CI on the feature branch';
 
@@ -44,6 +55,21 @@ function newlySkipped(stored: Subtask[], next: Subtask[]): Subtask[] {
   return next.filter(
     (task) => task.status === 'skipped' && stored.find((item) => item.id === task.id)?.status !== 'skipped',
   );
+}
+
+/** The list `next` with each stored task it no longer holds added as skipped, so no line of a dropped task is written back. */
+function withDropped(stored: Subtask[], next: Subtask[]): Subtask[] {
+  const gone = stored.filter((task) => !next.some((item) => item.id === task.id));
+  return [...next, ...gone.map((task): Subtask => ({ ...task, status: 'skipped' }))];
+}
+
+/** The output of an artifact whose value a pass changed from the stored one; none when it did not change. */
+function changedOutput(
+  artifact: StepResult['outputs'][number]['artifact'],
+  value: StepResult['outputs'][number]['value'],
+  stored: StepResult['outputs'][number]['value'],
+): StepResult['outputs'] {
+  return JSON.stringify(value) === JSON.stringify(stored) ? [] : [{ artifact, value }];
 }
 
 /** What a pass says of a conflict of the own edits that waits in the worktree while a task is open. */
@@ -64,6 +90,8 @@ interface SplitPassDeps {
   places: EpicPlaces;
   flows: FlowRepository;
   visits: VisitRepository;
+  runs: RunRepository;
+  chat?: PlanChatStore;
 }
 
 /** One scheduling pass of a split run's implement: answers, merges, starts what is ready and says what the parent waits for. */
@@ -78,11 +106,14 @@ export class SplitPass {
 
   async run(subtasks: Subtask[], ctx: StepContext): Promise<StepResult> {
     const { run, startedAt } = ctx.opened;
+    // The part lines the step read for this start, so the pass reads none of them again.
+    const lines = ctx.options.subtaskLines ?? (await this.deps.runs.childLines(run));
     // Every task settled: the agent resolves a conflict of the parent's own edits, so it is parked for the agent.
     const view = await settledView(this.deps.subtasks, run, withStatuses(subtasks));
     const own = await this.deps.subtasks.commitOwnEdits(run, view !== null);
     if (own.conflict && view) {
       await this.closeSkipped(run, newlySkipped(withStatuses(subtasks), view));
+      await closeDropped(this.deps, run, view, await this.deps.runs.runsOfLines(lines));
       return handOver(ctx, view, { ...own, conflict: own.conflict }, subtasks);
     }
     const stored = withStatuses(subtasks);
@@ -97,25 +128,29 @@ export class SplitPass {
     const answers = (await ctx.reread(ARTIFACTS.answers)) ?? '';
     const delivered = await this.questions.deliver(run, read, asked, answers, startedAt, stored);
     const held = this.questions.pending(delivered.body, answers);
-    const answered = await this.deps.inbox.take(ctx, stored, delivered.contract, held);
-    const gapped = await this.gaps(ctx, answered);
+    const answered = await this.deps.inbox.take(ctx, stored, delivered.contract, held, lines);
+    const gapped = await this.gaps(ctx, answered, lines);
     const needed = await this.deps.needs.run(ctx.opened, gapped.tasks, gapped.contract, held);
     const followed = await this.refresh(run, needed.tasks);
     const { tasks: merged, refusal, unfetched, unmoved: mergeNote } = await this.deps.merges.run(run, followed.tasks);
     // A conflict of the own edits waits in the worktree, uncommitted, while a task is open: the pass goes on as with none.
     const unmoved = [followed.unmoved, mergeNote, ownConflictNote(own)].filter(Boolean).join('; ') || null;
     const { stored: planRead } = gapped;
+    // The ids that ended by this pass too: a part whose task the answers dropped is closed below, and its id is not reused.
+    const spent = endedTaskIds(lines, gapped.tasks);
     const looked = await this.deps.look.run(ctx, merged, needed.contract, {
       requirements: gapped.requirements,
       keep: gapped.keep,
       mechanisms: planRead.mechanisms,
+      spent,
     });
     // A refused look holds the dependents back: they start after the planner has seen the merge.
     const starting = looked.refused ? await this.hold(run, looked.tasks) : await this.start(run, looked.tasks);
     const tasks = await this.explain(run, starting.tasks, starting.held);
     await this.closeSkipped(run, newlySkipped(stored, tasks));
-    const carried = withoutSkipped(openQuestions(delivered.body, []), tasks);
-    const asks = [...gapped.asks, ...needed.asks].filter((ask) => withoutSkipped([ask.question], tasks).length > 0);
+    const listed = withDropped(stored, tasks);
+    const carried = withoutSkipped(openQuestions(delivered.body, []), listed);
+    const asks = [...gapped.asks, ...needed.asks].filter((ask) => withoutSkipped([ask.question], listed).length > 0);
     const storedParts = (await ctx.reread(ARTIFACTS.questionParts)) ?? [];
     const placed = await this.person(
       run,
@@ -128,9 +163,12 @@ export class SplitPass {
       { contract: looked.contract, at: startedAt },
     );
     const open = placed.lines;
+    // The sweep's rows are read after the person's asks, so a part the pass answered or re-waited is read as it now stands.
+    const partRuns = await this.deps.runs.runsOfLines(lines);
+    await closeDropped(this.deps, run, tasks, partRuns);
     // A question asked in this pass holds the part that asked now, not at a later pass.
     const newlyAsked = open.filter((line) => !carried.includes(line)).flatMap((line) => questionTask(line) ?? []);
-    await this.deps.subtasks.holdAsked(run, newlyAsked);
+    await this.deps.subtasks.holdAsked(run, newlyAsked, partRuns);
     // Only the epic's own questions stop its pass: a part's question holds the part that asked.
     const ownOpen = withoutPartQuestions(open, placed.parts, askerOf(run, run.currentStep));
     const questions = renderQuestions(open);
@@ -141,16 +179,12 @@ export class SplitPass {
     await this.deps.subtasks.recordRevisions(run, kept.changes, startedAt);
     const outputs: StepResult['outputs'] = [
       ...(JSON.stringify(tasks) === before ? [] : [{ artifact: ARTIFACTS.subtasks, value: tasks }]),
-      ...(JSON.stringify(looked.requirements) === JSON.stringify(planRead.requirements)
-        ? []
-        : [{ artifact: ARTIFACTS.requirementList, value: looked.requirements }]),
+      ...changedOutput(ARTIFACTS.requirementList, looked.requirements, planRead.requirements),
       ...kept.outputs,
-      ...(placed.contract === read ? [] : [{ artifact: ARTIFACTS.contract, value: placed.contract }]),
+      ...changedOutput(ARTIFACTS.contract, placed.contract, read),
       ...(looked.looks === null ? [] : [{ artifact: ARTIFACTS.mergeLook, value: looked.looks }]),
-      ...(questions === asked ? [] : [{ artifact: ARTIFACTS.subtaskQuestions, value: questions }]),
-      ...(JSON.stringify(parts) === JSON.stringify(storedParts)
-        ? []
-        : [{ artifact: ARTIFACTS.questionParts, value: parts }]),
+      ...changedOutput(ARTIFACTS.subtaskQuestions, questions, asked),
+      ...changedOutput(ARTIFACTS.questionParts, parts, storedParts),
       ...taken,
     ];
     // The last task merged in this pass: the conflict is parked now, so the epic goes to implement and not to checks.
@@ -228,7 +262,7 @@ export class SplitPass {
    * Once every task is settled, a final review that marks requirements partial or missing becomes a task of the list,
    * and the review is taken, so the parent's own implement does not get it.
    */
-  private async gaps(ctx: StepContext, answered: InboxPass): Promise<InboxPass> {
+  private async gaps(ctx: StepContext, answered: InboxPass, parts: readonly PartLine[]): Promise<InboxPass> {
     const { run, startedAt } = ctx.opened;
     const stored = answered.taken ?? (JSON.parse((await ctx.reread(ARTIFACTS.starterTaken)) || '[]') as string[]);
     const gap = answered.tasks.every(settled)
@@ -242,6 +276,7 @@ export class SplitPass {
         requirements: answered.requirements,
         keep: answered.keep,
         docs: await this.deps.docs.ofRun(run.key),
+        spent: endedTaskIds(parts, answered.tasks),
       },
       gap,
       stored,

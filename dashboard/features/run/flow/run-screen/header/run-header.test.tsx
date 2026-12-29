@@ -7,7 +7,7 @@ import type { StateReason } from '@contract/states/run-state';
 import { flowView, READY_TO_MERGE, runSummary } from '../../../../../test/fixtures/fixtures';
 import { mediaWidth } from '../../../../../test/environment/viewport';
 import { passFailure } from '../../../../../test/fixtures/pass-failure';
-import { runWord } from '../../../status/word';
+import { runWord } from '../../../../../components/ui/run-word';
 import { RunHeader } from './run-header';
 
 const NOT_STARTED: StateReason = { code: 'NOT_STARTED', message: 'It has not started.' };

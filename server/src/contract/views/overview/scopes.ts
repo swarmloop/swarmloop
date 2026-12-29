@@ -81,15 +81,11 @@ export interface OverviewMilestonePick {
 /** What the state chip says: nothing waits, runs wait for a person, or a readiness item or task is blocked. */
 export type OverviewState = { kind: 'moving' } | { kind: 'waits'; count: number } | { kind: 'blocked'; why: string };
 
-/** The latest main event of each repository of the scope's backlogs. */
+/** The main state of the scope's backlogs: their repositories and the ones whose latest main event is red. */
 export interface OverviewMain {
   repositories: number;
   /** The repositories whose latest main event is main-red. */
   red: string[];
-  /** The repositories whose latest main event is main-green. */
-  green: number;
-  /** The repositories with no main event yet. */
-  unchecked: number;
 }
 
 /** One run of Working now: a task with its steps, or an epic with its subtasks. */
