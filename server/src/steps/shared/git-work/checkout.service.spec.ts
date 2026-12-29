@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../../config/env/env';
@@ -147,6 +147,29 @@ describe('CheckoutService.ensureDetached', () => {
 
     expect(readFileSync(join(worktree, 'scratch.txt'), 'utf8')).toBe('installed\n');
     expect(git(worktree, ['rev-parse', 'HEAD'])).toBe(before);
+  });
+
+  it('discards the throwaway changes of a copy that stood read only once it is written again, and keeps ignored files', async () => {
+    const { checkouts, checkout, stored, root } = service(['api']);
+    const api = copyMainWithOrigin(checkouts, 'api');
+    stored.set('api', git(api.clone, ['remote', 'get-url', 'origin']));
+    moveMain(api.clone, 'tracked.ts');
+    await checkout.ensureDetached(run, ['api'], null, false);
+    const worktree = join(root, 'worktrees', 'PROJ-1', 'api');
+    writeFileSync(join(worktree, 'tracked.ts'), 'edited\n');
+    writeFileSync(join(worktree, 'scratch.txt'), 'installed\n');
+    appendFileSync(join(api.clone, '.git', 'info', 'exclude'), 'ignored.log\n');
+    writeFileSync(join(worktree, 'ignored.log'), 'kept\n');
+    moveMain(api.clone, 'next.ts');
+
+    const written = service();
+    written.stored.set('api', git(api.clone, ['remote', 'get-url', 'origin']));
+    await written.checkout.ensureDetached(run, ['api'], null, false);
+
+    expect(readFileSync(join(worktree, 'tracked.ts'), 'utf8')).toBe('x\n');
+    expect(existsSync(join(worktree, 'scratch.txt'))).toBe(false);
+    expect(readFileSync(join(worktree, 'ignored.log'), 'utf8')).toBe('kept\n');
+    expect(git(worktree, ['rev-parse', 'HEAD'])).toBe(git(api.clone, ['rev-parse', 'main']));
   });
 
   it('still refuses a dirty written copy whose base moved', async () => {

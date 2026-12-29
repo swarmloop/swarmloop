@@ -11,6 +11,7 @@ import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { git, GIT_LIMITS, gitDetail } from '../../../git/git';
 import { storedBase } from '../../../git/rebase';
 import { git as quietGit } from '../../../git/worktree-tree';
+import { withWorktree } from '../../../git/worktree-lock';
 import { assertRepoAllowed, CHECKOUT_NAME, resolveCheckoutPath } from '../../../config/agents/checkout-path';
 import { CheckoutRepository } from '../../../history/accounts/checkout.repository';
 import { StepKernel } from '../../step-kernel';
@@ -55,7 +56,7 @@ export class CheckoutService {
 
   /**
    * Puts the worktree of a repository on its stored base. A `scratch` (read-only) copy starts from main, whatever the
-   * prompt names, and a dirty one is left as it is.
+   * prompt names, and a dirty one is left as it is. A written copy that stood read only is discarded first.
    */
   async prepareCheckout(
     key: string,
@@ -90,9 +91,15 @@ export class CheckoutService {
       await this.settle(key, located, worktree, scratch);
       return located;
     }
+    if (!scratch) {
+      await this.recordScratch(worktree, false);
+    }
     if (ref !== 'HEAD') {
       await this.align(located, worktree, ref, scratch);
-      await this.settle(key, located, worktree, scratch);
+      await this.recordTip(key, located.name, worktree);
+      if (scratch) {
+        await this.recordScratch(worktree, true);
+      }
     }
     return located;
   }
@@ -134,7 +141,7 @@ export class CheckoutService {
   }
 
   /** The base tip the run stands on: what its own change is measured from until its first move. */
-  private async recordTip(key: string, name: string, worktree: string): Promise<void> {
+  async recordTip(key: string, name: string, worktree: string): Promise<void> {
     // Bookkeeping, not a step of the run: it records no command in the trace.
     const tip = (await quietGit(worktree, ['rev-parse', 'HEAD'])).trim();
     await this.kernel.runs.recordBaseTips(key, { [name]: tip });
@@ -153,16 +160,46 @@ export class CheckoutService {
 
   /**
    * Records on a copy whether it stands as read only: the guard puts it back on the run's branch only when the record
-   * says it stood read only. A copy that is written again loses the record.
+   * says it stood read only. A copy that is written again is discarded first, then loses the record.
    */
   async recordScratch(worktree: string, scratch: boolean): Promise<void> {
-    const gitDir = (await quietGit(worktree, ['rev-parse', '--absolute-git-dir'])).trim();
-    const record = join(gitDir, SCRATCH_RECORD);
+    const record = await this.recordPath(worktree);
     if (scratch) {
       writeFileSync(record, '');
-    } else {
-      rmSync(record, { force: true });
+      return;
     }
+    await this.discard(worktree, record);
+    rmSync(record, { force: true });
+  }
+
+  /**
+   * The one way a copy leaves read only for a branch: a copy swarmloop recorded as read only, and that is detached, loses
+   * its throwaway changes, then `switchTo` puts it on the branch, and only then the record goes. Ignored files stay. A
+   * switch that fails keeps the record, so the guard retries it. A copy without the record is never touched.
+   */
+  async leaveScratch(worktree: string, switchTo: () => Promise<void>): Promise<void> {
+    const record = await this.recordPath(worktree);
+    await this.discard(worktree, record);
+    await switchTo();
+    rmSync(record, { force: true });
+  }
+
+  private async discard(worktree: string, record: string): Promise<void> {
+    if (!existsSync(record)) {
+      return;
+    }
+    await withWorktree(worktree, async () => {
+      if ((await quietGit(worktree, ['branch', '--show-current'])).trim() !== '') {
+        return;
+      }
+      await git(['-C', worktree, 'reset', '--hard'], undefined, { timeoutMs: GIT_LIMITS.worktree });
+      await git(['-C', worktree, 'clean', '-fd'], undefined, { timeoutMs: GIT_LIMITS.worktree });
+    });
+  }
+
+  private async recordPath(worktree: string): Promise<string> {
+    const gitDir = (await quietGit(worktree, ['rev-parse', '--absolute-git-dir'])).trim();
+    return join(gitDir, SCRATCH_RECORD);
   }
 
   async classified(checkout: { name: string; path: string }): Promise<CodeHostName | null> {
