@@ -24,7 +24,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { FlakyTestEntity } from '../../history/stats/flaky-test.entity';
 import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
-import { git } from '../implement/implement.step.spec-helpers';
+import { changeFingerprint } from '../../git/change-fingerprint';
+import { featureTree, git } from '../implement/implement.step.spec-helpers';
 import { booted, failure } from './checks.step.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { seedBacklogTask } from '../shared/questions/question-holds.spec-helpers';
@@ -109,6 +110,59 @@ describe('checks step', () => {
         expect(run?.currentStep).toBe('code-review');
         expect(run?.attemptsChecks).toBe(0);
         expect(await app.get(DocumentRepository).latestBody('PROJ-211', 'flaky')).toBe('flaky: e2e');
+      } finally {
+        await app.close();
+      }
+    });
+  });
+
+  describe('a read-only repository of the run', () => {
+    /** A booted run of `billing-api` and `legacy`, where `legacy` is read only and has an edit of its own. */
+    async function withReadOnly(key: string) {
+      const made = await booted(key);
+      const billingTree = join(made.root, 'worktrees', key, 'billing-api');
+      const legacyTree = featureTree(made.root, key, 'legacy');
+      await made.app
+        .get(DocumentRepository)
+        .putDocument((await made.runs.findRun(key))!, 'repos', 'billing-api\nlegacy\n');
+      await made.app.get(CheckoutRepository).saveCheckout('billing-api', '', 'git@example.com:acme/billing-api.git');
+      await made.app.get(CheckoutRepository).saveCheckout('legacy', '', 'git@example.com:acme/legacy.git');
+      jest.spyOn(made.app.get(BacklogRepository), 'readOnlyOfRun').mockResolvedValue(['legacy']);
+      writeFileSync(join(legacyTree, 'README'), 'edited in the copy\n');
+      return { ...made, billingTree, legacyTree };
+    }
+
+    it('runs no command of it, checks only the written repository, and moves on', async () => {
+      const { app, runs, billingTree, legacyTree } = await withReadOnly('PROJ-230');
+      try {
+        const check = jest.spyOn(app.get(EnvironmentService), 'check').mockImplementation(async (place) => {
+          if (place.mounts.some((mount) => mount.hostPath === legacyTree)) throw new RequiredCheckFailed(failure);
+          return { passed: 1, total: 1, flaky: [] };
+        });
+        await app.get(PipelineService).step('checks', 'PROJ-230');
+        const run = (await runs.findRun('PROJ-230'))!;
+        expect(run.currentStep).toBe('code-review');
+        expect(check.mock.calls[0][0].mounts.map((mount) => mount.hostPath)).toEqual([billingTree]);
+        const checked = await app.get(VisitRepository).latestChecked(run.id);
+        expect(Object.keys(checked ?? {})).toEqual(['acme/billing-api']);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('keeps its edits out of the return tree', async () => {
+      const { app, runs, billingTree } = await withReadOnly('PROJ-231');
+      try {
+        jest.spyOn(app.get(EnvironmentService), 'check').mockImplementation(async (place) => {
+          if (place.mounts.some((mount) => mount.hostPath === billingTree)) throw new RequiredCheckFailed(failure);
+          return { passed: 1, total: 1, flaky: [] };
+        });
+        await app.get(PipelineService).step('checks', 'PROJ-231');
+        const run = (await runs.findRun('PROJ-231'))!;
+        expect(run.currentStep).toBe('implement');
+        expect(await app.get(DocumentRepository).latestBody('PROJ-231', 'checks_tree')).toBe(
+          await changeFingerprint(billingTree),
+        );
       } finally {
         await app.close();
       }
