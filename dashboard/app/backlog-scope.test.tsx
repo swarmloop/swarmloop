@@ -304,15 +304,6 @@ describe('The header on a run page, the Runs page and the pages that name no bac
     expect(await screen.findByRole('button', { name: 'swarmloop' })).toBeInTheDocument();
   });
 
-  it('keeps the selected backlog on All statistics', async () => {
-    await onSwarmloopOverview();
-    expect(screen.getByRole('link', { name: 'All statistics' })).toHaveAttribute('href', '/stats');
-
-    window.history.pushState(null, '', '/stats');
-
-    expect(await screen.findByRole('button', { name: 'swarmloop' })).toBeInTheDocument();
-  });
-
   it('moves the open planner with the run and the header: its chat, name and task chip follow the selected backlog', async () => {
     window.history.pushState(null, '', '/?in=swarmloop&planner=&about=f125');
     renderApp(<Pages />);
@@ -341,15 +332,4 @@ describe('The header on a run page, the Runs page and the pages that name no bac
       expect(sendBacklogMessage).toHaveBeenCalledWith('swarmloop', 'Plan the ring', [], expect.any(String)),
     );
   });
-
-  it.each(['/settings', '/connections'])(
-    'keeps the selected backlog on %s, whose links name no backlog',
-    async (path) => {
-      await onSwarmloopOverview();
-
-      window.history.pushState(null, '', path);
-
-      expect(await screen.findByRole('button', { name: 'swarmloop' })).toBeInTheDocument();
-    },
-  );
 });

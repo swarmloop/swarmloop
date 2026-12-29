@@ -73,6 +73,21 @@ describe('planner changes', () => {
     expect(folded.state.tasks.map((item) => item.id)).toEqual(['a', 'b', 'c']);
   });
 
+  it('keeps the id a stored change dropped spent for the changes after it', () => {
+    const changes = [
+      change('m1', { decision: 'drop b', dropTask: [{ id: 'b', reason: 'not needed' }] }),
+      change('m2', { decision: 'add b again', addTask: [added('b')] }),
+    ];
+
+    const folded = withPending({ ...state, tasks: [task('a', ['R1']), task('b')] }, changes, [], AT);
+
+    expect(folded.taken.map((item) => item.applied.errors)).toEqual([
+      [],
+      ['b belongs to a part that has ended: give the new task another id'],
+    ]);
+    expect(folded.state.tasks.map((item) => item.id)).toEqual(['a']);
+  });
+
   it('skips the taken changes and leaves the decision of a refused one', () => {
     const changes = [
       change('m1', { decision: 'add b', addTask: [added('b')] }),

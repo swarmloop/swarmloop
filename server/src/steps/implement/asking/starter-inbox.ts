@@ -31,6 +31,8 @@ interface Report {
 export interface InboxPass extends EpicPlan {
   contract: string;
   tasks: Subtask[];
+  /** The ended task ids: the parts that ended as the pass read them, and the ids the answers of this pass dropped. */
+  spent: readonly string[];
   asks: StoredQuestion[];
   /** The reports and changes taken so far, or null when this pass took none. */
   taken: string[] | null;
@@ -70,8 +72,8 @@ export class StarterInbox {
     const reported = await this.reports(run, tasks, contract, startedAt);
     const stored = await readEpicPlan(this.deps.reader, run.key);
     const spent = endedTaskIds(parts, tasks);
-    const changed = await this.changes(ctx, { tasks, contract: reported.contract, ...stored }, reported.stored, spent);
-    const answered = await this.answer(ctx, changed.state, waiting, parts);
+    const changed = await this.changes(ctx, { tasks, contract: reported.contract, ...stored, spent }, reported.stored);
+    const answered = await this.answer(ctx, changed.state, waiting);
     const keys = [...(reported.taken ?? reported.stored), ...changed.keys];
     return { ...answered, stored, taken: keys.length === reported.stored.length ? null : keys };
   }
@@ -92,12 +94,11 @@ export class StarterInbox {
     ctx: StepContext,
     state: InboxState,
     taken: string[],
-    spent: readonly string[],
   ): Promise<{ state: InboxState; keys: string[] }> {
     const { run, startedAt } = ctx.opened;
     const pending = untaken(await readPlannerChanges(this.deps.reader, run.key), taken);
     if (pending.length === 0) return { state, keys: [] };
-    const start = { ...state, asker: 'planner', docs: await this.deps.docs.ofRun(run.key), spent };
+    const start = { ...state, asker: 'planner', docs: await this.deps.docs.ofRun(run.key) };
     const folded = withPending(start, pending, taken, startedAt);
     for (const { change, applied } of folded.taken) {
       await this.deps.subtasks.recordRevisions(run, applied.changes, startedAt);
@@ -113,7 +114,7 @@ export class StarterInbox {
     }
     const { contract, tasks, requirements, keep, mechanisms } = folded.state;
     return {
-      state: { contract, tasks, requirements, keep, mechanisms },
+      state: { contract, tasks, requirements, keep, mechanisms, spent: folded.state.spent },
       keys: folded.taken.map((item) => item.change.key),
     };
   }
@@ -154,27 +155,25 @@ export class StarterInbox {
     ctx: StepContext,
     state: InboxState,
     waiting: string[],
-    parts: readonly PartLine[],
   ): Promise<Omit<InboxPass, 'taken' | 'stored'>> {
     const { run, startedAt } = ctx.opened;
     const { tasks } = state;
-    const spent = endedTaskIds(parts, tasks);
     const idle = { ...state, asks: [] };
     for (const task of tasks.filter((item) => !settled(item) && !waiting.includes(item.id))) {
       const child = await this.deps.subtasks.find(run, task.id);
       if (!child || (await this.deps.subtasks.needsOf(child)).length > 0) continue;
       if (!(await this.deps.subtasks.asking(child))) continue;
-      const answer = await this.asked(ctx, child, task, { ...state, spent });
+      const answer = await this.asked(ctx, child, task, state);
       if (answer === 'held') return idle;
       if (answer === null || isEscalated(answer)) {
         return { ...idle, asks: [await this.held(child, task, startedAt, answer?.escalate)] };
       }
-      const given: StarterState = { ...state, spent, asker: task.id, docs: await this.deps.docs.ofRun(run.key) };
+      const given: StarterState = { ...state, asker: task.id, docs: await this.deps.docs.ofRun(run.key) };
       const applied = applyStarterAnswer(given, answer, startedAt);
       if (applied.errors.length > 0) await this.refusedAnswer(run.key, task.id, applied.errors, startedAt);
       await this.deps.subtasks.recordRevisions(run, applied.changes, startedAt);
-      const { contract, requirements, keep } = applied;
-      return { ...state, contract, tasks: applied.tasks, requirements, keep, asks: [] };
+      const { contract, requirements, keep, spent } = applied;
+      return { ...state, contract, tasks: applied.tasks, requirements, keep, spent, asks: [] };
     }
     return idle;
   }
@@ -206,7 +205,7 @@ export class StarterInbox {
     ctx: StepContext,
     child: RunEntity,
     task: Subtask,
-    state: InboxState & { spent: readonly string[] },
+    state: InboxState,
   ): Promise<StarterAnswerResult | Escalated | 'held' | null> {
     const { subtasks } = this.deps;
     if (await subtasks.held(child)) return 'held';

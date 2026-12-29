@@ -1,5 +1,4 @@
 import type { RunRow } from '../../../history/runs/reads/listed-runs';
-import type { RunRepository } from '../../../history/runs/run.repository';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { storedState } from '../../../history/run-state';
 import { parseSubtasks, SUBTASKS_KIND, type Subtask } from '../../../contract/steps/subtask';
@@ -43,12 +42,11 @@ export function mergeWaits(
   return waits;
 }
 
-/** The parent link of a subtask, with what its merge waits for. Empty for a run with no parent. */
+/** The parent link of a subtask, with what its merge waits for, from the parent row the caller read. Empty for a run with no parent. */
 export async function parentOf(
-  runs: RunRepository,
   documents: DocumentRepository,
   run: RunRow,
+  parent: Pick<RunRow, 'key'> | null,
 ): Promise<{ parentKey?: string; mergeWait?: string }> {
-  const parent = typeof run.parentRunId === 'number' ? await runs.findById(run.parentRunId) : null;
   return parent ? { parentKey: parent.key, ...(await mergeWait(documents, run, parent.key)) } : {};
 }

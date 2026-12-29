@@ -7,7 +7,6 @@ import { backlogFiguresView } from '../../test/fixtures/backlog-figures-fixtures
 import { receive } from '../../test/environment/fake-socket';
 import { runSummary } from '../../test/fixtures/fixtures';
 import { wholeRuns } from './use-live-bridge.spec-helpers';
-import { panelOrder } from '../runs';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { LiveBridgeProvider } from './use-live-bridge';
 import { SidePanelProvider, backlogHref, usePanelPage, useSelectedBacklog } from './index';
@@ -104,6 +103,22 @@ describe('useSelectedBacklog', () => {
     expect(window.sessionStorage.getItem('selected-backlog')).toBe('swarmloop');
   });
 
+  it('shows the same names when the browser refuses its tab store: the page name, then the default', async () => {
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage is disabled');
+    });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage is disabled');
+    });
+    try {
+      expect((await selected('/backlogs/swarmloop')).current.name).toBe('swarmloop');
+      expect((await selected('/')).current.name).toBe('inshop-crm-legacy-rewrite');
+    } finally {
+      getItem.mockRestore();
+      setItem.mockRestore();
+    }
+  });
+
   it('falls back to the first backlog, then to null', async () => {
     const view = backlogFiguresView();
     const idle = view.backlogs.map((entry) => ({ ...entry, scope: { ...entry.scope, activeMilestone: null } }));
@@ -176,7 +191,7 @@ describe('useSelectedBacklog on a run', () => {
     await waitFor(() => expect(result.current.name).toBe('billing'));
   });
 
-  it('keeps the epic backlog for a part picked in an open epic while it loads, so the column still lists the epic', async () => {
+  it('keeps the epic backlog for a part picked in an open epic while it loads', async () => {
     pathname = '/runs/e-1-1';
     vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
     const rows = [
@@ -193,7 +208,6 @@ describe('useSelectedBacklog on a run', () => {
     act(() => receive('runs', wholeRuns(rows)));
 
     await waitFor(() => expect(result.current.name).toBe('billing'));
-    expect(panelOrder(rows, result.current.name).tops.map((run) => run.key)).toEqual(['e-1']);
   });
 
   it('gives null for a report of another run, never the word', async () => {

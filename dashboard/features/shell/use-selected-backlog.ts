@@ -110,6 +110,24 @@ function pageOrWordName(
   return word ?? defaultBacklog(backlogs);
 }
 
+/** The backlog selected before in this tab; null when the browser keeps nothing. */
+function readRemembered(): string | null {
+  try {
+    return window.sessionStorage.getItem(REMEMBERED);
+  } catch {
+    return null;
+  }
+}
+
+/** Remembers the selected backlog for this tab; a browser that keeps nothing forgets it and the default answers. */
+function writeRemembered(name: string): void {
+  try {
+    window.sessionStorage.setItem(REMEMBERED, name);
+  } catch {
+    // A browser that keeps nothing forgets the backlog selected before; the default answers then.
+  }
+}
+
 /** A run's page picks another backlog by the Overview, which the run does not belong to; the same name does nothing. */
 function pickOnRun(
   picked: string,
@@ -151,14 +169,14 @@ export function useSelectedBacklog(): SelectedBacklog {
   const activeRows = useActiveList().runs;
   const router = useRouter();
   const backlogs = figures?.backlogs ?? [];
-  const remembered = figures === null ? null : window.sessionStorage.getItem(REMEMBERED);
+  const remembered = figures === null ? null : readRemembered();
   const runKey = runKeyInPath(pathname);
   const name =
     runKey === null
       ? pageOrWordName(pathname, words, figures, remembered)
       : runName(runKey, page, figures, remembered, runBacklog(runKey, activeRows));
   useEffect(() => {
-    if (figures !== null && name !== null) window.sessionStorage.setItem(REMEMBERED, name);
+    if (figures !== null && name !== null) writeRemembered(name);
   }, [figures, name]);
   return {
     name,
