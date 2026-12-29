@@ -216,14 +216,20 @@ describe('RunNames.title', () => {
 describe('RunNames.rename', () => {
   it('changes the stored line of one repository', async () => {
     const { service, bodies } = names({ branch_names: 'api one\nweb two\n' });
-    await service.rename(run, 'api', 'new-name', ['api']);
+    await service.rename(run, 'api', 'new-name');
     expect(bodies[ARTIFACTS.branchNames.kind]).toBe('api new-name\nweb two\n');
   });
 
   it('changes every line of the shared name of a split run', async () => {
     const { service, bodies } = names({ branch_names: 'api shared\nweb shared\n' });
-    await service.rename(run, 'api', 'new-name', ['api', 'web']);
+    await service.rename(run, 'api', 'new-name');
     expect(bodies[ARTIFACTS.branchNames.kind]).toBe('api new-name\nweb new-name\n');
+  });
+
+  it('changes the shared line of a repository listed before the renamed one', async () => {
+    const { service, bodies } = names({ branch_names: 'legacy shared\napi shared\n' });
+    await service.rename(run, 'api', 'new-name');
+    expect(bodies[ARTIFACTS.branchNames.kind]).toBe('legacy new-name\napi new-name\n');
   });
 });
 

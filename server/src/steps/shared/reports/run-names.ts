@@ -147,12 +147,15 @@ export class RunNames {
     return this.messagesOf(run, repos, pushed ? followUp(words) : words.change, words.summary);
   }
 
-  /** Makes `name` the stored branch of the repository, and of the repositories of `reach` that shared its old name. */
-  async rename(run: RunEntity, repo: string, name: string, reach: string[]): Promise<void> {
+  /**
+   * Makes `name` the stored branch of the repository, and of every repository that shared its old name, read-only ones
+   * included: a stored line is not a git write, and the run reads its first line as the branch of the whole split run.
+   */
+  async rename(run: RunEntity, repo: string, name: string): Promise<void> {
     const lines = parseBranchNames(await this.kernel.documents.latestBody(run.key, ARTIFACTS.branchNames.kind));
     const old = lines.get(repo);
     for (const [other, branch] of lines) {
-      if (other === repo || (branch === old && reach.includes(other))) {
+      if (other === repo || branch === old) {
         lines.set(other, name);
       }
     }

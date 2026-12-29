@@ -28,7 +28,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   It ends in the held stop of a refused push, whose words name the cause, the commit, its address and what a person can do.
   Each code host adapter tells the two refusals apart in its own words.
   A read-only repository is never committed, pushed or rebased.
-  `RebasedPublisher.pushRef` refuses it, and neither the stamp nor the comparison of the pipeline ref reads it.
+  `RebasedPublisher.pushRef` refuses it.
+  No gate fingerprint reads a read-only repository: neither the stamp nor the comparison of the pipeline ref, nor the review report, reads it.
 - **Merge request.**
   The server opens or updates it from the repository's template, with the report in its body between markers, and keeps the report current.
 - **CI.**

@@ -4,7 +4,7 @@ import { join } from 'path';
 import { featureWorktree } from '../../../testing/runs.spec-helpers';
 import type { StepContext } from '../../step-core';
 import type { RepositoryAccess } from '../../shared/git-work/repository-access';
-import { worktreesFingerprint } from '../../shared/visits/gate';
+import { RebasedPublisher } from '../../shared/publishing/rebased-publisher';
 import { staleGates } from './stale-gates';
 
 describe('staleGates', () => {
@@ -17,8 +17,24 @@ describe('staleGates', () => {
     root = mkdtempSync(join(tmpdir(), 'stale-gates-'));
     demo = featureWorktree(root, 'PROJ-9');
     other = featureWorktree(root, 'PROJ-9', 'other');
-    stamp = await worktreesFingerprint([demo.tree]);
+    stamp = await stampOf();
   });
+
+  /** The stamp the publisher writes over the run's trees, read from the document it stamps. */
+  async function stampOf(): Promise<string> {
+    let stamped = '';
+    const documents = {
+      stampLatest: async (_run: unknown, _kind: string, written: { fingerprint: string }) => {
+        stamped = written.fingerprint;
+      },
+    };
+    const publisher = new RebasedPublisher({ documents } as never, {} as never, {} as never, readOnlyOther);
+    await publisher.stampRefs({ id: 1, key: 'PROJ-9', parentRunId: null } as never, [
+      { repo: 'demo', path: demo.tree },
+      { repo: 'other', path: other.tree },
+    ]);
+    return stamped;
+  }
 
   afterEach(() => {
     rmSync(root, { recursive: true, force: true });

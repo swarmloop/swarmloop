@@ -180,7 +180,7 @@ export class GitRefusal {
       const from = await this.names.branch(run, name);
       await withWorktree(tree.path, () => gitAt(tree, ['branch', '-m', from, next], 'branch failed'));
     }
-    await this.names.rename(run, repo, next, reach);
+    await this.names.rename(run, repo, next);
   }
 
   /** The head commit, while it is not pushed, takes the message the format gives now and the rule files learned. */
