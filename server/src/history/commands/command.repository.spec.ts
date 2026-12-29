@@ -203,6 +203,19 @@ describe('CommandRepository', () => {
       }
     });
 
+    it('supersedes the accepted commands of one run in one statement and leaves its executing ones and the other runs as they are', async () => {
+      const { db, run, ids } = await seeded();
+      try {
+        const commands = db.app.get(CommandRepository);
+        const { statements } = await meterDatabase(db.app.get(DataSource)).measure(() => commands.supersede(run.id));
+        expect(statements).toBe(1);
+        expect(ids(await commands.listAccepted())).toEqual(['key-5']);
+        expect(ids(await commands.listExecuting())).toEqual(['key-2', 'key-3']);
+      } finally {
+        await db.close();
+      }
+    });
+
     it('gives the keys of the stops that are open in one statement, a stop of no run by its scope, and leaves out the ended ones', async () => {
       const { db, run } = await seeded();
       try {

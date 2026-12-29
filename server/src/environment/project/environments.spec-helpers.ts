@@ -86,6 +86,14 @@ export function setup(
     beside?: Pick<ReturnType<typeof servicesFakes>, 'services' | 'networks'>;
     /** The kept needs the setups ask for. None by default. */
     keptNeeds?: ConstructorParameters<typeof ProjectEnvironments>[0]['keptNeeds'];
+    /** The halt signal of each run, as the server binds it. None by default: nothing is halted. */
+    signal?: (key: string) => AbortSignal;
+    /** The docker calls, when a test makes one hang: its answer is the promise it returns. */
+    dockerAnswer?: (args: string[], signal?: AbortSignal) => Promise<string> | undefined;
+    /** Every container runs until its signal aborts, then ends with the signal's reason. */
+    hangContainers?: boolean;
+    /** Told each time a container starts under `hangContainers`. */
+    onHang?: () => void;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-env-root-'));
@@ -114,7 +122,11 @@ export function setup(
   };
   const spawned: SandboxLaunch[] = [];
   const alive = { now: 0, max: 0 };
-  const run = jest.fn((args: string[]) => {
+  const run = jest.fn((args: string[], _timeoutMs?: number, signal?: AbortSignal) => {
+    const answer = options.dockerAnswer?.(args, signal);
+    if (answer) {
+      return answer;
+    }
     const [first, second] = args;
     if (first === 'pull') {
       pulled.add(args[1] ?? '');
@@ -174,13 +186,28 @@ export function setup(
     stats: jest.fn().mockResolvedValue({ cpuPercent: 5, rssBytes: 1024 }),
     withDaemonPaths: jest.fn((mounts: SandboxMount[]) => Promise.resolve(mounts)),
     kill: jest.fn().mockResolvedValue(undefined),
-    spawn: jest.fn((launch: SandboxLaunch) => {
+    remove: jest.fn().mockResolvedValue(undefined),
+    spawn: jest.fn((launch: SandboxLaunch, _hold?: unknown, signal?: AbortSignal) => {
       spawned.push(launch);
       const child = Object.assign(new EventEmitter(), {
         stdout: new PassThrough(),
         stderr: new PassThrough(),
         containerName: 'swarmloop-r1-implement',
       });
+      if (options.hangContainers) {
+        // A container that runs until its halt kills it, as docker's child does: it ends with the signal's reason.
+        options.onHang?.();
+        signal?.addEventListener(
+          'abort',
+          () =>
+            setImmediate(() => {
+              child.emit('error', signal.reason);
+              child.emit('close', null);
+            }),
+          { once: true },
+        );
+        return Promise.resolve(child);
+      }
       const isCheck = launch.allowHosts.length === 0;
       if (isCheck) {
         alive.now += 1;
@@ -241,6 +268,7 @@ export function setup(
     services: options.beside?.services,
     networks: options.beside?.networks,
     keptNeeds: options.keptNeeds,
+    signal: options.signal,
   });
   const input = {
     run: {} as RunEntity,

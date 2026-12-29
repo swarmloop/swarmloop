@@ -33,6 +33,8 @@ interface PanelProps {
   onTab: (tab: RunTab) => void;
   onReplay: (step: string) => void;
   onResume: () => void;
+  /** Skips a subtask of a split run; the confirm waits for the answer. */
+  onSkip: (taskId: string) => Promise<void>;
   onChange: (flow: FlowView) => void;
   /** The body of the Brief & plan tab, drawn by the page. */
   brief?: (flow: FlowView) => ReactNode;
@@ -91,7 +93,12 @@ function bodyOf(tab: RunTab, frame: Frame): ReactNode {
   switch (tab) {
     case 'subtasks':
       return (
-        <SubtasksTab flow={flow} now={now} revision={scope?.step === 'plan' ? (flow.planRevision ?? null) : null} />
+        <SubtasksTab
+          flow={flow}
+          now={now}
+          revision={scope?.step === 'plan' ? (flow.planRevision ?? null) : null}
+          onSkip={frame.onSkip}
+        />
       );
     case 'status':
       return <StatusTab flow={flow} scope={scope} now={now} />;

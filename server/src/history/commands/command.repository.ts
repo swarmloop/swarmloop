@@ -95,12 +95,7 @@ export class CommandRepository {
         run = await runTable.save(waitingRun(this.runs, input.key, input.create));
       }
       const now = this.clock.iso();
-      if (input.type === 'stop' || input.type === 'remove') {
-        await commandTable.update(
-          { runId: run.id, state: 'accepted' satisfies CommandState },
-          { state: 'superseded' satisfies CommandState, updatedAt: now },
-        );
-      }
+      if (input.type === 'stop' || input.type === 'remove') await this.supersede(run.id, commandTable, now);
       const command = await insertAcceptedCommand(manager, {
         runId: run.id,
         type: input.type,
@@ -115,6 +110,18 @@ export class CommandRepository {
       return { command, run: await runTable.findOneByOrFail({ id: run.id }), replayed: false };
     });
     return accepted;
+  }
+
+  /** Supersedes the accepted commands of a run, in one UPDATE by its id: a Stop or a Remove, or a Skip, takes their place. */
+  async supersede(
+    runId: number,
+    table: Repository<CommandEntity> = this.commands,
+    now = this.clock.iso(),
+  ): Promise<void> {
+    await table.update(
+      { runId, state: 'accepted' satisfies CommandState },
+      { state: 'superseded' satisfies CommandState, updatedAt: now },
+    );
   }
 
   /** One short transaction for a command of no run: the idempotency lookup in its scope and the command row. No run is touched. */

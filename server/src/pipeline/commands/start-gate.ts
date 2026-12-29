@@ -12,6 +12,7 @@ import { PartNeedsHold } from '../subtasks/needs-hold';
 import { CommandService } from './command.service';
 import { PERSON_RESUME } from './resume-sender';
 import { RunGuards } from '../lifecycle/run-guards';
+import { haltSignal, untilScopeHalted } from '../../core/runtime/halt-scope';
 
 interface StartRequest {
   by: StartBy;
@@ -26,6 +27,8 @@ interface StartRequest {
    * the command stays the command's own, as without it.
    */
   wait?: boolean;
+  /** Called once the command is accepted, before any wait: a caller whose wait a halt ends knows the resume is taken. */
+  onAccepted?: () => void;
 }
 
 /** The one door a resume of a run passes when the person's routes are not the caller. */
@@ -88,10 +91,12 @@ export class StartGate {
       idempotencyKey: request.event,
       actor: request.actor,
     });
+    request.onAccepted?.();
     if (replayed) return 'replayed';
     if (request.wait) {
-      await this.commands.outcome(command).catch((error: unknown) => {
-        if (refusedAsBusy(error)) throw error;
+      // A halt of the caller's step ends its wait only: the command goes on by itself and is not cut.
+      await untilScopeHalted(this.commands.outcome(command)).catch((error: unknown) => {
+        if (refusedAsBusy(error) || haltSignal()?.aborted) throw error;
       });
     }
     return 'accepted';

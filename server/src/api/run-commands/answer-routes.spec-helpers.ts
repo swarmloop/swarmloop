@@ -12,6 +12,7 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
+import { CommandRepository } from '../../history/commands/command.repository';
 import type { RepositoryHost } from '../../steps/shared/git-work/repository-host';
 import { QuestionPassOn } from '../../pipeline/planner/question-pass-on';
 import { PlannerRunPort } from '../../pipeline/backlog/planner/run-port';
@@ -41,7 +42,7 @@ interface AnswerRoutes {
 /** Boots the app with the command handlers and the planner's run commands wired to the real routes. */
 export async function withAnswerRoutes(test: (parts: AnswerRoutes) => Promise<void>): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-chat-'));
-  const started = jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' });
+  const started = jest.fn().mockResolvedValue({ kind: 'started' });
   const app = await seededBoot(root, { startDetached: started });
   try {
     const turns = new PlannerTurns();
@@ -76,6 +77,8 @@ export async function withAnswerRoutes(test: (parts: AnswerRoutes) => Promise<vo
       app.get(RunSubtaskCommandsService),
       app.get(RunRebaseService),
       app.get(SubtaskPort),
+      app.get(PipelineService),
+      app.get(CommandRepository),
       chat,
       app.get(AttachmentStore),
       {} as never,

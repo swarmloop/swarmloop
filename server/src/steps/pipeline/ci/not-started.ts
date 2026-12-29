@@ -11,6 +11,7 @@ import { mergeRequestDetails, parseMergeRequests } from '../../merge-request/rec
 import { CI_INFRA_SOURCE, issueOf } from '../../shared/visits/handoff';
 import { stopEnd } from '../report/result';
 import { report } from '../report/red';
+import { haltSignal } from '../../../core/runtime/halt-scope';
 
 /** How long after a look the next one happens. */
 const CI_LOOK_MS = 2 * 60_000;
@@ -53,6 +54,7 @@ async function nudge(
       await input.host.startPipeline(ref, why);
       wait.nudge = `asked the host to start the pipeline of ${wait.source}`;
     } catch (error) {
+      haltSignal()?.throwIfAborted();
       if (isHostOutage(error)) throw error;
       const reason = error instanceof Error ? error.message : 'the request failed';
       wait.nudge = `asking the host to start the pipeline of ${wait.source} failed: ${reason}`;

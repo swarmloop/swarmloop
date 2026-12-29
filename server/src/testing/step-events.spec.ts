@@ -1,6 +1,7 @@
 import { storeRun } from './store-run.spec-helpers';
 import { AGENT_RUNNER } from '../agent/run/runner';
 import { StepStopped } from '../agent/run/step-stopped';
+import { RunStop } from '../agent/run/stop';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';
@@ -11,6 +12,8 @@ import { git } from '../git/git';
 import type { StepEventKind } from '../contract/steps/step-events';
 import type { StepName } from '../contract/steps/steps';
 import type { StepEventLog } from '../history/documents/step-event.log';
+import type { RunEntity } from '../history/entities';
+import { storedState } from '../history/run-state';
 import { BaseStep } from '../steps/base-step';
 import { VisitLeftOpen, type StepContext } from '../steps/step-core';
 import { ARTIFACTS } from '../steps/contract/artifacts';
@@ -546,7 +549,23 @@ describe('step events', () => {
 
   it('ends a stopped step stopped with the code STOPPED and an interrupted attempt', async () => {
     await seed('E-1');
-    const step = probe('commit', () => Promise.reject(new StepStopped(['demo pipeline 7 https://ci.example/7'])));
+    const halts = new RunStop();
+    halts.halt('E-1', {});
+    const kernel = new StepKernel(
+      golden.runs,
+      golden.documents,
+      golden.visits,
+      golden.flows,
+      golden.clock,
+      golden.config,
+      golden.stepEvents,
+      halts,
+    );
+    const step = probe(
+      'commit',
+      () => Promise.reject(new StepStopped(['demo pipeline 7 https://ci.example/7'])),
+      kernel,
+    );
     const ended = await step.execute('E-1');
     const run = await golden.runs.findRun('E-1');
     expect(run).toMatchObject({ status: 'stopped', state: 'stopped' });
@@ -556,6 +575,19 @@ describe('step events', () => {
     expect(events.at(-1)).toMatchObject({ kind: 'attempt.interrupted', route: 'stopped' });
     expect(events.at(-1)).toMatchObject({ summary: expect.stringContaining('demo pipeline 7 https://ci.example/7') });
     expect(events.map((event) => event.kind)).not.toContain('attempt.finished');
+  });
+
+  it('waits with no reason, and the visit is killed, when a halted step ends with no Stop', async () => {
+    await seed('E-1');
+    const step = probe('commit', () => Promise.reject(new StepStopped(['demo pipeline 7 https://ci.example/7'])));
+    await step.execute('E-1');
+    const run = await golden.runs.findRun('E-1');
+    expect(run).toMatchObject({ status: 'waiting', state: 'waiting', currentStep: 'commit' });
+    expect(storedState(run as RunEntity).reason).toBeFalsy();
+    const stats = await golden.visits.listStats(run?.id ?? 0);
+    expect(stats.at(-1)).toMatchObject({ step: 'commit', status: 'killed' });
+    const events = await eventsOf('E-1');
+    expect(events.at(-1)).toMatchObject({ kind: 'attempt.interrupted', route: 'stopped' });
   });
 
   it('keeps the events and the seq of two runs that go at once apart', async () => {

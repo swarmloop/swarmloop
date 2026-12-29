@@ -42,7 +42,7 @@ export class PlannerTurnPass {
         try {
           if (next === 'question') await turns.answer(key, declined);
           else if (next === 'answer') await turns.settle(key, declined);
-          else await turns.hold(key, declined);
+          else await turns.hold(key, declined, (send) => turns.background(send));
         } catch (error) {
           if (isHostOutage(error)) return this.hostDown(error, hop);
           throw error;

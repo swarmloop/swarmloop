@@ -142,4 +142,24 @@ describe('the run page files', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it('reads a stopped run whose Replay waits for its step as working, with the sentence and only Stop', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-flow-page-'));
+    const app = await seededBoot(root, {
+      startDetached: jest.fn(),
+      leaving: () => ({ command: 'replay', step: 'implement' }),
+    });
+    try {
+      await save(app.get(RunRepository), 'proj-1', 'implement', 'stopped');
+      const page = await app.get(RunQueriesService).flow('proj-1');
+
+      expect(page.state).toBe('working');
+      expect(page.sentence).toBe('Replay waits for the running implement step to end.');
+      expect(page.actions).toEqual(['stop']);
+      expect(page.resume).toBe('running');
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

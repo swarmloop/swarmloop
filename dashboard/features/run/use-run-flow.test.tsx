@@ -1,19 +1,24 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
-import { getFlow, replayStep, resumeRun, stopRun } from '../../lib/endpoints/endpoints';
+import { getFlow, replayStep, resumeRun, skipTask, stopRun } from '../../lib/endpoints/endpoints';
 import { emitted, receive } from '../../test/environment/fake-socket';
 import { flowView } from '../../test/fixtures/fixtures';
 import { LiveBridgeProvider } from '../shell';
 import { useRunFlow } from './use-run-flow';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({
+  getCommand: vi.fn(),
   getFlow: vi.fn(),
   stopRun: vi.fn(),
   replayStep: vi.fn(),
   resumeRun: vi.fn(),
+  skipTask: vi.fn(),
 }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
+
+/** What a run's command answers when its end was not awaited: the run as it stands, with its receipt. */
+const answered = { key: 'run-1', status: 'running', commandId: 'c-1', revision: 4, state: 'working' } as const;
 
 function Probe({ runKey }: { runKey: string }) {
   const { flow, error } = useRunFlow(runKey);
@@ -205,7 +210,7 @@ describe('useRunFlow', () => {
 
     it('goes back to the run path when a replay starts', async () => {
       vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'done' }));
-      vi.mocked(replayStep).mockResolvedValue({});
+      vi.mocked(replayStep).mockResolvedValue(answered);
       window.history.pushState(null, '', '/runs/run-1/requirements');
       render(<PathProbe />, { wrapper: LiveBridgeProvider });
       await screen.findByText('selected: requirements');
@@ -220,7 +225,7 @@ describe('useRunFlow', () => {
       let finish: (() => void) | undefined;
       vi.mocked(resumeRun).mockReturnValue(
         new Promise((resolve) => {
-          finish = () => resolve({});
+          finish = () => resolve(answered);
         }),
       );
       window.history.pushState(null, '', '/runs/run-1/requirements');
@@ -259,7 +264,7 @@ describe('useRunFlow', () => {
 
   it('rejects a stop that failed and leaves the run as it was, and marks it stopped when the stop worked', async () => {
     vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'running' }));
-    vi.mocked(stopRun).mockRejectedValueOnce(new Error('stop refused')).mockResolvedValue({});
+    vi.mocked(stopRun).mockRejectedValueOnce(new Error('stop refused')).mockResolvedValue(answered);
     const outcomes: string[] = [];
     function StopProbe() {
       const { flow, stopRun: stop } = useRunFlow('run-1');
@@ -294,7 +299,7 @@ describe('useRunFlow', () => {
 
   it('puts the upload ids in the replay body only when there are some', async () => {
     vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'done' }));
-    vi.mocked(replayStep).mockResolvedValue({});
+    vi.mocked(replayStep).mockResolvedValue(answered);
     function ReplayProbe() {
       const { flow, startReplay } = useRunFlow('run-1');
       return (
@@ -414,5 +419,111 @@ describe('useRunFlow', () => {
       receive('flow', { key: 'run-1', changed: { metrics: { ...fetched.metrics, usd: 8, tokens: 800 } }, removed: [] }),
     );
     expect(await screen.findByText('8/800')).toBeInTheDocument();
+  });
+});
+
+describe('useRunFlow with a command the server took', () => {
+  function CommandProbe({ runKey }: { runKey: string }) {
+    const { flow, notice, commandError, resumeRun: resume, skipTask: skip } = useRunFlow(runKey);
+    return (
+      <div>
+        {flow ? <p>{`status: ${flow.status}`}</p> : null}
+        {notice ? <p>{notice}</p> : null}
+        {commandError ? <p role="alert">{commandError}</p> : null}
+        <button onClick={() => resume()}>resume</button>
+        <button onClick={() => void skip('task-1')}>skip one</button>
+        <button onClick={() => void skip('task-2')}>skip two</button>
+      </div>
+    );
+  }
+
+  const ended = (commandId: string, state: 'succeeded' | 'failed', error: string | null = null) => ({
+    commandId,
+    type: 'resume',
+    state,
+    value: state === 'succeeded' ? { key: 'run-1' } : null,
+    error: error === null ? null : { message: error },
+  });
+
+  it('shows a taken resume as taken with no working state, then the error of its end', async () => {
+    vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'failed' }));
+    let answer: (value: Awaited<ReturnType<typeof resumeRun>>) => void = () => undefined;
+    vi.mocked(resumeRun).mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    render(<CommandProbe runKey="run-1" />, { wrapper: LiveBridgeProvider });
+    await screen.findByText('status: failed');
+    vi.useFakeTimers();
+
+    try {
+      act(() => screen.getByRole('button', { name: 'resume' }).click());
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(screen.queryByText(/still at work/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByText('status: failed')).toBeInTheDocument();
+
+      await act(async () => answer({ taken: true, key: 'run-1', commandId: 'c-1', revision: 4, state: 'working' }));
+      expect(screen.getByText(/Resume was taken and is still at work/)).toBeInTheDocument();
+      expect(screen.getByText('status: failed')).toBeInTheDocument();
+      await act(async () =>
+        receive('command', { commandId: 'c-1', part: { view: ended('c-1', 'failed', 'the step refuses') } }),
+      );
+      expect(screen.getByRole('alert')).toHaveTextContent('Resume failed: the step refuses');
+      expect(screen.queryByText(/still at work/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the notice when a taken resume succeeds, with no error', async () => {
+    vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'failed' }));
+    vi.mocked(resumeRun).mockResolvedValue({
+      taken: true,
+      key: 'run-1',
+      commandId: 'c-1',
+      revision: 4,
+      state: 'working',
+    });
+    render(<CommandProbe runKey="run-1" />, { wrapper: LiveBridgeProvider });
+    await screen.findByText('status: failed');
+    act(() => screen.getByRole('button', { name: 'resume' }).click());
+    await screen.findByText(/still at work/);
+
+    act(() => receive('command', { commandId: 'c-1', part: { view: ended('c-1', 'succeeded') } }));
+
+    await vi.waitFor(() => expect(screen.queryByText(/still at work/)).not.toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('watches two taken skips in turn, and shows the error of the second one when it fails', async () => {
+    vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'running' }));
+    vi.mocked(skipTask)
+      .mockResolvedValueOnce({ taken: true, key: 'run-1', commandId: 'c-1', revision: 4, state: 'working' })
+      .mockResolvedValueOnce({ taken: true, key: 'run-1', commandId: 'c-2', revision: 4, state: 'working' });
+    render(<CommandProbe runKey="run-1" />, { wrapper: LiveBridgeProvider });
+    await screen.findByText('status: running');
+    act(() => screen.getByRole('button', { name: 'skip one' }).click());
+    act(() => screen.getByRole('button', { name: 'skip two' }).click());
+    await screen.findByText(/still at work/);
+
+    act(() => receive('command', { commandId: 'c-1', part: { view: ended('c-1', 'succeeded') } }));
+    act(() => receive('command', { commandId: 'c-2', part: { view: ended('c-2', 'failed', 'the task is merged') } }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Skip failed: the task is merged');
+  });
+
+  it('clears the error of an earlier taken resume when a new resume is sent', async () => {
+    vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'failed' }));
+    vi.mocked(resumeRun)
+      .mockResolvedValueOnce({ taken: true, key: 'run-1', commandId: 'c-1', revision: 4, state: 'working' })
+      .mockReturnValueOnce(new Promise(() => undefined));
+    render(<CommandProbe runKey="run-1" />, { wrapper: LiveBridgeProvider });
+    await screen.findByText('status: failed');
+    act(() => screen.getByRole('button', { name: 'resume' }).click());
+    await screen.findByText(/still at work/);
+    act(() => receive('command', { commandId: 'c-1', part: { view: ended('c-1', 'failed', 'the step refuses') } }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Resume failed: the step refuses');
+
+    act(() => screen.getByRole('button', { name: 'resume' }).click());
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

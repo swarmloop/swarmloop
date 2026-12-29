@@ -317,7 +317,7 @@ describe('one blocked task holds only its dependents', () => {
       ...rest: Parameters<PipelineService['startDetached']> extends [string, ...infer R] ? R : never
     ) {
       if (key === KEY) return start.call(this, key, ...rest);
-      return Promise.resolve({ exitCode: 1, message: `${key} is missing` });
+      return Promise.resolve({ kind: 'refused' as const, message: `${key} is missing` });
     };
     jest.spyOn(PipelineService.prototype, 'startDetached').mockImplementation(refused);
 

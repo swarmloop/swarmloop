@@ -56,7 +56,7 @@ function instrument(app: TestApp) {
     const child = await app.app.get(RunRepository).findRun(key);
     if (child) startCodes[key] = storedState(child).reason?.code;
     if (child) await app.app.get(VisitRepository).finishVisit(child, { ...repositoryVisit(), step: 'requirements' });
-    return { exitCode: 0, message: `${key} started` };
+    return { kind: 'started' };
   });
   return { launched, startCodes };
 }

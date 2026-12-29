@@ -6,7 +6,7 @@ import { DataSource, EntityManager, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
-import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../core/runtime/concurrency/keyed-queue';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow } from './run-read';
 import { claimedColumns, inStatusChange } from '../run-state';
@@ -323,9 +323,12 @@ export class RunRepository extends RunReads {
   /** Stores what an agent start of a running run waits for, without a revision. Tells the dashboard when written. */
   readonly recordStartWait: RunRecords['recordStartWait'];
 
-  /** Raises the generation by one in a single statement, so a restart cannot count the same command twice. */
-  bumpGeneration(key: string): Promise<void> {
-    return this.records.bumpGeneration(key);
+  /**
+   * Raises the generation by one in a single statement. With a `commandId` it counts that Replay once, however often it
+   * runs; without one it raises the generation every time.
+   */
+  bumpGeneration(key: string, commandId?: string): Promise<void> {
+    return this.records.bumpGeneration(key, commandId);
   }
 
   /** Marks the worktrees of a run as removed by retention, in a single statement. */

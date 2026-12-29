@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common';
 import type { Subtask } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
 import { FetchFailed } from '../../../core/errors/swarmloop-error';
-import { readOnce } from '../../../core/runtime/read-once';
+import { readOnce } from '../../../core/runtime/concurrency/read-once';
+import { outsideHaltScope } from '../../../core/runtime/halt-scope';
 import { MergeLanding, type Landing, type LandingQueue } from '../../shared/publishing/merge-landing';
 import { RepositoryHost } from '../../shared/git-work/repository-host';
 import { RunNames } from '../../shared/reports/run-names';
@@ -74,7 +75,10 @@ export class SplitMerge {
       if (landing.kind === 'merged') {
         const done = { ...task, status: 'merged' as const, merged: landing.merged, note: undefined };
         await this.subtasks.recordMerged(parent, child, landing.merged);
-        for (const request of requests) await this.host.deleteBranch(parent, request.project, branch);
+        // The cleanup of the merged branch is not cut by a halt: it runs once the merge is recorded.
+        for (const request of requests) {
+          await outsideHaltScope(() => this.host.deleteBranch(parent, request.project, branch));
+        }
         const kept = await this.subtasks.fastForward(parent);
         if (kept) unmoved.push(kept);
         current = await this.rebases.afterMerge(

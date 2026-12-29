@@ -1,7 +1,9 @@
 import { mkdir, readFile, writeFile } from 'fs/promises';
 import { dirname } from 'path';
 import { chromium } from 'playwright-core';
+import { untilSignal, untilStartedOrHalted } from '../../core/errors/halted-runs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { haltSignal } from '../../core/runtime/halt-scope';
 import type { ColorScheme } from '../../contract/documents/run-files';
 import { watchAnswers } from '../../contract/settled/answers';
 import { pageFailure, type SettledPage } from '../../contract/settled/page';
@@ -119,20 +121,21 @@ export class RendererClient {
    * Whether the renderer, once it did not answer, still does not: its words, or null when it answers or never failed.
    * A run that waits on the outage tries the renderer here, so it starts nothing while the renderer is down.
    */
-  async stillDown(): Promise<string | null> {
+  async stillDown(signal: AbortSignal | undefined = haltSignal()): Promise<string | null> {
     if (this.failure === null) {
       return null;
     }
     try {
-      const browser = await this.connect();
+      const browser = await this.connect(signal);
       await browser.close().catch(() => undefined);
     } catch (error) {
+      signal?.throwIfAborted();
       return error instanceof RendererUnavailable ? error.detail : messageOf(error);
     }
     return null;
   }
 
-  async render(request: RenderRequest): Promise<RenderResult> {
+  async render(request: RenderRequest, signal: AbortSignal | undefined = haltSignal()): Promise<RenderResult> {
     const egress = this.deps.egress();
     if (!egress) {
       throw new SwarmloopError('the renderer needs the egress proxy: set SANDBOX_EGRESS to proxy');
@@ -147,11 +150,11 @@ export class RendererClient {
         return { ok: false, log: `refused before rendering: ${target.reason}` };
       }
     }
-    const lease = await egress.leasePort({ hosts: request.hosts, run: request.run, fonts: request.fonts });
+    const lease = await egress.leasePort({ hosts: request.hosts, run: request.run, fonts: request.fonts }, signal);
     let outcome: RenderResult;
     let requests = '';
     try {
-      outcome = await this.capture(lease, request);
+      outcome = await this.capture(lease, request, signal);
     } finally {
       requests = lease.release();
     }
@@ -168,22 +171,31 @@ export class RendererClient {
   async openCheckBrowser<T>(
     request: CheckBrowserRequest,
     use: (browser: { target: string }) => Promise<T>,
+    signal: AbortSignal | undefined = haltSignal(),
   ): Promise<T> {
     const egress = this.deps.egress();
     if (!egress) {
       throw new SwarmloopError('the renderer needs the egress proxy: set SANDBOX_EGRESS to proxy');
     }
-    const lease = await egress.leasePort({ hosts: request.hosts, run: request.run, fonts: request.fonts });
+    const lease = await egress.leasePort({ hosts: request.hosts, run: request.run, fonts: request.fonts }, signal);
     try {
-      const browser = await this.connect();
+      const browser = await this.connect(signal);
       try {
-        const { context, contextId } = await this.prepareCheckContext(browser, lease, request);
+        const { context, contextId } = await untilStartedOrHalted(
+          this.prepareCheckContext(browser, lease, request),
+          signal,
+          ({ context: late }) => late.close().catch(() => undefined),
+        );
         try {
-          const relay = await (this.deps.openRelay ?? CdpRelay.open)({
-            browserUrl: this.deps.cdpUrl,
-            contextId,
-            allowFrom: RENDER_PROXY_IP,
-          });
+          const relay = await untilStartedOrHalted(
+            (this.deps.openRelay ?? CdpRelay.open)({
+              browserUrl: this.deps.cdpUrl,
+              contextId,
+              allowFrom: RENDER_PROXY_IP,
+            }),
+            signal,
+            (late) => late.close().catch(() => undefined),
+          );
           try {
             return await use({ target: relay.target });
           } finally {
@@ -224,13 +236,21 @@ export class RendererClient {
     }
   }
 
-  /** A connection to the renderer's browser, or the outage that says why there is none. */
-  private async connect(): Promise<RenderBrowser> {
+  /**
+   * A connection to the renderer's browser, or the outage that says why there is none. A halt ends the wait with its
+   * reason, and not as an outage; a browser that arrives after the halt is closed.
+   */
+  private async connect(signal: AbortSignal | undefined = haltSignal()): Promise<RenderBrowser> {
     try {
-      const browser = await (this.deps.connect ?? defaultConnect)(this.deps.cdpUrl);
+      const browser = await untilStartedOrHalted(
+        (this.deps.connect ?? defaultConnect)(this.deps.cdpUrl),
+        signal,
+        (late) => late.close().catch(() => undefined),
+      );
       this.failure = null;
       return browser;
     } catch (error) {
+      signal?.throwIfAborted();
       throw this.down(`${this.deps.cdpUrl}: ${messageOf(error)}`);
     }
   }
@@ -240,11 +260,13 @@ export class RendererClient {
     return new RendererUnavailable(detail);
   }
 
-  private async capture(lease: Lease, request: RenderRequest): Promise<RenderResult> {
-    const browser = await this.connect();
+  /** A halt ends the wait for the page at once; closing the browser then ends the page's own calls. */
+  private async capture(lease: Lease, request: RenderRequest, signal: AbortSignal | undefined): Promise<RenderResult> {
+    const browser = await this.connect(signal);
     try {
-      return await this.inContext(browser, lease, request);
+      return await untilSignal(this.inContext(browser, lease, request), signal);
     } catch (error) {
+      signal?.throwIfAborted();
       if (!browser.isConnected()) {
         throw this.down(`the browser went away: ${messageOf(error)}`);
       }

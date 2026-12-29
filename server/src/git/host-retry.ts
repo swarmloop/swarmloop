@@ -10,6 +10,7 @@ import {
 import { HOST_RETRY_MS, withHostRetries, type HostRetryTiming } from '../integrations/http';
 import { redact } from '../config/env/redact';
 import { gitDetail } from './git';
+import { haltSignal } from '../core/runtime/halt-scope';
 
 /** git's exit status when it ended without a command's own answer: no connection, a dropped TLS handshake, no repository. */
 const GIT_FATAL = 128;
@@ -73,6 +74,8 @@ export async function withGitHostRetries<T>(
       throw error;
     }
     await refusalOf(remote, read);
+    // The read may have been cut by the halt: the halt ends the step, never as a host outage.
+    haltSignal()?.throwIfAborted();
     const detail = redact(errorText(error), { secret: secret?.trim() }).split('\n')[0].slice(0, 200);
     throw new HostUnavailable(hostOf(remote), detail, nextTryAt(clock.now(), HOST_RETRY_MS));
   }

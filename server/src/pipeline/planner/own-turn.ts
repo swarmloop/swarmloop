@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Clock } from '../../core/clock';
-import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../core/runtime/concurrency/keyed-queue';
 import type { RunEntity } from '../../history/entities';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { hasStarted, isEpic, isSubtask } from '../../contract/steps/subtask';

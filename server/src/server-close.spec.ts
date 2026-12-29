@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { backgroundWork } from './core/runtime/background-work';
-import { KeyedQueue } from './core/runtime/keyed-queue';
+import { KeyedQueue } from './core/runtime/concurrency/keyed-queue';
 import { closeOnStop } from './server-close';
 
 function setup(closeResult: 'resolve' | 'reject' = 'resolve', leaveFails = false) {

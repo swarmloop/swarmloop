@@ -1,9 +1,10 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandView } from '@contract/commands/command';
+import { ApiError } from '../../../lib/api';
 import { getCommand } from '../../../lib/endpoints/endpoints';
 import { receive, resetFakeSocket } from '../../../test/environment/fake-socket';
-import { useCommandOutcome } from './use-command-outcome';
+import { keepViews, useCommandViews } from './use-command-outcome';
 import { LiveBridgeProvider } from '../use-live-bridge';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ getCommand: vi.fn() }));
@@ -18,8 +19,14 @@ const view = (state: CommandView['state']): CommandView => ({
 });
 
 function Probe({ id }: { id: string | null }) {
-  const outcome = useCommandOutcome(id);
-  return <p>{outcome === null ? 'waiting' : `${outcome.state} ${JSON.stringify(outcome.value)}`}</p>;
+  const views = useCommandViews(id === null ? [] : [id]);
+  const outcome = views.find((item) => item.commandId === id);
+  return <p>{outcome ? `${outcome.state} ${JSON.stringify(outcome.value)}` : 'waiting'}</p>;
+}
+
+function QueuedProbe({ ids }: { ids: string[] }) {
+  useCommandViews(ids);
+  return <p>watching</p>;
 }
 
 beforeEach(() => {
@@ -74,5 +81,43 @@ describe('useCommandOutcome', () => {
 
     expect(await screen.findByText(/^failed/)).toBeInTheDocument();
     expect(getCommand).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the watched id and each queued id once after a reconnect', async () => {
+    vi.mocked(getCommand).mockImplementation(async (id: string) => ({ ...view('succeeded'), commandId: id }));
+    render(<QueuedProbe ids={['c1', 'c2']} />, { wrapper: LiveBridgeProvider });
+
+    act(() => receive('connect'));
+    act(() => receive('connect'));
+
+    await waitFor(() => expect(getCommand).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(getCommand).mock.calls).toEqual([['c1'], ['c2']]);
+  });
+
+  it('ends a command whose read is not found after a reconnect, as a remove that succeeded', async () => {
+    vi.mocked(getCommand).mockRejectedValue(new ApiError(404, 'command is gone'));
+    render(<Probe id="c1" />, { wrapper: LiveBridgeProvider });
+
+    act(() => receive('connect'));
+    act(() => receive('connect'));
+
+    expect(await screen.findByText('succeeded null')).toBeInTheDocument();
+  });
+});
+
+describe('keepViews', () => {
+  const ended = (commandId: string): CommandView => ({ ...view('succeeded'), commandId });
+
+  it('keeps the view of a watched id, and only the newest twenty of the ends nobody watches', () => {
+    let held: CommandView[] = keepViews([], ended('watched'), ['watched']);
+    for (let n = 0; n < 25; n += 1) {
+      held = keepViews(held, ended(`other-${n}`), ['watched']);
+    }
+
+    const ids = held.map((item) => item.commandId);
+    expect(ids).toContain('watched');
+    expect(ids).toContain('other-24');
+    expect(ids).not.toContain('other-0');
+    expect(held).toHaveLength(21);
   });
 });

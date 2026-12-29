@@ -1,4 +1,4 @@
-import { KeyedQueue } from '../../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../../core/runtime/concurrency/keyed-queue';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../contract/artifacts';

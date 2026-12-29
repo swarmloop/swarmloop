@@ -9,7 +9,7 @@ export function holdDetachedStarts(pipeline: PipelineService, parentKey: string,
   jest.spyOn(pipeline, 'startDetached').mockImplementation((key, ...rest) => {
     if (key === parentKey) return original(key, ...rest);
     launched.push(key);
-    return Promise.resolve({ exitCode: 0, message: `${key} started` });
+    return Promise.resolve({ kind: 'started' });
   });
 }
 

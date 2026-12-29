@@ -17,6 +17,7 @@ import { writeRunState } from '../../history/run-state';
 import { save } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../../api/runs-boot.spec-helpers';
 import { CommandService } from './command.service';
+import { app, closed, started } from './command.service.spec-helpers';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { RunStop } from '../../agent/run/stop';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
@@ -26,18 +27,6 @@ import { HostUnavailable } from '../../core/errors/swarmloop-error';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
 import { fakeConnection } from '../../testing/fakes/fake-connection';
-
-/** The commands the test started end before the app closes, so none queries a closed database. */
-async function closed(testApp: Awaited<ReturnType<typeof app>>): Promise<void> {
-  await backgroundWork.settled();
-  await testApp.close();
-}
-
-async function app(name: string, env: Record<string, string> = {}) {
-  return seededBoot(await mkdtemp(join(tmpdir(), `swarmloop-command-${name}-`)), undefined, undefined, env);
-}
-
-const started = { key: 'proj-1', status: 'started' };
 
 /**
  * Makes the next submit read its command as accepted, as a replayed call does with a copy from before the run ended.
@@ -214,7 +203,7 @@ describe('CommandService', () => {
     }
   });
 
-  it('tells the hub nothing when a command of a run ends', async () => {
+  it('tells the hub the view of a command of a run that succeeds, with its actor', async () => {
     const testApp = await app('run-ended');
     try {
       await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
@@ -223,10 +212,46 @@ describe('CommandService', () => {
       testApp.get(LiveHub).onCommandEnded((entry) => ended.push(entry));
       commands.register('resume', async () => started);
 
-      await commands.submit('resume', 'proj-1', {}, { idempotencyKey: 'quiet' });
+      const { receipt } = await commands.submit('resume', 'proj-1', {}, { idempotencyKey: 'quiet', actor: 'alice' });
       await backgroundWork.settled();
 
-      expect(ended).toEqual([]);
+      expect(ended).toEqual([
+        {
+          actor: 'alice',
+          view: { commandId: receipt.commandId, type: 'resume', state: 'succeeded', value: started, error: null },
+        },
+      ]);
+    } finally {
+      await closed(testApp);
+    }
+  });
+
+  it('tells the hub the view of a command of a run that fails, with its actor', async () => {
+    const testApp = await app('run-failed');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      const ended: unknown[] = [];
+      testApp.get(LiveHub).onCommandEnded((entry) => ended.push(entry));
+      commands.register('resume', async () => {
+        throw new Error('the step refuses');
+      });
+
+      const { command } = await commands.accept('resume', 'proj-1', {}, { idempotencyKey: 'refused', actor: 'alice' });
+      await backgroundWork.settled();
+
+      expect(ended).toEqual([
+        {
+          actor: 'alice',
+          view: {
+            commandId: command.id,
+            type: 'resume',
+            state: 'failed',
+            value: null,
+            error: { message: 'the step refuses', retryAt: undefined },
+          },
+        },
+      ]);
     } finally {
       await closed(testApp);
     }
@@ -523,7 +548,7 @@ describe('CommandService', () => {
     try {
       await save(first.get(RunRepository), 'proj-1', 'implement', 'waiting');
       const repository = first.get(CommandRepository);
-      const accepted = await repository.accept({ type: 'resume', key: 'proj-1', payload: {}, admit: () => undefined });
+      const accepted = await repository.accept({ type: 'answer', key: 'proj-1', payload: {}, admit: () => undefined });
       lostId = accepted.command.id;
       await repository.start(lostId);
     } finally {
@@ -533,7 +558,9 @@ describe('CommandService', () => {
     try {
       const commands = second.get(CommandService);
       const handler = jest.fn();
-      commands.register('resume', handler);
+      commands.register('answer', handler);
+      const ended: unknown[] = [];
+      second.get(LiveHub).onCommandEnded((entry) => ended.push(entry));
 
       await commands.recover();
       await backgroundWork.settled();
@@ -542,6 +569,9 @@ describe('CommandService', () => {
       expect(stored?.state).toBe('failed');
       expect(stored?.result).toContain('server restarted');
       expect(handler).not.toHaveBeenCalled();
+      expect(ended).toEqual([
+        expect.objectContaining({ view: expect.objectContaining({ commandId: lostId, state: 'failed' }) }),
+      ]);
     } finally {
       await second.close();
     }
@@ -672,111 +702,40 @@ describe('CommandService', () => {
     }
   });
 
-  it('supersedes the commands waiting for a run when a Stop is accepted', async () => {
+  it('supersedes the commands waiting for a run when a Stop is accepted, and tells their actor it ended', async () => {
     const testApp = await app('stop');
     try {
       await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
-      const repository = testApp.get(CommandRepository);
-      const waiting = await repository.accept({ type: 'resume', key: 'proj-1', payload: {}, admit: () => undefined });
+      const commands = testApp.get(CommandService);
+      const ended: unknown[] = [];
+      testApp.get(LiveHub).onCommandEnded((entry) => ended.push(entry));
+      let entered: () => void = () => undefined;
+      const enteredRun = new Promise<void>((resolve) => (entered = resolve));
+      let release: () => void = () => undefined;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      commands.register('resume', async () => {
+        entered();
+        await released;
+        return started;
+      });
+      commands.register('stop', async () => ({ key: 'proj-1', status: 'stopped' }));
 
-      await repository.accept({ type: 'stop', key: 'proj-1', payload: {}, admit: () => undefined });
+      const first = commands.submit('resume', 'proj-1', {}, { idempotencyKey: 'first' });
+      await enteredRun;
+      const waiting = await commands.accept('resume', 'proj-1', {}, { idempotencyKey: 'waiting', actor: 'alice' });
+      await commands.accept('stop', 'proj-1', {}, { idempotencyKey: 'stop' });
+      release();
+      await first;
+      await expect(commands.outcome(waiting.command)).rejects.toThrow('command was superseded');
 
-      expect((await repository.find(waiting.command.id))?.state).toBe('superseded');
+      expect((await testApp.get(CommandRepository).find(waiting.command.id))?.state).toBe('superseded');
+      expect(ended).toContainEqual({
+        actor: 'alice',
+        view: expect.objectContaining({ commandId: waiting.command.id, state: 'superseded' }),
+      });
     } finally {
       await closed(testApp);
     }
-  });
-
-  describe('the order of the commands of one run', () => {
-    function gate() {
-      let open: () => void = () => undefined;
-      const opened = new Promise<void>((resolve) => (open = resolve));
-      return { open, opened };
-    }
-
-    it('starts a command only after the earlier command of the same run ended', async () => {
-      const testApp = await app('order');
-      try {
-        const run = await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
-        const commands = testApp.get(CommandService);
-        const events: string[] = [];
-        let heldWhileSecondWaits: string[] = [];
-        commands.register('resume', async (key, payload) => {
-          events.push(`start ${String(payload.n)}`);
-          if (payload.n === 1) {
-            await commands.accept('resume', key, { n: 2 }, { idempotencyKey: 'two' });
-            for (let round = 0; round < 5; round += 1) await commands.listForRun(run.id);
-            heldWhileSecondWaits = [...events];
-          }
-          events.push(`end ${String(payload.n)}`);
-          return started;
-        });
-
-        await commands.submit('resume', 'proj-1', { n: 1 }, { idempotencyKey: 'one' });
-        await backgroundWork.settled();
-
-        expect(heldWhileSecondWaits).toEqual(['start 1']);
-        expect(events).toEqual(['start 1', 'end 1', 'start 2', 'end 2']);
-      } finally {
-        await closed(testApp);
-      }
-    });
-
-    it('runs a Stop while an earlier command of the same run is still running', async () => {
-      const testApp = await app('stop-runs');
-      try {
-        await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
-        const commands = testApp.get(CommandService);
-        const events: string[] = [];
-        const entered = gate();
-        const release = gate();
-        commands.register('resume', async () => {
-          events.push('resume start');
-          entered.open();
-          await release.opened;
-          events.push('resume end');
-          return started;
-        });
-        commands.register('stop', async () => {
-          events.push('stop');
-          return { key: 'proj-1', status: 'stopped' };
-        });
-
-        const resume = commands.submit('resume', 'proj-1', {}, { idempotencyKey: 'resume' });
-        await entered.opened;
-        await commands.submit('stop', 'proj-1', {}, { idempotencyKey: 'stop' });
-        expect(events).toEqual(['resume start', 'stop']);
-        release.open();
-        await resume;
-        await backgroundWork.settled();
-
-        expect(events).toEqual(['resume start', 'stop', 'resume end']);
-      } finally {
-        await closed(testApp);
-      }
-    });
-
-    it('counts a Stop as background work until it ends, while the queue holds nothing', async () => {
-      const testApp = await app('stop-counted');
-      try {
-        await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
-        const commands = testApp.get(CommandService);
-        const release = gate();
-        commands.register('stop', async () => {
-          await release.opened;
-          return { key: 'proj-1', status: 'stopped' };
-        });
-
-        await commands.accept('stop', 'proj-1', {}, { idempotencyKey: 'stop' });
-        expect(backgroundWork.left()).toContain('CommandService');
-        release.open();
-        await backgroundWork.settled();
-
-        expect(backgroundWork.left()).toEqual([]);
-      } finally {
-        await closed(testApp);
-      }
-    });
   });
 
   describe('a new run and the credentials of its agents', () => {

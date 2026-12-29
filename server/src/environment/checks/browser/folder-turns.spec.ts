@@ -14,6 +14,21 @@ describe('ArtifactTurns', () => {
     expect(closed).toBe(true);
   });
 
+  it('a waiter a halt ends rejects with the halt, and its turn goes on to the next caller when it arrives', async () => {
+    const turns = new ArtifactTurns();
+    const holder = await turns.take('/artifacts');
+    const halt = new AbortController();
+    const reason = new Error('halted');
+    const waiting = turns.take('/artifacts', halt.signal);
+    const next = turns.take('/artifacts');
+    halt.abort(reason);
+    await expect(waiting).rejects.toBe(reason);
+    holder();
+    const give = await next;
+    give();
+    await turns.close();
+  });
+
   it('take after close rejects with FolderTurns is closed', async () => {
     const turns = new ArtifactTurns();
     await turns.close();

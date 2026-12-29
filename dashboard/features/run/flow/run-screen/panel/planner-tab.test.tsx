@@ -125,7 +125,7 @@ describe('PlannerTab', () => {
   it('sends the message to the planner, clears the box and hands the new run to onChange', async () => {
     const user = userEvent.setup({ delay: null });
     const next = flowWith({ entries: [entry('m1', 'person', 'split it')] });
-    vi.mocked(sendPlanChat).mockResolvedValue(next);
+    vi.mocked(sendPlanChat).mockResolvedValue({ ...next, commandId: 'c-1' });
     const onChange = vi.fn();
     render(planner(flowWith(), onChange), { wrapper: Wrapper });
     const box = await screen.findByRole('textbox', { name: 'Message to the planner' });
@@ -134,7 +134,7 @@ describe('PlannerTab', () => {
     await pasteMessage(user, box, 'split it');
     await user.keyboard('{Control>}{Enter}{/Control}');
 
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith(next));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ ...next, commandId: 'c-1' }));
     expect(sendPlanChat).toHaveBeenCalledWith('run-1', 'split it', []);
     expect(screen.getByRole('textbox', { name: 'Message to the planner' })).toHaveValue('');
   });
@@ -152,7 +152,7 @@ describe('PlannerTab', () => {
 
   it('sends a pasted image and a dropped file as chips', async () => {
     const user = userEvent.setup({ delay: null });
-    vi.mocked(sendPlanChat).mockResolvedValue(flowWith());
+    vi.mocked(sendPlanChat).mockResolvedValue({ ...flowWith(), commandId: 'c-1', revision: 1, state: 'working' });
     render(planner(flowWith()), { wrapper: Wrapper });
     const box = await screen.findByRole('textbox', { name: 'Message to the planner' });
     await pasteMessage(user, box, 'see');

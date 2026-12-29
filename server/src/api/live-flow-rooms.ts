@@ -4,7 +4,7 @@ import type { FlowView, RunSummary } from '../contract/api';
 import type { ClientToServerEvents, LiveFlow, ServerToClientEvents } from '../contract/views/live';
 import { flowPartOf } from '../contract/views/live-parts';
 import type { LiveChange } from '../live/change';
-import { KeyedQueue } from '../core/runtime/keyed-queue';
+import { KeyedQueue } from '../core/runtime/concurrency/keyed-queue';
 import type { LiveRunUsage } from './run-usage';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { TaskNotes } from './run-view/visits/documents';

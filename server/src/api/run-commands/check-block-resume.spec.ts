@@ -14,7 +14,7 @@ import { seededBoot } from '../runs-boot.spec-helpers';
 
 async function blockedAtChecks(root: string) {
   const pipeline = {
-    startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }),
+    startDetached: jest.fn().mockResolvedValue({ kind: 'started' }),
     claimed: () => false,
   };
   const app = await seededBoot(root, pipeline);

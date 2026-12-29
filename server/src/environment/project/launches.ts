@@ -1,6 +1,7 @@
 import { join } from 'path';
 import type { SwarmloopEnv } from '../../config/env/env';
 import { resolveRepoRoot } from '../../config/env/repo-root';
+import { untilSignal } from '../../core/errors/halted-runs';
 import { startCommandSpan } from '../../core/output/step-event-scope';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import { CliBundles } from '../../sandbox/images/cli-bundle';
@@ -15,7 +16,10 @@ interface LaunchDeps {
   sandbox: Pick<SandboxService, 'run' | 'spawn' | 'kill' | 'withDaemonPaths' | 'stats'>;
 }
 
-/** The pieces of an agent launch that do not depend on the run: the CLI volume, the image probe and the caches. */
+/**
+ * The pieces of an agent launch that do not depend on the run: the CLI volume, the image probe and the caches.
+ * This shared work is never killed by a halt: a halt only stops the wait for it, through `untilSignal`.
+ */
 export class ProjectLaunches {
   private readonly bundles: CliBundles;
   private readonly probed = new Map<string, Promise<boolean>>();
@@ -25,7 +29,7 @@ export class ProjectLaunches {
   }
 
   /** The CLI volume of the agent image. */
-  async cliBundle(runtime: RuntimeName, agentRef: string): Promise<string> {
+  async cliBundle(runtime: RuntimeName, agentRef: string, signal?: AbortSignal): Promise<string> {
     const finish = startCommandSpan({
       actor: 'server',
       repo: '',
@@ -34,7 +38,7 @@ export class ProjectLaunches {
       args: [],
     });
     try {
-      const volume = await this.bundles.ensure(runtime, agentRef);
+      const volume = await untilSignal(this.bundles.ensure(runtime, agentRef), signal);
       finish({ exitCode: 0 });
       return volume;
     } catch (error) {
@@ -44,7 +48,7 @@ export class ProjectLaunches {
   }
 
   /** Once per image and CLI: does the CLI start there, and does the image bring its own CA bundle. */
-  probe(image: string, cliVolume: string, runtime: RuntimeName): Promise<boolean> {
+  probe(image: string, cliVolume: string, runtime: RuntimeName, signal?: AbortSignal): Promise<boolean> {
     const key = `${image}\0${cliVolume}`;
     let found = this.probed.get(key);
     if (!found) {
@@ -54,10 +58,14 @@ export class ProjectLaunches {
       });
       this.probed.set(key, found);
     }
-    return found;
+    return untilSignal(found, signal);
   }
 
-  async caches(repo: string, paths: string[]): Promise<ProjectLaunch['caches']> {
+  caches(repo: string, paths: string[], signal?: AbortSignal): Promise<ProjectLaunch['caches']> {
+    return untilSignal(this.mountCaches(repo, paths), signal);
+  }
+
+  private async mountCaches(repo: string, paths: string[]): Promise<ProjectLaunch['caches']> {
     const root = resolveRepoRoot(this.deps.env().SWARMLOOP_ROOT, __dirname);
     const userId = sandboxUserId();
     const caches: ProjectLaunch['caches'] = [];

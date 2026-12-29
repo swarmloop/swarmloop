@@ -98,7 +98,7 @@ export function epicLoop(flow: Awaited<ReturnType<typeof createFlowHarness>>, ke
     jest.spyOn(flow.app.pipeline, 'startDetached').mockImplementation((runKey, ...rest) => {
       if (runKey === key || runKey === taskKey) return detached(runKey, ...rest);
       flow.launched.push(runKey);
-      return Promise.resolve({ exitCode: 0, message: `${runKey} started` });
+      return Promise.resolve({ kind: 'started' });
     });
     return () => steps.get('implement')?.count ?? 0;
   }

@@ -41,8 +41,9 @@ export class RenderLeases {
     policy: { hosts: string[]; run: string; fonts?: string[] },
     now: number,
     ttlMs: number,
+    signal?: AbortSignal,
   ): Promise<RenderLease> {
-    const port = await this.pool.take();
+    const port = await this.pool.take(signal);
     const file = join(this.options.dir, `port-${port}.json`);
     const log = join(this.options.dir, `port-${port}.log`);
     const id = randomBytes(9).toString('base64url');

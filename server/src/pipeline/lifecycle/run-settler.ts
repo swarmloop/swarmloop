@@ -11,7 +11,7 @@ import { Clock } from '../../core/clock';
 import { delay } from '../../core/runtime/delay';
 import { isHostOutage } from '../../core/errors/swarmloop-error';
 import { isStep } from '../../core/errors/pipeline-result';
-import { stopEnd } from '../commands/stop-end';
+import { stopEnd } from '../commands/halting/stop-end';
 import { recordStepEvent, runInStepScope } from '../../core/output/step-event-scope';
 import type { CommandEntity, RunEntity, StepStatEntity } from '../../history/entities';
 import { CommandRepository } from '../../history/commands/command.repository';

@@ -3,6 +3,7 @@ import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code
 import type { AwakeTime } from '../../../core/runtime/awake-time';
 import type { RunStop } from '../../../agent/run/stop';
 import { delay } from '../../../core/runtime/delay';
+import { untilHalted } from '../../../core/errors/halted-runs';
 import { assertNotStopped } from '../../../agent/run/step-stopped';
 import type { StepContext } from '../../step-core';
 import type { StoredOrigins } from '../report/report';
@@ -49,6 +50,22 @@ async function sayWaiting(
   return waiting ?? said;
 }
 
+/** The attempts a re-run request started, named as CI that may still run before the host shows them. */
+function startedWork(started: StartedAttempt[]): string[] {
+  return started.map((item) => `${item.project} pipeline ${item.id}`);
+}
+
+/**
+ * Ends a wait of the watch on its run's halt: the step leaves stopped, naming the CI that may still run (`external`). A
+ * wait that fails for another reason passes its error on.
+ */
+function untilStopped<T>(runStop: RunStop, key: string, external: string[], wait: Promise<T>): Promise<T> {
+  return untilHalted(wait, runStop.signal(key)).catch((error: unknown) => {
+    assertNotStopped(runStop, key, external);
+    throw error;
+  });
+}
+
 /**
  * True when a look at refs that wait for no run ends the wait: a green with no repository missing its run, no run anywhere
  * with no repository missing, or a host that names a cause (a conflict or a closed request) for a repository with no run.
@@ -90,8 +107,16 @@ export async function watchCi(
   firstLook?: Seen[],
   started: StartedAttempt[] = [],
 ): Promise<{ seen: Seen[]; verdict: Verdict }> {
-  assertNotStopped(runStop, ctx.opened.run.key);
-  let seen = firstLook ?? (await awake.run(() => loadSeen(records, host, false)));
+  const key = ctx.opened.run.key;
+  assertNotStopped(runStop, key);
+  let seen =
+    firstLook ??
+    (await untilStopped(
+      runStop,
+      key,
+      startedWork(started),
+      awake.run(() => loadSeen(records, host, false)),
+    ));
   let verdict = verdictOf(seen);
   let held = showsOldAttempt(seen, started);
   let said: string | null = null;
@@ -99,7 +124,15 @@ export async function watchCi(
   stuckAtStart(unstartedSince, seen, awake.elapsedMs(), env.PIPELINE_START_TIMEOUT_MS);
   while (awake.elapsedMs() < env.PIPELINE_TIMEOUT_MS && keepsWatching(verdict, held)) {
     const waiting = held || verdict === 'wait';
-    if (!waiting && (await lookEndsWait(ctx, records, host, { awake, origins }, seen, verdict))) {
+    if (
+      !waiting &&
+      (await untilStopped(
+        runStop,
+        key,
+        externalWork(seen),
+        lookEndsWait(ctx, records, host, { awake, origins }, seen, verdict),
+      ))
+    ) {
       break;
     }
     const limit = waiting ? env.PIPELINE_TIMEOUT_MS : env.PIPELINE_START_TIMEOUT_MS;
@@ -107,9 +140,14 @@ export async function watchCi(
     if (pause <= 0) {
       break;
     }
-    await delay(pause);
-    assertNotStopped(runStop, ctx.opened.run.key, externalWork(seen));
-    seen = await awake.run(() => loadSeen(records, host));
+    await untilStopped(runStop, key, externalWork(seen), delay(pause, runStop.signal(key)));
+    assertNotStopped(runStop, key, externalWork(seen));
+    seen = await untilStopped(
+      runStop,
+      key,
+      externalWork(seen),
+      awake.run(() => loadSeen(records, host)),
+    );
     verdict = verdictOf(seen);
     held = showsOldAttempt(seen, started);
     said = await sayWaiting(ctx, seen, verdict, said);

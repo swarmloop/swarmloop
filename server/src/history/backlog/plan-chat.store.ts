@@ -8,7 +8,7 @@ import {
   type PlanChatWait,
   type PlanRevision,
 } from '../../contract/backlog/plan-chat';
-import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../core/runtime/concurrency/keyed-queue';
 import { DocumentRepository } from '../documents/document.repository';
 import type { RunEntity } from '../entities';
 import { keepPlanChatEntry } from '../kept-figures/person-messages';

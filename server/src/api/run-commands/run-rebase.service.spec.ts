@@ -25,7 +25,7 @@ function startingWith(next: 'resume' | 'start') {
     {
       startDetached: async (_key: string, options: unknown) => {
         seen.start = options;
-        return { exitCode: 0, message: 'started' };
+        return { kind: 'started' };
       },
     } as never,
     {
@@ -63,7 +63,7 @@ function splitEpic(next: 'resume' | 'start' | 'stay' | 'resolve') {
     {
       startDetached: async (_key: string, options: unknown) => {
         seen.start = options;
-        return { exitCode: 0, message: 'started' };
+        return { kind: 'started' };
       },
     } as never,
     {

@@ -8,7 +8,7 @@ import { StepContext } from '../step-core';
 import { BranchCheckout } from '../shared/git-work/branch-checkout';
 import { RunNames } from '../shared/reports/run-names';
 import { RunAuthor } from '../shared/reports/run-author';
-import { readOnce } from '../../core/runtime/read-once';
+import { readOnce } from '../../core/runtime/concurrency/read-once';
 import type { LearnedRules } from '../../git/naming/learned-rules';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
