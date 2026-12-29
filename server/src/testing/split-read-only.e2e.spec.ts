@@ -120,7 +120,7 @@ describe('a split run leaves a read-only repository untouched', () => {
       realHost: true,
       taskWorktrees: true,
       realSteps: ['prepare', 'branch', 'commit'],
-      env: { CHECKOUTS_ROOT: '.', ...FAKE_MODEL_KEY },
+      env: { CHECKOUTS_ROOT: '.', RUNS_PARALLEL: '4', ...FAKE_MODEL_KEY },
     });
     flow.fastWaits();
     const { app } = flow;
