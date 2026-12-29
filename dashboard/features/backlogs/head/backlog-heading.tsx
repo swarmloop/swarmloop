@@ -2,6 +2,7 @@
 
 import { type ReactElement, useState } from 'react';
 import AddIcon from '@mui/icons-material/Add';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Divider from '@mui/material/Divider';
@@ -11,6 +12,7 @@ import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView, BacklogItemsPart } from '@contract/backlog/chat';
 import { AddRepositoryDialog } from '../add-repository-dialog';
 import { BacklogDelete } from './backlog-delete';
+import { RepositoryAccessMenu } from './repository-access-menu';
 import { RepositoryChip } from './repository-chip';
 
 interface BacklogHeadingProps {
@@ -21,9 +23,10 @@ interface BacklogHeadingProps {
   scope: OverviewScope;
 }
 
-/** The backlog's repositories under a divider, with the owner's way to add one and to delete the backlog. */
+/** The backlog's repositories under a divider, with the owner's way to add one, to change its access and to delete the backlog. */
 export function BacklogHeading({ view, owner, onItems, chat, scope }: BacklogHeadingProps): ReactElement {
   const [adding, setAdding] = useState(false);
+  const [accessError, setAccessError] = useState<string | null>(null);
   return (
     <Box component="section" aria-label="Repositories" sx={{ display: 'grid', gap: 1.5, minWidth: 0 }}>
       <Divider />
@@ -35,9 +38,23 @@ export function BacklogHeading({ view, owner, onItems, chat, scope }: BacklogHea
         >
           Repositories
         </Typography>
-        {view.repositories.map((repository) => (
-          <RepositoryChip key={repository} repository={repository} />
-        ))}
+        {view.repositories.map((repository) => {
+          const readOnly = view.readOnly.includes(repository);
+          return (
+            <Box key={repository} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
+              <RepositoryChip repository={repository} readOnly={readOnly} />
+              {owner ? (
+                <RepositoryAccessMenu
+                  backlog={view.name}
+                  repository={repository}
+                  readOnly={readOnly}
+                  onItems={onItems}
+                  onError={setAccessError}
+                />
+              ) : null}
+            </Box>
+          );
+        })}
         {owner ? (
           <Chip
             size="small"
@@ -51,6 +68,7 @@ export function BacklogHeading({ view, owner, onItems, chat, scope }: BacklogHea
         ) : null}
         {owner ? <BacklogDelete view={view} chat={chat} scope={scope} /> : null}
       </Box>
+      {accessError ? <Alert severity="error">{accessError}</Alert> : null}
       {owner ? (
         <AddRepositoryDialog open={adding} view={view} onClose={() => setAdding(false)} onItems={onItems} />
       ) : null}

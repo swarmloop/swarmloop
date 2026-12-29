@@ -28,8 +28,14 @@ function MainDot({ state }: { state: RepositoryMainView['state'] }): ReactElemen
   );
 }
 
-/** One repository of a backlog with the state of its main; a failed read leaves a neutral chip. */
-export function RepositoryChip({ repository }: { repository: string }): ReactElement {
+/** One repository of a backlog with the state of its main; a failed read leaves a neutral chip. A read-only one says so. */
+export function RepositoryChip({
+  repository,
+  readOnly = false,
+}: {
+  repository: string;
+  readOnly?: boolean;
+}): ReactElement {
   const [main, setMain] = useState<RepositoryMainView | null>(null);
 
   useEffect(() => {
@@ -54,13 +60,15 @@ export function RepositoryChip({ repository }: { repository: string }): ReactEle
   const link = main?.url
     ? { component: 'a', href: main.url, clickable: true, target: '_blank', rel: 'noreferrer' }
     : {};
+  const label = [repository, readOnly ? 'read only' : null, state?.note].filter(Boolean).join(' · ');
+  const base = state ? `${repository}: ${state.said}` : repository;
 
   return (
     <Chip
       size="small"
       variant="outlined"
-      label={state?.note ? `${repository} · ${state.note}` : repository}
-      aria-label={state ? `${repository}: ${state.said}` : repository}
+      label={label}
+      aria-label={readOnly ? `${base}, read only` : base}
       icon={main ? <MainDot state={main.state} /> : undefined}
       sx={{ fontFamily: 'var(--font-mono)' }}
       {...link}

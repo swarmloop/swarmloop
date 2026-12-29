@@ -172,6 +172,36 @@ async function ownTheBacklog(page: Page): Promise<void> {
 }
 
 /**
+ * The add-repository and new-backlog dialogs read the project list and the remote list when they open. The fixture serves
+ * neither, and a 404 of a page request fails the settled rule, so both lists are answered here.
+ */
+async function answerCheckoutLists(page: Page): Promise<void> {
+  await page.route('**/swarmloop-api/checkouts/projects', (route) =>
+    route.fulfill({
+      json: { projects: ['inshop-api', 'inshop-admin', 'inshop-legacy', 'inshop-docs', 'inshop-payments-legacy'] },
+    }),
+  );
+  await page.route('**/swarmloop-api/checkouts/remote', (route) =>
+    route.fulfill({
+      json: {
+        repositories: [],
+        owners: [{ host: 'github', login: 'inshop', kind: 'organization' }],
+        reason: null,
+        allowedNames: [],
+        loading: false,
+        error: null,
+      },
+    }),
+  );
+}
+
+/** Picks one project in the open dialog's Projects list, as a person does. */
+async function pickProject(page: Page, name: string): Promise<void> {
+  await page.getByRole('combobox', { name: 'Projects' }).click();
+  await page.getByRole('listbox').getByRole('option', { name }).click();
+}
+
+/**
  * Answers the reads of the swarmloop backlog whose address matches the route with the given fields replaced. The rewrite runs
  * in the page, where the browser asks for it: the test runs on a host that does not know the app's name.
  */
@@ -280,6 +310,53 @@ for (const size of SIZES) {
       await scrollToEnd(reply);
       await expect(reply).toBeVisible();
       await saveLook(page, testInfo, { page: 'backlogs', state: 'planner-panel-about-task', scheme, ...size });
+    });
+  }
+}
+
+for (const size of SIZES) {
+  for (const scheme of SCHEMES) {
+    test(`the add-repository dialog, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await ownTheBacklog(page);
+      await answerCheckoutLists(page);
+      await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
+      await settledPage(page);
+      await page.getByRole('button', { name: 'Add a repository' }).click();
+      await expect(page.getByRole('dialog', { name: 'Add a repository' })).toBeVisible();
+      await pickProject(page, 'inshop-payments-legacy');
+      await settledPage(page);
+      await saveLook(page, testInfo, { page: 'backlogs', state: 'add-repository-dialog', scheme, ...size });
+    });
+
+    test(`the new backlog dialog, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await ownTheBacklog(page);
+      await answerCheckoutLists(page);
+      await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
+      await settledPage(page);
+      await page.getByRole('banner').getByRole('button', { name: 'swarmloop', exact: true }).click();
+      await page.getByRole('menuitem', { name: '+ New backlog' }).click();
+      await expect(page.getByRole('dialog', { name: 'New backlog' })).toBeVisible();
+      await page.getByRole('dialog', { name: 'New backlog' }).getByLabel('Name').fill('inshop rewrite');
+      await pickProject(page, 'inshop-api');
+      await pickProject(page, 'inshop-admin');
+      await pickProject(page, 'inshop-legacy');
+      await pickProject(page, 'inshop-docs');
+      await page.getByRole('group', { name: 'inshop-legacy' }).getByRole('checkbox').check();
+      await settledPage(page);
+      await saveLook(page, testInfo, { page: 'backlogs', state: 'new-backlog-dialog', scheme, ...size });
+    });
+
+    test(`the repository access menu, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await ownTheBacklog(page);
+      await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
+      await settledPage(page);
+      await page.getByRole('button', { name: 'Access of inshop-legacy' }).click();
+      await expect(page.getByRole('menuitemcheckbox', { name: 'Read only' })).toHaveAttribute('aria-checked', 'true');
+      await settledPage(page);
+      await saveLook(page, testInfo, { page: 'backlogs', state: 'repository-access-menu', scheme, ...size });
     });
   }
 }

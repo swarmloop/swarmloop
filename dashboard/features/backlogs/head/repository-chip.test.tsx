@@ -54,6 +54,32 @@ describe('RepositoryChip', () => {
     reading.state = 'pending';
   });
 
+  it('says read only in the label and the aria-label, before no CI', async () => {
+    reading.state = 'none';
+    render(<RepositoryChip repository="api" readOnly />);
+
+    await screen.findByLabelText('api: no CI, read only');
+    expect(screen.getByText('api · read only · no CI')).toBeTruthy();
+    reading.state = 'pending';
+  });
+
+  it('says read only with the name while the main state is unknown', () => {
+    reading.read = () => new Promise(() => undefined);
+    render(<RepositoryChip repository="api" readOnly />);
+
+    expect(screen.getByLabelText('api, read only')).toBeTruthy();
+    expect(screen.getByText('api · read only')).toBeTruthy();
+  });
+
+  it('leaves a written repository without the words', async () => {
+    reading.state = 'green';
+    render(<RepositoryChip repository="api" readOnly={false} />);
+
+    await screen.findByLabelText('api: main is green');
+    expect(screen.getByText('api')).toBeTruthy();
+    reading.state = 'pending';
+  });
+
   it.each([
     ['green', 'main is green'],
     ['red', 'main is red'],
