@@ -1,5 +1,6 @@
 import { join } from 'path';
 import { parseSubtasks, type Subtask } from '../contract/steps/subtask';
+import type { StepName } from '../contract/steps/steps';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { CommandRepository } from '../history/commands/command.repository';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
@@ -11,7 +12,7 @@ import { checkDocker } from './check-docker.spec-helpers';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { epicMainKit, KEY, MANIFEST, requirements } from './flow-epic-main.spec-helpers';
-import { createFlowHarness, setOrigin } from './flow-harness';
+import { createFlowHarness, ORIGIN, setOrigin, useGitlabOrigin } from './flow-harness';
 import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { git, save } from './runs.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
@@ -26,16 +27,27 @@ export const waitsFor = (held: number): string => `waits for a free place: ${hel
 /**
  * Boots the real application on a repository with a real origin, with the pipeline step real and `runsParallel` places.
  * `runner` is the agent process: GatedAgents holds the agent of the harness key open, so that run keeps its place.
+ * `realSteps` overrides the steps that run for real (the default is checks, commit and pipeline); the others are scripted.
  */
 export async function bootPlaces(
   runsParallel: number,
-  agents: { runner?: FakeAgentRunner; blocks?: BlockAgentRunner } = {},
+  agents: {
+    runner?: FakeAgentRunner;
+    blocks?: BlockAgentRunner;
+    implementCommits?: boolean;
+    realSteps?: StepName[];
+  } = {},
 ): Promise<PlacesFlow> {
   const flow = await createFlowHarness(KEY, {
-    env: { CHECKOUTS_ROOT: '.', ...FAKE_MODEL_KEY, RUNS_PARALLEL: String(runsParallel) },
+    env: {
+      CHECKOUTS_ROOT: '.',
+      ...FAKE_MODEL_KEY,
+      RUNS_PARALLEL: String(runsParallel),
+    },
     realHost: true,
+    preparedHost: true,
     taskWorktrees: true,
-    realSteps: ['checks', 'pipeline'],
+    realSteps: ['checks', 'commit', 'pipeline'],
     repoFiles: MANIFEST,
     sandboxCalls: checkDocker(() => 0).calls,
     ...agents,
@@ -170,6 +182,23 @@ export function placesKit(flow: () => PlacesFlow) {
     await storeRun(runs(), run);
   }
 
+  /**
+   * An epic between passes whose parts are all ready, with no run for any of them, as a pass leaves them. Each part has
+   * its worktree on the epic's branch with a commit of its own, so the start that a pass sends runs the part's drive.
+   */
+  async function seedReadyWorktrees(ready: Subtask[], started: Subtask[] = []): Promise<void> {
+    await seedReadyEpic(ready, started);
+    const clone = join(flow().app.root, 'demo');
+    for (const item of ready) {
+      const branch = kit.partWorktree(item.id);
+      git(kit.treeOf(item.id), ['push', 'origin', branch]);
+    }
+    // The parts' steps after their seed push and open merge requests on the gitlab origin, as a real checkout's does.
+    await useGitlabOrigin(flow().app, clone);
+    // The fake host fetches the plain origin, which only the bare repository of the spec answers.
+    git(clone, ['config', '--add', `url.${join(flow().app.root, 'demo.git')}.insteadOf`, ORIGIN]);
+  }
+
   /** The part's run stands at its pipeline with a green review and a commit whose CI is not reported yet; its sha. */
   async function readyForCi(id: string): Promise<string> {
     const part = kit.childKey(id);
@@ -211,6 +240,11 @@ export function placesKit(flow: () => PlacesFlow) {
     ).length;
   }
 
+  /** Waits until `check` holds, one turn of the event loop at a time, for the state that a hand-out or a wake sets. */
+  async function until(check: () => Promise<boolean>): Promise<void> {
+    while (!(await check())) await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+
   const held = () => runs().heldPlaces();
   const commands = () => flow().app.app.get(CommandService);
 
@@ -234,6 +268,8 @@ export function placesKit(flow: () => PlacesFlow) {
     seedBareEpic,
     queue,
     drive,
+    until,
+    seedReadyWorktrees,
     merged,
     readyForCi,
     addTask,

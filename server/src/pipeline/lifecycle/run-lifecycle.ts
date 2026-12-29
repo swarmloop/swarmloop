@@ -76,6 +76,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
   }
 
   async onApplicationBootstrap(): Promise<void> {
+    this.keeper.drivenBy(() => this.drives.keys());
     await this.reconciler.start((key) => this.drives.claimed(key));
   }
 

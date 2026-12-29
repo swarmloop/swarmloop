@@ -189,6 +189,8 @@ interface TestAppOptions {
   realReview?: boolean;
   /** The merge-request and pipeline steps use a gitlab host the spec swaps for a fake. */
   realHost?: boolean;
+  /** The scripted prepare step gives each run the fake gitlab host, as a real prepare does on a gitlab checkout. */
+  preparedHost?: boolean;
   /** Starts the reconciler's timer. Off by default: a test drives its passes itself, one awaited pass at a time. */
   reconcilerTimer?: boolean;
   /** Defaults to true: `test-admin` is seen first, so the first admin exists. False leaves the people empty, for a spec of the first person. */
