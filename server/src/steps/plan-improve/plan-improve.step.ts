@@ -5,7 +5,7 @@ import type { AgentProfile, ArtifactValue, InputSpec, Route, StepInput, StepResu
 import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
 import { raisesEffort, type Effort } from '../../contract/steps/effort';
-import { isSubtask, type Subtask } from '../../contract/steps/subtask';
+import { isSubtask } from '../../contract/steps/subtask';
 import { clearEpic, markEpic } from '../../history/run-state';
 import { root } from '../../history/files/run-paths';
 import { resumableChat } from '../../agent/run/session';
@@ -23,9 +23,10 @@ import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { appendImpact, appendMechanisms, withHandoff, withImpact, withMechanisms } from '../shared/visits/handoff';
 import { skillMessage } from '../shared/prompts/skill-prompt';
 import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
-import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
+import { checkedRepoNames } from '../../git/repo-names';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { renderSummary, withPlan } from '../plan/record';
-import { isSplit, planItemsFromTasks, splitLimits, splitOutputs, taskErrors, type TaskLimits } from '../plan/tasks';
+import { isSplit, planItemsFromTasks, splitLimits, splitOutputs } from '../plan/tasks';
 import { splitFacts } from '../plan/task-depth';
 import { mergeTasks, planImproveContinue, planImproveFollowUp } from './plan-improve.prompts';
 import {
@@ -38,14 +39,13 @@ import { currentPlan, holdsPlan, PLAN_KINDS } from '../shared/planning/current-p
 import type { HeldInputs } from '../contract/input-reader';
 import { renderKeep } from '../shared/prompts/keep-lines';
 import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
-import { alsoPlaceErrors, mechanismErrors } from '../shared/planning/answer-checks/mechanism-errors';
 import { ARTIFACTS } from '../contract/artifacts';
-import type { Requirement } from '../../contract/documents/requirement-list';
 import { correctCoverage, gapLines, requirementsSection } from '../shared/planning/coverage-correction';
-import { coverageOf, mergeRequirements, type CoverageUnit } from '../shared/requirement-reads/requirement-coverage';
+import type { Requirement } from '../../contract/documents/requirement-list';
+import { coverageOf, type CoverageUnit } from '../shared/requirement-reads/requirement-coverage';
 import { improveUnits, mergedList } from './coverage';
-import { addedTasksErrors, plannedGraph } from './tasks';
-import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
+import { plannedGraph } from './tasks';
+import { improveErrors } from './improve-errors';
 import type { ImproveStart } from './visit-state';
 
 const INPUTS = {
@@ -86,6 +86,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     sandbox: SandboxService,
     door: AgentDoor,
     private readonly repositoryDocs: RepositoryDocs,
+    private readonly access: RepositoryAccess,
     @Optional() private readonly planChat?: PlanChatStore,
   ) {
     super(kernel, sandbox, door);
@@ -158,7 +159,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
       throw new SwarmloopError('plan is missing');
     }
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
-    const mounts = mountsForStep(root(this.config), key, names, ctx.opened.run.targetPath);
+    const mounts = await this.access.mounts(ctx.opened.run, root(this.config), key, names, ctx.opened.run.targetPath);
     const prior = await ctx.reread(ARTIFACTS.handoff);
     const { runtime } = this.profile(this.config.env, ctx.opened.run);
     const continued = await resumableChat(this.door.agentSteps, root(this.config), key, 'plan-improve', runtime);
@@ -322,22 +323,6 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     }
     return { to: 'next' };
   }
-}
-
-/** What the server checks on a plan-improve answer after its schema: started tasks stay, the split, the list. */
-function improveErrors(
-  value: PlanImproveResult,
-  limits: TaskLimits,
-  list: Requirement[] | null | undefined,
-  stored: { tasks: Subtask[]; contract: string; mechanisms: Mechanism[]; names: string[] },
-): string[] {
-  return [
-    ...addedTasksErrors(stored.tasks, stored.contract, value, stored.names),
-    ...(isSplit(value) ? taskErrors(value, limits) : []),
-    ...mechanismErrors(value, stored.mechanisms),
-    ...alsoPlaceErrors(value, stored.mechanisms, stored.names),
-    ...(list ? mergeRequirements(list, value.requirements ?? []).problems : []),
-  ];
 }
 
 /** The merged list when the answer changed it, and the coverage of every requirement. */
