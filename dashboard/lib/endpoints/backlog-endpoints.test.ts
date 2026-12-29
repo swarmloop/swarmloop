@@ -27,6 +27,7 @@ import {
   runBacklogTaskNow,
   runMilestone,
   sendBacklogMessage,
+  setRepositoryAccess,
   skipBacklogTask,
   unpauseBacklog,
 } from './backlog-endpoints';
@@ -111,6 +112,16 @@ describe('backlog endpoints', () => {
       ['/backlogs/a%20b/tasks/x%2Fy/skip', { method: 'POST' }],
       ['/backlogs/a%20b/tasks/x%2Fy/merge', { method: 'POST' }],
       ['/backlogs/a%20b/tasks/x%2Fy/run', { method: 'POST' }],
+    ]);
+  });
+
+  it('sets the access of a repository with a PUT to its encoded path and the body', async () => {
+    await setRepositoryAccess('a b/c', { repository: 'o/r', readOnly: true });
+    expect(calls()).toEqual([
+      [
+        '/backlogs/a%20b%2Fc/repository-access',
+        { method: 'PUT', body: JSON.stringify({ repository: 'o/r', readOnly: true }) },
+      ],
     ]);
   });
 

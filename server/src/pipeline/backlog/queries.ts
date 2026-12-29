@@ -225,6 +225,7 @@ export class BacklogQueries {
       name: backlog.name,
       owner: backlog.owner,
       repositories: backlog.repositories,
+      readOnly: backlog.readOnly,
       mergeMode: backlog.mergeMode,
       paused: backlog.paused,
       milestones: milestones.map((milestone) => milestoneViewOf(milestone, sources, { tasks, figures, costs })),

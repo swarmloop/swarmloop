@@ -2,11 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
 import { RunRebase } from '../run-rebase';
 import { RunStop } from '../../agent/run/stop';
-import { backToReview, staleGates } from './delivery/stale-gates';
+import { endWithoutCi } from './delivery/without-ci';
 import { type SwarmloopEnv } from '../../config/env/env';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { CiJobRepository } from '../../history/checks-figures/ci-job.repository';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { EventRepository } from '../../history/documents/event.repository';
 import { root } from '../../history/files/run-paths';
 import { AwakeTime } from '../../core/runtime/awake-time';
@@ -47,7 +48,7 @@ import { finish } from './report/result';
 import { infraRoute } from './ci/infra';
 import { readFailures } from './ci/host';
 import { watchCi } from './ci/watch';
-import { dropNoCi, noCiReason, withNoCiCode, type CiScope } from './ci/no-ci';
+import { dropNoCi, type CiScope } from './ci/no-ci';
 import { settle, type SettleDeps } from './ci/settle';
 import { rerunFailedOnce, rerunReason, type RerunDeps } from './ci/rerun-failed';
 import { hasDraft, markReady } from './delivery/draft';
@@ -89,6 +90,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     private readonly flaky: FlakyRecorder,
     private readonly checkouts: CheckoutRepository,
     private readonly ciJobs: CiJobRepository,
+    private readonly access: RepositoryAccess,
   ) {
     super(kernel);
   }
@@ -128,6 +130,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
       ciJobs: this.ciJobs,
       registry: this.registry,
       root: root(this.config),
+      access: this.access,
     };
   }
 
@@ -162,7 +165,8 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     );
     const { scope, watched } = waited;
     if (!watched) {
-      return this.withFacts(ctx, await this.endWithoutCi(ctx, scope.dropped), []);
+      const deps = { flows: this.flows, registry: this.registry, root: root(this.config), access: this.access };
+      return this.withFacts(ctx, await endWithoutCi(deps, ctx, scope.dropped), []);
     }
     return this.withFacts(ctx, await this.route(ctx, env, scope, watched.seen, watched.verdict, host), watched.seen);
   }
@@ -320,16 +324,6 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     );
     const watched = await this.watch(ctx, scope.records, env, host);
     return this.route(ctx, env, scope, watched.seen, watched.verdict, host, reruns, rerun);
-  }
-
-  /** No project has CI: the checks and the reviewers are the gate, so the run ends skipped with its merge requests ready. */
-  private async endWithoutCi(ctx: StepContext, dropped: string[]): Promise<StepResult> {
-    if (await staleGates(ctx, root(this.config), await this.flows.activePhases(ctx.opened.run.id))) {
-      return backToReview(ctx, this.flows);
-    }
-    await markReady(ctx, this.registry);
-    const reason = noCiReason(dropped);
-    return withNoCiCode(finish('ok', report(ctx.opened, reason), 'skipped', reason));
   }
 
   /** The wait ended with no run left to cancel: a check that never showed up is dropped, one that never ended is red. */

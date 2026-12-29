@@ -13,16 +13,21 @@ export function RemoteStatus({
   remote,
   error,
   onRefresh,
+  align = 'start',
 }: {
   remote: RemoteListView | null;
   /** The message of a failed read; the list's own error is shown when there is none. */
   error: string | null;
   onRefresh?: () => void;
+  /** Where the Refresh button and the messages stand: at the start or at the end of the line. */
+  align?: 'start' | 'end';
 }): ReactElement {
   const shown = error ?? remote?.error ?? null;
   const empty = remote !== null && remote.repositories.length === 0 && !remote.reason && !remote.loading;
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 }}>
+    <Box
+      sx={{ display: 'flex', flexDirection: 'column', alignItems: align === 'end' ? 'flex-end' : 'flex-start', gap: 1 }}
+    >
       {shown !== null ? (
         <Alert severity="error" sx={{ alignSelf: 'stretch' }}>
           Repositories could not be loaded: {shown}

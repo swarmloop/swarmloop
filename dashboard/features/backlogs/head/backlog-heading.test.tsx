@@ -3,16 +3,19 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewScope } from '@contract/api';
+import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogFiguresView } from '@contract/backlog/figures';
-import { deleteBacklog, getBacklogFigures } from '../../../lib/endpoints/backlog-endpoints';
+import { deleteBacklog, getBacklogFigures, setRepositoryAccess } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogFiguresView } from '../../../test/fixtures/backlog-figures-fixtures';
-import { backlogChatView, backlogView, milestone } from '../../../test/fixtures/backlog-fixtures';
+import { backlogChatView, backlogView, itemsPart, milestone } from '../../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { LiveBridgeProvider, SidePanelProvider, useBacklogFigures } from '../../shell';
 import { BacklogHeading } from './backlog-heading';
 
 vi.mock('./repository-chip', () => ({
-  RepositoryChip: ({ repository }: { repository: string }) => <i>{repository}</i>,
+  RepositoryChip: ({ repository, readOnly }: { repository: string; readOnly: boolean }) => (
+    <i>{readOnly ? `${repository} · read only` : repository}</i>
+  ),
 }));
 vi.mock('../add-repository-dialog', () => ({
   AddRepositoryDialog: ({ open }: { open: boolean }) => (open ? <div role="dialog">Add a repository</div> : null),
@@ -20,6 +23,7 @@ vi.mock('../add-repository-dialog', () => ({
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   deleteBacklog: vi.fn(),
   getBacklogFigures: vi.fn(),
+  setRepositoryAccess: vi.fn(),
 }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
@@ -43,6 +47,16 @@ function scopeOf(working: number, usd: number): OverviewScope {
 
 const heading = (owner: boolean, scope = scopeOf(2, 12.5)) => (
   <BacklogHeading view={view} owner={owner} onItems={vi.fn()} chat={backlogChatView({ older: 4 })} scope={scope} />
+);
+
+const headingOf = (current: BacklogView, owner: boolean, onItems = vi.fn()) => (
+  <BacklogHeading
+    view={current}
+    owner={owner}
+    onItems={onItems}
+    chat={backlogChatView({ older: 4 })}
+    scope={scopeOf(2, 12.5)}
+  />
 );
 
 /** The page holds the list of the backlogs through its figures, so a delete refetches the list the default is read from. */
@@ -96,6 +110,46 @@ describe('BacklogHeading', () => {
     render(heading(true), { wrapper: Wrapper });
     await userEvent.click(screen.getByRole('button', { name: 'Add a repository' }));
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('shows a read-only repository as such to the owner and to a non-owner', () => {
+    const { unmount } = render(headingOf({ ...view, readOnly: ['web'] }, true), { wrapper: Wrapper });
+    expect(screen.getByText('web · read only')).toBeTruthy();
+    expect(screen.getByText('api')).toBeTruthy();
+    unmount();
+    render(headingOf({ ...view, readOnly: ['web'] }, false), { wrapper: Wrapper });
+    expect(screen.getByText('web · read only')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Access of web' })).toBeNull();
+  });
+
+  it('sets a repository read only from its Access menu and passes the answer on', async () => {
+    const answer = itemsPart({
+      own: { repositories: ['api', 'web'], readOnly: ['web'], mergeMode: 'green', paused: false },
+    });
+    vi.mocked(setRepositoryAccess).mockResolvedValue(answer);
+    const onItems = vi.fn();
+    render(headingOf(view, true, onItems), { wrapper: Wrapper });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Access of web' }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Read only' }));
+
+    expect(setRepositoryAccess).toHaveBeenCalledWith(view.name, { repository: 'web', readOnly: true });
+    await vi.waitFor(() => expect(onItems).toHaveBeenCalledWith(answer));
+  });
+
+  it('shows a refused change as an alert, cleared on the next choice', async () => {
+    vi.mocked(setRepositoryAccess)
+      .mockRejectedValueOnce(new Error('Only the owner can change the access'))
+      .mockResolvedValueOnce(itemsPart());
+    render(headingOf(view, true), { wrapper: Wrapper });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Access of web' }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Read only' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only the owner can change the access');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Access of web' }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Read only' }));
+    await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it('shows Delete backlog to the owner only', async () => {

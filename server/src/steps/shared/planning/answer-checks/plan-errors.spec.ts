@@ -35,3 +35,44 @@ describe('planErrors with the mechanism list', () => {
     ]);
   });
 });
+
+const READ_ONLY_LINE = 'demo/src/a.ts: the repository demo is read only and the file cannot be changed';
+
+describe('planErrors with the read-only repositories', () => {
+  it('refuses a plan item and a split task that name a file of a read-only repository, with the reason', () => {
+    const plan = completePlan({ summary: ['why'], plan: ['change it - files: demo/src/a.ts - proof: a.spec.ts'] });
+    expect(planErrors(plan, LIMITS, false, [], ['demo', 'web'], ['demo'])).toEqual([READ_ONLY_LINE]);
+
+    const split = completePlan({
+      summary: ['why'],
+      tasks: [
+        {
+          id: 'c',
+          title: 'Task c',
+          description: 'Do c.',
+          depends: [],
+          files: ['demo/src/a.ts'],
+          proof: 'c.spec.ts',
+          covers: [],
+        },
+      ],
+    });
+    expect(planErrors(split, LIMITS, false, [], ['demo', 'web'], ['demo'])).toContain(READ_ONLY_LINE);
+  });
+
+  it('passes a keep item that names the read-only file, and a plan item of a written repository', () => {
+    const value = completePlan({
+      summary: ['why'],
+      plan: [
+        'keep: the demo file - files: demo/src/a.ts - proof: a.spec.ts',
+        'change it - files: web/src/a.ts - proof: a.spec.ts',
+      ],
+    });
+    expect(planErrors(value, LIMITS, false, [], ['demo', 'web'], ['demo'])).toEqual([]);
+  });
+
+  it('passes a folder that shares its name with the read-only repository but is not one of its paths', () => {
+    const value = completePlan({ summary: ['why'], plan: ['change it - files: src/demo/a.ts - proof: a.spec.ts'] });
+    expect(planErrors(value, LIMITS, false, [], ['demo', 'web'], ['demo'])).toEqual([]);
+  });
+});

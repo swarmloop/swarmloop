@@ -1,6 +1,6 @@
 import { basename } from 'path';
 import type { RunEntity } from '../../history/entities';
-import { writeFiles } from '../../git/repo.spec-helpers';
+import { makeRepo, writeFiles } from '../../git/repo.spec-helpers';
 import { manifest, nothingWaits, setup } from './environments.spec-helpers';
 import { RequiredCheckFailed } from './environments';
 
@@ -419,5 +419,18 @@ describe('a return and the paths of a command', () => {
     const red = await run.service.rerun(run.input, failed, await run.service.namedByPipeline(run.input));
     expect(red.map((item) => item.command)).toEqual([SERVER]);
     expect(run.serverRuns()).toBe(1);
+  });
+});
+
+describe('a read-only copy of the run', () => {
+  it('is mounted for the checks to read, but its commands are never run or counted', async () => {
+    const made = setup({ writes: true, config: { ...manifest, checks: entries } });
+    const copy = makeRepo({ '.swarmloop.json': JSON.stringify({ ...manifest, checks: entries }) });
+    const mounts = [...made.input.mounts, { hostPath: copy, containerPath: '/work/legacy', scratch: true }];
+    const done = await made.service.check({ ...made.input, mounts });
+    expect(done).toEqual({ passed: 3, total: 3, flaky: [] });
+    // A command's own repository is its first mount, so no command of the copy starts, while the copy is mounted beside the others.
+    expect(made.spawned.some((launch) => launch.mounts[0]?.hostPath === copy)).toBe(false);
+    expect(made.spawned.some((launch) => launch.mounts.some((mount) => mount.hostPath === copy))).toBe(true);
   });
 });

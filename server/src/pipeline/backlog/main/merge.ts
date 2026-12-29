@@ -82,11 +82,16 @@ function publishedBy(task: BacklogTaskRecord, run: StoredRow & { key: string }, 
   return toPublish(deliveryOf(parsedDelivery(state.bodyOf(run.key, ARTIFACTS.delivery.kind)), task.repositories));
 }
 
-/** The repositories the run publishes that the task has not merged into yet. */
-function unmerged(task: BacklogTaskRecord, run: StoredRow & { key: string }, state: PassState): string[] {
+/** The repositories the run publishes that the task has not merged into yet, and that are not read only now. */
+function unmerged(
+  task: BacklogTaskRecord,
+  run: StoredRow & { key: string },
+  state: PassState,
+  readOnly: string[],
+): string[] {
   return publishedBy(task, run, state)
     .map((entry) => entry.repo)
-    .filter((repo) => !(repo in task.merged));
+    .filter((repo) => !readOnly.includes(repo) && !(repo in task.merged));
 }
 
 function reasonOf(error: unknown): string {
@@ -132,7 +137,7 @@ export class BacklogMerge {
       for (const { record, run, asks } of waiting.get(id) ?? []) {
         if (!asks) {
           // A run that waits on its merge with nothing to say still holds the repositories it has to merge into.
-          if (branchOf(run) === 'merge') this.hold(held, record, unmerged(record, run, state));
+          if (branchOf(run) === 'merge') this.hold(held, record, unmerged(record, run, state, backlog.readOnly));
           continue;
         }
         const row = rows.get(record.runKey as string);
@@ -212,8 +217,13 @@ export class BacklogMerge {
     held: Map<string, string>,
   ): Promise<void> {
     const body = state.bodyOf(run.key, MERGE_REQUEST);
-    const publishing = publishedBy(task, run, state);
-    const repositories = unmerged(task, run, state);
+    const published = publishedBy(task, run, state);
+    const publishing = published.filter((entry) => !backlog.readOnly.includes(entry.repo));
+    if (published.length > 0 && publishing.length === 0) {
+      await this.mergeReadOnly(state, task);
+      return;
+    }
+    const repositories = unmerged(task, run, state, backlog.readOnly);
     // What the task has merged so far in this pass, kept up to date by the landing, also when the pass ends on an error.
     const progress = { merged: task.merged };
     let settled: Settled = 'held';
@@ -236,6 +246,16 @@ export class BacklogMerge {
         );
       }
     }
+  }
+
+  /**
+   * A run whose every published repository is read only now has nothing left to merge: its requests stay open and
+   * unmerged, and the task is merged with what it merged.
+   */
+  private async mergeReadOnly(state: PassState, task: BacklogTaskRecord): Promise<void> {
+    const first = task.status !== 'merged';
+    await this.save(state, task, { status: 'merged', note: '' });
+    if (first) await this.events.taskMerged(task.backlogId, task.slug);
   }
 
   private async settle(

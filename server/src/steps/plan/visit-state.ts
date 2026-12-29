@@ -22,6 +22,8 @@ export interface PlanReads {
 /** What one plan visit is built from: the repos, the prompt sections, the chat it resumes and the split limits. */
 export interface PlanVisit {
   names: string[];
+  /** The names of the run's own repositories that are read only: a plan may not change their files. */
+  readOnly: string[];
   mounts: SandboxMount[];
   impact: string | null;
   /** The mechanisms research named, the list the plan's mechanism check reads; [] when it named none. */

@@ -4,6 +4,8 @@ import type { MergeMode } from '../backlog/backlog';
 export interface CreateBacklogBody {
   name: string;
   repositories: string[];
+  /** The repositories of `repositories` that are read only; a name not in it is written. */
+  readOnly?: string[];
   mergeMode: MergeMode;
 }
 
@@ -18,6 +20,14 @@ export interface AddRequirementsBody {
 
 export interface AddRepositoryBody {
   repository: string;
+  /** Whether the repository is read only; absent means written. */
+  readOnly?: boolean;
+}
+
+/** The access of a repository of the backlog: read only, or written. */
+export interface RepositoryAccessBody {
+  repository: string;
+  readOnly: boolean;
 }
 
 export interface RecordDecisionBody {

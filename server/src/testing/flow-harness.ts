@@ -42,7 +42,6 @@ import { openHarness } from './open-harnesses';
 
 const REPO = 'demo';
 const PROJECT = 'group/demo';
-const ORIGIN = `https://gitlab.example/${PROJECT}.git`;
 /** The shipped `RECONCILE_MS`, which the test env keeps. */
 const RECONCILE_MS = Number(readDefaultSettings().RECONCILE_MS);
 
@@ -371,15 +370,16 @@ function wireBacklog(harness: FlowHarness): void {
  * The origin becomes a gitlab url, which `remoteProject` parses. A push still reaches the local bare repository through
  * `pushInsteadOf`; `insteadOf` on the plain url would show the bare path in `remote get-url`, so it names only the url with the token.
  */
-export async function useGitlabOrigin(app: TestApp, tree: string): Promise<void> {
-  const bare = join(app.root, `${REPO}.git`);
-  git(tree, ['remote', 'set-url', 'origin', ORIGIN]);
-  git(tree, ['config', '--add', `url.${bare}.pushInsteadOf`, ORIGIN]);
-  const withToken = ORIGIN.replace('https://', 'https://oauth2:token@');
+export async function useGitlabOrigin(app: TestApp, tree: string, repo = REPO): Promise<void> {
+  const origin = `https://gitlab.example/group/${repo}.git`;
+  const bare = join(app.root, `${repo}.git`);
+  git(tree, ['remote', 'set-url', 'origin', origin]);
+  git(tree, ['config', '--add', `url.${bare}.pushInsteadOf`, origin]);
+  const withToken = origin.replace('https://', 'https://oauth2:token@');
   git(tree, ['config', '--add', `url.${bare}.pushInsteadOf`, withToken]);
   // A fetch names the url with the token, never `origin`, so only that url reaches the bare repository.
   git(tree, ['config', '--add', `url.${bare}.insteadOf`, withToken]);
-  await app.app.get(CheckoutRepository).saveCheckout(REPO, join(app.root, REPO), ORIGIN);
+  await app.app.get(CheckoutRepository).saveCheckout(repo, join(app.root, repo), origin);
 }
 
 /** Points a checkout's origin at `url`, in its folder and in the stored row, as a person's change of remote would once it is stored. */

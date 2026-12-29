@@ -34,6 +34,7 @@ const taskFields = {
 export const createBacklogBody = Joi.object({
   name: Joi.string().pattern(BACKLOG_NAME).required(),
   repositories: strings.required(),
+  readOnly: Joi.array().items(Joi.string().valid(Joi.in('...repositories'))),
   mergeMode: Joi.string()
     .valid(...MERGE_MODES)
     .required(),
@@ -48,7 +49,12 @@ export const moveMilestoneBody = Joi.object({ after: milestoneNumber.allow(null)
 
 export const addRequirementsBody = Joi.object({ texts: Joi.array().items(text).min(1).required() }).required();
 
-export const addRepositoryBody = Joi.object({ repository: text.required() }).required();
+export const addRepositoryBody = Joi.object({ repository: text.required(), readOnly: Joi.boolean() }).required();
+
+export const repositoryAccessBody = Joi.object({
+  repository: text.required(),
+  readOnly: Joi.boolean().required(),
+}).required();
 
 export const recordDecisionBody = Joi.object({ text: text.required() }).required();
 

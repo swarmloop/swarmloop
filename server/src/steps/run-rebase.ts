@@ -107,13 +107,13 @@ export class RunRebase {
     }
     const journal = runJournal(this.documents, await this.requireRun(key));
     const bases = new Map<string, string>();
-    const names = repoNames((await this.documents.latestBody(run.key, ARTIFACTS.repos.kind)) ?? '');
+    const names = await this.writtenNames(run);
     const paths = this.worktreePaths(run, names);
     const { heads, moved, stop, author } = await withWorktrees(paths, async () => {
-      const heads = hostConflict !== null ? await this.heads(run) : new Map<string, string>();
+      const heads = hostConflict !== null ? await this.heads(run, names) : new Map<string, string>();
       try {
         const author = await this.author.of(run);
-        const stop = await this.rebaseWorktrees(run, bases, journal, author);
+        const stop = await this.rebaseWorktrees(run, bases, journal, author, names);
         await this.environments.refreshAfterRebase(
           run,
           mountsForStep(root(this.config), run.key, names, run.targetPath),
@@ -121,7 +121,7 @@ export class RunRebase {
         );
         await this.tips.recordMoved(run, journal);
         await completeRebase(journal, run.key);
-        const moved = hostConflict !== null ? await this.heads(run) : heads;
+        const moved = hostConflict !== null ? await this.heads(run, names) : heads;
         return { heads, moved, stop, author };
       } catch (error) {
         if (isHostOutage(error)) throw error;
@@ -250,8 +250,8 @@ export class RunRebase {
   /** The worktree heads of a run, as `<repo>@<sha>` sorted and joined: the tip the subtasks of an epic move onto. */
   async tipOf(key: string): Promise<string> {
     const run = await this.requireRun(key);
-    const names = repoNames((await this.documents.latestBody(key, ARTIFACTS.repos.kind)) ?? '');
-    const heads = await withWorktrees(this.worktreePaths(run, names), () => this.heads(run));
+    const names = await this.writtenNames(run);
+    const heads = await withWorktrees(this.worktreePaths(run, names), () => this.heads(run, names));
     return [...heads]
       .map(([repo, sha]) => `${repo}@${sha}`)
       .sort()
@@ -271,13 +271,18 @@ export class RunRebase {
     );
   }
 
+  /** The repositories of the run that are written: a read-only one is never rebased, so it is no part of a move. */
+  private async writtenNames(run: RunEntity): Promise<string[]> {
+    const names = repoNames((await this.documents.latestBody(run.key, ARTIFACTS.repos.kind)) ?? '');
+    return this.publisher.written(run, names);
+  }
+
   private worktreePaths(run: RunEntity, names: string[]): string[] {
     return names.map((repo) => worktreePath(root(this.config), run.key, repo));
   }
 
   /** The head of every worktree of the run, before a rebase moves it. */
-  private async heads(run: RunEntity): Promise<Map<string, string>> {
-    const names = repoNames((await this.documents.latestBody(run.key, ARTIFACTS.repos.kind)) ?? '');
+  private async heads(run: RunEntity, names: string[]): Promise<Map<string, string>> {
     const heads = new Map<string, string>();
     for (const repo of names) {
       heads.set(repo, await git(['-C', worktreePath(root(this.config), run.key, repo), 'rev-parse', 'HEAD']));
@@ -301,12 +306,12 @@ export class RunRebase {
     bases: Map<string, string>,
     journal: RebaseJournal,
     author: CommitAuthor | null,
+    names: string[],
   ): Promise<RebaseStop> {
     const requirements = await this.documents.latestBody(run.key, ARTIFACTS.requirements.kind);
     if (!requirements?.trim()) {
       throw new SwarmloopError('requirements is missing');
     }
-    const names = repoNames((await this.documents.latestBody(run.key, ARTIFACTS.repos.kind)) ?? '');
     const hosts = {
       ...this.config.env,
       ...(await this.registry.gitAccessFor(run.startedBy, run.codeHost)),

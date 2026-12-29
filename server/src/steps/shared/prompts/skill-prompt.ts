@@ -24,11 +24,14 @@ export function mountLabel(names: string[], mount: SandboxMount, index: number):
     : (names[index] ?? names[0] ?? 'work');
 }
 
+/** The sentence a read-only copy's line ends with: what it holds is a throwaway, nothing of it is committed. */
+const SCRATCH_SENTENCE = ' It is read only: a throwaway copy where nothing is committed.';
+
 export function workingDirectoryBlock(names: string[], mounts: SandboxMount[], reads: OutsideRead[] = []): string {
   const labeled = mounts.map((mount, index) => ({
     name: mountLabel(names, mount, index),
     path: mount.containerPath,
-    state: sourceState(mount.hostPath),
+    state: `${sourceState(mount.hostPath)}${mount.scratch ? SCRATCH_SENTENCE : ''}`,
   }));
   const stay = (where: string): string[] => [
     ...(reads.length > 0 ? [alsoReadLine(reads)] : []),

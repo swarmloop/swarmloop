@@ -24,6 +24,7 @@ import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import { StartGate } from '../commands/start-gate';
 import { launchingDoor } from '../../testing/agent-door.spec-helpers';
 import { SubtaskPort } from './port';
+import { specPlanning } from './port.spec-helpers';
 
 const answered = {
   responseText: 'use the shared helper',
@@ -69,31 +70,38 @@ async function asked(
   const submit = jest.fn().mockResolvedValue(undefined);
   const finished: VisitDraft[] = [];
   const written: Record<string, string> = {};
-  const createPort = () =>
-    new SubtaskPort(
-      { findRun: async (key: string) => ({ key }) } as never,
-      {
-        latestBody: async (_key: string, kind: string) =>
-          stored[kind] ??
-          (['research_result', 'plan_result', 'implementation_result', 'part_start'].includes(kind) ? null : 'app\n'),
-        latestDocument: async () => null,
-        putDocument: async (_run: unknown, kind: string, body: string) => void (written[kind] = body),
-      } as never,
+  const createPort = () => {
+    const runs = { findRun: async (key: string) => ({ key }) } as never;
+    const documents = {
+      latestBody: async (_key: string, kind: string) =>
+        stored[kind] ??
+        (['research_result', 'plan_result', 'implementation_result', 'part_start'].includes(kind) ? null : 'app\n'),
+      latestDocument: async () => null,
+      putDocument: async (_run: unknown, kind: string, body: string) => void (written[kind] = body),
+    } as never;
+    const door = launchingDoor(launch, [], steps);
+    const visits = {
+      finishVisit: async (_run: unknown, visit: VisitDraft) => {
+        finished.push(visit);
+        return { id: finished.length };
+      },
+      hasAgentVisit: async () => false,
+    } as never;
+    const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: dir, AGENTS_PLAN: 'claude:m-plan', ...env }));
+    const clock = new FakeClock();
+    return new SubtaskPort(
+      runs,
+      documents,
       { submit } as never,
-      launchingDoor(launch, [], steps),
-      {
-        finishVisit: async (_run: unknown, visit: VisitDraft) => {
-          finished.push(visit);
-          return { id: finished.length };
-        },
-        hasAgentVisit: async () => false,
-      } as never,
-      new AppConfig(testEnv({ SWARMLOOP_ROOT: dir, AGENTS_PLAN: 'claude:m-plan', ...env })),
-      new FakeClock(),
+      visits,
+      config,
+      clock,
       {} as never,
       { originOf: async () => null } as never,
       { of: async () => null } as never,
+      specPlanning(door, visits, documents, config, clock, runs),
     );
+  };
   let port = createPort();
   const opened = { run: parent, startedAt: '2026-01-01T00:00:00.000Z' } as never;
   await port.answer(opened, { key: 'child' } as RunEntity, { id: 't1' } as never, 'contract');
@@ -221,19 +229,23 @@ describe("SubtaskPort answers a subtask's questions", () => {
 
 describe('SubtaskPort asking', () => {
   const question = 'Is it ok?\n  - nested: yes\n1. first';
-  const port = (stored: Record<string, string>) =>
-    new SubtaskPort(
+  const port = (stored: Record<string, string>) => {
+    const documents = { latestBody: async (_key: string, kind: string) => stored[kind] ?? null } as never;
+    const config = new AppConfig(testEnv({}));
+    const clock = new FakeClock();
+    return new SubtaskPort(
       {} as never,
-      { latestBody: async (_key: string, kind: string) => stored[kind] ?? null } as never,
+      documents,
       {} as never,
       {} as never,
-      {} as never,
-      new AppConfig(testEnv({})),
-      new FakeClock(),
+      config,
+      clock,
       {} as never,
       { originOf: async () => null } as never,
       { of: async () => null } as never,
+      specPlanning({} as never, {} as never, documents, config, clock, {} as never),
     );
+  };
   const run = { key: 'child', status: 'waiting', currentStep: 'research' } as RunEntity;
   const questions = {
     questions: renderQuestions([question]),
@@ -248,17 +260,20 @@ describe('SubtaskPort asking', () => {
 
 describe('SubtaskPort merge requests', () => {
   function portWith(dir: string, bodies: Record<string, string>, origins: Record<string, string> = {}): SubtaskPort {
+    const documents = { latestBody: async (_key: string, kind: string) => bodies[kind] ?? null } as never;
+    const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: dir }));
+    const clock = new FakeClock();
     return new SubtaskPort(
       {} as never,
-      { latestBody: async (_key: string, kind: string) => bodies[kind] ?? null } as never,
+      documents,
       {} as never,
       {} as never,
-      {} as never,
-      new AppConfig(testEnv({ SWARMLOOP_ROOT: dir })),
-      new FakeClock(),
+      config,
+      clock,
       {} as never,
       { originOf: async (repo: string) => origins[repo] ?? null } as never,
       { of: async () => null } as never,
+      specPlanning({} as never, {} as never, documents, config, clock, {} as never),
     );
   }
 
@@ -407,17 +422,18 @@ describe('SubtaskPort merge requests', () => {
             { hostFor: async () => host } as never,
             new RunNames({ documents: docs } as never),
           );
+      const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: dir }));
       const port = new SubtaskPort(
         runs as never,
         docs as never,
         {} as never,
         {} as never,
-        {} as never,
-        new AppConfig(testEnv({ SWARMLOOP_ROOT: dir })),
+        config,
         clock,
         {} as never,
         { originOf: async () => null } as never,
         { of: async () => null } as never,
+        specPlanning({} as never, {} as never, docs as never, config, clock, runs as never),
         undefined,
         undefined,
         refresh,
@@ -458,17 +474,19 @@ describe("the parent's actions on a subtask's question", () => {
       findRun: async (name: string) => [parent, child].find((run) => run.key === name) ?? null,
       findSubtask: async (_run: RunEntity, id: string) => (id === 'a' ? child : null),
     };
+    const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: tmpdir() }));
+    const clock = new FakeClock();
     const port = new SubtaskPort(
       runs as never,
       documents as never,
       {} as never,
       {} as never,
-      {} as never,
-      new AppConfig(testEnv({ SWARMLOOP_ROOT: tmpdir() })),
-      new FakeClock(),
+      config,
+      clock,
       {} as never,
       { originOf: async () => null } as never,
       { of: async () => null } as never,
+      specPlanning({} as never, {} as never, documents as never, config, clock, runs as never),
     );
     return { port, documents };
   }
@@ -583,17 +601,19 @@ describe('SubtaskPort rerun', () => {
       latestDocument: async (_key: string, kind: string) => (kind in bodies ? { id: 7, body: bodies[kind] } : null),
       putDocument: async (_run: unknown, kind: string, body: string) => void (bodies[kind] = body),
     };
+    const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: tmpdir() }));
+    const clock = new FakeClock();
     const port = new SubtaskPort(
       runs as never,
       documents as never,
       commands as never,
       {} as never,
-      {} as never,
-      new AppConfig(testEnv({ SWARMLOOP_ROOT: tmpdir() })),
-      new FakeClock(),
+      config,
+      clock,
       new StartGate(commands as never, {} as never, {} as never, door),
       { originOf: async () => null } as never,
       { of: async () => null } as never,
+      specPlanning({} as never, {} as never, documents as never, config, clock, runs as never),
     );
     return {
       port,
@@ -758,17 +778,21 @@ describe('SubtaskPort withoutCi', () => {
   const stat = (step: string, reasonCode: string | null) => ({ step, reasonCode });
 
   function portWith(stats: unknown[], log: string) {
+    const documents = { latestBody: async () => log } as never;
+    const visits = { listStats: async () => stats } as never;
+    const config = new AppConfig(testEnv({}));
+    const clock = new FakeClock();
     return new SubtaskPort(
       {} as never,
-      { latestBody: async () => log } as never,
+      documents,
       {} as never,
-      {} as never,
-      { listStats: async () => stats } as never,
-      new AppConfig(testEnv({})),
-      new FakeClock(),
+      visits,
+      config,
+      clock,
       {} as never,
       { originOf: async () => null } as never,
       { of: async () => null } as never,
+      specPlanning({} as never, visits, documents, config, clock, {} as never),
     );
   }
   const child = { id: 7, key: 'child' } as RunEntity;

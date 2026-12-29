@@ -14,6 +14,7 @@ import type { StepResult } from '../../contract/step-contract';
 import { REBASE_COUNTER, NON_RETURN_COUNTERS, readLoopDetail } from '../../../history/visits/loop-detail';
 import { missingPipeline, missingRuns } from './missing-pipeline';
 import type { Seen } from '../report/report';
+import type { RepositoryAccess } from '../../shared/git-work/repository-access';
 
 const KEY = 'PROJ-500';
 /** The origin the checkout stores. The worktrees below have another git origin, so a git read would name no project. */
@@ -54,11 +55,17 @@ function world(attemptsPipeline = 0): World {
   };
 }
 
+/** Every repository of the run is written: the access the run has when none is read only. */
+const writtenAll: Pick<RepositoryAccess, 'written'> = {
+  written: (_run, names) => Promise.resolve(names),
+};
+
 function look(
   w: World,
   diagnosis: PipelineDiagnosis,
   limit = 6,
   readyDraft: () => Promise<StepResult | null> = () => Promise.resolve(null),
+  access: Pick<RepositoryAccess, 'written'> = writtenAll,
 ): Promise<StepResult> {
   const ctx = {
     opened: { run: w.run, startedAt: '2026-01-01T00:00:00.000Z' },
@@ -89,6 +96,7 @@ function look(
     halted: () => false,
     root: w.root,
     origins: ORIGINS,
+    access,
     limit,
     host: { diagnoseMissingPipeline: () => Promise.resolve(diagnosis) } as unknown as CodeHost,
     readyDraft,
@@ -181,6 +189,23 @@ describe('missingPipeline', () => {
       reason: expect.stringContaining('published SHA, local branch or working files changed'),
     });
     expect(w.run.attemptsPipeline).toBe(0);
+  });
+
+  it('rebases although a read-only repository is dirty: its files block nothing', async () => {
+    const w = world();
+    w.stored.repos = ['demo', 'legacy'];
+    const legacy = join(w.root, 'worktrees', KEY, 'legacy');
+    mkdirSync(legacy, { recursive: true });
+    git(legacy, ['init', '-b', 'main']);
+    writeFileSync(join(legacy, 'manual.txt'), 'edit');
+    const access: Pick<RepositoryAccess, 'written'> = {
+      written: (_run, names) => Promise.resolve(names.filter((name) => name !== 'legacy')),
+    };
+
+    const result = await look(w, CONFLICT, 6, undefined, access);
+
+    expect(result.route).toMatchObject({ to: 'wait', reason: 'automatic rebase' });
+    expect(w.run.attemptsPipeline).toBe(1);
   });
 });
 

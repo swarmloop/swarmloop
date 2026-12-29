@@ -40,7 +40,7 @@ export class TargetMerge {
   async read(run: RunEntity, repos: string[]): Promise<{ conflicts: TargetConflict[]; unchecked: TargetUnchecked[] }> {
     const conflicts: TargetConflict[] = [];
     const unchecked: TargetUnchecked[] = [];
-    for (const repo of repos) {
+    for (const repo of await this.publisher.written(run, repos)) {
       const cwd = worktreePath(root(this.config), run.key, repo);
       if (!existsSync(cwd)) {
         continue;

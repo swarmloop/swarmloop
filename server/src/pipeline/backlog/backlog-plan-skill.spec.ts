@@ -7,6 +7,7 @@ import { READING_WITH_A_READER_MARK } from '../../steps/shared/requirement-reads
 import { skillInstructions } from '../../steps/shared/prompts/skill-prompt';
 
 const skill = readFileSync(join(__dirname, '../../../../skills/backlog-plan/SKILL.md'), 'utf8');
+const legacy = readFileSync(join(__dirname, '../../../../skills/plan/legacy-rewrite.md'), 'utf8');
 const prompt = skillInstructions('backlog-plan');
 const core = plannerCore();
 
@@ -163,6 +164,19 @@ describe('the backlog-plan skill', () => {
       expect(skill).toContain(sentence);
     }
     expect(skill).not.toContain('`finding:`');
+  });
+
+  it('sets a repository read only or written with setRepositoryAccess, and gives a read-only one no map, environment or change', () => {
+    for (const sentence of [
+      'Set a repository read only with `setRepositoryAccess` when the person says it is only read, and set it written when the person says so.',
+      'A read-only repository gets no map, environment or other task that would change it, even where a rule here asks for one.',
+    ]) {
+      expect(skill).toContain(sentence);
+    }
+  });
+
+  it('sets every legacy repository of the backlog read only with setRepositoryAccess in the rewrite method', () => {
+    expect(legacy).toContain('Every legacy repository of the backlog is set read only with `setRepositoryAccess`.');
   });
 
   it.each(['implement', 'implement-improve'])('%s holds the brief rules once, for every task', (name) => {

@@ -33,6 +33,7 @@ const ACTIONS: Record<string, { needs: string[]; takes: string[] }> = {
   dropItem: { needs: ['task'], takes: ['reason'] },
   pause: { needs: [], takes: ['reason'] },
   unpause: { needs: [], takes: ['reason'] },
+  setRepositoryAccess: { needs: ['repository', 'readOnly'], takes: ['reason'] },
   closeRequirement: { needs: ['id', 'evidence'], takes: ['reason'] },
   answerRun: { needs: ['run', 'answers', 'source'], takes: ['personMessage', 'reason'] },
   passQuestion: { needs: ['run', 'reason'], takes: ['question'] },

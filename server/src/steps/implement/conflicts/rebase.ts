@@ -13,7 +13,8 @@ import {
 } from '../../../git/rebase';
 import { forRepo, type PerRepo } from '../../../git/per-repo';
 import { withWorktrees } from '../../../git/worktree-lock';
-import { mountsForStep, worktreePath } from '../../../git/repo-names';
+import { worktreePath } from '../../../git/repo-names';
+import { writtenMounts } from '../../shared/git-work/repository-access';
 import { agentWorkplace, projectFor } from '../../shared/agent-start/agent-environment';
 import { plannedFiles } from '../../shared/planning/current-plan';
 import { runJournal } from '../../shared/publishing/rebase-journal';
@@ -70,7 +71,7 @@ export async function settleRebase(
   requirements: string,
   ctx: ModelStepContext,
   marker: string,
-  names: string[],
+  allNames: string[],
   branch: PerRepo<string>,
   storedStderr: string,
   answers: PlanChatEntry[] = [],
@@ -85,8 +86,11 @@ export async function settleRebase(
   const own = marker === 'pending' ? ownConflictOf(storedStderr) : null;
   const host = hostConflictOf(storedStderr);
   if (marker === 'pending' && host !== null) {
-    return settleHostConflict(deps, requirements, ctx, names, host, conflictAnswers);
+    return settleHostConflict(deps, requirements, ctx, allNames, host, conflictAnswers);
   }
+  // A read-only copy is never rebased, published or named in a rebase: only the written repositories are.
+  const names = await deps.access.written(ctx.opened.run, allNames);
+  const mounts = await deps.access.mounts(ctx.opened.run, root(deps.config), key, allNames, ctx.opened.run.targetPath);
   const bases = new Map<string, string>();
   const input = {
     root: root(deps.config),
@@ -105,7 +109,6 @@ export async function settleRebase(
       bases.set(repo, sha);
     },
   };
-  const mounts = mountsForStep(root(deps.config), key, names, ctx.opened.run.targetPath);
   const paths = names.map((repo) => worktreePath(root(deps.config), key, repo));
   const ownEdits = {
     root: input.root,
@@ -204,5 +207,5 @@ export async function settleRebase(
   await withWorktrees(paths, () =>
     deps.publisher.publishRebased(key, branch, leases, () => Promise.resolve(input.author)),
   );
-  return resolvedResult(deps, ctx, mounts, resolvedNote(own));
+  return resolvedResult(deps, ctx, writtenMounts(mounts), resolvedNote(own));
 }

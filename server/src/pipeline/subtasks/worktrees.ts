@@ -40,6 +40,11 @@ export class SubtaskWorktrees {
     );
   }
 
+  /** The repositories a run's own worktrees change: the written ones, or all of them when there is no publisher to tell. */
+  private async writtenOf(run: RunEntity, repos: string[]): Promise<string[]> {
+    return this.publisher ? this.publisher.written(run, repos) : repos;
+  }
+
   /**
    * Commits the uncommitted edits of the parent's worktrees onto the feature branch as it is on origin, so the
    * fast-forward that follows never meets them. Stops at the first repository whose edits conflict. With `park` a
@@ -57,7 +62,7 @@ export class SubtaskWorktrees {
     const known = await this.tips.known(parent, repos);
     const lines: string[] = [];
     let identity: Awaited<ReturnType<typeof commitAs>> | null = null;
-    for (const repo of repos) {
+    for (const repo of await this.writtenOf(parent, repos)) {
       const path = worktreePath(root(this.config), parent.key, repo);
       if (!existsSync(path)) continue;
       const ready = await withWorktree(
@@ -92,7 +97,7 @@ export class SubtaskWorktrees {
   async fastForward(parent: RunEntity, repos: string[], branch: string): Promise<string | null> {
     const hosts = await this.hostsFor(parent);
     const notes: string[] = [];
-    for (const repo of repos) {
+    for (const repo of await this.writtenOf(parent, repos)) {
       const path = worktreePath(root(this.config), parent.key, repo);
       if (!existsSync(path)) continue;
       await withWorktree(path, async () => {
@@ -130,7 +135,7 @@ export class SubtaskWorktrees {
   async conflictFiles(run: RunEntity, repos: string[], branch: string): Promise<string[]> {
     const hosts = await this.hostsFor(run);
     const files: string[] = [];
-    for (const repo of repos) {
+    for (const repo of await this.writtenOf(run, repos)) {
       const path = worktreePath(root(this.config), run.key, repo);
       if (!existsSync(path)) continue;
       const found = await withWorktree(path, async () =>

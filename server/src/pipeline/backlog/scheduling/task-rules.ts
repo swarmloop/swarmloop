@@ -4,6 +4,7 @@ import { settled } from '../../../contract/steps/subtask';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import type { MilestoneRecord } from '../../../history/backlog/writers';
 import { noFileWords } from '../../../steps/plan/tasks';
+import { namedRepository } from '../../../steps/shared/subtasks/file-overlap';
 import { findCycle, REQUIREMENT_REF } from './task-graph';
 
 const SLUG = /^[a-z][a-z0-9-]{0,38}$/;
@@ -11,13 +12,14 @@ const SLUG = /^[a-z][a-z0-9-]{0,38}$/;
 /** The fields of a task that these checks read. */
 export type CheckedTask = Pick<
   BacklogTaskRecord,
-  'slug' | 'repositories' | 'covers' | 'depends' | 'fixesMain' | 'tunesChecks'
+  'slug' | 'repositories' | 'covers' | 'depends' | 'fixesMain' | 'tunesChecks' | 'files'
 >;
 
-/** What a task is checked against: the scope, the requirement refs and the other tasks of the backlog. */
+/** What a task is checked against: the scope, the requirement refs, the read-only repositories and the other tasks of the backlog. */
 export interface TaskScope {
   repositories: string[];
   refs: string[];
+  readOnly: string[];
   others: (Pick<BacklogTaskRecord, 'slug' | 'depends'> & Partial<Pick<BacklogTaskRecord, 'covers' | 'status'>>)[];
 }
 
@@ -121,10 +123,24 @@ function checkList(values: unknown, what: string): string[] {
   return values as string[];
 }
 
-/** A task in a milestone, or run now, is started on its repositories, so it names at least one. A backlog item may wait without one until it is planned. */
-export function checkRunnable(task: Pick<BacklogTaskRecord, 'slug' | 'repositories' | 'milestoneId' | 'runNow'>): void {
+/** Whether a task names repositories and every one of them is read only: nothing it names can be written. */
+export function unwritten(repositories: readonly string[], readOnly: readonly string[]): boolean {
+  return repositories.length > 0 && repositories.every((repository) => readOnly.includes(repository));
+}
+
+/**
+ * A task in a milestone, or run now, is started on its repositories, so it names at least one. A backlog item may wait
+ * without one until it is planned. A task that names only read only repositories has nothing it may write.
+ */
+export function checkRunnable(
+  task: Pick<BacklogTaskRecord, 'slug' | 'repositories' | 'milestoneId' | 'runNow'>,
+  readOnly: readonly string[],
+): void {
   if ((task.milestoneId !== null || task.runNow) && task.repositories.length === 0) {
     throw new BadRequestException(`${task.slug} needs at least one repository to run`);
+  }
+  if (unwritten(task.repositories, readOnly)) {
+    throw new BadRequestException(`${task.slug} needs a repository that is not read only`);
   }
 }
 
@@ -133,7 +149,28 @@ export function checkFiles(task: Pick<BacklogTaskRecord, 'slug' | 'files'>): voi
   if (checkList(task.files, 'files').length === 0) throw new BadRequestException(noFileWords(task.slug));
 }
 
-/** Repositories in scope, covers and depends that exist, no cycle, and fixes_main and tunes_checks among the task's repositories. */
+/**
+ * What a task may not write: a fixes_main or tunes_checks repository that is read only, and a file that its prefix names
+ * in a read only repository. A file with no repository prefix is not refused.
+ */
+function checkWritten(task: CheckedTask, readOnly: readonly string[]): void {
+  if (unwritten(task.repositories, readOnly)) {
+    throw new BadRequestException(`${task.slug} needs a repository that is not read only`);
+  }
+  for (const repository of [task.fixesMain, task.tunesChecks]) {
+    if (repository !== null && readOnly.includes(repository)) {
+      throw new BadRequestException(`${task.slug}: ${repository} is read only`);
+    }
+  }
+  for (const file of task.files) {
+    const repository = namedRepository(file, task.repositories);
+    if (repository !== undefined && readOnly.includes(repository)) {
+      throw new BadRequestException(`${task.slug}: ${file} is in ${repository}, which is read only`);
+    }
+  }
+}
+
+/** Repositories in scope, covers and depends that exist, no cycle, fixes_main and tunes_checks among the task's repositories, and the writes of the task in a written repository. */
 export function checkTasks(tasks: CheckedTask[], scope: TaskScope): void {
   const slugs = new Set([...scope.others.map((task) => task.slug), ...tasks.map((task) => task.slug)]);
   for (const task of tasks) {
@@ -158,6 +195,7 @@ export function checkTasks(tasks: CheckedTask[], scope: TaskScope): void {
     if (task.tunesChecks !== null && !task.repositories.includes(task.tunesChecks)) {
       throw new BadRequestException(`${task.slug}: ${task.tunesChecks} is not one of its repositories`);
     }
+    checkWritten(task, scope.readOnly);
   }
   const batch = new Set(tasks.map((task) => task.slug));
   // A settled task holds nothing up, so only unsettled ones can close a cycle, as in readiness.

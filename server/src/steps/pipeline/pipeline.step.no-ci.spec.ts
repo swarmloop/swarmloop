@@ -18,6 +18,7 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { git } from '../../testing/runs.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { RunRebase } from '../run-rebase';
+import { markReadOnly } from '../shared/visits/gate.spec-helpers';
 import { renderMergeRequest } from '../merge-request/record';
 import {
   appCheck,
@@ -186,6 +187,34 @@ describe('pipeline step and projects with no CI', () => {
       expect(result.exitCode).toBe(0);
       expect(result.message).toContain('pipeline result is stale: back to code-review');
       expect((await app.get(RunRepository).findRun(KEY))?.currentStep).toBe('code-review');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('ends skipped, not back to code-review, when only a read-only repository changed after the gates were stamped', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-no-ci-read-only-'));
+    const host = setDraft();
+    const app = await boot(root, jest.fn(nothing), jest.fn(), undefined, undefined, undefined, {
+      ciEnabled: off(),
+      setDraft: host.mock,
+    });
+    try {
+      await settledRun(app, root, true);
+      const documents = app.get(DocumentRepository);
+      const run = (await app.get(RunRepository).findRun(KEY))!;
+      const legacy = join(root, 'worktrees', KEY, 'legacy');
+      await gitRepo(app, legacy, 'https://gitlab.example/group/legacy.git');
+      await writeFile(join(legacy, 'notes.txt'), 'legacy\n');
+      commitAll(legacy, 'legacy');
+      await documents.putDocument(run, 'repos', 'demo\nlegacy\n');
+      await markReadOnly(app, KEY, ['legacy']);
+      await writeFile(join(legacy, 'notes.txt'), 'edited\n');
+      const result = await app.get(PipelineService).step('pipeline', KEY);
+      expect(result.message).toContain('CI skipped: no CI on group/demo');
+      expect(result.message).not.toContain('back to code-review');
+      expect((await app.get(RunRepository).findRun(KEY))?.status).toBe('done');
+      expect(host.drafts.get('group/demo!1')).toBe(false);
     } finally {
       await app.close();
     }

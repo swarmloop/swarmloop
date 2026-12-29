@@ -9,6 +9,7 @@ import { isDenied } from '../../../git/commit-paths';
 import { gitMissing, gitRaw } from '../../../git/git';
 import type { OutsideRead } from '../../shared/requirement-reads/outside-reads';
 import { meetingWithBase, splitLines } from '../../shared/screens/base-git';
+import { writtenMounts } from '../../shared/git-work/repository-access';
 
 export const REVIEW_DIFF_PATH = '/work/brief/diff.md';
 
@@ -17,7 +18,10 @@ export const REVIEW_DIFF_READ: OutsideRead = { path: REVIEW_DIFF_PATH, what: 'th
 
 const EMPTY_DIFF = 'The diff is empty: this branch has no change against its base.';
 
-/** The change reviewers read. Git stays outside the sandbox, which cannot write a read-only checkout. */
+/**
+ * The change reviewers read. Git stays outside the sandbox, which cannot write a read-only checkout. A scratch copy of a
+ * read-only repository is read by no diff; the file names carry the repository whenever the run has more than one.
+ */
 export async function reviewDiffSection(
   mounts: SandboxMount[],
   denied: string[] = [],
@@ -26,7 +30,7 @@ export async function reviewDiffSection(
   const listed: string[] = [];
   const patches: string[] = [];
   const files: string[] = [];
-  for (const mount of mounts) {
+  for (const mount of writtenMounts(mounts)) {
     const part = await one(mount, denied, prompt);
     listed.push(part.list);
     patches.push(part.patch);

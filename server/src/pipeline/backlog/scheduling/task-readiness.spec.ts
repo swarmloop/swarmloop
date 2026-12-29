@@ -305,3 +305,31 @@ describe('the hold for the planner to read a merge', () => {
     expect(candidates(tasks)).toEqual([]);
   });
 });
+
+describe('a task whose repositories were marked read only', () => {
+  const startable = (list: ReturnType<typeof backlogTasks>) =>
+    candidates(list)
+      .filter((task) => startWait(task, list) === null)
+      .map((task) => task.id);
+
+  it('does not start, with the reason, also when a person asked to run it', () => {
+    const list = backlogTasks(
+      [record('locked', { repositories: ['server'] }), record('asked', { repositories: ['server'], runNow: true })],
+      ACTIVE,
+      NO_RUNS,
+      new Set(),
+      ['server'],
+    );
+    expect(startWait(list[0], list)).toBe('every repository of this task is read only');
+    expect(startWait(list[1], list)).toBe('every repository of this task is read only');
+    expect(startable(list)).toEqual([]);
+  });
+
+  it('still starts a task that names one written repository beside a read only one', () => {
+    const list = backlogTasks([record('mixed', { repositories: ['web', 'server'] })], ACTIVE, NO_RUNS, new Set(), [
+      'server',
+    ]);
+    expect(startWait(list[0], list)).toBeNull();
+    expect(startable(list)).toEqual(['mixed']);
+  });
+});

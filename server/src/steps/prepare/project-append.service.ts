@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { RunEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
-import { VisitRepository } from '../../history/visits/visit.repository';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { repoNames } from '../../git/repo-names';
 import { BranchCheckout } from '../shared/git-work/branch-checkout';
@@ -15,13 +14,15 @@ import { RemoteRepositories } from './remote-repositories.service';
 import { ARTIFACTS } from '../contract/artifacts';
 
 const PENDING = ARTIFACTS.pendingRepos.kind;
+const READ_ONLY_NOTE = 'It is read only: write no change there.';
+const WRITE_NOTE =
+  "They were not in the earlier read. Write this task's contract changes there. That belongs to this task.";
 
 @Injectable()
 export class ProjectAppendService {
   constructor(
     private readonly runs: RunRepository,
     private readonly documents: DocumentRepository,
-    private readonly visits: VisitRepository,
     private readonly prepare: PrepareStep,
     private readonly worktrees: CheckoutService,
     private readonly branches: BranchCheckout,
@@ -81,12 +82,10 @@ export class ProjectAppendService {
     if (added.length === 0) {
       return projects;
     }
-    await this.worktrees.ensureDetached(run, added, run.prompt, false);
-    const stats = await this.visits.listStats(run.id);
-    const branchDone = [...stats].reverse().find((stat) => stat.step === 'branch')?.status === 'done';
-    if (branchDone) {
+    const readOnly = await this.worktrees.ensureDetached(run, added, run.prompt, false);
+    if (await this.branches.made(run.id)) {
       const committed = (await this.documents.latestBody(run.key, ARTIFACTS.pipelineRef.kind)) !== null;
-      for (const name of added) {
+      for (const name of added.filter((item) => !readOnly.includes(item))) {
         await this.branches.ensure(run, name, committed);
       }
     }
@@ -100,11 +99,12 @@ export class ProjectAppendService {
     }
     const earlier = mountedNames(await this.documents.latestBody(run.key, ARTIFACTS.addedRepos.kind));
     const names = storedProjects(renderProjects([...earlier, ...added]));
-    await this.documents.putDocument(stored, ARTIFACTS.addedRepos.kind, `${addedNote(names)}\n`);
+    await this.documents.putDocument(stored, ARTIFACTS.addedRepos.kind, `${addedNote(names, new Set(readOnly))}\n`);
     return projects;
   }
 }
 
+/** The repository names a note of added repositories lists. Its read-only marks are not kept: the run's access decides them. */
 function mountedNames(body: string | null): string[] {
   if (!body) {
     return [];
@@ -115,10 +115,12 @@ function mountedNames(body: string | null): string[] {
   });
 }
 
-function addedNote(names: string[]): string {
+/** The note the agents read. A read-only name is marked; the write sentence stays while one name is written. */
+function addedNote(names: string[], readOnly: Set<string>): string {
+  const writable = names.some((name) => !readOnly.has(name));
   return [
     'Added repositories:',
-    ...names.map((name) => `- ${name} is mounted at /work/${name}.`),
-    "They were not in the earlier read. Write this task's contract changes there. That belongs to this task.",
+    ...names.map((name) => `- ${name} is mounted at /work/${name}.${readOnly.has(name) ? ` ${READ_ONLY_NOTE}` : ''}`),
+    ...(writable ? [WRITE_NOTE] : []),
   ].join('\n');
 }

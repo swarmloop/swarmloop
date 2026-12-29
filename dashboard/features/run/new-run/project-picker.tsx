@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactElement, useState } from 'react';
+import { type ReactElement, type ReactNode, useState } from 'react';
 import AddIcon from '@mui/icons-material/Add';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined';
@@ -44,6 +44,8 @@ export function ProjectPicker({
   onRefresh,
   onRemoteLost,
   onCreated,
+  children,
+  links = 'stacked',
 }: {
   frozenProjects: boolean;
   projectOptions: string[];
@@ -56,6 +58,13 @@ export function ProjectPicker({
   /** The list may be out of date: a create's answer was lost. */
   onRemoteLost?: () => void;
   onCreated?: (entry: RemoteEntry) => void;
+  /** Drawn between the field and the links, such as the rows of the picked repositories of a dialog. */
+  children?: ReactNode;
+  /**
+   * How the links are drawn: `stacked` puts Refresh above New repository; `refreshEnd` does the same with Refresh on the
+   * right; `line` puts New repository on the left and Refresh on the right of one line.
+   */
+  links?: 'stacked' | 'refreshEnd' | 'line';
 }): ReactElement {
   const [creating, setCreating] = useState(false);
   const options = optionsOf(projectOptions, remote);
@@ -64,6 +73,15 @@ export function ProjectPicker({
   const existingNames = [...projectOptions, ...(remote?.repositories ?? []).map((entry) => entry.name)];
   const createReason =
     owners.length > 0 ? null : (remote?.reason ?? 'No account or organization allows creating repositories');
+  const newRepository = (
+    <Tooltip title={createReason ?? ''}>
+      <span>
+        <Button size="small" startIcon={<AddIcon />} disabled={createReason !== null} onClick={() => setCreating(true)}>
+          New repository
+        </Button>
+      </span>
+    </Tooltip>
+  );
 
   return (
     <Box sx={{ display: 'grid', gap: 1 }}>
@@ -121,21 +139,23 @@ export function ProjectPicker({
           listbox: { sx: { maxHeight: 220 } },
         }}
       />
-      <RemoteStatus remote={remote} error={remoteError} onRefresh={onRefresh} />
-      <Box>
-        <Tooltip title={createReason ?? ''}>
-          <span>
-            <Button
-              size="small"
-              startIcon={<AddIcon />}
-              disabled={createReason !== null}
-              onClick={() => setCreating(true)}
-            >
-              New repository
-            </Button>
-          </span>
-        </Tooltip>
-      </Box>
+      {children}
+      {links === 'line' ? (
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
+          {newRepository}
+          <RemoteStatus remote={remote} error={remoteError} onRefresh={onRefresh} />
+        </Box>
+      ) : (
+        <>
+          <RemoteStatus
+            remote={remote}
+            error={remoteError}
+            onRefresh={onRefresh}
+            align={links === 'refreshEnd' ? 'end' : 'start'}
+          />
+          <Box>{newRepository}</Box>
+        </>
+      )}
       <NewRepositoryDialog
         open={creating}
         owners={owners}

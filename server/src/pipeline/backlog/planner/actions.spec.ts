@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { BacklogTurnAction } from '../../../agent-result/definitions/backlog-turn';
 import { turnResult, withPlanner } from './planner-scenarios.spec-helpers';
+import { backlogText } from './turns/turn-lines';
 
 describe('PlannerTurnActions', () => {
   it('lands each backlog action through the service, recorded as the planner in the turn', () =>
@@ -420,6 +421,107 @@ describe('PlannerTurnActions', () => {
       expect(tasks.map((task) => [task.slug, task.depends])).toEqual([
         ['cap', []],
         ['fix', ['cap']],
+      ]);
+    }));
+
+  it('marks a repository read only and then written again, one fact of the planner for each change', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult('Marked.', { action: 'setRepositoryAccess', repository: 'web', readOnly: true }),
+      );
+      expect((await harness.backlogs.findBacklog('alpha'))?.readOnly).toEqual(['web']);
+      await harness.turns.apply(
+        'alpha',
+        'turn-2',
+        turnResult('Written again.', { action: 'setRepositoryAccess', repository: 'web', readOnly: false }),
+      );
+      expect((await harness.backlogs.findBacklog('alpha'))?.readOnly).toEqual([]);
+      const facts = (await harness.actionFacts(backlogId)).filter((fact) => fact.action === 'set repository access');
+      expect(facts.map((fact) => [fact.repository, fact.access, fact.via, fact.turn])).toEqual([
+        ['web', 'read only', 'the planner', 'turn-1'],
+        ['web', 'written', 'the planner', 'turn-2'],
+      ]);
+    }));
+
+  it('refuses a repository outside the backlog with its reason, and stores nothing', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed(['web']);
+      const result = turnResult('Marked.', { action: 'setRepositoryAccess', repository: 'elsewhere', readOnly: true });
+      const [named] = await harness.turns.check('alpha', 'turn-1', result);
+      expect(named).toBe(
+        'set elsewhere read only: elsewhere is not a repository of this backlog: ask the person in the chat to add it to the backlog',
+      );
+      await harness.turns.apply('alpha', 'turn-1', result);
+      expect((await harness.backlogs.findBacklog('alpha'))?.readOnly).toEqual([]);
+      expect(await harness.lines(backlogId)).toEqual(['Marked.', `I did not ${named}`]);
+    }));
+
+  it('checks an answer that marks a repository read only and stores nothing of it', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed(['web']);
+      const result = turnResult('Marked.', { action: 'setRepositoryAccess', repository: 'web', readOnly: true });
+      expect(await harness.turns.check('alpha', 'turn-1', result)).toEqual([]);
+      expect((await harness.backlogs.findBacklog('alpha'))?.readOnly).toEqual([]);
+      expect((await harness.actionFacts(backlogId)).filter((fact) => fact.action === 'set repository access')).toEqual(
+        [],
+      );
+    }));
+
+  it('keeps the access of an answer that marks a repository read only and then adds a task that names only it', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed(['web', 'server']);
+      const task = {
+        id: 'locked',
+        title: 'L',
+        description: 'D',
+        repositories: ['server'],
+        milestone: 1,
+        files: ['a.ts'],
+      };
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult(
+          'Planned.',
+          { action: 'setRepositoryAccess', repository: 'server', readOnly: true },
+          { action: 'addTasks', tasks: [task] },
+        ),
+      );
+      expect((await harness.backlogs.findBacklog('alpha'))?.readOnly).toEqual(['server']);
+      expect(await harness.tasks(backlogId)).toEqual([]);
+      expect(await harness.lines(backlogId)).toEqual([
+        'Planned.',
+        'I did not add locked: locked needs a repository that is not read only',
+      ]);
+    }));
+
+  it('shows read only on the line of a marked repository in the backlog text, and leaves the other line as it is', () =>
+    withPlanner(async (harness) => {
+      await harness.seed(['web', 'server']);
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult('Marked.', { action: 'setRepositoryAccess', repository: 'server', readOnly: true }),
+      );
+      const stored = await harness.backlogs.findBacklog('alpha');
+      const text = backlogText({
+        id: stored?.id as number,
+        name: 'alpha',
+        repositories: [
+          { name: 'web', address: null, commit: 'a1' },
+          { name: 'server', address: null, commit: 'b2' },
+        ],
+        readOnly: stored?.readOnly ?? [],
+        mergeMode: 'green',
+        paused: false,
+      });
+      expect(text.split('\n').slice(1, 4)).toEqual([
+        'repositories:',
+        '- web: no address, main a1',
+        '- server: no address, main b2, read only',
       ]);
     }));
 
