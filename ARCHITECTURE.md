@@ -186,11 +186,17 @@ The tables of allowed returns and jumps are the only place a route is decided.
 22. **One path per mechanism.**
     Every repository has an architecture map, and a repository with none gets its map task before its other work, after its environment task, in a task of its own.
     The architecture rules of the skills hold in every repository, and a run in a repository with no map reads the mechanisms from the tree.
-    Research names the mechanisms a task touches, each with its owner (the files that do the job today) and the map's rule for it.
+    Research names the mechanisms a task touches, each with its owner (the files of the one path that stays) and the map's rule for it.
     A job the code already does is named as its place, so no task builds it a second time.
-    The plan names the mechanism of each item and changes its owner, and a plan that builds a second path is refused, whether it comes as the first plan, as a planner's reply or from plan-improve.
-    Implement works in those owners and calls the code of a job that already exists.
-    A review that finds a second path, a second copy of shared state, a second read of data the flow already holds, or state kept only in memory returns the run.
+    The plan names the mechanism of each item and changes its owner.
+    Research names each other place of the same repository that does the same job in `also`, and a part of an epic names none.
+    A change never adds a second place for one job.
+    An edit that two places of one job would both need is made once, the owner doing the job and the other place calling it, inside the limits of `skills/plan/one-path.md`.
+    A plan that keeps two places apart says why in `apart`.
+    The server refuses a plan that neither joins a named second place nor lists it in `apart`, whether it comes as the first plan, as a planner's reply or from plan-improve; a task added later to a split is not asked.
+    Implement works in those owners and calls the code of a job that already exists, and joins a second place that shows only while it works or that a return names; otherwise it edits both and says so.
+    A review that finds a second copy of shared state, a second read of data the flow already holds, or state kept only in memory returns the run.
+    The code reviewer also returns a diff that edits two places of one job with no reason, or that adds a second place.
 23. **A test reads one settled state.**
     A test asserts only once the system it drives has settled, and each side has one rule for what settled means.
     On the server, every piece of work that runs after the call that started it runs through the register in `core/runtime`.

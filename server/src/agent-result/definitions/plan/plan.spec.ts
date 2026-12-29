@@ -24,7 +24,7 @@ describe('plan result', () => {
   it('reads a valid plan block and fills in the fields that were left out', () => {
     expect(readResult(plan, block(PLAN))).toEqual({
       ok: true,
-      value: { ...PLAN, covers: [], mechanism: [], questions: [], contract: [], tasks: [], keep: [] },
+      value: { ...PLAN, covers: [], mechanism: [], apart: [], questions: [], contract: [], tasks: [], keep: [] },
     });
   });
 
@@ -63,6 +63,19 @@ describe('plan result', () => {
     );
     expect(split.ok && (split.value as PlanImproveResult).tasks[0].mechanisms).toEqual(['backlog']);
     expect(completePlanImprove(PLAN)).toMatchObject({ mechanism: [] });
+  });
+
+  it('reads the places a plan keeps apart in plan and in plan-improve, and a stored result without them as []', () => {
+    const apart = [{ file: 'src/other.ts', why: 'it does another job' }];
+    const planned = readResult(plan, block({ ...PLAN, apart }));
+    expect(planned.ok && (planned.value as PlanResult).apart).toEqual(apart);
+    const improved = readResult(planImprove, block({ ...PLAN, apart }));
+    expect(improved.ok && (improved.value as PlanImproveResult).apart).toEqual(apart);
+    const bare = readResult(plan, block(PLAN));
+    expect(bare.ok && (bare.value as PlanResult).apart).toEqual([]);
+    expect(completePlan({ ...PLAN, apart })).toMatchObject({ apart });
+    expect(completePlanImprove({ ...PLAN, apart })).toMatchObject({ apart });
+    expect(completePlanImprove(PLAN)).toMatchObject({ apart: [] });
   });
 
   it('reads questions in place of a plan, and a split in place of both', () => {
@@ -314,6 +327,7 @@ describe('an answer read through the result a run was asked for', () => {
     );
     const stored = completePlan(read.ok ? (read.value as Partial<PlanResult>) : {});
     expect(Object.keys(stored).sort()).toEqual([
+      'apart',
       'change',
       'contract',
       'covers',
@@ -331,6 +345,7 @@ describe('an answer read through the result a run was asked for', () => {
     const read = readResult(planImproveFor(false), block({ ...PLAN, change: CHANGE, ...STRANGERS }));
     const stored = completePlanImprove(read.ok ? (read.value as Partial<PlanImproveResult>) : {});
     expect(Object.keys(stored).sort()).toEqual([
+      'apart',
       'change',
       'contract',
       'covers',

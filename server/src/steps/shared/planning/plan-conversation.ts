@@ -318,7 +318,7 @@ export class PlanConversation {
         mounts,
         instructionsFor: await planInstructions(names, mounts, limits.maySplit),
         result: planReplyFor({ split: limits.maySplit, subtask }),
-        check: (value) => planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms),
+        check: (value) => planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms, names),
         read: (value) => ({ ...(value as PlanReplyResult), requirements: reply.requirements }),
         listOf: () => grown,
         unitsOf: (value) => improveUnits(completePlan(value), coverage),

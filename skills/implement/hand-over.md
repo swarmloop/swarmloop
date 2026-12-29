@@ -8,6 +8,9 @@ A red check or CI job in code or tests that a sibling task owns which is not mer
 
 A failed test or job in a file outside the task's own files (its listed files and the files of a sibling already merged into the epic, or else the files its plan names) is not changed. Name it in `cause`. A part sends a red job in a file that no task lists (neither its own files nor a sibling's) up as a `question` that names the failed job and the file, never as a `needs:` entry: its planner answers a `question` with the task list and gives the part the file, and a test that is flaky on the base is one. Once the plan names that file (the planner revises the plan), the file is the task's own, and the task fixes the cause of the failure there, never by loosening an assertion, raising a timeout or adding a retry.
 
+Two places of one job that your change needs the same edit in are joined inside the limits of the one-path rule above, when the second place shows only while you work or a return names it; otherwise you edit both.
+Say which in a `summary` line of its own that does not begin `not built:`, so no task comes from it.
+
 A pipeline return outranks the approved checklist. So do instructions a person added after the checklist was approved. If the fix contradicts an item, do the fix. When an item changes, send the full corrected checklist in `plan`. Without a contradiction, leave `plan` out.
 
 Tests: a test must fail when the change is reverted. It checks behavior through the public interface the tree already tests, not private calls or mock call counts. It does not restate the implementation. It does not snapshot a large output where one value is what matters.

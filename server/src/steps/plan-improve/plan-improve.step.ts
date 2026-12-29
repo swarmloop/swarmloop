@@ -38,7 +38,7 @@ import { currentPlan, holdsPlan, PLAN_KINDS } from '../shared/planning/current-p
 import type { HeldInputs } from '../contract/input-reader';
 import { renderKeep } from '../shared/prompts/keep-lines';
 import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
-import { mechanismErrors } from '../shared/planning/answer-checks/mechanism-errors';
+import { alsoPlaceErrors, mechanismErrors } from '../shared/planning/answer-checks/mechanism-errors';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { Requirement } from '../../contract/documents/requirement-list';
 import { correctCoverage, gapLines, requirementsSection } from '../shared/planning/coverage-correction';
@@ -266,7 +266,13 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     // A split answer is written back as tasks. A plan answer turns a split back into one plan, and an empty one keeps it.
     const graph = isSplit(value) ? plannedGraph(tasks, value, await this.repositoryDocs.of(start.names)) : null;
     const items = graph ? planItemsFromTasks(graph.tasks) : value.plan;
-    const next = { ...plan, items: items.length > 0 ? items : plan.items, decision: 'approve' as const };
+    // The record keeps the four plan fields; the places the plan keeps apart stay in its results, so they are not stored twice.
+    const next = {
+      name: plan.name,
+      overview: plan.overview,
+      items: items.length > 0 ? items : plan.items,
+      decision: 'approve' as const,
+    };
     const route = this.epicRoute(
       ctx.opened.run,
       !!graph,
@@ -329,6 +335,7 @@ function improveErrors(
     ...addedTasksErrors(stored.tasks, stored.contract, value, stored.names),
     ...(isSplit(value) ? taskErrors(value, limits) : []),
     ...mechanismErrors(value, stored.mechanisms),
+    ...alsoPlaceErrors(value, stored.mechanisms, stored.names),
     ...(list ? mergeRequirements(list, value.requirements ?? []).problems : []),
   ];
 }

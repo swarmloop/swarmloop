@@ -24,7 +24,7 @@ Check against the standard each entry of the `architecture` section of the proje
 
 For a rewrite, a port or an upgrade, read /work/brief/skills/plan/legacy-rewrite.md. Return a change that edits a golden, records a case the coverage list lacks, gives a reason (of a row or of a break) that does not hold against the legacy's code, or has a rule of the normaliser that hides a value that could be fixed or compared. Check each such reason against the legacy's code and accept only those that hold. Check that every coverage-list entry has one new module as owner in the map, and that a difference of kind `security` has a new-code test that shows the refusal.
 
-Then check the work against `Proving the work` below and return what it says the reviewer returns, naming the features, the second path or the recorded behavior.
+Then check the work against `Proving the work` below and return what it says the reviewer returns, naming the features or the recorded behavior.
 
 [planner core: Proving the work]
 
