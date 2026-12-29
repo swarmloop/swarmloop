@@ -1,15 +1,17 @@
 import type { RebaseHosts } from '../../git/rebase/types';
 import { RebasedPublisher } from '../../steps/shared/publishing/rebased-publisher';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'fs';
-import { join, relative, sep } from 'path';
+import { join, relative } from 'path';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { ERROR_CODES, type ErrorCode } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { git, GIT_LIMITS, gitDetail, gitUnrecorded } from '../../git/git';
 import { ignoredDirectories } from '../../git/ignored-entries';
-import { fetchBranch, parseJournal, REBASE_JOURNAL, unfinished } from '../../git/rebase';
+import { parseJournal, REBASE_JOURNAL, storedBase, unfinished } from '../../git/rebase';
 import { repoNames } from '../../git/repo-names';
+import { withWorktree } from '../../git/worktree-lock';
+import { readOnce } from '../../core/runtime/concurrency/read-once';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
@@ -20,7 +22,9 @@ import { assertRepoAllowed, resolveCheckoutPath } from '../../config/agents/chec
 import { originProject, parsePipelineRefs } from '../../steps/pipeline/report/report';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { BranchCheckout } from '../../steps/shared/git-work/branch-checkout';
-import { CheckoutService, leftoverOnly } from '../../steps/shared/git-work/checkout.service';
+import { CheckoutService, leftoverOnly, SCRATCH_RECORD } from '../../steps/shared/git-work/checkout.service';
+import { RepositoryAccess } from '../../steps/shared/git-work/repository-access';
+import { baseOf, type Base, type Checkout } from './worktree-base';
 
 /**
  * The kind of the documents that hold the environment record of a repo, with its setup result. It repeats
@@ -42,23 +46,21 @@ export function workspaceBlock(error: unknown): SwarmloopError | null {
   return error instanceof SwarmloopError && BLOCKING.includes(error.code) ? error : null;
 }
 
-interface Checkout {
-  name: string;
-  path: string;
-}
-
-/** What a worktree is created from: an existing branch, or a new branch at a ref. */
-interface Base {
-  ref: string;
-  create: boolean;
-  /** Commits of the local branch that the published commit lacks. */
-  adopted: number;
+/** What one ensure of a run reads, each at most once and only when a repository needs it. */
+interface RunFacts {
+  /** The read-only repositories of the run. */
+  readOnly: () => Promise<string[]>;
+  /** Whether the run's branch step is done. */
+  made: () => Promise<boolean>;
+  /** The run's pipeline ref document: the commits of its branch. Null when it has none. */
+  pipelineRef: () => Promise<string | null>;
 }
 
 /**
  * Brings the worktrees of a run back before anything mounts them: a worktree that retention removed is added again
- * on the run's branch, one whose registration the host pruned is added fresh with its files copied back. A run
- * whose worktrees are in place costs no git call.
+ * on the run's branch, one whose registration the host pruned is added fresh with its files copied back. A read-only
+ * repository comes back detached on main; a written one left detached is put back on the run's branch. A run whose
+ * worktrees are in place and on a branch costs no git call.
  */
 @Injectable()
 export class WorkspaceGuard {
@@ -71,6 +73,7 @@ export class WorkspaceGuard {
     private readonly config: AppConfig,
     private readonly publisher: RebasedPublisher,
     private readonly origins: CheckoutRepository,
+    private readonly access: RepositoryAccess,
   ) {}
 
   async ensure(run: RunEntity): Promise<void> {
@@ -84,8 +87,13 @@ export class WorkspaceGuard {
       return;
     }
     const hosts = await this.publisher.hostsFor(run);
+    const facts: RunFacts = {
+      readOnly: readOnce(() => this.access.readOnly(run)),
+      made: readOnce(() => this.branches.made(run.id)),
+      pipelineRef: readOnce(() => this.documents.latestBody(run.key, ARTIFACTS.pipelineRef.kind)),
+    };
     for (const name of validNames(body)) {
-      await this.ensureRepo(run, name, removed, hosts);
+      await this.ensureRepo(run, name, removed, hosts, facts);
     }
     if (removed) {
       await this.runs.clearWorkspaceRemoved(run.key);
@@ -102,11 +110,17 @@ export class WorkspaceGuard {
     }
   }
 
-  private async ensureRepo(run: RunEntity, name: string, removed: boolean, hosts: RebaseHosts): Promise<void> {
+  private async ensureRepo(
+    run: RunEntity,
+    name: string,
+    removed: boolean,
+    hosts: RebaseHosts,
+    facts: RunFacts,
+  ): Promise<void> {
     const worktree = join(root(this.config), 'worktrees', run.key, name);
     const present = existsSync(worktree);
     if (present && registrationPresent(worktree)) {
-      return;
+      return this.reattach(run, name, worktree, facts);
     }
     let checkout: Checkout;
     try {
@@ -124,12 +138,15 @@ export class WorkspaceGuard {
       return;
     }
     await this.checkouts.assertGit(checkout);
+    if ((await facts.readOnly()).includes(name)) {
+      return this.restoreReadOnly(run, checkout, worktree, present, hosts);
+    }
     await this.assertNoOpenRebase(run, name);
     const branch = await this.branches.branchFor(run, name);
-    const refs = parsePipelineRefs((await this.documents.latestBody(run.key, ARTIFACTS.pipelineRef.kind)) ?? '');
+    const refs = parsePipelineRefs((await facts.pipelineRef()) ?? '');
     const project = await originProject(this.origins, name);
     const sha = refs.find((ref) => ref.project === project)?.sha || null;
-    const base = await this.baseOf(checkout, branch, sha, hosts);
+    const base = await baseOf(this.origins, join(root(this.config), 'worktrees'), checkout, branch, sha, hosts);
     if (!base) {
       if (removed) {
         throw new SwarmloopError(
@@ -142,10 +159,10 @@ export class WorkspaceGuard {
       return;
     }
     if (present && !leftoverOnly(worktree)) {
-      await this.restoreFiles(run, checkout, worktree, branch, base);
+      await this.restoreFiles(run, checkout, worktree, base, branch);
     } else {
       rmSync(worktree, { recursive: true, force: true });
-      await this.add(run, checkout, worktree, branch, base);
+      await this.add(run, checkout, worktree, base, branch);
     }
     if (base.adopted > 0) {
       await this.events.recordLoop(run, 'adopted', base.adopted, `adopted ${base.adopted} commits`);
@@ -154,94 +171,55 @@ export class WorkspaceGuard {
     await this.markSetupStale(run, name);
   }
 
-  /** The first source that exists: the local branch, `origin/<branch>` after a fetch, the published SHA. */
-  private async baseOf(
+  /**
+   * A read-only repository stands detached on origin's main or master, from a fetch that may fail (the error propagates).
+   * Its files are kept when only the registration was pruned. No branch, no rebase check, no lost workspace.
+   */
+  private async restoreReadOnly(
+    run: RunEntity,
     checkout: Checkout,
-    branch: string,
-    sha: string | null,
+    worktree: string,
+    present: boolean,
     hosts: RebaseHosts,
-  ): Promise<Base | null> {
-    const remote = await this.fetched(checkout, branch, hosts);
-    if (await has(checkout.path, `refs/heads/${branch}`)) {
-      await this.assertFree(checkout, branch);
-      await this.assertNotDiverged(checkout, branch, remote, sha);
-      return { ref: branch, create: false, adopted: await this.unpublished(checkout, branch, sha) };
-    }
-    if (remote) {
-      return { ref: `origin/${branch}`, create: true, adopted: 0 };
-    }
-    if (sha && (await has(checkout.path, `${sha}^{commit}`))) {
-      return { ref: sha, create: true, adopted: 0 };
-    }
-    return null;
-  }
-
-  /** True when origin has the branch. A fetch that fails counts as a branch that is gone. */
-  private async fetched(checkout: Checkout, branch: string, hosts: RebaseHosts): Promise<boolean> {
-    try {
-      return await fetchBranch(checkout.path, checkout.name, await this.origins.originOf(checkout.name), branch, hosts);
-    } catch {
-      return false;
-    }
-  }
-
-  /** The branch may not be checked out in a person's checkout or worktree. Swarmloop's own worktrees do not count. */
-  private async assertFree(checkout: Checkout, branch: string): Promise<void> {
-    const own = join(root(this.config), 'worktrees') + sep;
-    const listed = await git(['-C', checkout.path, 'worktree', 'list', '--porcelain'], undefined, {
-      timeoutMs: GIT_LIMITS.worktree,
-    });
-    for (const block of listed.split('\n\n')) {
-      const lines = block.split('\n');
-      const path = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
-      if (path && !path.startsWith(own) && lines.includes(`branch refs/heads/${branch}`)) {
-        throw new SwarmloopError(
-          `${checkout.name} branch ${branch} is checked out in ${path}. Switch that checkout to another branch, or let swarmloop continue on a copy: swarmloop/${branch}, pushed to ${branch} on the same remote with lease.`,
-          { code: ERROR_CODES.BRANCH_IN_USE },
-        );
-      }
-    }
-  }
-
-  /** Local and remote both moved off the published commit and neither holds the other: only a person can join them. */
-  private async assertNotDiverged(
-    checkout: Checkout,
-    branch: string,
-    remote: boolean,
-    sha: string | null,
   ): Promise<void> {
-    if (!remote) {
+    const ref = await storedBase(
+      checkout.path,
+      checkout.name,
+      await this.origins.originOf(checkout.name),
+      null,
+      hosts,
+      'prepare',
+    );
+    const base: Base = { ref, create: false, adopted: 0 };
+    if (present && !leftoverOnly(worktree)) {
+      await this.restoreFiles(run, checkout, worktree, base);
+    } else {
+      rmSync(worktree, { recursive: true, force: true });
+      await this.add(run, checkout, worktree, base);
+    }
+    await this.checkouts.recordScratch(worktree, true);
+    await this.markSetupStale(run, checkout.name);
+  }
+
+  /**
+   * A written copy that a read-only stay left detached goes back to the run's branch, once the branch step made it.
+   * Only a copy that swarmloop recorded as read only is discarded, so a copy a person detached is never touched; its
+   * ignored files stay. A copy in an unfinished rebase, or one of a read-only repository, is left.
+   */
+  private async reattach(run: RunEntity, name: string, worktree: string, facts: RunFacts): Promise<void> {
+    const gitDir = detachedGitDir(worktree);
+    if (gitDir === null || rebaseInProgress(gitDir) || !existsSync(join(gitDir, SCRATCH_RECORD))) {
       return;
     }
-    const local = await git(['-C', checkout.path, 'rev-parse', `refs/heads/${branch}`], undefined, {
-      timeoutMs: GIT_LIMITS.query,
-    });
-    const origin = await git(['-C', checkout.path, 'rev-parse', `refs/remotes/origin/${branch}`], undefined, {
-      timeoutMs: GIT_LIMITS.query,
-    });
-    const moved = sha === null || (local !== sha && origin !== sha);
-    if (
-      moved &&
-      !(await isAncestor(checkout.path, local, origin)) &&
-      !(await isAncestor(checkout.path, origin, local))
-    ) {
-      throw new SwarmloopError(
-        `${checkout.name} branch ${branch} diverged: local ${local.slice(0, 8)} and origin ${origin.slice(0, 8)} each have commits the other lacks. Nothing was pushed. Join them in your checkout.`,
-        { code: ERROR_CODES.BRANCH_DIVERGED },
-      );
+    if ((await facts.readOnly()).includes(name) || !(await facts.made())) {
+      return;
     }
-  }
-
-  /** Commits on the local branch that the published commit lacks: the run continues from that tip. */
-  private async unpublished(checkout: Checkout, branch: string, sha: string | null): Promise<number> {
-    if (!sha || !(await has(checkout.path, `${sha}^{commit}`))) {
-      return 0;
-    }
-    return Number(
-      await git(['-C', checkout.path, 'rev-list', '--count', `${sha}..refs/heads/${branch}`], undefined, {
-        timeoutMs: GIT_LIMITS.query,
-      }),
-    );
+    await withWorktree(worktree, async () => {
+      await git(['-C', worktree, 'reset', '--hard'], undefined, { timeoutMs: GIT_LIMITS.worktree });
+      await git(['-C', worktree, 'clean', '-fd'], undefined, { timeoutMs: GIT_LIMITS.worktree });
+    });
+    await this.branches.ensure(run, name, (await facts.pipelineRef()) !== null);
+    rmSync(join(gitDir, SCRATCH_RECORD), { force: true });
   }
 
   /** A worktree that is recreated does not carry a rebase on: the run is blocked as for a changed fingerprint. */
@@ -255,12 +233,14 @@ export class WorkspaceGuard {
     }
   }
 
-  private async add(run: RunEntity, checkout: Checkout, worktree: string, branch: string, base: Base): Promise<void> {
+  /** Adds the worktree at the base: on `branch` when one is named, else detached at the base. */
+  private async add(run: RunEntity, checkout: Checkout, worktree: string, base: Base, branch?: string): Promise<void> {
     mkdirSync(join(root(this.config), 'worktrees', run.key), { recursive: true });
     if (!existsSync(worktree) && (await this.listsPath(checkout, worktree))) {
       await this.checkouts.forgetWorktree(checkout, worktree);
     }
-    await this.checkouts.addWorktree(run.key, checkout, worktree, base.ref, { name: branch, create: base.create });
+    const onBranch = branch === undefined ? undefined : { name: branch, create: base.create };
+    await this.checkouts.addWorktree(run.key, checkout, worktree, base.ref, onBranch);
   }
 
   private async listsPath(checkout: Checkout, worktree: string): Promise<boolean> {
@@ -275,13 +255,13 @@ export class WorkspaceGuard {
     run: RunEntity,
     checkout: Checkout,
     worktree: string,
-    branch: string,
     base: Base,
+    branch?: string,
   ): Promise<void> {
     const aside = join(root(this.config), 'worktrees', run.key, `.${checkout.name}.moved`);
     rmSync(aside, { recursive: true, force: true });
     renameSync(worktree, aside);
-    await this.add(run, checkout, worktree, branch, base);
+    await this.add(run, checkout, worktree, base, branch);
     // The `.git` file in `aside` points to a registration that is gone, so git reads the fresh worktree's git dir.
     const gitDir = (await gitUnrecorded(['-C', worktree, 'rev-parse', '--absolute-git-dir'])).trim();
     const ignored = await ignoredDirectories(aside, gitDir);
@@ -327,37 +307,56 @@ function validNames(body: string): string[] {
   }
 }
 
-/** Whether a worktree is intact: its `.git` is a repo of its own, or points at a registration that exists. No git call. */
-function registrationPresent(worktree: string): boolean {
+/** What a worktree's `.git` is: a directory, a `gitdir:` pointer, missing, or something else that is no usable git dir. */
+type DotGit = { kind: 'dir' | 'pointer'; gitDir: string } | { kind: 'missing' | 'unusable' };
+
+/** Reads the `.git` of a worktree from its files, with no git call. */
+function readDotGit(worktree: string): DotGit {
+  const dotGit = join(worktree, '.git');
   try {
-    if (statSync(join(worktree, '.git')).isDirectory()) {
-      return true;
+    if (statSync(dotGit).isDirectory()) {
+      return { kind: 'dir', gitDir: dotGit };
     }
-    const text = readFileSync(join(worktree, '.git'), 'utf8');
-    return text.startsWith('gitdir: ') && existsSync(text.slice('gitdir: '.length).trim());
+    const text = readFileSync(dotGit, 'utf8');
+    return text.startsWith('gitdir: ')
+      ? { kind: 'pointer', gitDir: text.slice('gitdir: '.length).trim() }
+      : { kind: 'unusable' };
   } catch (error) {
-    // A directory without a `.git` was never a worktree of swarmloop: there is nothing to restore it from.
-    return (error as NodeJS.ErrnoException).code === 'ENOENT';
+    return { kind: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unusable' };
   }
 }
 
-async function has(cwd: string, ref: string): Promise<boolean> {
+/** The git dir of a worktree whose HEAD is detached, read from its files with no git call; null when it is on a branch. */
+function detachedGitDir(worktree: string): string | null {
+  const dotGit = readDotGit(worktree);
+  if (dotGit.kind !== 'dir' && dotGit.kind !== 'pointer') {
+    return null;
+  }
   try {
-    await git(['-C', cwd, 'cat-file', '-e', ref], undefined, { timeoutMs: GIT_LIMITS.query, answers: [1, 128] });
-    return true;
+    return readFileSync(join(dotGit.gitDir, 'HEAD'), 'utf8').startsWith('ref: ') ? null : dotGit.gitDir;
   } catch {
-    return false;
+    return null;
   }
 }
 
-async function isAncestor(cwd: string, older: string, newer: string): Promise<boolean> {
-  try {
-    await git(['-C', cwd, 'merge-base', '--is-ancestor', older, newer], undefined, {
-      timeoutMs: GIT_LIMITS.query,
-      answers: [1],
-    });
-    return true;
-  } catch {
-    return false;
+/** Whether a rebase is in progress in the git dir: git keeps its state in one of these folders. */
+function rebaseInProgress(gitDir: string): boolean {
+  return existsSync(join(gitDir, 'rebase-merge')) || existsSync(join(gitDir, 'rebase-apply'));
+}
+
+/**
+ * Whether a worktree is intact: its `.git` is a repo of its own, or points at a registration that exists, or is missing
+ * (a directory without a `.git` is kept as it is, since it was never a worktree of swarmloop). No git call.
+ */
+function registrationPresent(worktree: string): boolean {
+  const dotGit = readDotGit(worktree);
+  switch (dotGit.kind) {
+    case 'dir':
+    case 'missing':
+      return true;
+    case 'pointer':
+      return existsSync(dotGit.gitDir);
+    case 'unusable':
+      return false;
   }
 }
