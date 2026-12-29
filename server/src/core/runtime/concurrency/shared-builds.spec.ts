@@ -1,4 +1,4 @@
-import { flushPromises } from './background-work.spec-helpers';
+import { flushPromises } from '../background-work.spec-helpers';
 import { SharedBuilds } from './shared-builds';
 
 /** A build the test settles itself; `started` counts how often it was started. */

@@ -472,7 +472,7 @@ describe('split implement', () => {
     await seedParent(app, [task('a'), task('b')]);
     await pass(app);
     jest.spyOn(app.pipeline, 'replay').mockImplementation(async (_key, _name, _prompt, _start, before) => {
-      await before?.();
+      await before?.(() => false);
       return { kind: 'started' };
     });
     const runs = app.app.get(RunRepository);
@@ -897,7 +897,7 @@ describe('split merge', () => {
     await opened(app, built.host, 'a', { demo: 1 });
     await opened(app, built.host, 'b', { demo: 2 });
     jest.spyOn(app.pipeline, 'replay').mockImplementation(async (_key, _name, _prompt, _start, before) => {
-      await before?.();
+      await before?.(() => false);
       return { kind: 'started' };
     });
     // A replay at plan keeps the runs of the tasks that have started, as the plan keeps those tasks.

@@ -46,9 +46,8 @@ export class StopInterrupt {
       by,
     };
     this.running.wake(key);
-    if (await this.stopUnheld(key, run, interrupts)) {
-      return { kind: 'stopped' };
-    }
+    const unheld = await this.stopUnheld(key, run, interrupts);
+    if (unheld) return unheld;
     if (!this.drives.claimed(key) && run.status !== 'running' && !this.runStop.halted(key)) {
       return run.status === 'done' ? { kind: 'done' } : { kind: 'stopped' };
     }
@@ -62,27 +61,27 @@ export class StopInterrupt {
 
   /**
    * A Stop of a run that no drive holds: an interrupt that was stopping the step's containers writes their cleanup, and a
-   * run in a wait or an interrupted run is stored stopped at once. Returns false when the Stop has to go on to the drive.
+   * run in a wait or an interrupted run is stored at once. Returns null when the Stop has to go on to the drive.
    */
-  private async stopUnheld(key: string, run: RunEntity, interrupts: Interrupts): Promise<boolean> {
+  private async stopUnheld(key: string, run: RunEntity, interrupts: Interrupts): Promise<RunOutcome | null> {
     const claimed = this.drives.claimed(key);
     if (interrupts.leaving && !claimed) {
       // The interrupt was still stopping the step's containers when no drive was left: the Stop writes their cleanup.
       await this.running.overtaken(key, run, interrupts.by);
+      const outcome = await this.releaseStopped(key, interrupts.by);
       this.runStop.clear(key);
-      return true;
+      return outcome;
     }
     if (await this.waitsUnheld(run)) {
-      await this.releaseStopped(run, interrupts.by);
-      return true;
+      return this.releaseStopped(key, interrupts.by);
     }
     if (interrupts.interrupted && !claimed) {
       // The interrupt waits on a silent Docker or holds the run: no drive is left to end the step, so the Stop stores it now.
-      await this.releaseStopped(run, interrupts.by);
+      const outcome = await this.releaseStopped(key, interrupts.by);
       this.runStop.clear(key);
-      return true;
+      return outcome;
     }
-    return false;
+    return null;
   }
 
   /**
@@ -90,17 +89,10 @@ export class StopInterrupt {
    * closed on its own as done stays as it ended.
    */
   private async storeLeft(key: string, by?: string): Promise<RunOutcome> {
-    const fresh = await this.runs.findRun(key);
-    if (fresh?.status === 'running' || fresh?.status === 'failed' || fresh?.status === 'waiting') {
-      await this.runs.release(fresh, {
-        status: 'stopped',
-        reason: stoppedReason(by),
-        stepStartedAt: null,
-      });
-    }
+    const outcome = await this.releaseStopped(key, by);
     // The halt stays until the drive has left: a drive still holding the run reads it at its next check.
     if (!this.drives.claimed(key)) this.runStop.clear(key);
-    return fresh?.status === 'done' ? { kind: 'done' } : { kind: 'stopped' };
+    return outcome;
   }
 
   /**
@@ -111,11 +103,20 @@ export class StopInterrupt {
     return !this.drives.claimed(run.key) && run.status === 'waiting' && (await stopReaches(run, this.visits));
   }
 
-  private async releaseStopped(run: RunEntity, by?: string): Promise<void> {
-    await this.runs.release(run, {
-      status: 'stopped',
-      reason: stoppedReason(by),
-      stepStartedAt: null,
-    });
+  /**
+   * Stores the run stopped, unless its step already ended it: a run that reads done, or already stopped, keeps what it
+   * stored. Returns the outcome the Stop answers with.
+   */
+  private async releaseStopped(key: string, by?: string): Promise<RunOutcome> {
+    const fresh = await this.runs.findRun(key);
+    if (fresh && storesStop(fresh.status)) {
+      await this.runs.release(fresh, { status: 'stopped', reason: stoppedReason(by), stepStartedAt: null });
+    }
+    return fresh?.status === 'done' ? { kind: 'done' } : { kind: 'stopped' };
   }
+}
+
+/** The statuses a Stop stores as stopped; a run its step ended as done, or stopped already, keeps its own record. */
+function storesStop(status: RunEntity['status']): boolean {
+  return status === 'running' || status === 'failed' || status === 'waiting';
 }

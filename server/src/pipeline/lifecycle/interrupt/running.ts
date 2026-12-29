@@ -12,7 +12,6 @@ import type { VisitRepository } from '../../../history/visits/visit.repository';
 import type { SandboxService } from '../../../sandbox/sandbox.service';
 import { closeStopped } from '../../commands/halting/stop-close';
 import { STOP_CLEANUP } from '../../commands/halting/stopped-cleanup';
-import { stoppedReason } from '../../../steps/step-error-end';
 import type { RunDrives } from './drives';
 import type { Hold, RunHolds } from './holds';
 
@@ -210,15 +209,12 @@ export class RunningInterrupt {
   /**
    * A Stop overtakes an interrupt still waiting on its step while no drive is left: Docker is not confirmed, so the step's
    * cleanup document is written for the reconciler, and an attempt still running closes as killed with the Stop's words.
+   * The run itself is stored by the caller, which keeps a run its step ended as done.
    */
   async overtaken(key: string, run: RunEntity, by?: string): Promise<void> {
     await this.documents.putDocument(run, STOP_CLEANUP, run.currentStep);
     const fresh = (await this.runs.findRun(key)) ?? run;
-    if (fresh.status === 'running') {
-      await closeStopped(this.visits, this.clock, fresh, by);
-      return;
-    }
-    await this.runs.release(fresh, { status: 'stopped', reason: stoppedReason(by), stepStartedAt: null });
+    if (fresh.status === 'running') await closeStopped(this.visits, this.clock, fresh, by);
   }
 
   /** A Stop reached the run: every interrupt waiting on it ends as stopped, and its hold, if taken, is marked stopped. */

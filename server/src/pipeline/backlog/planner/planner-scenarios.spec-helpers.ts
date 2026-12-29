@@ -67,7 +67,6 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
     app.get(DocumentRepository),
     app.get(PlanChatStore),
     drives.pipeline,
-    drives.commands,
     partEndsFake(runs, app.get(DocumentRepository), app.get(PlanChatStore), drives),
   );
   const docs = docsFake();

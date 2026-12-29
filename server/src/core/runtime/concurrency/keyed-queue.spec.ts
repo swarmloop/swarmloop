@@ -1,5 +1,5 @@
-import { backgroundWork } from './background-work';
-import { flushPromises, gate } from './background-work.spec-helpers';
+import { backgroundWork } from '../background-work';
+import { flushPromises, gate } from '../background-work.spec-helpers';
 import { KeyedQueue } from './keyed-queue';
 
 describe('KeyedQueue', () => {

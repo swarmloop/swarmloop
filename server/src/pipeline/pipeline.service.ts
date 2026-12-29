@@ -154,14 +154,15 @@ export class PipelineService implements OnApplicationBootstrap, OnModuleDestroy 
 
   /**
    * Replays a run from a step. Once its drive has left, `before` runs and nothing else has started, moved or removed
-   * anything; then the run is moved and started. A Stop that overtakes the wait answers stopped and nothing starts.
+   * anything; `before` gets the drive's `stopped`, which reads true once a Stop overtook the wait. Then the run is moved
+   * and started. A Stop that overtakes the wait answers stopped and nothing starts.
    */
   async replay(
     key: string,
     name: string,
     prompt: string,
     start?: SubtaskStart,
-    before?: () => Promise<void>,
+    before?: (stopped: () => boolean) => Promise<void>,
     commandId?: string,
   ): Promise<RunOutcome> {
     const invalid = this.lifecycle.keyError(key);
@@ -173,7 +174,7 @@ export class PipelineService implements OnApplicationBootstrap, OnModuleDestroy 
     if (interrupted.kind === 'stopped') return interrupted;
     const { hold } = interrupted;
     try {
-      await before?.();
+      await before?.(() => hold.stopped());
       const run = await this.runs.findRun(key);
       if (!run) return { kind: 'refused', message: `${key} is missing` };
       const full = await this.instructions.storeInstructions(run, name, text, start?.by ?? 'person', commandId);

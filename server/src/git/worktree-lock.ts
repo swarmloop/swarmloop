@@ -1,6 +1,6 @@
 import { realpathSync } from 'fs';
 import { resolve } from 'path';
-import { KeyedQueue } from '../core/runtime/keyed-queue';
+import { KeyedQueue } from '../core/runtime/concurrency/keyed-queue';
 
 /** One queue for every worktree, keyed by its real path. */
 const queue = new KeyedQueue({ owner: 'WorktreeLock', reentrant: true, ownedByProcess: true });
