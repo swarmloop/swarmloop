@@ -55,7 +55,7 @@ When the requirements name no stack, the plan picks one and says why.
 - When the project ships a service or pages, one CI job starts the compose file and opens the project at two host names, with no new build and no changed setting: a page answers, the API answers under `/api`, and a live channel connects when there is one. Then it starts the profile `domain` once (`--profile domain`) with a test domain and a self-signed certificate and checks the same. Each check applies to the parts the project has. It runs in CI only: `services.use` does not name the project, so no check of a run builds or starts it.
 - `ARCHITECTURE.md` is not written by the base. A new repository takes its map from the map task before the base, and an existing repository gets its map from the map task its backlog planner adds first.
 - The shared parts of the standard in /work/brief/skills/plan/architecture-standard.md that the project has a use for now, each made when the first module needs it and never as an empty shell.
-- `AGENTS.md` (part c), with the one-path rule: every project keeps one path per mechanism, and a change that adds a second way to do a job the map does once is returned.
+- `AGENTS.md` (part c), with the one-path rule: every project keeps one path per mechanism, and a change that gives a job of the map a second home is returned.
 
 ## (b) Checks
 
@@ -89,7 +89,7 @@ Rules for every change. Each is checked by a check or by a reviewer reading the 
 - Size and shape: before a file passes about 85% of its limit, split it by responsibility in a move-only change. Never squeeze code under a limit. A new responsibility goes in its own file, named for it, in the folder of that responsibility. Search for an existing helper before writing one. Remove what a change leaves unused.
 - Tests: a test fails when the change is reverted. It checks behavior through the public interface, with no private calls, no mock call counts, no large snapshots, and fake time instead of sleeping. Product code never imports a test library. Never loosen, skip or delete a test, or raise a timeout or a retry count, to make a check pass.
 - Changes: the smallest change that does the task. Fix the cause, not the symptom. One general rule, no special case for one input or one name. A capability goes away only when the task says so. No new dependency unless the task needs it.
-- Architecture: every project keeps one path per mechanism. A change that adds a second way to do a job the map does once, a second copy of shared state, or a second read of data the flow already holds is returned, and a mechanism change that leaves the map untrue is returned with it.
+- Architecture: every project keeps one path per mechanism. A change that gives a job a second home in the code, a second copy of shared state or a second read of data the flow already holds is returned, and so is a mechanism change that leaves the map untrue. An edit that two places of one job would both need is made in one of them, or the change says why they stay apart.
 - Code: an external service sits behind an interface of its kind. Time, configuration and logs each go through one place. No value that belongs in the settings is written in the code. A secret is never logged, put in a URL or sent to a client.
 - Each rule whose entry is `review` is written here as a rule the reviewer reads by hand. `AGENTS.md` names the sample module as the example of the shape of a module.
 - Database changes are migrations, and a migration never edits an older one.

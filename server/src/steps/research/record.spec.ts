@@ -57,4 +57,27 @@ describe('renderMechanisms', () => {
     expect(renderMechanisms([])).toBe('');
     expect(renderMechanisms()).toBe('');
   });
+
+  it('writes the other places of the job after its reuse, one also done in entry each', () => {
+    expect(
+      renderMechanisms([
+        {
+          name: 'live log',
+          owner: ['a.ts'],
+          rule: 'one log',
+          reuse: [],
+          also: [
+            { file: 'b.ts', symbol: 'readLog' },
+            { file: 'c.ts', symbol: 'tailLog' },
+          ],
+        },
+      ]),
+    ).toBe('- live log | a.ts | one log | none | also done in b.ts readLog; also done in c.ts tailLog\n');
+  });
+
+  it('writes a stored mechanism without also as before', () => {
+    expect(renderMechanisms([{ name: 'log', owner: ['a.ts'], rule: 'one log', also: [] }])).toBe(
+      '- log | a.ts | one log | none\n',
+    );
+  });
 });

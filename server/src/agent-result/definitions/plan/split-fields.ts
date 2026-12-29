@@ -32,6 +32,27 @@ export interface SplitKeep {
   tasks: string[];
 }
 
+/** A second place a mechanism lists under `also done in` that the plan leaves apart, and why. */
+export interface ApartPlace {
+  file: string;
+  why: string;
+}
+
+/** The `apart` key of a plan answer: the second places the plan keeps apart from the one path. */
+export function apartKey(): Joi.ArraySchema {
+  return Joi.array()
+    .items(
+      Joi.object({
+        file: Joi.string().required().description('The file of the second place, as its mechanism lists it'),
+        why: Joi.string().required().description('Why the plan leaves it apart: one line'),
+      }),
+    )
+    .default([])
+    .description(
+      'A second place a mechanism lists under `also done in` that the plan leaves apart, and why; [] when none',
+    );
+}
+
 /** The fields of an answer that splits the run into subtasks. They are empty in an answer that does not split. */
 export interface SplitFields {
   contract: ContractItem[];

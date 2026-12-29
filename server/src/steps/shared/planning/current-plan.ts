@@ -1,16 +1,25 @@
 import type { PlanFields } from '../../../integrations/requirements-source/requirements-record';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { GitChange } from '../../../agent-result/definitions/implementation/git-change';
-import type { SplitFields } from '../../../agent-result/definitions/plan/split-fields';
+import type { ApartPlace, SplitFields } from '../../../agent-result/definitions/plan/split-fields';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { planItemsFromTasks } from '../../plan/tasks';
 import { planFields, readPlan } from '../../plan/record';
 import { itemFiles } from './answer-checks/item-files';
 
-/** The checklist a plan or plan-improve result holds: its plan, or the items of its tasks. Empty when the result keeps the plan before it. */
-function planResultItems(artifact: typeof ARTIFACTS.planImproveResult | typeof ARTIFACTS.planResult, body: string) {
-  const result: Pick<SplitFields, 'tasks'> & { plan: string[] } = artifact.parse(body);
-  return result.plan.length > 0 ? result.plan : planItemsFromTasks(result.tasks);
+/** The plan of a run: its fields, and the second places its newest plan keeps apart (only when some). */
+type CurrentPlan = PlanFields & { apart?: ApartPlace[] };
+
+/** The checklist a plan or plan-improve result holds, and the places it keeps apart. The checklist is empty when the result keeps the plan before it. */
+function planResultOf(
+  artifact: typeof ARTIFACTS.planImproveResult | typeof ARTIFACTS.planResult,
+  body: string,
+): { items: string[]; apart: ApartPlace[] } {
+  const result: Pick<SplitFields, 'tasks'> & { plan: string[]; apart?: ApartPlace[] } = artifact.parse(body);
+  return {
+    items: result.plan.length > 0 ? result.plan : planItemsFromTasks(result.tasks),
+    apart: result.apart ?? [],
+  };
 }
 
 /** The corrected checklist an implement result holds; empty when it sent none. */
@@ -38,8 +47,8 @@ export function holdsPlan(bodyOf: (kind: string) => string | null): boolean {
     return body !== null && itemsOfBody(body).length > 0;
   };
   return (
-    holds(ARTIFACTS.planImproveResult.kind, (body) => planResultItems(ARTIFACTS.planImproveResult, body)) ||
-    holds(ARTIFACTS.planResult.kind, (body) => planResultItems(ARTIFACTS.planResult, body)) ||
+    holds(ARTIFACTS.planImproveResult.kind, (body) => planResultOf(ARTIFACTS.planImproveResult, body).items) ||
+    holds(ARTIFACTS.planResult.kind, (body) => planResultOf(ARTIFACTS.planResult, body).items) ||
     holds(ARTIFACTS.implementationResult.kind, (body) => implementResultItems(ARTIFACTS.implementationResult, body)) ||
     holds(ARTIFACTS.implementationImproveResult.kind, (body) =>
       implementResultItems(ARTIFACTS.implementationImproveResult, body),
@@ -49,22 +58,31 @@ export function holdsPlan(bodyOf: (kind: string) => string | null): boolean {
 
 /**
  * The plan of a run: the checklist of the newest plan, plan-improve or implement result that holds one, and the name, overview and
- * decision of the plan in the requirements record. A run without results reads the plan in the requirements record.
+ * decision of the plan in the requirements record. The places the newest plan or plan-improve result keeps apart come with it, when it
+ * has any, even when an implement result corrected the checklist later. A run without results reads the plan in the requirements record.
  */
-export async function currentPlan(documents: DocumentRepository, key: string): Promise<PlanFields | null> {
+export async function currentPlan(documents: DocumentRepository, key: string): Promise<CurrentPlan | null> {
   const stored = readPlan(await documents.latestBody(key, ARTIFACTS.requirements.kind));
-  const results = [
+  const planned = (await plannedResults(documents, key)).sort((a, b) => b.id - a.id);
+  const corrected = await correctedByImplement(documents, key);
+  const items = [...planned, ...corrected].sort((a, b) => b.id - a.id).find((result) => result.items.length > 0)?.items;
+  if (!items) return stored;
+  const apart = planned.find((result) => result.items.length > 0)?.apart ?? [];
+  return { ...(stored ?? planFields([])), items, ...(apart.length > 0 ? { apart } : {}) };
+}
+
+/** The plan and plan-improve results of a run, each with its checklist and the places it keeps apart. */
+async function plannedResults(
+  documents: DocumentRepository,
+  key: string,
+): Promise<{ id: number; items: string[]; apart: ApartPlace[] }[]> {
+  return [
     {
       doc: await documents.latestDocument(key, ARTIFACTS.planImproveResult.kind),
       artifact: ARTIFACTS.planImproveResult,
     },
     { doc: await documents.latestDocument(key, ARTIFACTS.planResult.kind), artifact: ARTIFACTS.planResult },
-  ]
-    .flatMap(({ doc, artifact }) => (doc ? [{ id: doc.id, items: planResultItems(artifact, doc.body) }] : []))
-    .concat(await correctedByImplement(documents, key))
-    .sort((a, b) => b.id - a.id);
-  const items = results.find((result) => result.items.length > 0)?.items;
-  return items ? { ...(stored ?? planFields([])), items } : stored;
+  ].flatMap(({ doc, artifact }) => (doc ? [{ id: doc.id, ...planResultOf(artifact, doc.body) }] : []));
 }
 
 /** The change of the newest plan or plan-improve result that gives one: what the run's names come from. Undefined when none does. */

@@ -20,4 +20,18 @@ describe('planErrors with the mechanism list', () => {
     const value = completePlan({ summary: ['why'], plan: [ITEM] });
     expect(planErrors(value, LIMITS, false, [])).toEqual([]);
   });
+
+  it('returns the line of the also check for a second place the plan leaves out', () => {
+    const listed: MechanismName[] = [
+      { name: 'backlog', owner: ['src/backlog.ts'], also: [{ file: 'src/other.ts', symbol: 'pick' }] },
+    ];
+    const value = completePlan({
+      summary: ['why'],
+      plan: ['add it - files: src/backlog.ts - proof: backlog.spec.ts'],
+      mechanism: ['backlog'],
+    });
+    expect(planErrors(value, LIMITS, false, listed, [])).toEqual([
+      expect.stringContaining('backlog has a second place, src/other.ts pick'),
+    ]);
+  });
 });
