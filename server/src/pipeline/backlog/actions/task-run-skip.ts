@@ -3,14 +3,13 @@ import { SKIPPED_NOTE } from '../../../contract/states/run-state';
 import { waitsOnMerge } from '../../../contract/states/waits';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
-import { CommandRepository } from '../../../history/commands/command.repository';
 import type { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState, type StoredRow } from '../../../history/run-state';
 import { ServerClosing } from '../../../core/errors/server-closing';
 import { backgroundWork } from '../../../core/runtime/background-work';
 import { PipelineService } from '../../pipeline.service';
-import { skipRun, type SkipControls } from '../../commands/skip-run';
+import { skipRun } from '../../commands/skip-run';
 import { SubtaskPort } from '../../subtasks/port';
 import type { PassState } from '../scheduling/tick/pass-state';
 
@@ -31,17 +30,12 @@ export class TaskRunSkip implements OnModuleDestroy {
   private readonly owner = backgroundWork.owner('TaskRunSkip');
   /** The background skip in flight for each run key: one per key, gone when it ends. */
   private readonly inFlight = new Map<string, Promise<void>>();
-  private readonly controls: SkipControls = {
-    interrupt: (key) => this.pipeline.interrupt(key, { command: 'skip' }),
-    supersede: (runId) => this.commands.supersede(runId),
-  };
 
   constructor(
     private readonly runs: RunRepository,
     private readonly documents: DocumentRepository,
     private readonly chat: PlanChatStore,
     private readonly pipeline: PipelineService,
-    private readonly commands: CommandRepository,
     private readonly subtasks: SubtaskPort,
   ) {}
 
@@ -108,7 +102,7 @@ export class TaskRunSkip implements OnModuleDestroy {
   private async skipOnce(run: RunEntity): Promise<void> {
     const outcome = await skipRun(
       { runs: this.runs, documents: this.documents, chat: this.chat },
-      this.controls,
+      this.subtasks.skipping(),
       run,
       SKIPPED_NOTE,
     );

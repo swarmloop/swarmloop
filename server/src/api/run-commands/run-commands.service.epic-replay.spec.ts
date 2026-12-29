@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { mkdtemp } from 'fs/promises';
+import { ConflictException } from '@nestjs/common';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SUBTASKS_KIND, type Subtask } from '../../contract/steps/subtask';
@@ -91,6 +92,10 @@ function fakePipeline() {
   return {
     startDetached: jest.fn(),
     stop: jest.fn().mockResolvedValue({ kind: 'stopped' }),
+    interrupt: jest.fn(async (_key: string): Promise<unknown> => ({
+      kind: 'left',
+      hold: { stopped: () => false, release: () => undefined },
+    })),
     replay: jest.fn(),
   };
 }
@@ -110,7 +115,7 @@ describe('replaying an epic from plan-improve', () => {
         // The step has left when the replay runs `before`: only then are parts removed or the generation bumped.
         await moments.record();
         expect(await epicState(app)).toEqual(initial);
-        await before?.();
+        await before?.(() => false);
         return { kind: 'started' };
       });
       const commands = app.get(RunCommandsService);
@@ -143,7 +148,7 @@ describe('replaying an epic from plan-improve', () => {
         // The step has left when the replay runs `before`: only then are parts removed or the generation bumped.
         await moments.record();
         expect(await epicState(app)).toEqual(initial);
-        await before?.();
+        await before?.(() => false);
         return { kind: 'started' };
       });
       const commands = app.get(RunCommandsService);
@@ -179,7 +184,7 @@ describe('replaying an epic from research', () => {
         // The step has left when the replay runs `before`: only then are parts removed or the generation bumped.
         await moments.record();
         expect(await epicState(app)).toEqual(initial);
-        await before?.();
+        await before?.(() => false);
         return { kind: 'started' };
       });
       const commands = app.get(RunCommandsService);
@@ -194,6 +199,88 @@ describe('replaying an epic from research', () => {
       expect(await runs.findRun('proj-mark-b')).toBeNull();
       expect(moments.seen).toHaveLength(3);
       moments.expectNeverStopped();
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('a Stop that overtakes a replay waiting to remove the parts of an epic', () => {
+  /** A replay from research, which removes every part. Its `before` gets `epicStopped`, and the interrupt of `proj-mark-a` answers `partAnswer`. */
+  function replayingFromResearch(
+    app: Awaited<ReturnType<typeof seededBoot>>,
+    pipeline: ReturnType<typeof fakePipeline>,
+    partAnswer: () => Promise<unknown>,
+    epicStopped: () => boolean,
+  ) {
+    pipeline.replay.mockImplementation(async (_key, _name, _prompt, _start, before) => {
+      await before?.(epicStopped);
+      return { kind: 'started' };
+    });
+    let asked: () => void = () => undefined;
+    const partAsked = new Promise<void>((resolve) => (asked = resolve));
+    pipeline.interrupt.mockImplementation(async (key: string) => {
+      if (key !== 'proj-mark-a') return { kind: 'left', hold: { stopped: () => false, release: () => undefined } };
+      asked();
+      return partAnswer();
+    });
+    const replaying = app
+      .get(RunCommandsService)
+      .replay('proj-mark', 'research', 'Split it again', undefined, { by: 'person', level: null });
+    return { replaying, partAsked };
+  }
+
+  it('ends refused when a Stop on a working part overtakes it: no part is removed and the epic is as it was', async () => {
+    const { app, pipeline } = await boot();
+    try {
+      await seedEpic(app, [
+        [task('a', 'running'), 'checks'],
+        [task('b', 'waiting'), 'requirements'],
+      ]);
+      const initial = await epicState(app);
+      let partStops: (value: unknown) => void = () => undefined;
+      const stopped = new Promise((resolve) => (partStops = resolve));
+      const { replaying, partAsked } = replayingFromResearch(
+        app,
+        pipeline,
+        () => stopped,
+        () => false,
+      );
+
+      await partAsked;
+      partStops({ kind: 'stopped' });
+
+      await expect(replaying).rejects.toBeInstanceOf(ConflictException);
+      expect(await epicState(app)).toEqual(initial);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('ends refused when a Stop on the epic overtakes the removal: no part is removed and the epic is as it was', async () => {
+    const { app, pipeline } = await boot();
+    try {
+      await seedEpic(app, [
+        [task('a', 'running'), 'checks'],
+        [task('b', 'waiting'), 'requirements'],
+      ]);
+      const initial = await epicState(app);
+      let epicStopped = false;
+      let partLeft: () => void = () => undefined;
+      const leaving = new Promise<void>((resolve) => (partLeft = resolve));
+      const { replaying, partAsked } = replayingFromResearch(
+        app,
+        pipeline,
+        () => leaving.then(() => ({ kind: 'left', hold: { stopped: () => false, release: () => undefined } })),
+        () => epicStopped,
+      );
+
+      await partAsked;
+      epicStopped = true;
+      partLeft();
+
+      await expect(replaying).rejects.toBeInstanceOf(ConflictException);
+      expect(await epicState(app)).toEqual(initial);
     } finally {
       await app.close();
     }

@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { runInHaltScope } from '../../../core/runtime/halt-scope';
 import { CodexAuthStore, REFRESH_AFTER_MS } from './auth';
 
 const NOW = Date.parse('2026-11-10T00:00:00Z');
@@ -61,6 +62,23 @@ describe('codex auth store', () => {
     }
     const saved = JSON.parse(readFileSync(join(dir, 'env', 'auth.json'), 'utf8')) as { last_refresh: string };
     expect(saved.last_refresh).toBe(new Date(NOW).toISOString());
+  });
+
+  it('ends the wait of a halted caller at once, and the refresh goes on for the other caller', async () => {
+    const stale = new Date(NOW - REFRESH_AFTER_MS - 1000).toISOString();
+    let answer: (value: Response) => void = () => undefined;
+    const pending = new Promise<Response>((resolve) => (answer = resolve));
+    const { store: s, calls } = store(() => pending);
+    const halt = new AbortController();
+    const reason = new Error('the step is halted');
+    const halted = runInHaltScope(halt.signal, () => s.current(seed(stale)));
+    const other = s.current(seed(stale));
+
+    halt.abort(reason);
+    await expect(halted).rejects.toBe(reason);
+    answer(new Response(JSON.stringify({ access_token: 'at-2', refresh_token: 'rt-2' }), { status: 200 }));
+    expect(decode(await other).tokens.refresh_token).toBe('rt-2');
+    expect(calls()).toBe(1);
   });
 
   it('keeps the rotated token across calls while .env stays the same', async () => {

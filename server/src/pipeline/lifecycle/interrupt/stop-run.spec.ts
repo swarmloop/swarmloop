@@ -248,6 +248,21 @@ describe('StopInterrupt', () => {
     }
     expect(documents).toEqual([STOP_CLEANUP]);
   });
+
+  it('a Stop that overtakes an interrupt keeps a run its step ended as done, and answers done', async () => {
+    const { stopping, running, releases, run } = world({ docker: 'unknown' });
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const waiting = running.interrupt(KEY, { command: 'replay' });
+      await advance(1_000);
+      run.status = 'done';
+      expect(await stopping.stop(KEY, 'ana')).toEqual({ kind: 'done' });
+      expect(await waiting).toEqual({ kind: 'stopped' });
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(releases).toEqual([]);
+  });
 });
 
 describe('RunningInterrupt', () => {

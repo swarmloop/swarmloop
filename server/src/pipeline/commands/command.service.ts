@@ -18,7 +18,7 @@ import { isPlanned } from '../../contract/states/planned';
 import { actionsFor } from '../../contract/commands/run-actions';
 import type { CommandReceipt, CommandType, CommandView } from '../../contract/commands/command';
 import { barrier } from '../../core/runtime/barrier';
-import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../core/runtime/concurrency/keyed-queue';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { ServerClosing } from '../../core/errors/server-closing';

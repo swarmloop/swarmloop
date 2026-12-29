@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Subtask } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
 import { FetchFailed } from '../../../core/errors/swarmloop-error';
-import { readOnce } from '../../../core/runtime/read-once';
+import { readOnce } from '../../../core/runtime/concurrency/read-once';
 import { outsideHaltScope } from '../../../core/runtime/halt-scope';
 import { MergeLanding, type Landing, type LandingQueue } from '../../shared/publishing/merge-landing';
 import { RepositoryHost } from '../../shared/git-work/repository-host';

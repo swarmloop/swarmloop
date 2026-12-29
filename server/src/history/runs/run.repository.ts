@@ -6,7 +6,7 @@ import { DataSource, EntityManager, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
-import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../core/runtime/concurrency/keyed-queue';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow } from './run-read';
 import { claimedColumns, inStatusChange } from '../run-state';

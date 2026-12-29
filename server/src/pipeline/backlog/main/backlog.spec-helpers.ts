@@ -219,6 +219,7 @@ export function partEndsFake(
     new Logger('part-ends'),
   );
   return {
+    skipping: () => drives.controls(),
     closeSkipped: (parent: RunEntity, part: RunEntity, reason: string) => ends.close(parent, part, reason),
   } as unknown as SubtaskPort;
 }
@@ -250,7 +251,6 @@ function actionParts(
     db.app.get(DocumentRepository),
     db.app.get(PlanChatStore),
     drives.pipeline,
-    drives.commands,
     partEndsFake(runs, db.app.get(DocumentRepository), db.app.get(PlanChatStore), drives),
   );
   const files = new AttachmentStore(config, db.clock);

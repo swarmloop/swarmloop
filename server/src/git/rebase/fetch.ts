@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'fs';
-import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../core/runtime/concurrency/keyed-queue';
+import { outsideHaltScope, untilScopeHalted } from '../../core/runtime/halt-scope';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { originRef, promptBase } from '../base-ref';
@@ -88,8 +89,11 @@ async function fetchSource(
     throw new SwarmloopError(sshFailure(repo, origin, registry, step));
   }
   const checkout = await cloneSource(cwd);
-  return checkoutFetches.run(checkout, () =>
-    fetchLocked({ cwd, repo, origin, url, refspec, name, secret, step }, hosts),
+  // The fetch of a checkout is shared by every run that queues on it: it goes on for all of them, and a halt ends only this caller's wait.
+  return untilScopeHalted(
+    outsideHaltScope(() =>
+      checkoutFetches.run(checkout, () => fetchLocked({ cwd, repo, origin, url, refspec, name, secret, step }, hosts)),
+    ),
   );
 }
 

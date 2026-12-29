@@ -1,6 +1,6 @@
 import { untilStartedOrHalted } from '../../../core/errors/halted-runs';
 import { haltSignal } from '../../../core/runtime/halt-scope';
-import { KeyedQueue } from '../../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../../core/runtime/concurrency/keyed-queue';
 
 /**
  * Gives one check at a time the use of an artifacts folder. Checks of one repository that write to the same folder run

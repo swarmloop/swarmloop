@@ -7,7 +7,7 @@ import { AppConfig } from '../../config/env/env';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import { Clock } from '../../core/clock';
 import { cleanFileName } from '../../core/files/clean-file-name';
-import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { KeyedQueue } from '../../core/runtime/concurrency/keyed-queue';
 import { attachmentsDir, checkFilesDir, imagesDir, uploadsDir } from './run-paths';
 
 const DAY_MS = 86_400_000;
