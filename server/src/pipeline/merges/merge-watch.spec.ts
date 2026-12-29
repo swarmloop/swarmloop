@@ -16,6 +16,7 @@ import { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { MergeRequestLookup } from '../../steps/merge-request/lookup';
+import { RepositoryAccess } from '../../steps/shared/git-work/repository-access';
 import { renderMergeRequest } from '../../steps/merge-request/record';
 import { boot } from '../../steps/prepare/prepare.step.spec-helpers';
 import { countQueries } from '../../testing/query-count.spec-helpers';
@@ -299,6 +300,16 @@ describe('MergeWatch', () => {
 
   const loops = async (key: string) => app.get(EventRepository).listLoops((await find(key)).id);
 
+  /** The runs with these keys have the given read-only repositories; any other run has none. */
+  async function markReadOnly(keys: string[], names: string[]): Promise<void> {
+    const ids = new Set(await Promise.all(keys.map(async (key) => (await find(key)).id)));
+    jest
+      .spyOn(app.get(RepositoryAccess), 'readOnlyOfRuns')
+      .mockImplementation((runs) =>
+        Promise.resolve(new Map(runs.map((run): [number, string[]] => [run.id, ids.has(run.id) ? names : []]))),
+      );
+  }
+
   it('turns a stopped run whose only request was merged into done, merged, and says so in its history', async () => {
     await unfinishedRun('PROJ-10', 'failed', 'stopped', ['acme/demo']);
     answers.set('acme/demo#1', merged('queue'));
@@ -330,6 +341,64 @@ describe('MergeWatch', () => {
       before.revision,
     ]);
     expect(await loops('PROJ-11')).toEqual([]);
+  });
+
+  it('ends a run by its written requests: an open request in a read-only repository does not hold it', async () => {
+    await doneRun('PROJ-20', ['acme/api', 'acme/legacy']);
+    await app
+      .get(DocumentRepository)
+      .putDocument(await find('PROJ-20'), 'delivery', 'api published acme/api\nlegacy published acme/legacy\n');
+    await markReadOnly(['PROJ-20'], ['legacy']);
+    answers.set('acme/api#1', merged('ada', 'a1'));
+    answers.set('acme/legacy#2', { state: 'open' });
+
+    await app.get(MergeWatch).run();
+
+    const run = await find('PROJ-20');
+    expect(storedState(run).outcome).toBe('merged');
+    expect(Object.keys(JSON.parse(run.mergeOutcome!).merged)).toEqual(['acme/api']);
+  });
+
+  it('does not settle a run closed by a request that was closed in a read-only repository', async () => {
+    await doneRun('PROJ-21', ['acme/api', 'acme/legacy']);
+    await app
+      .get(DocumentRepository)
+      .putDocument(await find('PROJ-21'), 'delivery', 'api published acme/api\nlegacy published acme/legacy\n');
+    await markReadOnly(['PROJ-21'], ['legacy']);
+    answers.set('acme/api#1', merged('ada', 'a1'));
+    answers.set('acme/legacy#2', { state: 'closed', by: null, at: '2026-05-02T08:00:00Z' });
+
+    await app.get(MergeWatch).run();
+
+    expect(storedState(await find('PROJ-21')).outcome).toBe('merged');
+  });
+
+  it('ends a run whose only request is in a read-only repository with nothing merged, without asking the host', async () => {
+    await doneRun('PROJ-22', ['acme/legacy']);
+    await app.get(DocumentRepository).putDocument(await find('PROJ-22'), 'delivery', 'legacy published acme/legacy\n');
+    await markReadOnly(['PROJ-22'], ['legacy']);
+    answers.set('acme/legacy#1', { state: 'open' });
+
+    await app.get(MergeWatch).run();
+
+    const run = await find('PROJ-22');
+    expect(storedState(run).outcome).toBe('merged');
+    expect(JSON.parse(run.mergeOutcome!)).toEqual({ merged: {} });
+    expect(reads).toBe(0);
+  });
+
+  it('ends a stopped run whose only request is in a read-only repository, and says that nothing was merged', async () => {
+    await unfinishedRun('PROJ-23', 'failed', 'stopped', ['acme/legacy']);
+    await app.get(DocumentRepository).putDocument(await find('PROJ-23'), 'delivery', 'legacy published acme/legacy\n');
+    await markReadOnly(['PROJ-23'], ['legacy']);
+
+    await app.get(MergeWatch).run();
+
+    const run = await find('PROJ-23');
+    expect([run.status, run.state, storedState(run).outcome]).toEqual(['done', 'done', 'merged']);
+    expect((await loops('PROJ-23')).map((loop) => loop.reason)).toEqual([
+      'Its merge requests are in read-only repositories, so nothing was merged while the run was stopped; the run is done.',
+    ]);
   });
 
   it('keeps a stopped run while another request is open even if one was closed', async () => {

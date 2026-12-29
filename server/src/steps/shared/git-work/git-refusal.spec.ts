@@ -39,7 +39,7 @@ beforeEach(async () => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 /** The service with an in-memory document store and a chat that gives the scripted answers. */
-function setup(answers: ChatAnswer[]) {
+function setup(answers: ChatAnswer[], readOnly: string[] = []) {
   const stored: { id: number; kind: string; body: string }[] = [
     { id: 1, kind: 'requirements', body: REQUIREMENTS },
     { id: 2, kind: 'branch_names', body: `demo ${FEATURE}\n` },
@@ -66,7 +66,15 @@ function setup(answers: ChatAnswer[]) {
     },
   };
   const names = new RunNames(kernel as never);
-  const publisher = new RebasedPublisher(kernel as never, {} as never, { originOf: async () => null } as never);
+  const access = {
+    written: async (_run: unknown, names: string[]) => names.filter((name) => !readOnly.includes(name)),
+  };
+  const publisher = new RebasedPublisher(
+    kernel as never,
+    {} as never,
+    { originOf: async () => null } as never,
+    access as never,
+  );
   const refusal = new GitRefusal(kernel as never, chat as never, names, new GitRulesWriter(), publisher, {
     of: async () => RUN_AUTHOR,
   } as never);
@@ -76,6 +84,47 @@ function setup(answers: ChatAnswer[]) {
 const refused = (kind: 'branch' | 'commit' | 'title', name: string) => new GitRuleRefused('rule says no', name, kind);
 
 describe('GitRefusal', () => {
+  it('renames the stored name of a read-only repository, but its git branch, rules and head stay', async () => {
+    const other = featureWorktree(root, KEY, 'other').tree;
+    const head = git(other, ['rev-parse', 'HEAD']);
+    const { refusal, stored, names } = setup(
+      [{ value: { ...answer, gitRules: { branch: 'work/{slug}' } } }],
+      ['other'],
+    );
+    stored.push({ id: 3, kind: 'branch_names', body: `demo ${FEATURE}\nother ${FEATURE}\n` });
+    const scoped = { run, repo: 'demo', repos: ['demo', 'other'] };
+    let attempts = 0;
+    const result = await refusal.guard(scoped, 'branch', [], async () => {
+      attempts += 1;
+      if (attempts === 1) throw refused('branch', FEATURE);
+      return 'pushed';
+    });
+    expect(result).toBe('pushed');
+    expect(await names.branch(run, 'demo')).toBe('work/ship-it');
+    expect(await names.branch(run, 'other')).toBe('work/ship-it');
+    expect(git(other, ['branch', '--show-current'])).toBe(FEATURE);
+    expect(git(other, ['rev-parse', 'HEAD'])).toBe(head);
+    expect(existsSync(join(other, '.swarmloop.json'))).toBe(false);
+    expect(existsSync(join(tree, '.swarmloop.json'))).toBe(true);
+  });
+
+  it('renames the branch of a split run when the read-only repository is listed first', async () => {
+    featureWorktree(root, KEY, 'other');
+    const { refusal, stored, names } = setup(
+      [{ value: { ...answer, gitRules: { branch: 'work/{slug}' } } }],
+      ['other'],
+    );
+    stored.push({ id: 3, kind: 'branch_names', body: `other ${FEATURE}\ndemo ${FEATURE}\n` });
+    const scoped = { run, repo: 'demo', repos: ['demo', 'other'] };
+    let attempts = 0;
+    await refusal.guard(scoped, 'branch', [], async () => {
+      attempts += 1;
+      if (attempts === 1) throw refused('branch', FEATURE);
+      return 'pushed';
+    });
+    expect(await names.branch(run, null)).toBe('work/ship-it');
+  });
+
   it('asks once with only the host message and the name, renames the branch and tries again', async () => {
     const { refusal, asked, stored, names } = setup([{ value: { ...answer, gitRules: { branch: 'work/{slug}' } } }]);
     const seen: string[] = [];

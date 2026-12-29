@@ -6,7 +6,7 @@ import { StepName } from '../../contract/steps/steps';
 import { EnvironmentService } from '../../environment/environment.service';
 import { recordReturnTree } from '../../environment/checks/return-tree';
 import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project/environments';
-import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
+import { checkedRepoNames } from '../../git/repo-names';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { EventRepository } from '../../history/documents/event.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
@@ -21,6 +21,7 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
 import { checkRepeatedBlock, checksLine, implementFacts } from '../implement/state/record';
 import { BeforeChecksMove } from '../shared/base-moves/before-checks';
+import { RepositoryAccess, writtenMounts } from '../shared/git-work/repository-access';
 import { FlakyRecorder } from '../shared/reports/flaky-recorder';
 import { RunNames } from '../shared/reports/run-names';
 import { issueOf, returnNotes } from '../shared/visits/handoff';
@@ -71,6 +72,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     private readonly names: RunNames,
     private readonly checkouts: CheckoutRepository,
     private readonly beforeChecks: BeforeChecksMove,
+    private readonly access: RepositoryAccess,
     @Optional() @Inject(SCREEN_CAPTURE) private readonly screens?: ScreenCapture,
   ) {
     super(kernel);
@@ -84,7 +86,10 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     if (moved) {
       return moved;
     }
-    const mounts = mountsForStep(root(this.config), key, repos, opened.run.targetPath);
+    // Every mount goes into the check containers, a read-only copy included, so a check of a written repository can read it.
+    // Only the written mounts are judged, recorded and looked at.
+    const everyMount = await this.access.mounts(opened.run, root(this.config), key, repos, opened.run.targetPath);
+    const mounts = writtenMounts(everyMount);
     const samples: SampleDraft[] = [];
     const peaks = new WorkPeaks();
     const looksDeps = { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents };
@@ -94,7 +99,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       run: opened.run,
       key,
       step: this.name,
-      mounts,
+      mounts: everyMount,
       runtime: agentFor(this.config.env, opened.run, 'implement').runtime,
       samples,
       peaks,

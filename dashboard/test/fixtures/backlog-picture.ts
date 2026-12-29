@@ -39,6 +39,7 @@ export function pictureBacklog(name: string): BacklogView {
     ...board,
     name,
     repositories: REPOSITORIES,
+    readOnly: ['inshop-legacy'],
     mergeMode: 'green',
     milestones: [
       {

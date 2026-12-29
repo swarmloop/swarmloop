@@ -4,7 +4,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 
 **Target.**
 - **What a backlog holds:**
-  - repositories;
+  - repositories, each with its access: written, or read only;
   - milestones: at most one active, the others queued behind it in order, accepted by the planner or the owner through one accept action that refuses while work is left;
   - requirements per milestone (`M<n>.R<n>`);
   - tasks with a brief, `depends`, `covers`, a milestone and a state; a task is one run (below);
@@ -170,6 +170,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The backlog planner adds the map task as a task of its own, before every task of that repository except its environment task.
   For a new repository the map task depends on the environment task and writes `ARCHITECTURE.md` from the requirements, before the base and the sample module.
   For an existing repository the map task writes `ARCHITECTURE.md` from the code as it stands, and names at each mechanism every place that does its job today, its owner first.
+  A read-only repository gets no map task.
 - **A merged task** closes the requirements it covers.
   The task-merged facts carry the report, the requirement statuses, the marks and the commit note, and no reviewer notes.
   The planner adds a task only by the cases of the backlog skill's `When a task is added`: a red main, an environment on main that does not build, a run that cannot go on for a cause no task fixes, a merged task that missed what its brief or a requirement asked, and a requirement no task covers.
@@ -228,6 +229,12 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Adding a repository** to a backlog clones its pick the same way and adds the folder the clone returns.
   A repository that cannot be cloned is refused with the reason and nothing is written; a code host outage is a wait as everywhere else.
   A repository already in scope, picked or named by its folder, changes nothing.
+- **Repository access.**
+  A repository is written unless the backlog marks it read only, and a repository added without the flag is written.
+  The owner sets the access of a repository of the backlog, and the planner sets it from the person's words; a value that is already set writes nothing.
+  A task names at least one written repository, and its fixes_main and tunes_checks name a written one.
+  A task names no file of a read-only repository.
+  A task whose repositories were all marked read only after it was added does not start, even when a person asked to run it, and its note says why.
 - **Attachments and picture approvals.**
   A task carries attachments, which are held under its file owner and copied into its run when it starts.
   The design task of a backlog draws the pictures of its screens and writes no file of the repository.

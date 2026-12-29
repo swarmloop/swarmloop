@@ -11,6 +11,7 @@ import { gitDetail, originUrl } from '../../git/git';
 import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
 import { CheckoutService } from '../shared/git-work/checkout.service';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import {
   assertRepoAllowed,
   CHECKOUT_NAME,
@@ -39,6 +40,7 @@ export class PrepareStep extends BaseStep<typeof INPUTS> {
     kernel: StepKernel,
     private readonly checkouts: CheckoutRepository,
     private readonly worktrees: CheckoutService,
+    private readonly access: RepositoryAccess,
   ) {
     super(kernel);
   }
@@ -55,6 +57,7 @@ export class PrepareStep extends BaseStep<typeof INPUTS> {
     if (checkouts.length === 0) {
       throw new SwarmloopError('projects is missing');
     }
+    const readOnly = await this.access.readOnly(opened.run);
     const hosts: (CodeHostName | null)[] = [];
     for (const checkout of checkouts) {
       await ctx.activity(
@@ -66,6 +69,7 @@ export class PrepareStep extends BaseStep<typeof INPUTS> {
             opened.run.prompt,
             opened.run.startedBy,
             opened.run.codeHost,
+            readOnly.includes(checkout.name),
           );
           hosts.push(await this.worktrees.classified(located));
         },

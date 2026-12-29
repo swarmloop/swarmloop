@@ -535,4 +535,29 @@ describe('BacklogMerge', () => {
       expect(await h.backlogs.recordEvent(id, 'task-merged:a', 'task-merged', {})).toBe(false);
       expect(mergeCalls(h)).toHaveLength(0);
     }));
+
+  it('merges only the written repository of a run whose other repository was marked read only after publishing', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      h.setMain('server');
+      const id = (await h.seedBacklog('one', { repositories: ['web', 'server'] })).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1', repositories: ['web', 'server'] });
+      await h.seedDoneRun('a-1', [
+        { repo: 'web', iid: 5 },
+        { repo: 'server', iid: 6 },
+      ]);
+      await h.setReadOnly('one', ['server']);
+      await h.tick();
+      expect(await h.task(id, 'a')).toMatchObject({ status: 'merged', note: '', merged: { web: 'acme/web-merge-1' } });
+      expect(mergeCalls(h).map((call) => call.args[0])).toEqual(['acme/web']);
+    }));
+
+  it('leaves the open request of a repository marked read only after publishing unmerged, and merges nothing', () =>
+    withHarness(async (h) => {
+      const id = await doneTask(h);
+      await h.setReadOnly('one', ['web']);
+      await h.tick();
+      expect(await h.task(id, 'a')).toMatchObject({ status: 'merged', note: '', merged: {} });
+      expect(mergeCalls(h)).toHaveLength(0);
+    }));
 });

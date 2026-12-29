@@ -10,10 +10,12 @@ import { tmpdir } from 'os';
 
 import { join } from 'path';
 
-import type { Repository } from 'typeorm';
+import { DataSource, type Repository } from 'typeorm';
 
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
-import { CheckoutEntity, DocumentEntity, StepStatEntity } from '../../history/entities';
+import { CheckoutEntity, DocumentEntity, RunEntity, StepStatEntity } from '../../history/entities';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { NOW } from '../../history/backlog/backlog.repository.spec-helpers';
 
 import { RunRepository } from '../../history/runs/run.repository';
 
@@ -91,6 +93,61 @@ describe('prepare step', () => {
       expect(existsSync(join(swarm, 'worktrees', 'PROJ-9', 'app'))).toBe(true);
       expect(existsSync(join(swarm, 'worktrees', 'PROJ-9', 'other'))).toBe(false);
       expect(existsSync(join(parent, 'PROJ-9'))).toBe(false);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('stands a read-only repository detached on main and a written one on the prompt branch', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'swarmloop-prepare-read-only-'));
+    const swarm = join(parent, 'swarm');
+    mkdirSync(swarm);
+    const web = repoWithMain(parent, 'web');
+    const api = repoWithMain(parent, 'api');
+    for (const clone of [web, api]) {
+      git(clone, ['checkout', '-b', 'feature/PROJ-30']);
+      commitFile(clone, 'feature.txt', 'feature\n', 'feature');
+      git(clone, ['push', 'origin', 'feature/PROJ-30']);
+      git(clone, ['checkout', 'main']);
+    }
+    const app = await boot(swarm, '..');
+    try {
+      await seedRequirements(app, 'PROJ-30');
+      const runs = app.get(RunRepository);
+      const run = await runs.findRun('PROJ-30');
+      if (!run) {
+        throw new Error('run is missing');
+      }
+      run.projects = 'web\napi\n';
+      run.prompt = 'branch: feature/PROJ-30\n';
+      await storeRun(runs, run);
+      const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
+      for (const [name, clone] of [
+        ['web', web],
+        ['api', api],
+      ]) {
+        await checkouts.save(
+          checkouts.create({ name, path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+        );
+      }
+      const backlog = await app.get(BacklogRepository).saveBacklog({
+        name: 'swarmloop',
+        owner: 'ada',
+        repositories: ['web', 'api'],
+        readOnly: ['api'],
+        mergeMode: 'ok',
+        paused: false,
+        createdAt: NOW,
+      });
+      await app.get(DataSource).manager.update(RunEntity, { key: 'PROJ-30' }, { backlogId: backlog.id });
+
+      const result = await app.get(PipelineService).step('prepare', 'PROJ-30');
+
+      expect(result.exitCode).toBe(0);
+      const worktrees = join(swarm, 'worktrees', 'PROJ-30');
+      expect(git(join(worktrees, 'web'), ['rev-parse', 'HEAD'])).toBe(git(web, ['rev-parse', 'feature/PROJ-30']));
+      expect(git(join(worktrees, 'api'), ['rev-parse', 'HEAD'])).toBe(git(api, ['rev-parse', 'origin/main']));
+      expect(git(join(worktrees, 'api'), ['branch', '--show-current'])).toBe('');
     } finally {
       await app.close();
     }

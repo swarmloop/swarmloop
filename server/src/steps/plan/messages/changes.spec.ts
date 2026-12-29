@@ -24,7 +24,11 @@ function context(stored: Record<string, unknown>): ModelStepContext {
   } as unknown as ModelStepContext;
 }
 
-async function read(extra: Record<string, unknown> = {}, lines: { taskId: string; status: string }[] = []) {
+async function read(
+  extra: Record<string, unknown> = {},
+  lines: { taskId: string; status: string }[] = [],
+  readOnly: string[] = [],
+) {
   const stored = {
     [ARTIFACTS.subtasks.kind]: [task('a', 'running'), task('b', 'pending', ['a'])],
     [ARTIFACTS.contract.kind]: '- store UTC',
@@ -33,7 +37,7 @@ async function read(extra: Record<string, unknown> = {}, lines: { taskId: string
   };
   const ctx = context(stored);
   const graph = { tasks: stored[ARTIFACTS.subtasks.kind] as never[], contract: '- store UTC', keep: [] };
-  return readMessageState(ctx, 'PROJ-1', graph, new Map(), lines, AT);
+  return readMessageState(ctx, 'PROJ-1', graph, new Map(), lines, AT, readOnly);
 }
 
 const reply = (value: Partial<PlanReplyResult>): PlanReplyResult => ({ reply: 'Done.', ...value });
@@ -73,6 +77,18 @@ describe('a message to an epic with started parts', () => {
 
     expect(messageCheck(state, AT, SOURCE)(answer)).toEqual([
       'z belongs to a part that has ended: give the new task another id',
+    ]);
+  });
+
+  it('refuses a changed task that names a file of a read-only repository, with the reason', async () => {
+    const state = await read({}, [], ['demo']);
+    const answer = reply({
+      decision: 'b moves to the demo file.',
+      changeTask: [{ id: 'b', files: ['demo/b.ts'], reason: 'r' }],
+    });
+
+    expect(messageCheck(state, AT, SOURCE)(answer)).toEqual([
+      'demo/b.ts: the repository demo is read only and the file cannot be changed',
     ]);
   });
 

@@ -26,7 +26,7 @@ import { assumptions, withHandoff } from '../shared/visits/handoff';
 import { skillMessage } from '../shared/prompts/skill-prompt';
 import { resumableChat } from '../../agent/run/session';
 import { designRulesOf, skillInstructionsFor } from '../shared/git-work/project-rules';
-import { mountsForStep } from '../../git/repo-names';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { renderImpact, renderMechanisms, renderQuestions } from './record';
 import { partMechanismErrors } from './part-mechanisms';
 import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
@@ -66,7 +66,12 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     ARTIFACTS.checkPages,
   ];
 
-  constructor(kernel: StepKernel, sandbox: SandboxService, door: AgentDoor) {
+  constructor(
+    kernel: StepKernel,
+    sandbox: SandboxService,
+    door: AgentDoor,
+    private readonly access: RepositoryAccess,
+  ) {
     super(kernel, sandbox, door);
   }
 
@@ -144,7 +149,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
   }> {
     const prior = await ctx.reread(ARTIFACTS.handoff);
     const sections = withHandoff(answers.trim() ? [{ heading: 'Answers', body: answers }] : [], prior);
-    const mounts = mountsForStep(root(this.config), ctx.opened.run.key, names, null);
+    const mounts = await this.access.mounts(ctx.opened.run, root(this.config), ctx.opened.run.key, names, null);
     const pages = await pageNamesOf(mounts);
     const asked = researchFor(subtask, pages.length > 0);
     const storedList = await ctx.reread(ARTIFACTS.requirementList);

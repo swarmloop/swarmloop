@@ -1,8 +1,11 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
+import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { git, repoTemplate } from '../../../testing/git-fixture';
+import { RepositoryAccess } from '../../shared/git-work/repository-access';
 import { REVIEW_DIFF_PATH, reviewDiffSection, writeReviewDiff } from './review-diff';
+import { repoMounts } from './review-input';
 
 describe('review diff', () => {
   it('uses the branch diff when the worktree is clean', async () => {
@@ -247,6 +250,30 @@ describe('review diff', () => {
     expect(section.patch).toBe(
       `## app\nClean worktree. Commits on HEAD that are not in origin/main.\n${log}\n\n${diff}\n`,
     );
+  });
+
+  it('leaves a read-only copy out of the review diff, and the copy stays writable', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'swarmloop-review-diff-access-'));
+    const worktrees = join(root, 'worktrees', 'PROJ-1');
+    const written = mainTemplate(worktrees, 'api').clone;
+    const copy = mainTemplate(worktrees, 'web').clone;
+    writeFileSync(join(written, 'Own.php'), '<?php // written\n');
+    writeFileSync(join(copy, 'README'), 'edited in the copy\n');
+    writeFileSync(join(copy, 'Copy.php'), '<?php // copy\n');
+    const access = new RepositoryAccess({ readOnlyOfRun: async () => ['web'] } as unknown as BacklogRepository);
+    const run = { id: 1, key: 'PROJ-1', parentRunId: null, targetPath: null };
+
+    const mounts = await repoMounts(access, run, root, ['api', 'web']);
+    const section = await reviewDiffSection(mounts);
+
+    expect(mounts.map((mount) => [mount.containerPath, mount.readonly ?? false])).toEqual([
+      ['/work/api', true],
+      ['/work/web', false],
+    ]);
+    expect(section.files).toEqual(['api/Own.php']);
+    expect(section.patch).toContain('// written');
+    expect(section.patch).not.toContain('edited in the copy');
+    expect(section.patch).not.toContain('// copy');
   });
 
   it('changes the review patch when only a commit of the branch changes', async () => {

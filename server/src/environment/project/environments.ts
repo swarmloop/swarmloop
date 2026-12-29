@@ -132,6 +132,8 @@ export class ProjectEnvironments extends ProjectPreparation {
     let passed = 0;
     let total = 0;
     for (const mount of input.mounts) {
+      // A read-only copy is mounted in the containers, so a check can read it, but it is never judged, as `rerunnable` does.
+      if (mount.scratch) continue;
       let prepared: PreparedEnvironment | null;
       try {
         prepared = await this.prepareForChecks({ ...input, mounts: [mount] });
@@ -276,6 +278,8 @@ export class ProjectEnvironments extends ProjectPreparation {
   ): Promise<Rerun[]> {
     const reruns: Rerun[] = [];
     for (const mount of failed.length > 0 ? input.mounts : []) {
+      // A read-only copy is never checked: it is not prepared for checks, and its changes are not checked either.
+      if (mount.scratch) continue;
       let prepared: PreparedEnvironment | null;
       try {
         prepared = await this.prepareForChecks({ ...input, mounts: [mount] });

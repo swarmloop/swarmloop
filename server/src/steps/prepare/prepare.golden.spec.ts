@@ -17,6 +17,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
 import { CheckoutService } from '../shared/git-work/checkout.service';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { PrepareStep } from './prepare.step';
 import { boot, git, repoWithMain, seedRequirements } from './prepare.step.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
@@ -64,10 +65,12 @@ describe('prepare step golden traces', () => {
       app.get(AppConfig),
       app.get(StepEventLog),
     );
+    const access = app.get(RepositoryAccess);
     const step = new PrepareStep(
       kernel,
       app.get(CheckoutRepository),
-      new CheckoutService(kernel, app.get(CodeHostRegistry), app.get(CheckoutRepository)),
+      new CheckoutService(kernel, app.get(CodeHostRegistry), app.get(CheckoutRepository), access),
+      access,
     );
     const done = await step.execute(KEY);
     const trail = await traceRun(app.get(DataSource), KEY, { prepare: documents.kinds });

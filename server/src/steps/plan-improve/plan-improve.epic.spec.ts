@@ -16,6 +16,7 @@ import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { withPlan } from '../plan/record';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 
 const task = {
   title: 'Add the column',
@@ -181,6 +182,47 @@ describe('plan-improve step of an epic', () => {
       expect(second.exitCode).toBe(1);
       expect(second.message).toContain('task column depends on unknown task nope');
       expect((await state()).subtasks.map((item) => item.title)).toEqual(['First graph']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('accepts an answer that keeps a started task as stored when its repository was marked after it started', async () => {
+    const started = { ...task, id: 'column', status: 'running', files: ['billing-api/a.ts'] };
+    const keeping = resultAnswer('Done.', {
+      summary: ['checked'],
+      contract: [{ id: 'item-1', text: 'the column is called `split`', owner: 'a' }],
+      tasks: [{ ...task, id: 'column', files: ['billing-api/a.ts'] }],
+      change: PLAN_CHANGE,
+    });
+    const { app, visit } = await epicApp('PROJ-73', 'xhigh', [keeping], 'plan-improve', undefined, {
+      stored: [started],
+    });
+    try {
+      jest.spyOn(app.get(RepositoryAccess), 'readOnlyAmong').mockResolvedValue(['billing-api']);
+
+      expect(await visit()).toMatchObject({ exitCode: 0 });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses an answer that gives a task not started a file of a read-only repository, with the reason', async () => {
+    const moving = resultAnswer('Done.', {
+      summary: ['checked'],
+      contract: [{ id: 'item-1', text: 'the column is called `split`', owner: 'a' }],
+      tasks: [{ ...task, id: 'column', files: ['billing-api/a.ts'] }],
+      change: PLAN_CHANGE,
+    });
+    const { app, visit, input } = await epicApp('PROJ-74', 'xhigh', [moving, tasksAnswer('First graph')]);
+    try {
+      jest.spyOn(app.get(RepositoryAccess), 'readOnlyAmong').mockResolvedValue(['billing-api']);
+
+      await visit();
+
+      expect(input(1).prompt).toContain(
+        'billing-api/a.ts: the repository billing-api is read only and the file cannot be changed',
+      );
     } finally {
       await app.close();
     }

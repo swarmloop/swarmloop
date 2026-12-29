@@ -76,6 +76,7 @@ export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
     name: 'swarmloop',
     owner: 'ada',
     repositories: ['shop'],
+    readOnly: [],
     mergeMode: 'green',
     paused: false,
     milestones: [milestone()],

@@ -11,6 +11,7 @@ import { rerunFailed } from './failed-commands';
 import { checksStillRed } from '../implement.prompts';
 import { isChecksReturn } from '../../follow-up';
 import type { Followed, FirstLaunch, VisitStart } from '../state/produce-state';
+import { writtenMounts } from '../../shared/git-work/repository-access';
 
 /** The follow-ups a checks return gets in one visit while its failed commands are still red. */
 const MAX_CHECK_FOLLOW_UPS = 2;
@@ -41,7 +42,7 @@ export async function rerunChecks(
       result: implementation,
       check: first.asked,
     });
-    await assertUncommitted(start.mounts, start.branch, workplace.heads);
+    await assertUncommitted(writtenMounts(start.mounts), start.branch, workplace.heads);
     value = again.resultValue as ImplementationResult;
     corrected = value.plan?.length ? value.plan : corrected;
     red = await environments.rerun(place, red, waits);

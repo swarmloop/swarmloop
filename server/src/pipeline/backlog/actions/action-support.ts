@@ -94,6 +94,13 @@ export class BacklogActionSupport {
     return backlog;
   }
 
+  /** The backlog read inside a write, its row locked to the end of the transaction, so a write built on it loses no other. */
+  async locked(writers: BacklogWriters, name: string): Promise<Backlog> {
+    const backlog = await writers.findBacklog(name, true);
+    if (backlog === null) throw new NotFoundException(`no backlog ${name}`);
+    return backlog;
+  }
+
   async owned(
     actor: string | null,
     name: string,

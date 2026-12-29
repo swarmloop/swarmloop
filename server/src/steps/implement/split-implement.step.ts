@@ -26,6 +26,7 @@ import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-res
 import type { StepSnapshot } from '../step';
 import { StepKernel } from '../step-kernel';
 import { RepositoryDocs } from '../shared/subtasks/repository-docs';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 
 const INPUTS = {
   subtasks: { artifact: ARTIFACTS.subtasks, need: 'run' },
@@ -67,6 +68,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
     merges: SplitMerge,
     docs: RepositoryDocs,
     private readonly places: EpicPlaces,
+    private readonly access: RepositoryAccess,
     @Optional() conversation?: PlanConversation,
   ) {
     super(kernel);
@@ -77,6 +79,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
       reader: this.reader,
       marks: new MergeMarks(this.documents),
       docs,
+      access,
       config: this.config,
       conversation,
     });

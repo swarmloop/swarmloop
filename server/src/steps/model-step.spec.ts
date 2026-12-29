@@ -13,6 +13,8 @@ import { storedState } from '../history/run-state';
 import { goldenApp } from './shared/prompts/model-golden.spec-helpers';
 import { StepKernel } from './step-kernel';
 import { ResearchStep } from './research/research.step';
+import { RepositoryAccess } from './shared/git-work/repository-access';
+import type { BacklogRepository } from '../history/backlog/backlog.repository';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { failedLaunches } from '../core/errors/pipeline-result';
 import { HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error';
@@ -29,6 +31,9 @@ import {
 import { HOST_VISIT, ModelHostUnavailable } from './shared/limits/model-host-unavailable';
 import { storeRun } from '../testing/store-run.spec-helpers';
 import { FAKE_MODEL_KEY } from '../testing/env.spec-helpers';
+
+/** Research with no read-only repository, so every launch mounts its repositories as written. */
+const noReadOnly = new RepositoryAccess({ readOnlyOfRun: async () => [] } as unknown as BacklogRepository);
 
 describe('working directory block', () => {
   it('names the single scratch directory mounted at /work', () => {
@@ -422,6 +427,7 @@ describe('agent step without requirements', () => {
           ),
           golden.sandbox,
           golden.door,
+          noReadOnly,
         );
         const result = await step.execute('PROJ-30');
         expect(result.message).toContain('requirements is missing');
@@ -459,6 +465,7 @@ describe('agent step failure', () => {
         ),
         golden.sandbox,
         golden.door,
+        noReadOnly,
       );
       const result = await step.execute('PROJ-31');
       const id = /\((E-[0-9a-z]{8})\)$/.exec(result.message)?.[1];
@@ -504,6 +511,7 @@ describe('agent step and its readers', () => {
         ),
         golden.sandbox,
         golden.door,
+        noReadOnly,
       );
       await step.execute('PROJ-34');
       const input = agent.mock.calls[0][0] as AgentRunInput;
@@ -542,7 +550,7 @@ describe('agent step during a passing outage', () => {
         golden.stepEvents,
       );
       const retryAt = new Date(golden.clock.now() + golden.config.env.RECONCILE_MS).toISOString();
-      await new ResearchStep(kernel, golden.sandbox, golden.door).execute('PROJ-32');
+      await new ResearchStep(kernel, golden.sandbox, golden.door, noReadOnly).execute('PROJ-32');
       const stored = await golden.runs.findRun('PROJ-32');
       const stats = await golden.visits.listStats(run.id);
       return {
@@ -645,7 +653,7 @@ describe('agent step whose start the door refused', () => {
           throw error;
         },
       } as unknown as AgentDoor;
-      await new ResearchStep(kernel, golden.sandbox, door).execute('PROJ-33');
+      await new ResearchStep(kernel, golden.sandbox, door, noReadOnly).execute('PROJ-33');
       const stored = (await golden.runs.findRun('PROJ-33'))!;
       const stats = await golden.visits.listStats(run.id);
       return { status: stored.status, reason: storedState(stored).reason, visits: stats.map((item) => item.status) };

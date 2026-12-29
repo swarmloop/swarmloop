@@ -11,6 +11,8 @@ export interface EpicRead {
   state: StarterState;
   pending: PlannerChange[];
   taken: string[];
+  /** The names of the epic's repositories that are read only, which an answer may not change the files of. */
+  readOnly: string[];
 }
 
 /** The epic's plan documents as stored: the requirement list, the kept capabilities and the mechanisms of its research. */
@@ -45,10 +47,16 @@ export async function readStoredChanges(
 export async function readEpic(
   reader: Pick<InputReader, 'reread'>,
   key: string,
-  start: Pick<StarterState, 'tasks' | 'contract' | 'docs' | 'spent'>,
+  start: Pick<StarterState, 'tasks' | 'contract' | 'docs' | 'spent'> & Pick<EpicRead, 'readOnly'>,
   at: string,
 ): Promise<EpicRead> {
+  const { readOnly, ...given } = start;
   const plan = await readEpicPlan(reader, key);
   const { pending, taken } = await readStoredChanges(reader, key);
-  return { state: withPending({ ...start, ...plan, asker: 'planner' }, pending, taken, at).state, pending, taken };
+  return {
+    state: withPending({ ...given, ...plan, asker: 'planner' }, pending, taken, at).state,
+    pending,
+    taken,
+    readOnly,
+  };
 }

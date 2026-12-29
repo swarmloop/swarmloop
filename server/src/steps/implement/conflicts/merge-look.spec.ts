@@ -20,6 +20,7 @@ import { PlanConversation } from '../../shared/planning/plan-conversation';
 import { AgentDoor } from '../../shared/agent-start/agent-door';
 import { StartRefused } from '../../shared/agent-start/start-refused';
 import { storedState } from '../../../history/run-state';
+import { RepositoryAccess } from '../../shared/git-work/repository-access';
 import { mergeHandoff } from '../../shared/visits/handoff';
 import { KEY, child, pass, seedParent, statuses, task, tasksOf, work, world } from '../split-implement.spec-helpers';
 
@@ -177,6 +178,33 @@ describe('merge look', () => {
     expect((await tasksOf(app)).map((item) => item.id)).toEqual(['a', 'b', 'c']);
     expect((await looks(documents)).map((look) => look.task)).toEqual(['a']);
     expect((await statuses(app)).b).toBe('running');
+  });
+
+  it('refuses a planner reply that adds a task with a file of a read-only repository, with the reason', async () => {
+    const { prompts } = await lookWorld({
+      decision: 'd joins the epic.',
+      addTask: [
+        {
+          id: 'd',
+          title: 'Task d',
+          description: 'Does d.',
+          depends: [],
+          files: ['demo/src/d.ts'],
+          proof: 'd.spec.ts',
+          covers: [],
+        },
+      ],
+    });
+    jest.spyOn(app.app.get(RepositoryAccess), 'readOnlyAmong').mockResolvedValue(['demo']);
+    await merge('a');
+    await work(app, 'c');
+
+    await pass(app);
+
+    expect(prompts.join('\n')).toContain(
+      'demo/src/d.ts: the repository demo is read only and the file cannot be changed',
+    );
+    expect((await tasksOf(app)).map((item) => item.id)).toEqual(['a', 'b', 'c']);
   });
 
   it('asks the look for a decision only: its prompt offers no escalation', async () => {

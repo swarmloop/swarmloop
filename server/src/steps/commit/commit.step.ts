@@ -61,7 +61,8 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
       throw new SwarmloopError('requirements is missing');
     }
     const named = baseBranch(opened.run.prompt);
-    const names = checkedRepoNames(input.repos);
+    const repos = checkedRepoNames(input.repos);
+    const names = await this.publisher.written(opened.run, repos);
     const branch = await this.runNames.branchOf(opened.run, names);
     const label = [...new Set(names.map(branch))].join(', ');
     const trees = this.publisher.trees(key, names);
@@ -72,14 +73,14 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     if (!phases.includes('ci') && !again) {
       const body = await this.preview(trees, branch, named);
       if (body === null) {
-        return this.unchanged(ctx, trees, branch, named);
+        return this.unchanged(ctx, repos, trees, branch, named);
       }
       return commitResult('waiting', `${opened.startedAt} commit waiting\n${body.trimEnd()}`, body);
     }
     const planned = again ? parsePaths(stored ?? '') : await this.plan(trees, []);
     const rerun = planned.length === 0 && (await this.reader.newer(key, ARTIFACTS.ciRerun, ARTIFACTS.commit));
     if (!rerun && planned.length === 0) {
-      const nothing = await this.nothingToPublish(ctx, trees, { branch, named, label });
+      const nothing = await this.nothingToPublish(ctx, repos, trees, { branch, named, label });
       if (nothing) {
         return nothing;
       }
@@ -107,12 +108,12 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     const recordedHeads = heads.length > 0 ? `${heads.join('\n')}\n` : undefined;
     if (!pushed) {
       await ctx.write(ARTIFACTS.ciSkip, `${CI_SKIPPED}\n`);
-      await this.recordDelivery(ctx, trees, named);
+      await this.recordDelivery(ctx, repos, trees, named);
       const line = listed ? `${opened.startedAt} ${CI_SKIPPED}\n${listed}` : `${opened.startedAt} ${CI_SKIPPED}`;
       return commitResult('ok', line, listed ? `${listed}\n` : undefined);
     }
     const pushedLabel = await this.recordPushed(ctx, trees, names, started);
-    await this.recordDelivery(ctx, trees, named);
+    await this.recordDelivery(ctx, repos, trees, named);
     const line = listed
       ? `${opened.startedAt} commit done\n${pushedLabel}\n${listed}`
       : `${opened.startedAt} commit done\n${pushedLabel}`;
@@ -122,23 +123,24 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
   /** The result of a pass with nothing to commit or push, or null when there is work left. */
   private async nothingToPublish(
     ctx: StepContext,
+    repos: string[],
     trees: Tree[],
     where: { branch: (repo: string) => string; named: string | null; label: string },
   ): Promise<StepResult | null> {
     const { opened } = ctx;
     const { branch, named, label } = where;
     if (!(await this.hasWork(trees, named))) {
-      return this.unchanged(ctx, trees, branch, named);
+      return this.unchanged(ctx, repos, trees, branch, named);
     }
     if (await this.somethingToPush(trees, branch, named)) {
       return null;
     }
     if (!(await this.publishedHead(trees, branch))) {
-      return this.unchanged(ctx, trees, branch, named);
+      return this.unchanged(ctx, repos, trees, branch, named);
     }
     await this.publisher.rememberRefs(opened.run, trees, branch, (body) => ctx.write(ARTIFACTS.pipelineRef, body));
     await this.publisher.stampRefs(opened.run, trees);
-    await this.recordDelivery(ctx, trees, named);
+    await this.recordDelivery(ctx, repos, trees, named);
     return commitResult('ok', `${opened.startedAt} commit done\n${label}`);
   }
 
@@ -168,9 +170,9 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     return [...new Set(names.map(pushedBranch))].join(', ');
   }
 
-  /** The delivery list of this pass: each repository with work of its own is publishing, the rest were only read. */
-  private async recordDelivery(ctx: StepContext, trees: Tree[], named: string | null): Promise<void> {
-    await ctx.write(ARTIFACTS.delivery, await deliveryEntries(this.publisher, trees, named));
+  /** The delivery list of this pass: each written repository with work of its own is publishing, the rest were only read. */
+  private async recordDelivery(ctx: StepContext, repos: string[], trees: Tree[], named: string | null): Promise<void> {
+    await ctx.write(ARTIFACTS.delivery, await deliveryEntries(this.publisher, repos, trees, named));
   }
 
   /** A failed or still-open commit retries its own path list. Arriving from the previous phase reads the tree again. */
@@ -203,12 +205,13 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
   /** Nothing to commit is not an error: the task is already delivered, or the run goes back to implement. */
   private async unchanged(
     ctx: StepContext,
+    repos: string[],
     trees: Tree[],
     branch: (repo: string) => string,
     named: string | null,
   ): Promise<StepResult> {
     const { opened } = ctx;
-    await this.recordDelivery(ctx, trees, named);
+    await this.recordDelivery(ctx, repos, trees, named);
     const hosts = await this.publisher.hostsFor(opened.run);
     const branches: BranchOnOrigin[] = [];
     for (const tree of trees) {

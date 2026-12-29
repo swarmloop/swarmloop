@@ -10,6 +10,7 @@ import type { RunEntity } from '../history/entities';
 import { rebaseFeatureRepos } from '../git/rebase';
 import { ARTIFACTS } from './contract/artifacts';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { worktreesFingerprint } from './shared/visits/gate';
 
 jest.mock('../git/rebase', () => ({ rebaseFeatureRepos: jest.fn(), completeRebase: async () => undefined }));
 jest.mock('../git/worktree-lock', () => ({ withWorktrees: (_paths: string[], fn: () => unknown) => fn() }));
@@ -27,7 +28,7 @@ jest.mock('./shared/prompts/base-tips', () => ({
 }));
 jest.mock('./shared/visits/gate', () => ({
   ...jest.requireActual('./shared/visits/gate'),
-  worktreesFingerprint: async () => 'moved-tree',
+  worktreesFingerprint: jest.fn(async () => 'moved-tree'),
 }));
 
 const PAST_GUARD = 'past the guard';
@@ -51,6 +52,9 @@ const ROWS: {
   { state: 'waiting', status: 'done' },
   { state: 'done', status: 'done', merge: { closed: { repo: 'demo', by: null, at: '2026-11-11' } } },
 ];
+
+/** A publisher that reads every repository of a run as written: a run with no read-only repository. */
+const writtenEveryName = { written: async (_run: RunEntity, names: string[]) => names };
 
 function rebaseOf(
   run: RunEntity,
@@ -77,7 +81,7 @@ function rebaseOf(
     {} as never,
     {} as never,
     {} as never,
-    {} as never,
+    writtenEveryName as never,
     {} as never,
     moves,
   );
@@ -186,12 +190,14 @@ function movingRun(
     publisher = {},
     parentRunId = null,
     reason,
+    repos = 'demo',
     backToDraft = async () => undefined,
   }: {
     epicAt?: string | null;
     publisher?: object;
     parentRunId?: number | null;
     reason?: string;
+    repos?: string;
     backToDraft?: () => Promise<void>;
   } = {},
 ) {
@@ -205,7 +211,7 @@ function movingRun(
   } as unknown as RunEntity;
   writeRunState(run, { status, currentStep, reason: reason ? { code: reason, message: 'why' } : undefined });
   const bodies: Record<string, string> = {
-    [ARTIFACTS.repos.kind]: 'demo',
+    [ARTIFACTS.repos.kind]: repos,
     [ARTIFACTS.requirements.kind]: 'req',
     [ARTIFACTS.implementation.kind]: 'notes',
   };
@@ -246,11 +252,16 @@ function movingRun(
     { gitAccessFor: async () => ({ readerFor: () => null }) } as never,
     { branchOf: async () => 'feature/x', squashMessageOf: async () => 'msg' } as never,
     { of: async () => ({}) } as never,
-    publisher as never,
+    publisherOf(publisher) as never,
     { originOf: async () => null } as never,
     moves,
   );
   return { rebase, run, seen, moves };
+}
+
+/** The publisher a case hands in, with the default that reads every repository as written. */
+function publisherOf(publisher: object): object {
+  return { ...writtenEveryName, ...publisher };
 }
 
 describe('run rebase outcomes', () => {
@@ -262,6 +273,17 @@ describe('run rebase outcomes', () => {
     expect(seen.stamps).toEqual([[ARTIFACTS.reviewReport.kind, { generation: 2, fingerprint: 'moved-tree' }]]);
     expect(run.currentStep).toBe('checks');
     expect(seen.flow).toEqual([['f36-1', ['checks', 'ci'], 'checks', 'rebase']]);
+  });
+
+  it('a read-only repository is not rebased', async () => {
+    const readOnly = { written: async (_run: RunEntity, names: string[]) => names.filter((name) => name !== 'legacy') };
+    const { rebase } = movingRun('pipeline', 'waiting', 'clean', { publisher: readOnly, repos: 'demo\nlegacy' });
+
+    expect(await rebase.rebase('f36-1', false, false, false, false, null)).toBe('start');
+
+    expect(jest.mocked(rebaseFeatureRepos).mock.calls.at(-1)?.[0].repos).toEqual(['demo']);
+    const fingerprinted = jest.mocked(worktreesFingerprint).mock.calls.at(-1)?.[0] ?? [];
+    expect(fingerprinted.map((path) => path.split('/').pop())).toEqual(['demo']);
   });
 
   it('rebases an epic while a part of it runs', async () => {

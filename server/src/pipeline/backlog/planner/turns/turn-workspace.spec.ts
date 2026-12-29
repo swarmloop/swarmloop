@@ -6,6 +6,7 @@ import { testEnv } from '../../../../config/env/env.spec-helpers';
 import { FakeClock } from '../../../../core/fake-clock.spec-helpers';
 import { CodeHostRegistry } from '../../../../integrations/code-host/code-host.registry';
 import { CheckoutService } from '../../../../steps/shared/git-work/checkout.service';
+import { RepositoryAccess } from '../../../../steps/shared/git-work/repository-access';
 import type { StepKernel } from '../../../../steps/step-kernel';
 import { copyMainWithOrigin, git } from '../../../../testing/git-fixture';
 import { BacklogTurnWorkspace } from './turn-workspace';
@@ -34,7 +35,8 @@ function workspace(stored = new Map<string, string>()) {
     originsOf: async (names: string[]) =>
       new Map(await Promise.all(names.map(async (name): Promise<[string, string]> => [name, await originOf(name)]))),
   };
-  const service = new CheckoutService(kernel, CodeHostRegistry.create(config.env, clock), origins as never);
+  const access = new RepositoryAccess({ readOnlyOfRun: async () => [] } as never);
+  const service = new CheckoutService(kernel, CodeHostRegistry.create(config.env, clock), origins as never, access);
   return { checkouts, turns: new BacklogTurnWorkspace(service, origins as never, config), root: join(base, 'root') };
 }
 

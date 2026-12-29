@@ -57,9 +57,13 @@ function followUp({ change, summary, implemented }: Words & { implemented: boole
 export class RunNames {
   constructor(private readonly kernel: StepKernel) {}
 
-  /** The stored branch of a repository, or today's name for a run that stored none. Null reads the run's first line. */
-  async branch(run: Run, repo: string | null): Promise<string> {
-    const stored = await this.kernel.documents.latestBody(run.key, ARTIFACTS.branchNames.kind);
+  /**
+   * The stored branch of a repository, or today's name for a run that stored none. Null reads the run's first line.
+   * `names` is the branch names document when the caller has read it already; it is read here otherwise.
+   */
+  async branch(run: Run, repo: string | null, names?: string | null): Promise<string> {
+    const stored =
+      names === undefined ? await this.kernel.documents.latestBody(run.key, ARTIFACTS.branchNames.kind) : names;
     const requirements = await this.kernel.documents.latestBody(run.key, ARTIFACTS.requirements.kind);
     if (!requirements && parseBranchNames(stored).size === 0) {
       throw new SwarmloopError('requirements is missing');
@@ -78,14 +82,18 @@ export class RunNames {
    * a worktree already on today's name keeps it; each repository gets the name of its own format, except in a run that
    * splits: its subtasks name one base branch, so every repository shares the name of the first repository's format.
    * `learned` gives the run's learned rules, read only when a name is missing; a caller that reads them already passes its read.
+   * `names` is the branch names document when the caller has read it already, so it is not read twice.
    */
   async store(
     run: RunEntity,
     repos: string[],
     split = false,
     learned: () => Promise<LearnedRules[]> = () => this.learnedRules(run),
+    names?: string | null,
   ): Promise<Map<string, string>> {
-    const lines = parseBranchNames(await this.kernel.documents.latestBody(run.key, ARTIFACTS.branchNames.kind));
+    const stored =
+      names === undefined ? await this.kernel.documents.latestBody(run.key, ARTIFACTS.branchNames.kind) : names;
+    const lines = parseBranchNames(stored);
     const missing = repos.filter((repo) => !lines.has(repo));
     if (missing.length === 0) {
       return lines;
@@ -147,7 +155,10 @@ export class RunNames {
     return this.messagesOf(run, repos, pushed ? followUp(words) : words.change, words.summary);
   }
 
-  /** Makes `name` the stored branch of the repository, and of every repository that shared its old name. */
+  /**
+   * Makes `name` the stored branch of the repository, and of every repository that shared its old name, read-only ones
+   * included: a stored line is not a git write, and the run reads its first line as the branch of the whole split run.
+   */
   async rename(run: RunEntity, repo: string, name: string): Promise<void> {
     const lines = parseBranchNames(await this.kernel.documents.latestBody(run.key, ARTIFACTS.branchNames.kind));
     const old = lines.get(repo);

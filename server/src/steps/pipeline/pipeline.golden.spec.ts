@@ -16,6 +16,7 @@ import { CiJobRepository } from '../../history/checks-figures/ci-job.repository'
 import { EventRepository } from '../../history/documents/event.repository';
 import { FlakyRecorder } from '../shared/reports/flaky-recorder';
 import { FlowRepository } from '../../history/documents/flow.repository';
+import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
@@ -67,6 +68,7 @@ describe('pipeline step golden traces', () => {
       app.get(FlakyRecorder),
       app.get(CheckoutRepository),
       app.get(CiJobRepository),
+      app.get(RepositoryAccess),
     );
     const result = await step.execute(KEY);
     const trail = await traceRun(app.get(DataSource), KEY, { pipeline: documents.kinds });

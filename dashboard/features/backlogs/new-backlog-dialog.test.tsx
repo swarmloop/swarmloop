@@ -9,6 +9,7 @@ import { itemsPart } from '../../test/fixtures/backlog-fixtures';
 import { receive } from '../../test/environment/fake-socket';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { LiveBridgeProvider } from '../shell';
+import { allowCreatingPayments, createPaymentsThroughPicker } from './create-repository.spec-helpers';
 import { NewBacklogDialog } from './new-backlog-dialog';
 
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ createBacklog: vi.fn() }));
@@ -52,71 +53,88 @@ async function fill(): Promise<void> {
   await user.click(screen.getByRole('radio', { name: 'wait for my OK' }));
 }
 
+/** Creates `payments` through ProjectPicker, so it is picked after `shop`, and waits until the dialog is back on its name. */
+async function createPayments(): Promise<void> {
+  await createPaymentsThroughPicker(user);
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('checkout'));
+}
+
+const readOnlyBoxOf = (repository: string) =>
+  within(screen.getByRole('group', { name: repository })).getByRole('checkbox', { name: 'Read only' });
+
 describe('NewBacklogDialog', () => {
-  it('creates the backlog with its name, repositories and merge mode, then opens it', async () => {
+  it('creates the backlog with its name, repositories, read-only names and merge mode, then opens it', async () => {
     vi.mocked(createBacklog).mockResolvedValue(itemsPart());
     render(<NewBacklogDialog open onClose={vi.fn()} />);
 
     await fill();
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
-    expect(createBacklog).toHaveBeenCalledWith({ name: 'checkout', repositories: ['shop'], mergeMode: 'ok' });
+    expect(createBacklog).toHaveBeenCalledWith({
+      name: 'checkout',
+      repositories: ['shop'],
+      readOnly: [],
+      mergeMode: 'ok',
+    });
     expect(window.location.pathname).toBe('/backlogs/checkout');
   });
 
   it('includes a repository created through ProjectPicker with the picked repositories', async () => {
-    vi.mocked(listRemote).mockResolvedValue({
-      repositories: [],
-      owners: [{ host: 'github', login: 'acme', kind: 'organization' }],
-      reason: null,
-      allowedNames: [],
-      loading: false,
-      error: null,
-    });
-    vi.mocked(createRepository).mockImplementation(async () => {
-      act(() =>
-        receive('command', {
-          commandId: 'c1',
-          part: {
-            view: {
-              commandId: 'c1',
-              type: 'create-repository',
-              state: 'succeeded',
-              error: null,
-              value: {
-                host: 'github',
-                owner: 'acme',
-                name: 'payments',
-                visibility: 'private',
-                defaultBranch: 'main',
-                cloned: true,
-              },
-            },
-          },
-        }),
-      );
-      return { commandId: 'c1' };
-    });
     vi.mocked(createBacklog).mockResolvedValue(itemsPart());
+    allowCreatingPayments();
     render(<NewBacklogDialog open onClose={vi.fn()} />);
 
     await fill();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'New repository' })).toBeEnabled());
-    await user.click(screen.getByRole('button', { name: 'New repository' }));
-    await user.click(await screen.findByRole('textbox', { name: 'Name' }));
-    await user.paste('payments');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('checkout'));
+    await createPayments();
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
     await waitFor(() =>
       expect(createBacklog).toHaveBeenCalledWith({
         name: 'checkout',
         repositories: ['shop', 'payments'],
+        readOnly: [],
         mergeMode: 'ok',
       }),
     );
     expect(window.location.pathname).toBe('/backlogs/checkout');
+  });
+
+  it('has one Read only box per picked repository, off at first, and sends only the ticked ones', async () => {
+    vi.mocked(createBacklog).mockResolvedValue(itemsPart());
+    allowCreatingPayments();
+    render(<NewBacklogDialog open onClose={vi.fn()} />);
+
+    await fill();
+    await createPayments();
+    expect(readOnlyBoxOf('shop')).not.toBeChecked();
+    expect(readOnlyBoxOf('payments')).not.toBeChecked();
+
+    await user.click(readOnlyBoxOf('payments'));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(createBacklog).toHaveBeenCalledWith({
+      name: 'checkout',
+      repositories: ['shop', 'payments'],
+      readOnly: ['payments'],
+      mergeMode: 'ok',
+    });
+  });
+
+  it('drops the tick of an unpicked repository, so picking it again shows an unticked box', async () => {
+    allowCreatingPayments();
+    render(<NewBacklogDialog open onClose={vi.fn()} />);
+
+    await fill();
+    await createPayments();
+    await user.click(readOnlyBoxOf('payments'));
+
+    screen.getByRole('combobox', { name: 'Projects' }).focus();
+    await user.keyboard('{ArrowDown}');
+    await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'payments' }));
+    expect(screen.queryByRole('group', { name: 'payments' })).toBeNull();
+
+    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'payments' }));
+    expect(readOnlyBoxOf('payments')).not.toBeChecked();
   });
 
   it('shows a failed remote list with its error and a Refresh that refreshes it', async () => {

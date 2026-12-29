@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
-import { briefMounts, deliverInstructions, epicBriefMounts, imagesMount, readOnlyTree } from './args';
+import { briefMounts, deliverInstructions, epicBriefMounts, imagesMount, launchMounts, readOnlyTree } from './args';
 import { buildAgentArgs, reviewBriefMount, spillPrompt } from '../run/runner';
 
 describe('buildAgentArgs', () => {
@@ -207,6 +207,19 @@ describe('readOnlyTree', () => {
   it('keeps the tree writable for another runtime in plan mode', () => {
     expect(readOnlyTree(runtimeFor('cursor'), 'plan')).toBe(false);
     expect(readOnlyTree(runtimeFor('claude'), 'plan')).toBe(false);
+  });
+});
+
+describe('launchMounts', () => {
+  const tree = { hostPath: '/run/worktrees/PROJ-1/api', containerPath: '/work/api' };
+  const copy = { hostPath: '/run/worktrees/PROJ-1/web', containerPath: '/work/web', scratch: true };
+
+  it('marks every mount read-only on a read-only tree but a scratch copy, which the agent may write', () => {
+    expect(launchMounts([tree, copy], true)).toEqual([{ ...tree, readonly: true }, copy]);
+  });
+
+  it('leaves every mount as it is on a writable tree', () => {
+    expect(launchMounts([tree, copy], false)).toEqual([tree, copy]);
   });
 });
 

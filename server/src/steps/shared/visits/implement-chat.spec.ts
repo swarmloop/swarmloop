@@ -10,6 +10,8 @@ import { sessionHome } from '../../../history/accounts/session-group';
 import { agentStateDir } from '../../../sandbox/launch/launch';
 import type { AgentDoor } from '../agent-start/agent-door';
 import type { AgentLaunchRequest } from '../agent-start/agent-launch-request';
+import { mountsForStep } from '../../../git/repo-names';
+import type { RepositoryAccess } from '../git-work/repository-access';
 import { ImplementChat } from './implement-chat';
 import { result } from '../../plan/plan.step.spec-helpers';
 
@@ -50,7 +52,11 @@ describe('implement chat', () => {
         IMPLEMENT_TIMEOUT_MS: 1000,
       },
     } as unknown as AppConfig;
-    return new ImplementChat(door, config);
+    const access = {
+      mounts: async (_run: unknown, dir: string, key: string, repos: string[], target: string | null) =>
+        mountsForStep(dir, key, repos, target),
+    } as unknown as RepositoryAccess;
+    return new ImplementChat(door, config, access);
   }
 
   async function storeImplementChat(): Promise<void> {

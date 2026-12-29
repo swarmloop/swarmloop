@@ -23,6 +23,7 @@ describe('TargetMerge', () => {
     } as unknown as CheckoutRepository;
     const halt = new AbortController();
     const publisher = {
+      written: (_run: RunEntity, names: string[]) => Promise.resolve(names),
       hostsFor: () => {
         halt.abort(new StepStopped());
         return Promise.reject(new Error('the hosts read was cut'));
@@ -35,5 +36,20 @@ describe('TargetMerge', () => {
     );
 
     expect(error).toBeInstanceOf(StepStopped);
+  });
+
+  it('leaves a read-only repository out: neither a conflict nor unchecked', async () => {
+    const dataRoot = await mkdtemp(join(tmpdir(), 'swarmloop-target-merge-read-only-'));
+    const config = { env: { SWARMLOOP_ROOT: dataRoot } } as unknown as AppConfig;
+    const run = { key: 'PROJ-2', prompt: '' } as unknown as RunEntity;
+    mkdirSync(worktreePath(root(config), run.key, 'legacy'), { recursive: true });
+    // Without an origin the repository would be unchecked, so only leaving it out keeps the result empty.
+    const checkouts = { originOf: () => Promise.resolve(null) } as unknown as CheckoutRepository;
+    const publisher = {
+      written: (_run: RunEntity, names: string[]) => Promise.resolve(names.filter((name) => name !== 'legacy')),
+    } as unknown as RebasedPublisher;
+    const targets = new TargetMerge(config, checkouts, publisher);
+
+    expect(await targets.read(run, ['legacy'])).toEqual({ conflicts: [], unchecked: [] });
   });
 });

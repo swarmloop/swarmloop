@@ -6,6 +6,7 @@ import type { GitRulesWriter } from '../shared/git-work/git-rules-writer';
 import type { RunNames } from '../shared/reports/run-names';
 import { correctedPlan, renderSummary } from '../plan/record';
 import { worktreeStatus } from '../../git/worktree-git';
+import { writtenMounts } from '../shared/git-work/repository-access';
 import { withAssumptions } from './asking/asks';
 import { gitRulesNoteOutputs, learnedRulesOutputs, renderCause, renderImplementation } from './state/record';
 import type { Followed, VisitStart } from './state/produce-state';
@@ -22,18 +23,19 @@ export async function concluded(
   assumed: string[],
 ): Promise<StepResult> {
   const { current, mounts } = start;
+  const repos = writtenMounts(mounts);
   const body = renderImplementation(value.implementation);
   const change = correctedPlan(input.requirements, corrected, current?.items ?? []);
   const reasons = renderSummary(value.summary, value.implementation);
   const why = change ? `${reasons.trimEnd()}\n${change.handoff}` : reasons;
   const written = await gitRules.write(
-    mounts,
+    repos,
     value.gitRules,
     await names.learnedRules(ctx.opened.run),
     ctx.opened.run.baseTips,
   );
   const summary = withAssumptions(value.cause?.length ? `${renderCause(value.cause)}${why}` : why, assumed);
-  const status = await worktreeStatus(mounts);
+  const status = await worktreeStatus(repos);
   return {
     route: { to: 'next' },
     summary: `${ctx.opened.startedAt} implement done\n${body.trimEnd()}\n${status}`,

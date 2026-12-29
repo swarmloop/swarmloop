@@ -48,6 +48,8 @@ export interface BacklogRecord {
   name: string;
   owner: string;
   repositories: string[];
+  /** The names of the read-only repositories; a name not in it is written. */
+  readOnly: string[];
   mergeMode: MergeMode;
   paused: boolean;
   createdAt: string;
@@ -57,8 +59,8 @@ export interface BacklogRecord {
   lastMessageAt: string | null;
 }
 
-/** What `saveBacklog` takes: the record without the change times, which only the writes that move them set. */
-export type BacklogInput = Omit<BacklogRecord, 'changedAt' | 'lastMessageAt'>;
+/** What `saveBacklog` takes: the record without the change times, which only the writes that move them set; no readOnly means none. */
+export type BacklogInput = Omit<BacklogRecord, 'changedAt' | 'lastMessageAt' | 'readOnly'> & { readOnly?: string[] };
 
 export interface MilestoneRecord {
   id?: number;
@@ -131,7 +133,8 @@ export interface BacklogWriters {
   /** Writes the message once per backlog and key; false when the key was written before. */
   addMessage(record: BacklogMessageRecord): Promise<boolean>;
   saveTurn(record: BacklogTurnRecord): Promise<BacklogTurnRecord>;
-  findBacklog(name: string): Promise<BacklogRecord | null>;
+  /** The backlog by name; with `lock`, its row is locked to the end of the transaction, for a write built on what it holds. */
+  findBacklog(name: string, lock?: boolean): Promise<BacklogRecord | null>;
   milestones(backlogId: number): Promise<MilestoneRecord[]>;
   requirements(backlogId: number): Promise<RequirementRecord[]>;
   tasks(backlogId: number): Promise<BacklogTaskRecord[]>;
@@ -144,6 +147,7 @@ export function toBacklog(row: BacklogEntity): BacklogRecord {
   return {
     ...row,
     repositories: JSON.parse(row.repositories) as string[],
+    readOnly: JSON.parse(row.readOnly) as string[],
     mergeMode: row.mergeMode as MergeMode,
     changedAt: row.changedAt ?? row.createdAt,
   };
@@ -155,7 +159,12 @@ function fromBacklog(
 ): Omit<BacklogEntity, 'changedAt' | 'lastMessageAt' | 'deleting'> {
   // A record read earlier carries the times it read; they are never written back.
   const { changedAt: _changed, lastMessageAt: _message, ...fields } = record;
-  return { id: record.id as number, ...fields, repositories: JSON.stringify(record.repositories) };
+  return {
+    id: record.id as number,
+    ...fields,
+    repositories: JSON.stringify(record.repositories),
+    readOnly: JSON.stringify(record.readOnly ?? []),
+  };
 }
 
 export function toMilestone(row: MilestoneEntity): MilestoneRecord {
@@ -365,8 +374,11 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
       );
     },
     ...messageWritersOn(manager),
-    async findBacklog(name) {
-      const row = await manager.findOne(BacklogEntity, { where: { name, deleting: false } });
+    async findBacklog(name, lock) {
+      const row = await manager.findOne(BacklogEntity, {
+        where: { name, deleting: false },
+        lock: lock ? { mode: 'pessimistic_write' } : undefined,
+      });
       return row ? toBacklog(row) : null;
     },
     milestones,

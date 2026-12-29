@@ -6,6 +6,53 @@ import { renderQuestions } from '../../steps/research/record';
 import { readAnsweredQuestions } from '../../steps/shared/questions/question-parts';
 import { SubtaskPlannerAnswer } from './planner-answer';
 
+describe("the parent's answer to a part with a plan", () => {
+  it('refuses an answer that adds a task with a file of a read-only repository, with the reason', async () => {
+    const checked: string[] = [];
+    const conversation = {
+      chat: {
+        read: async () => ({ entries: [], revisions: [] }),
+        appendEntry: async () => undefined,
+        markTaken: async () => undefined,
+      },
+      clock: new FakeClock(),
+      ordered: <T>(_key: string, _turn: unknown, work: () => Promise<T>) => work(),
+      docs: { ofRun: async () => new Map([['demo', []]]) },
+      access: { readOnlyAmong: async (_run: RunEntity, names: string[]) => names.filter((name) => name === 'demo') },
+      visit: async (_opened: unknown, _prompt: unknown, _definition: unknown, check: (value: unknown) => string[]) => {
+        const errors = check({
+          decision: 'c joins the epic.',
+          addTask: [
+            {
+              id: 'c',
+              title: 'Task c',
+              description: 'Do c.',
+              depends: [],
+              files: ['demo/c.ts'],
+              proof: 'c.spec.ts',
+              covers: [],
+            },
+          ],
+        });
+        checked.push(...errors);
+        return { value: { decision: 'Done.' } };
+      },
+    };
+    const planner = new SubtaskPlannerAnswer(
+      { putDocument: async () => undefined } as never,
+      { submit: jest.fn() } as never,
+      { resume: jest.fn() } as never,
+      conversation as never,
+    );
+    const opened = { run: { key: 'PROJ-1' }, startedAt: '2026-01-01T00:00:00.000Z' };
+    const plan = { tasks: [], requirements: [], keep: [], mechanisms: [], spent: [] };
+
+    await planner.askAbout(opened as never, { id: 'a' } as never, 'Which file?', '- api (owner a): the api\n', plan);
+
+    expect(checked).toEqual(['demo/c.ts: the repository demo is read only and the file cannot be changed']);
+  });
+});
+
 describe('the parent finds what a subtask asks at plan and implement', () => {
   const escalation = {
     key: 'escalate-ask-1',

@@ -1,5 +1,5 @@
 import Joi from 'joi';
-import { Body, Controller, Delete, Get, Logger, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Logger, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Actor } from '../../auth/guard/actor.decorator';
 import { Clock } from '../../core/clock';
 import {
@@ -15,6 +15,7 @@ import {
   moveMilestoneBody,
   proposeMilestoneBody,
   recordDecisionBody,
+  repositoryAccessBody,
   requirementRef,
   shownMilestone,
   taskSlug,
@@ -43,6 +44,7 @@ import type {
   MoveMilestoneBody,
   ProposeMilestoneBody,
   RecordDecisionBody,
+  RepositoryAccessBody,
 } from '../../contract/commands/backlog-actions';
 import { BacklogActions } from '../../pipeline/backlog/actions/actions';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
@@ -148,6 +150,15 @@ export class BacklogsController {
     @Body(input(addRepositoryBody)) body: AddRepositoryBody,
   ): Promise<BacklogItemsPart> {
     return this.actions.addRepository(actor, name, body);
+  }
+
+  @Put(':name/repository-access')
+  setRepositoryAccess(
+    @Actor() actor: string | null,
+    @Param('name', input(backlogName)) name: string,
+    @Body(input(repositoryAccessBody)) body: RepositoryAccessBody,
+  ): Promise<BacklogItemsPart> {
+    return this.actions.setRepositoryAccess(actor, name, body);
   }
 
   @Post(':name/decisions')

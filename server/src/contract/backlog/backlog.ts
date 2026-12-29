@@ -181,6 +181,8 @@ export interface BacklogView {
   name: string;
   owner: string;
   repositories: string[];
+  /** The read-only repositories of the backlog: names of `repositories`. */
+  readOnly: string[];
   mergeMode: MergeMode;
   paused: boolean;
   milestones: BacklogMilestoneView[];

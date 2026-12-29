@@ -1,7 +1,7 @@
 import { realpathSync } from 'fs';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { FlowRepository } from '../../../history/documents/flow.repository';
-import type { RunRepository } from '../../../history/runs/run.repository';
+import type { RunEntity } from '../../../history/runs/run.entity';
 import type { HeldInputs } from '../../contract/input-reader';
 import type { OpenedStep } from '../../step-run';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
@@ -13,24 +13,22 @@ import { currentPlan } from '../../shared/planning/current-plan';
 import { renderImplementation } from '../../implement/state/record';
 import { storedProjects } from '../../../config/agents/checkout-path';
 import type { CheckoutService } from '../../shared/git-work/checkout.service';
+import type { RepositoryAccess } from '../../shared/git-work/repository-access';
 import { handoffSection } from '../../shared/visits/handoff';
-import { mountsForStep } from '../../../git/repo-names';
 import { approvedChecklist, keptApartList } from '../code-review.prompts';
 import type { CoveredRequirement } from '../../../contract/documents/requirement-list';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { renderKeep, type KeepLine } from '../../shared/prompts/keep-lines';
 
+/** The run's repository mounts, read only ones marked read-only except a scratch copy, which the agent may write. */
 export async function repoMounts(
-  runs: RunRepository,
+  access: RepositoryAccess,
+  run: Pick<RunEntity, 'id' | 'key' | 'parentRunId' | 'targetPath'>,
   root: string,
-  key: string,
   names: string[],
 ): Promise<SandboxMount[]> {
-  const run = await runs.findRun(key);
-  return mountsForStep(root, key, names, run?.targetPath ?? null).map((mount) => ({
-    ...mount,
-    readonly: true,
-  }));
+  const mounts = await access.mounts(run, root, run.key, names, run.targetPath);
+  return mounts.map((mount) => (mount.scratch ? mount : { ...mount, readonly: true }));
 }
 
 export function pathMount(path: string): SandboxMount[] {

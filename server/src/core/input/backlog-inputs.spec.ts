@@ -12,6 +12,7 @@ import type {
   MoveMilestoneBody,
   ProposeMilestoneBody,
   RecordDecisionBody,
+  RepositoryAccessBody,
 } from '../../contract/commands/backlog-actions';
 import { checkInput } from './check-input';
 import {
@@ -31,16 +32,18 @@ import {
   position,
   proposeMilestoneBody,
   recordDecisionBody,
+  repositoryAccessBody,
   requirementRef,
   revision,
   taskSlug,
 } from './backlog-inputs';
 
-const create: CreateBacklogBody = { name: 'swarmloop', repositories: ['a'], mergeMode: 'green' };
+const create: CreateBacklogBody = { name: 'swarmloop', repositories: ['a'], readOnly: ['a'], mergeMode: 'green' };
 const propose: ProposeMilestoneBody = { title: 'T', goal: 'G' };
 const move: MoveMilestoneBody = { after: 2 };
 const requirements: AddRequirementsBody = { texts: ['one'] };
-const repository: AddRepositoryBody = { repository: 'a' };
+const repository: AddRepositoryBody = { repository: 'a', readOnly: true };
+const access: RepositoryAccessBody = { repository: 'a', readOnly: false };
 const decision: RecordDecisionBody = { text: 'why' };
 const close: CloseRequirementBody = { evidence: 'spec' };
 const task: Required<AddTaskBody> = {
@@ -99,6 +102,7 @@ const cases: Case[] = [
   { name: 'moveMilestoneBody', schema: moveMilestoneBody, full: move, required: 'after' },
   { name: 'addRequirementsBody', schema: addRequirementsBody, full: requirements, required: 'texts', array: 'texts' },
   { name: 'addRepositoryBody', schema: addRepositoryBody, full: repository, required: 'repository' },
+  { name: 'repositoryAccessBody', schema: repositoryAccessBody, full: access, required: 'repository' },
   { name: 'recordDecisionBody', schema: recordDecisionBody, full: decision, required: 'text' },
   { name: 'closeRequirementBody', schema: closeRequirementBody, full: close, required: 'evidence' },
   { name: 'addTaskBody', schema: addTaskBody, full: task, required: 'title', array: 'proof', item: true },
@@ -131,7 +135,8 @@ describe.each(cases)('$name', ({ schema, full, required, array, item }) => {
 
   if (array) {
     it('refuses a string where an array is due and names the field', () => {
-      expect(refusal(schema, { ...full, [array]: '' })).toBe(`"${array}" must be an array`);
+      const { readOnly: _names, ...rest } = full as Record<string, unknown>;
+      expect(refusal(schema, { ...rest, [array]: '' })).toBe(`"${array}" must be an array`);
     });
   }
 });
@@ -180,6 +185,23 @@ describe('backlog input rules', () => {
   it('keeps the merge modes equal to MergeMode', () => {
     const modes: Record<MergeMode, true> = { green: true, ok: true };
     expect([...MERGE_MODES].sort()).toEqual(Object.keys(modes).sort());
+  });
+});
+
+describe('backlog access rules', () => {
+  it('refuses a read-only name that the backlog does not hold', () => {
+    expect(refusal(createBacklogBody, { ...create, readOnly: ['docs'] })).toContain('readOnly[0]');
+  });
+
+  it('accepts the bodies without the access field, which mean written', () => {
+    const { readOnly: _none, ...backlog } = create;
+    const { readOnly: _written, ...added } = repository;
+    expect(checkInput(createBacklogBody, backlog)).toEqual(backlog);
+    expect(checkInput(addRepositoryBody, { repository: 'a' })).toEqual(added);
+  });
+
+  it('refuses an access that is not a boolean and names it', () => {
+    expect(refusal(repositoryAccessBody, { repository: 'a', readOnly: 'yes' })).toBe('"readOnly" must be a boolean');
   });
 });
 

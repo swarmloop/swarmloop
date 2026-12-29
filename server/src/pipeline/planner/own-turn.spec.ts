@@ -16,6 +16,7 @@ import type { StartGate } from '../commands/start-gate';
 import type { Subtask } from '../../contract/steps/subtask';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
+import type { RepositoryAccess } from '../../steps/shared/git-work/repository-access';
 import type { RepositoryDocs } from '../../steps/shared/subtasks/repository-docs';
 import { EpicChanges } from './epic-changes';
 
@@ -93,6 +94,7 @@ function fakeEpicChanges(gate: Pick<StartGate, 'resume'>, tasks: Subtask[]) {
     { ofRun: async () => new Map() } as unknown as RepositoryDocs,
     gate as StartGate,
     { childLines: async () => [] } as unknown as RunRepository,
+    { readOnlyAmong: async () => [] } as unknown as RepositoryAccess,
   );
   const stored = () => ARTIFACTS.plannerChanges.parse(bodies.get(ARTIFACTS.plannerChanges.kind) ?? '[]');
   return { changes, stored };

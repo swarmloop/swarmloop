@@ -13,6 +13,7 @@ import {
 } from '../../../core/errors/swarmloop-error';
 import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
 import { RebasedPublisher } from './rebased-publisher';
+import { worktreesFingerprint } from '../visits/gate';
 
 const branch = 'feature/proj-80-ship-the-field';
 const HOST_ORIGIN = 'https://gitlab.example/group/demo.git';
@@ -20,7 +21,12 @@ const HOST_ORIGIN = 'https://gitlab.example/group/demo.git';
 /** The identity of a run with no person: its commits keep the server's. */
 const noPerson = async () => null;
 
-async function setup() {
+/** The access of a run where the named repositories are read only and the rest are written. */
+function accessOf(readOnly: string[]) {
+  return { written: async (_run: unknown, names: string[]) => names.filter((name) => !readOnly.includes(name)) };
+}
+
+async function setup(readOnly: string[] = []) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-publisher-'));
   const { tree } = featureWorktree(root, 'proj-80');
   writeFileSync(join(tree, 'src', 'field.ts'), 'export const field = 1;\n');
@@ -34,7 +40,12 @@ async function setup() {
   };
   const stored: { origin: string | null } = { origin };
   const checkouts = { originOf: async () => stored.origin };
-  const publisher = new RebasedPublisher({ clock: new FakeClock() } as never, registry as never, checkouts as never);
+  const publisher = new RebasedPublisher(
+    { clock: new FakeClock() } as never,
+    registry as never,
+    checkouts as never,
+    accessOf(readOnly) as never,
+  );
   const remoteTip = () => git(tree, ['ls-remote', origin, `refs/heads/${branch}`]).split(/\s/)[0];
   return { tree: { repo: 'demo', path: tree }, origin, publisher, remoteTip, stored };
 }
@@ -68,7 +79,15 @@ describe('RebasedPublisher unknown push result', () => {
     const pushes = countPushes(origin);
     loseFirstPush(true);
     await expect(
-      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit', noPerson),
+      publisher.pushRef(
+        tree,
+        branch,
+        null,
+        { id: 1, parentRunId: null, codeHost: '', startedBy: null },
+        origin,
+        'commit',
+        noPerson,
+      ),
     ).resolves.toBe(true);
     expect(pushes()).toBe(1);
     expect(remoteTip()).toBe(git(tree.path, ['rev-parse', 'HEAD']));
@@ -80,7 +99,15 @@ describe('RebasedPublisher unknown push result', () => {
     const pushes = countPushes(origin);
     loseFirstPush(false);
     await expect(
-      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit', noPerson),
+      publisher.pushRef(
+        tree,
+        branch,
+        null,
+        { id: 1, parentRunId: null, codeHost: '', startedBy: null },
+        origin,
+        'commit',
+        noPerson,
+      ),
     ).resolves.toBe(true);
     expect(pushes()).toBe(1);
     expect(remoteTip()).toBe(git(tree.path, ['rev-parse', 'HEAD']));
@@ -92,7 +119,15 @@ describe('RebasedPublisher unknown push result', () => {
     const pushes = countPushes(origin);
     loseFirstPush(false);
     await expect(
-      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit', noPerson),
+      publisher.pushRef(
+        tree,
+        branch,
+        null,
+        { id: 1, parentRunId: null, codeHost: '', startedBy: null },
+        origin,
+        'commit',
+        noPerson,
+      ),
     ).rejects.toThrow('push result unknown');
     expect(pushes()).toBe(0);
   });
@@ -124,7 +159,15 @@ describe('RebasedPublisher host outage', () => {
     const { tree, origin, publisher, remoteTip } = await setup();
     dropPushes(1);
     await expect(
-      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit', noPerson),
+      publisher.pushRef(
+        tree,
+        branch,
+        null,
+        { id: 1, parentRunId: null, codeHost: '', startedBy: null },
+        origin,
+        'commit',
+        noPerson,
+      ),
     ).resolves.toBe(true);
     expect(remoteTip()).toBe(git(tree.path, ['rev-parse', 'HEAD']));
   });
@@ -133,7 +176,15 @@ describe('RebasedPublisher host outage', () => {
     const { tree, origin, publisher } = await setup();
     dropPushes(99);
     const error = await publisher
-      .pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit', noPerson)
+      .pushRef(
+        tree,
+        branch,
+        null,
+        { id: 1, parentRunId: null, codeHost: '', startedBy: null },
+        origin,
+        'commit',
+        noPerson,
+      )
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(HostUnavailable);
     expect((error as HostUnavailable).retryAt).toEqual(expect.any(String));
@@ -141,7 +192,7 @@ describe('RebasedPublisher host outage', () => {
 });
 
 describe('RebasedPublisher host rule refusal', () => {
-  const run = { codeHost: '', startedBy: null };
+  const run = { id: 1, parentRunId: null, codeHost: '', startedBy: null };
 
   afterEach(() => jest.restoreAllMocks());
 
@@ -232,7 +283,12 @@ describe('RebasedPublisher changed projects only', () => {
     };
     const stored: { origin: string | null } = { origin };
     const checkouts = { originOf: async () => stored.origin };
-    const publisher = new RebasedPublisher(kernel as never, registry as never, checkouts as never);
+    const publisher = new RebasedPublisher(
+      kernel as never,
+      registry as never,
+      checkouts as never,
+      accessOf([]) as never,
+    );
     jest.spyOn(publisher, 'stampRefs').mockResolvedValue();
     const remoteTip = () => git(tree, ['ls-remote', origin, `refs/heads/${branch}`]).split(/\s/)[0];
     return { tree: { repo: 'demo', path: tree }, publisher, written, remoteTip, stored };
@@ -243,7 +299,7 @@ describe('RebasedPublisher changed projects only', () => {
     stored.origin = HOST_ORIGIN;
     const written: string[] = [];
 
-    const recorded = await publisher.rememberRefs({ prompt: null }, [tree], branch, (body) =>
+    const recorded = await publisher.rememberRefs({ id: 1, parentRunId: null, prompt: null }, [tree], branch, (body) =>
       Promise.resolve(void written.push(body)),
     );
 
@@ -256,7 +312,7 @@ describe('RebasedPublisher changed projects only', () => {
     stored.origin = HOST_ORIGIN;
     const written: string[] = [];
 
-    const recorded = await publisher.rememberRefs({ prompt: null }, [tree], branch, (body) =>
+    const recorded = await publisher.rememberRefs({ id: 1, parentRunId: null, prompt: null }, [tree], branch, (body) =>
       Promise.resolve(void written.push(body)),
     );
 
@@ -270,7 +326,9 @@ describe('RebasedPublisher changed projects only', () => {
     const written: string[] = [];
 
     await expect(publisher.origin(tree)).resolves.toBeNull();
-    await publisher.rememberRefs({ prompt: null }, [tree], branch, (body) => Promise.resolve(void written.push(body)));
+    await publisher.rememberRefs({ id: 1, parentRunId: null, prompt: null }, [tree], branch, (body) =>
+      Promise.resolve(void written.push(body)),
+    );
     expect(written).toEqual([]);
     expect(remoteTip()).toBe('');
   });
@@ -329,7 +387,7 @@ describe('RebasedPublisher changed projects only', () => {
 
 describe('RebasedPublisher run identity', () => {
   const ann = { name: 'Ann Lee', email: '1+ann@users.noreply.gitlab.example' };
-  const run = { codeHost: '', startedBy: 'ann' };
+  const run = { id: 1, parentRunId: null, codeHost: '', startedBy: 'ann' };
   const asAnn = async () => ann;
   const AUTHORED = '2020-01-02T03:04:05Z';
   const bob = ['-c', 'user.name=Bob', '-c', 'user.email=bob@home.example'];
@@ -401,5 +459,102 @@ describe('RebasedPublisher run identity', () => {
     };
 
     await expect(publisher.pushRef(tree, branch, null, run, origin, 'commit', unread)).resolves.toBe(true);
+  });
+});
+
+describe('RebasedPublisher written repositories', () => {
+  it('answers which names are written with the access reader', async () => {
+    const access = { written: async (_run: unknown, names: string[]) => names.filter((name) => name !== 'server') };
+    const publisher = new RebasedPublisher({} as never, {} as never, {} as never, access as never);
+
+    await expect(publisher.written({ id: 1, parentRunId: null }, ['web', 'server'])).resolves.toEqual(['web']);
+  });
+});
+
+describe('RebasedPublisher read-only repositories', () => {
+  const run = { id: 1, parentRunId: null, codeHost: '', startedBy: null };
+
+  /** The worktrees `demo` (written) and `other` (read only) of one run, each with a commit of its own, and their origins. */
+  async function twoRepos() {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-publisher-read-only-'));
+    const demo = featureWorktree(root, 'proj-80').tree;
+    const other = featureWorktree(root, 'proj-80', 'other').tree;
+    for (const tree of [demo, other]) {
+      writeFileSync(join(tree, 'src', 'field.ts'), 'export const field = 1;\n');
+      git(tree, ['add', 'src/field.ts']);
+      git(tree, ['commit', '-m', 'field']);
+    }
+    const origins: Record<string, string> = {
+      demo: git(demo, ['remote', 'get-url', 'origin']),
+      other: git(other, ['remote', 'get-url', 'origin']),
+    };
+    const written: string[] = [];
+    const stamped: string[] = [];
+    const registry = { has: () => false, readerFor: () => null, forRun: () => Promise.resolve(registry) };
+    const kernel = {
+      config: { env: { SWARMLOOP_ROOT: root } },
+      runs: { findRun: () => Promise.resolve({ key: 'proj-80', prompt: null, ...run }) },
+      documents: {
+        putDocument: (_run: unknown, _kind: string, body: string) => Promise.resolve(void written.push(body)),
+        stampLatest: (_run: unknown, _kind: string, stamp: { fingerprint: string }) =>
+          Promise.resolve(void stamped.push(stamp.fingerprint)),
+      },
+    };
+    const checkouts = { originOf: async (repo: string) => origins[repo] };
+    const publisher = new RebasedPublisher(
+      kernel as never,
+      registry as never,
+      checkouts as never,
+      accessOf(['other']) as never,
+    );
+    return { demo, other, origins, publisher, written, stamped };
+  }
+
+  it('pushRef refuses a read-only repository, naming it, and the origin gets no ref', async () => {
+    const { tree, origin, publisher, remoteTip } = await setup(['demo']);
+    const pushes = countPushes(origin);
+
+    await expect(publisher.pushRef(tree, branch, null, run, origin, 'commit', noPerson)).rejects.toThrow(
+      'demo is read only and is never pushed',
+    );
+    expect(pushes()).toBe(0);
+    expect(remoteTip()).toBe('');
+  });
+
+  it('publishRebased pushes, records and fingerprints only the written repository', async () => {
+    const { demo, origins, publisher, stamped } = await twoRepos();
+
+    await publisher.publishRebased(
+      'proj-80',
+      branch,
+      [
+        { repo: 'demo', tip: null },
+        { repo: 'other', tip: null },
+      ],
+      noPerson,
+    );
+
+    expect(git(origins.demo, ['rev-parse', `refs/heads/${branch}`])).toBe(git(demo, ['rev-parse', 'HEAD']));
+    expect(git(origins.other, ['branch', '--list', branch])).toBe('');
+    expect(stamped).toEqual([await worktreesFingerprint([demo])]);
+  });
+
+  it('records the pipeline ref of the written repository only', async () => {
+    const { demo, other, origins, publisher, written } = await twoRepos();
+    origins.demo = HOST_ORIGIN;
+    origins.other = 'https://gitlab.example/group/other.git';
+
+    await publisher.rememberRefs(
+      { ...run, prompt: null },
+      [
+        { repo: 'demo', path: demo },
+        { repo: 'other', path: other },
+      ],
+      branch,
+      (body) => Promise.resolve(void written.push(body)),
+    );
+
+    expect(written.join('')).toContain('project: group/demo');
+    expect(written.join('')).not.toContain('group/other');
   });
 });

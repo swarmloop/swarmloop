@@ -64,6 +64,8 @@ function describeBacklogAction(action: Exclude<BacklogTurnAction, RunAction>): s
       return 'pause the backlog';
     case 'unpause':
       return 'unpause the backlog';
+    case 'setRepositoryAccess':
+      return repositoryAccessWords(action);
     case 'closeRequirement':
       return `close ${action.id}`;
     case 'offerRun':
@@ -71,4 +73,9 @@ function describeBacklogAction(action: Exclude<BacklogTurnAction, RunAction>): s
         ? `offer to run ${action.task}`
         : `offer to run milestone M${action.milestone}`;
   }
+}
+
+/** A repository's access in plain words for the chat: set read only, or set written. */
+function repositoryAccessWords(action: { repository: string; readOnly: boolean }): string {
+  return `set ${action.repository} ${action.readOnly ? 'read only' : 'written'}`;
 }

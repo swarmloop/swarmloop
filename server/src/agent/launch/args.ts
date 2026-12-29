@@ -153,3 +153,8 @@ export function buildAgentArgs(
 export function readOnlyTree(runtime: AgentRuntime, mode: string | undefined): boolean {
   return runtime.mountsTreeReadOnly(mode);
 }
+
+/** The mounts a launch gives its agent: on a read-only tree every mount is read-only but a scratch copy, which the agent may write. */
+export function launchMounts(mounts: SandboxMount[], readOnly: boolean): SandboxMount[] {
+  return readOnly ? mounts.map((mount) => (mount.scratch ? mount : { ...mount, readonly: true })) : mounts;
+}
