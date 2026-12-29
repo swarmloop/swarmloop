@@ -5,6 +5,7 @@ import type {
   ChangeTaskBody,
   CreateBacklogBody,
   MoveMilestoneBody,
+  RepositoryAccessBody,
 } from '@contract/commands/backlog-actions';
 import type {
   BacklogDecisionView,
@@ -81,6 +82,8 @@ export const unpauseBacklog = (name: string): Promise<BacklogItemsPart> =>
   api<BacklogItemsPart>(`${backlog(name)}/pause`, { method: 'DELETE' });
 export const addBacklogRepository = (name: string, body: AddRepositoryBody): Promise<BacklogItemsPart> =>
   api<BacklogItemsPart>(`${backlog(name)}/repositories`, post(body));
+export const setRepositoryAccess = (name: string, body: RepositoryAccessBody): Promise<BacklogItemsPart> =>
+  api<BacklogItemsPart>(`${backlog(name)}/repository-access`, { method: 'PUT', body: JSON.stringify(body) });
 export const addBacklogTasks = (name: string, body: AddTaskBody[]): Promise<BacklogItemsPart> =>
   api<BacklogItemsPart>(`${backlog(name)}/tasks`, post(body));
 export const changeBacklogTask = (name: string, slug: string, body: ChangeTaskBody): Promise<BacklogItemsPart> =>
