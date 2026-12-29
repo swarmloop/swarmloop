@@ -10,6 +10,7 @@ import { withWorktree } from '../../../git/worktree-lock';
 import type { RunEntity } from '../../../history/runs/run.entity';
 import { StepKernel } from '../../step-kernel';
 import { RunNames } from '../reports/run-names';
+import { CheckoutService } from './checkout.service';
 
 /** Puts a run's worktree on the branch of its requirements, leaving another run's commits under a ref. */
 @Injectable()
@@ -17,11 +18,31 @@ export class BranchCheckout {
   constructor(
     private readonly kernel: StepKernel,
     private readonly names: RunNames,
+    private readonly checkouts: CheckoutService,
   ) {}
+
+  /**
+   * Records the copies of read-only repositories that the branch step leaves detached. A copy with the record is put back
+   * on the branch once its repository is written again; a copy without it is never reset.
+   */
+  async leaveDetached(key: string, repos: string[]): Promise<void> {
+    for (const repo of repos) {
+      const worktree = worktreePath(root(this.kernel.config), key, repo);
+      if (existsSync(worktree)) {
+        await this.checkouts.recordScratch(worktree, true);
+      }
+    }
+  }
 
   /** The branch of a repository of the run, as stored when the branch step ran. */
   branchFor(run: Pick<RunEntity, 'id' | 'key' | 'parentRunId' | 'taskId' | 'title'>, repo: string): Promise<string> {
     return this.names.branch(run, repo);
+  }
+
+  /** Whether the run's branch step is done: only then do its written repositories have a branch to join. */
+  async made(runId: number): Promise<boolean> {
+    const stats = await this.kernel.visits.listStats(runId);
+    return [...stats].reverse().find((stat) => stat.step === 'branch')?.status === 'done';
   }
 
   /** Puts a repository added to the run on its branch, storing the name first when it has none. */
@@ -30,12 +51,16 @@ export class BranchCheckout {
     await this.checkout(run.key, repo, lines.get(repo) ?? '', committed);
   }
 
-  /** Puts the worktree on the branch. A changed path the run did not write makes the switch refuse. */
+  /**
+   * Puts the worktree on the branch. A changed path the run did not write makes the switch refuse. The read-only record
+   * goes first: a copy on its way to a branch is never treated as one a person may have detached.
+   */
   async checkout(key: string, repo: string, branch: string, committed: boolean): Promise<void> {
     const worktree = worktreePath(root(this.kernel.config), key, repo);
     if (!existsSync(worktree) || !statSync(worktree).isDirectory()) {
       throw new SwarmloopError(`${repo} is not a worktree`);
     }
+    await this.checkouts.recordScratch(worktree, false);
     await withWorktree(worktree, () => this.switchTo(worktree, repo, branch, committed));
   }
 

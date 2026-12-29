@@ -30,7 +30,7 @@ How the page is used:
 |---|---|
 | **Person** | Someone signed in to the server, an `admin` or a `member`. The person who starts a run is its *starter*. The run uses the starter's connections, and a child run uses its parent's starter. |
 | **Repository** | A git clone under the checkouts root, with an `origin` on a code host. A repository with a `.swarmloop.json` is a *project*: the file says how to build and check it. |
-| **Run** | One task, from its request to its merge. It has a key, a brief, a requirements list, one branch per repository, a base, a flow of steps and a planner. There is one kind of run. |
+| **Run** | One task, from its request to its merge. It has a key, a brief, a requirements list, one branch per written repository (a read-only one stands on main), a base, a flow of steps and a planner. There is one kind of run. |
 | **Child run** | A run started by another run. Its base is the parent's branch, and it merges into that branch. |
 | **Epic** | A run whose plan split the work into child runs. Its implement step runs them instead of an agent. It is not a separate kind of run. |
 | **Requirements** | What the run must deliver, as a list with stable ids (`R1`, `R2`…). They are written once, can only grow, and are checked by the requirements reviewer. |

@@ -3,16 +3,19 @@ import type { TestingModule } from '@nestjs/testing';
 import { storeOrigins } from '../../testing/stored-origins.spec-helpers';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { Repository } from 'typeorm';
+import { DataSource, type Repository } from 'typeorm';
 import { SwarmloopConfigModule } from '../../config/config.module';
 import { writeEnvOverrides } from '../../testing/env.spec-helpers';
-import { DocumentEntity } from '../../history/entities';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { NOW } from '../../history/backlog/backlog.repository.spec-helpers';
+import { DocumentEntity, RunEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
+import { WorkspaceGuard } from '../../pipeline/lifecycle/workspace-guard';
 import { AGENT_RUNNER } from '../../agent/run/runner';
 import { PipelineModule } from '../../pipeline/pipeline.module';
 import { git } from '../../testing/git-fixture';
@@ -188,6 +191,59 @@ describe('branch step', () => {
     }
   });
 
+  it('makes and pushes the branch of a split run only in its written repository', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-branch-read-only-'));
+    const demo = repoWithMain(root, 'demo');
+    const api = repoWithMain(root, 'api');
+    const demoTree = addDetached(demo, join(root, 'worktrees', 'PROJ-36', 'demo'));
+    const apiTree = addDetached(api, join(root, 'worktrees', 'PROJ-36', 'api'));
+    const app = await boot(root);
+    try {
+      await seed(app, 'PROJ-36', 'demo\napi\n', 'Ship the field');
+      await asEpic(app, 'PROJ-36');
+      await markReadOnly(app, 'PROJ-36', ['api']);
+      expect((await app.get(PipelineService).step('branch', 'PROJ-36')).exitCode).toBe(0);
+      expect(git(demoTree, ['branch', '--show-current'])).toBe('feature/PROJ-36-ship-the-field');
+      expect(git(join(root, 'demo.git'), ['branch', '--list', 'feature/PROJ-36-ship-the-field'])).toContain(
+        'feature/PROJ-36',
+      );
+      expect(git(apiTree, ['branch', '--show-current'])).toBe('');
+      expect(git(join(root, 'api.git'), ['branch', '--list', 'feature/PROJ-36-ship-the-field'])).toBe('');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('puts a read-only copy the branch step left out back on the branch once it is written again, and keeps a copy a person detaches', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-branch-written-again-'));
+    const demo = repoWithMain(root, 'demo');
+    const api = repoWithMain(root, 'api');
+    addDetached(demo, join(root, 'worktrees', 'PROJ-37', 'demo'));
+    const apiTree = addDetached(api, join(root, 'worktrees', 'PROJ-37', 'api'));
+    const app = await boot(root);
+    try {
+      await seed(app, 'PROJ-37', 'demo\napi\n', 'Ship the field');
+      await markReadOnly(app, 'PROJ-37', ['api']);
+      expect((await app.get(PipelineService).step('branch', 'PROJ-37')).exitCode).toBe(0);
+      expect(git(apiTree, ['branch', '--show-current'])).toBe('');
+
+      await markReadOnly(app, 'PROJ-37', []);
+      const run = await app.get(RunRepository).findRun('PROJ-37');
+      if (!run) {
+        throw new Error('run is missing');
+      }
+      await app.get(WorkspaceGuard).ensure(run);
+      expect(git(apiTree, ['branch', '--show-current'])).toBe('feature/PROJ-37-ship-the-field');
+
+      git(apiTree, ['checkout', '--detach']);
+      writeFileSync(join(apiTree, 'mine.txt'), 'mine\n');
+      await app.get(WorkspaceGuard).ensure(run);
+      expect(existsSync(join(apiTree, 'mine.txt'))).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('refuses a dirty worktree by the path of a changed file the run did not write, even one its plan result drew', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-branch-dirty-'));
     const demo = repoWithMain(root, 'demo', SCREENS_MANIFEST);
@@ -266,6 +322,23 @@ async function asEpic(app: TestingModule, key: string): Promise<void> {
   run.epicAt = '2026-01-01T00:00:00.000Z';
   await storeRun(runs, run);
   await app.get(DocumentRepository).putDocument(run, ARTIFACTS.subtasks.kind, SUBTASKS);
+}
+
+/** Links the run to a backlog of the two repositories `demo` and `api`, marking `readOnly` as read only. */
+async function markReadOnly(app: TestingModule, key: string, readOnly: string[]): Promise<void> {
+  const backlogs = app.get(BacklogRepository);
+  const existing = await backlogs.storedBacklog('swarmloop');
+  const backlog = await backlogs.saveBacklog({
+    id: existing?.record.id,
+    name: 'swarmloop',
+    owner: 'ada',
+    repositories: ['demo', 'api'],
+    readOnly,
+    mergeMode: 'ok',
+    paused: false,
+    createdAt: NOW,
+  });
+  await app.get(DataSource).manager.update(RunEntity, { key }, { backlogId: backlog.id });
 }
 
 async function boot(
