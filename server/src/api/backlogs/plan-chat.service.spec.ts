@@ -17,6 +17,7 @@ import { PlanChatService } from './plan-chat.service';
 import { RunQueriesService } from '../run-queries/run-queries.service';
 import { withAnswerRoutes } from '../run-commands/answer-routes.spec-helpers';
 import type { seededBoot } from '../runs-boot.spec-helpers';
+import { RunAnswersService } from '../run-commands/run-answers.service';
 
 const withPlanChat = withAnswerRoutes;
 
@@ -99,6 +100,18 @@ describe('PlanChatService', () => {
       expect(log.entries).toEqual([
         expect.objectContaining({ key: `message-${sent.commandId}`, text: 'use three, in memory', state: 'taken' }),
       ]);
+    });
+  });
+
+  it('stores no entry for a message whose answer fails', async () => {
+    await withPlanChat(async ({ app, chat }) => {
+      const run = await save(app.get(RunRepository), 'proj-3', 'research', 'waiting');
+      await app.get(DocumentRepository).putDocument(run, 'questions', '- which limit\n');
+      jest.spyOn(RunAnswersService.prototype, 'fromMessage').mockRejectedValueOnce(new Error('answer refused'));
+
+      await expect(chat.send('proj-3', 'three', 'ann')).rejects.toThrow('answer refused');
+
+      expect((await app.get(PlanChatStore).read('proj-3')).entries).toEqual([]);
     });
   });
 

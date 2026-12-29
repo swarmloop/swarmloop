@@ -134,6 +134,23 @@ describe('serviceImage', () => {
       repo.commit,
       expect.any(Function),
       undefined,
+      undefined,
+    );
+  });
+
+  it('gives the build the halt of the run, so an abort ends it and no build starts after it', async () => {
+    const { deps } = setup();
+    const halt = new AbortController();
+    await serviceImage({ ...deps, signal: halt.signal }, buildService, repo, COMPOSE);
+    expect(resolveProjectImage).toHaveBeenCalledWith(
+      deps.docker,
+      repo.path,
+      'legacy-app',
+      expect.anything(),
+      repo.commit,
+      expect.any(Function),
+      undefined,
+      halt.signal,
     );
   });
 
@@ -154,6 +171,7 @@ describe('serviceImage', () => {
         },
         commit: 'd'.repeat(40),
       },
+      undefined,
     );
   });
 

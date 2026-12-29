@@ -1,0 +1,121 @@
+import type { RunStop } from '../../../agent/run/stop';
+import type { PipelineResult } from '../../../core/errors/pipeline-result';
+import type { RunOutcome } from '../../../core/errors/run-outcome';
+import { refusedOutcome } from '../../../core/errors/run-outcome';
+import type { RunEntity } from '../../../history/entities';
+import type { RunRepository } from '../../../history/runs/run.repository';
+import type { VisitRepository } from '../../../history/visits/visit.repository';
+import { stopReaches } from '../../commands/halting/stop-close';
+import { stoppedReason } from '../../../steps/step-error-end';
+import type { RunDrives } from './drives';
+import type { RunningInterrupt } from './running';
+
+/** What a Stop found of the run's interrupts, read before it wakes them. */
+interface Interrupts {
+  /** An interrupt was stopping the step's containers when the Stop came. */
+  readonly leaving: boolean;
+  /** An interrupt of the run waited or held it when the Stop came. */
+  readonly interrupted: boolean;
+  readonly by?: string;
+}
+
+/** A person's Stop: it ends a run in a wait for good, and interrupts a running step through `RunningInterrupt`. */
+export class StopInterrupt {
+  constructor(
+    private readonly runs: RunRepository,
+    private readonly visits: VisitRepository,
+    private readonly runStop: RunStop,
+    private readonly drives: RunDrives,
+    private readonly running: RunningInterrupt,
+    private readonly keyError: (key: string) => PipelineResult | null,
+  ) {}
+
+  async stop(key: string, by?: string): Promise<RunOutcome> {
+    const invalid = this.keyError(key);
+    if (invalid) {
+      return refusedOutcome(invalid);
+    }
+    const run = await this.runs.findRun(key);
+    if (!run) {
+      return { kind: 'refused', message: `${key} is missing` };
+    }
+    // A Stop ends every interrupt of the run as stopped, and marks a hold it finds as stopped, before anything else.
+    const interrupts: Interrupts = {
+      leaving: this.running.leaving(key) !== null,
+      interrupted: this.running.interrupted(key),
+      by,
+    };
+    this.running.wake(key);
+    if (await this.stopUnheld(key, run, interrupts)) {
+      return { kind: 'stopped' };
+    }
+    if (!this.drives.claimed(key) && run.status !== 'running' && !this.runStop.halted(key)) {
+      return run.status === 'done' ? { kind: 'done' } : { kind: 'stopped' };
+    }
+    // An interrupt that comes meanwhile waits until the Stop's last write has landed.
+    return this.running.whileStopping(key, async () => {
+      const stopped = await this.running.stopRunning(key, run, { by });
+      if (stopped) return stopped;
+      return this.storeLeft(key, by);
+    });
+  }
+
+  /**
+   * A Stop of a run that no drive holds: an interrupt that was stopping the step's containers writes their cleanup, and a
+   * run in a wait or an interrupted run is stored stopped at once. Returns false when the Stop has to go on to the drive.
+   */
+  private async stopUnheld(key: string, run: RunEntity, interrupts: Interrupts): Promise<boolean> {
+    const claimed = this.drives.claimed(key);
+    if (interrupts.leaving && !claimed) {
+      // The interrupt was still stopping the step's containers when no drive was left: the Stop writes their cleanup.
+      await this.running.overtaken(key, run, interrupts.by);
+      this.runStop.clear(key);
+      return true;
+    }
+    if (await this.waitsUnheld(run)) {
+      await this.releaseStopped(run, interrupts.by);
+      return true;
+    }
+    if (interrupts.interrupted && !claimed) {
+      // The interrupt waits on a silent Docker or holds the run: no drive is left to end the step, so the Stop stores it now.
+      await this.releaseStopped(run, interrupts.by);
+      this.runStop.clear(key);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * The drive has left and no labeled container is listed. A step that closed into a wait is stopped too; a step that
+   * closed on its own as done stays as it ended.
+   */
+  private async storeLeft(key: string, by?: string): Promise<RunOutcome> {
+    const fresh = await this.runs.findRun(key);
+    if (fresh?.status === 'running' || fresh?.status === 'failed' || fresh?.status === 'waiting') {
+      await this.runs.release(fresh, {
+        status: 'stopped',
+        reason: stoppedReason(by),
+        stepStartedAt: null,
+      });
+    }
+    // The halt stays until the drive has left: a drive still holding the run reads it at its next check.
+    if (!this.drives.claimed(key)) this.runStop.clear(key);
+    return fresh?.status === 'done' ? { kind: 'done' } : { kind: 'stopped' };
+  }
+
+  /**
+   * A run in any wait (an outside service, main, another task or its parts, a planner, a person) is stopped for good:
+   * no wake, CI answer, main reading or merged dependency starts it, only a person's Resume does.
+   */
+  private async waitsUnheld(run: RunEntity): Promise<boolean> {
+    return !this.drives.claimed(run.key) && run.status === 'waiting' && (await stopReaches(run, this.visits));
+  }
+
+  private async releaseStopped(run: RunEntity, by?: string): Promise<void> {
+    await this.runs.release(run, {
+      status: 'stopped',
+      reason: stoppedReason(by),
+      stepStartedAt: null,
+    });
+  }
+}

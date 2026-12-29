@@ -14,6 +14,7 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 
 import * as delays from '../../core/runtime/delay';
 import { FetchFailed } from '../../core/errors/swarmloop-error';
+import { RunStop } from '../../agent/run/stop';
 import { ARTIFACTS } from '../contract/artifacts';
 
 import { appCheck, shot, job, boot, fakeWait, seed } from './pipeline.step.spec-helpers';
@@ -33,6 +34,155 @@ const notes = (text = LIMIT) => jest.fn(() => Promise.resolve({ notes: text }));
 function pauses(): number[] {
   return jest.mocked(delays.delay).mock.calls.map((item) => item[0]);
 }
+
+/**
+ * Halts the run inside the pause of `ms`: that pause gets its signal and ends on the halt. The other pauses pass their time
+ * on the fake clock at once. `real` is the delay before the fake clock replaced it.
+ */
+function haltInPause(
+  real: typeof delays.delay,
+  clock: ReturnType<typeof fakeWait>,
+  ms: number,
+  halt: () => void,
+): void {
+  jest.mocked(delays.delay).mockImplementation((pause, signal) => {
+    if (!signal) return Promise.reject(new Error('the pause got no signal'));
+    if (pause !== ms) {
+      clock.advance(pause);
+      return Promise.resolve();
+    }
+    halt();
+    return real(pause, signal);
+  });
+}
+
+describe('pipeline step halted during its waits', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('leaves at once when the run is halted in the 1-minute pause, before any re-run', async () => {
+    const real = delays.delay;
+    const clock = fakeWait();
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-halt-'));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED) }));
+    const rerunFailedJobs = rerun();
+    const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, {
+      rerunFailedJobs,
+      readRunNotes: notes(),
+    });
+    try {
+      await seed(app, 'PROJ-410');
+      haltInPause(real, clock, 60_000, () => app.get(RunStop).halt('PROJ-410', { by: 'a person' }));
+      await app.get(PipelineService).step('pipeline', 'PROJ-410');
+      expect(rerunFailedJobs).not.toHaveBeenCalled();
+      expect((await app.get(RunRepository).findRun('PROJ-410'))?.status).toBe('stopped');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('leaves at once when the run is halted in the 5-minute pause, after the first re-run', async () => {
+    const real = delays.delay;
+    const clock = fakeWait();
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-halt-'));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED) }));
+    const rerunFailedJobs = rerun();
+    const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, {
+      rerunFailedJobs,
+      readRunNotes: notes(),
+    });
+    try {
+      await seed(app, 'PROJ-411');
+      haltInPause(real, clock, 300_000, () => app.get(RunStop).halt('PROJ-411', { by: 'a person' }));
+      await app.get(PipelineService).step('pipeline', 'PROJ-411');
+      expect(rerunFailedJobs).toHaveBeenCalledTimes(1);
+      expect((await app.get(RunRepository).findRun('PROJ-411'))?.status).toBe('stopped');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('leaves at once when the run is halted in the cancel pause, naming the pipeline that may still run', async () => {
+    const real = delays.delay;
+    const clock = fakeWait();
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-halt-'));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('running', [job(7, 'unit', false, 'in_progress')]) }));
+    const cancel = jest.fn(() => Promise.resolve());
+    const app = await boot(
+      root,
+      read,
+      jest.fn(),
+      'TICK_MS=1\nPIPELINE_TIMEOUT_MS=0\nPIPELINE_START_TIMEOUT_MS=50\n',
+      cancel,
+    );
+    try {
+      await seed(app, 'PROJ-412');
+      haltInPause(real, clock, 1, () => app.get(RunStop).halt('PROJ-412', { by: 'a person' }));
+      const result = await app.get(PipelineService).step('pipeline', 'PROJ-412');
+      expect(cancel).toHaveBeenCalled();
+      expect((await app.get(RunRepository).findRun('PROJ-412'))?.status).toBe('stopped');
+      expect(result.message).toContain('group/demo pipeline 9');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('ends a halt that lands while the cancel call is in flight as stopped, naming the pipeline that may still run', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-halt-'));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('running', [job(7, 'unit', false, 'in_progress')]) }));
+    let runStop: RunStop | undefined;
+    const cancel = jest.fn(() => {
+      runStop?.halt('PROJ-413', { by: 'a person' });
+      return Promise.reject(new Error('the host refused the cancel'));
+    });
+    const app = await boot(
+      root,
+      read,
+      jest.fn(),
+      'TICK_MS=1\nPIPELINE_TIMEOUT_MS=0\nPIPELINE_START_TIMEOUT_MS=50\n',
+      cancel,
+    );
+    try {
+      await seed(app, 'PROJ-413');
+      runStop = app.get(RunStop);
+      const result = await app.get(PipelineService).step('pipeline', 'PROJ-413');
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect((await app.get(RunRepository).findRun('PROJ-413'))?.status).toBe('stopped');
+      expect(result.message).toContain('group/demo pipeline 9');
+      expect(result.message).not.toContain('the host refused the cancel');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('ends a halt that lands while the re-read after a refused cancel is in flight as stopped', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-halt-'));
+    let runStop: RunStop | undefined;
+    let reads = 0;
+    const read = jest.fn(() => {
+      reads += 1;
+      if (reads === 1) return Promise.resolve({ snapshot: shot('running', [job(7, 'unit', false, 'in_progress')]) });
+      runStop?.halt('PROJ-414', { by: 'a person' });
+      return Promise.reject(new Error('the re-read was cut'));
+    });
+    const cancel = jest.fn(() => Promise.reject(new Error('the host refused the cancel')));
+    const app = await boot(
+      root,
+      read,
+      jest.fn(),
+      'TICK_MS=1\nPIPELINE_TIMEOUT_MS=0\nPIPELINE_START_TIMEOUT_MS=50\n',
+      cancel,
+    );
+    try {
+      await seed(app, 'PROJ-414');
+      runStop = app.get(RunStop);
+      await app.get(PipelineService).step('pipeline', 'PROJ-414');
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect((await app.get(RunRepository).findRun('PROJ-414'))?.status).toBe('stopped');
+    } finally {
+      await app.close();
+    }
+  });
+});
 
 describe('pipeline step on a run that did not run', () => {
   afterEach(() => jest.restoreAllMocks());

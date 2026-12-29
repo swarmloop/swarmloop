@@ -86,6 +86,7 @@ export function panelProps(options: PanelOptions = {}): ComponentProps<typeof St
     onTab: vi.fn(),
     onReplay: options.onReplay ?? vi.fn(),
     onResume: options.onResume ?? vi.fn(),
+    onSkip: vi.fn(),
     onChange: vi.fn(),
     brief: options.brief,
   };

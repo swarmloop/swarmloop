@@ -11,7 +11,7 @@ import type { PipelineResult, StepOptions } from '../../../core/errors/pipeline-
 import { busyResult, isStep, isLoopStep, settle } from '../../../core/errors/pipeline-result';
 import { REASON } from '../../../contract/states/run-state';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
-import { stopEnd } from '../../commands/stop-end';
+import { stopEnd } from '../../commands/halting/stop-end';
 import type { StepName } from '../../../contract/steps/steps';
 import { STEPS } from '../../../contract/steps/steps';
 import { assertInsideWork, workRoots } from '../../../sandbox/mounts/allowed-path';
@@ -23,6 +23,7 @@ import { HopGate } from './hop-gate';
 import { FOLLOWING, HopReads } from './hop-reads';
 import { HopRun } from './hop-run';
 import { HopStats } from './hop-stats';
+import { runInHaltScope, outsideHaltScope } from '../../../core/runtime/halt-scope';
 import { PlannerTurnPass } from '../../planner/turn-pass';
 import type { StartGate } from '../../commands/start-gate';
 import type { SubtaskPort } from '../../subtasks/port';
@@ -80,14 +81,21 @@ export class RunDriver {
 
   /** Drives the run, then tells its parent, if it has one, that this subtask changed. */
   async drive(name: StepName, key: string, options: StepOptions): Promise<PipelineResult> {
-    const wake = await this.subtasks?.leavingKey(key);
-    const opened = wake ? async () => this.subtasks?.notifyParent(key, wake) : undefined;
-    try {
-      if (options.auto !== true) await this.limits?.release(key);
-      return await this.driveSteps(name, key, opened ? { ...options, opened } : options);
-    } finally {
-      await this.subtasks?.notifyParent(key);
-    }
+    return outsideHaltScope(async () => {
+      const wake = await this.subtasks?.leavingKey(key);
+      const opened = wake
+        ? async () =>
+            outsideHaltScope(async () => {
+              await this.subtasks?.notifyParent(key, wake);
+            })
+        : undefined;
+      try {
+        if (options.auto !== true) await this.limits?.release(key);
+        return await this.driveSteps(name, key, opened ? { ...options, opened } : options);
+      } finally {
+        await this.subtasks?.notifyParent(key);
+      }
+    });
   }
 
   /** The drive of a run holds its visit stats from the first read until a step runs; a step that runs for the drive drops them. */
@@ -110,10 +118,10 @@ export class RunDriver {
     const declined = new Set<string>();
     for (let hopNumber = 0; hopNumber < HOP_LIMIT; hopNumber += 1) {
       const hop = new HopRun(this.runs, key);
+      const rebased = await this.takeRebase(key);
       if (this.runStop.halted(key)) {
         return { exitCode: ran ? 0 : 1, message: `${key} stopped` };
       }
-      const rebased = await this.takeRebase(key);
       if (rebased) {
         // A taken rebase relaunches the run on a new head: a new round, as a person's start.
         step = rebased;
@@ -174,9 +182,13 @@ export class RunDriver {
     return result;
   }
 
-  /** The rebase a working part was sent, taken once no move of the run is in flight; the step it goes on at, or null. */
+  /**
+   * The rebase a working part was sent, taken once no move of the run is in flight; the step it goes on at, or null. A
+   * halted run takes none: its move wait ends on the halt, and the drive leaves.
+   */
   private async takeRebase(key: string): Promise<StepName | null | undefined> {
-    await this.moves?.whenNoMove(key);
+    await this.moves?.whenNoMove(key, this.runStop.signal(key)).catch(() => undefined);
+    if (this.runStop.halted(key)) return null;
     return (await this.subtasks?.applyPendingRebase(key)) as StepName | null | undefined;
   }
 
@@ -197,7 +209,9 @@ export class RunDriver {
     hop = new HopRun(this.runs, key),
   ): Promise<PipelineResult> {
     // A step never starts while a move of its run runs: it opens the moved tree, and a move sent after that is queued.
-    const release = await this.moves?.beginStep(key);
+    // A halt ends that wait, and the step does not start (null).
+    const release = await this.moves?.beginStep(key, this.runStop.signal(key)).catch(() => null);
+    if (release === null) return { exitCode: 1, message: `${key} stopped` };
     try {
       return await this.open(name, key, options, hop);
     } finally {
@@ -215,9 +229,13 @@ export class RunDriver {
       const stats = this.held.get(key) ?? new HopStats(this.visits);
       const answerErrors = options.answerErrors ?? (await this.reads.answerErrorsOf(name, hop, stats));
       try {
-        return await step.execute(key, answerErrors ? { ...options, answerErrors } : options, async (run) => {
-          await this.reportRefresh?.refresh(run);
-        });
+        return await runInHaltScope(this.runStop.signal(key), () =>
+          step.execute(key, answerErrors ? { ...options, answerErrors } : options, (run) =>
+            outsideHaltScope(async () => {
+              await this.reportRefresh?.refresh(run);
+            }),
+          ),
+        );
       } finally {
         stats.drop();
       }
@@ -275,16 +293,18 @@ export class RunDriver {
     options: StepOptions,
     busy: (key: string) => Promise<boolean>,
   ): Promise<PipelineResult> {
-    const flagged = flagError(this.registry.get(name), options);
-    if (flagged) return { exitCode: 1, message: flagged };
-    const pathError = targetError(options.path);
-    if (pathError) return { exitCode: 1, message: pathError };
-    const missing = await this.missingInput(name, key, options);
-    if (missing) return { exitCode: 1, message: `${missing} is missing` };
-    if (await busy(key)) return busyResult(key);
-    const unfit = await this.guards.workspaceStop(key, name);
-    if (unfit) return { exitCode: 1, message: unfit };
-    return this.execute(name, key, options);
+    return outsideHaltScope(async () => {
+      const flagged = flagError(this.registry.get(name), options);
+      if (flagged) return { exitCode: 1, message: flagged };
+      const pathError = targetError(options.path);
+      if (pathError) return { exitCode: 1, message: pathError };
+      const missing = await this.missingInput(name, key, options);
+      if (missing) return { exitCode: 1, message: `${missing} is missing` };
+      if (await busy(key)) return busyResult(key);
+      const unfit = await this.guards.workspaceStop(key, name);
+      if (unfit) return { exitCode: 1, message: unfit };
+      return this.execute(name, key, options);
+    });
   }
 }
 

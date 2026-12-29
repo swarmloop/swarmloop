@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react';
 import type { FlowView } from '@contract/api';
 import type { PlanRevision } from '@contract/backlog/plan-chat';
-import { skipTask } from '../../../../../lib/endpoints/endpoints';
 import { TaskLayers } from '../task/layers';
 import { noRetry, TabBody, TabSkeleton } from './tab-body';
 
@@ -10,11 +9,13 @@ export function SubtasksTab({
   flow,
   now,
   revision,
+  onSkip,
 }: {
   flow: FlowView;
   now: number;
   /** The latest plan change: the tasks it added or changed are marked. */
   revision: PlanRevision | null;
+  onSkip: (taskId: string) => Promise<void>;
 }): ReactElement | null {
   return flow.tasks?.length ? (
     <TabBody loading={false} error={null} retry={noRetry} skeleton={<TabSkeleton label="Loading the subtasks" />}>
@@ -26,7 +27,7 @@ export function SubtasksTab({
         ownUsd={flow.metrics.usd}
         eta={flow.eta}
         mergeQueue={flow.mergeQueue}
-        onSkip={(taskId) => skipTask(flow.key, taskId)}
+        onSkip={onSkip}
       />
     </TabBody>
   ) : null;

@@ -1,6 +1,5 @@
 import { BACKLOG_EVENTS_SHOWN } from '../../../contract/backlog/backlog';
 import { REASON, SKIPPED_NOTE } from '../../../contract/states/run-state';
-import { BACKLOG_PLANNER_ACTOR } from '../../../contract/states/state-words';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
@@ -436,7 +435,7 @@ describe('planner scenarios: scripted turn results', () => {
       expect(storedState((await harness.runs.findRun('going-1')) as RunEntity).state).not.toBe('skipped');
       await harness.taskRun.endSkipped(await PassState.read({ backlogs: harness.backlogs, documents }));
 
-      expect(harness.stops).toEqual([`stop going-1 by ${BACKLOG_PLANNER_ACTOR}`]);
+      expect(harness.stops).toEqual(['going-1']);
       const ended = (await harness.runs.findRun('going-1')) as RunEntity;
       expect(storedState(ended)).toMatchObject({
         state: 'done',

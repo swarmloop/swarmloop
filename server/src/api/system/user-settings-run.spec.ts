@@ -31,13 +31,16 @@ async function world() {
   const settings = app.get(UserSettingRepository);
   // The command door makes the waiting row from `create`, as `CommandRepository.accept` does.
   const commands = {
-    submit: jest.fn(
+    accept: jest.fn(
       async (_type: string, key: string, _payload: object, options: { create?: SubmitOptions['create'] }) => {
         const create = options.create;
-        await storeRun(runs, runs.newWaitingRun(key, null, create?.startedBy, create?.agents));
-        return { value: { key, status: 'started' }, receipt: { commandId: 'c', revision: 1, state: 'idle' } };
+        const run = runs.newWaitingRun(key, null, create?.startedBy, create?.agents);
+        await storeRun(runs, run);
+        return { command: { id: 'c', key }, run, replayed: false };
       },
     ),
+    outcome: jest.fn(async (command: { key: string }) => ({ key: command.key, status: 'started' })),
+    receiptOf: jest.fn(async () => ({ commandId: 'c', revision: 1, state: 'idle' })),
   };
   const controller = new RunsController(
     app.get(RunQueriesService),

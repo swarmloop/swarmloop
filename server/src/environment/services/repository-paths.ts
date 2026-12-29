@@ -66,7 +66,12 @@ async function streamOf<T>(file: string, use: (tar: Readable) => Promise<T>): Pr
 }
 
 /** Gives `use` a tar of the folder at the commit, with the folder's own files at its root. */
-export function withFolderTar<T>(repo: RepositoryAt, path: string, use: (tar: Readable) => Promise<T>): Promise<T> {
+export function withFolderTar<T>(
+  repo: RepositoryAt,
+  path: string,
+  use: (tar: Readable) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
   return inTemporaryFolder(async (folder) => {
     const archive = join(folder, 'a.tar');
     await git(
@@ -74,6 +79,7 @@ export function withFolderTar<T>(repo: RepositoryAt, path: string, use: (tar: Re
       ['archive', '--format=tar', '-o', archive, objectAt(repo.commit, path)],
       undefined,
       GIT_LIMITS.default,
+      signal,
     );
     return streamOf(archive, use);
   });
@@ -85,6 +91,7 @@ export function withFileTar<T>(
   path: string,
   entryName: string,
   use: (tar: Readable) => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<T> {
   return inTemporaryFolder(async (folder) => {
     const archive = join(folder, 'a.tar');
@@ -96,6 +103,7 @@ export function withFileTar<T>(
       ['archive', '--format=tar', '-o', archive, repo.commit, '--', path],
       undefined,
       GIT_LIMITS.default,
+      signal,
     );
     await mkdir(extracted);
     await mkdir(renamed);

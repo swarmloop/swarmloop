@@ -1,4 +1,4 @@
-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { AppConfig } from '../config/env/env';
 import { RunStop } from '../agent/run/stop';
 import type { RunEntity } from '../history/entities';
@@ -14,7 +14,9 @@ import { Clock } from '../core/clock';
 import { ProjectAppendService } from '../steps/prepare/project-append.service';
 import { RequirementsStep } from '../steps/requirements/requirements.step';
 import { StepRegistry } from '../steps/step.registry';
-import { PipelineResult, isStep, StepOptions } from '../core/errors/pipeline-result';
+import { PipelineResult, busyResult, isStep, StepOptions } from '../core/errors/pipeline-result';
+import type { RunOutcome } from '../core/errors/run-outcome';
+import { refusedOutcome } from '../core/errors/run-outcome';
 import { StepName } from '../contract/steps/steps';
 import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { RunGuards } from './lifecycle/run-guards';
@@ -35,9 +37,10 @@ import { PlannerTurns } from './planner/turns';
 import { RunReopen } from './lifecycle/run-reopen';
 import { PlannerOwnTurn } from './planner/own-turn';
 import { closeOpenQuestions } from './planner/skipped-questions';
+import type { InterruptCommand, Interrupted } from './lifecycle/interrupt/running';
 
 @Injectable()
-export class PipelineService implements OnApplicationBootstrap {
+export class PipelineService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly instructions: RunInstructions;
   private readonly driver: RunDriver;
   private readonly lifecycle: RunLifecycle;
@@ -51,7 +54,7 @@ export class PipelineService implements OnApplicationBootstrap {
     sandbox: SandboxService,
     config: AppConfig,
     clock: Clock,
-    private readonly runStop: RunStop,
+    runStop: RunStop,
     projects: ProjectAppendService,
     reconciler: Reconciler,
     guards: RunGuards,
@@ -128,44 +131,70 @@ export class PipelineService implements OnApplicationBootstrap {
       (value) => this.lifecycle.busy(value),
     );
     if ('exitCode' in saved) return saved;
-    return this.driver.drive(saved.step, key, options);
+    return this.lifecycle.claimDrive(key, busyResult(key), () => this.driver.drive(saved.step, key, options));
   }
 
-  stop(key: string, by?: string): Promise<PipelineResult> {
+  stop(key: string, by?: string): Promise<RunOutcome> {
     return this.lifecycle.stop(key, by);
   }
 
-  /** Halts the work a run has in flight, as a replay does, and stores no stop. */
-  async halt(key: string): Promise<PipelineResult | null> {
-    const run = await this.runs.findRun(key);
-    return run ? this.lifecycle.stopRunning(key, run) : null;
+  /** Waits for the run's drive to leave, then holds the run for the command; see RunLifecycle.interrupt. */
+  interrupt(key: string, options: { command: InterruptCommand }): Promise<Interrupted> {
+    return this.lifecycle.interrupt(key, options);
   }
 
-  async replay(key: string, name: string, prompt: string, start?: SubtaskStart): Promise<PipelineResult> {
+  leaving(key: string): ReturnType<RunLifecycle['leaving']> {
+    return this.lifecycle.leaving(key);
+  }
+
+  /** The server closes: a command that waits on a step ends without an end, and it runs again at the next start. */
+  onModuleDestroy(): void {
+    this.lifecycle.close();
+  }
+
+  /**
+   * Replays a run from a step. Once its drive has left, `before` runs and nothing else has started, moved or removed
+   * anything; then the run is moved and started. A Stop that overtakes the wait answers stopped and nothing starts.
+   */
+  async replay(
+    key: string,
+    name: string,
+    prompt: string,
+    start?: SubtaskStart,
+    before?: () => Promise<void>,
+    commandId?: string,
+  ): Promise<RunOutcome> {
     const invalid = this.lifecycle.keyError(key);
-    if (invalid) return invalid;
-    if (!isStep(name) || name === 'done') return { exitCode: 1, message: `${name} is unknown` };
+    if (invalid) return refusedOutcome(invalid);
+    if (!isStep(name) || name === 'done') return { kind: 'refused', message: `${name} is unknown` };
     const text = prompt.trim();
-    if (!text) return { exitCode: 1, message: 'prompt is missing' };
-    const run = await this.runs.findRun(key);
-    if (!run) return { exitCode: 1, message: `${key} is missing` };
-    const stopped = await this.lifecycle.stopRunning(key, run);
-    if (stopped) return stopped;
-    const fresh = (await this.runs.findRun(key)) ?? run;
-    const full = await this.instructions.storeInstructions(fresh, name, text, start?.by ?? 'person');
-    const failed = await this.backToDraft(fresh);
-    if (failed) return failed;
-    await closeOpenQuestions(
-      { documents: this.documents, chat: this.chat, runs: this.runs },
-      fresh,
-      `started again from ${name}`,
-    );
-    await this.runs.release(fresh, { status: 'waiting', currentStep: name });
-    this.runStop.clear(key);
-    return this.startDetached(key, {
-      ...this.registryPromptOptions(name, full),
-      ...(start ? { startBy: start.by, level: start.level } : {}),
-    });
+    if (!text) return { kind: 'refused', message: 'prompt is missing' };
+    const interrupted = await this.interrupt(key, { command: 'replay' });
+    if (interrupted.kind === 'stopped') return interrupted;
+    const { hold } = interrupted;
+    try {
+      await before?.();
+      const run = await this.runs.findRun(key);
+      if (!run) return { kind: 'refused', message: `${key} is missing` };
+      const full = await this.instructions.storeInstructions(run, name, text, start?.by ?? 'person', commandId);
+      const failed = await this.backToDraft(run);
+      if (failed) return failed;
+      await closeOpenQuestions(
+        { documents: this.documents, chat: this.chat, runs: this.runs },
+        run,
+        `started again from ${name}`,
+      );
+      if (hold.stopped()) return { kind: 'stopped' };
+      await this.runs.release(run, { status: 'waiting', currentStep: name });
+      if (hold.stopped()) return { kind: 'stopped' };
+      hold.release();
+      return this.startDetached(key, {
+        ...this.registryPromptOptions(name, full),
+        ...(start ? { startBy: start.by, level: start.level } : {}),
+      });
+    } finally {
+      hold.release();
+    }
   }
 
   /**
@@ -194,16 +223,16 @@ export class PipelineService implements OnApplicationBootstrap {
   }
 
   /** Work resumes: the merge requests of the run are drafts again before it starts. */
-  private async backToDraft(run: RunEntity): Promise<PipelineResult | null> {
+  private async backToDraft(run: RunEntity): Promise<RunOutcome | null> {
     try {
       await this.drafts.backToDraft(run);
       return null;
     } catch (error) {
-      return { exitCode: 1, message: error instanceof SwarmloopError ? error.message : 'merge request failed' };
+      return { kind: 'refused', message: error instanceof SwarmloopError ? error.message : 'merge request failed' };
     }
   }
 
-  startDetached(key: string, options: StepOptions = {}, only?: StepName): Promise<PipelineResult> {
+  startDetached(key: string, options: StepOptions = {}, only?: StepName): Promise<RunOutcome> {
     return this.lifecycle.startDetached(key, options, only);
   }
 
@@ -218,8 +247,11 @@ export class PipelineService implements OnApplicationBootstrap {
     return this.lifecycle.claimed(key);
   }
 
+  /** A step runs as its drive: the key is claimed until the step leaves, so the start's own claim is not refused. */
   private start(name: StepName, key: string, options: StepOptions): Promise<PipelineResult> {
-    return this.driver.start(name, key, options, (value) => this.lifecycle.busy(value));
+    return this.lifecycle.claimDrive(key, busyResult(key), () =>
+      this.driver.start(name, key, options, (value) => this.lifecycle.busy(value, true)),
+    );
   }
 
   private registryPromptOptions(name: StepName, prompt: string): StepOptions {

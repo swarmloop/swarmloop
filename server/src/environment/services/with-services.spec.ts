@@ -91,7 +91,14 @@ describe('ProjectServices.withServices', () => {
       const { services, input, network, composeRequests } = world();
       await services.withServices({ ...input(), network }, () => Promise.resolve());
       expect(composeRequests).toEqual([
-        { repoPath: REPO.path, file: 'docker-compose.yml', names: ['db', 'app', 'worker'] },
+        {
+          repoPath: REPO.path,
+          file: 'docker-compose.yml',
+          names: ['db', 'app', 'worker'],
+          runKey: 'PROJ-1',
+          step: 'implement',
+          attemptId: 'attempt-1',
+        },
       ]);
     });
   });

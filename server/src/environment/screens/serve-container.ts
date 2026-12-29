@@ -1,6 +1,8 @@
 import { basename, join } from 'path';
+import { untilSignal } from '../../core/errors/halted-runs';
 import { runLogPath } from '../../core/output/run-logs';
 import { delay } from '../../core/runtime/delay';
+import { haltSignal } from '../../core/runtime/halt-scope';
 import { dockerFailure, type CheckNetwork } from '../../sandbox/containers/check-network';
 import { agentStateDir, sandboxUserId } from '../../sandbox/launch/launch';
 import { serviceContainer } from '../../sandbox/launch/service-names';
@@ -31,9 +33,9 @@ else echo 'the image has no curl, wget or node to ask the app' >&2; exit 127
 fi`;
 
 export interface ServeDeps extends ServeBuildDeps {
-  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady' | 'stats'>;
-  /** Waits between two asks; the clock's own time decides when to stop. */
-  pause?: (ms: number) => Promise<void>;
+  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'remove' | 'assertReady' | 'stats'>;
+  /** Waits between two asks, which a halt ends; the clock's own time decides when to stop. */
+  pause?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** The names of the project's services running beside the app: `screens.url` may name one, which then answers instead of the serve container. */
   services?: readonly string[];
 }
@@ -90,9 +92,10 @@ export async function serveOn<T>(
   use: (served: Served) => Promise<T>,
 ): Promise<ServeOutcome<T>> {
   const { root, sandbox, input, screens } = deps;
+  const signal = deps.signal ?? haltSignal();
   const userId = sandboxUserId();
   const unit = `screens-${basename(deps.mount.hostPath)}${deps.index === undefined ? '' : `-${deps.index}`}`;
-  const built = await buildBeforeServe(deps, unit);
+  const built = await buildBeforeServe({ ...deps, signal }, unit);
   if (!built.ok) {
     return built;
   }
@@ -120,7 +123,9 @@ export async function serveOn<T>(
     },
     () => undefined,
     () => log.end(),
+    signal,
   ).catch(async (error: unknown) => {
+    signal?.throwIfAborted();
     throw await dockerFailure(dockerAnswers, `docker run ${deps.launch.image}`, error);
   });
   const start: { error?: Error } = {};
@@ -148,9 +153,10 @@ export async function serveOn<T>(
       done = {
         exitCode: 0,
         tail: '',
-        lines: lines(await sandbox.run([...args, name, 'sh', '-c', command], EXEC_TIMEOUT_MS)),
+        lines: lines(await sandbox.run([...args, name, 'sh', '-c', command], EXEC_TIMEOUT_MS, signal)),
       };
     } catch (error) {
+      signal?.throwIfAborted();
       done = failureOf(error);
     }
     log.add(...done.lines, `exit ${done.exitCode}`);
@@ -158,7 +164,7 @@ export async function serveOn<T>(
   };
   try {
     const answers = answeringContainer(deps, network, name);
-    const ready = await untilAnswering({ ...deps, name, answers, network, exited: () => exited, log });
+    const ready = await untilAnswering({ ...deps, signal, name, answers, network, exited: () => exited, log });
     if (!ready.ok) {
       if (start.error) {
         throw await dockerFailure(dockerAnswers, `docker run ${deps.launch.image}`, start.error);
@@ -201,9 +207,10 @@ interface Waiting extends ServeDeps {
 async function asked(w: Waiting, address: string): Promise<string | null> {
   const url = baseOn(w.screens.url, address);
   try {
-    await w.sandbox.run(['exec', w.name, 'sh', '-c', PROBE, 'sh', url], PROBE_TIMEOUT_MS);
+    await w.sandbox.run(['exec', w.name, 'sh', '-c', PROBE, 'sh', url], PROBE_TIMEOUT_MS, w.signal);
     return null;
   } catch (error) {
+    w.signal?.throwIfAborted();
     const text = error instanceof Error ? error.message : String(error);
     return `${url}: ${lines(text).at(-1) ?? 'no answer'}`;
   }
@@ -217,7 +224,10 @@ async function untilAnswering(w: Waiting): Promise<{ ok: true; address: string }
   let last = 'the container had no address yet';
   for (;;) {
     tried += 1;
-    const address = await w.network.addressOf(w.answers).catch(() => null);
+    const address = await untilSignal(w.network.addressOf(w.answers), w.signal).catch(() => {
+      w.signal?.throwIfAborted();
+      return null;
+    });
     const failure = address === null ? null : await asked(w, address);
     if (address !== null && failure === null) {
       return { ok: true, address };
@@ -234,6 +244,6 @@ async function untilAnswering(w: Waiting): Promise<{ ok: true; address: string }
         log: `the app did not answer within ${wait} (asked ${tried} times, last: ${last}):\n${w.log.tail()}`,
       };
     }
-    await pause(PROBE_INTERVAL_MS);
+    await pause(PROBE_INTERVAL_MS, w.signal);
   }
 }

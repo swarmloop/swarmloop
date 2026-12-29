@@ -1,6 +1,6 @@
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { HostUnavailable } from '../../core/errors/swarmloop-error';
-import type { PipelineResult } from '../../core/errors/pipeline-result';
+import type { RunOutcome } from '../../core/errors/run-outcome';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -34,9 +34,9 @@ describe('RunReopen', () => {
     await storeRun(runs, run);
     await documents.putDocument(run, 'merge_request', ready);
     const started: string[] = [];
-    const start = (key: string): Promise<PipelineResult> => {
+    const start = (key: string): Promise<RunOutcome> => {
       started.push(key);
-      return Promise.resolve({ exitCode: 0, message: `${key} started` });
+      return Promise.resolve({ kind: 'started' });
     };
     const reopen = new RunReopen(runs, new MergeRequestDrafts(hosts, documents));
     return { db, runs, documents, reopen, start, started };
@@ -73,7 +73,7 @@ describe('RunReopen', () => {
       const run = (await runs.findRun(KEY))!;
       expect([run.status, run.currentStep]).toEqual(['waiting', 'plan-improve']);
       expect(storedState(run).reason).toMatchObject({ code: 'HOST_UNAVAILABLE', retryAt: '2026-01-01T00:05:00.000Z' });
-      expect(result.exitCode).toBe(1);
+      expect(result).toMatchObject({ kind: 'waits' });
       expect(started).toEqual([]);
     } finally {
       await db.close();

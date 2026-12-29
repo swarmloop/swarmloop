@@ -28,7 +28,7 @@ import { answered } from '../../steps/shared/questions/answers';
 import { giveBackAnswers } from '../../steps/shared/questions/answer-record';
 import { askPlanner, readPersonAnswer } from './question';
 import type { PlanReplyResult } from '../../agent-result/definitions/plan/reply';
-import { HeldTurn, pendingStops } from './stops/held-turn';
+import { HeldTurn, pendingStops, type Detach } from './stops/held-turn';
 
 /** One thing the planner is asked: a person's message now, other kinds later. */
 export interface PlannerTurn {
@@ -193,9 +193,9 @@ export class PlannerTurns implements OnModuleDestroy {
   /**
    * Acts on the oldest stop of a run this planner holds that is not in `declined`: the planner reads it and gives one action,
    * which is sent, or the run is passed on. True when the stop was acted on. Otherwise the stop stays pending, is added to
-   * `declined`, and the caller does not ask for it again in the same drive.
+   * `declined`, and the caller does not ask for it again in the same drive. A drive passes `detach`, so a replay of its own run is not awaited.
    */
-  async hold(key: string, declined: Set<string>): Promise<boolean> {
+  async hold(key: string, declined: Set<string>, ...detach: [Detach?]): Promise<boolean> {
     const pending = this.chat ? await pendingStops(this.chat, key) : [];
     const stop = pending.find((entry) => !declined.has(entry.key));
     if (!stop) return false;
@@ -211,7 +211,7 @@ export class PlannerTurns implements OnModuleDestroy {
     }
     // The turn ended before the act, so a resumed run's own planner pass can begin its turn.
     if (!reply) return false;
-    await this.held.act(key, stop, reply);
+    await this.held.act(key, stop, reply, ...detach);
     declined.delete(stop.key);
     return true;
   }

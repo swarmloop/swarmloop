@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { subtaskKey } from '../../core/errors/pipeline-result';
 import { phaseNames } from './run-input';
 import { RunEntity } from '../../history/entities';
@@ -92,18 +92,29 @@ export class RunSubtaskCommandsService {
     this.commands.demandStart(run.key, result);
   }
 
-  /** Stops the run of a skipped task, closes its questions and ends it for good. `done` keeps a restart from relaunching it. */
+  /**
+   * Interrupts the run of a skipped task, closes its questions and ends it for good. `done` keeps a restart from relaunching
+   * it. A Stop that overtook the skip refuses it: the task is not skipped, and nothing after this is done.
+   */
   private async close(child: RunEntity): Promise<void> {
-    await skipRun(
+    const skipped = await skipRun(
       { runs: this.runs, documents: this.documents, chat: this.chat },
-      (run) => this.subtasks.stop(run),
+      this.subtasks.skipping(),
       child,
       SKIPPED_NOTE,
     );
+    if (skipped === 'stopped') {
+      throw new ConflictException(
+        'The task was stopped while it was being skipped, so it is not skipped. Skip it again.',
+      );
+    }
   }
 
-  /** Marks a task skipped: its dependents treat it as merged. A running subtask of the task is stopped. */
-  async skipTask(key: string, taskId: string): Promise<RunRef> {
+  /**
+   * Marks a task skipped: its dependents treat it as merged. A running subtask of the task is stopped. The resume of
+   * the parent is keyed by the skip's command, so a skip that runs again resumes it once.
+   */
+  async skipTask(key: string, taskId: string, commandId: string): Promise<RunRef> {
     const parent = await requireRun(this.runs, key);
     if (this.runs.held(parent)) {
       throw runBusy(key, parent);
@@ -128,7 +139,7 @@ export class RunSubtaskCommandsService {
     const fresh = (await this.runs.findRun(key)) ?? parent;
     // An epic that waited on questions, read before the skip closed this part's, has its pass due as well.
     if (this.subtasks.passDue(fresh) || asksAtImplement(parent))
-      await this.subtasks.resumeParent(fresh, `skip-${taskId}-${fresh.revision}`);
+      await this.subtasks.resumeParent(fresh, `skip-${commandId}`);
     return { key, status: 'started' };
   }
 }

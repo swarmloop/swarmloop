@@ -71,7 +71,7 @@ describe('a person’s Stop holds', () => {
 
     const result = await flow.app.pipeline.stop(KEY, 'octocat');
 
-    expect(result.message).not.toContain('is still running');
+    expect(result).toEqual({ kind: 'stopped' });
     const stopped = (await runs().findRun(KEY))!;
     expect(stopped.status).toBe('stopped');
     expect(storedState(stopped).reason).toMatchObject({

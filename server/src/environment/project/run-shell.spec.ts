@@ -9,6 +9,7 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../../history/entities';
 import { WorkPeaks } from '../../history/visits/work-peaks';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
+import { StepStopped } from '../../agent/run/step-stopped';
 import { runShell, type ShellDeps } from './run-shell';
 
 const COMMAND = 'npm test';
@@ -194,6 +195,47 @@ describe('runShell', () => {
     const last = notes.at(-1) as { body: string };
     expect(last.body.split('\n')).toHaveLength(201);
     expect(last.body.endsWith('exit 0\n')).toBe(true);
+  });
+
+  it('keeps the unfinished line a halted check printed, removes its container, and writes nothing after the halt', async () => {
+    const w = world(0);
+    const file = checkOutputPath(w.root, 'r1', 'implement', 'attempt-1', 0);
+    const halt = new AbortController();
+    const reason = new StepStopped();
+    const child = Object.assign(new EventEmitter(), {
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      containerName: 'swarmloop-shell',
+    });
+    halt.signal.addEventListener('abort', () => child.emit('error', reason));
+    let spawned: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      spawned = resolve;
+    });
+    const remove = jest.fn().mockResolvedValue(undefined);
+    const spawn = jest.fn(() => {
+      child.stdout.write('half');
+      spawned();
+      return Promise.resolve(child);
+    });
+    const deps = {
+      ...w.deps,
+      signal: () => halt.signal,
+      sandbox: { ...w.deps.sandbox, spawn, remove },
+    } as unknown as ShellDeps;
+
+    const running = runShell(deps, w.input, w.launch, COMMAND, w.mount, 'checks', { index: 0, file });
+    await started;
+    await new Promise((next) => setImmediate(next));
+    halt.abort(reason);
+    await expect(running).rejects.toBe(reason);
+    child.stdout.write('late\n');
+    await new Promise((next) => setImmediate(next));
+
+    const text = readFileSync(file, 'utf8');
+    expect(text).toContain('half');
+    expect(text).not.toContain('late');
+    expect(remove).toHaveBeenCalledWith('swarmloop-shell');
   });
 
   describe('the kept needs', () => {

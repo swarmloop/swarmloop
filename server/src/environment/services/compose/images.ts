@@ -27,6 +27,8 @@ interface ServiceImageDeps {
   pathOf: (name: string) => Promise<string | null>;
   /** The names of the repositories of the run: a `use` entry builds in no other checkout of this server. */
   repositories: () => Promise<string[]>;
+  /** The run's halt: an abort ends a build with its reason, and no build starts after it. */
+  signal?: AbortSignal;
 }
 
 function reason(error: unknown): string {
@@ -159,6 +161,7 @@ async function builtImage(
     repo.commit,
     deps.keep,
     optionsOf(build, plan.platform, contexts),
+    deps.signal,
   );
 }
 

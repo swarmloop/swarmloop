@@ -3,6 +3,7 @@ import type { StoredCredentials } from '../../stored-credentials';
 import type { AppConfig } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import { request } from '../../http';
+import { haltSignal } from '../../../core/runtime/halt-scope';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { FetchFailed, isHostOutage, IssueNotFound, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { atlassianSite } from '../../atlassian-site';
@@ -114,6 +115,8 @@ export class JiraIssueTracker extends AbstractIssueTracker {
     try {
       response = await request(this.clock, url, headers);
     } catch (error) {
+      // A halt is not a missing issue: it is thrown as it is, so the links that follow it are not skipped.
+      haltSignal()?.throwIfAborted();
       throw isHostOutage(error) ? error : notFoundOr(key, null);
     }
     if (response.status < 200 || response.status >= 300) {

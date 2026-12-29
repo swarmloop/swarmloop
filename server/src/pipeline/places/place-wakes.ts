@@ -3,6 +3,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { inOperation } from '../../core/runtime/operation';
 import { passRegister, type RegisteredPass } from '../../core/runtime/pass-register';
+import { outsideHaltScope } from '../../core/runtime/halt-scope';
 import { RunRepository } from '../../history/runs/run.repository';
 import type { LiveChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
@@ -67,12 +68,15 @@ export class PlaceWakes implements OnModuleDestroy {
     }
   }
 
+  /** The sources a hand-out kept places for are woken outside the halt of the step whose call made the hand-out. */
   private woken({ handOutId, sources }: KeptPlaces): void {
-    for (const source of sources) {
-      const key = epicKeyOf(source);
-      if (key === null) this.keeper.backlogWake();
-      else void this.wake(key, `place-${key}-${handOutId}`).catch((error: unknown) => this.warn(source, error));
-    }
+    outsideHaltScope(() => {
+      for (const source of sources) {
+        const key = epicKeyOf(source);
+        if (key === null) this.keeper.backlogWake();
+        else void this.wake(key, `place-${key}-${handOutId}`).catch((error: unknown) => this.warn(source, error));
+      }
+    });
   }
 
   /** Wakes the pass of one epic, as an operation of its own, so that its queries never count to the hand-out. */

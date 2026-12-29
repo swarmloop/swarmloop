@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { isHostOutage } from '../../core/errors/swarmloop-error';
-import type { PipelineResult } from '../../core/errors/pipeline-result';
+import type { RunOutcome } from '../../core/errors/run-outcome';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { waitsOnMerge } from '../../contract/states/waits';
@@ -18,12 +18,13 @@ export class RunReopen {
   /**
    * Reopens a done run at plan-improve and starts the pipeline there through `start`. Its merge requests go back to
    * draft; a code host that does not answer makes the run wait for the next try. A run that is not done, and one that is merged, closed or removed, is left as it is.
+   * Returns null when the run is left as it is.
    */
-  async reopen(key: string, start: (key: string) => Promise<PipelineResult>): Promise<PipelineResult> {
+  async reopen(key: string, start: (key: string) => Promise<RunOutcome>): Promise<RunOutcome | null> {
     const run = await this.runs.findRun(key);
     const ready = run ? storedState(run) : null;
     if (!run || run.workspace === 'removed' || !ready || !waitsOnMerge(ready.state, ready.reason)) {
-      return { exitCode: 0, message: `${key} is left as it is` };
+      return null;
     }
     // The run leaves `done` first, so the revised plan is never left on a finished run.
     const reopened = await this.runs.release(run, { status: 'waiting', currentStep: 'plan-improve' });
@@ -37,7 +38,7 @@ export class RunReopen {
         reason: { code: ERROR_CODES.HOST_UNAVAILABLE, message: error.message, retryAt: error.retryAt },
         stepStartedAt: null,
       });
-      return { exitCode: 1, message: error.message };
+      return { kind: 'waits', for: error.message };
     }
     return start(key);
   }

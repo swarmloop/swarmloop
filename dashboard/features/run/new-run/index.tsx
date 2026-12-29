@@ -14,7 +14,9 @@ import { useFullScreenDialog } from '../../../lib/appearance/use-phone';
 import type { PhaseName } from '@contract/steps/steps';
 import { PHASES } from '@contract/steps/steps';
 import type { AttachmentRef } from '@contract/documents/attachments';
-import type { CreateRunBody, RemoteEntry } from '@contract/api';
+import type { CreateRunBody, ProjectsView, RemoteEntry } from '@contract/api';
+import { isTaken, type CommandTaken } from '@contract/commands/command';
+import { useTakenCommands } from '../../shell';
 import { PhasePicker } from './phase-picker';
 import { ProjectPicker } from './project-picker';
 import { useRemoteList } from './use-remote-list';
@@ -61,6 +63,8 @@ export function NewRunDialog({
   const [pickedProjects, setPickedProjects] = useState<string[]>(lockedProjects ?? []);
   const { remote, error: remoteError, reload, refresh } = useRemoteList(open);
   const [note, setNote] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const { ended } = useTakenCommands();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [keys, setKeys] = useState<string[]>([]);
@@ -119,6 +123,15 @@ export function NewRunDialog({
     };
   }, [open, prompt, runKey]);
 
+  /** An add-project the server took is at work: the next name waits for its end, which holds the projects and whether they are mounted. */
+  const settled = (answer: ProjectsView | CommandTaken): Promise<ProjectsView> => {
+    if (!isTaken(answer)) {
+      return Promise.resolve(answer);
+    }
+    setNotice('Adding the project is at work; this dialog shows its result.');
+    return ended<ProjectsView>(answer).finally(() => setNotice(null));
+  };
+
   const changeProjects = (value: string[]): void => {
     if (!frozenProjects) {
       setPickedProjects(value);
@@ -138,7 +151,7 @@ export function NewRunDialog({
     const base = kept.current;
     setBusy(true);
     setError(null);
-    void postProjects(key, base, added)
+    void postProjects(key, base, added, settled)
       .then((posted) => {
         if (posted.note) {
           setNote(posted.note);
@@ -230,6 +243,7 @@ export function NewRunDialog({
           onCreated={created}
         />
         {note ? <Typography variant="body2">{note}</Typography> : null}
+        {notice ? <Typography variant="body2">{notice}</Typography> : null}
         {error ? (
           <Typography color="error" variant="body2">
             {error}
@@ -248,13 +262,14 @@ async function postProjects(
   runKey: string,
   base: readonly string[],
   names: readonly string[],
+  settled: (answer: ProjectsView | CommandTaken) => Promise<ProjectsView>,
 ): Promise<{ projects: string[]; note: string | null; error: string | null; told: string[] | null }> {
   let projects = [...base];
   const notes: string[] = [];
   let told: string[] | null = null;
   for (const name of names) {
     try {
-      const body = await setRunProjects(runKey, name);
+      const body = await settled(await setRunProjects(runKey, name));
       projects = mergeNames(projects, body.projects);
       told = body.projects;
       notes.push(body.applied ? `${name} is mounted.` : `${name} will be mounted on the next step.`);

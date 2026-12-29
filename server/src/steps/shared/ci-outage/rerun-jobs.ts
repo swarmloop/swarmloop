@@ -1,4 +1,5 @@
 import { isHostOutage } from '../../../core/errors/swarmloop-error';
+import { haltSignal } from '../../../core/runtime/halt-scope';
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 
 /** A run the host can re-run: the project it belongs to and its id on the host. */
@@ -27,6 +28,7 @@ export async function rerunJobs(
       const { attempt } = await host.rerunFailedJobs(item.project, item.id);
       started.push({ project: item.project, id: item.id, attempt });
     } catch (error) {
+      haltSignal()?.throwIfAborted();
       if (isHostOutage(error)) {
         throw error;
       }

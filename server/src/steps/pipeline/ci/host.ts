@@ -1,6 +1,7 @@
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 import { isHostOutage } from '../../../core/errors/swarmloop-error';
 import { checkTrace, appChecks, runRows, type Failure, type RunRow, type Seen } from '../report/report';
+import { haltSignal } from '../../../core/runtime/halt-scope';
 
 /** The runs of a red pipeline that the host can still act on. */
 export function finishedRuns(seen: Seen[]): RunRow[] {
@@ -15,6 +16,7 @@ export async function readNotes(host: CodeHost, runs: RunRow[]): Promise<string>
       const read = await host.readRunNotes(item.project, item.id);
       notes.push(read.notes);
     } catch {
+      haltSignal()?.throwIfAborted();
       // A read that fails adds nothing.
     }
   }
@@ -34,6 +36,7 @@ export async function readFailures(seen: Seen[], host: CodeHost, counted: string
         const trace = await host.readJobTrace(item.project, item.job.id);
         return { item, trace: trace.trace };
       } catch (error) {
+        haltSignal()?.throwIfAborted();
         if (isHostOutage(error)) {
           throw error;
         }

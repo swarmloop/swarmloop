@@ -25,6 +25,9 @@ export class DocumentRepository {
    * Stores a document; `by` is who wrote it, kept in the document's author field, none for a document with no author.
    * `within` runs in the transaction that saves the row, after the save, so what it writes stands or falls with the
    * document. It does not run when the body is the latest one, as nothing is written then.
+   * With a `file` (the id of the command that wrote it, kept in the row's path) the document is the latest one when
+   * the latest row of its kind has that path, whatever its body: a repeated command writes nothing, and a new command
+   * writes its row even when the body is the same.
    */
   async putDocument(
     run: RunEntity,
@@ -32,15 +35,16 @@ export class DocumentRepository {
     body: string,
     by = '',
     within?: (manager: EntityManager) => Promise<void>,
+    file = '',
   ): Promise<void> {
     const latest = await this.documents.findOne({
       where: { runId: run.id, kind },
       order: { id: 'DESC' },
     });
-    if (latest?.body === body) {
+    if (file ? latest?.path === file : latest?.body === body) {
       return;
     }
-    const row = this.newRow(run, kind, body, by);
+    const row = this.newRow(run, kind, body, by, file);
     if (within || this.rules.kinds.includes(kind)) {
       await transaction(this.dataSource, async (manager) => {
         await manager.getRepository(DocumentEntity).save(row);
@@ -53,14 +57,14 @@ export class DocumentRepository {
     this.live?.changed({ kind: 'document', key: run.key, document: kind, id: row.id });
   }
 
-  private newRow(run: RunEntity, kind: string, body: string, by: string): DocumentEntity {
+  private newRow(run: RunEntity, kind: string, body: string, by: string, file = ''): DocumentEntity {
     return this.documents.create({
       runId: run.id,
       stepStatId: 0,
       kind,
       attempt: 0,
       body,
-      path: '',
+      path: file,
       author: by || null,
       stamp: null,
       createdAt: this.clock.iso(),

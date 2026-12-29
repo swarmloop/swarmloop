@@ -1,5 +1,6 @@
 import type { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { haltReason } from '../../core/errors/halted-runs';
 
 /** What feeding a tar needs of a docker child: SandboxService.spawnDocker's child has all of it. */
 export interface TarChild {
@@ -23,13 +24,15 @@ export class TarFeedTimeout extends Error {}
 /**
  * Feeds a tar stream to the stdin of a docker child and waits for it to end. At `limitMs` the child is killed and
  * `stop` runs (it removes what the child left), and the call rejects with TarFeedTimeout, so a child that never ends
- * never hangs its caller. A child that cannot start rejects with its own error.
+ * never hangs its caller. An abort of `signal` (the run's halt) does the same and rejects with the halt's reason.
+ * A child that cannot start rejects with its own error.
  */
 export function feedTar(
   child: TarChild,
   tar: Readable,
   limitMs: number,
   stop: () => Promise<unknown>,
+  signal?: AbortSignal,
 ): Promise<TarFed> {
   const { stdin } = child;
   if (!stdin) {
@@ -45,21 +48,36 @@ export function feedTar(
   );
   return new Promise<TarFed>((resolve, reject) => {
     let stopped = false;
-    const timer = setTimeout(() => {
-      stopped = true;
-      child.kill();
-      const timedOut = new TarFeedTimeout();
-      stop().then(
-        () => reject(timedOut),
-        () => reject(timedOut),
-      );
-    }, limitMs);
-    child.once('error', (error) => {
+    const settle = (): void => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const halt = (reason: Error): void => {
+      stopped = true;
+      settle();
+      child.kill();
+      stop().then(
+        () => reject(reason),
+        () => reject(reason),
+      );
+    };
+    const onAbort = (): void => {
+      if (signal) halt(haltReason(signal));
+    };
+    const timer = setTimeout(() => halt(new TarFeedTimeout()), limitMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) {
+      onAbort();
+    }
+    child.once('error', (error) => {
+      if (stopped) {
+        return;
+      }
+      settle();
       reject(error);
     });
     child.once('close', (code) => {
-      clearTimeout(timer);
+      settle();
       if (stopped) {
         return;
       }
