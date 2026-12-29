@@ -18,6 +18,9 @@ const serverEnv = { ...env, SWARMLOOP_API_URL: 'http://127.0.0.1:3922' };
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.browser.test.ts',
+  // The tests of one file run across the workers too, so a long file (run-states) is not one serial tail. No test waits
+  // on another: the fixture API's one shared write is keyed by a random backlog name.
+  fullyParallel: true,
   // A failing test keeps its trace (without the screencast filmstrip, which costs the browser CPU) and its screenshot under
   // test-results/ (the default outputDir, which the browser check keeps); a passing one keeps neither.
   use: {
