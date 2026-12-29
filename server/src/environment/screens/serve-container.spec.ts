@@ -2,6 +2,8 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { delay } from '../../core/runtime/delay';
+import { settleAfterHalt } from '../../testing/halt-clock.spec-helpers';
 import { envArgs } from '../../sandbox/launch/guard';
 import { serveOn } from './serve-container';
 import { BUILD, NAME, setupServing as setup, type ServingOptions } from './serve-container.spec-helpers';
@@ -298,5 +300,47 @@ describe('serveOn', () => {
     expect(events).toEqual(['kill', 'closed']);
     const file = join(root, 'data', 'runs', 'r1', 'logs', 'checks-screens-1-log.txt');
     expect(readFileSync(file, 'utf8')).toContain(`docker kill ${NAME} failed: no such container`);
+  });
+
+  describe('a halt of the run', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('ends the screens build with the halt reason, removes its container and never starts the app', async () => {
+      const { deps, network, sandbox, buildStarted, launches } = setup({
+        build: { output: 'building', code: 0, hangs: true },
+      });
+      const halt = new AbortController();
+      const reason = new Error('halted');
+      const use = jest.fn();
+      const pending = serveOn(network, { ...deps, signal: halt.signal }, use);
+      await buildStarted;
+      const { value } = await settleAfterHalt(halt, reason, pending);
+      expect(value).toBe(reason);
+      expect(use).not.toHaveBeenCalled();
+      expect(sandbox.remove).toHaveBeenCalledWith('swarmloop-r1-checks-0');
+      expect(launches.map((launch) => launch.project?.shell)).toEqual([BUILD]);
+    });
+
+    it('ends a wait for an app that never answers with the halt reason, and kills the serve container', async () => {
+      const { deps, network, sandbox } = setup({ failures: Infinity });
+      let waiting = () => undefined as void;
+      const pausing = new Promise<void>((resolve) => {
+        waiting = resolve;
+      });
+      const halt = new AbortController();
+      const reason = new Error('halted');
+      const use = jest.fn();
+      const pause = (ms: number, signal?: AbortSignal) => {
+        waiting();
+        return delay(ms, signal);
+      };
+      const pending = serveOn(network, { ...deps, signal: halt.signal, pause }, use);
+      await pausing;
+      const { value } = await settleAfterHalt(halt, reason, pending);
+      expect(value).toBe(reason);
+      expect(use).not.toHaveBeenCalled();
+      expect(sandbox.kill).toHaveBeenCalledWith(NAME);
+    });
   });
 });

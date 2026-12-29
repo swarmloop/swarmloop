@@ -11,6 +11,7 @@ import { codeHostAdapter, codeHostAdapters } from '../../integrations/code-host/
 import { codeHostLabel } from '../../integrations/code-host/rules';
 import type { Endpoints, Grant, ProviderName } from '../../integrations/code-host/login/provider';
 import { SecretBox } from '../tokens/secret-box';
+import { outsideHaltScope, untilScopeHalted } from '../../core/runtime/halt-scope';
 
 /** A token is refreshed this long before it ends. */
 const REFRESH_AHEAD_MS = 5 * 60 * 1000;
@@ -196,13 +197,14 @@ export class ConnectionsService {
   }
 
   private refresh(row: ConnectionEntity): Promise<string> {
+    // The token refresh is shared by every caller and ends for all of them, so a halt only ends the caller's wait.
     const running = this.refreshing.get(row.id);
     if (running) {
-      return running;
+      return untilScopeHalted(running);
     }
-    const started = this.refreshNow(row).finally(() => this.refreshing.delete(row.id));
+    const started = outsideHaltScope(() => this.refreshNow(row)).finally(() => this.refreshing.delete(row.id));
     this.refreshing.set(row.id, started);
-    return started;
+    return untilScopeHalted(started);
   }
 
   private async refreshNow(row: ConnectionEntity): Promise<string> {

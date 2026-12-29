@@ -21,16 +21,18 @@ function wholeRuns(rows: RunSummary[], query: RunsQuery = { part: 'active', q: '
   return { query, rows: { items: runs }, page: { view: page } };
 }
 
-function Probe() {
-  const { runs, error, connected, removeRun } = useRuns();
+function Probe({ onRemoved = () => undefined }: { onRemoved?: () => void }) {
+  const { runs, error, connected, removeRun, removeNotice, removeError } = useRuns();
   return (
     <div>
       <p>{connected ? 'live' : 'offline'}</p>
       {error ? <p>{error}</p> : null}
+      {removeNotice ? <p>{removeNotice}</p> : null}
+      {removeError ? <p role="alert">{removeError}</p> : null}
       {runs.map((run) => (
         <div key={run.key}>
           <p>{run.name}</p>
-          <button type="button" onClick={() => void removeRun(run.key)}>
+          <button type="button" onClick={() => void removeRun(run.key, onRemoved)}>
             Remove {run.name}
           </button>
         </div>
@@ -38,6 +40,9 @@ function Probe() {
     </div>
   );
 }
+
+/** The answer of a remove that ended before the wait: the row's key with its receipt. */
+const removed = { key: 'run-1', commandId: 'c-1', revision: 1, state: 'working' } as const;
 
 describe('useRuns', () => {
   it('shows the runs from GET /runs on mount', async () => {
@@ -122,7 +127,7 @@ describe('useRuns', () => {
   it('sends DELETE for a removed run and drops its row', async () => {
     const user = userEvent.setup({ delay: null });
     vi.mocked(listRuns).mockResolvedValue(runsPage([runSummary()], { part: 'active' }));
-    vi.mocked(removeRun).mockResolvedValue({ key: 'run-1' });
+    vi.mocked(removeRun).mockResolvedValue(removed);
     render(<Probe />, { wrapper: LiveBridgeProvider });
     await user.click(await screen.findByRole('button', { name: 'Remove Run one' }));
 
@@ -136,7 +141,7 @@ describe('useRuns', () => {
     vi.mocked(listRuns).mockResolvedValue(runsPage([runSummary()], { part: 'active' }));
     vi.mocked(removeRun).mockReturnValue(
       new Promise((resolve) => {
-        finish = () => resolve({ key: 'run-1' });
+        finish = () => resolve(removed);
       }),
     );
     render(<Probe />, { wrapper: LiveBridgeProvider });
@@ -454,5 +459,91 @@ describe('useRuns on a text search that matches an epic through a subtask', () =
 
     expect(screen.getByText('Checkout renamed')).toBeInTheDocument();
     expect(listRuns).not.toHaveBeenCalled();
+  });
+
+  it('keeps a taken remove in the list, with a notice, until its end', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onRemoved = vi.fn();
+    vi.mocked(listRuns).mockResolvedValue(runsPage([runSummary()], { part: 'active' }));
+    vi.mocked(removeRun).mockResolvedValue({ taken: true, key: 'run-1', commandId: 'c-1', revision: 1, state: 'working' });
+    render(<Probe onRemoved={onRemoved} />, { wrapper: LiveBridgeProvider });
+    await user.click(await screen.findByRole('button', { name: 'Remove Run one' }));
+
+    expect(await screen.findByText('Removing run-1 is at work; the list keeps it until the removal ends.')).toBeInTheDocument();
+    expect(screen.getByText('Run one')).toBeInTheDocument();
+    expect(onRemoved).not.toHaveBeenCalled();
+  });
+
+  it('drops a taken remove and leaves its page when its command ends well', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onRemoved = vi.fn();
+    vi.mocked(listRuns).mockResolvedValue(runsPage([runSummary()], { part: 'active' }));
+    vi.mocked(removeRun).mockResolvedValue({ taken: true, key: 'run-1', commandId: 'c-1', revision: 1, state: 'working' });
+    render(<Probe onRemoved={onRemoved} />, { wrapper: LiveBridgeProvider });
+    await user.click(await screen.findByRole('button', { name: 'Remove Run one' }));
+    await screen.findByText(/is at work/);
+
+    act(() => receive('command', { commandId: 'c-1', part: { view: { commandId: 'c-1', type: 'remove', state: 'succeeded', value: null, error: null } } }));
+
+    await waitFor(() => expect(screen.queryByText('Run one')).not.toBeInTheDocument());
+    expect(onRemoved).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends each of two taken removes on its own end, and keeps the notice while either is at work', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onRemoved = vi.fn();
+    const second = { ...runSummary(), key: 'run-2', name: 'Run two' };
+    vi.mocked(listRuns).mockResolvedValue(runsPage([runSummary(), second], { part: 'active' }));
+    vi.mocked(removeRun)
+      .mockResolvedValueOnce({ taken: true, key: 'run-1', commandId: 'c-1', revision: 1, state: 'working' })
+      .mockResolvedValueOnce({ taken: true, key: 'run-2', commandId: 'c-2', revision: 1, state: 'working' });
+    render(<Probe onRemoved={onRemoved} />, { wrapper: LiveBridgeProvider });
+    await user.click(await screen.findByRole('button', { name: 'Remove Run one' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove Run two' }));
+    await screen.findByText(/Removing run-2 is at work/);
+
+    act(() => receive('command', { commandId: 'c-2', part: { view: { commandId: 'c-2', type: 'remove', state: 'succeeded', value: null, error: null } } }));
+
+    await waitFor(() => expect(screen.queryByText('Run two')).not.toBeInTheDocument());
+    expect(screen.getByText(/Removing run-1 is at work/)).toBeInTheDocument();
+    expect(screen.queryByText(/Removing run-2/)).not.toBeInTheDocument();
+
+    act(() => receive('command', { commandId: 'c-1', part: { view: { commandId: 'c-1', type: 'remove', state: 'succeeded', value: null, error: null } } }));
+
+    await waitFor(() => expect(screen.queryByText(/is at work/)).not.toBeInTheDocument());
+    expect(onRemoved).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a taken remove in the list and shows its error when the removal fails', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onRemoved = vi.fn();
+    vi.mocked(listRuns).mockResolvedValue(runsPage([runSummary()], { part: 'active' }));
+    vi.mocked(removeRun).mockResolvedValue({ taken: true, key: 'run-1', commandId: 'c-1', revision: 1, state: 'working' });
+    render(<Probe onRemoved={onRemoved} />, { wrapper: LiveBridgeProvider });
+    await user.click(await screen.findByRole('button', { name: 'Remove Run one' }));
+    await screen.findByText(/is at work/);
+
+    act(() => receive('command', { commandId: 'c-1', part: { view: { commandId: 'c-1', type: 'remove', state: 'failed', value: null, error: { message: 'a folder is busy' } } } }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Removing run-1 failed: a folder is busy');
+    expect(screen.getByText('Run one')).toBeInTheDocument();
+    expect(onRemoved).not.toHaveBeenCalled();
+  });
+
+  it('clears the error of an earlier taken remove when a new remove is sent', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(listRuns).mockResolvedValue(runsPage([runSummary()], { part: 'active' }));
+    vi.mocked(removeRun)
+      .mockResolvedValueOnce({ taken: true, key: 'run-1', commandId: 'c-1', revision: 1, state: 'working' })
+      .mockReturnValueOnce(new Promise(() => undefined));
+    render(<Probe onRemoved={vi.fn()} />, { wrapper: LiveBridgeProvider });
+    await user.click(await screen.findByRole('button', { name: 'Remove Run one' }));
+    await screen.findByText(/is at work/);
+    act(() => receive('command', { commandId: 'c-1', part: { view: { commandId: 'c-1', type: 'remove', state: 'failed', value: null, error: { message: 'a folder is busy' } } } }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Removing run-1 failed: a folder is busy');
+
+    await user.click(screen.getByRole('button', { name: 'Remove Run one' }));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

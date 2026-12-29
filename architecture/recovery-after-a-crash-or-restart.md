@@ -13,7 +13,9 @@ Rule 12.
   - ends every container a stopped server left, of an agent, a check or a setup alike, even when the result of its attempt was stored;
   - settles the cut visit from what the log holds for it, and relaunches the step at once, in its stored chat when it has an agent;
   - finishes a rebase from its journal;
-  - settles the command;
+  - runs again a command a stopped server left executing when it is a Stop, a Remove, a Rebase, a Replay, a Skip or a Resume, each under its own command id;
+  - settles a Replay, a Skip or a Resume that a Stop of its run was created after as failed with `overtaken by a Stop`, so it runs no more and the run stays stopped;
+  - settles any other command as before, failed with `server restarted`, or confirmed when its run is done;
   - starts again a step whose agent a stopping signal ended (SIGTERM, SIGKILL or SIGHUP, which a restart or a stopped container sends), as a cut step does after a crash;
   - keeps a step ended by its own time limit at that limit, so it is not a cut step;
   - leaves a step whose agent crashed by another signal (SIGSEGV, SIGABRT) to fail as ended by that signal, which its planner holds.

@@ -7,6 +7,7 @@ import {
   createRun,
   listProjects,
   listRemote,
+  setRunProjects,
   ticketKeys,
   uploadFile,
 } from '../../../lib/endpoints/endpoints';
@@ -301,5 +302,64 @@ describe('NewRunDialog at 1280 px', () => {
     const start = screen.getByRole('button', { name: 'Start' });
     expect(start.closest('.MuiDialogContent-root')).not.toBeNull();
     expect(start.closest('.MuiDialogActions-root')).toBeNull();
+  });
+});
+
+describe('NewRunDialog with a command the server took', () => {
+  it('opens the run by its key when the create is taken', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onCreated = vi.fn();
+    vi.mocked(createRun).mockResolvedValue({
+      taken: true,
+      key: 'run-9',
+      commandId: 'c-1',
+      revision: 1,
+      state: 'working',
+    });
+    render(<NewRunDialog open onClose={vi.fn()} onCreated={onCreated} />);
+    await pastePrompt(user, 'Ship it');
+    await pickProject(user, 'swarmloop');
+
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('run-9'));
+  });
+
+  it('waits for a taken add-project to end, then shows whether the project is mounted and the projects of its end', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onProjects = vi.fn();
+    vi.mocked(setRunProjects).mockResolvedValue({
+      taken: true,
+      key: 'run-1',
+      commandId: 'c-1',
+      revision: 1,
+      state: 'working',
+    });
+    render(
+      <NewRunDialog open onClose={vi.fn()} runKey="run-1" lockedProjects={['swarmloop']} onProjects={onProjects} />,
+    );
+
+    await pickProject(user, 'docs');
+
+    expect(await screen.findByText('Adding the project is at work; this dialog shows its result.')).toBeInTheDocument();
+    expect(onProjects).not.toHaveBeenCalled();
+    act(() =>
+      receive('command', {
+        commandId: 'c-1',
+        part: {
+          view: {
+            commandId: 'c-1',
+            type: 'projects',
+            state: 'succeeded',
+            value: { projects: ['swarmloop', 'docs'], applied: false },
+            error: null,
+          },
+        },
+      }),
+    );
+
+    expect(await screen.findByText('docs will be mounted on the next step.')).toBeInTheDocument();
+    expect(screen.queryByText(/is at work/)).not.toBeInTheDocument();
+    expect(onProjects).toHaveBeenCalledWith(['swarmloop', 'docs']);
   });
 });

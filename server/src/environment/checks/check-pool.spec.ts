@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { flushPromises } from '../../core/runtime/background-work.spec-helpers';
+import { runInHaltScope } from '../../core/runtime/halt-scope';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { SERVER_PAUSE_NOTE } from '../../contract/states/server-pause';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
@@ -391,6 +393,35 @@ describe('CheckPool', () => {
       await finished;
       expect(spawned.map((launch) => launch.project?.shell)).toEqual(['npx report', 'npm test', 'npx report other']);
       expect(repo.rows.map((row) => row.status)).toEqual(['passed', 'passed', 'passed']);
+    });
+
+    it('a halt ends a check that waits for a folder another run holds, and the line takes it out', async () => {
+      let holderStarted = () => undefined as void;
+      const started = new Promise<void>((resolve) => (holderStarted = resolve));
+      let release = () => undefined as void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const { pool, inputOf, repoOf, spawned } = setup({
+        exits: () => 0,
+        limit: { value: 2 },
+        holdClose: (launch) => {
+          if (launch.project?.shell !== 'npx report') return undefined;
+          holderStarted();
+          return held;
+        },
+      });
+      const holder = pool.runAll(inputOf('r2'), 'a2', [repoOf(['npx report'], [report])]);
+      await started;
+      const halt = new AbortController();
+      const waiting = runInHaltScope(halt.signal, () =>
+        pool.runAll(inputOf('r1'), 'a1', [repoOf(['npx report'], [report])]),
+      );
+      await flushPromises();
+      halt.abort(new Error('halted'));
+      pool.stopWaiting('r1');
+      await expect(waiting).rejects.toBeInstanceOf(ChecksStopped);
+      release();
+      await holder;
+      expect(spawned.map((launch) => launch.project?.shell)).toEqual(['npx report']);
     });
   });
 

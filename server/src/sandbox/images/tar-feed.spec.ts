@@ -59,6 +59,35 @@ describe('feedTar', () => {
     }
   });
 
+  it('kills a child that never closes when the halt aborts, runs stop and rejects with the halt reason', async () => {
+    const child = new FakeChild();
+    const halt = new AbortController();
+    const reason = new Error('the run is stopped');
+    let stopped = false;
+    const fed = feedTar(
+      child,
+      new Readable({ read() {} }),
+      60_000,
+      () => Promise.resolve((stopped = true)),
+      halt.signal,
+    );
+    halt.abort(reason);
+    await expect(fed).rejects.toBe(reason);
+    expect(child.killed).toBe(1);
+    expect(stopped).toBe(true);
+  });
+
+  it('rejects at once with the halt reason when the signal has already aborted', async () => {
+    const child = new FakeChild();
+    const reason = new Error('the run is stopped');
+    const halt = new AbortController();
+    halt.abort(reason);
+    await expect(
+      feedTar(child, new Readable({ read() {} }), 60_000, () => Promise.resolve(), halt.signal),
+    ).rejects.toBe(reason);
+    expect(child.killed).toBe(1);
+  });
+
   it('rejects with the error of a child that cannot start', async () => {
     const child = new FakeChild();
     const fed = feedTar(child, Readable.from([]), 1000, () => Promise.resolve());

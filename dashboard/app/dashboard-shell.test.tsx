@@ -57,7 +57,7 @@ beforeEach(() => {
   vi.mocked(listBacklogs).mockResolvedValue([]);
   vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
   vi.mocked(listRuns).mockImplementation(listRunsFrom([runSummary()]));
-  vi.mocked(removeRun).mockResolvedValue({ key: 'run-1' });
+  vi.mocked(removeRun).mockResolvedValue({ key: 'run-1', commandId: 'c-1', revision: 1, state: 'working' });
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });
   vi.mocked(listRemote).mockResolvedValue({
     repositories: [],

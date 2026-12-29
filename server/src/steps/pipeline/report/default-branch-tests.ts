@@ -13,6 +13,7 @@ import { withWorktree } from '../../../git/worktree-lock';
 import { isHostOutage } from '../../../core/errors/swarmloop-error';
 import { automaticRebase } from '../../shared/base-moves/automatic-rebase';
 import { originProject, type Failure } from './report';
+import { haltSignal } from '../../../core/runtime/halt-scope';
 
 export interface DefaultBranchDeps {
   runs: RunRepository;
@@ -157,6 +158,7 @@ async function fetchDefaultSafely(
   try {
     return await fetchDefault(deps, run, cwd, repo);
   } catch (error) {
+    haltSignal()?.throwIfAborted();
     if (isHostOutage(error)) throw error;
     return null;
   }

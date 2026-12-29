@@ -29,12 +29,16 @@ interface ErrorEnd {
 }
 
 /**
- * The reason of a run whose step ended stopped. A Stop that already stored its reason keeps it, with who stopped the
- * run and the words that say so; a stop with none stored says what the step saw.
+ * The reason of a run whose step ended stopped: the Stop's record, with who stopped the run and the words that say so.
+ * Only a Stop stores stopped, so the caller passes a record that a Stop wrote.
  */
-export function stoppedEndReason(stored: StateReason | null, text: string): StateReason {
-  if (stored?.code !== REASON.stopped) return { code: REASON.stopped, message: text };
-  return { ...stored, message: stoppedWords(stored.by) };
+export function stoppedEndReason(stop: StateReason): StateReason {
+  return { ...stop, message: stoppedWords(stop.by) };
+}
+
+/** The reason a Stop stores: who stopped the run, a person's login or a planner, is kept when it is known. */
+export function stoppedReason(by?: string): StateReason {
+  return { code: REASON.stopped, message: stoppedWords(by), ...(by ? { by } : {}) };
 }
 
 /** The wait of a docker that does not answer: its code, text and next try. `words` say what did not answer when it was something that docker runs. */

@@ -18,7 +18,7 @@ const ANSWERS = { answers: [{ kind: 'question', id: 'which limit', body: 'three'
 async function waiting(inFlight: boolean) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-run-answers-'));
   const pipeline = {
-    startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-1 started' }),
+    startDetached: jest.fn().mockResolvedValue({ kind: 'started' }),
     claimed: () => inFlight,
   };
   const app = await seededBoot(root, pipeline);

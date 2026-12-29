@@ -20,11 +20,18 @@ function controllerWith(runs: object = {}, commands: object = {}, settings: obje
   );
 }
 
-/** A command service whose handler answered with `value` for the run at revision 4. */
-function answering(value: object): { submit: jest.Mock } {
+/** A command service whose command ends with `outcome`, at revision 4 of the run. */
+function acceptingWith(outcome: Promise<unknown>): { accept: jest.Mock; outcome: jest.Mock; receiptOf: jest.Mock } {
   return {
-    submit: jest.fn().mockResolvedValue({ value, receipt: { commandId: 'c-1', revision: 4, state: 'idle' } }),
+    accept: jest.fn().mockResolvedValue({ command: { id: 'c-1' }, run: {}, replayed: false }),
+    outcome: jest.fn().mockReturnValue(outcome),
+    receiptOf: jest.fn().mockResolvedValue({ commandId: 'c-1', revision: 4, state: 'idle' }),
   };
+}
+
+/** A command service whose handler answered with `value` for the run at revision 4. */
+function answering(value: object): ReturnType<typeof acceptingWith> {
+  return acceptingWith(Promise.resolve(value));
 }
 
 describe('httpStatus', () => {
@@ -35,6 +42,10 @@ describe('httpStatus', () => {
   it('answers a done or stopped run with 200', () => {
     expect(httpStatus({ key: 'proj-1', status: 'done' })).toBe(200);
     expect(httpStatus({ key: 'proj-1', status: 'stopped' })).toBe(200);
+  });
+
+  it('answers a taken command with 202', () => {
+    expect(httpStatus({ taken: true, key: 'proj-1', commandId: 'c-1', revision: 4, state: 'working' })).toBe(202);
   });
 });
 
@@ -148,10 +159,12 @@ describe('RunsController', () => {
       'octocat',
     );
     expect(result).toEqual({ key: 'proj-1', status: 'started', commandId: 'c-1', revision: 4, state: 'idle' });
-    expect(commands.submit).toHaveBeenCalledWith('start', 'proj-1', expect.any(Object), {
+    // The actor is passed so that the command's end reaches the person who created the run.
+    expect(commands.accept).toHaveBeenCalledWith('start', 'proj-1', expect.any(Object), {
       idempotencyKey: undefined,
       expectedRevision: undefined,
       create: { targetPath: null, startedBy: 'octocat', agents: null },
+      actor: 'octocat',
     });
     expect(response.status).toHaveBeenCalledWith(202);
   });
@@ -160,16 +173,21 @@ describe('RunsController', () => {
     const commands = answering({ key: 'proj-9', status: 'stopped' });
     const response = { status: jest.fn() };
     const result = await controllerWith({}, commands).stop('proj-9', response, 'octocat');
-    expect(commands.submit).toHaveBeenCalledWith('stop', 'proj-9', {}, expect.objectContaining({ actor: 'octocat' }));
+    expect(commands.accept).toHaveBeenCalledWith('stop', 'proj-9', {}, expect.objectContaining({ actor: 'octocat' }));
     expect(result).toEqual({ key: 'proj-9', status: 'stopped', commandId: 'c-1', revision: 4, state: 'idle' });
     expect(response.status).toHaveBeenCalledWith(200);
   });
 
   it('sends Skip task through the command door with the task id', async () => {
     const commands = answering({ key: 'proj-9', status: 'started' });
-    const result = await controllerWith({}, commands).skipTask('proj-9', { taskId: 'column', expectedRevision: 4 });
+    const response = { status: jest.fn() };
+    const result = await controllerWith({}, commands).skipTask(
+      'proj-9',
+      { taskId: 'column', expectedRevision: 4 },
+      response,
+    );
     expect(result).toEqual({ key: 'proj-9', status: 'started', commandId: 'c-1', revision: 4, state: 'idle' });
-    expect(commands.submit).toHaveBeenCalledWith(
+    expect(commands.accept).toHaveBeenCalledWith(
       'skip',
       'proj-9',
       { taskId: 'column' },
@@ -178,6 +196,7 @@ describe('RunsController', () => {
         expectedRevision: 4,
       },
     );
+    expect(response.status).not.toHaveBeenCalled();
   });
 
   it('sets 200 when a rebase finds the run done', async () => {
@@ -190,8 +209,8 @@ describe('RunsController', () => {
 
   it('passes the signed-in person to the command of an answer', async () => {
     const commands = answering({ key: 'proj-4' });
-    await controllerWith({}, commands).answers('proj-4', { answers: [] }, undefined, 'ann');
-    expect(commands.submit).toHaveBeenCalledWith(
+    await controllerWith({}, commands).answers('proj-4', { answers: [] }, { status: jest.fn() }, undefined, 'ann');
+    expect(commands.accept).toHaveBeenCalledWith(
       'answer',
       'proj-4',
       { answers: [], source: 'person' },
@@ -204,12 +223,32 @@ describe('RunsController', () => {
     const response = { status: jest.fn() };
     const result = await controllerWith({}, commands).resume('proj-3', { prompt: 'go' }, response);
     expect(result).toEqual({ key: 'proj-3', status: 'started', commandId: 'c-1', revision: 4, state: 'idle' });
-    expect(commands.submit).toHaveBeenCalledWith(
+    expect(commands.accept).toHaveBeenCalledWith(
       'resume',
       'proj-3',
       { prompt: 'go', by: 'person' },
       expect.any(Object),
     );
+  });
+
+  it('passes the signed-in person to the command of a Remove', async () => {
+    const commands = answering({ key: 'proj-5' });
+    await controllerWith({}, commands).remove('proj-5', { status: jest.fn() }, undefined, undefined, 'ann');
+    expect(commands.accept).toHaveBeenCalledWith('remove', 'proj-5', {}, expect.objectContaining({ actor: 'ann' }));
+  });
+});
+
+describe('a command still at work', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('answers 202 taken with its id after 8 s', async () => {
+    const commands = acceptingWith(new Promise(() => undefined));
+    const response = { status: jest.fn() };
+    const answer = controllerWith({}, commands).stop('proj-9', response, 'octocat');
+    await jest.advanceTimersByTimeAsync(8_000);
+    expect(await answer).toEqual({ taken: true, key: 'proj-9', commandId: 'c-1', revision: 4, state: 'idle' });
+    expect(response.status).toHaveBeenCalledWith(202);
   });
 });
 

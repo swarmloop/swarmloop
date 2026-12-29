@@ -21,11 +21,15 @@ import { barrier } from '../../core/runtime/barrier';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error';
+import { ServerClosing } from '../../core/errors/server-closing';
 import { RunStop } from '../../agent/run/stop';
 import { CommandOutcomes } from './command-outcomes';
+import { CommandRecovery } from './recovery';
 import { commandView } from './command-view';
 import { LiveHub } from '../../live/live.hub';
 import { RunMoves } from '../../steps/shared/base-moves/run-moves';
+import { outsideHaltScope } from '../../core/runtime/halt-scope';
+import { startByOf } from './resume-sender';
 
 interface CommandContext {
   commandId: string;
@@ -66,6 +70,7 @@ export class CommandService {
   private readonly work = backgroundWork.owner('CommandService');
   private readonly scheduled = new Set<string>();
   private readonly outcomes: CommandOutcomes;
+  private readonly recovery: CommandRecovery;
 
   constructor(
     private readonly commands: CommandRepository,
@@ -79,6 +84,14 @@ export class CommandService {
     @Optional() private readonly live?: LiveHub,
   ) {
     this.outcomes = new CommandOutcomes(commands, (id) => this.scheduled.has(id));
+    this.recovery = new CommandRecovery(
+      commands,
+      runs,
+      runStop,
+      (id) => this.scheduled.has(id),
+      (command, key) => this.schedule(command, key),
+      (command, state, result) => this.tellEnded(command, state, result),
+    );
   }
 
   /** The queued commands end before the server stops, and a command scheduled later is refused and logged. */
@@ -111,7 +124,7 @@ export class CommandService {
       create: options.create,
       actor: options.actor,
       takeOver: await this.takeOverOf(type, options.actor),
-      admit: (run) => this.admit(type, key, run, parked),
+      admit: (run) => this.admit(type, key, run, parked, payload),
     });
     this.runs.notify(key);
     await barrier('after-accept');
@@ -182,11 +195,13 @@ export class CommandService {
   ): Promise<{ value: T; receipt: CommandReceipt }> {
     const { command, run } = await this.accept(type, key, payload, options);
     const value = await this.outcome(command);
+    return { value: value as T, receipt: await this.receiptOf(key, command, run) };
+  }
+
+  /** The receipt of an accepted command: its id, and the run's revision and state as they stand now. */
+  async receiptOf(key: string, command: CommandEntity, run: RunEntity): Promise<CommandReceipt> {
     const after = (await this.runs.findRun(key)) ?? run;
-    return {
-      value: value as T,
-      receipt: { commandId: command.id, revision: after.revision, state: storedState(after).state },
-    };
+    return { commandId: command.id, revision: after.revision, state: storedState(after).state };
   }
 
   /** Waits for the end of an accepted command: what its handler returned, or the error it ended with. */
@@ -198,70 +213,35 @@ export class CommandService {
     return outcome.value;
   }
 
-  /**
-   * Settles the commands a process left behind. A Stop is kept: its run is halted and it runs again. Another
-   * executing command is settled from the facts, an accepted one runs. A command this process holds is left alone.
-   */
-  async recover(): Promise<void> {
-    for (const key of await this.commands.stoppingKeys()) this.runStop.halt(key);
-    for (const command of await this.commands.listExecuting()) {
-      if (this.scheduled.has(command.id)) continue;
-      await this.settleLost(command);
-    }
-    for (const command of await this.commands.listAccepted()) {
-      const key = await this.commands.keyOf(command);
-      if (key) this.schedule(command, key);
-    }
+  /** Settles the commands a process left behind and runs the accepted ones again (see `CommandRecovery`). */
+  recover(): Promise<void> {
+    return this.recovery.recover();
   }
 
   /** Runs the accepted commands of one run, such as a relaunch stored with a visit. A command this process holds is left alone. */
-  async runAccepted(key: string): Promise<void> {
-    const run = await this.runs.findRun(key);
-    if (!run) return;
-    for (const command of await this.commands.pending(run.id)) {
-      if (command.state === 'accepted') this.schedule(command, key);
-    }
+  runAccepted(key: string): Promise<void> {
+    return this.recovery.runAccepted(key);
   }
 
-  /**
-   * A command a dead process took: a Stop, a Remove and a Rebase run again (each can be repeated: the journal resumes
-   * a half-done rebase, its push is by lease and each subtask move is keyed by the tip), a command whose run is done
-   * is confirmed, any other is failed.
-   */
-  private async settleLost(command: CommandEntity): Promise<void> {
-    if (command.runId === null) {
-      const result = { error: { message: 'server restarted' } };
-      await this.commands.finish(command.id, 'failed', result);
-      this.tellEnded(command, 'failed', result);
-      return;
-    }
-    if (command.type === 'stop' || command.type === 'remove' || command.type === 'rebase') {
-      await this.commands.requeue(command.id);
-      return;
-    }
-    const key = await this.commands.keyOf(command);
-    const run = key ? await this.runs.findRun(key) : null;
-    if (run?.status === 'done') {
-      await this.commands.finish(command.id, 'succeeded', { value: null });
-    } else {
-      await this.commands.finish(command.id, 'failed', { error: { message: 'server restarted' } });
-    }
-    if (key) this.runs.notify(key);
-  }
-
-  /** Tells the sockets of a command of no run that it ended, with its view as the finished row stores it. */
-  private tellEnded(command: CommandEntity, state: 'succeeded' | 'failed', result: unknown): void {
+  /** Tells the sockets of the command's actor that it ended, with its view as the finished row stores it. */
+  private tellEnded(command: CommandEntity, state: 'succeeded' | 'failed' | 'superseded', result: unknown): void {
     const view = commandView({ ...command, state, result: JSON.stringify(result) });
     this.live?.commandEnded({ actor: command.actor, view });
   }
 
-  private admit(type: CommandType, key: string, run: RunEntity | null, parkedConflict: boolean): void {
+  private admit(
+    type: CommandType,
+    key: string,
+    run: RunEntity | null,
+    parkedConflict: boolean,
+    payload: Record<string, unknown>,
+  ): void {
     if (!run) return;
     const held = this.runs.held(run);
     if (type !== 'remove' && storedState(run).outcome === 'skipped') {
       throw new ConflictException(SKIPPED_NOTE);
     }
-    if (BUSY_TYPES.includes(type) && held) {
+    if (BUSY_TYPES.includes(type) && held && !this.resumesHalted(type, key, payload)) {
       throw runBusy(key, run);
     }
     // A running row nobody holds is read as the failed run it will settle as; any other row is as it was stored.
@@ -293,9 +273,24 @@ export class CommandService {
     }
   }
 
+  /**
+   * A person's or a planner's Resume may pass a held run while the run is halted: its interrupt waits for the drive to
+   * leave. The machine's Resume does not, so a halted run stays with its halt.
+   */
+  private resumesHalted(type: CommandType, key: string, payload: Record<string, unknown>): boolean {
+    return (
+      type === 'resume' && this.runStop.halted(key) && startByOf({ payload: JSON.stringify(payload) }).by !== 'machine'
+    );
+  }
+
   private schedule(command: CommandEntity, key: string): void {
     if (this.scheduled.has(command.id)) return;
     this.scheduled.add(command.id);
+    // A command runs outside the halt of whoever submitted it: only the command's own run can halt its work.
+    outsideHaltScope(() => this.launch(command, key));
+  }
+
+  private launch(command: CommandEntity, key: string): void {
     if (command.type !== 'stop') {
       const queued = this.queue.run(key, () => this.execute(command, key));
       // A move is in flight from here to the end of its execution: no step of the run starts meanwhile.
@@ -335,7 +330,11 @@ export class CommandService {
       await this.outcomes.settleStored(stored);
       return;
     }
-    this.outcomes.settle(command.id, { ok: false, error: new ConflictException(`${key} command was superseded`) });
+    const error = new ConflictException(`${key} command was superseded`);
+    if (stored?.state === 'superseded') {
+      this.tellEnded(command, 'superseded', { error: { message: error.message } });
+    }
+    this.outcomes.settle(command.id, { ok: false, error });
   }
 
   private async execute(command: CommandEntity, key: string): Promise<void> {
@@ -351,10 +350,15 @@ export class CommandService {
       const payload = JSON.parse(command.payload) as Record<string, unknown>;
       const value = await handler(key, payload, { commandId: command.id, actor: command.actor });
       await this.commands.finish(command.id, 'succeeded', { value });
-      if (command.runId === null) this.tellEnded(command, 'succeeded', { value });
-      else this.runs.notify(key);
+      this.tellEnded(command, 'succeeded', { value });
+      if (command.runId !== null) this.runs.notify(key);
       this.outcomes.settle(command.id, { ok: true, value });
     } catch (error) {
+      if (error instanceof ServerClosing) {
+        // The server closes while the command waits: it stays executing, and the next start runs it again.
+        this.outcomes.refuse(command.id, error);
+        return;
+      }
       this.logger.warn(`${command.type} of ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
       const result = {
         error: {
@@ -368,8 +372,8 @@ export class CommandService {
       await this.commands
         .finish(command.id, 'failed', result, { releaseKey: refusedAsBusy(error) })
         .catch(() => undefined);
-      if (command.runId === null) this.tellEnded(command, 'failed', result);
-      else this.runs.notify(key);
+      this.tellEnded(command, 'failed', result);
+      if (command.runId !== null) this.runs.notify(key);
       this.outcomes.settle(command.id, { ok: false, error });
     } finally {
       this.scheduled.delete(command.id);

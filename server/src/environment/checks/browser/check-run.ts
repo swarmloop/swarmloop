@@ -22,7 +22,7 @@ import { withBrowserEndpoint } from './cdp-endpoint';
 export interface BrowserCheckDeps {
   root: string;
   clock: Clock;
-  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady' | 'stats'>;
+  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'remove' | 'assertReady' | 'stats'>;
   networks: Pick<CheckNetworks, 'withNetwork'>;
   renderer: Pick<RendererClient, 'openCheckBrowser' | 'stillDown'>;
   /** Starts the project's services on the check's network, before its app. Without it the app is served alone. */

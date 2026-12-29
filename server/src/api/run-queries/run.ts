@@ -9,6 +9,7 @@ import type { StepEventLog } from '../../history/documents/step-event.log';
 import type { StepRegistry } from '../../steps/step.registry';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { ListedRun, RunRow } from '../../history/runs/reads/listed-runs';
+import type { LiveFacts } from '../../history/run-state';
 import { resumeState, stateView } from '../run-view/flow/waiting';
 import { mergeView } from '../run-view/status';
 
@@ -96,6 +97,7 @@ export async function runState(
   run: RunRow,
   open: FlowItem[],
   parkedConflict: boolean,
+  leaving: LiveFacts['leaving'],
 ): Promise<Pick<FlowView, 'resume' | 'state' | 'stateReason' | 'outcome' | 'merge' | 'actions' | 'revision'>> {
   const pending = await commands.pending(run.id);
   const stored = { parkedConflict };
@@ -104,11 +106,12 @@ export async function runState(
     {
       stopping: pending.some((command) => command.type === 'stop'),
       queued: pending.some((command) => command.type !== 'stop'),
+      leaving,
     },
     stored,
   );
   return {
-    resume: resumeState(run, open, stored),
+    resume: resumeState(run, open, stored, { leaving }),
     state,
     stateReason: reason,
     outcome,

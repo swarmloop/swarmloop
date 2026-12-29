@@ -143,7 +143,7 @@ describe('reconciler waits and automatic tries', () => {
         const world = await boot({ dockerAnswers: jest.fn().mockResolvedValue(true) });
         await park(world, 'waiting', code, { retryAt: new Date(world.clock.now()).toISOString() });
 
-        await expect(world.app.get(PipelineService).stop(KEY)).resolves.toMatchObject({ exitCode: 0 });
+        await expect(world.app.get(PipelineService).stop(KEY)).resolves.toEqual({ kind: 'stopped' });
         world.clock.advance(600_000);
         await world.app.get(Reconciler).resumeWaits();
         await world.app.get(Reconciler).resumeWaits();
@@ -275,7 +275,7 @@ describe('reconciler waits and automatic tries', () => {
       const world = await boot();
       await park(world, 'waiting', ERROR_CODES.RUNTIME_LIMIT);
 
-      await expect(world.app.get(PipelineService).stop(KEY)).resolves.toMatchObject({ exitCode: 0 });
+      await expect(world.app.get(PipelineService).stop(KEY)).resolves.toEqual({ kind: 'stopped' });
       world.clock.advance(600_000);
       await world.app.get(Reconciler).resumeWaits();
 

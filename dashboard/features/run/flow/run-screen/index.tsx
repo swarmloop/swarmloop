@@ -41,6 +41,9 @@ export function RunScreen({ runKey, brief }: { runKey: string; brief?: (flow: Fl
     rebaseRun,
     startReplay,
     resumeRun,
+    skipTask,
+    notice,
+    commandError,
   } = useRunFlow(runKey);
 
   const { go } = useViewUrl();
@@ -68,9 +71,19 @@ export function RunScreen({ runKey, brief }: { runKey: string; brief?: (flow: Fl
         onStop={() => setConfirmStop(true)}
         onOpenRequirements={() => go({ words: briefTabWords() })}
       />
+      {notice ? (
+        <Typography variant="body2" sx={{ mt: 1 }}>
+          {notice}
+        </Typography>
+      ) : null}
       {error ? (
         <Typography color="error" variant="body2" sx={{ mt: 1 }}>
           {error}
+        </Typography>
+      ) : null}
+      {commandError ? (
+        <Typography color="error" variant="body2" role="alert" sx={{ mt: 1 }}>
+          {commandError}
         </Typography>
       ) : null}
       <FlowBoard
@@ -91,6 +104,7 @@ export function RunScreen({ runKey, brief }: { runKey: string; brief?: (flow: Fl
         onTab={selectTab}
         onReplay={setReplay}
         onResume={resumeRun}
+        onSkip={skipTask}
         onChange={applyWaiting}
         brief={brief}
       />

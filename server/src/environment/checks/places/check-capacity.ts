@@ -1,3 +1,6 @@
+import { untilSignal } from '../../../core/errors/halted-runs';
+import { haltSignal } from '../../../core/runtime/halt-scope';
+
 /** Keeps admission and launch on one reading of Docker's cores until all checks using it have left the line. */
 export class CheckCapacity {
   private users = 0;
@@ -6,12 +9,13 @@ export class CheckCapacity {
 
   constructor(private readonly readCores?: () => Promise<{ cpus: number } | undefined>) {}
 
-  enter(): Promise<void> {
+  /** Waits for the reading; a halt ends this caller's wait, and the reading goes on for the others that hold it. */
+  enter(signal: AbortSignal | undefined = haltSignal()): Promise<void> {
     this.users += 1;
     this.reading ??= (this.readCores?.() ?? Promise.resolve(undefined)).then((machine) => {
       this.known = { cpus: machine?.cpus };
     });
-    return this.reading;
+    return untilSignal(this.reading, signal);
   }
 
   /** The cores Docker has, or undefined when they are unknown. */

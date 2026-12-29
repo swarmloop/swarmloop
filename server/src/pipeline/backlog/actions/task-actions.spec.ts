@@ -4,6 +4,7 @@ import type { BacklogTaskRecord } from '../../../history/backlog/writers';
 import { REASON, SKIPPED_NOTE } from '../../../contract/states/run-state';
 import type { RunEntity } from '../../../history/entities';
 import { storedState, writeRunState } from '../../../history/run-state';
+import { backgroundWork } from '../../../core/runtime/background-work';
 import { OPEN_ITEM_KINDS, openItems } from '../../../steps/shared/questions/open-items';
 import { backlogHarness } from '../main/backlog.spec-helpers';
 import { started, startRun, task, tasksOf, withActions, type Harness } from './task-actions.spec-helpers';
@@ -558,12 +559,63 @@ describe('task actions', () => {
       await harness.actions.addTasks('ada', 'shop', [task('idle')]);
 
       await harness.actions.skipTask('ada', 'shop', 'live');
-      expect(harness.stops).toEqual([`stop ${key}`]);
+      expect(harness.stops).toEqual([key]);
       expect((await tasksOf(harness)).map((record) => record.status)).toEqual(['skipped', 'waiting']);
 
       await harness.actions.skipTask('ada', 'shop', 'idle');
-      expect(harness.stops).toEqual([`stop ${key}`]);
+      expect(harness.stops).toEqual([key]);
       await expect(harness.actions.skipTask('ada', 'shop', 'idle')).rejects.toThrow(ConflictException);
+    }));
+
+  it('returns a skip of a run whose drive has not left at once, and ends the run once the drive leaves', () =>
+    withActions(async (harness) => {
+      const key = await started(harness, 'live');
+      harness.drives.claim(key);
+
+      await harness.actions.skipTask('ada', 'shop', 'live');
+      await harness.taskRun.end(key);
+      expect(storedState((await harness.runs.findRun(key)) as RunEntity).state).toBe('waiting');
+      expect(harness.stops).toEqual([key]);
+
+      harness.drives.leave(key);
+      await backgroundWork.settled();
+      const ended = (await harness.runs.findRun(key)) as RunEntity;
+      expect(storedState(ended)).toMatchObject({ state: 'done', outcome: 'skipped' });
+      expect(harness.stops).toEqual([key]);
+    }));
+
+  it('ends the started part of a skipped epic as skipped, never stopped, once its drive has left', () =>
+    withActions(async (harness) => {
+      const key = await started(harness, 'epic');
+      const epic = (await harness.runs.findRun(key)) as RunEntity;
+      const partKey = `${key}-part-a`;
+      const part = await harness.runs.openSubtask(partKey, epic.id, 'part-a');
+      harness.drives.claim(partKey);
+
+      await harness.actions.skipTask('ada', 'shop', 'epic');
+      expect(storedState((await harness.runs.findRun(key)) as RunEntity).state).toBe('done');
+      expect(storedState((await harness.runs.findRun(partKey)) as RunEntity).state).toBe(storedState(part).state);
+
+      harness.drives.leave(partKey);
+      await backgroundWork.settled();
+      const ended = (await harness.runs.findRun(partKey)) as RunEntity;
+      expect(storedState(ended)).toMatchObject({ state: 'done', outcome: 'skipped' });
+    }));
+
+  it('ends a part of a skipped epic that is ready to merge as skipped too, so nothing of the epic stays open', () =>
+    withActions(async (harness) => {
+      const key = await started(harness, 'epic');
+      const epic = (await harness.runs.findRun(key)) as RunEntity;
+      const partKey = `${key}-part-b`;
+      await harness.runs.openSubtask(partKey, epic.id, 'part-b');
+      await harness.runs.change(partKey, (row) => writeRunState(row, { status: 'done' }));
+      expect(storedState((await harness.runs.findRun(partKey)) as RunEntity).state).toBe('waiting');
+
+      await harness.actions.skipTask('ada', 'shop', 'epic');
+      await backgroundWork.settled();
+
+      const ended = (await harness.runs.findRun(partKey)) as RunEntity;
+      expect(storedState(ended)).toMatchObject({ state: 'done', outcome: 'skipped' });
     }));
 
   it('ends the run of a started task as skipped and closes its open question with the skip as the reason', () =>

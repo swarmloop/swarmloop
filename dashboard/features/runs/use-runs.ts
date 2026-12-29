@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listRuns, removeRun as deleteRun } from '../../lib/endpoints/endpoints';
-import { useLiveActions, useLiveBridge, useLiveWatch, useOnReconnect } from '../shell';
+import { useLiveActions, useLiveBridge, useLiveWatch, useOnReconnect, useTakenCommands } from '../shell';
 import type { RunSummary } from '@contract/api';
+import { isTaken } from '@contract/commands/command';
 import type { PartCounts } from '@contract/views/run-list';
 
 const WORKING_TICK_MS = 1000;
@@ -25,7 +26,12 @@ export function useRuns(): {
   connected: boolean;
   /** Lists the runs again after a failed load. */
   retry: () => void;
-  removeRun: (key: string) => Promise<void>;
+  /** Removes a run: its row and its page go once the removal has ended. */
+  removeRun: (key: string, onRemoved: () => void) => Promise<void>;
+  /** The notice of a removal the server took and is still at work on; null when none. */
+  removeNotice: string | null;
+  /** The error of a removal that ended with one; null when none. */
+  removeError: string | null;
 } {
   const runs = useLiveBridge((snapshot) => snapshot.runs);
   const connected = useLiveBridge((snapshot) => snapshot.connected);
@@ -40,6 +46,13 @@ export function useRuns(): {
   const { dropRun, readMark, setPage } = useLiveActions();
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string[]>([]);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const removeNotice =
+    removing.length === 0
+      ? null
+      : removing.map((key) => `Removing ${key} is at work; the list keeps it until the removal ends.`).join(' ');
+  const { ended } = useTakenCommands();
   const mounted = useRef(true);
 
   const fail = useCallback((cause: unknown): void => {
@@ -88,9 +101,26 @@ export function useRuns(): {
     return () => clearInterval(timer);
   }, [running]);
 
-  async function removeRun(key: string): Promise<void> {
-    await deleteRun(key);
-    dropRun(key);
+  async function removeRun(key: string, onRemoved: () => void): Promise<void> {
+    setRemoveError(null);
+    const answer = await deleteRun(key);
+    if (!isTaken(answer)) {
+      dropRun(key);
+      onRemoved();
+      return;
+    }
+    setRemoving((current) => [...current, key]);
+    ended(answer).then(
+      () => {
+        setRemoving((current) => current.filter((item) => item !== key));
+        dropRun(key);
+        onRemoved();
+      },
+      (cause: Error) => {
+        setRemoving((current) => current.filter((item) => item !== key));
+        setRemoveError(`Removing ${key} failed: ${cause.message}`);
+      },
+    );
   }
 
   return {
@@ -106,5 +136,7 @@ export function useRuns(): {
     connected,
     retry: reload,
     removeRun,
+    removeNotice,
+    removeError,
   };
 }
