@@ -28,7 +28,7 @@ import { MergeRequestTemplate, type Summary } from './template';
 import { mergeRequestTrees, type Tree } from './trees';
 import type { LearnedRules } from '../../git/naming/learned-rules';
 import { deliveredList } from './delivery';
-import { deliveryOf, toPublish } from '../contract/delivery-list';
+import { deliveryOf, stillPublishing, toPublish, withRead } from '../contract/delivery-list';
 import type { RunEntity } from '../../history/entities';
 import type { AttemptFacts } from '../../contract/steps/step-events';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
@@ -83,8 +83,18 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
     }
     const repos = checkedRepoNames(input.repos);
     const entries = deliveryOf(await ctx.reread(ARTIFACTS.delivery), repos);
-    const names = toPublish(entries).map((entry) => entry.repo);
+    // The review judges the written repositories of the run: its gate is checked against those, not the read-only copies.
+    const written = await this.access.written(opened.run, repos);
+    // A repository marked read only after its run published it gets no request: it is recorded as read, never published.
+    const dropped = stillPublishing(entries)
+      .map((entry) => entry.repo)
+      .filter((repo) => !written.includes(repo));
+    const delivery = withRead(entries, dropped);
+    const names = toPublish(delivery)
+      .map((entry) => entry.repo)
+      .filter((repo) => written.includes(repo));
     if (names.length === 0) {
+      if (dropped.length > 0) await ctx.write(ARTIFACTS.delivery, delivery);
       return nothingToMergeResult(opened.startedAt, await this.implementation(ctx));
     }
     const branch = await this.runNames.branchOf(opened.run, repos);
@@ -103,8 +113,6 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
       client,
       learned,
     );
-    // The review judges the written repositories of the run: its gate is checked against those, not the read-only copies.
-    const written = await this.access.written(opened.run, repos);
     const built = await this.summary(
       ctx,
       phases,
@@ -131,7 +139,7 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
     await ctx.write(
       ARTIFACTS.delivery,
       deliveredList(
-        entries,
+        delivery,
         bodies.trees,
         done.map((item) => item.tree),
       ),

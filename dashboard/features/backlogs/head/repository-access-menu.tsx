@@ -21,6 +21,12 @@ interface RepositoryAccessMenuProps {
   onError: (message: string | null) => void;
 }
 
+/**
+ * MUI sets the item's minimum height to auto from sm up and its icon column to 36 px. Both are set here, from the item's
+ * own sx, since the item's rules win over those of the icon.
+ */
+const ITEM = { minHeight: { xs: 40, sm: 40 }, '& .MuiListItemIcon-root': { minWidth: 0, mr: 1.5 } };
+
 /** The owner's button after a repository chip: a menu with one checkable item, Read only. No confirm: it can be changed back. */
 export function RepositoryAccessMenu({
   backlog,
@@ -55,14 +61,11 @@ export function RepositoryAccessMenu({
         anchorEl={anchor}
         open={anchor !== null}
         onClose={() => setAnchor(null)}
-        slotProps={{ paper: { sx: { minWidth: '10.5rem' } } }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { variant: 'outlined', sx: { minWidth: '10.5rem' } } }}
       >
-        <MenuItem
-          role="menuitemcheckbox"
-          aria-checked={readOnly}
-          onClick={choose}
-          sx={{ minHeight: { xs: 40, md: 'auto' } }}
-        >
+        <MenuItem role="menuitemcheckbox" aria-checked={readOnly} onClick={choose} sx={ITEM}>
           <ListItemIcon>
             {readOnly ? (
               <CheckBoxIcon fontSize="small" color="primary" />

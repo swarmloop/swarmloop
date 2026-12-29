@@ -89,7 +89,7 @@ export async function boot(
 export async function seed(
   app: Awaited<ReturnType<typeof boot>>,
   key: string,
-  options: { implementation?: boolean; repos?: string; delivery?: string } = {},
+  options: { implementation?: boolean; repos?: string; delivery?: string; reviewed?: string } = {},
 ): Promise<void> {
   const runs = app.get(RunRepository);
   const documents = app.get(DocumentRepository);
@@ -118,7 +118,7 @@ export async function seed(
   if (options.implementation !== false) {
     await documents.putDocument(seeded, 'implementation', 'changed the field\n');
     await documents.putDocument(seeded, 'review_report', 'Ships the field.\n');
-    await stampStored(app, seeded, 'review_report', (options.repos ?? 'demo\n').trim().split('\n'));
+    await stampStored(app, seeded, 'review_report', (options.reviewed ?? options.repos ?? 'demo\n').trim().split('\n'));
   }
 }
 

@@ -30,6 +30,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A read-only repository is never committed, pushed or rebased.
   `RebasedPublisher.pushRef` refuses it.
   No gate fingerprint reads a read-only repository: neither the stamp nor the comparison of the pipeline ref, nor the review report, reads it.
+  A merge request in a repository that is read only now stays open, is not merged or watched, and does not count towards a merge.
+  The run, task or part ends `merged` with what was merged in its written repositories, which may be nothing.
 - **Merge request.**
   The server opens or updates it from the repository's template, with the report in its body between markers, and keeps the report current.
 - **CI.**
@@ -72,9 +74,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Shown with the branch's checks but never red or pending: runs of a tag, a schedule or a dynamic event (CodeQL's default setup), and code scanning results.
 - **Delivery list.**
   A run stores one list, one entry per repository of the run: `read` (no work of its own, or read only), `publishing` (it has work, but its branch, pipeline ref or merge request are not all made yet) or `published` (all three made).
-  Only the steps that make them write it: commit decides `read` or `publishing` through `hasOwnWork`, the one place that decides it for a written repository, and a read-only repository is always `read`; the merge request step marks `published` and writes `read` for a repository the code host answers nothing-to-merge for.
+  Only the steps that make them write it: commit decides `read` or `publishing` through `hasOwnWork`, the one place that decides it for a written repository, and a read-only repository is always `read`; the merge request step marks `published` and writes `read` for a repository the code host answers nothing-to-merge for, and for a repository marked read only since the commit step.
   Commit, the merge request step, the pipeline step, the merge watch, backlog merge and the run page read the list and derive nothing of their own.
   A `read` repository is never asked for a branch check, a merge request, a CI wait or a merge.
   A run is done only when no entry is `publishing`, except a run whose CI was skipped, which ends skipped as before and never reaches a merge request.
-  A task is merged when every `published` entry is merged.
+  A task is merged when every `published` entry of a written repository is merged.
   A run made before the list has none and reads as every repository `published`.
