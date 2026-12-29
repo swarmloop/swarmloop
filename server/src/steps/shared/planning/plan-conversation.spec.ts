@@ -301,6 +301,30 @@ describe('PlanConversation.applyReply', () => {
     expect(request.check({ reply: 'x', plan: NEW })).toEqual([]);
   });
 
+  it('refuses a coverage correction that names a file of a read-only repository, with the reason', async () => {
+    const { conversation, ctx, relaunch } = setup({ readOnly: ['billing-api'] });
+    const correction = {
+      reply: 'Covered.',
+      summary: ['s'],
+      plan: [...NEW, 'two - files: billing-api/b.ts - proof: b.spec.ts'],
+      covers: [['R1'], ['R2']],
+    };
+    const lines: string[] = [];
+    relaunch.mockImplementation(async (options: { check: (value: unknown) => string[] }) => {
+      lines.push(...options.check(correction));
+      return { resultValue: correction };
+    });
+
+    await conversation.applyReply(
+      ctx,
+      { reply: 'Added.', requirements: ['two'], summary: ['s'], plan: NEW, covers: [['R1']] },
+      'also two',
+      [],
+    );
+
+    expect(lines).toEqual(['billing-api/b.ts: the repository billing-api is read only and the file cannot be changed']);
+  });
+
   it('gives an added requirement the next id, and asks once for a plan that does not cover it', async () => {
     const { conversation, ctx, relaunch, log } = setup();
     relaunch.mockResolvedValue({

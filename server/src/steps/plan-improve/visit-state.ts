@@ -11,6 +11,8 @@ import type { TaskLimits } from '../plan/tasks';
 export interface ImproveStart {
   plan: PlanFields;
   names: string[];
+  /** The names of the run's own repositories that are read only, which a task not started may not change the files of. */
+  readOnly: string[];
   mounts: SandboxMount[];
   prior: string | null;
   runtime: RuntimeName;

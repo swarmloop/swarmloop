@@ -112,7 +112,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
 
   protected async produce(input: StepInput<typeof INPUTS>, ctx: ModelStepContext): Promise<StepResult> {
     const start = await this.startOf(ctx);
-    const { tasks, contract, limits, list, mechanisms, names } = start;
+    const { tasks, contract, limits, list, mechanisms, names, readOnly } = start;
     const asked = planImproveFor(limits.maySplit);
     const prompts = await this.promptsOf(input, ctx, start, asked);
     const check = (raw: unknown): string[] =>
@@ -121,6 +121,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
         contract,
         mechanisms,
         names,
+        readOnly,
       });
     const agentResult = await ctx.launch({
       prompt: prompts.first,
@@ -160,6 +161,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     }
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
     const mounts = await this.access.mounts(ctx.opened.run, root(this.config), key, names, ctx.opened.run.targetPath);
+    const readOnly = await this.access.readOnlyAmong(ctx.opened.run, names);
     const prior = await ctx.reread(ARTIFACTS.handoff);
     const { runtime } = this.profile(this.config.env, ctx.opened.run);
     const continued = await resumableChat(this.door.agentSteps, root(this.config), key, 'plan-improve', runtime);
@@ -179,6 +181,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     return {
       plan,
       names,
+      readOnly,
       mounts,
       prior,
       runtime,

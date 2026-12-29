@@ -19,6 +19,8 @@ import { mergeLookPrompt } from './merge-look.prompts';
 import type { RepositoryDocs } from '../../shared/subtasks/repository-docs';
 import { applyStarterAnswer, type StarterState } from '../asking/starter-actions';
 import type { EpicPlan } from '../asking/epic-plan';
+import type { RepositoryAccess } from '../../shared/git-work/repository-access';
+import { answerReadOnlyErrors } from '../../shared/planning/answer-checks/plan-errors';
 
 /** One look at a merged task, as `merge_look` stores it. */
 interface Look {
@@ -47,14 +49,25 @@ interface MergeLookDeps {
   reader: InputReader;
   marks: MergeMarks;
   docs: RepositoryDocs;
+  /** The one reader of the run's repository access, for the read-only names the answer may not change. */
+  access: RepositoryAccess;
   config: AppConfig;
   conversation?: PlanConversation;
 }
 
-/** The planner's answer is refused when it waits for something, or when its actions are refused as an answer to a subtask is. */
-function lookErrors(state: StarterState, answer: StarterAnswerResult, at: string, source: string): string[] {
+/**
+ * The planner's answer is refused when it waits for something, or when its actions are refused as an answer to a subtask is,
+ * or when they change the files of a read-only repository.
+ */
+function lookErrors(
+  state: StarterState,
+  answer: StarterAnswerResult,
+  at: string,
+  source: string,
+  readOnly: string[],
+): string[] {
   const wait = answer.waitFor?.length ? ['waitFor: the merged task waits for nothing'] : [];
-  return [...wait, ...applyStarterAnswer(state, answer, at, source).errors];
+  return [...wait, ...applyStarterAnswer(state, answer, at, source).errors, ...answerReadOnlyErrors(answer, readOnly)];
 }
 
 /**
@@ -83,6 +96,7 @@ export class MergeLook {
     if (due.length === 0) return { contract, tasks, requirements, keep, looks: null };
     const looks = [...stored];
     const docs = await this.deps.docs.ofRun(run.key);
+    const readOnly = await this.deps.access.readOnlyAmong(run, [...docs.keys()]);
     const found = await Promise.all(
       due.map(async (task) => ({ task, child: await this.deps.subtasks.find(run, task.id) })),
     );
@@ -94,7 +108,7 @@ export class MergeLook {
       if (marks.length > 0 || this.deps.config.env.EPIC_REPLAN_EVERY_MERGE) {
         const state = { ...current, mechanisms: plan.mechanisms, asker: task.id, docs };
         limits ??= await this.deps.conversation?.limits(run);
-        const visited = await this.visit(ctx, { task, child, marks, limits }, state);
+        const visited = await this.visit(ctx, { task, child, marks, limits, readOnly }, state);
         if (visited instanceof StartRefused) {
           return { ...current, looks: looks.length > stored.length ? JSON.stringify(looks) : null, refused: visited };
         }
@@ -116,12 +130,12 @@ export class MergeLook {
   /** One visit of the parent's planner for a merged task. Null, with nothing changed, when it gave no usable answer; the refusal when the door did not start it. */
   private async visit(
     ctx: StepContext,
-    merged: { task: Subtask; child: RunEntity | null; marks: string[]; limits?: TaskLimits },
+    merged: { task: Subtask; child: RunEntity | null; marks: string[]; limits?: TaskLimits; readOnly: string[] },
     state: StarterState,
   ): Promise<LookState | StartRefused | null> {
     const { conversation, subtasks } = this.deps;
     const { run, startedAt } = ctx.opened;
-    const { task, child, marks, limits } = merged;
+    const { task, child, marks, limits, readOnly } = merged;
     if (!conversation) return null;
     const source = `Task ${task.id} merged`;
     const summary = child ? await subtasks.mergeSummary(child) : '';
@@ -135,7 +149,7 @@ export class MergeLook {
         ctx.opened,
         (received) => mergeLookPrompt({ task, summary, marks }, state.contract, notStarted, received),
         starterAnswerWithoutEscalate,
-        (value) => lookErrors(state, value as StarterAnswerResult, startedAt, source),
+        (value) => lookErrors(state, value as StarterAnswerResult, startedAt, source, readOnly),
         [task.id, task.title, ...commits, summary, ...marks],
         implementStart(ctx.options),
         false,

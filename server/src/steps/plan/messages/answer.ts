@@ -74,6 +74,8 @@ async function replyRoute(
   source: string,
 ) {
   const { run } = ctx.opened;
+  const repos = [...docs.keys()];
+  const readOnly = await deps.access.readOnlyAmong(run, repos);
   const graph = await storedGraph(reads);
   const adding = limits.maySplit && !subtask && startedTasks(graph.tasks).length > 0;
   const implemented =
@@ -84,7 +86,15 @@ async function replyRoute(
       ? (messages: readonly { text: string }[], text: string) => planChatAmends(messages, text, subtask)
       : (messages: readonly { text: string }[], text: string) => planChatFollowUp(messages, text, subtask);
   const read = adding
-    ? await readMessageState(reads, run.key, graph, docs, await deps.parts(run), deps.conversation.clock.iso())
+    ? await readMessageState(
+        reads,
+        run.key,
+        graph,
+        docs,
+        await deps.parts(run),
+        deps.conversation.clock.iso(),
+        readOnly,
+      )
     : null;
   return {
     asked: planReplyFor({ split: limits.maySplit, subtask, ...(adding ? { partActions: true as const } : {}) }),
@@ -96,7 +106,7 @@ async function replyRoute(
       : (value: unknown) => {
           const given = completePlan(value as Partial<PlanResult>);
           return [
-            ...planErrors(given, limits, subtask, mechanisms, [...docs.keys()]),
+            ...planErrors(given, limits, subtask, mechanisms, repos, readOnly),
             ...deps.exchange.check(run, given, facts, 'plan'),
           ];
         },

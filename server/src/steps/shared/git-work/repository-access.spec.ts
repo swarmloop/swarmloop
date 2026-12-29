@@ -105,6 +105,13 @@ describe('RepositoryAccess', () => {
       expect(report.statements).toHaveLength(1);
     }));
 
+  it('reads which of the given names are read only, and leaves out a marked name the run does not have', () =>
+    withBacklogs(async (backlogs, db) => {
+      const run = await backlogWithRun(backlogs, db, ['server', 'billing']);
+
+      expect(await new RepositoryAccess(backlogs).readOnlyAmong(run, ['web', 'server'])).toEqual(['server']);
+    }));
+
   it('reads the access again outside an operation and sees a change', () =>
     withBacklogs(async (backlogs, db) => {
       const run = await backlogWithRun(backlogs, db, ['server']);

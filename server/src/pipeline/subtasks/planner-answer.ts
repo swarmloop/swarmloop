@@ -24,6 +24,7 @@ import {
   type StarterState,
 } from '../../steps/implement/asking/starter-actions';
 import { handBackErrors } from '../../steps/shared/visits/hand-back';
+import { answerReadOnlyErrors } from '../../steps/shared/planning/answer-checks/plan-errors';
 import { renderNeeds, type Need } from '../../steps/shared/subtasks/needs';
 import { askPerson, partsOfOpen } from '../../steps/shared/questions/person-questions';
 import { recordAnswers } from '../../steps/shared/questions/answer-record';
@@ -329,6 +330,7 @@ export class SubtaskPlannerAnswer {
     const state: StarterState | null = plan
       ? { contract, ...plan, asker: task.id, docs: await this.conversation.docs.ofRun(opened.run.key) }
       : null;
+    const readOnly = state ? await this.conversation.access.readOnlyAmong(opened.run, [...state.docs.keys()]) : [];
     const visit = await this.conversation.ordered(opened.run.key, turn, () =>
       this.conversation.visit(
         opened,
@@ -338,7 +340,11 @@ export class SubtaskPlannerAnswer {
           const given = value as StarterAnswerResult | Escalated;
           if (isEscalated(given)) return [];
           return state
-            ? [...handBackErrors(questions, given), ...applyStarterAnswer(state, given, opened.startedAt).errors]
+            ? [
+                ...handBackErrors(questions, given),
+                ...applyStarterAnswer(state, given, opened.startedAt).errors,
+                ...answerReadOnlyErrors(given, readOnly),
+              ]
             : decisionErrors(given, false);
         },
         [questions],

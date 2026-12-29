@@ -1,6 +1,9 @@
 import { planShapeError, type PlanResult } from '../../../../agent-result/definitions/plan/plan';
+import type { PartActions } from '../../../../agent-result/definitions/starter/answer';
 import { isSplit, taskErrors, unbounded, type TaskLimits } from '../../../plan/tasks';
+import { namedRepository } from '../../subtasks/file-overlap';
 import { alsoPlaceErrors, mechanismErrors, type MechanismName } from './mechanism-errors';
+import { itemFiles } from './item-files';
 
 /** What the server checks on a plan answer after its schema: the shape, which `needs` lifted for a subtask only, and the split. */
 function shapeAndSplitErrors(value: PlanResult, limits: TaskLimits, subtask: boolean): string[] {
@@ -11,17 +14,47 @@ function shapeAndSplitErrors(value: PlanResult, limits: TaskLimits, subtask: boo
   return [...(shape ? [shape] : []), ...(isSplit(value) ? taskErrors(value, unbounded(limits)) : [])];
 }
 
-/** The shape and split errors, the mechanism check of the names the run's Mechanisms section lists, and the `also` check of its places. */
+/**
+ * One line for each file that a read-only repository names, among the files of the plan items (a `keep:` item keeps its
+ * files as they are, so it is skipped) and of the tasks. `readOnly` holds the names of the run's own read-only repositories.
+ */
+export function readOnlyErrors(items: string[], tasks: { files?: string[] }[], readOnly: string[]): string[] {
+  const files = [
+    ...items.filter((item) => !item.startsWith('keep:')).flatMap((item) => itemFiles(item)),
+    ...tasks.flatMap((task) => task.files ?? []),
+  ];
+  return [...new Set(files)].flatMap((file) => {
+    const repository = namedRepository(file, readOnly);
+    return repository === undefined
+      ? []
+      : [`${file}: the repository ${repository} is read only and the file cannot be changed`];
+  });
+}
+
+/** The read-only lines of the tasks a plan answer adds or changes. */
+export function answerReadOnlyErrors(
+  answer: Pick<PartActions, 'addTask' | 'changeTask'>,
+  readOnly: string[],
+): string[] {
+  return readOnlyErrors([], [...(answer.addTask ?? []), ...(answer.changeTask ?? [])], readOnly);
+}
+
+/**
+ * The shape and split errors, the mechanism check of the names the run's Mechanisms section lists, the `also` check of its
+ * places, and the read-only check of the files the answer names.
+ */
 export function planErrors(
   value: PlanResult,
   limits: TaskLimits,
   subtask: boolean,
   mechanisms: MechanismName[] = [],
   repos: string[] = [],
+  readOnly: string[] = [],
 ): string[] {
   return [
     ...shapeAndSplitErrors(value, limits, subtask),
     ...mechanismErrors(value, mechanisms),
     ...alsoPlaceErrors(value, mechanisms, repos),
+    ...readOnlyErrors(value.plan, value.tasks, readOnly),
   ];
 }

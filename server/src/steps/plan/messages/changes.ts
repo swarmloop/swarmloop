@@ -9,6 +9,7 @@ import { applyStarterAnswer, type StarterState } from '../../implement/asking/st
 import type { StoredGraph } from '../tasks';
 import type { DocsLists } from '../../shared/subtasks/file-overlap';
 import { endedTaskIds, type PartLine } from '../../shared/subtasks/subtask-status';
+import { answerReadOnlyErrors } from '../../shared/planning/answer-checks/plan-errors';
 
 /** The reads of one visit: a document of one kind that two callers ask for is read once. */
 export function onceReads(ctx: Pick<ModelStepContext, 'reread'>): Pick<ModelStepContext, 'reread'> {
@@ -33,21 +34,28 @@ export function readMessageState(
   docs: DocsLists,
   lines: readonly PartLine[],
   at: string,
+  readOnly: string[],
 ): Promise<EpicRead> {
-  const start: Pick<StarterState, 'tasks' | 'contract' | 'docs' | 'spent'> = {
+  const start: Pick<StarterState, 'tasks' | 'contract' | 'docs' | 'spent'> & Pick<EpicRead, 'readOnly'> = {
     tasks: graph.tasks,
     contract: graph.contract,
     docs,
     spent: endedTaskIds(lines, graph.tasks),
+    readOnly,
   };
   return readEpic({ reread: (_key, artifact) => reads.reread(artifact) }, key, start, at);
 }
 
-/** The refusals of the reply's actions against the state the earlier stored changes leave. A reply with no actions has none. */
+/**
+ * The refusals of the reply's actions against the state the earlier stored changes leave, and against the read-only
+ * repositories. A reply with no actions has none.
+ */
 export function messageCheck(read: EpicRead, at: string, source: string): (value: unknown) => string[] {
   return (value) => {
     const answer = replyAnswer(value as PlanReplyResult);
-    return answer ? applyStarterAnswer(read.state, answer, at, source).errors : [];
+    return answer
+      ? [...applyStarterAnswer(read.state, answer, at, source).errors, ...answerReadOnlyErrors(answer, read.readOnly)]
+      : [];
   };
 }
 

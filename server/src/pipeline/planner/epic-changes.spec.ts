@@ -4,6 +4,7 @@ import type { Subtask } from '../../contract/steps/subtask';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
+import type { RepositoryAccess } from '../../steps/shared/git-work/repository-access';
 import type { RepositoryDocs } from '../../steps/shared/subtasks/repository-docs';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { StartGate } from '../commands/start-gate';
@@ -30,7 +31,12 @@ const unlink = (id: string, key: string, source = 'A person asked'): PlannerChan
 });
 
 function setup(
-  stored: { changes?: PlannerChange[]; taken?: string[]; parts?: { taskId: string; status: string }[] } = {},
+  stored: {
+    changes?: PlannerChange[];
+    taken?: string[];
+    parts?: { taskId: string; status: string }[];
+    readOnly?: string[];
+  } = {},
 ) {
   const bodies = new Map<string, string>([
     [ARTIFACTS.subtasks.kind, ARTIFACTS.subtasks.format([task('a', 'running'), task('b', 'waiting', ['a'])])],
@@ -50,6 +56,7 @@ function setup(
     { ofRun: async () => new Map() } as unknown as RepositoryDocs,
     { resume } as unknown as StartGate,
     { childLines: async () => stored.parts ?? [] } as unknown as RunRepository,
+    { readOnlyAmong: async () => stored.readOnly ?? [] } as unknown as RepositoryAccess,
   );
   const storedChanges = () => ARTIFACTS.plannerChanges.parse(bodies.get(ARTIFACTS.plannerChanges.kind) ?? '[]');
   return { changes, documents, resume, storedChanges };
@@ -98,6 +105,29 @@ describe('EpicChanges', () => {
     const read = await changes.stateOf(epic, AT);
     const reply = { reply: 'Done.', dropTask: [{ id: 'a', reason: 'Needless' }] } as PlanReplyResult;
     expect(changes.errorsOf(read, reply, AT, 'A person asked')[0]).toContain('a has started');
+  });
+
+  it('refuses an added task that names a file of a read-only repository, with the reason', async () => {
+    const { changes } = setup({ readOnly: ['demo'] });
+    const read = await changes.stateOf(epic, AT);
+    const reply = {
+      reply: 'Done.',
+      decision: 'c joins the epic.',
+      addTask: [
+        {
+          id: 'c',
+          title: 'Task c',
+          description: 'Do c.',
+          depends: [],
+          files: ['demo/c.ts'],
+          proof: 'c.spec.ts',
+          covers: [],
+        },
+      ],
+    } as PlanReplyResult;
+    expect(changes.errorsOf(read, reply, AT, 'A person asked')).toEqual([
+      'demo/c.ts: the repository demo is read only and the file cannot be changed',
+    ]);
   });
 
   it('refuses a change that adds a task under the id of a part that has ended, and stores nothing', async () => {
