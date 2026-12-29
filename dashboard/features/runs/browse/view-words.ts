@@ -71,7 +71,8 @@ export function queryOf(view: RunsView): RunsQuery {
 
 /**
  * The view of the Runs page from the URL, and `change` to write words as one history entry. A change of the part,
- * the search or a filter drops `from`, the cursor of the older query. Each view is shown on the shell's list until the page is left.
+ * the search or a filter drops `from`, the cursor of the older query. A change of the backlog filter, to a name or to All,
+ * also drops the `in` word, so the header follows the filter. Each view is shown on the shell's list until the page is left.
  */
 export function useRunsView(): { view: RunsView; change: (words: RunsWords) => void } {
   const { words, go } = useViewUrl();
@@ -86,6 +87,13 @@ export function useRunsView(): { view: RunsView; change: (words: RunsWords) => v
   useEffect(() => () => showList('active', ''), [showList]);
   return {
     view,
-    change: (change) => go({ words: { ...(change.from === undefined ? { from: null } : {}), ...change } }),
+    change: (change) =>
+      go({
+        words: {
+          ...(change.from === undefined ? { from: null } : {}),
+          ...(change.backlog === undefined ? {} : { in: null }),
+          ...change,
+        },
+      }),
   };
 }

@@ -92,6 +92,7 @@ test('picking a run on the left leaves the page and the list where they were, wi
 }) => {
   await gotoAtSize(page, '/runs/run-active-01?in=swarmloop', { width: 1440, height: 900 });
   await settledPage(page);
+  await expect(page).toHaveURL(/\/runs\/run-active-01$/);
   await page.getByRole('tab', { name: /^Planner/ }).click();
   await expect(page.getByRole('textbox', { name: 'Message to the planner' })).toBeVisible();
   await settledPage(page);
@@ -102,7 +103,7 @@ test('picking a run on the left leaves the page and the list where they were, wi
 
   await picked.click();
 
-  await expect(page).toHaveURL(/\/runs\/run-active-18\?in=swarmloop$/);
+  await expect(page).toHaveURL(/\/runs\/run-active-18$/);
   await expect(page.getByRole('main').getByText('Title of run-active-18', { exact: true }).first()).toBeVisible();
   await settledPage(page);
   expect(await scrollOffsets(picked)).toEqual(before);
@@ -139,7 +140,9 @@ for (const size of SIZES) {
       }
     });
 
-    test(`the run page places the returned card's title and its link on one line as drawn on a ${size.name} in ${scheme}`, async ({ page }) => {
+    test(`the run page places the returned card's title and its link on one line as drawn on a ${size.name} in ${scheme}`, async ({
+      page,
+    }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
       await settledPage(page);
@@ -156,7 +159,9 @@ for (const size of SIZES) {
       );
     });
 
-    test(`the run page places the Resources heading above its chart and the Started caption as drawn on a ${size.name} in ${scheme}`, async ({ page }) => {
+    test(`the run page places the Resources heading above its chart and the Started caption as drawn on a ${size.name} in ${scheme}`, async ({
+      page,
+    }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
       await settledPage(page);
@@ -198,14 +203,18 @@ function startedFigure(page: Page): Locator {
 
 for (const size of SIZES) {
   for (const scheme of SCHEMES) {
-    test(`the run page shows the Started tooltip on focus as drawn on a ${size.name} in ${scheme}`, async ({ page }) => {
+    test(`the run page shows the Started tooltip on focus as drawn on a ${size.name} in ${scheme}`, async ({
+      page,
+    }) => {
       await openSettled(page, '/runs/run-working', size, scheme);
       await startedFigure(page).focus();
       await settledPage(page);
       await expect(page.getByRole('tooltip')).toBeVisible();
     });
 
-    test(`the run page shows no count chip on the checks step as drawn on a ${size.name} in ${scheme}`, async ({ page }) => {
+    test(`the run page shows no count chip on the checks step as drawn on a ${size.name} in ${scheme}`, async ({
+      page,
+    }) => {
       await openSettled(page, '/runs/run-working/checks', size, scheme);
       await expect(page.getByRole('tab', { name: 'Status' })).toBeVisible();
       await expect(page.getByRole('tab', { name: /^Output/ }).locator('[data-count-chip]')).toHaveCount(0);
@@ -238,8 +247,7 @@ for (const size of SIZES) {
     expect(nameBox).not.toBeNull();
     expect(reasonBox).not.toBeNull();
 
-    const apart =
-      nameBox!.x + nameBox!.width <= reasonBox!.x + 1 || nameBox!.y + nameBox!.height <= reasonBox!.y + 1;
+    const apart = nameBox!.x + nameBox!.width <= reasonBox!.x + 1 || nameBox!.y + nameBox!.height <= reasonBox!.y + 1;
     expect(apart, 'The name and the reason do not overlap').toBe(true);
     expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await reason.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
@@ -454,7 +462,11 @@ for (const size of SIZES) {
       await expect(state.ready(page)).toBeVisible();
 
       // The tab bar is the element right above the tab bodies; its box holds the line under the tabs, which the tablist's own box does not.
-      const tabs = await page.locator('[role="tabpanel"]').first().locator('xpath=preceding-sibling::*[1]').boundingBox();
+      const tabs = await page
+        .locator('[role="tabpanel"]')
+        .first()
+        .locator('xpath=preceding-sibling::*[1]')
+        .boundingBox();
       const first = await page.locator('[role="tabpanel"]:not([hidden]) > :first-child').boundingBox();
       expect(tabs).not.toBeNull();
       expect(first).not.toBeNull();

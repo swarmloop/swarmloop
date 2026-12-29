@@ -21,11 +21,14 @@ export function BacklogPicker({ onNewBacklog }: { onNewBacklog: () => void }): R
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const open = anchor !== null;
   const close = (): void => setAnchor(null);
+  // With no name shown, the button keeps its name through its label; `No backlog` is the text only when there are none.
+  const unnamed = name === null && backlogs.length > 0;
   return (
     <>
       <Button
         variant="outlined"
         color="inherit"
+        aria-label={unnamed ? 'Backlog' : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? MENU_ID : undefined}
@@ -41,7 +44,7 @@ export function BacklogPicker({ onNewBacklog }: { onNewBacklog: () => void }): R
         }}
       >
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {name ?? 'No backlog'}
+          {name ?? (backlogs.length === 0 ? 'No backlog' : null)}
         </span>
       </Button>
       <Menu

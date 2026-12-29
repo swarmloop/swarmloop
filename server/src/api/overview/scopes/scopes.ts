@@ -140,12 +140,7 @@ export function allBacklogsOf(scopes: OverviewScope[], input: AllBacklogsInput):
     state: allStateOf(scopes, input),
     lastMergeAt,
     sinceMergeMs: lastMergeAt === null ? null : Math.max(0, now - Date.parse(lastMergeAt)),
-    main: {
-      repositories,
-      red: scopes.flatMap(({ main }) => main.red),
-      green: scopes.reduce((sum, { main }) => sum + main.green, 0),
-      unchecked: scopes.reduce((sum, { main }) => sum + main.unchecked, 0),
-    },
+    main: { repositories, red: scopes.flatMap(({ main }) => main.red) },
     working: { runs: working.sort(newest), count: working.length },
     milestones: [],
     all: sumBlocks(

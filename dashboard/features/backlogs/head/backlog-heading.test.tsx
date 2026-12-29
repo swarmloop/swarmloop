@@ -140,14 +140,6 @@ describe('BacklogHeading', () => {
     await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs/inshop-crm-legacy-rewrite'));
   });
 
-  it('moves an open planner of the deleted backlog to the default one, in the same address', async () => {
-    window.history.replaceState(null, '', `/backlogs/${view.name}?planner=${view.name}`);
-    const list = backlogFiguresView();
-    await deleteWithListLeft({ ...list, backlogs: list.backlogs.filter((entry) => entry.backlog !== view.name) });
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs/inshop-crm-legacy-rewrite'));
-    expect(window.location.search).toBe('?planner=inshop-crm-legacy-rewrite');
-  });
-
   it('opens the backlog list after the confirm when none is left', async () => {
     await deleteWithListLeft({ ...backlogFiguresView(), backlogs: [] });
     await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs'));

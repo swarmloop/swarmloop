@@ -11,7 +11,7 @@ import { pageScroll, scrollPageDown } from '../test/environment/fake-navigation'
 import { receive } from '../test/environment/fake-socket';
 import { flowView, runSummary as plainRunSummary } from '../test/fixtures/fixtures';
 import { RunsScreen, useRunsList } from '../features/runs';
-import { useLiveActions } from '../features/shell';
+import { useLiveActions, usePanelPage } from '../features/shell';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { listRunsFrom, runsMessage, runsPage } from '../test/fixtures/runs-page';
@@ -24,6 +24,12 @@ const runSummary = (): RunSummary => ({
   ...plainRunSummary(),
   backlog: { name: 'inshop-crm-legacy-rewrite', milestone: 2 },
 });
+
+/** The page of run-1 as a run page reports it: a loaded run of the backlog the shell selects by default. */
+function RunPage(): React.ReactElement {
+  usePanelPage({ backlog: 'inshop-crm-legacy-rewrite', task: null, run: 'run-1', loaded: true });
+  return <p>page content</p>;
+}
 
 vi.mock('../lib/endpoints/endpoints', () => ({
   getReadiness: vi.fn(),
@@ -160,7 +166,7 @@ describe('Shell', () => {
   it('removes a run with DELETE, and goes to / when the open run is the one removed', async () => {
     const user = userEvent.setup({ delay: null });
     window.history.pushState(null, '', '/runs/run-1');
-    renderShell();
+    renderShell(<RunPage />);
 
     fireEvent.mouseEnter(await screen.findByText('Run one'));
     await user.click(await screen.findByRole('button', { name: 'Remove Run one' }));
@@ -236,7 +242,7 @@ describe('Shell', () => {
 
       await user.click(screen.getByText('Run one'));
 
-      expect(window.location.pathname + window.location.search).toBe('/runs/run-1?in=inshop-crm-legacy-rewrite');
+      expect(window.location.pathname + window.location.search).toBe('/runs/run-1');
       expect(pageScroll()).toBeGreaterThan(0);
     });
 
@@ -299,7 +305,7 @@ describe('Shell at 375 px', () => {
     await user.click(screen.getByRole('button', { name: 'Open the list of runs' }));
     await user.click(await screen.findByText('Run one'));
 
-    expect(window.location.pathname + window.location.search).toBe('/runs/run-1?in=inshop-crm-legacy-rewrite');
+    expect(window.location.pathname + window.location.search).toBe('/runs/run-1');
     await waitFor(() => expect(screen.queryByText('Run one')).not.toBeInTheDocument());
   });
 
@@ -320,7 +326,7 @@ describe('Shell at 375 px', () => {
 
   it('has the logo, the backlog switch, the live dot and no New run button in the header, and the nav in the drawer', async () => {
     const user = userEvent.setup({ delay: null });
-    renderShell();
+    renderShell(<RunPage />);
 
     expect(screen.getByRole('link', { name: 'swarmloop, overview' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'inshop-crm-legacy-rewrite' })).toHaveStyle({ minHeight: '40px' });
@@ -439,7 +445,7 @@ describe('Shell at 1280 px', () => {
 
   it('keeps the list permanent and the nav in the header', async () => {
     window.history.pushState(null, '', '/runs/run-1');
-    renderShell();
+    renderShell(<RunPage />);
 
     expect(await screen.findByText('Run one')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open the list of runs' })).not.toBeInTheDocument();
@@ -490,7 +496,7 @@ describe('hands over to the next active run', () => {
     flowOfA('working');
     flowOfA('done');
 
-    await waitFor(() => expect(address()).toBe('/runs/other?in=inshop-crm-legacy-rewrite'));
+    await waitFor(() => expect(address()).toBe('/runs/other'));
     expect(pageScroll()).toBeGreaterThan(0);
   });
 
@@ -500,7 +506,7 @@ describe('hands over to the next active run', () => {
     flowOfA('working');
     flowOfA('failed');
 
-    await waitFor(() => expect(address()).toBe('/runs/other?in=inshop-crm-legacy-rewrite'));
+    await waitFor(() => expect(address()).toBe('/runs/other'));
   });
 
   it('stays on the run when no other run is active', async () => {

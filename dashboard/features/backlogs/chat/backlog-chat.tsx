@@ -23,6 +23,8 @@ interface BacklogChatProps {
   login: string | null;
   /** The slug of the task the page is about; the message box carries it as a chip. */
   about?: string | null;
+  /** The unsent text of each backlog, by name; the message box keeps its draft there. */
+  drafts?: Map<string, string>;
   onItems: (items: BacklogItemsPart) => void;
   onChat: (chat: BacklogChatView) => void;
 }
@@ -34,6 +36,7 @@ export function BacklogChat({
   decisions = [],
   login,
   about = null,
+  drafts,
   onItems,
   onChat,
 }: BacklogChatProps): ReactElement {
@@ -108,11 +111,12 @@ export function BacklogChat({
         </Typography>
       ) : null}
       <BacklogMessageBox
-        key={about ?? ''}
+        key={`${view.name}:${about ?? ''}`}
         name={view.name}
         owner={view.owner}
         isOwner={owner}
         about={about}
+        drafts={drafts}
         onChat={onChat}
       />
     </Box>

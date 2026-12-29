@@ -35,11 +35,10 @@ export interface BacklogRepositoryName {
   name: string;
 }
 
-/** The latest main event of each repository: red ones by name, green ones and those never checked by count. */
+/** The latest main event of each repository: the red ones by name; a repository with no red latest event is not red. */
 export function mainOf(repositories: BacklogRepositoryName[], events: LatestMainEvent[]): OverviewMain {
   const kinds = new Map(events.map(({ backlogId, repository, kind }) => [`${backlogId}/${repository}`, kind]));
   const kindOf = ({ backlogId, name }: BacklogRepositoryName) => kinds.get(`${backlogId}/${name}`);
   const red = repositories.filter((one) => kindOf(one) === 'main-red').map(({ name }) => name);
-  const green = repositories.filter((one) => kindOf(one) === 'main-green').length;
-  return { repositories: repositories.length, red, green, unchecked: repositories.length - red.length - green };
+  return { repositories: repositories.length, red };
 }
