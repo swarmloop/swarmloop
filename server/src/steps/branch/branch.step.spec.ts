@@ -3,7 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { storeOrigins } from '../../testing/stored-origins.spec-helpers';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -16,6 +16,7 @@ import { DocumentEntity, RunEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { WorkspaceGuard } from '../../pipeline/lifecycle/workspace-guard';
+import { CheckoutService } from '../shared/git-work/checkout.service';
 import { AGENT_RUNNER } from '../../agent/run/runner';
 import { PipelineModule } from '../../pipeline/pipeline.module';
 import { git } from '../../testing/git-fixture';
@@ -239,6 +240,25 @@ describe('branch step', () => {
       writeFileSync(join(apiTree, 'mine.txt'), 'mine\n');
       await app.get(WorkspaceGuard).ensure(run);
       expect(existsSync(join(apiTree, 'mine.txt'))).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('discards the throwaway changes of a copy recorded as read only once its repository is written, then puts it on the branch', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-branch-discard-'));
+    const demo = repoWithMain(root, 'demo');
+    const tree = addDetached(demo, join(root, 'worktrees', 'PROJ-38', 'demo'));
+    const app = await boot(root);
+    try {
+      await seed(app, 'PROJ-38', 'demo\n', 'Ship the field');
+      await app.get(CheckoutService).recordScratch(tree, true);
+      writeFileSync(join(tree, 'README'), 'edited\n');
+      writeFileSync(join(tree, 'scratch.txt'), 'new\n');
+      expect((await app.get(PipelineService).step('branch', 'PROJ-38')).exitCode).toBe(0);
+      expect(git(tree, ['branch', '--show-current'])).toBe('feature/PROJ-38-ship-the-field');
+      expect(readFileSync(join(tree, 'README'), 'utf8')).toBe('demo\n');
+      expect(existsSync(join(tree, 'scratch.txt'))).toBe(false);
     } finally {
       await app.close();
     }
