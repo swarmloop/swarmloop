@@ -11,6 +11,7 @@ import type { RunRebase } from '../../run-rebase';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
 import type { CiJobRepository } from '../../../history/checks-figures/ci-job.repository';
+import type { RepositoryAccess } from '../../shared/git-work/repository-access';
 import type { FlakyRecorder } from '../../shared/reports/flaky-recorder';
 import { backToReview, staleGates } from '../delivery/stale-gates';
 import { markReady } from '../delivery/draft';
@@ -35,6 +36,7 @@ export interface SettleDeps {
   ciJobs: CiJobRepository;
   registry: CodeHostRegistry;
   root: string;
+  access: RepositoryAccess;
 }
 
 /**
@@ -55,7 +57,7 @@ export async function settle(
   const { opened } = ctx;
   const { records, dropped } = scope;
   const verdict = verdictOf(seen);
-  const stale = async () => staleGates(ctx, deps.root, await deps.flows.activePhases(opened.run.id));
+  const stale = async () => staleGates(ctx, deps.root, await deps.flows.activePhases(opened.run.id), deps.access);
   const missing = await missingRuns(ctx, deps.checkouts, seen);
   if (missing && missing.length > 0) {
     return missingPipeline({
@@ -66,6 +68,7 @@ export async function settle(
       halted: () => deps.runStop.halted(opened.run.key),
       root: deps.root,
       origins: deps.checkouts,
+      access: deps.access,
       limit: env.MAX_PIPELINE_RETURNS,
       host,
       records,

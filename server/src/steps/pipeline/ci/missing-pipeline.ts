@@ -1,4 +1,6 @@
 import type { RunRepository } from '../../../history/runs/run.repository';
+import type { RunEntity } from '../../../history/entities';
+import type { RepositoryAccess } from '../../shared/git-work/repository-access';
 import type { EventRepository } from '../../../history/documents/event.repository';
 import type { StepResult } from '../../contract/step-contract';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
@@ -38,6 +40,7 @@ export async function missingPipeline(input: {
   halted: () => boolean;
   root: string;
   origins: StoredOrigins;
+  access: Pick<RepositoryAccess, 'written'>;
   limit: number;
   host: CodeHost;
   records: PipelineRef[];
@@ -80,7 +83,7 @@ export async function missingPipeline(input: {
     if (unexplained.length === 0) return end('failed');
     return (await input.readyDraft()) ?? waitForCi({ ctx, events, host, refs: unexplained, notes });
   }
-  const changed = await changedWorktree(input.root, run.key, ctx, records, input.origins);
+  const changed = await changedWorktree(input.root, run, ctx, records, input.origins, input.access);
   if (changed) return end('waiting', changed);
   return moveOnConflict({
     ctx,
@@ -96,16 +99,18 @@ export async function missingPipeline(input: {
   });
 }
 
+/** The first written repository whose published SHA, branch or files changed. A read-only copy is never published, so it blocks nothing. */
 async function changedWorktree(
   root: string,
-  key: string,
+  run: RunEntity,
   ctx: StepContext,
   refs: PipelineRef[],
   origins: StoredOrigins,
+  access: Pick<RepositoryAccess, 'written'>,
 ): Promise<string | null> {
-  const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
+  const names = await access.written(run, checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []));
   for (const repo of names) {
-    const cwd = worktreePath(root, key, repo);
+    const cwd = worktreePath(root, run.key, repo);
     const project = await originProject(origins, repo);
     const unchanged = await withWorktree(cwd, async () => {
       const ref = refs.find((ref) => ref.project === project);
