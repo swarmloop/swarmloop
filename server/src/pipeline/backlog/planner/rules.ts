@@ -49,7 +49,7 @@ export class PlannerRules {
     const tasks = await reads.tasks(backlog.id as number);
     return isRunAction(given)
       ? this.runAction(backlog, tasks, given, turn)
-      : this.backlogAction(reads, backlog, tasks, given);
+      : this.backlogAction(reads, backlog, tasks, given, turn);
   }
 
   /** A command to a run: the run is a task's run or lies below one, and a resume or replay is not a third end the same way; a rebase is always allowed. */
@@ -72,11 +72,22 @@ export class PlannerRules {
   /** A relay of the person's words names the person's message of this turn that holds them; the planner's own decision names none. */
   private async relayRefusal(action: RunAction, turn: string): Promise<string | null> {
     if (action.action !== 'answerRun' || action.source !== 'person') return null;
-    const { messages } = await this.chat.itemsOfTurn(turn);
-    if (action.personMessage !== undefined && messages.some((message) => message.id === action.personMessage)) {
-      return null;
-    }
+    if (await this.namesOfTurn(action.personMessage, turn)) return null;
     return `${action.run}: an answer as the person's names the person's message of this turn that holds the words (personMessage, the #id of the message); answer as the planner's own decision with source planner when the person did not say it`;
+  }
+
+  /** A decision the person said names the person's message of this turn that holds the words; one the planner wrote names none. */
+  private async recordRefusal(action: { personMessage?: number }, turn: string): Promise<string | null> {
+    if (action.personMessage === undefined) return null;
+    if (await this.namesOfTurn(action.personMessage, turn)) return null;
+    return "a decision as the person's names the person's message of this turn that holds the words (personMessage, the #id of the message); leave personMessage out when the decision is your own";
+  }
+
+  /** Whether `personMessage` is the id of a person's message of this turn; none named is not. */
+  private async namesOfTurn(personMessage: number | undefined, turn: string): Promise<boolean> {
+    if (personMessage === undefined) return false;
+    const { messages } = await this.chat.itemsOfTurn(turn);
+    return messages.some((message) => message.id === personMessage);
   }
 
   /**
@@ -105,6 +116,7 @@ export class PlannerRules {
     backlog: BacklogRecord,
     tasks: BacklogTaskRecord[],
     action: Exclude<BacklogTurnAction, RunAction>,
+    turn: string,
   ): Promise<Judgement> {
     switch (action.action) {
       case 'addTasks':
@@ -121,10 +133,12 @@ export class PlannerRules {
         return this.verdict(action, await this.offerRefusal(reads, backlog, tasks, action));
       case 'setRepositoryAccess':
         return this.verdict(action, this.scopeRefusal(backlog, [action.repository]));
+      case 'recordDecision':
+        return this.verdict(action, await this.recordRefusal(action, turn));
       case 'proposeMilestone':
       case 'acceptMilestone':
       case 'addRequirements':
-      case 'recordDecision':
+      case 'endDecision':
       case 'addItem':
       case 'skipBacklogTask':
       case 'pause':

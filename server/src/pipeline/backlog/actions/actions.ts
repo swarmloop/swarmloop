@@ -10,6 +10,7 @@ import type {
   CreateBacklogBody,
   MoveItemBody,
   MoveMilestoneBody,
+  EndDecisionBody,
   ProposeMilestoneBody,
   RecordDecisionBody,
   RepositoryAccessBody,
@@ -23,6 +24,7 @@ import {
   changeTaskBody,
   closeRequirementBody,
   createBacklogBody,
+  endDecisionBody,
   moveItemBody,
   moveMilestoneBody,
   proposeMilestoneBody,
@@ -32,13 +34,14 @@ import {
 import { checkInput } from '../../../core/input/check-input';
 import { BacklogActionSupport, outcome, type Outcome, type PlannerContext } from './action-support';
 import { BacklogQueries } from '../queries';
-import { MilestoneDeletes } from './milestone-deletes';
+import { MilestoneDeletes } from './milestones/deletes';
 import { BacklogDeletes } from './backlog-deletes';
-import { MilestoneMoves } from './milestone-moves';
+import { MilestoneMoves } from './milestones/moves';
+import { MilestoneAccept } from './milestones/accept';
 import { BacklogRequirementActions } from './requirement-actions';
 import { BacklogScopeActions } from './scope-actions';
 import { BacklogTaskActions } from './task-actions';
-import { checkTransition, checkWorkDone } from '../scheduling/rules';
+import { BacklogDecisionActions } from './decision-actions';
 
 /** The only writer of backlogs: it validates, writes in one transaction and records who did it and when. */
 @Injectable()
@@ -52,7 +55,9 @@ export class BacklogActions {
     private readonly requirementActions: BacklogRequirementActions,
     private readonly milestoneMoves: MilestoneMoves,
     private readonly milestoneDeletes: MilestoneDeletes,
+    private readonly milestoneAccept: MilestoneAccept,
     private readonly backlogDeletes: BacklogDeletes,
+    private readonly decisions: BacklogDecisionActions,
   ) {}
 
   /** The owner's delete of a backlog: it answers once the mark is written; the removal follows in the passes. */
@@ -96,39 +101,14 @@ export class BacklogActions {
     return outcome(this.queries, change, context);
   }
 
-  /** Accepting is the owner's and the planner's, and only when the milestone's work is done; the milestone queued behind this one starts in the same write. */
-  async acceptMilestone<Context extends PlannerContext | undefined = undefined>(
+  /** Accepting is the owner's and the planner's, and only when the milestone's work is done; see `MilestoneAccept`. */
+  acceptMilestone<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,
     number: number,
     context?: Context,
   ): Promise<Outcome<Context>> {
-    const { who, backlog } = await this.support.owned(actor, name, context);
-    const milestones = await this.support.reads(context).milestones(backlog.id as number);
-    const milestone = this.support.milestone(milestones, number);
-    checkTransition(milestone.status, 'accepted');
-    const reads = this.support.reads(context);
-    const own = <Row extends { milestoneId: number | null }>(rows: Row[]) =>
-      rows.filter((row) => row.milestoneId === milestone.id);
-    checkWorkDone(
-      number,
-      own(await reads.tasks(backlog.id as number)),
-      own(await reads.requirements(backlog.id as number)),
-    );
-    const next = milestones.find((other) => other.queuedAfterId === milestone.id && other.status === 'queued');
-    const change = await this.support.change(context, name, async (writers) => {
-      await writers.saveMilestone({ ...milestone, status: 'accepted' });
-      if (next) await writers.saveMilestone({ ...next, status: 'active', queuedAfterId: null });
-      await this.support.record(
-        writers,
-        backlog.id as number,
-        who,
-        'accept milestone',
-        { milestone: `M${number}` },
-        context,
-      );
-    });
-    return outcome(this.queries, change, context);
+    return this.milestoneAccept.acceptMilestone(actor, name, number, context);
   }
 
   async moveMilestone(
@@ -214,26 +194,30 @@ export class BacklogActions {
     );
   }
 
+  /** A person's decision, or the planner's when it has a context; `saidBy` names who said it, see `BacklogDecisionActions`. */
   async recordDecision<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,
     body: RecordDecisionBody,
     context?: Context,
+    saidBy?: 'person' | 'planner',
   ): Promise<Outcome<Context>> {
-    const { text } = checkInput<RecordDecisionBody>(recordDecisionBody, body);
-    const who = this.support.person(actor);
-    const backlog = await this.support.load(name, context);
-    const change = await this.support.change(context, name, async (writers) => {
-      await writers.addDecision({
-        backlogId: backlog.id as number,
-        text,
-        who,
-        createdAt: this.clock.iso(),
-        saidBy: context ? 'planner' : 'person',
-      });
-      await this.support.record(writers, backlog.id as number, who, 'record decision', {}, context);
-    });
-    return outcome(this.queries, change, context);
+    return this.decisions.recordDecision(
+      actor,
+      name,
+      checkInput<RecordDecisionBody>(recordDecisionBody, body),
+      context,
+      saidBy,
+    );
+  }
+
+  async endDecision<Context extends PlannerContext | undefined = undefined>(
+    actor: string | null,
+    name: string,
+    body: EndDecisionBody,
+    context?: Context,
+  ): Promise<Outcome<Context>> {
+    return this.decisions.endDecision(actor, name, checkInput<EndDecisionBody>(endDecisionBody, body), context);
   }
 
   async closeRequirement<Context extends PlannerContext | undefined = undefined>(

@@ -1,13 +1,14 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { BacklogActionSupport, outcome, type Outcome, type PlannerContext } from './action-support';
-import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
-import { BacklogQueries } from '../queries';
-import { milestoneDeleteRefusal } from '../scheduling/task-rules';
-import { orderByQueue } from '../scheduling/rules';
-import { MilestoneMoves } from './milestone-moves';
-import { claimAllOrRefuse } from './task-claim';
-import { TaskAttachments } from './task-attachments';
-import { TaskMoves } from './task-moves';
+import { Clock } from '../../../../core/clock';
+import { BacklogActionSupport, outcome, type Outcome, type PlannerContext } from '../action-support';
+import type { BacklogTaskRecord } from '../../../../history/backlog/backlog.repository';
+import { BacklogQueries } from '../../queries';
+import { milestoneDeleteRefusal } from '../../scheduling/task-rules';
+import { orderByQueue } from '../../scheduling/rules';
+import { MilestoneMoves } from './moves';
+import { claimAllOrRefuse } from '../task-claim';
+import { TaskAttachments } from '../task-attachments';
+import { TaskMoves } from '../task-moves';
 
 /** The tasks that stay after `gone` are deleted, as they are stored then: the delete took every link to a deleted task. */
 function withoutLinksTo(tasks: BacklogTaskRecord[], gone: BacklogTaskRecord[]): BacklogTaskRecord[] {
@@ -34,6 +35,7 @@ export class MilestoneDeletes {
     private readonly moves: TaskMoves,
     private readonly milestoneMoves: MilestoneMoves,
     private readonly attachments: TaskAttachments,
+    private readonly clock: Clock,
   ) {}
 
   async deleteMilestone<Context extends PlannerContext | undefined = undefined>(
@@ -57,6 +59,7 @@ export class MilestoneDeletes {
       );
       await writers.deleteTasks(own.map((task) => task.id as number));
       await writers.deleteMilestone(milestone.id as number);
+      await writers.endDecisions(backlog.id as number, { milestone: number }, 'milestone deleted', this.clock.iso());
       const group = orderByQueue(
         milestones
           .filter((other) => other.status === milestone.status)

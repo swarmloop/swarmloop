@@ -93,7 +93,20 @@ export class PlannerBacklogCalls {
       case 'addRequirements':
         return this.actions.addRequirements(owner, name, action.milestone, { texts: action.texts }, context);
       case 'recordDecision':
-        return this.actions.recordDecision(owner, name, { text: action.text }, context);
+        return this.actions.recordDecision(
+          owner,
+          name,
+          { text: action.text, milestone: action.milestone, replaces: action.replaces },
+          context,
+          action.personMessage === undefined ? 'planner' : 'person',
+        );
+      case 'endDecision':
+        return this.actions.endDecision(
+          owner,
+          name,
+          { decision: action.decision, andOlder: action.andOlder, reason: action.reason ?? '' },
+          context,
+        );
       case 'addTasks':
         return this.actions.addTasks(owner, name, action.tasks, context);
       case 'changeTask': {

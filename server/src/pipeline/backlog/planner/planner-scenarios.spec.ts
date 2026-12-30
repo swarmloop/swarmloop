@@ -76,7 +76,7 @@ describe('planner scenarios: scripted turn results', () => {
       expect(await harness.lines(backlogId)).toEqual([]);
     }));
 
-  it('answers a technical question with its reason as an info line and a decision', () =>
+  it('answers a technical question with its reason as an info line and records no decision', () =>
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed();
       await harness.task(backlogId, milestoneId, 'going', { runKey: 'going-1', status: 'running' });
@@ -95,7 +95,7 @@ describe('planner scenarios: scripted turn results', () => {
       expect(await harness.lines(backlogId)).toEqual([reason]);
       const { messages } = await harness.chat.lastMessages(backlogId, 10);
       expect(messages.map((message) => message.kind)).toEqual(['info']);
-      expect((await harness.backlogs.decisions(backlogId)).map((decision) => decision.text)).toEqual([reason]);
+      expect(await harness.backlogs.decisions(backlogId)).toEqual([]);
       expect(harness.sent.map(({ command }) => command.type)).toEqual(['answer']);
     }));
 

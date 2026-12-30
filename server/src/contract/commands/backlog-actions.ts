@@ -32,6 +32,17 @@ export interface RepositoryAccessBody {
 
 export interface RecordDecisionBody {
   text: string;
+  /** The milestone whose acceptance ends the line; it holds until it is replaced when left out. */
+  milestone?: number;
+  /** The decisions, by id, that the new one takes the place of: they end at once. */
+  replaces?: number[];
+}
+
+export interface EndDecisionBody {
+  decision: number;
+  /** Ends the open old lines up to `decision` instead of that line alone; allowed on an old line only. */
+  andOlder?: boolean;
+  reason: string;
 }
 
 /** The fields of a task that a person or the planner writes. */

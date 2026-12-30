@@ -82,7 +82,7 @@ async function seedWaitingRun(app: Parts['app']) {
 }
 
 describe('a planner turn over a run that waits on a question', () => {
-  it('answers what a saved decision answers: the decision, its info line, and the run goes on', async () => {
+  it('answers what a saved decision answers: its info line, no new decision, and the run goes on', async () => {
     await withAnswerRoutes(async (parts) => {
       const { app, started } = parts;
       const backlogId = await seedWaitingRun(app);
@@ -103,7 +103,6 @@ describe('a planner turn over a run that waits on a question', () => {
       ]);
       expect((await app.get(BacklogRepository).decisions(backlogId)).map((decision) => decision.text)).toEqual([
         'State is kept in memory',
-        'a saved decision keeps state in memory',
       ]);
       expect(await app.get(DocumentRepository).latestBody('going-1', 'answers')).toContain(
         'question: which store\nanswer: The planner decided: in memory',
