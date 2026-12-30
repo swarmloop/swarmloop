@@ -1,4 +1,4 @@
-import { answerFailures, type AnswerPage } from './answers';
+import { answerFailures, missingAnswers, type AnswerPage } from './answers';
 import { BUSY_LIMIT_MS, loadingFailure, type WaitingPage } from './busy-marks';
 import { fontFailure } from './font-faces';
 import { layoutFailure } from './landmark-boxes';
@@ -25,7 +25,8 @@ interface PageCheck {
 
 /**
  * The one settled-page rule: the first reason the page is not settled, as its line, or null. An app page is judged by
- * its answers, its loading state, its fonts and its layout, in that order; a drawing by its loading state and its
+ * its answers, its loading state, its fonts and its layout, in that order, and last by the stated answers that never
+ * came (judged after the layout check, so a request made late is not missing); a drawing by its loading state and its
  * fonts. The later checks do not run after a failure. The waits of one call share one budget of BUSY_LIMIT_MS, cut to the
  * test's deadline less a margin when the page has one, so the call reports within it whichever waits are slow.
  */
@@ -51,7 +52,12 @@ export async function pageFailure(page: SettledPage, check: PageCheck = {}): Pro
   if (fonts !== null) {
     return fonts;
   }
-  return layoutFailure(page, size, budget);
+  const layout = await layoutFailure(page, size, budget);
+  if (layout !== null) {
+    return layout;
+  }
+  const missing = await missingAnswers(page, budget);
+  return missing.length > 0 ? missing.join('\n') : null;
 }
 
 /** Throws with the reason when the page is not settled. The browser tests call it after each navigation and action. */

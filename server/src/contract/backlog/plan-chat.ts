@@ -60,6 +60,13 @@ export interface PlanChatEntry {
   ends?: { endRun: string; endStep: string; endCode: string; endHeads: string };
 }
 
+/** One page the run's checks add or take off, and why. */
+export interface PageChange {
+  page: string;
+  action: 'add' | 'remove';
+  reason: string;
+}
+
 /** What one change of the plan added, changed and dropped, and why. */
 export interface PlanRevision {
   version: number;
@@ -69,6 +76,8 @@ export interface PlanRevision {
   added: string[];
   changed: string[];
   dropped: string[];
+  /** The pages of the run's checks the change added or took off; left out when it changed none. */
+  pages?: PageChange[];
   at: string;
 }
 

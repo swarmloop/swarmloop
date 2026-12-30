@@ -13,9 +13,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - the cache folders;
 - the network mode (`setup` keeps the agent off the registries);
 - `screens`, when the project has pages a picture can be taken of: `build`, the optional command that builds the app before `serve` starts it, the command that serves the app in the check image on its own fixture data, its URL, the pages (each with its name, path and sizes), `schemes` (`light` and `dark`, `light` only when it is absent), how to sign in (none, a form, or a command that writes the browser's session state), `fonts` (font files of the repository) and `hosts` (outside hosts the pages may reach, never more than `PROJECT_HOSTS_ALLOW`, none by default).
-  Every step reads `screens` from the run's own committed `.swarmloop.json` through the one reader, `repositoryScreens`: the screen captures of plan, implement and checks, research's pages and the browser check, so a run that changes `screens.build` or `screens.serve` is served with its own settings.
-  A committed `.swarmloop.json` that does not parse gives the screens of the newest commit whose file parses, and none when no commit has one.
-  The rest of the environment (checks, setup, image) is the one the run read from its base;
+  Every step reads `screens` from the tree under test through the one reader, `repositoryScreens`: the screen captures of plan, implement and checks, research's pages and the browser check.
+  The tree is captured only when `.swarmloop.json` is uncommitted, and otherwise HEAD is read, so a run that changes `screens.build` or `screens.serve` is served with its own settings.
+  A broken `.swarmloop.json` gives the screens of the last commit whose file parses, and none when no commit has one.
+  The checks take the image, the Dockerfile and the services from the same tree, and the commands, setup, network and caches from the run's base;
 - `services`, optional: `compose`, the path of the repository's own compose file, and `use`, the services of it to start, each with the extras compose has no word for: `code` (the path at which the service sees its throwaway copy), `clock` (it takes the clock file), and `repository` with `commit` for a system of another repository of the run, which no other checkout of the server can be;
 - `design`: `rules` (the design rules file, `DESIGN.md` by default), `approval` (`person`, `planner` or `agent`), `compare` (`pixels` or `eye`) and `tolerance` (the percent of differing pixels, 0 to 100, 0.1 by default); `mockups` is accepted by the schema and read by nothing, as the two-step rule below says.
   The schema accepts `compare` and `tolerance`; the project's own screenshot compare and the requirements reviewer read them from `.swarmloop.json`, and no `.swarmloop.json` sets them until the second step of the two-step rule below.
@@ -30,9 +31,16 @@ A check runs:
 - only once per tree: the checks of a repository that already passed on the same tree, image and server revision (`SWARMLOOP_BUILD_REVISION`) are not run again as a whole; a server update ends that whole skip, and a repository with a command that a failed pipeline named and that has not passed in the run since is never skipped as a whole.
   Within a run, a command that passed earlier on the same files (a command with `paths`: the same files under its `paths`; a command without `paths`: the very same tree this visit starts on), under the same generation, image, command, setup, hosts and services (the services config and the compose file at the visit's tree), and that no failed pipeline forces (the rule for a command with `paths` above), is skipped with the reason `passed on these files at <time>`; a command whose start or pass cannot be read runs.
   A pass stored without its services does not count, so its command runs.
+  A browser check's pass stands only while `screens` are unchanged.
 
 A capture of the pages in `screens`:
-- runs after the other checks are green, and only for the pages the run's brief explicitly asks to check, by their names in `screens.pages`, as research recorded them; none means no capture, no renders and no design rules for that reason;
+- runs after the other checks are green, and only for the pages the run's brief explicitly asks to check, by their names in `screens.pages`; none means no capture, no renders and no design rules for that reason;
+  research first records the checked pages, and the plan owns them after that;
+  a listed page that `screens` does not name is a failed check that says to put it back or have the plan take it off;
+  an amending reply or the planner's answer to a step's question may take a page off, and the answer changes nothing else of the plan;
+  a page with an approved picture or approved drawing stays checked and cannot be taken off;
+  a drawing makes an approved look only for a page that is still checked;
+  a page taken off stays off through later plan visits, and only a new research records the pages the brief names again;
 - runs `screens.build` first, when the project names one, to its end as its own phase in the check image with the worktree mounted, under the command limits of every check and with its output a file of the run; only then serves the app with `screens.serve` in the check image, with the worktree mounted, on an internal docker network of its own for that call (`sandbox-and-network.md`).
   The serve command listens on an address that is reachable on that network, not on loopback alone, and the capture waits for `screens.url` to answer, within a bound that covers only the app's start (`READY_WAIT_MS`), never the build, so a slow build on a busy machine never fails the wait;
 - signs in as the config says, with values from the project's own config and fixtures only, never a real credential;
@@ -43,8 +51,12 @@ A capture of the pages in `screens`:
   It renders only the project's own pages and the plan's drawings, in its container with no credentials and no network but the egress proxy.
   A page marks its scene `aria-busy="true"` until the scene's first frame is drawn, and the capture already waits for it.
 - ends when the call ends: the serve container is killed and the network removed, also on failure;
-- fails as a check when a page renders and fails (the build fails, a service does not build, does not start or does not answer, the serve command exits, the app does not answer, the sign-in fails, a font does not load, the page's fonts are still loading after the limit, a page is refused, a request of the page had not finished answering when the limit ended, which the log names by its path, or a fetch or xhr request of the page to the app gets a 404 or an empty answer, which the log names by its request path, or the page still shows an element marked `aria-busy="true"` after the limit, that is, it is still loading, or the boxes of the page's landmarks still move between two animation frames after the limit): the renderer opens an app page until its network is idle and then waits until no such element is left, so a loading screen is never kept as a result; the app marks what stands for data that has not arrived (the dashboard's theme marks every skeleton); a failed capture is a failed check with its log, which holds the serve output, the sign-in, the renderer's request lines and the font failures;
+- fails as a check when a page renders and fails (the build fails, a service does not build, does not start or does not answer, the serve command exits, the app does not answer, the sign-in fails, a font does not load, the page's fonts are still loading after the limit, a page is refused, a request of the page had not finished answering when the limit ended, which the log names by its path, or a fetch or xhr request of the page to the app gets a status of 400 or more or an empty answer, unless a counted line states it, which the failure names by the page, its request and the screens version it was read from, or the page still shows an element marked `aria-busy="true"` after the limit, that is, it is still loading, or the boxes of the page's landmarks still move between two animation frames after the limit): the renderer opens an app page until its network is idle and then waits until no such element is left, so a loading screen is never kept as a result; the app marks what stands for data that has not arrived (the dashboard's theme marks every skeleton); a failed capture is a failed check with its log, which holds the serve output, the sign-in, the renderer's request lines and the font failures;
 - the capture and the dashboard's browser tests judge a page by the one settled-page rule in `server/src/contract/settled/`, which runs the same checks in the same order for both.
+- A page of `screens.pages` may state its own answers that are right although they are a refusal or empty: `answers` lists each request with its method, its path with its query, and its status or `empty` for an empty answer below 400.
+  A stated answer counts only when the run's base states the same line or the task's brief names it; a line only the run's tree states is judged as if it were absent, and the failure says it was not counted.
+  Every other answer is judged as before: a status of 400 or more fails the picture unless a counted line states it.
+  A stated answer that does not come fails the picture too, so a line that is no longer true is found.
 - is never a failure when the renderer cannot be reached: that is the docker wait with its next try, as for any container outage; the wait says the renderer did not answer, its next try asks the renderer, and a person is asked only when it has lasted an hour (`sandbox-and-network.md`).
 - keeps the log of every call, with the renderer's request lines, as a file of the run beside its images, also when the capture went through.
 
@@ -54,6 +66,7 @@ Approved looks:
   Nothing is drawn for a page that has a person's picture.
   The plan names a person's picture in `approvedLooks`, the server refuses a name that is not such an attachment, and nobody redraws or approves it.
   The plan adds that page to the checked pages of the task and of each of its parts, whatever research names.
+  A part leaves such a page out of the screens check when no screens name it and only its epic's approved picture asks for it; the checks line says so, and the epic checks the page.
 - Otherwise the look is one the plan drew from the brief alone and got approved as `design.approval` says.
   The brief alone decides which pages are drawn: the plan draws a page the brief names to check that has no approved picture, and it never judges a change small.
   A drawn picture is of the page or of a state, at each of the page's sizes in each scheme.

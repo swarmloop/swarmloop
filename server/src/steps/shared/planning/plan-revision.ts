@@ -1,4 +1,4 @@
-import type { PlanRevision } from '../../../contract/backlog/plan-chat';
+import type { PageChange, PlanRevision } from '../../../contract/backlog/plan-chat';
 
 interface RevisionInput {
   /** The plan items before and after the change. */
@@ -8,10 +8,12 @@ interface RevisionInput {
   reason: string;
   /** The revisions already stored. */
   known: readonly PlanRevision[];
+  /** The pages of the run's checks the change adds or takes off. */
+  pages?: readonly PageChange[];
   at: string;
 }
 
-const countOf = (n: number): string => `${n} ${n === 1 ? 'item' : 'items'}`;
+const countOf = (n: number, noun: string): string => `${n} ${n === 1 ? noun : `${noun}s`}`;
 
 /**
  * What a plan change added, changed and dropped. An item no longer in the plan is paired with an item new in it, in
@@ -24,10 +26,15 @@ export function buildRevision(input: RevisionInput): PlanRevision {
   const added = fresh.slice(paired);
   const dropped = gone.slice(paired);
   const changed = fresh.slice(0, paired);
+  const pages = input.pages ?? [];
+  const pagesAdded = pages.filter((change) => change.action === 'add').length;
+  const pagesTakenOff = pages.filter((change) => change.action === 'remove').length;
   const parts = [
-    ...(added.length > 0 ? [`added ${countOf(added.length)}`] : []),
-    ...(changed.length > 0 ? [`changed ${countOf(changed.length)}`] : []),
-    ...(dropped.length > 0 ? [`dropped ${countOf(dropped.length)}`] : []),
+    ...(added.length > 0 ? [`added ${countOf(added.length, 'item')}`] : []),
+    ...(changed.length > 0 ? [`changed ${countOf(changed.length, 'item')}`] : []),
+    ...(dropped.length > 0 ? [`dropped ${countOf(dropped.length, 'item')}`] : []),
+    ...(pagesAdded > 0 ? [`added ${countOf(pagesAdded, 'page')}`] : []),
+    ...(pagesTakenOff > 0 ? [`took off ${countOf(pagesTakenOff, 'page')}`] : []),
   ];
   const text = parts.length > 0 ? parts.join(', ') : 'reordered the items';
   return {
@@ -37,6 +44,7 @@ export function buildRevision(input: RevisionInput): PlanRevision {
     added,
     changed,
     dropped,
+    ...(pages.length > 0 ? { pages: [...pages] } : {}),
     at: input.at,
   };
 }

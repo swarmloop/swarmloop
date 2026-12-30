@@ -1,4 +1,4 @@
-import { watchAnswers, type AnswerResponse } from './answers';
+import { watchAnswers, type AnswerResponse, type StatedAnswer } from './answers';
 import { pageFailure, settledPage, type SettledPage } from './page';
 import { handTestDeadline } from './test-deadline';
 import { TEST_DEADLINE_MARGIN_MS } from './wait-budget';
@@ -11,7 +11,14 @@ const SIZE = { width: 390, height: 844 };
  * A page that records the checks it is asked for, in order. Its layout moves when `layoutMoves` is set, and its fonts are
  * `faces`. The busy script runs against the stubbed document. Its responses reach the watch of the answers rule.
  */
-function fakePage(options: { layoutMoves?: boolean; faces?: { family: string; status: string }[] } = {}) {
+function fakePage(
+  options: {
+    layoutMoves?: boolean;
+    faces?: { family: string; status: string }[];
+    /** Runs when the busy wait asks, before it reads the document. */
+    beforeBusyCheck?: () => void;
+  } = {},
+) {
   const calls: string[] = [];
   const listeners: ((response: AnswerResponse) => void)[] = [];
   const page: SettledPage = {
@@ -31,6 +38,7 @@ function fakePage(options: { layoutMoves?: boolean; faces?: { family: string; st
         return;
       }
       calls.push('busy');
+      options.beforeBusyCheck?.();
       if (!(await script())) {
         throw timeoutError();
       }
@@ -44,13 +52,13 @@ function fakePage(options: { layoutMoves?: boolean; faces?: { family: string; st
   return { page, calls, emit };
 }
 
-function answerOf(path: string, status: number): AnswerResponse {
+function answerOf(path: string, status: number, body = '[1]'): AnswerResponse {
   return {
     url: () => `${ORIGIN}${path}`,
     status: () => status,
     headers: () => ({}),
-    body: () => Promise.resolve(new TextEncoder().encode('[1]')),
-    request: () => ({ resourceType: () => 'fetch' }),
+    body: () => Promise.resolve(new TextEncoder().encode(body)),
+    request: () => ({ resourceType: () => 'fetch', method: () => 'GET' }),
   };
 }
 
@@ -79,7 +87,7 @@ describe('pageFailure', () => {
     const { page, calls, emit } = fakePage();
     watchAnswers(page, ORIGIN);
     emit(answerOf('/api/x', 404));
-    expect(await pageFailure(page, { size: SIZE })).toBe("the page's request /api/x answered 404");
+    expect(await pageFailure(page, { size: SIZE })).toBe("the page's request GET /api/x answered 404");
     expect(calls).toEqual([]);
   });
 
@@ -136,6 +144,67 @@ describe('pageFailure', () => {
     const { page, calls } = fakePage({ layoutMoves: true });
     expect(await pageFailure(page, { size: SIZE, app: false })).toBeNull();
     expect(calls).toEqual(['busy', 'fonts']);
+  });
+});
+
+describe('pageFailure with stated answers', () => {
+  const NEVER = "the page's request GET /api/x never answered 403, the answer stated for it";
+  const stated = (path: string, status: number | 'empty'): StatedAnswer => ({ method: 'GET', path, status });
+
+  it('passes a counted 403 and a counted empty list', async () => {
+    stubDocument(false);
+    const { page, emit } = fakePage();
+    watchAnswers(page, ORIGIN, { counted: [stated('/api/x', 403), stated('/api/runs', 'empty')], uncounted: [] });
+    emit(answerOf('/api/x', 403, 'Forbidden'));
+    emit(answerOf('/api/runs', 200, '[]'));
+    expect(await pageFailure(page, { size: SIZE })).toBeNull();
+  });
+
+  it('fails a counted 403 that another status answers', async () => {
+    stubDocument(false);
+    const { page, emit } = fakePage();
+    watchAnswers(page, ORIGIN, { counted: [stated('/api/x', 403)], uncounted: [] });
+    emit(answerOf('/api/x', 404));
+    expect(await pageFailure(page, { size: SIZE })).toBe("the page's request GET /api/x answered 404");
+  });
+
+  it('fails a counted empty list that has data, and a counted 403 whose request never comes', async () => {
+    stubDocument(false);
+    const data = fakePage();
+    watchAnswers(data.page, ORIGIN, { counted: [stated('/api/runs', 'empty')], uncounted: [] });
+    data.emit(answerOf('/api/runs', 200, '[1]'));
+    expect(await pageFailure(data.page, { size: SIZE })).toBe(
+      "the page's request GET /api/runs never answered empty, the answer stated for it",
+    );
+    const never = fakePage();
+    watchAnswers(never.page, ORIGIN, { counted: [stated('/api/x', 403)], uncounted: [] });
+    expect(await pageFailure(never.page, { size: SIZE })).toBe(NEVER);
+  });
+
+  it('passes a counted request that arrives while the page is still busy', async () => {
+    let busy = true;
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: { querySelector: () => (busy ? {} : null) },
+    });
+    const fake = fakePage({
+      beforeBusyCheck: () => {
+        fake.emit(answerOf('/api/x', 403));
+        busy = false;
+      },
+    });
+    watchAnswers(fake.page, ORIGIN, { counted: [stated('/api/x', 403)], uncounted: [] });
+    expect(await pageFailure(fake.page, { size: SIZE })).toBeNull();
+  });
+
+  it('fails an answer that only an uncounted line states, and says it was not counted', async () => {
+    stubDocument(false);
+    const { page, emit } = fakePage();
+    watchAnswers(page, ORIGIN, { counted: [], uncounted: [stated('/api/x', 404)] });
+    emit(answerOf('/api/x', 404));
+    expect(await pageFailure(page, { size: SIZE })).toBe(
+      "the page's request GET /api/x answered 404; .swarmloop.json of the tree states this answer, but it was not counted, because neither the run's base nor the task's brief names it",
+    );
   });
 });
 

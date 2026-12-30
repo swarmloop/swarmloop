@@ -21,6 +21,7 @@ import { planErrors } from '../../shared/planning/answer-checks/plan-errors';
 import type { MechanismName } from '../../shared/planning/answer-checks/mechanism-errors';
 import type { PlanConversation } from '../../shared/planning/plan-conversation';
 import { replyEscalation } from '../../shared/planning/reply-escalation';
+import { pageErrors, type CheckedPages } from '../../shared/screens/page-write';
 import { planInstructions } from '../../shared/planning/plan-instructions';
 import { storedImpact, storedMechanisms } from '../../shared/requirement-reads/research-reads';
 import { storedGraph } from '../../shared/subtasks/stored-graph';
@@ -72,6 +73,7 @@ async function replyRoute(
   docs: DocsLists,
   mechanisms: MechanismName[],
   source: string,
+  pages: CheckedPages,
 ) {
   const { run } = ctx.opened;
   const repos = [...docs.keys()];
@@ -96,18 +98,25 @@ async function replyRoute(
         readOnly,
       )
     : null;
+  const checkPages = (value: unknown) => pageErrors(pages, value as PlanReplyResult);
   return {
-    asked: planReplyFor({ split: limits.maySplit, subtask, ...(adding ? { partActions: true as const } : {}) }),
+    asked: planReplyFor({
+      split: limits.maySplit,
+      subtask,
+      ...(adding ? { partActions: true as const } : {}),
+      pageChanges: pages.offered,
+    }),
     followUp,
     implemented,
     read,
     check: read
-      ? messageCheck(read, deps.conversation.clock.iso(), source)
+      ? (value: unknown) => [...messageCheck(read, deps.conversation.clock.iso(), source)(value), ...checkPages(value)]
       : (value: unknown) => {
           const given = completePlan(value as Partial<PlanResult>);
           return [
             ...planErrors(given, limits, subtask, mechanisms, repos, readOnly),
             ...deps.exchange.check(run, given, facts, 'plan'),
+            ...checkPages(value),
           ];
         },
   };
@@ -115,20 +124,21 @@ async function replyRoute(
 
 /**
  * Records the reply. A reply to a split run whose tasks started keeps its actions as a pending change of the plan
- * step's visit, for the pass that follows to take; any other reply is applied as a plan.
+ * step's visit, for the pass that follows to take, and its page changes are written with the reply; any other reply is
+ * applied as a plan.
  */
 async function applyMessageReply(
   deps: MessageDeps,
   ctx: ModelStepContext,
   reply: PlanReplyResult,
   reason: string,
-  route: { read: EpicRead | null; mechanisms: MechanismName[]; source: string; key: string },
+  route: { read: EpicRead | null; mechanisms: MechanismName[]; source: string; key: string; pages: CheckedPages },
 ) {
   const { conversation } = deps;
-  if (!route.read) return conversation.applyReply(ctx, reply, reason, route.mechanisms);
-  await conversation.recordReply(ctx, reply, reason);
+  if (!route.read) return conversation.applyReply(ctx, reply, reason, route.mechanisms, route.pages);
+  const pageOutputs = await conversation.recordReply(ctx, reply, reason, route.pages);
   const event = { key: route.key, source: route.source, at: conversation.clock.iso() };
-  return { outputs: messageOutputs(route.read, reply, event) };
+  return { outputs: [...messageOutputs(route.read, reply, event), ...pageOutputs] };
 }
 
 /** The stored research result's Impact and Mechanisms sections, and the mechanism list the plan check refuses names outside of. */
@@ -195,6 +205,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
   if (!chat?.chatId || !readPlan(await ctx.reread(ARTIFACTS.requirements))) return null;
   const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
   const mounts = await deps.access.mounts(run, deps.root, run.key, names, run.targetPath);
+  const pages = await conversation.checkedPages(run, mounts);
   const limits = await conversation.limits(run);
   const subtask = isSubtask(run);
   const parent = subtask ? await deps.parentOf(run) : null;
@@ -212,6 +223,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
     await conversation.docs.ofRun(run.key),
     sections.mechanisms,
     source,
+    pages,
   );
   const { asked, followUp, check, implemented, read } = route;
   const received = chat.resultName ?? null;
@@ -240,6 +252,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
         mechanisms: sections.mechanisms,
         source,
         key: pending[0].key,
+        pages,
       }),
     };
   });

@@ -236,3 +236,32 @@ describe('a command that passed earlier in the run, beside services', () => {
     expect(await visitStart(mount, prepared, async () => 'sha256:aaaa\n')).toBeNull();
   });
 });
+
+describe('a browser check that passed earlier on the same files', () => {
+  /** The commands a visit runs, after a pass of the browser check stored with `stored` on the same files. */
+  async function visitAfterPass(stored: Partial<CommandPass>) {
+    const flow = setup({ 'web/index.html': '<p>b</p>\n' });
+    const start = (await visitStart(flow.mount, flow.prepared, async () => 'sha256:aaaa\n')) as VisitStart;
+    const pass: CommandPass = {
+      tree: start.tree,
+      generation: undefined,
+      imageId: start.imageId,
+      check: E2E,
+      setup: undefined,
+      hosts: undefined,
+      services: start.services,
+      at: '2026-12-25T10:00:00.000Z',
+      ...stored,
+    };
+    flow.deps.documents.latestBody.mockResolvedValue(JSON.stringify({ commands: { [checkRun(E2E)]: pass } }));
+    return (await flow.rows(false, start)).rows.map((row) => row.command);
+  }
+
+  it('runs again when its pass was stored without screens, though everything else matches', async () => {
+    expect(await visitAfterPass({})).toEqual(['npx e2e run']);
+  });
+
+  it('is skipped when its pass saw the same screens, which the tree without a manifest has as none', async () => {
+    expect(await visitAfterPass({ screens: null })).toEqual([]);
+  });
+});

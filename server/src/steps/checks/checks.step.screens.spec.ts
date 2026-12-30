@@ -1,22 +1,27 @@
 import 'reflect-metadata';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import type { CheckAnswer } from '../../agent-result/definitions/plan/research';
 import { ARTIFACTS } from '../contract/artifacts';
 import { attachmentsDir, checkFilesDir, imagesDir } from '../../history/files/run-paths';
 import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed } from '../../environment/project/environments';
 import { changeFingerprint } from '../../git/change-fingerprint';
+import { captureTree } from '../../git/worktree-tree';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { readLoopDetail } from '../../history/visits/loop-detail';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { latestReturnedNotes } from '../shared/visits/handoff';
-import { git } from '../implement/implement.step.spec-helpers';
+import { git, seed } from '../implement/implement.step.spec-helpers';
 import { AppConfig } from '../../config/env/env';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
+import { briefFolderPath } from '../../core/files/brief-folders';
+import { RunRepository } from '../../history/runs/run.repository';
+import { storeRun } from '../../testing/store-run.spec-helpers';
 import { booted, failure } from './checks.step.spec-helpers';
 
 describe('checks step', () => {
@@ -40,10 +45,25 @@ describe('checks step', () => {
      * A booted run whose branch names screens and changes `changed`, whose brief asked to check `pages`, with the checks
      * passing. A run given `looks` has a plan result that approves them, with their picture in the run's attachments.
      */
-    async function screensRun(key: string, changed: string, pages: string[] = ['overview'], looks: Look[] = []) {
+    async function screensRun(
+      key: string,
+      changed: string,
+      pages: string[] = ['overview'],
+      looks: Look[] = [],
+      answers: CheckAnswer[] = [],
+    ) {
       const booting = await booted(key);
       const run = (await booting.runs.findRun(key))!;
       await booting.app.get(DocumentRepository).putDocument(run, 'check_pages', JSON.stringify(pages));
+      // Research records the brief's pages and the answers it checks.
+      const research = ARTIFACTS.researchResult.format({
+        summary: [],
+        questions: [],
+        impact: [],
+        checkPages: pages,
+        checkAnswers: answers,
+      });
+      await booting.app.get(DocumentRepository).putDocument(run, ARTIFACTS.researchResult.kind, research);
       if (looks.length > 0) {
         const config = booting.app.get(AppConfig);
         mkdirSync(attachmentsDir(config, key), { recursive: true });
@@ -65,9 +85,11 @@ describe('checks step', () => {
       writeFileSync(join(tree, changed), 'export const page = 1;\n');
       git(tree, ['add', '.']);
       git(tree, ['-c', 'user.email=a@b.c', '-c', 'user.name=A', 'commit', '-m', 'page']);
-      const check = jest
-        .spyOn(booting.app.get(EnvironmentService), 'check')
-        .mockResolvedValue({ passed: 1, total: 1, flaky: [] });
+      const check = jest.spyOn(booting.app.get(EnvironmentService), 'check').mockImplementation(async (input) => {
+        // The checks ask once, with the trees they captured, whether a state look is held, as the environment does.
+        await input.stateLooksAt?.({});
+        return { passed: 1, total: 1, flaky: [] };
+      });
       const capture = jest.spyOn(booting.app.get<ScreenCapture>(SCREEN_CAPTURE), 'capturePages');
       const fake = new FakeScreenCapture(booting.app.get(AppConfig));
       capture.mockImplementation((input) => fake.capturePages(input));
@@ -92,6 +114,20 @@ describe('checks step', () => {
       }
     });
 
+    it('hands the answers the research recorded, and the version of the screens read, to the capture', async () => {
+      const answers: CheckAnswer[] = [{ page: 'overview', method: 'GET', path: '/api/gone', status: 404 }];
+      const { app, capture } = await screensRun('PROJ-216', 'src/overview/page.ts', ['overview'], [], answers);
+      try {
+        await app.get(PipelineService).step('checks', 'PROJ-216');
+        expect(capture.mock.calls[0]?.[0]).toMatchObject({
+          named: answers,
+          version: expect.stringMatching(/^the last commit \([0-9a-f]{7}\)$/),
+        });
+      } finally {
+        await app.close();
+      }
+    });
+
     it('captures nothing when the brief names no page although the change touches dashboard files', async () => {
       const { app, capture } = await screensRun('PROJ-211', 'src/overview/page.ts', []);
       try {
@@ -108,6 +144,176 @@ describe('checks step', () => {
         await app.get(PipelineService).step('checks', 'PROJ-215');
         expect(capture).toHaveBeenCalledTimes(1);
         expect(capture.mock.calls[0]?.[0]).toMatchObject({ pages: ['run'] });
+      } finally {
+        await app.close();
+      }
+    });
+
+    /** The tree the checks captured for the repository at `tree`, as `environments.check` hands it out. */
+    async function capturedAs(tree: string): Promise<Record<string, string>> {
+      return { [tree]: (await captureTree(tree))!.tree };
+    }
+
+    it('captures the uncommitted edit of the screens, as the tree under test has it', async () => {
+      const { app, capture, tree } = await screensRun('PROJ-240', 'src/overview/page.ts');
+      try {
+        writeFileSync(
+          join(tree, '.swarmloop.json'),
+          JSON.stringify({ ...manifest, screens: { ...manifest.screens, serve: 'npm run dev' } }),
+        );
+        await app.get(PipelineService).step('checks', 'PROJ-240');
+        expect(capture.mock.calls[0]?.[0]?.environment.screens?.serve).toBe('npm run dev');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('fails before any capture when a checked page is taken out of screens.pages, with the two ways on', async () => {
+      const { app, runs, check, capture, tree } = await screensRun('PROJ-241', 'src/overview/page.ts', [
+        'overview',
+        'run',
+      ]);
+      try {
+        writeFileSync(
+          join(tree, '.swarmloop.json'),
+          JSON.stringify({ ...manifest, screens: { ...manifest.screens, pages: [manifest.screens.pages[1]] } }),
+        );
+        check.mockResolvedValue({ passed: 1, total: 1, flaky: [], trees: await capturedAs(tree) });
+        await app.get(PipelineService).step('checks', 'PROJ-241');
+        expect(capture).not.toHaveBeenCalled();
+        const run = (await runs.findRun('PROJ-241'))!;
+        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
+        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-241', 'issues')) ?? '[]');
+        expect(issues[0].body).toContain('the checked pages overview are not named in screens.pages');
+        expect(issues[0].body).toContain('(read from billing-api: the tree as it is (');
+        expect(issues[0].body).toContain('Put them back in screens.pages, or have the plan take them off');
+        await app.get(DocumentRepository).putDocument(run, 'check_pages', JSON.stringify(['run']));
+        await app.get(PipelineService).step('checks', 'PROJ-241');
+        expect(capture).toHaveBeenCalledTimes(1);
+        expect(capture.mock.calls[0]?.[0]).toMatchObject({ pages: ['run'] });
+        expect((await runs.findRun('PROJ-241'))?.currentStep).toBe('code-review');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('fails before any capture when the screens block is removed while a checked page is named', async () => {
+      const { app, runs, check, capture, tree } = await screensRun('PROJ-242', 'src/overview/page.ts');
+      try {
+        writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify({ version: 1, image: 'node:22' }));
+        check.mockResolvedValue({ passed: 1, total: 1, flaky: [], trees: await capturedAs(tree) });
+        await app.get(PipelineService).step('checks', 'PROJ-242');
+        expect(capture).not.toHaveBeenCalled();
+        const run = (await runs.findRun('PROJ-242'))!;
+        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
+        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-242', 'issues')) ?? '[]');
+        expect(issues[0].body).toContain('the checked pages overview are not named in screens.pages');
+        expect(issues[0].body).toContain('(read from billing-api: the tree as it is (');
+        expect(issues[0].body).toContain('Put them back in screens.pages, or have the plan take them off');
+      } finally {
+        await app.close();
+      }
+    });
+
+    /** The screens of the manifest without the pages `drop` names, written to the tree of the run, as the checks read them. */
+    function screensWithout(tree: string, drop: string) {
+      const pages = manifest.screens.pages.filter((page) => page.name !== drop);
+      writeFileSync(
+        join(tree, '.swarmloop.json'),
+        JSON.stringify({ ...manifest, screens: { ...manifest.screens, pages } }),
+      );
+    }
+
+    // A picture of the epic is named as the epic's own brief attachments, the way its plan names it.
+    const epicLook = { page: 'run', picture: `${briefFolderPath('attachments')}/look.png` };
+
+    /** Makes the run a part of epic EPIC-60, whose plan approves `looks`, the pictures in the epic's attachments. */
+    async function partOf(app: Awaited<ReturnType<typeof booted>>['app'], key: string, looks: Look[]) {
+      await seed(app, 'EPIC-60', null);
+      const runs = app.get(RunRepository);
+      const epic = (await runs.findRun('EPIC-60'))!;
+      const config = app.get(AppConfig);
+      mkdirSync(attachmentsDir(config, 'EPIC-60'), { recursive: true });
+      writeFileSync(join(attachmentsDir(config, 'EPIC-60'), 'look.png'), 'png');
+      const planResult = ARTIFACTS.planResult.format({
+        summary: [],
+        plan: ['Do it'],
+        questions: [],
+        contract: [],
+        tasks: [],
+        keep: [],
+        approvedLooks: looks,
+      });
+      await app.get(DocumentRepository).putDocument(epic, ARTIFACTS.planResult.kind, planResult);
+      const part = (await runs.findRun(key))!;
+      part.parentRunId = epic.id;
+      await storeRun(runs, part);
+    }
+
+    it("leaves out a checked page that only the epic's approved picture names, and says so, when the brief does not name it", async () => {
+      const { app, runs, check, capture, tree } = await screensRun('PROJ-250', 'src/overview/page.ts', [
+        'overview',
+        'run',
+      ]);
+      try {
+        await partOf(app, 'PROJ-250', [epicLook]);
+        const run = (await runs.findRun('PROJ-250'))!;
+        await app
+          .get(DocumentRepository)
+          .putDocument(
+            run,
+            ARTIFACTS.researchResult.kind,
+            ARTIFACTS.researchResult.format({ summary: [], questions: [], impact: [], checkPages: ['overview'] }),
+          );
+        screensWithout(tree, 'run');
+        check.mockResolvedValue({ passed: 1, total: 1, flaky: [], trees: await capturedAs(tree) });
+        const outcome = await app.get(PipelineService).step('checks', 'PROJ-250');
+        expect(capture).toHaveBeenCalledTimes(1);
+        expect(capture.mock.calls[0]?.[0]).toMatchObject({ pages: ['overview'] });
+        expect((await runs.findRun('PROJ-250'))?.currentStep).toBe('code-review');
+        expect(outcome.message).toContain(
+          "left out the checked pages run for this part: no screens name them, and only the epic's approved picture asks for them, so the epic checks them.",
+        );
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('fails for a run that is no part when a checked page is missing, though its own approved look names the page', async () => {
+      const ownLook = { page: 'run', picture: '/work/brief/attachments/look.png' };
+      const { app, runs, check, capture, tree } = await screensRun(
+        'PROJ-252',
+        'src/overview/page.ts',
+        ['overview', 'run'],
+        [ownLook],
+      );
+      try {
+        screensWithout(tree, 'run');
+        check.mockResolvedValue({ passed: 1, total: 1, flaky: [], trees: await capturedAs(tree) });
+        await app.get(PipelineService).step('checks', 'PROJ-252');
+        expect(capture).not.toHaveBeenCalled();
+        expect((await runs.findRun('PROJ-252'))?.currentStep).toBe('implement');
+        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-252', 'issues')) ?? '[]');
+        expect(issues[0].body).toContain('the checked pages run are not named in screens.pages');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it("fails for a part whose own research names the page its epic's approved picture names, as the page is not left out", async () => {
+      const { app, runs, check, capture, tree } = await screensRun('PROJ-253', 'src/overview/page.ts', [
+        'overview',
+        'run',
+      ]);
+      try {
+        await partOf(app, 'PROJ-253', [epicLook]);
+        screensWithout(tree, 'run');
+        check.mockResolvedValue({ passed: 1, total: 1, flaky: [], trees: await capturedAs(tree) });
+        await app.get(PipelineService).step('checks', 'PROJ-253');
+        expect(capture).not.toHaveBeenCalled();
+        expect((await runs.findRun('PROJ-253'))?.currentStep).toBe('implement');
+        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-253', 'issues')) ?? '[]');
+        expect(issues[0].body).toContain('the checked pages run are not named in screens.pages');
       } finally {
         await app.close();
       }
@@ -230,7 +436,28 @@ describe('checks step', () => {
       const { app, check } = await screensRun('PROJ-220', 'src/overview/page.ts', ['overview'], [look]);
       try {
         await app.get(PipelineService).step('checks', 'PROJ-220');
-        expect(check.mock.calls[0]?.[0]).toMatchObject({ stateLooks: true });
+        expect(await check.mock.calls[0]?.[0].stateLooksAt?.({})).toBe(true);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('does not ask the checks to keep state files for a design task, whose only file is the design rules', async () => {
+      const look = {
+        page: 'overview',
+        picture: '/work/brief/attachments/look.png',
+        state: 'menu-open',
+        width: 20,
+        height: 10,
+      };
+      const { app, runs, check, tree } = await screensRun('PROJ-221', 'src/overview/page.ts', ['overview'], [look]);
+      try {
+        writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify({ ...manifest, design: { rules: 'DESIGN.md' } }));
+        const run = (await runs.findRun('PROJ-221'))!;
+        run.files = '["DESIGN.md"]';
+        await storeRun(runs, run);
+        await app.get(PipelineService).step('checks', 'PROJ-221');
+        expect(await check.mock.calls[0]?.[0].stateLooksAt?.({})).toBe(false);
       } finally {
         await app.close();
       }

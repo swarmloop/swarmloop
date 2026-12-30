@@ -1,7 +1,9 @@
 import Joi from 'joi';
 import { defineResult, type ResultDefinition } from '../../result-definition';
+import type { PageChange } from '../../../contract/backlog/plan-chat';
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import { CHANGE_KEY, type GitChange } from '../implementation/git-change';
+import { pageChangesKey } from './plan';
 import {
   apartKey,
   coversKey,
@@ -27,7 +29,11 @@ export interface PlanImproveResult extends SplitFields {
   change?: GitChange;
   /** The requirements added or corrected, with the reason in the summary. */
   requirements?: Requirement[];
+  /** The pages of this run's checks the result adds or takes off, each with its reason; a stored result may have none. */
+  pageChanges?: PageChange[];
 }
+
+const SPLIT_KEYS = ['contract', 'tasks', 'keep'];
 
 const keys = {
   summary: Joi.array().items(Joi.string()).required().description('Why, one line per entry'),
@@ -39,6 +45,7 @@ const keys = {
   mechanism: mechanismKey(),
   apart: apartKey(),
   change: CHANGE_KEY,
+  pageChanges: pageChangesKey(),
   requirements: Joi.array()
     .items(
       Joi.object({
@@ -55,8 +62,9 @@ function schemaOf(hidden: string[], stored = false): Joi.ObjectSchema {
   const used = stored
     ? { ...keys, contract: storedContractKey() }
     : { ...keys, change: CHANGE_KEY.required(), ...splitKeys(true) };
+  // Only a run that may not split takes an unknown key: a field it was not asked for is refused, as in a split run.
   return Joi.object(keysFor(used, hidden))
-    .unknown(hidden.length > 0)
+    .unknown(hidden.some((name) => SPLIT_KEYS.includes(name)))
     .custom((value: Partial<PlanImproveResult>, helpers) =>
       value.plan?.length && value.tasks?.length
         ? helpers.message({ custom: 'plan and tasks cannot both be filled in' })
@@ -67,9 +75,13 @@ function schemaOf(hidden: string[], stored = false): Joi.ObjectSchema {
 /** Every field of the plan-improve result: the definition its stored kind is read with. */
 export const planImprove = defineResult('plan_improve', schemaOf([], true));
 
-/** The plan-improve result a run is asked for: a run that may not split is not told about tasks. */
-export function planImproveFor(split: boolean): ResultDefinition {
-  return { ...planImprove, schema: schemaOf(split ? [] : ['contract', 'tasks', 'keep']) };
+/**
+ * The plan-improve result a run is asked for: a run that may not split is not told about tasks, and a run whose checked
+ * pages may change is told about `pageChanges`.
+ */
+export function planImproveFor(split: boolean, shape: { pageChanges?: boolean } = {}): ResultDefinition {
+  const hidden = [...(split ? [] : SPLIT_KEYS), ...(shape.pageChanges ? [] : ['pageChanges'])];
+  return { ...planImprove, schema: schemaOf(hidden) };
 }
 
 /** An answer read through `planImproveFor`, with the fields it was not asked for as empty as the stored result has them. */

@@ -65,7 +65,7 @@ describe('checks that passed on the same files', () => {
     expect(run.statuses()).toEqual(['passed', 'skipped', 'passed']);
     writeFiles(run.repo, { 'dashboard/b.ts': 'b\n' });
     const done = await run.visit();
-    expect(done).toEqual({ passed: 3, total: 3, flaky: [] });
+    expect(done).toEqual({ passed: 3, total: 3, flaky: [], trees: expect.any(Object) });
     expect(run.statuses()).toEqual(['skipped', 'passed', 'passed']);
     const reason = `passed on these files at ${AT}`;
     expect(run.stored.map((item) => item.body)).toContain(
@@ -126,7 +126,7 @@ describe('checks that passed on the same files', () => {
     it('is skipped when it passed earlier in the run on the very tree this visit starts on', async () => {
       const run = await afterFailedVisit();
       const done = await run.visit();
-      expect(done).toEqual({ passed: 2, total: 2, flaky: [] });
+      expect(done).toEqual({ passed: 2, total: 2, flaky: [], trees: expect.any(Object) });
       expect(run.rows.slice(-2).map((row) => [row.command, row.status])).toEqual([
         ['npm test', 'passed'],
         ['npm run lint', 'skipped'],
@@ -272,6 +272,66 @@ describe('checks that passed on the same files', () => {
         [SERVER, 'skipped'],
         ['npm test --prefix dashboard', 'skipped'],
         ['npm run lint', 'skipped'],
+        ['npm run e2e', 'passed'],
+      ]);
+    });
+
+    it('asks whether the run has state looks once, and runs the browser check on a yes', async () => {
+      const run = await afterPassingVisit();
+      const asked: Record<string, string>[] = [];
+      await run.service.check({
+        ...run.input,
+        stateLooksAt: async (trees) => {
+          asked.push(trees);
+          return true;
+        },
+      });
+      expect(asked).toHaveLength(1);
+      expect(run.lastRows()).toEqual([
+        [SERVER, 'skipped'],
+        ['npm test --prefix dashboard', 'skipped'],
+        ['npm run lint', 'skipped'],
+        ['npm run e2e', 'passed'],
+      ]);
+    });
+  });
+
+  describe('a browser check whose screens are edited', () => {
+    const server = { run: SERVER, name: 'server tests', paths: ['server/'] };
+    const e2e = { run: 'npm run e2e', name: 'e2e', paths: ['dashboard/'], browser: true };
+    const screens = {
+      serve: 'npm start',
+      url: 'http://localhost:3000',
+      pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] }],
+    };
+
+    /** A first visit where both commands pass on a change under their own paths, then a way to read the last two rows. */
+    async function afterBothPassed() {
+      const made = setup({ writes: true, config: { ...manifest, screens, checks: [server, e2e] } });
+      const repo = made.input.mounts[0].hostPath;
+      writeFiles(repo, { 'server/a.ts': 'a\n', 'dashboard/b.ts': 'b\n' });
+      await made.service.check(made.input);
+      const lastRows = () => made.rows.slice(-2).map((row) => [row.command, row.status]);
+      return { ...made, repo, lastRows };
+    }
+
+    it('stays skipped when a change outside its paths leaves the screens alone', async () => {
+      const run = await afterBothPassed();
+      writeFiles(run.repo, { 'README.md': 'r\n' });
+      await visitRun(run);
+      expect(run.lastRows()).toEqual([
+        [SERVER, 'skipped'],
+        ['npm run e2e', 'skipped'],
+      ]);
+    });
+
+    it('runs again after an uncommitted edit of only its screens, and the other command stays skipped', async () => {
+      const run = await afterBothPassed();
+      const edited = { ...manifest, screens: { ...screens, url: 'http://localhost:4000' }, checks: [server, e2e] };
+      writeFiles(run.repo, { '.swarmloop.json': `${JSON.stringify(edited)}\n` });
+      await visitRun(run);
+      expect(run.lastRows()).toEqual([
+        [SERVER, 'skipped'],
         ['npm run e2e', 'passed'],
       ]);
     });
@@ -428,7 +488,7 @@ describe('a read-only copy of the run', () => {
     const copy = makeRepo({ '.swarmloop.json': JSON.stringify({ ...manifest, checks: entries }) });
     const mounts = [...made.input.mounts, { hostPath: copy, containerPath: '/work/legacy', scratch: true }];
     const done = await made.service.check({ ...made.input, mounts });
-    expect(done).toEqual({ passed: 3, total: 3, flaky: [] });
+    expect(done).toEqual({ passed: 3, total: 3, flaky: [], trees: expect.any(Object) });
     // A command's own repository is its first mount, so no command of the copy starts, while the copy is mounted beside the others.
     expect(made.spawned.some((launch) => launch.mounts[0]?.hostPath === copy)).toBe(false);
     expect(made.spawned.some((launch) => launch.mounts.some((mount) => mount.hostPath === copy))).toBe(true);

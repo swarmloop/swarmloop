@@ -8,9 +8,10 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { ARTIFACTS } from '../contract/artifacts';
 import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
-import { answer, boot, research, result, seed, writeEnv } from './research.step.spec-helpers';
+import { answer, boot, commitScreens, research, result, seed, writeEnv } from './research.step.spec-helpers';
 import { renderImpact, renderMechanisms } from './record';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import type { ResearchResult } from '../../agent-result/definitions/plan/research';
 
 const IMPACT = [
   { capability: 'stop button', file: 'stop.tsx', status: 'kept' },
@@ -110,6 +111,40 @@ describe('research result', () => {
       const stored = await documents.latestBody('PROJ-64-t1', ARTIFACTS.researchResult.kind);
       expect(ARTIFACTS.researchResult.parse(stored ?? '')).toMatchObject({ needs });
       expect((await runs.findRun('PROJ-64-t1'))?.currentStep).toBe('research');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a subtask answer its epic does not record, and stores the corrected one with checkAnswers', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-research-answers-'));
+    await writeEnv(root);
+    const REFUSED = { page: 'run', method: 'GET', path: '/runs/1', status: 403 };
+    const BEYOND = { ...REFUSED, status: 404 };
+    const agent = jest
+      .fn()
+      .mockResolvedValueOnce(answer({ checkAnswers: [BEYOND] }))
+      .mockResolvedValue(answer({ checkAnswers: [REFUSED] }));
+    const app = await boot(root, agent);
+    await seed(app, root, 'PROJ-65-t1');
+    commitScreens(join(root, 'worktrees', 'PROJ-65-t1', 'billing-api'), 'run');
+    const runs = app.get(RunRepository);
+    const documents = app.get(DocumentRepository);
+    const parent = await runs.openWaiting('PROJ-65', '/target');
+    const epic: ResearchResult = { summary: ['looking'], questions: [], impact: [], checkAnswers: [REFUSED] };
+    await documents.putDocument(parent, ARTIFACTS.researchResult.kind, ARTIFACTS.researchResult.format(epic));
+    const child = (await runs.findRun('PROJ-65-t1'))!;
+    child.parentRunId = parent.id;
+    child.taskId = 't1';
+    await storeRun(runs, child);
+    try {
+      const done = await app.get(PipelineService).step('research', 'PROJ-65-t1');
+      expect(done.exitCode).toBe(0);
+      expect((agent.mock.calls[1]?.[0] as AgentRunInput).prompt).toContain(
+        'GET /runs/1 on run (404) is not an answer the run that started this task records',
+      );
+      const stored = await documents.latestBody('PROJ-65-t1', ARTIFACTS.researchResult.kind);
+      expect(ARTIFACTS.researchResult.parse(stored ?? '')).toMatchObject({ checkAnswers: [REFUSED] });
     } finally {
       await app.close();
     }

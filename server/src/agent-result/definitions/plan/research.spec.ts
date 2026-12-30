@@ -74,6 +74,26 @@ describe('research result', () => {
     expect(readResult(research, block({ ...VALID, checkPages: ['run'] })).ok).toBe(true);
   });
 
+  it('offers checkAnswers only to a project with screens, to a subtask too, and reads a status number or empty', () => {
+    const refused = { page: 'run', method: 'GET', path: '/runs/1?tab=x', status: 403 };
+    const empty = { ...refused, status: 'empty' };
+    const run = { ...VALID, requirements: [{ id: 'R1', text: 'a' }], checkAnswers: [refused, empty] };
+    const task = { ...VALID, questions: [], checkAnswers: [refused] };
+    expect(readResult(researchFor(false, true), block(run))).toMatchObject({
+      ok: true,
+      value: { checkAnswers: [refused, empty] },
+    });
+    expect(readResult(researchFor(true, true), block(task)).ok).toBe(true);
+    expect(readResult(researchFor(false, false), block(run)).ok).toBe(false);
+    expect(readResult(researchFor(true, false), block(task)).ok).toBe(false);
+    expect(readResult(research, block({ ...VALID, checkAnswers: [refused] })).ok).toBe(true);
+    expect(
+      readResult(researchFor(false, true), block({ ...run, checkAnswers: [{ ...refused, status: 'maybe' }] })).ok,
+    ).toBe(false);
+    expect(resultPrompt(researchFor(true, true))).toContain('checkAnswers');
+    expect(resultPrompt(researchFor(false, false))).not.toContain('checkAnswers');
+  });
+
   it('rejects any other unknown key of a subtask answer, so no stored result fails the stored kind', () => {
     expect(readResult(researchFor(true, false), block({ ...VALID, questions: [], stray: 1 })).ok).toBe(false);
     expect(readResult(researchFor(true, false), block({ ...VALID, questions: [], requirements: 'x' })).ok).toBe(false);

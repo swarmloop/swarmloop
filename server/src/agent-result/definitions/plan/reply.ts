@@ -40,6 +40,8 @@ interface ReplyShape {
   held?: { part: boolean };
   /** The reply changes the parts with the actions of a part's answer, and carries no plan and no tasks: the run has parts that started. */
   partActions?: true;
+  /** The run's checked pages may change: the reply may add or take off pages. An answer-only reply can only take pages off; a held reply never carries it. */
+  pageChanges?: boolean;
 }
 
 /** The actions a reply may give, one at a time. */
@@ -47,7 +49,9 @@ const ACTS = ['resume', 'replay', 'skip', 'passOn'] as const;
 
 const SPLIT_KEYS = ['contract', 'tasks', 'keep'];
 const PLAN_SCHEMAS: Record<string, Joi.Schema> = planKeys;
-const PLAN_KEYS = Object.keys(PLAN_SCHEMAS);
+/** Hidden by its own flag, not by the shape of the reply: a partActions reply may offer it. */
+const PAGE_CHANGES = 'pageChanges';
+const PLAN_KEYS = Object.keys(PLAN_SCHEMAS).filter((name) => name !== PAGE_CHANGES);
 
 const ownKeys = {
   reply: Joi.string()
@@ -157,16 +161,18 @@ const planReply = defineResult('plan_reply', schemaOf(['name', 'overview', 'ques
  * The plan reply a run is asked for: a run that may not split is not told about tasks, one that is not a subtask is not
  * told about `needs`, `question`, `decisions` and `outOfScope`, an answer-only reply is told of nothing but the reply and the escalation,
  * and a held reply is told of the reply and the actions, with the part actions for a part. The kind is the same.
+ * `pageChanges` is offered only with its flag: an answer-only reply with the flag may take pages off, and a held reply never offers it.
  */
 export function planReplyFor(shape: ReplyShape): ResultDefinition {
   const noPlan = shape.partActions ? [...PLAN_KEYS, ...SPLIT_KEYS] : [];
+  const noPages = shape.pageChanges ? [] : [PAGE_CHANGES];
   if (shape.held) {
-    // A held reply passes the run on instead of escalating, so it is told of no escalation.
-    const hiddenHeld = [...PLAN_KEYS, ...noPlan, 'requirements', 'escalate'];
+    // A held reply passes the run on instead of escalating, so it is told of no escalation, and of no page change.
+    const hiddenHeld = [...PLAN_KEYS, ...noPlan, 'requirements', 'escalate', PAGE_CHANGES];
     return { ...planReply, schema: schemaOf(hiddenHeld, shape) };
   }
   const hidden = shape.answerOnly
-    ? [...PLAN_KEYS, ...noPlan, 'requirements']
+    ? [...PLAN_KEYS, ...noPlan, 'requirements', ...noPages]
     : [
         ...noPlan,
         'name',
@@ -174,6 +180,7 @@ export function planReplyFor(shape: ReplyShape): ResultDefinition {
         'questions',
         ...(shape.split ? [] : SPLIT_KEYS),
         ...(shape.subtask ? [] : ['needs', ...STARTER_FIELDS]),
+        ...noPages,
       ];
   return { ...planReply, schema: schemaOf(hidden, shape) };
 }

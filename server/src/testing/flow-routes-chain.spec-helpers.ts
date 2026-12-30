@@ -11,6 +11,7 @@ import { HopGate } from '../pipeline/lifecycle/driving/hop-gate';
 import { HopRun } from '../pipeline/lifecycle/driving/hop-run';
 import { PlannerChain } from '../pipeline/planner/chain';
 import type { SubtaskPort } from '../pipeline/subtasks/port';
+import { noCheckedPages } from '../pipeline/subtasks/port.spec-helpers';
 import { mayAsk } from '../steps/implement/asking/question';
 import { holdServices, seedBacklogTask } from '../steps/shared/questions/question-holds.spec-helpers';
 
@@ -49,6 +50,7 @@ export async function observeChain(): Promise<ObservedChain> {
     const conversation = {
       chat,
       clock: { iso: () => AT, now: () => Date.parse(AT) },
+      checkedPages: noCheckedPages,
       visit: () => {
         const turn = turns.length > 0 ? turns.shift() : { reply: 'It stands.' };
         return Promise.resolve(turn ? { value: turn } : null);

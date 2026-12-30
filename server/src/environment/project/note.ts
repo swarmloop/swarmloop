@@ -1,16 +1,23 @@
 import type { EnvironmentRecord } from './types';
 import { checkRun } from './config';
 
-export function environmentNote(record: EnvironmentRecord): string {
+/** The text of a run's environment for an agent. `servicesRun` is false for a launch that starts none of the project's services. */
+export function environmentNote(record: EnvironmentRecord, servicesRun = true): string {
   const { config } = record;
   const extra = config.network === 'setup' ? [] : (config.hosts?.agent ?? []);
+  const services = Object.keys(config.services?.use ?? {});
+  const closing =
+    services.length > 0
+      ? 'There is no Docker, and no other network.'
+      : 'There is no Docker, no database or other service, and no other network.';
   const lines = [
     `# Project environment`,
     'These are the execution capabilities of the current implementation stage, including resumed sessions.',
     `This container runs in ${record.image ?? config.image ?? 'the project image'} from ${config.source} of ${record.repo}, with the project's own toolchain.`,
+    ...versionLines(services, servicesRun),
     config.network === 'setup'
-      ? "The project's toolchain is ready: the setup installed the dependencies; package registries are not reachable, so you cannot add or update a dependency. When the task needs a new one, say so in the summary. There is no Docker, no database or other service, and no other network."
-      : `The project's toolchain and its package manager are ready. Package registries are reachable${extra.length > 0 ? `, and so are these hosts: ${extra.join(', ')}` : ''}, so you can add or update a dependency; the lockfile it writes is committed with your work. There is no Docker, no database or other service, and no other network.`,
+      ? `The project's toolchain is ready: the setup installed the dependencies; package registries are not reachable, so you cannot add or update a dependency. When the task needs a new one, say so in the summary. ${closing}`
+      : `The project's toolchain and its package manager are ready. Package registries are reachable${extra.length > 0 ? `, and so are these hosts: ${extra.join(', ')}` : ''}, so you can add or update a dependency; the lockfile it writes is committed with your work. ${closing}`,
   ];
   if (config.checks.length > 0) {
     lines.push(
@@ -44,6 +51,25 @@ export function environmentNote(record: EnvironmentRecord): string {
     'The server runs every declared check after the implement-improve pass, before code review; a failed check stops the run there.',
   );
   return lines.join('\n');
+}
+
+/** Which version each part of the environment is: the base's, the last commit's, or the tree as it is. */
+function versionLines(services: string[], servicesRun: boolean): string[] {
+  const lines = [
+    "The image, setup, check commands, network and caches are those of the run's base, not of your edits.",
+    'The checks step takes the image, the Dockerfile, the services and `screens` from the tree as it is, with your uncommitted edits, and the check commands and the rest from the base.',
+    'A render you ask for reads `screens` from the tree at the moment you ask.',
+  ];
+  if (services.length > 0 && servicesRun) {
+    lines.push(
+      `These services run beside you with the base's settings and the files at the last commit: ${services.join(', ')}. Your own edits of them are first tried by the checks.`,
+    );
+  } else if (services.length > 0) {
+    lines.push(
+      `The project's services (${services.join(', ')}) are not started for this launch, so they are not running beside you.`,
+    );
+  }
+  return lines;
 }
 
 /** What an implement agent is told of its container when the repository has no project image to run it in. */

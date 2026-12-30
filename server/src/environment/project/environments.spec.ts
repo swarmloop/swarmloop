@@ -137,6 +137,20 @@ describe('ProjectEnvironments', () => {
     });
   });
 
+  it('returns the tree each repository with checks was captured at, for the screens of the checks', async () => {
+    const { service, input } = setup();
+    const result = await service.check(input);
+    expect(result.trees?.[input.mounts[0].hostPath]).toBe(
+      runGit(input.mounts[0].hostPath, ['rev-parse', 'HEAD^{tree}']).trim(),
+    );
+  });
+
+  it('returns the tree of a repository with no checks too', async () => {
+    const { service, input } = setup({ config: { ...manifest, checks: [] } });
+    const result = await service.check(input);
+    expect(result.trees?.[input.mounts[0].hostPath]).toBeDefined();
+  });
+
   it('stops at the first failed check and leaves feedback for the next implementation attempt', async () => {
     const { service, input, spawned, stored } = setup({
       checkCode: 2,
@@ -640,7 +654,7 @@ describe('ProjectEnvironments checks', () => {
       });
       writeFiles(input.mounts[0].hostPath, { 'dashboard/app.ts': 'x\n' });
       const done = await service.check(input);
-      expect(done).toEqual({ passed: 4, total: 4, flaky: [] });
+      expect(done).toEqual({ passed: 4, total: 4, flaky: [], trees: expect.any(Object) });
       expect(rows.map((row) => [row.commandIndex, row.status])).toEqual([
         [0, 'passed'],
         [1, 'passed'],

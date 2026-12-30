@@ -45,6 +45,14 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A planner's answer to a step's question, at the run's own planner or at an epic's, goes through it too, so the step is told that answer when it asks the same line again.
   An answer found in the record and given back is written to the answers document only, so the record keeps the time of the answer.
   A close, a skip or a replay, is not an answer: `closeQuestions` writes only the answers document, so a replayed run asks its questions again.
+- **The checked pages belong to the plan, and a step's answer may only take them off.**
+  A plan reply gives `pageChanges`, each with its page and its reason, when the run names screens or has checked pages.
+  An amending reply and an epic's adding reply write their page changes in the same revision as their plan change.
+  A step's answer gives `pageChanges` on the same terms, takes pages off only, and writes the list and its revision before the answer is recorded.
+  `steps/shared/screens/page-write.ts` is the one owner of these changes: a plan visit, a plan-improve visit, a reply and a step's answer load and write the list through it.
+  A step's answer changes nothing of the plan but the checked pages, and adds no requirements.
+  A step that asks whether a page may come off gets it taken off with its reason, or is told to put it back.
+  In a part, that is the part planner's own decision, and it is never escalated.
 - **One asked-again rule holds for every ask of every step.**
   In each launch the starter exchange (`StarterExchange.check`) checks every line the step asks (its question, its needs, and its hand-backs) against that record, a part's together with its epic's entries under its asker.
   A top run's research and plan launches run the same `askedAgain` (`steps/shared/questions/question-parts.ts`) on its `questions`.

@@ -41,6 +41,7 @@ export async function captureBaseline(
   if ((await Promise.all(names.map((name) => isFile(join(folder, name))))).every(Boolean)) {
     return { paths: names.map((name) => agentImagePath(`plan/${BASELINE_ROUND}/${name}`)), failure: null };
   }
+  // The screens are those the plan visit read, with the version they were read from.
   const result = await render.capture.capturePages({
     key: render.key,
     step: 'plan',
@@ -48,6 +49,8 @@ export async function captureBaseline(
     environment: render.environment,
     tree: render.tree,
     pages: checkedPages(render.environment.screens, pages).map((page) => page.name),
+    version: render.version,
+    named: render.named,
   });
   if (!result.ok) {
     return {

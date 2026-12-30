@@ -158,6 +158,15 @@ describe('agentWorkplace services', () => {
     expect(place.servicesWorktree).toBe('/runs/k/shop');
   });
 
+  it('tells a launch that starts no services that they are not running beside it, and a launch that starts them that they are', async () => {
+    const beside = await agentWorkplace(environments(withServices()), input, 'p');
+    expect(beside.executionRules).toContain('These services run beside you');
+    const conflict = await agentWorkplace(environments(withServices()), input, 'p', false);
+    expect(conflict.executionRules).toContain("The project's services (db) are not started for this launch");
+    expect(conflict.executionRules).not.toContain('These services run beside you');
+    expect(conflict.executionRules).not.toContain('no database or other service');
+  });
+
   it('returns no services without them in the config or without a project launch', async () => {
     const mounts = [mount('/runs/k/shop')];
     const without = await agentWorkplace(environments(prepared()), { ...input, mounts }, 'p');

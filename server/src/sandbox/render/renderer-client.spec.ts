@@ -87,7 +87,7 @@ function fakeBrowser(options: FakeOptions = {}) {
           status: () => answer.status,
           headers: () => ({}),
           body: () => Promise.resolve(Buffer.from(answer.body)),
-          request: () => ({ resourceType: () => answer.type ?? 'fetch' }),
+          request: () => ({ resourceType: () => answer.type ?? 'fetch', method: () => 'GET' }),
         });
       }
       return Promise.resolve(null);
@@ -297,7 +297,7 @@ describe('RendererClient', () => {
       const { client, fake, dir } = setup({ answers: [{ path: '/api/x', status: 404, body: 'Not found' }] });
       const result = await client.render(app(dir));
       expect(result.ok).toBe(false);
-      expect(result.log).toContain("the page's request /api/x answered 404");
+      expect(result.log).toContain("the page's request GET /api/x answered 404");
       expect(fake.seen.events).not.toContain('screenshot');
       expect(existsSync(join(dir, 'out', 'desktop.png'))).toBe(false);
     });
@@ -338,7 +338,9 @@ describe('RendererClient', () => {
 
     it('puts a failed answer ahead of a loading page, and a loading page ahead of a missing font', async () => {
       const answered = setup({ answers: [{ path: '/api/x', status: 404, body: '' }], stillLoading: true });
-      expect((await answered.client.render(app(answered.dir))).log).toContain("the page's request /api/x answered 404");
+      expect((await answered.client.render(app(answered.dir))).log).toContain(
+        "the page's request GET /api/x answered 404",
+      );
       const loading = setup({ stillLoading: true, faces: [{ family: 'IBM Plex Mono', status: 'error' }] });
       const result = await loading.client.render(app(loading.dir));
       expect(result.log).toContain('the page still shows a loading state');

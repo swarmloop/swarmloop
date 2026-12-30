@@ -1,11 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { imagesMount } from '../../agent/launch/args';
 import { imagesDir } from '../../history/files/run-paths';
-import type { EnvironmentConfig } from '../../environment/image/manifest-types';
 import type { ModelStepContext } from '../agent-step';
 import {
   implementationFor,
@@ -17,30 +16,43 @@ import { RENDER_REQUESTS_PER_VISIT } from '../shared/screens/render-rounds';
 import { answerRenders, renderOffer, type RenderOffer } from './screen-renders';
 
 const KEY = 'PROJ-1';
-const environment: EnvironmentConfig = {
-  source: '.swarmloop.json',
-  cache: [],
-  checks: [],
-  screens: {
-    serve: 'x',
-    url: 'http://localhost:1',
-    pages: [
-      { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] },
-      { name: 'backlog', path: '/backlog', sizes: [{ width: 8, height: 16 }] },
-    ],
-  },
+/** The `screens` block of the manifest the worktree of each test holds. */
+const SCREENS = {
+  serve: 'x',
+  url: 'http://localhost:1',
+  pages: [
+    { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] },
+    { name: 'backlog', path: '/backlog', sizes: [{ width: 8, height: 16 }] },
+  ],
 };
-const offer: RenderOffer = { tree: '/tree', environment, pages: ['overview'], looks: [] };
 const asked = (value: unknown): Promise<string[]> => Promise.resolve(value ? [] : ['no value']);
 
 let root = '';
 let config: AppConfig;
 let capture: FakeScreenCapture;
+let offer: RenderOffer;
+
+/** A git folder under the test's root whose committed `.swarmloop.json` is the manifest given. */
+function project(manifest: object): string {
+  const repo = mkdtempSync(join(root, 'repo-'));
+  git(repo, ['init', '-b', 'main']);
+  writeFileSync(join(repo, '.swarmloop.json'), JSON.stringify(manifest));
+  git(repo, ['add', '.']);
+  git(repo, ['-c', 'user.email=a@b.c', '-c', 'user.name=A', 'commit', '-m', 'x']);
+  return repo;
+}
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'swarmloop-renders-'));
   config = new AppConfig(testEnv({ SWARMLOOP_ROOT: root }));
   capture = new FakeScreenCapture(config);
+  offer = {
+    tree: project({ version: 1, image: 'node:22', screens: SCREENS }),
+    pages: ['overview'],
+    names: ['overview'],
+    looks: [],
+    named: [],
+  };
 });
 
 afterEach(() => {
@@ -106,6 +118,15 @@ describe('answerRenders', () => {
     expect(value.summary).toEqual(['done']);
   });
 
+  it('passes the answers the brief names, and the version the render read, to the capture', async () => {
+    const named = [{ page: 'overview', method: 'GET', path: '/api/gone', status: 404 as const }];
+    await run([{ summary: ['done'] }], { render: ['overview'] }, { ...offer, named });
+    expect(capture.pageCalls[0]).toMatchObject({
+      named,
+      version: expect.stringMatching(/^the last commit \([0-9a-f]{7}\)$/),
+    });
+  });
+
   it('keeps the visit instructions on the relaunch that carries the renders', async () => {
     const { launches } = await run([{ summary: ['done'] }], { render: ['overview'] });
     expect(launches[0]?.instructionsFor?.('claude')).toBe('the implement skill for claude');
@@ -113,11 +134,11 @@ describe('answerRenders', () => {
 
   it('names the approved picture of a scheme beside the image of that scheme only', async () => {
     const dark = '/work/brief/epics/EPIC-1/attachments/overview-dark.png';
-    const screens = { ...environment.screens, schemes: ['light', 'dark'] } as NonNullable<EnvironmentConfig['screens']>;
+    const tree = project({ version: 1, image: 'node:22', screens: { ...SCREENS, schemes: ['light', 'dark'] } });
     const render = { width: 20, height: 10, scheme: 'dark' as const, path: dark };
     const judged = {
       ...offer,
-      environment: { ...environment, screens },
+      tree,
       looks: [{ page: 'overview', pictures: [dark], renders: [render] }],
     };
     const { launches } = await run([{}], { render: ['overview'] }, judged);
@@ -230,19 +251,43 @@ describe('answerRenders', () => {
     capture.capturePages = () => Promise.reject(new Error('DOCKER_UNAVAILABLE'));
     await expect(run([{}], { render: ['overview'] })).rejects.toThrow('DOCKER_UNAVAILABLE');
   });
+
+  it('renders the screens the tree has at the next render, so an edit made after the offer is used', async () => {
+    writeFileSync(
+      join(offer.tree, '.swarmloop.json'),
+      JSON.stringify({ version: 1, image: 'node:22', screens: { ...SCREENS, serve: 'npm run dev' } }),
+    );
+    await run([{}], { render: ['overview'] });
+    expect(capture.pageCalls[0]?.environment.screens?.serve).toBe('npm run dev');
+  });
+
+  it('says a page the tree no longer names is not rendered, with the version it was read from', async () => {
+    writeFileSync(
+      join(offer.tree, '.swarmloop.json'),
+      JSON.stringify({ version: 1, image: 'node:22', screens: { ...SCREENS, pages: [SCREENS.pages[1]] } }),
+    );
+    const { launches } = await run([{}], { render: ['overview'] });
+    expect(capture.pageCalls).toEqual([]);
+    expect(launches[0]?.prompt).toContain('overview: no longer in screens.pages (read from the tree as it is (');
+  });
+  it('renders a checked page that the screens name only after the offer was made', async () => {
+    const tree = project({ version: 1, image: 'node:22', screens: { ...SCREENS, pages: [SCREENS.pages[1]] } });
+    const made = { ...offer, tree, pages: ['backlog'], names: ['overview', 'backlog'] };
+    writeFileSync(
+      join(tree, '.swarmloop.json'),
+      JSON.stringify({
+        version: 1,
+        image: 'node:22',
+        screens: { ...SCREENS, pages: [SCREENS.pages[0], SCREENS.pages[1]] },
+      }),
+    );
+    const { launches } = await run([{}], { render: ['overview'] }, made);
+    expect(capture.pageCalls[0]?.pages).toEqual(['overview']);
+    expect(launches[0]?.prompt).not.toContain('There is no page named overview');
+  });
 });
 
 describe('renderOffer', () => {
-  function project(manifest: object): string {
-    const repo = join(root, 'repo');
-    mkdirSync(repo);
-    git(repo, ['init', '-b', 'main']);
-    writeFileSync(join(repo, '.swarmloop.json'), JSON.stringify(manifest));
-    git(repo, ['add', '.']);
-    git(repo, ['-c', 'user.email=a@b.c', '-c', 'user.name=A', 'commit', '-m', 'x']);
-    return repo;
-  }
-
   const screens = {
     serve: 'x',
     url: 'http://localhost:1',
@@ -251,8 +296,11 @@ describe('renderOffer', () => {
 
   it('offers only the recorded pages of a project with screens', async () => {
     const repo = project({ version: 1, image: 'node:22', screens });
-    const made = await renderOffer([{ hostPath: repo, containerPath: '/work/repo' }], ['overview', 'unknown'], () =>
-      Promise.resolve([]),
+    const made = await renderOffer(
+      [{ hostPath: repo, containerPath: '/work/repo' }],
+      ['overview', 'unknown'],
+      () => Promise.resolve([]),
+      [],
     );
     expect(made).toMatchObject({
       pages: ['overview'],
@@ -268,8 +316,11 @@ describe('renderOffer', () => {
         renders: [{ width: 20, height: 10, scheme: 'light' as const, path: '/work/brief/images/plan/1/m.png' }],
       },
     ];
-    const made = await renderOffer([{ hostPath: repo, containerPath: '/work/repo' }], ['overview'], () =>
-      Promise.resolve(looks),
+    const made = await renderOffer(
+      [{ hostPath: repo, containerPath: '/work/repo' }],
+      ['overview'],
+      () => Promise.resolve(looks),
+      [],
     );
     expect(made?.looks).toEqual(looks);
   });
@@ -277,11 +328,16 @@ describe('renderOffer', () => {
   it('gives none without recorded pages or for a project without screens', async () => {
     const withScreens = project({ version: 1, image: 'node:22', screens });
     const mounts = [{ hostPath: withScreens, containerPath: '/work/repo' }];
-    expect(await renderOffer(mounts, [], () => Promise.resolve([]))).toBeNull();
+    expect(await renderOffer(mounts, [], () => Promise.resolve([]), [])).toBeNull();
     rmSync(withScreens, { recursive: true, force: true });
     const plain = project({ version: 1, image: 'node:22' });
     expect(
-      await renderOffer([{ hostPath: plain, containerPath: '/work/repo' }], ['overview'], () => Promise.resolve([])),
+      await renderOffer(
+        [{ hostPath: plain, containerPath: '/work/repo' }],
+        ['overview'],
+        () => Promise.resolve([]),
+        [],
+      ),
     ).toBeNull();
   });
 });

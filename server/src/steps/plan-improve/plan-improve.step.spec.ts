@@ -2,7 +2,7 @@ import { seedSession } from '../../testing/memory-agent-steps';
 import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { mkdirSync } from 'fs';
+import { mkdirSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -18,6 +18,11 @@ import { StepEventLog } from '../../history/documents/step-event.log';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import type { StoredAgents } from '../../contract/api';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import { git } from '../../testing/git-fixture';
+import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
+import { AttachmentStore } from '../../history/files/attachment-store';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { ARTIFACTS } from '../contract/artifacts';
 import { LIVE_MECHANISM, NEW_MECHANISM } from '../research/research.step.spec-helpers';
 
 const improved = (items: string[], extra: Record<string, unknown> = {}): string =>
@@ -555,6 +560,108 @@ const PART_LINE =
   'If the work splits, the agents that plan, build and review each part: plan cursor part-plan, implement cursor part-build, review cursor part-review.';
 const PART_OWN_LINE =
   'The agents that plan, build and review this work: plan cursor part-plan, implement cursor part-build, review cursor part-review.';
+
+describe('plan-improve step with the checked pages', () => {
+  const TWO_PAGES = JSON.stringify({
+    version: 1,
+    image: 'node:22',
+    screens: {
+      serve: 'npm start',
+      url: 'http://localhost:3000',
+      pages: [
+        { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] },
+        { name: 'settings', path: '/settings', sizes: [{ width: 20, height: 10 }] },
+      ],
+    },
+    design: { approval: 'agent' },
+  });
+  const takeOffSettings = [{ page: 'settings', action: 'remove', reason: 'the brief no longer checks it' }];
+
+  /** Runs plan-improve in a repository whose manifest is committed, with the pages research checked and the look of the plan, if any. */
+  async function improveWith(
+    answers: string[],
+    options: { manifest?: string; checked?: string[]; approved?: boolean },
+  ) {
+    const { manifest = TWO_PAGES, checked, approved } = options;
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-improve-pages-'));
+    await writeEnv(root);
+    const tree = join(root, 'worktrees', 'PROJ-50', 'billing-api');
+    mkdirSync(tree, { recursive: true });
+    gitWorktree(tree);
+    writeFileSync(join(tree, '.swarmloop.json'), manifest);
+    git(tree, ['add', '.swarmloop.json']);
+    git(tree, ['-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-q', '-m', 'manifest']);
+    const agent = jest.fn();
+    for (const answer of answers) agent.mockResolvedValueOnce(result(answer));
+    const app = await boot(root, agent);
+    try {
+      await seed(app, 'PROJ-50');
+      const run = (await app.get(RunRepository).findRun('PROJ-50'))!;
+      const documents = app.get(DocumentRepository);
+      if (checked) await documents.putDocument(run, 'check_pages', JSON.stringify(checked));
+      if (approved) {
+        const look = { page: 'overview', picture: '/work/brief/attachments/look.png', scheme: 'light' as const };
+        const plan = { summary: [], plan: ['add the field'], questions: [], approvedLooks: [look] };
+        await documents.putDocument(run, ARTIFACTS.planResult.kind, ARTIFACTS.planResult.format(plan as never));
+        const file = await app.get(AttachmentStore).stage('look.png', Buffer.from('png'));
+        await app.get(AttachmentStore).claim('PROJ-50', [file.id]);
+      }
+      const done = await app.get(PipelineService).step('plan-improve', 'PROJ-50');
+      const stored = await documents.latestBody('PROJ-50', 'check_pages');
+      return {
+        done,
+        prompts: agent.mock.calls.map((call) => (call[0] as AgentRunInput).prompt),
+        pages: stored === null ? null : (JSON.parse(stored) as string[]),
+        revisions: (await app.get(PlanChatStore).read('PROJ-50')).revisions,
+      };
+    } finally {
+      await app.close();
+    }
+  }
+
+  it('stores the shorter checked list and one revision with the page and its reason', async () => {
+    const answer = improved(['add the field'], { pageChanges: takeOffSettings });
+    const run = await improveWith([answer], { checked: ['overview', 'settings'] });
+    expect(run.done.exitCode).toBe(0);
+    expect(run.pages).toEqual(['overview']);
+    expect(run.revisions).toEqual([
+      expect.objectContaining({
+        reason: 'Checked pages: took off settings',
+        summary: 'Took off 1 page',
+        pages: takeOffSettings,
+      }),
+    ]);
+  });
+
+  it('takes a page off when the manifest has no screens block', async () => {
+    const manifest = JSON.stringify({ version: 1, image: 'node:22' });
+    const answer = improved(['add the field'], { pageChanges: takeOffSettings });
+    const run = await improveWith([answer], { manifest, checked: ['settings'] });
+    expect(run.pages).toEqual([]);
+    expect(run.revisions).toEqual([expect.objectContaining({ reason: 'Checked pages: took off settings' })]);
+  });
+
+  it('sends an added page the screens do not name back to the agent, and stores nothing', async () => {
+    const ghost = [{ page: 'ghost', action: 'add', reason: 'the brief asks for it' }];
+    const run = await improveWith([improved(['add the field'], { pageChanges: ghost }), reply], {
+      checked: ['overview'],
+    });
+    expect(run.prompts[1]).toContain('cannot add ghost: the screens do not name a page of that name');
+    expect(run.pages).toEqual(['overview']);
+    expect(run.revisions).toEqual([]);
+  });
+
+  it('sends a take-off of a page with an approved look back to the agent, and keeps the page', async () => {
+    const dropOverview = [{ page: 'overview', action: 'remove', reason: 'nobody checks it' }];
+    const answer = improved(['add the field'], { pageChanges: dropOverview });
+    const run = await improveWith([answer, reply], { checked: ['overview'], approved: true });
+    expect(run.prompts[1]).toContain(
+      'cannot take off overview: it has an approved look, and approved looks are always checked',
+    );
+    expect(run.pages).toEqual(['overview']);
+    expect(run.revisions).toEqual([]);
+  });
+});
 
 describe('plan-improve step agents', () => {
   /** Runs the step once on a run with the stored agents and returns the launch it made. */

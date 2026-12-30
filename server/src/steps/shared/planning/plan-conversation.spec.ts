@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync } from 'fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import type { RepositoryDocs } from '../subtasks/repository-docs';
 import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import { tmpdir } from 'os';
@@ -23,6 +23,9 @@ import { answerErrorsDocument } from '../questions/stored-answer-errors';
 import { StartRefused } from '../agent-start/start-refused';
 import { RepositoryAccess } from '../git-work/repository-access';
 import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
+import { attachmentsDir } from '../../../history/files/run-paths';
+import { pageErrors } from '../screens/page-write';
 
 const answered = {
   responseText: '',
@@ -119,6 +122,7 @@ function setup(
     store as never,
     { of: async () => new Map(), ofRun: async () => new Map() } as unknown as RepositoryDocs,
     new RepositoryAccess({ readOnlyOfRun: async () => options.readOnly ?? [] } as unknown as BacklogRepository),
+    { findById: async () => null } as unknown as RunRepository,
   );
   const relaunch = jest.fn();
   const ctx = {
@@ -126,7 +130,7 @@ function setup(
     reread: async (artifact: { kind: string }) => stored[artifact.kind] ?? null,
     launch: relaunch,
   } as unknown as ModelStepContext;
-  return { conversation, launch, links, finished, log, ctx, relaunch, run, stored };
+  return { conversation, launch, links, finished, log, ctx, relaunch, run, stored, dir };
 }
 
 describe('PlanConversation.visit', () => {
@@ -288,6 +292,7 @@ describe('PlanConversation.applyReply', () => {
       { reply: 'ok', requirements: ['two'], summary: [], plan: NEW, covers: [['R1']] },
       'why',
       [],
+      await conversation.checkedPages(ctx.opened.run),
     );
 
     const request = relaunch.mock.calls[0][0] as {
@@ -320,6 +325,7 @@ describe('PlanConversation.applyReply', () => {
       { reply: 'Added.', requirements: ['two'], summary: ['s'], plan: NEW, covers: [['R1']] },
       'also two',
       [],
+      await conversation.checkedPages(ctx.opened.run),
     );
 
     expect(lines).toEqual(['billing-api/b.ts: the repository billing-api is read only and the file cannot be changed']);
@@ -341,6 +347,7 @@ describe('PlanConversation.applyReply', () => {
       { reply: 'Added.', requirements: ['two'], summary: ['s'], plan: NEW, covers: [['R1']] },
       'also two',
       [],
+      await conversation.checkedPages(ctx.opened.run),
     );
 
     expect((relaunch.mock.calls[0][0] as { prompt: string }).prompt).toContain('R2 is not covered: two');
@@ -367,6 +374,7 @@ describe('PlanConversation.applyReply', () => {
       { reply: 'Added.', requirements: ['two'], summary: ['s'], plan: NEW, covers: [['R1']] },
       'also two',
       [{ name: 'backlog' }],
+      await conversation.checkedPages(ctx.opened.run),
     );
 
     const { check } = relaunch.mock.calls[0][0] as { check: (value: unknown) => string[] };
@@ -380,8 +388,9 @@ describe('PlanConversation.applyReply', () => {
   it('keeps the stored plan for a reply without a plan or requirements, and records the reply once', async () => {
     const { conversation, ctx, log, relaunch } = setup();
 
-    expect(await conversation.applyReply(ctx, { reply: 'It does.' }, 'a question', [])).toEqual({ outputs: [] });
-    await conversation.applyReply(ctx, { reply: 'It does.' }, 'a question', []);
+    const pages = await conversation.checkedPages(ctx.opened.run);
+    expect(await conversation.applyReply(ctx, { reply: 'It does.' }, 'a question', [], pages)).toEqual({ outputs: [] });
+    await conversation.applyReply(ctx, { reply: 'It does.' }, 'a question', [], pages);
 
     expect(relaunch).not.toHaveBeenCalled();
     expect(log.entries).toHaveLength(1);
@@ -398,6 +407,7 @@ describe('PlanConversation.applyReply', () => {
       { reply: 'Changed.', summary: ['why'], plan: NEW, covers: [['R1']] },
       'change it',
       [],
+      await conversation.checkedPages(ctx.opened.run),
     );
 
     const written = Object.fromEntries(applied.outputs.map((output) => [output.artifact.kind, output.value]));
@@ -407,6 +417,93 @@ describe('PlanConversation.applyReply', () => {
     });
     expect(written[ARTIFACTS.planResult.kind]).toMatchObject({ plan: NEW });
     expect(applied.handoff).toContain('why');
+  });
+});
+
+describe('PlanConversation.checkedPages: the page changes of a reply', () => {
+  const ABOUT_OFF = { page: 'about', action: 'remove' as const, reason: 'the brief drops it' };
+
+  it('offers no page change for a project with no screens and no stored list', async () => {
+    const { conversation, ctx, log } = setup();
+
+    const pages = await conversation.checkedPages(ctx.opened.run);
+
+    expect(pages.offered).toBe(false);
+    expect(await conversation.applyReply(ctx, { reply: 'Off.', pageChanges: [ABOUT_OFF] }, 'drop', [], pages)).toEqual({
+      outputs: [],
+    });
+    expect(log.revisions).toEqual([]);
+  });
+
+  it('takes a page off with its reason: the shorter list and one revision, with no plan change', async () => {
+    const { conversation, ctx, log, stored } = setup();
+    stored[ARTIFACTS.checkPages.kind] = '["home","about"]\n';
+    const pages = await conversation.checkedPages(ctx.opened.run);
+
+    const applied = await conversation.applyReply(
+      ctx,
+      { reply: 'Off it goes.', pageChanges: [ABOUT_OFF] },
+      'drop about',
+      [],
+      pages,
+    );
+
+    expect(applied.outputs).toEqual([{ artifact: ARTIFACTS.checkPages, value: ['home'] }]);
+    expect(log.revisions).toEqual([
+      expect.objectContaining({
+        version: 2,
+        reason: 'drop about',
+        added: [],
+        changed: [],
+        dropped: [],
+        pages: [ABOUT_OFF],
+      }),
+    ]);
+    expect(log.entries).toEqual([expect.objectContaining({ text: 'Off it goes.', version: 2 })]);
+  });
+
+  it('takes a page off beside a changed plan: one revision holds the items and the page', async () => {
+    const { conversation, ctx, log, stored } = setup();
+    stored[ARTIFACTS.checkPages.kind] = '["home","about"]\n';
+    const pages = await conversation.checkedPages(ctx.opened.run);
+
+    const applied = await conversation.applyReply(
+      ctx,
+      { reply: 'Changed.', summary: ['why'], plan: NEW, covers: [['R1']], pageChanges: [ABOUT_OFF] },
+      'change it',
+      [],
+      pages,
+    );
+
+    expect(applied.outputs).toContainEqual({ artifact: ARTIFACTS.checkPages, value: ['home'] });
+    expect(log.revisions).toEqual([
+      expect.objectContaining({ version: 2, changed: NEW, dropped: [], pages: [ABOUT_OFF] }),
+    ]);
+  });
+
+  it('refuses to add a page the screens do not name, and to take off a page with an approved look', async () => {
+    const { conversation, ctx, stored, dir } = setup();
+    stored[ARTIFACTS.checkPages.kind] = '["home","about"]\n';
+    stored[ARTIFACTS.planResult.kind] = ARTIFACTS.planResult.format({
+      summary: [],
+      plan: ['Do it'],
+      questions: [],
+      contract: [],
+      tasks: [],
+      keep: [],
+      approvedLooks: [{ page: 'about', picture: '/work/brief/attachments/look.png' }],
+    });
+    const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: dir }));
+    mkdirSync(attachmentsDir(config, 'run-1'), { recursive: true });
+    writeFileSync(join(attachmentsDir(config, 'run-1'), 'look.png'), 'png');
+    const pages = await conversation.checkedPages(ctx.opened.run);
+
+    expect(pageErrors(pages, { pageChanges: [{ page: 'billing', action: 'add', reason: 'r' }] })).toEqual([
+      'cannot add billing: the screens do not name a page of that name',
+    ]);
+    expect(pageErrors(pages, { pageChanges: [ABOUT_OFF] })).toEqual([
+      'cannot take off about: it has an approved look, and approved looks are always checked',
+    ]);
   });
 });
 
@@ -438,6 +535,14 @@ describe('PlanConversation.applyReply for a split run whose tasks started', () =
   it('changes nothing for a reply without tasks', async () => {
     const { conversation, ctx } = started();
 
-    expect(await conversation.applyReply(ctx, { reply: 'It does.' }, 'a question', [])).toEqual({ outputs: [] });
+    expect(
+      await conversation.applyReply(
+        ctx,
+        { reply: 'It does.' },
+        'a question',
+        [],
+        await conversation.checkedPages(ctx.opened.run),
+      ),
+    ).toEqual({ outputs: [] });
   });
 });

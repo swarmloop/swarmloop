@@ -8,6 +8,7 @@ import { AttachmentStore } from '../../history/files/attachment-store';
 import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { AgentRunInput } from '../../agent/run/runner';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { AppConfig } from '../../config/env/env';
@@ -17,6 +18,7 @@ import { git } from '../../testing/git-fixture';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { ARTIFACTS } from '../contract/artifacts';
+import { withPlan } from './record';
 import { boot, planBlock, result, seed, writeEnv } from './plan.step.spec-helpers';
 
 describe('plan step in a project with screens', () => {
@@ -48,10 +50,12 @@ describe('plan step in a project with screens', () => {
     requirements?: boolean;
     /** The drawings the run's stored plan result holds from an earlier visit. */
     earlier?: { page: string; html: string }[];
+    /** Whether a second plan visit runs after the first, on the same run, with the answers after the first visit's. */
+    revisit?: boolean;
   }
 
   async function planWith(answer: string | string[], options: Options = {}) {
-    const { manifest = MANIFEST, checked, failure, attached, epicLook, requirements, earlier } = options;
+    const { manifest = MANIFEST, checked, failure, attached, epicLook, requirements, earlier, revisit } = options;
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-screens-'));
     await writeEnv(root);
     const tree = join(root, 'worktrees', 'PROJ-50', 'billing-api');
@@ -76,7 +80,14 @@ describe('plan step in a project with screens', () => {
       await seed(app, 'PROJ-50', '');
       const seeded = (await app.get(RunRepository).findRun('PROJ-50'))!;
       if (epicLook) await epicOf(app, seeded, epicLook);
-      if (checked) await app.get(DocumentRepository).putDocument(seeded, 'check_pages', JSON.stringify(checked));
+      if (checked) {
+        // Research records the brief's pages in its result, which the plan reads for the epic's looks it keeps.
+        const research = { summary: [], questions: [], impact: [], mechanisms: [], checkPages: checked };
+        await app
+          .get(DocumentRepository)
+          .putDocument(seeded, ARTIFACTS.researchResult.kind, ARTIFACTS.researchResult.format(research));
+        await app.get(DocumentRepository).putDocument(seeded, 'check_pages', JSON.stringify(checked));
+      }
       if (requirements) {
         const list = [{ id: 'R1', text: 'ship the page' }];
         await app.get(DocumentRepository).putDocument(seeded, 'requirement_list', `${JSON.stringify(list)}\n`);
@@ -91,7 +102,14 @@ describe('plan step in a project with screens', () => {
         const file = await app.get(AttachmentStore).stage(attached, Buffer.from('png'));
         await app.get(AttachmentStore).claim('PROJ-50', [file.id]);
       }
-      const done = await app.get(PipelineService).step('plan', 'PROJ-50');
+      let done = await app.get(PipelineService).step('plan', 'PROJ-50');
+      if (revisit) {
+        const revise = { name: '', overview: '', items: ['rework it'], decision: 'revise' as const };
+        await app
+          .get(DocumentRepository)
+          .putDocument(seeded, 'requirements', withPlan('{"prompt":"ship the field"}\n', revise));
+        done = await app.get(PipelineService).step('plan', 'PROJ-50');
+      }
       const run = await app.get(RunRepository).findRun('PROJ-50');
       const documents = app.get(DocumentRepository);
       const pages = await documents.latestBody('PROJ-50', 'check_pages');
@@ -104,6 +122,7 @@ describe('plan step in a project with screens', () => {
         imagesRoot: imagesDir(new AppConfig(testEnv({ SWARMLOOP_ROOT: root })), 'PROJ-50'),
         attachmentsRoot: attachmentsDir(new AppConfig(testEnv({ SWARMLOOP_ROOT: root })), 'PROJ-50'),
         pages: pages === null ? null : (JSON.parse(pages) as string[]),
+        revisions: (await app.get(PlanChatStore).read('PROJ-50')).revisions,
         stored: stored === null ? null : ARTIFACTS.planResult.parse(stored),
         calls: agent.mock.calls.map((call) => call[0] as AgentRunInput),
       };
@@ -325,6 +344,135 @@ describe('plan step in a project with screens', () => {
       expect(planned.calls[1].prompt).toContain('the drawing of "overview" may not be drawn');
       expect(planned.capture.drawingCalls).toEqual([]);
       expect(planned.run?.currentStep).toBe('plan-improve');
+    });
+  });
+
+  describe('the page changes a plan makes', () => {
+    const TWO_PAGES = JSON.stringify({
+      version: 1,
+      image: 'node:22',
+      screens: {
+        serve: 'npm start',
+        url: 'http://localhost:3000',
+        pages: [
+          { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] },
+          { name: 'settings', path: '/settings', sizes: [{ width: 20, height: 10 }] },
+        ],
+      },
+      design: { approval: 'agent' },
+    });
+    const takeOffSettings = [{ page: 'settings', action: 'remove', reason: 'the brief no longer checks it' }];
+
+    it('stores the shorter checked list and one revision with the page and its reason', async () => {
+      const answer = planBlock(['rework it - files: dashboard/overview/a.tsx'], { pageChanges: takeOffSettings });
+      const planned = await planWith(answer, { manifest: TWO_PAGES, checked: ['overview', 'settings'] });
+      expect(planned.pages).toEqual(['overview']);
+      expect(planned.revisions).toEqual([
+        expect.objectContaining({
+          reason: 'Checked pages: took off settings',
+          summary: 'Took off 1 page',
+          pages: takeOffSettings,
+        }),
+      ]);
+    });
+
+    it('takes a page off a project whose manifest has no screens block', async () => {
+      const answer = planBlock(['add the field'], { pageChanges: takeOffSettings });
+      const manifest = JSON.stringify({ version: 1, image: 'node:22' });
+      const planned = await planWith(answer, { manifest, checked: ['settings'] });
+      expect(planned.pages).toEqual([]);
+      expect(planned.revisions).toEqual([expect.objectContaining({ reason: 'Checked pages: took off settings' })]);
+    });
+
+    it('sends an added page the screens do not name back to the agent, and stores nothing', async () => {
+      const ghost = [{ page: 'ghost', action: 'add', reason: 'the brief asks for it' }];
+      const answers = [planBlock(['rework it - files: dashboard/overview/a.tsx'], { pageChanges: ghost }), plain];
+      const planned = await planWith(answers, { manifest: TWO_PAGES, checked: ['overview'] });
+      expect(planned.calls).toHaveLength(2);
+      expect(planned.calls[1].prompt).toContain('cannot add ghost: the screens do not name a page of that name');
+      expect(planned.pages).toEqual(['overview']);
+      expect(planned.revisions).toEqual([]);
+    });
+
+    it('sends a take-off of a page with an approved picture back to the agent, and keeps the page', async () => {
+      const look = { page: 'overview', picture: '/work/brief/attachments/look.png', scheme: 'light' };
+      const dropOverview = [{ page: 'overview', action: 'remove', reason: 'nobody checks it' }];
+      const answers = [
+        planBlock(['rework it - files: dashboard/overview/a.tsx'], {
+          approvedLooks: [look],
+          pageChanges: dropOverview,
+        }),
+        plain,
+      ];
+      const planned = await planWith(answers, { manifest: TWO_PAGES, checked: ['overview'], attached: 'look.png' });
+      expect(planned.calls).toHaveLength(2);
+      expect(planned.calls[1].prompt).toContain(
+        'cannot take off overview: it has an approved look, and approved looks are always checked',
+      );
+      expect(planned.pages).toEqual(['overview']);
+      expect(planned.revisions).toEqual([]);
+    });
+
+    it('takes a page off although this visit drew it, and makes no look from that drawing', async () => {
+      const drawnSettings = planBlock(['draw it - files: dashboard/overview/a.tsx'], {
+        drawings: [{ page: 'settings', html: '<html>Settings</html>' }],
+      });
+      const takeOff = planBlock(['rework it - files: dashboard/overview/a.tsx'], { pageChanges: takeOffSettings });
+      const planned = await planWith([drawnSettings, takeOff], {
+        manifest: TWO_PAGES,
+        checked: ['overview', 'settings'],
+      });
+      expect(planned.pages).toEqual(['overview']);
+      expect(planned.stored?.approvedLooks ?? []).toEqual([]);
+      expect(planned.revisions).toEqual([expect.objectContaining({ reason: 'Checked pages: took off settings' })]);
+    });
+
+    it('makes no look of a stored drawing of a page the checked list no longer has', async () => {
+      const planned = await planWith(plain, {
+        manifest: TWO_PAGES,
+        checked: ['overview'],
+        earlier: [{ page: 'settings', html: '<html>Settings</html>' }],
+      });
+      expect(planned.pages).toEqual(['overview']);
+      expect(planned.stored?.approvedLooks ?? []).toEqual([]);
+      expect((planned.stored?.approvedLooks ?? []).map((look) => look.page)).not.toContain('settings');
+      expect(planned.revisions).toEqual([]);
+      expect(planned.capture.drawingCalls.map((call) => call.page)).not.toContain('settings');
+      expect(planned.capture.pageCalls.flatMap((call) => call.pages)).not.toContain('settings');
+    });
+
+    it('stays off through a further visit that draws nothing, when the take-off came after its drawing', async () => {
+      const drawnSettings = planBlock(['draw it - files: dashboard/overview/a.tsx'], {
+        drawings: [{ page: 'settings', html: '<html>Settings</html>' }],
+      });
+      const takeOff = planBlock(['rework it - files: dashboard/overview/a.tsx'], { pageChanges: takeOffSettings });
+      const planned = await planWith([drawnSettings, takeOff, plain], {
+        manifest: TWO_PAGES,
+        checked: ['overview', 'settings'],
+        revisit: true,
+      });
+      expect(planned.calls).toHaveLength(3);
+      expect(planned.pages).toEqual(['overview']);
+      expect(planned.stored?.approvedLooks ?? []).toEqual([]);
+      expect(planned.revisions).toEqual([expect.objectContaining({ reason: 'Checked pages: took off settings' })]);
+    });
+
+    it('refuses to take off a page whose drawing was approved by an earlier visit', async () => {
+      const drawnSettings = planBlock(['draw it - files: dashboard/overview/a.tsx'], {
+        drawings: [{ page: 'settings', html: '<html>Settings</html>' }],
+      });
+      const takeOff = planBlock(['rework it - files: dashboard/overview/a.tsx'], { pageChanges: takeOffSettings });
+      const planned = await planWith([drawnSettings, plain, takeOff, plain], {
+        manifest: TWO_PAGES,
+        checked: ['overview', 'settings'],
+        revisit: true,
+      });
+      expect(planned.calls).toHaveLength(4);
+      expect(planned.calls[3].prompt).toContain(
+        'cannot take off settings: it has an approved look, and approved looks are always checked',
+      );
+      expect(planned.pages).toEqual(['overview', 'settings']);
+      expect(planned.revisions).toEqual([]);
     });
   });
 });

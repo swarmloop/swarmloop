@@ -128,6 +128,64 @@ describe('plan reply result', () => {
     expect(readResult(answer, block({ reply: 'It stands.', finding: 'maybe' })).ok).toBe(false);
   });
 
+  describe('page changes', () => {
+    const PAGE = { page: 'backlogs', action: 'add', reason: 'the brief asks for it' };
+
+    it('offers pageChanges with the flag in the plain and the partActions shapes, and reads it', () => {
+      const plain = { split: true, subtask: false, pageChanges: true };
+      expect(fields(plain)).toContain('pageChanges');
+      expect(readResult(planReplyFor(plain), block({ reply: 'Added.', pageChanges: [PAGE] }))).toMatchObject({
+        ok: true,
+        value: { pageChanges: [PAGE] },
+      });
+      const actions: Parameters<typeof planReplyFor>[0] = {
+        split: true,
+        subtask: false,
+        partActions: true,
+        pageChanges: true,
+      };
+      expect(fields(actions)).toEqual(expect.arrayContaining(['pageChanges', 'decision', 'addTask']));
+      expect(fields(actions)).not.toContain('plan');
+    });
+
+    it('refuses a page change without a reason', () => {
+      const asked = planReplyFor({ split: false, subtask: false, pageChanges: true });
+      expect(readResult(asked, block({ reply: 'x', pageChanges: [{ page: 'backlogs', action: 'add' }] })).ok).toBe(
+        false,
+      );
+    });
+
+    it('is absent without the flag, in the plain and the partActions shapes', () => {
+      expect(fields({ split: true, subtask: false })).not.toContain('pageChanges');
+      expect(fields({ split: true, subtask: false, partActions: true })).not.toContain('pageChanges');
+    });
+
+    it('shows pageChanges in the plain and the finding answer only with the flag, and never in a held shape', () => {
+      const answers: Parameters<typeof planReplyFor>[0][] = [
+        { split: false, subtask: false, answerOnly: true },
+        { split: false, subtask: false, answerOnly: true, finding: true },
+      ];
+      for (const answer of answers) {
+        expect(fields({ ...answer, pageChanges: true })).toContain('pageChanges');
+        expect(fields(answer)).not.toContain('pageChanges');
+      }
+      const held: Parameters<typeof planReplyFor>[0][] = [
+        { split: true, subtask: true, held: { part: true } },
+        { split: false, subtask: false, held: { part: false } },
+      ];
+      for (const shape of held) expect(fields({ ...shape, pageChanges: true })).not.toContain('pageChanges');
+    });
+
+    it('reads a page change of a plain answer with the flag', () => {
+      const PAGE = { page: 'backlogs', action: 'remove', reason: 'the brief drops it' };
+      const answer = planReplyFor({ split: false, subtask: false, answerOnly: true, pageChanges: true });
+      expect(readResult(answer, block({ reply: 'Off.', pageChanges: [PAGE] }))).toMatchObject({
+        ok: true,
+        value: { pageChanges: [PAGE] },
+      });
+    });
+  });
+
   describe('held', () => {
     const part = planReplyFor({ split: true, subtask: true, held: { part: true } });
     const run = planReplyFor({ split: false, subtask: false, held: { part: false } });

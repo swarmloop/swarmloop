@@ -30,14 +30,17 @@ interface AgentWorkplace {
  * Where an implementation agent works. With a project image it runs in it and checks its own work. Without one (no
  * environment, or an image that does not build under a run that changes it) it stays in the agent image with local
  * execution limits, and the checks are the first proof. The record's hosts and network apply either way.
+ * `servicesRun` is false for a launch that starts none of the project's services (a conflict's), so its note says they
+ * are not running beside it.
  */
 export async function agentWorkplace(
   environments: Pick<ProjectEnvironments, 'prepare'>,
   input: EnvironmentInput,
   prompt: string,
+  servicesRun = true,
 ): Promise<AgentWorkplace> {
   const environment = await environments.prepare(input);
-  const executionRules = environment?.launch ? environmentNote(environment.record) : agentImageNote();
+  const executionRules = environment?.launch ? environmentNote(environment.record, servicesRun) : agentImageNote();
   const extra = environment?.record.config.network === 'setup' ? [] : (environment?.record.config.hosts?.agent ?? []);
   return {
     prompt: withEnvironment(prompt, executionRules),

@@ -12,6 +12,7 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { answered } from '../../steps/shared/questions/answers';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
 import { asksParentReason } from '../../steps/shared/starters/starter-exchange';
+import { noCheckedPages } from '../subtasks/port.spec-helpers';
 import { closeSkippedQuestions } from './skipped-questions';
 import { PlannerTurns, type PlannerTurn } from './turns';
 import type { HeldTurn } from './stops/held-turn';
@@ -328,6 +329,7 @@ function asked(
   } as unknown as PlanChatStore;
   const conversation = {
     isReplying: () => false,
+    checkedPages: noCheckedPages,
     visit: (_opened: unknown, prompt: (received: string | null) => string) => {
       prompts.push(prompt(null));
       const refused = typeof reply === 'object' && reply !== null && 'refused' in reply;

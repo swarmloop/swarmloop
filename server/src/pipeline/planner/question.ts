@@ -9,6 +9,7 @@ import { replyEscalation } from '../../steps/shared/planning/reply-escalation';
 import { planAnswersStep, planReadsAnswer } from '../../steps/plan/plan.prompts';
 import { planReplyFor, type PlanReplyResult } from '../../agent-result/definitions/plan/reply';
 import { resultPromptFor } from '../../agent-result/result-prompt';
+import { answerErrors, pageWrite, storeAnswerPages, type CheckedPages } from '../../steps/shared/screens/page-write';
 import { recordPlannerAnswer } from './approval-record';
 
 /** What the planner left of a step's question: an answer, an escalation for the person, or nothing usable. */
@@ -43,14 +44,32 @@ export function openedFor(run: RunEntity, clock: Clock): OpenedStep {
   };
 }
 
-const plainAnswer = planReplyFor({ split: false, subtask: false, answerOnly: true });
-const findingAnswer = planReplyFor({ split: false, subtask: false, answerOnly: true, finding: true });
-
-/** An answer to a question about a reviewer's finding also decides the finding. */
-const answerOnly = (question: PlanChatEntry) => (question.about === 'finding' ? findingAnswer : plainAnswer);
+/** An answer to a question about a reviewer's finding also decides the finding; the answer may take off a checked page. */
+const answerOnly = (question: PlanChatEntry, pageChanges: boolean) =>
+  planReplyFor({ split: false, subtask: false, answerOnly: true, finding: question.about === 'finding', pageChanges });
 
 export const hasReply = (value: unknown): string[] =>
   (value as PlanReplyResult).reply.trim() ? [] : ['reply: give the answer'];
+
+/** The checks of a step's answer: a reply with its text, and page changes that only take pages off. */
+const answerChecks = (value: unknown, pages: CheckedPages): string[] => [
+  ...hasReply(value),
+  ...answerErrors(pages, value as PlanReplyResult),
+];
+
+/**
+ * Writes the checked pages a reply takes off, with their revision that carries the question, before the answer is recorded;
+ * a reply that moves none writes nothing.
+ */
+async function writePages(
+  deps: QuestionDeps,
+  run: RunEntity,
+  question: PlanChatEntry,
+  pages: CheckedPages,
+  reply: PlanReplyResult,
+): Promise<void> {
+  await storeAnswerPages(deps, run, pageWrite(pages, reply), question.text);
+}
 
 /** The planner's answer to the step that asked, kept for the step to read once and, as any answer, in the record of answers. */
 async function recordAnswer(
@@ -92,12 +111,13 @@ export async function askPlanner(
   run: RunEntity,
   question: PlanChatEntry,
 ): Promise<QuestionOutcome> {
-  const shape = answerOnly(question);
+  const pages = await deps.conversation.checkedPages(run);
+  const shape = answerOnly(question, pages.offered);
   const visit = await deps.conversation.visit(
     openedFor(run, deps.clock),
     (received) => planAnswersStep(question.from ?? 'a step', question.text, resultPromptFor(shape, received)),
     shape,
-    hasReply,
+    (value) => answerChecks(value, pages),
     [question.text],
     undefined,
     false,
@@ -112,6 +132,7 @@ export async function askPlanner(
     await deps.chat.markTaken(run.key, [question.key]);
     return { kind: 'escalated', escalation };
   }
+  await writePages(deps, run, question, pages, reply);
   await recordAnswer(deps, run, question, reply);
   await deps.chat.markTaken(run.key, [question.key]);
   return { kind: 'answered' };
@@ -128,7 +149,8 @@ export async function readPersonAnswer(
   question: PlanChatEntry,
   person: string,
 ): Promise<QuestionOutcome> {
-  const shape = answerOnly(question);
+  const pages = await deps.conversation.checkedPages(run);
+  const shape = answerOnly(question, pages.offered);
   const visit = await deps.conversation.visit(
     openedFor(run, deps.clock),
     (received) =>
@@ -140,7 +162,7 @@ export async function readPersonAnswer(
         resultPromptFor(shape, received),
       ),
     shape,
-    hasReply,
+    (value) => answerChecks(value, pages),
     [question.text, escalation.text, person],
     undefined,
     false,
@@ -148,6 +170,8 @@ export async function readPersonAnswer(
   );
   if (!visit) return { kind: 'none' };
   if ('refused' in visit) return { kind: 'refused', sameInput: visit.refused.kind === 'same-input' };
-  await recordAnswer(deps, run, question, visit.value as PlanReplyResult);
+  const reply = visit.value as PlanReplyResult;
+  await writePages(deps, run, question, pages, reply);
+  await recordAnswer(deps, run, question, reply);
   return { kind: 'answered' };
 }

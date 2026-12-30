@@ -64,6 +64,39 @@ describe('captureBaseline', () => {
     }
   });
 
+  it('captures the screens the plan visit read, with the version they were read from', async () => {
+    const { render, capture, remove } = drawingRenderIn();
+    try {
+      const version = 'the tree as it is (1a2b3c4)';
+      await captureBaseline({ ...render, version }, ['overview']);
+      expect(capture.pageCalls[0]).toMatchObject({ version, environment: render.environment });
+    } finally {
+      remove();
+    }
+  });
+
+  it('captures with the render environment and no version when the tree names no screens', async () => {
+    const { render, capture, remove } = drawingRenderIn();
+    try {
+      await captureBaseline(render, ['overview']);
+      expect(capture.pageCalls[0]?.version).toBeUndefined();
+      expect(capture.pageCalls[0]?.environment).toBe(render.environment);
+    } finally {
+      remove();
+    }
+  });
+
+  it('passes the answers the brief names to the capture', async () => {
+    const { render, capture, remove } = drawingRenderIn();
+    try {
+      const named = [{ page: 'overview', method: 'GET', path: '/api/gone', status: 404 as const }];
+      await captureBaseline({ ...render, named }, ['overview']);
+      expect(capture.pageCalls[0]).toMatchObject({ named });
+    } finally {
+      remove();
+    }
+  });
+
   it('gives a line with the log when the capture failed', async () => {
     const { render, capture, remove } = drawingRenderIn();
     try {

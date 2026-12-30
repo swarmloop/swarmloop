@@ -16,6 +16,14 @@ interface ImpactItem {
   status: string;
 }
 
+/** An answer of a page's own request that the brief names as right: refused or empty, by its page, method, path and status. */
+export interface CheckAnswer {
+  page: string;
+  method: string;
+  path: string;
+  status: number | 'empty';
+}
+
 /** What the research step hands to the server. */
 export interface ResearchResult {
   summary: string[];
@@ -34,6 +42,8 @@ export interface ResearchResult {
   title?: string;
   /** The names of the pages of the project's screens that the brief explicitly asks to check. */
   checkPages?: string[];
+  /** The refused or empty answers the brief names as right; a stored result from before them has none. */
+  checkAnswers?: CheckAnswer[];
 }
 
 const keys = {
@@ -80,6 +90,22 @@ const checkPagesKey = Joi.array()
     "Names of the pages of the project's screens that the brief explicitly asks to check; leave out when it asks for none",
   );
 
+const checkAnswersKey = Joi.array()
+  .items(
+    Joi.object({
+      page: Joi.string().required().description("The page of the project's screens the answer belongs to"),
+      method: Joi.string().required().description('The HTTP method of the request'),
+      path: Joi.string().required().description('The path of the request, with its query'),
+      status: Joi.alternatives()
+        .try(Joi.number().integer(), Joi.string().valid('empty'))
+        .required()
+        .description('an HTTP status number, or "empty"'),
+    }),
+  )
+  .description(
+    'Only the refused or empty answers of a page\'s own requests that the brief names as right, each with its page, method, path and status (or "empty"); leave out when the brief names none',
+  );
+
 /** Every field of the research result, the requirements optional: the definition its stored kind is read with. */
 export const research = defineResult(
   'research',
@@ -89,6 +115,7 @@ export const research = defineResult(
     ...starterKeys(true),
     requirements: requirementsKey,
     checkPages: checkPagesKey,
+    checkAnswers: checkAnswersKey,
   }),
 );
 
@@ -96,12 +123,12 @@ export const research = defineResult(
  * The research result a run is asked for: a run that is not a subtask must list its requirements, a subtask is not told
  * about them (the server builds its list), so the prompt does not describe the field, and it asks `question` in place of
  * `questions` (an empty `questions` is read, a filled one is an error) and may report `decisions` and `outOfScope`; an answer that sends them anyway is
- * read without error, and every other unknown key is an error. `checkPages` is offered only to a project with screens, a
- * subtask included. Whatever it accepts the stored kind reads. The kind is the same.
+ * read without error, and every other unknown key is an error. `checkPages` and `checkAnswers` are offered only to a project
+ * with screens, a subtask included. Whatever it accepts the stored kind reads. The kind is the same.
  */
 export function researchFor(subtask: boolean, screens: boolean): ResultDefinition {
   const { questions: _questions, ...subtaskKeys } = keys;
-  const pages = screens ? { checkPages: checkPagesKey } : {};
+  const pages = screens ? { checkPages: checkPagesKey, checkAnswers: checkAnswersKey } : {};
   const schema = subtask
     ? Joi.object({ ...subtaskKeys, ...starterKeys(), ...pages })
         .pattern('requirements', requirementsKey)

@@ -1,4 +1,4 @@
-import { PLAN_CHAT_KIND, readPlanChat, type PlanRevision } from '../../../contract/backlog/plan-chat';
+import { PLAN_CHAT_KIND, readPlanChat, type PageChange, type PlanRevision } from '../../../contract/backlog/plan-chat';
 
 /** How many lines of each kind a reviewer reads; the rest is counted. */
 const SHOWN = 3;
@@ -27,6 +27,16 @@ function lines(label: string, items: readonly string[]): string[] {
   ];
 }
 
+const PAGE_LABEL: Record<PageChange['action'], string> = {
+  add: 'page added to the checks',
+  remove: 'page taken off the checks',
+};
+
+/** Every page change, each with its whole reason: a page change is never counted or cut, as a reviewer needs each one. */
+function pageLines(pages: readonly PageChange[]): string[] {
+  return pages.map((change) => `  ${PAGE_LABEL[change.action]}: ${change.page}: ${change.reason}`);
+}
+
 /** The revisions since the first plan, oldest first. Null when the plan never changed. */
 export function planChanges(revisions: readonly PlanRevision[]): PlanChangesSection | null {
   const moved = revisions.filter((revision) => revision.version >= 2).sort((a, b) => a.version - b.version);
@@ -36,6 +46,7 @@ export function planChanges(revisions: readonly PlanRevision[]): PlanChangesSect
     ...lines('added', revision.added),
     ...lines('changed', revision.changed),
     ...lines('dropped', revision.dropped),
+    ...pageLines(revision.pages ?? []),
   ]);
   return { heading: 'Plan changes', body: body.join('\n') };
 }

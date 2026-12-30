@@ -17,15 +17,39 @@ import type { RenderRequest, RendererClient } from '../../sandbox/render/rendere
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { EnvironmentService } from '../environment.service';
 import type { ScreensConfig } from '../image/manifest-types';
-import type { RenderDrawingInput } from './capture-types';
+import type { CapturePagesInput, RenderDrawingInput } from './capture-types';
 import { CaptureService } from './capture-service';
+import { repositoryScreens } from './repository-screens';
 import { BUILD, NAME, screens as baseScreens, setupServing, type ServingOptions } from './serve-container.spec-helpers';
+import type { StatedAnswer } from '../../contract/settled/answers';
+import { git } from '../../testing/git-fixture';
 
 const ADDRESS = '10.9.0.7';
 const SERVICE_ADDRESS = '10.9.0.9';
 
+const BASE_LINE: StatedAnswer = { method: 'GET', path: '/api/base', status: 403 };
+const TREE_LINE: StatedAnswer = { method: 'GET', path: '/api/tree', status: 404 };
+const BRIEF_LINE: StatedAnswer = { method: 'GET', path: '/api/brief', status: 'empty' };
+
+/** The screens of the spec with the `home` page stating `answers`. */
+function homeStating(answers: StatedAnswer[]): Partial<ScreensConfig> {
+  return { pages: baseScreens.pages.map((page) => (page.name === 'home' ? { ...page, answers } : page)) };
+}
+
+/** A base manifest whose `home` page states `answers`, committed as the run's base. */
+function baseManifest(answers: StatedAnswer[]): string {
+  const screens = {
+    serve: 'npm start',
+    url: 'http://localhost:3000',
+    pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], answers }],
+  };
+  return JSON.stringify({ version: 1, image: 'node:22', screens });
+}
+
 interface Options extends ServingOptions {
   screens?: Partial<ScreensConfig>;
+  /** The text of the base manifest, committed in the tree: the commit the run's checks measure from. */
+  base?: string;
   /** What the renderer answers to a render, or a failure to throw. The signal is the run's halt. */
   render?: (request: RenderRequest, signal?: AbortSignal) => Promise<{ ok: boolean; log: string }>;
   egress?: boolean;
@@ -40,6 +64,14 @@ function setup(options: Options = {}) {
   const { root } = serving;
   const tree = join(root, 'worktrees', 'r1', 'demo');
   mkdirSync(tree, { recursive: true });
+  let base: string | undefined;
+  if (options.base !== undefined) {
+    git(tree, ['init', '-b', 'main']);
+    writeFileSync(join(tree, '.swarmloop.json'), options.base);
+    git(tree, ['add', '.']);
+    git(tree, ['-c', 'user.email=a@b.c', '-c', 'user.name=A', 'commit', '-m', 'base']);
+    base = git(tree, ['rev-parse', 'HEAD']);
+  }
   const docker: string[][] = [];
   const networks = new CheckNetworks({
     docker: (args) => {
@@ -56,7 +88,7 @@ function setup(options: Options = {}) {
   const prepared = () =>
     Promise.resolve({
       launch: serving.deps.launch,
-      record: { repo: 'demo', config: { version: 1 } },
+      record: { repo: 'demo', config: { version: 1 }, ref: base },
       origins: [] as string[],
       ...(options.services
         ? { services: { config: { compose: 'compose.yaml', use: { web: {} } }, commit: 'c1' } }
@@ -94,8 +126,8 @@ function setup(options: Options = {}) {
   );
   const screens: ScreensConfig = { ...baseScreens, ...options.screens, ...(options.build ? { build: BUILD } : {}) };
   const environment = { source: 'manifest', cache: [], checks: [], screens };
-  const call = (pages = ['home']) =>
-    service.capturePages({ key: 'r1', step: 'checks', round: '1', environment, tree, pages });
+  const call = (pages = ['home'], extra: Partial<CapturePagesInput> = {}) =>
+    service.capturePages({ key: 'r1', step: 'checks', round: '1', environment, tree, pages, ...extra });
   return {
     service,
     call,
@@ -131,6 +163,57 @@ function drawingFile(root: string, name: string): string {
   writeFileSync(file, '<h1>x</h1>');
   return file;
 }
+
+describe('CaptureService stated answers', () => {
+  it('splits the answers a page states by the base and the brief, and renders the request with the split', async () => {
+    const { call, render } = setup({
+      base: baseManifest([BASE_LINE]),
+      screens: homeStating([BASE_LINE, TREE_LINE, BRIEF_LINE]),
+    });
+    await call(['home'], { named: [{ page: 'home', ...BRIEF_LINE }] });
+    expect(sent(render).answers).toEqual({ counted: [BASE_LINE, BRIEF_LINE], uncounted: [TREE_LINE] });
+  });
+
+  it.each([
+    ['without a base commit', {}],
+    ['with a base manifest that does not parse', { base: '{ not json' }],
+  ])('counts only the lines the brief names %s', async (_name, base) => {
+    const { call, render } = setup({ ...base, screens: homeStating([BASE_LINE, BRIEF_LINE]) });
+    await call(['home'], { named: [{ page: 'home', ...BRIEF_LINE }] });
+    expect(sent(render).answers).toEqual({ counted: [BRIEF_LINE], uncounted: [BASE_LINE] });
+  });
+
+  it('captures the sizes and the scheme of an uncommitted edit of screens, read from the tree', async () => {
+    const base = JSON.stringify({ version: 1, image: 'node:22', screens: baseScreens });
+    const { call, render, tree } = setup({ base });
+    const edited = {
+      ...baseScreens,
+      pages: [{ name: 'home', path: '/', sizes: [{ width: 390, height: 844 }] }],
+      schemes: ['dark'],
+    };
+    writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify({ version: 1, image: 'node:22', screens: edited }));
+    const read = await repositoryScreens(tree);
+    if (!read) {
+      throw new Error('the edited screens were not read');
+    }
+    await call(['home'], { environment: read.environment, version: read.version });
+    expect(sent(render).sizes.map(({ width, height }) => ({ width, height }))).toEqual([{ width: 390, height: 844 }]);
+    expect(sent(render).scheme).toBe('dark');
+  });
+
+  it('sends a page that states no answers without answers', async () => {
+    const { call, render } = setup({ base: '{ not json' });
+    await call(['home']);
+    expect(sent(render)).not.toHaveProperty('answers');
+  });
+
+  it('says in a failed picture the page and the version of the screens it was read from', async () => {
+    const { call } = setup({ render: () => Promise.resolve({ ok: false, log: 'the page answered 500' }) });
+    const done = await call(['home'], { version: 'the tree as it is (abc1234)' });
+    expect(done.ok).toBe(false);
+    expect(done.log).toContain('home, light, screens read from the tree as it is (abc1234): the page answered 500');
+  });
+});
 
 const gone = (docker: string[][]) =>
   docker.some((args) => args[1] === 'rm' && args[2]?.startsWith('swarmloop-check-r1-'));

@@ -28,13 +28,14 @@ import { issueOf, returnNotes } from '../shared/visits/handoff';
 import { originProject, type StoredOrigins } from '../pipeline/report/report';
 import { StepKernel } from '../step-kernel';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
-import { heldLooks } from '../shared/screens/approved-looks';
-import { captureScreens } from './screens-check';
+import { chainLooks, heldFrom, keptLooks, type ApprovedLook } from '../shared/screens/approved-looks';
+import { captureScreens, leftOutLines, leftOutPages } from './screens-check';
 import { checkLooks } from './looks-check';
 
 const INPUTS = {
   repos: { artifact: ARTIFACTS.repos, need: 'start' },
   checkPages: lateInput(ARTIFACTS.checkPages),
+  researchResult: lateInput(ARTIFACTS.researchResult),
 } as const satisfies InputSpec;
 
 /** The content tree of each project's worktree, by origin project: what a pipeline commit is compared with later. */
@@ -94,7 +95,16 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     const peaks = new WorkPeaks();
     const looksDeps = { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents };
     const pages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
-    const held = await heldLooks(looksDeps, opened.run, mounts, repos);
+    const research = await ctx.reread(ARTIFACTS.researchResult);
+    const brief = research?.checkPages ?? [];
+    // The looks of the chain are read once: the kept ones are held, and the epic's pages a part may leave out come from the rest.
+    const chain = await chainLooks(looksDeps, opened.run);
+    const pictured = keptLooks(chain.looks, key, brief);
+    const inherited = leftOutPages(opened.run, chain.looks, pictured, brief);
+    let left: string[] = [];
+    // The design-task test is answered once, by the checks, at the trees they capture: the same answer decides the state looks
+    // that keep their browser checks' state files, and the looks the screens check holds.
+    let held: ApprovedLook[] = [];
     const place = {
       run: opened.run,
       key,
@@ -104,7 +114,10 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       samples,
       peaks,
       attempt: await this.visits.nextAttempt(opened.run.id, this.name),
-      stateLooks: held.some((look) => look.state !== undefined),
+      stateLooksAt: async (trees: Record<string, string>) => {
+        held = await heldFrom(pictured, opened.run, mounts, repos, trees);
+        return held.some((look) => look.state !== undefined);
+      },
     };
     try {
       const result = await ctx.activity('Server checks', () => this.environments.check(place), checksLine);
@@ -123,19 +136,30 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       }
       if (this.screens) {
         const attempt = opened.run.attemptsChecks + 1;
-        const committed = await captureScreens(this.screens, { key, attempt }, mounts, pages);
+        const named = pages.length > 0 ? (research?.checkAnswers ?? []) : [];
+        const screened = await captureScreens(
+          this.screens,
+          { key, attempt },
+          mounts,
+          everyMount,
+          result.trees ?? {},
+          pages,
+          named,
+          inherited,
+        );
+        left = screened.left;
         await checkLooks(
           looksDeps,
           opened.run,
           mounts,
-          committed,
+          screened.read,
           { checkFiles: place.attempt, screens: attempt },
           held,
         );
       }
       return {
         route: { to: 'next' },
-        summary: `${opened.startedAt} checks done\n${checks}`,
+        summary: [`${opened.startedAt} checks done`, checks, ...leftOutLines(left)].join('\n'),
         outputs: [],
         facts: implementFacts(checks),
         visit: { samples, workPeaks: peaks.list(), checkedCommits: await checkedTrees(mounts, this.checkouts) },

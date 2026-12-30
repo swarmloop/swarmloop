@@ -47,6 +47,8 @@ import { improveUnits, mergedList } from './coverage';
 import { plannedGraph } from './tasks';
 import { improveErrors } from './improve-errors';
 import type { ImproveStart } from './visit-state';
+import { pageErrors, pageOutputs, pageWrite, recordPageChanges, visitPages } from '../shared/screens/page-write';
+import { pageNamesOf } from '../shared/screens/page-names';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
@@ -64,6 +66,7 @@ const INPUTS = {
   keep: lateInput(ARTIFACTS.keep),
   requirementList: lateInput(ARTIFACTS.requirementList),
   requirementCoverage: lateInput(ARTIFACTS.requirementCoverage),
+  checkPages: lateInput(ARTIFACTS.checkPages),
   instructions: instructionsInput('plan-improve'),
 } as const satisfies InputSpec;
 
@@ -79,6 +82,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     ARTIFACTS.planImproveResult,
     ARTIFACTS.requirementList,
     ARTIFACTS.requirementCoverage,
+    ARTIFACTS.checkPages,
   ];
 
   constructor(
@@ -112,17 +116,16 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
 
   protected async produce(input: StepInput<typeof INPUTS>, ctx: ModelStepContext): Promise<StepResult> {
     const start = await this.startOf(ctx);
-    const { tasks, contract, limits, list, mechanisms, names, readOnly } = start;
-    const asked = planImproveFor(limits.maySplit);
+    const { tasks, contract, limits, list, mechanisms, names, readOnly, pages } = start;
+    const asked = planImproveFor(limits.maySplit, { pageChanges: pages.offered });
     const prompts = await this.promptsOf(input, ctx, start, asked);
-    const check = (raw: unknown): string[] =>
-      improveErrors(completePlanImprove(raw as Partial<PlanImproveResult>), limits, list, {
-        tasks,
-        contract,
-        mechanisms,
-        names,
-        readOnly,
-      });
+    const check = (raw: unknown): string[] => {
+      const value = completePlanImprove(raw as Partial<PlanImproveResult>);
+      return [
+        ...improveErrors(value, limits, list, { tasks, contract, mechanisms, names, readOnly }),
+        ...pageErrors(pages, value),
+      ];
+    };
     const agentResult = await ctx.launch({
       prompt: prompts.first,
       briefFor: prompts.briefFor,
@@ -178,7 +181,13 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const keep = tasks.length > 0 ? ((await ctx.reread(ARTIFACTS.keep)) ?? []) : [];
     const list = await ctx.reread(ARTIFACTS.requirementList);
     const mechanisms = researched?.mechanisms ?? [];
+    const pages = await visitPages(
+      { config: this.config, runs: this.runs, documents: this.documents },
+      ctx,
+      await pageNamesOf(mounts),
+    );
     return {
+      pages,
       plan,
       names,
       readOnly,
@@ -265,8 +274,9 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
       agent: Awaited<ReturnType<ModelStepContext['launch']>>['agent'];
     },
   ): Promise<StepResult> {
-    const { plan, tasks, list } = start;
+    const { plan, tasks, list, pages } = start;
     const { coverage, value } = answer;
+    const written = pageWrite(pages, value);
     // A split answer is written back as tasks. A plan answer turns a split back into one plan, and an empty one keeps it.
     const graph = isSplit(value) ? plannedGraph(tasks, value, await this.repositoryDocs.of(start.names)) : null;
     const items = graph ? planItemsFromTasks(graph.tasks) : value.plan;
@@ -282,12 +292,14 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
       !!graph,
       (answer.agent ?? this.profile(this.config.env, ctx.opened.run)).effort,
     );
+    await recordPageChanges(this.planChat, ctx.opened.run.key, next.items, written.changes, this.clock.iso());
     return {
       route: await this.takingMessage(route, ctx.opened.run),
       summary: `${ctx.opened.startedAt} plan-improve done\n${next.items.join('\n')}`,
       outputs: [
         { artifact: ARTIFACTS.requirements, value: withPlan(input.requirements, next) },
         { artifact: ARTIFACTS.planImproveResult, value },
+        ...pageOutputs(written),
         ...(tasks.length > 0 || graph ? splitOutputs(graph) : []),
         ...(coverage ? coverageOutputs(coverage.list, coverage.units, list ?? []) : []),
       ],

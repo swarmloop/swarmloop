@@ -15,7 +15,10 @@ import { RendererClient } from '../../sandbox/render/renderer-client';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import type { CapturePagesInput, CaptureResult, RenderDrawingInput, ScreenCapture } from './capture-types';
 import { EnvironmentService } from '../environment.service';
+import { checkBase } from '../checks/check-rows';
+import { readEnvironmentConfig } from '../project/config';
 import type { PreparedEnvironment } from '../project/types';
+import { statedAnswers } from './stated-answers';
 import { DEFAULT_SIZES, screenSchemes } from '../project/sections/screens-schema';
 import type { ShellInput } from '../project/shell-launch';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
@@ -38,6 +41,8 @@ interface RenderTarget {
   /** The hosts the pages may reach besides the app itself. */
   extra: string[];
   fonts: string[];
+  /** The pages the base states, or none when the base states none. */
+  basePages?: ScreenPage[];
 }
 
 /**
@@ -91,7 +96,7 @@ export class CaptureService implements ScreenCapture {
     }
     const unknown = input.pages.filter((name) => !known.has(name));
     const unknownLine = unknown.length === 0 ? [] : [`the project names no screen page: ${unknown.join(', ')}`];
-    const { mounts, place, prepared } = await this.seatOf(input);
+    const { mounts, place, prepared, base } = await this.seatOf(input);
     const mount = mounts[0];
     if (!prepared || !mount) {
       return {
@@ -101,7 +106,10 @@ export class CaptureService implements ScreenCapture {
       };
     }
     const lease = leaseHosts(screens.hosts, prepared.origins ?? []);
-    const target = { ...input, screens, extra: lease.allowed, fonts: screens.fonts ?? [] };
+    const basePages = pages.some((page) => (page.answers ?? []).length > 0)
+      ? await this.basePagesOf(input.tree, base)
+      : undefined;
+    const target = { ...input, screens, extra: lease.allowed, fonts: screens.fonts ?? [], basePages };
     const signal = this.haltedRuns.signal(key);
     try {
       const served = await this.networks.withNetwork(
@@ -160,11 +168,15 @@ export class CaptureService implements ScreenCapture {
     }
   }
 
-  /** The mounts, the launch place and the check image of a capture: a run's own. */
+  /**
+   * The mounts, the launch place, the check image and the base commit of a capture: a run's own. The base is the one the
+   * run's checks measure from, so the answers a base states are the ones the run's base states.
+   */
   private async seatOf(input: CapturePagesInput): Promise<{
     mounts: SandboxMount[];
     place: ShellInput & { runtime: RuntimeName };
     prepared: PreparedEnvironment | null;
+    base: string | undefined;
   }> {
     const { key, tree } = input;
     const run = await this.runs.findRun(key);
@@ -173,7 +185,22 @@ export class CaptureService implements ScreenCapture {
     }
     const mounts = mountsForStep(root(this.config), key, [basename(tree)], run.targetPath);
     const place = { run, key, step: input.step, mounts, runtime: agentFor(this.config.env, run, 'implement').runtime };
-    return { mounts, place, prepared: await this.environments.checkImage({ ...place, run }) };
+    const prepared = await this.environments.checkImage({ ...place, run });
+    return { mounts, place, prepared, base: prepared ? checkBase({ run }, prepared.record) : undefined };
+  }
+
+  /**
+   * The pages the base commit states, read once for a call. Without a base commit nothing is read, because the reader would
+   * fall back to HEAD, which holds the run's own lines. A manifest that is missing or does not parse states nothing.
+   */
+  private async basePagesOf(tree: string, base: string | undefined): Promise<ScreenPage[] | undefined> {
+    if (base === undefined) return undefined;
+    try {
+      return (await readEnvironmentConfig(tree, base))?.screens?.pages;
+    } catch (error) {
+      if (error instanceof SwarmloopError) return undefined;
+      throw error;
+    }
   }
 
   /**
@@ -240,7 +267,10 @@ export class CaptureService implements ScreenCapture {
     const lines = [app.log(), signedIn.log];
     const signal = this.haltedRuns.signal(target.key);
     let ok = true;
+    const from = target.version ? `, screens read from ${target.version}` : '';
     for (const page of pages) {
+      const answers =
+        (page.answers ?? []).length > 0 ? statedAnswers(page, target.basePages, target.named ?? []) : null;
       for (const scheme of screenSchemes(target.screens)) {
         const outputs = this.outputs(target, page.name, page.sizes, scheme);
         const done = await this.renderer.render(
@@ -253,10 +283,11 @@ export class CaptureService implements ScreenCapture {
             fonts: fonts.files,
             ...(signedIn.form ? { signIn: signedIn.form } : {}),
             ...(signedIn.session ? { session: signedIn.session } : {}),
+            ...(answers ? { answers } : {}),
           },
           signal,
         );
-        lines.push(`${page.name}, ${scheme}: ${done.log}`);
+        lines.push(`${page.name}, ${scheme}${from}: ${done.log}`);
         ok &&= done.ok;
         if (done.ok) {
           images.push(...outputs.map((item) => this.view(target, 'screenshot', page.name, item)));

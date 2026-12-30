@@ -14,9 +14,11 @@ import {
   implementImproveFollowUp,
   OWN_CONFLICT_LEAD,
   ownConflictPrompt,
+  planAmendment,
   rebaseConflictPrompt,
   resultTextFor,
 } from './implement.prompts';
+import type { PlanRevision } from '../../contract/backlog/plan-chat';
 
 const notesOf = (tail: string) => `## checks\nrepo: required check failed (exit 1):\n${withCommand('npm test', tail)}`;
 
@@ -157,7 +159,9 @@ describe('the render lines of the implement prompt', () => {
     tree: '/tree',
     environment: { source: '.swarmloop.json', cache: [], checks: [] },
     pages: ['overview', 'backlog'],
+    names: ['overview', 'backlog'],
     looks: [],
+    named: [],
   };
 
   it('name the pages for a plan that touches a screen', () => {
@@ -287,5 +291,41 @@ describe('the follow-ups of implement and implement-improve', () => {
     expect(text).toContain('api: npm test\nFAIL one');
     expect(text).toContain(failedCheck);
     expect(text).not.toContain('Fix the cause, run each failed command again');
+  });
+});
+
+describe('the plan amendment of an implement pass', () => {
+  const revision = (over: Partial<PlanRevision>): PlanRevision => ({
+    version: 2,
+    reason: 'a message',
+    summary: '',
+    added: [],
+    changed: [],
+    dropped: [],
+    at: '2026-01-01T00:00:00.000Z',
+    ...over,
+  });
+
+  it('gives no section for a revision that only changes the checked pages', () => {
+    expect(
+      planAmendment([revision({ pages: [{ page: 'billing', action: 'add', reason: 'the brief asks' }] })]),
+    ).toEqual([]);
+  });
+
+  it('lists only the added and changed items beside a page-only revision', () => {
+    const sections = planAmendment([
+      revision({ added: ['new item'], pages: [{ page: 'billing', action: 'add', reason: 'r' }] }),
+      revision({
+        version: 3,
+        changed: ['old item, changed'],
+        pages: [{ page: 'about', action: 'remove', reason: 'r' }],
+      }),
+    ]);
+
+    expect(sections).toHaveLength(1);
+    expect(sections[0].body).toContain('- new item');
+    expect(sections[0].body).toContain('- old item, changed');
+    expect(sections[0].body).not.toContain('billing');
+    expect(sections[0].body).not.toContain('about');
   });
 });

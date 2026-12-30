@@ -5,7 +5,7 @@ import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { ImplementationResult } from '../../agent-result/definitions/implementation/implementation';
 import type { ResultDefinition } from '../../agent-result/result-definition';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import type { EnvironmentConfig } from '../../environment/image/manifest-types';
+import type { CheckAnswer } from '../../agent-result/definitions/plan/research';
 import { withEnvironment } from '../../environment/project/note';
 import type { ModelStepContext } from '../agent-step';
 import { withAddedRepos } from '../follow-up';
@@ -20,13 +20,16 @@ const IMAGES_MOUNT = briefFolderPath('images');
 
 /** The pages of the project the brief asked to check: what the agent may ask to render, and the images it may open. */
 export interface RenderOffer {
-  /** Host path of the worktree the pages are served from. */
+  /** Host path of the worktree the pages are served from, whose screens each render reads as it is at that moment. */
   tree: string;
-  environment: EnvironmentConfig;
-  /** The names of the pages the brief asked to check. */
+  /** The names of the pages the brief asked to check, as the visit opened: the pages it may list to the agent. */
   pages: string[];
+  /** The names the brief asked to check. A page of them that screens name when a render is asked can be rendered, even if they did not name it when the visit opened. */
+  names: string[];
   /** The pages whose look is judged in this run, each with its approved pictures. */
   looks: PairedLook[];
+  /** The answers the brief names as right, each with its page: every render request of the offer passes them. */
+  named: CheckAnswer[];
 }
 
 /** The offer of a visit: set when the project names screens and the brief asked to check one of their pages. */
@@ -34,12 +37,13 @@ export async function renderOffer(
   mounts: SandboxMount[],
   names: string[],
   looks: () => Promise<PairedLook[]>,
+  named: CheckAnswer[],
 ): Promise<RenderOffer | null> {
   for (const mount of mounts) {
     const environment = (await repositoryScreens(mount.hostPath))?.environment;
     const pages = checkedPages(environment?.screens, names).map((page) => page.name);
     if (environment && pages.length > 0) {
-      return { tree: mount.hostPath, environment, pages, looks: await looks() };
+      return { tree: mount.hostPath, pages, names, looks: await looks(), named };
     }
   }
   return null;
@@ -76,16 +80,32 @@ async function messageFor(
   asked: string[],
   request: number,
 ): Promise<string> {
-  const pages = asked.filter((name) => offer.pages.includes(name));
-  const unknown = asked.filter((name) => !offer.pages.includes(name));
-  const lines = unknown.length
-    ? [`There is no page named ${unknown.join(', ')} in this run. The pages are: ${offer.pages.join(', ')}.`]
-    : [];
-  if (pages.length === 0) {
+  // The screens are read as the folder has them now, so an edit made since the offer is the one rendered.
+  const read = await repositoryScreens(offer.tree);
+  const renderable = checkedPages(read?.environment.screens, offer.names).map((page) => page.name);
+  const pages = asked.filter((name) => renderable.includes(name));
+  const unknown = asked.filter((name) => !offer.names.includes(name));
+  const gone = asked.filter((name) => offer.names.includes(name) && !renderable.includes(name));
+  const from = read ? ` (read from ${read.version})` : '';
+  const lines = [
+    ...(unknown.length
+      ? [`There is no page named ${unknown.join(', ')} in this run. The pages are: ${renderable.join(', ') || 'none'}.`]
+      : []),
+    ...(gone.length ? [`${gone.join(', ')}: no longer in screens.pages${from}, so it cannot be rendered.`] : []),
+  ];
+  if (!read || pages.length === 0) {
     return lines.join('\n');
   }
-  const { tree, environment } = offer;
-  const done = await capture.capturePages({ key, step: 'implement', round: String(request), tree, environment, pages });
+  const done = await capture.capturePages({
+    key,
+    step: 'implement',
+    round: String(request),
+    tree: offer.tree,
+    environment: read.environment,
+    pages,
+    version: read.version,
+    named: offer.named,
+  });
   if (!done.ok) {
     return [...lines, 'The render failed. Its log:', done.log].join('\n');
   }
