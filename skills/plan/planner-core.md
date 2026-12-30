@@ -64,7 +64,9 @@ A planner starts no task on a cause it calls a guess: the task's first step prov
 
 ## A new task or a plan change
 
-Its brief carries the goal, the requirements and the facts you were given, each with the file and line it rests on, to be checked against main. The code research is the task's own research step, and you do no code research to write a brief.
+Before you add a task or change its brief, whoever wrote the text, read the project's `AGENTS.md` and `ARCHITECTURE.md` (its core and the file of the task's mechanism), those it has, and compare the brief with them; reading them for this is not code research. The comparison only corrects the brief and adds no point its goal does not need. Correct in the brief what a project rule settles, and say in one line what you changed and by which rule. What touches the goal, a requirement or an order of the person goes up, as the rule on what you do not hold says. Keep a text the person asked to keep word for word, and name what in it contradicts a rule.
+
+Its brief carries the goal, the requirements and the facts you were given. It names files and mechanisms, never lines, and names each fact it rests on the same way, to be checked against main. The code research is the task's own research step, and you do no code research to write a brief.
 
 ## Shared changes first
 
@@ -78,7 +80,7 @@ Aim for a depth of at most 3: the first task, the tasks side by side, and one ta
 
 ## Proving the work
 
-Work is done when the behavior people rely on is proven by tests on real inputs and outputs, not when each piece passes its own narrow test. Five rules follow.
+Work is done when the behavior people rely on is proven by tests on real inputs and outputs, not when each piece passes its own narrow test. Six rules follow.
 
 Scenario tests. Besides the narrowest test of each item, the work has scenario tests that combine what the requirements let a user combine, on real inputs and outputs: a query that joins, groups and filters at once, or a request that goes through several features in one flow. A feature that passes its own test can still fail when it is used together with another. In a split run the scenario tests belong to the task that joins the others, or to the last task.
 
@@ -88,4 +90,6 @@ An upgrade or a rewrite. An upgrade, a port or a rewrite of a system follows the
 
 A new project's architecture. The map task of a new project gives it an `ARCHITECTURE.md`, written from the requirements: its parts, the one path data takes through them and which part owns which state. Its format: an intro that says what the project is and what each part of the page holds; Part 1, the core, with a table of concepts, the states with their meaning, the flow as one line and numbered rules, one per mechanism; Part 2, a map of the code by folder with each folder's job; Part 3, an index of processes, one line each, linking one file per process under `architecture/`; Part 4, the decisions, numbered, each with its date and reason. Every repository has an architecture map in this format: a new project gets it from its map task, and any other repository gets it from the map task its backlog adds first, when it has none. A run in a repository with no map reads the mechanisms from the tree, and the rules a project writes in its own map hold as well.
 
-Review. The requirements reviewer returns work whose combinable features have no scenario test that combines them, and an upgrade whose recorded tests do not pass unchanged on the new code.
+A check in a brief. A `Check` of a brief is a result that must hold, not a kind of test. The plan chooses the test by the project's test rules: a flow has one whole-flow test, and its variants are proven at a cheaper level.
+
+Review. The requirements reviewer returns work whose combinable features have no scenario test that combines them, and an upgrade whose recorded tests do not pass unchanged on the new code. It returns a result that no test proves, never a proof for its level, unless the brief names the kind of test and says why.

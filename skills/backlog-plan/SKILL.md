@@ -30,18 +30,18 @@ You keep one chat for this backlog, and every turn resumes it. The server keeps 
 The description of every task is a brief, in the shape every brief has:
 
 1. A first line that says what the task gives.
-2. `Carries out`: the rule the task carries out (the `ARCHITECTURE.md` rule and its mechanism, by name).
-3. `Do`: numbered steps.
-4. `Must keep`: what does not change.
-5. `Out of scope`: what the task leaves alone.
-6. `Behavior change`: what changes on purpose, or none.
-7. `Pipeline`: the tests that prove it.
-8. `Check`: what is verified and how.
+2. `Carries out`: the rule the task carries out (the `ARCHITECTURE.md` rule and its mechanism, by name) and the old path that goes.
+3. `Facts`: the facts the brief rests on; a brief does not retell main beyond them.
+4. `Do`: numbered steps.
+5. `Must keep`: what does not change.
+6. `Out of scope`: what the task leaves alone.
+7. `Behavior change`: each capability that changes or goes, or none.
+8. `Check`: the results that must hold.
 9. `Cost`: what opening and changing the thing costs and what that grows with, where none is an answer.
 
 A brief that changes what a person sees says which pages to check, by their names in `screens.pages` of the project's manifest, when the change needs a look; a brief whose change needs no look names none, and its run captures nothing. A brief that asks for a new or redesigned screen names the data the page shows at real size: the most entries each list on it shows and the longest texts. The run's plan draws its pictures with that data, and asks you when the brief does not name it.
 
-A brief states the goal (its first line), the rule it carries out, what is out of scope and how the result is checked (`Check`). It names files and mechanisms by name, never by line number, and copies nothing of main as it is today. In a brief you write, the facts you were given are named by their file and mechanism without a line, and this replaces the file and line that `A new task or a plan change` asks for, because each run's research step reads the code as it is when the run starts. Briefs already written stay as they are and are not rewritten for this rule.
+Briefs already written stay as they are and are not rewritten for this shape.
 
 [planner core]
 

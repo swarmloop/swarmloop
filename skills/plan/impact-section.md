@@ -1,1 +1,1 @@
-The prompt may hold an `Impact` section: the capabilities the task touches, one `- <capability> | <file> | <status>` line each.
+The prompt may hold an `Impact` section: the capabilities the task touches, one `- <capability> | <file> | <status>` line each. The file of each `changed` entry is in the `files` of an item, or of a task in a split.

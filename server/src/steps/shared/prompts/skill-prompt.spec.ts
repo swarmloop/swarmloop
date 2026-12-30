@@ -35,6 +35,19 @@ describe('impact skill rules', () => {
     expect(text).not.toContain('summary:\n- why');
   });
 
+  it('research lists what relies on a changed behavior, default or signature, tests included, and no caller the change leaves working', () => {
+    const text = skill('research');
+    expect(text).toContain('tests included');
+    expect(text).toContain('A caller the change leaves working is not listed');
+  });
+
+  it('plan and plan-improve say a changed impact entry has its file in an item, once each', () => {
+    const sentence = 'The file of each `changed` entry is in the `files` of an item, or of a task in a split.';
+    for (const name of ['plan', 'plan-improve']) {
+      expect(skillInstructions(name).split(sentence)).toHaveLength(2);
+    }
+  });
+
   it('plan skills hold the keep: item format and the stop-with-question rule', () => {
     const keep = 'keep: <capability> - files: <paths> - proof: <test>';
     expect(skill('plan')).toContain(keep);
