@@ -45,9 +45,9 @@
     {
       "run": "npm run test:browser --prefix dashboard -- --workers=3",
       "name": "dashboard browser",
-      "cores": 1,
+      "cores": 2,
       "paths": ["dashboard/", "server/src/contract"],
-      "browserCores": 3,
+      "browserCores": 2,
       "browser": true,
       "artifacts": "dashboard/test-results/"
     }

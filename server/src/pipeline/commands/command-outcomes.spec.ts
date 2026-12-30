@@ -71,11 +71,14 @@ describe('CommandOutcomes', () => {
   });
 
   it('answers a superseded stored command with a conflict', async () => {
-    const outcomes = outcomesOf(() => Promise.resolve(stored({ state: 'superseded', result: null })));
+    const outcomes = outcomesOf(
+      () => Promise.resolve(stored({ state: 'superseded', result: null })),
+      () => Promise.resolve('proj-1'),
+    );
 
     expect(await outcomes.outcome(stored({}))).toEqual({
       ok: false,
-      error: new ConflictException('the command is superseded'),
+      error: new ConflictException('proj-1 command was superseded'),
     });
     expect(outcomes.pending()).toBe(0);
   });

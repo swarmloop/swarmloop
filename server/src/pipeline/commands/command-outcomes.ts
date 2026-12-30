@@ -6,6 +6,11 @@ import { ERROR_CODES } from '../../contract/reasons/error-codes';
 
 type Outcome = { ok: true; value: unknown } | { ok: false; error: unknown };
 
+/** The error of a superseded command, the same from the executor that refuses its start and from a stored row. */
+export function supersededError(key: string | null): ConflictException {
+  return new ConflictException(`${key ?? 'the'} command was superseded`);
+}
+
 /** What callers wait for: the end of a command, from the executor of this process or from what an earlier one stored. */
 export class CommandOutcomes {
   private readonly waiters = new Map<string, ((outcome: Outcome) => void)[]>();
@@ -77,6 +82,7 @@ export class CommandOutcomes {
 
   /** The error a command ended with. A refusal as busy keeps its code, so a reader of the stored outcome still sees it. */
   private async storedError(stored: CommandEntity): Promise<Outcome> {
+    if (stored.state === 'superseded') return { ok: false, error: supersededError(await this.commands.keyOf(stored)) };
     const result = JSON.parse(stored.result ?? 'null') as { error?: { message: string; code?: string } } | null;
     const key = result?.error?.code === ERROR_CODES.RUN_BUSY ? await this.commands.keyOf(stored) : null;
     if (key) return { ok: false, error: runBusy(key) };
