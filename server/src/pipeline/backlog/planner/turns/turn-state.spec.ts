@@ -1,3 +1,6 @@
+import { DataSource } from 'typeorm';
+import type { CountedStatement } from '../../../../history/database/query-count';
+import { measureStatements } from '../../../../testing/query-count.spec-helpers';
 import { storeRun } from '../../../../testing/store-run.spec-helpers';
 import { writeRunState, type RunStateChange } from '../../../../history/run-state';
 import { SUBTASKS_KIND } from '../../../../contract/steps/subtask';
@@ -43,7 +46,13 @@ describe('BacklogTurnState', () => {
       await h.addTask(id, 'a', { milestoneId: active, covers: ['M1.R1'], note: 'waits for a green main of web' });
       await h.addTask(id, 'b', { milestoneId: queued });
       await h.addTask(id, 'idea');
-      await h.backlogs.addDecision({ backlogId: id, text: 'use sqlite', who: 'owner', createdAt: h.clock.iso() });
+      await h.backlogs.addDecision({
+        backlogId: id,
+        text: 'use sqlite',
+        who: 'owner',
+        createdAt: h.clock.iso(),
+        saidBy: 'person',
+      });
 
       const repositories: RepositoryState[] = [
         { name: 'web', address: 'https://host.example/web.git', commit: 'abc123' },
@@ -104,19 +113,61 @@ describe('BacklogTurnState', () => {
       expect(read.olderMessages).toBe(5);
     }));
 
-  it('reads the newest 20 decisions with their ids, the older count and every decision newest first', () =>
+  it('reads every decision that holds, oldest first, with who said it and the milestone that ends it', () =>
     withState(async (h, state) => {
       const id = await h.addBacklog();
-      for (let number = 1; number <= 25; number += 1) {
-        await h.backlogs.addDecision({ backlogId: id, text: `d${number}`, who: 'owner', createdAt: h.clock.iso() });
-      }
+      const first = await h.backlogs.addDecision({
+        backlogId: id,
+        text: 'use sqlite',
+        who: 'owner',
+        createdAt: h.clock.iso(),
+        saidBy: 'person',
+      });
+      await h.backlogs.addDecision({
+        backlogId: id,
+        text: 'keep it small',
+        who: 'owner',
+        createdAt: h.clock.iso(),
+        milestone: 2,
+      });
 
       const read = await state.read('alpha', 'turn-1', REPOS);
 
-      expect(read.decisions.map((item) => item.text)).toEqual(Array.from({ length: 20 }, (_, i) => `d${i + 6}`));
-      expect(read.decisions[0].id).toBeLessThan(read.decisions[1].id);
-      expect(read.olderDecisions).toBe(5);
-      expect(read.allDecisions.map((item) => item.text)).toEqual(Array.from({ length: 25 }, (_, i) => `d${25 - i}`));
+      expect(read.decisions).toEqual([
+        { id: first.id, text: 'use sqlite', who: 'owner', milestone: null },
+        { id: expect.any(Number), text: 'keep it small', who: 'the planner', milestone: 2 },
+      ]);
+      expect(read.oldDecisions).toEqual({ count: 0, last: null });
+    }));
+
+  it('sends the same decision statements and reads the same rows with 1,000 ended lines as with none', () =>
+    withState(async (h, state) => {
+      const id = await h.addBacklog();
+      for (let number = 1; number <= 3; number += 1) {
+        await h.backlogs.addDecision({
+          backlogId: id,
+          text: `d${number}`,
+          who: 'owner',
+          createdAt: h.clock.iso(),
+          saidBy: 'person',
+        });
+      }
+      const source = h.app.get(DataSource, { strict: false });
+      const before = await measureStatements(source, () => state.read('alpha', 'turn-1', REPOS));
+
+      await source.query(
+        `INSERT INTO backlog_decisions (backlog_id, text, who, created_at, said_by, ended_at, end_reason)
+         SELECT $1, 'ended rule ' || n, 'ada', $2::text, 'planner', $2::text, 'replaced' FROM generate_series(1, 1000) n`,
+        [id, h.clock.iso()],
+      );
+      const after = await measureStatements(source, () => state.read('alpha', 'turn-1', REPOS));
+
+      expect(after.result.decisions.map((item) => item.text)).toEqual(['d1', 'd2', 'd3']);
+      const decisionReads = (counted: CountedStatement[]) =>
+        counted
+          .filter((statement) => statement.text.includes('backlog_decisions'))
+          .map(({ text, rows }) => ({ text, rows }));
+      expect(decisionReads(after.counted)).toEqual(decisionReads(before.counted));
     }));
 
   it('reads the messages the turn holds and the state its chat last saw', () =>

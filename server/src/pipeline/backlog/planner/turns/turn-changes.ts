@@ -2,11 +2,11 @@ import { createHash } from 'crypto';
 import { allTasks, backlogText, hasBriefFile, milestoneHead, requirementText, taskText } from './turn-lines';
 import type { DecisionState, TaskState, TurnState } from './turn-state';
 
-/** What the chat has seen of the backlog: one line per backlog, milestone, requirement and task, the hash of each brief, and the newest decision. */
+/** What the chat has seen of the backlog: one line per backlog, milestone, requirement and task, the hash of each brief, and the ids of the decision lines that held. */
 interface SeenState {
   lines: Record<string, string>;
   briefs: Record<string, string>;
-  decision: number;
+  decisions: number[];
 }
 
 /** What changed in the database since the chat saw a state. */
@@ -17,8 +17,10 @@ export interface StateChanges {
   gone: string[];
   /** The tasks whose brief changed since the chat saw it. */
   briefs: string[];
-  /** The decisions made after the last one the chat saw, oldest first. */
+  /** The decision lines that hold and the chat has not seen, oldest first. */
   decisions: DecisionState[];
+  /** The ids of the decision lines the chat saw holding that no longer hold: they ended. */
+  ended: number[];
 }
 
 function briefHash(task: TaskState): string {
@@ -50,7 +52,7 @@ export function encodeSeen(state: TurnState): string {
   const seen: SeenState = {
     lines: stateLinesOf(state),
     briefs: briefsOf(state),
-    decision: state.allDecisions[0]?.id ?? 0,
+    decisions: state.decisions.map((item) => item.id),
   };
   return JSON.stringify(seen);
 }
@@ -64,15 +66,19 @@ function isTextMap(value: unknown): value is Record<string, string> {
   );
 }
 
-/** A stored seen state; an unreadable one, or none, counts as none. */
+function isIdList(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'number');
+}
+
+/** A stored seen state; an unreadable one, or one of an older shape, counts as none. */
 export function decodeSeen(text: string | null): SeenState | null {
   if (text === null) return null;
   try {
     const value: unknown = JSON.parse(text);
     if (typeof value !== 'object' || value === null) return null;
-    const { lines, briefs, decision } = value as Record<string, unknown>;
-    if (!isTextMap(lines) || !isTextMap(briefs) || typeof decision !== 'number') return null;
-    return { lines, briefs, decision };
+    const { lines, briefs, decisions } = value as Record<string, unknown>;
+    if (!isTextMap(lines) || !isTextMap(briefs) || !isIdList(decisions)) return null;
+    return { lines, briefs, decisions };
   } catch {
     return null;
   }
@@ -82,6 +88,8 @@ export function decodeSeen(text: string | null): SeenState | null {
 export function diffSeen(seen: SeenState, state: TurnState): StateChanges {
   const lines = stateLinesOf(state);
   const briefs = briefsOf(state);
+  const seenDecisions = new Set(seen.decisions);
+  const holding = new Set(state.decisions.map((item) => item.id));
   return {
     changed: Object.entries(lines)
       .filter(([key, text]) => seen.lines[key] !== text)
@@ -90,6 +98,7 @@ export function diffSeen(seen: SeenState, state: TurnState): StateChanges {
     briefs: Object.entries(briefs)
       .filter(([slug, hash]) => Object.hasOwn(seen.briefs, slug) && seen.briefs[slug] !== hash)
       .map(([slug]) => slug),
-    decisions: state.allDecisions.filter((item) => item.id > seen.decision).reverse(),
+    decisions: state.decisions.filter((item) => !seenDecisions.has(item.id)),
+    ended: seen.decisions.filter((id) => !holding.has(id)),
   };
 }

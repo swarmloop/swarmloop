@@ -7,6 +7,7 @@ import { testEnv } from '../../../../config/env/env.spec-helpers';
 import { sessionHome } from '../../../../history/accounts/session-group';
 import type { BacklogRepository, BacklogTaskRecord } from '../../../../history/backlog/backlog.repository';
 import type { TaskWriteListener } from '../../../../history/backlog/task-writes';
+import type { DecisionRecord } from '../../../../history/backlog/writers';
 import { agentStateDir } from '../../../../sandbox/launch/launch';
 import { plannerChatKey } from '../chat-key';
 import { TurnBriefFiles } from './turn-brief-files';
@@ -23,10 +24,13 @@ function task(slug: string, overrides: Partial<BacklogTaskRecord> = {}): Backlog
   } as BacklogTaskRecord;
 }
 
-function setup() {
+function setup(oldDecisions: DecisionRecord[] = []) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-turn-brief-'));
   let listener: TaskWriteListener | null = null;
-  const backlogs = { registerListener: (next: TaskWriteListener) => (listener = next) } as unknown as BacklogRepository;
+  const backlogs = {
+    registerListener: (next: TaskWriteListener) => (listener = next),
+    oldDecisions: async () => oldDecisions,
+  } as unknown as BacklogRepository;
   const files = new TurnBriefFiles(backlogs, new AppConfig(testEnv({ SWARMLOOP_ROOT: root })));
   files.onModuleInit();
   const dir = join(agentStateDir(root, plannerChatKey(3), sessionHome('backlog-plan')), 'briefs');
@@ -82,16 +86,41 @@ describe('TurnBriefFiles', () => {
     expect(readFileSync(join(dir, 'tasks', 'new.md'), 'utf8')).toBe('Brief of new');
   });
 
-  it('appends a decision in place of the none placeholder, then after the first line', async () => {
+  it('appends each ended line with its id, its text and why it ended, and keeps the file mode', async () => {
     const { files, dir } = setup();
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'decisions.md'), 'none\n');
 
-    await files.decisionAdded({ backlogId: 3, text: 'first', who: 'planner', createdAt: 't1' });
-    await files.decisionAdded({ backlogId: 3, text: 'second', who: 'owner', createdAt: 't2' });
+    await files.decisionsEnded([
+      { id: 4, backlogId: 3, text: 'first', who: 'owner', createdAt: 't1', endReason: 'replaced by #5' },
+    ]);
+    await files.decisionsEnded([
+      { id: 6, backlogId: 3, text: 'second', who: 'owner', createdAt: 't2', endReason: 'M2 is accepted' },
+    ]);
 
-    expect(readFileSync(join(dir, 'decisions.md'), 'utf8')).toBe('- first (planner, t1)\n- second (owner, t2)\n');
-    expect(statSync(join(dir, 'decisions.md')).mode & 0o777).toBe(0o644);
+    expect(readFileSync(join(dir, 'ended-decisions.md'), 'utf8')).toBe(
+      '- #4: first (ended: replaced by #5)\n- #6: second (ended: M2 is accepted)\n',
+    );
+    expect(statSync(join(dir, 'ended-decisions.md')).mode & 0o777).toBe(0o644);
+  });
+
+  it('writes the old lines still open once, and keeps the file once it is there', async () => {
+    const old = [{ id: 2, backlogId: 3, text: 'old rule', who: 'owner', createdAt: 't0' }];
+    const { files, dir } = setup(old);
+
+    await files.writeOldDecisions(3, 1);
+    expect(readFileSync(join(dir, 'old-decisions.md'), 'utf8')).toBe('- #2: old rule (owner, t0)\n');
+    expect(statSync(join(dir, 'old-decisions.md')).mode & 0o777).toBe(0o644);
+
+    writeFileSync(join(dir, 'old-decisions.md'), 'kept as it is');
+    await files.writeOldDecisions(3, 1);
+    expect(readFileSync(join(dir, 'old-decisions.md'), 'utf8')).toBe('kept as it is');
+  });
+
+  it('writes no old-lines file when no old line is open', async () => {
+    const { files, dir } = setup([{ id: 2, backlogId: 3, text: 'old rule', who: 'owner', createdAt: 't0' }]);
+
+    await files.writeOldDecisions(3, 0);
+
+    expect(existsSync(join(dir, 'old-decisions.md'))).toBe(false);
   });
 
   it('runs the writes of one backlog in the order they were called', async () => {

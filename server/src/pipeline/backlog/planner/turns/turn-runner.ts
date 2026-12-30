@@ -27,6 +27,7 @@ import { agentFailure } from '../../../../steps/shared/agent-start/agent-result'
 import { PlannerTurnActions } from '../actions';
 import { plannerChatFor } from '../chat';
 import { BacklogTurnPrompt } from './turn-prompt';
+import { TurnBriefFiles } from './turn-brief-files';
 import { TurnTies } from './turn-ties';
 import { turnView } from '../views';
 import { TurnTakes } from './turn-takes';
@@ -118,6 +119,7 @@ export class BacklogTurnRunner {
     private readonly ties: TurnTies,
     private readonly takes: TurnTakes,
     private readonly models: StoredModels,
+    private readonly files: TurnBriefFiles,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
@@ -147,6 +149,7 @@ export class BacklogTurnRunner {
         agents[0],
       );
       const built = await this.prompt.build(backlogName, turnKey, space.mounts, space.repositories, stored);
+      await this.files.writeOldDecisions(backlog.id as number, built.oldDecisions);
       if (planner.reason !== null) this.logger.log(`turn ${turnKey}: new planner chat: ${planner.reason}`);
       const send = await this.sender(backlog, turnKey, by, space, agents, {
         chatKey: planner.chatKey,
