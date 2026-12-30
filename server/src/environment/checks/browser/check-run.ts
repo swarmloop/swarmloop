@@ -176,7 +176,8 @@ async function inBrowser(
 /**
  * Runs a browser check: the app served on a check network of its own, a browser context of its own on the renderer, and
  * the command with SWARMLOOP_CDP_URL and SWARMLOOP_APP_URL. The `screens` it serves with come from the run's own
- * committed .swarmloop.json, as for every step, never from the base's stored record. The caller keeps its artifacts
+ * tree the visit captured (`prepared.head`), so the app, its pages and its hosts are one version with the image it runs
+ * in; its command, setup, network and caches stay those of the run's base. The caller keeps its artifacts
  * folder in the run after every run, and gives checks on one artifacts folder their turns. A failed run while the
  * renderer is down is not a failure: it says so in `rendererDown`. A renderer that cannot be reached to start ends the
  * call with RendererUnavailable.
@@ -188,7 +189,7 @@ export async function runBrowserCheck(
   entry: BrowserEntry,
   run: (launch: BrowserLaunch) => Promise<CheckOutcome>,
 ): Promise<CheckOutcome> {
-  const screens = (await repositoryScreens(repo.mount.hostPath))?.environment.screens;
+  const screens = (await repositoryScreens(repo.mount.hostPath, repo.prepared.head?.tree))?.environment.screens;
   const outcome = screens
     ? await inContext(deps, input, repo, screens, entry, run)
     : { exitCode: 1, tail: 'a browser check needs `screens` in .swarmloop.json' };

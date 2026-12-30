@@ -13,6 +13,7 @@ import type { ScreensConfig } from '../../image/manifest-types';
 import type { ServeDeps, Served } from '../../screens/serve-container';
 import type { CheckedRepo, CheckOutcome, EnvironmentInput } from '../../project/types';
 import { runBrowserCheck, type BrowserCheckDeps } from './check-run';
+import { captureTree } from '../../../git/worktree-tree';
 import { withBrowserEndpoint } from './cdp-endpoint';
 
 const serveLog = jest.fn();
@@ -332,6 +333,24 @@ describe('runBrowserCheck', () => {
     const result = await runBrowserCheck(deps, input, checked, entryOf(), async () => passed);
     expect(result.exitCode).toBe(0);
     expect(served[0]?.screens.serve).toBe(screens.serve);
+  });
+
+  it('serves the uncommitted screens of the tree the visit captured, not an edit made after it', async () => {
+    const { deps, repo, input, entryOf } = setup();
+    const checked = repo();
+    const web = checked.mount.hostPath;
+    const manifestWith = (serve: string) =>
+      JSON.stringify({ version: 1, image: 'img', screens: { ...screens, serve } });
+    writeFileSync(join(web, '.swarmloop.json'), manifestWith('next start'));
+    const captured = await captureTree(web);
+    if (!captured) {
+      throw new Error('the repository has no tree to capture');
+    }
+    checked.prepared.head = { config: null, tree: captured.tree };
+    writeFileSync(join(web, '.swarmloop.json'), manifestWith('next dev'));
+    const result = await runBrowserCheck(deps, input, checked, entryOf(), async () => passed);
+    expect(result.exitCode).toBe(0);
+    expect(served[0]?.screens.serve).toBe('next start');
   });
 
   it('gives two checks at once two networks, two doors and two contexts', async () => {
