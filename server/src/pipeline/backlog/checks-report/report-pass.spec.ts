@@ -323,6 +323,59 @@ describe('the count triggers on stored runs', () => {
       await finishWithPass(h, pass, 40, 1, 10);
 
       expect((await keysOf(h, id)).slice(4)).toEqual(['checks-report:web:runs:run-040']);
+      const stored = await h.app.get(ChecksReportRepository).byKey(id, 'checks-report:web:runs:run-040');
+      expect(JSON.parse(stored?.report ?? '{}')).toMatchObject({ runs: 20 });
+    }));
+
+  it('sends a report 5 new runs after the last one once a day has passed, past 20 finished runs', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 20, 10);
+      const before = await keysOf(h, id);
+      for (let index = 21; index <= 24; index++) {
+        h.clock.advance(23 * HOUR);
+        await finish(h, index, 10);
+        await runPass(h, pass);
+      }
+      expect(await keysOf(h, id)).toEqual(before);
+
+      h.clock.advance(23 * HOUR);
+      await finish(h, 25, 10);
+      await runPass(h, pass);
+
+      expect(await keysOf(h, id)).toEqual([...before, 'checks-report:web:runs:run-025']);
+      const stored = await h.app.get(ChecksReportRepository).byKey(id, 'checks-report:web:runs:run-025');
+      expect(JSON.parse(stored?.report ?? '{}')).toMatchObject({ runs: 5 });
+    }));
+
+  it('shows the median of the new runs in a day report, and the report before keeps the old median', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 20, 10);
+      h.clock.advance(24 * HOUR);
+      await finishWithPass(h, pass, 21, 5, 15);
+
+      const stored = await h.app.get(ChecksReportRepository).byKey(id, 'checks-report:web:runs:run-025');
+      const report = JSON.parse(stored?.report ?? '{}') as ChecksReport;
+      expect(report).toMatchObject({
+        runs: 5,
+        checksMedianMs: 7.5 * MINUTE,
+        previous: { checksMedianMs: 5 * MINUTE },
+      });
+    }));
+
+  it('holds no run that finished before a merged tuning task in the first report after it', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 25, 10);
+      await seedDoneRun(h.app, 'tune-run', h.clock.iso(), {
+        backlogId: id,
+        taskId: 'tune-web',
+        tunesChecks: 'web',
+        mergeOutcome: MERGED_OUTCOME,
+      });
+      h.clock.advance(24 * HOUR);
+      await finishWithPass(h, pass, 26, 5, 10);
+
+      const stored = await h.app.get(ChecksReportRepository).byKey(id, 'checks-report:web:runs:run-030');
+      expect(JSON.parse(stored?.report ?? '{}')).toMatchObject({ runs: 5, tuningBetween: 'tune-web' });
     }));
 
   it('counts again from the merge of a tuning task, and the report 20 runs after it holds the one before and the task', () =>
@@ -344,7 +397,7 @@ describe('the count triggers on stored runs', () => {
       expect((await keysOf(h, id)).slice(4)).toEqual([key]);
       const stored = await h.app.get(ChecksReportRepository).byKey(id, key);
       const report = JSON.parse(stored?.report ?? '{}') as ChecksReport;
-      expect(report).toMatchObject({ runs: 20, tuningBetween: 'tune-web', previous: { runs: 20 } });
+      expect(report).toMatchObject({ runs: 20, tuningBetween: 'tune-web', previous: { runs: 5 } });
     }));
 
   it('sends the report due at a run whose done_at is older than the runs already handled, as the merge watch stamps it', () =>
@@ -649,6 +702,7 @@ describe('a slower report on stored runs', () => {
       const stored = await h.app.get(ChecksReportRepository).byKey(id, event.eventKey);
       const report = JSON.parse(stored?.report ?? '{}') as ChecksReport;
 
+      expect(report.runs).toBe(20);
       expect(report.checks).toContainEqual(
         expect.objectContaining({ name: 'browser', browserCoresHeld: 2, browserCoresUsed: 2 }),
       );
@@ -667,6 +721,11 @@ describe('a slower report on stored runs', () => {
       expect(reportFile).not.toContain('old-e2e');
 
       h.redMain('web', 'the whole log of the last job');
+      // A flaky test recorded after the report, while the tuning task still waits: its log is written too.
+      const late = await seedFlaky(h.app, 'late-run', 'web', 'unit', {
+        createdAt: h.clock.iso(),
+        failedLog: 'late unit',
+      });
       const logs = new TuningLogs(
         h.app.get(ChecksReportRepository),
         h.app.get(FlakyTestRepository),
@@ -674,6 +733,7 @@ describe('a slower report on stored runs', () => {
         h.app.get(AttachmentStore),
         h.config,
         h.clock,
+        h.app.get(ChecksReportInputs),
       );
       h.clock.advance(MINUTE);
       await logs.write('tune-1', id, 'web', 'ada');
@@ -684,6 +744,9 @@ describe('a slower report on stored runs', () => {
       const newestId = report.flaky?.[0]?.newestId ?? 0;
       expect(readFileSync(join(attachmentsDir(h.config, 'tune-1'), flakyLogFile('e2e', newestId)), 'utf8')).toBe(
         'the failed log of e2e, Bearer ***',
+      );
+      expect(readFileSync(join(attachmentsDir(h.config, 'tune-1'), flakyLogFile('unit', late.id)), 'utf8')).toBe(
+        'late unit',
       );
     }));
 });

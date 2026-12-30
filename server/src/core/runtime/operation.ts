@@ -23,10 +23,12 @@ export interface OperationReport {
   looked: string[];
   /** The checks reports the operation sent, by their key, each once. */
   reported: string[];
+  /** The tuning runs whose flaky logs were read, each once. */
+  tuned: string[];
 }
 
 /** What an operation can note about its own work: each kind has its own list in the report. */
-type NoteKind = 'changed' | 'looked' | 'reported';
+type NoteKind = 'changed' | 'looked' | 'reported' | 'tuned';
 
 interface Operation {
   /** Names the operation again, for one that learns its name after it started (a request, once routing has resolved). */
@@ -43,7 +45,7 @@ interface StatementInput {
 class OpenOperation implements Operation {
   ended = false;
   statements: StatementRecord[] = [];
-  notes: Record<NoteKind, string[]> = { changed: [], looked: [], reported: [] };
+  notes: Record<NoteKind, string[]> = { changed: [], looked: [], reported: [], tuned: [] };
 
   constructor(
     readonly kind: OperationKind,
@@ -82,7 +84,7 @@ export async function inOperation<T>(
     const { kind, name, statements, notes } = operation;
     // A timer started inside keeps this operation in its context; it must not keep what the operation recorded.
     operation.statements = [];
-    operation.notes = { changed: [], looked: [], reported: [] };
+    operation.notes = { changed: [], looked: [], reported: [], tuned: [] };
     for (const listener of listeners) {
       listener({ kind, name, statements, ...notes });
     }

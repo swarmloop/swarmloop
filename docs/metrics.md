@@ -91,19 +91,23 @@ Each task row shows its own cost and time.
 
 The server tells a backlog's planner how long the checks and the CI of each repository take and what they lose.
 The planner gets it as a `checks-report` event, once for each repository.
-The report covers the last 20 finished runs, or all of them while there are fewer, and says how many.
-It comes after every 5 finished runs while the repository has 20 or fewer, and after every 20 finished runs after that.
-The runs are counted from the last report or from the merge of the last tuning task, whichever is later.
-It also comes at once when the checks and CI of the last 20 finished runs have become twice as slow as their lowest median since the last tuning task merged.
+While the repository has 20 or fewer finished runs, a report comes after every 5 new ones.
+After that it comes when 20 new runs finished, or when 24 hours passed and at least 5 did.
+The new runs and the 24 hours are counted from the later of the last report and the last tuning merge.
+It is looked at when a run finishes, with no timer.
+Such a report covers only the new runs it was counted by, at most 20, and says how many.
+It also comes at once when the checks and CI of the last 20 finished runs have become twice as slow as their lowest median since the last tuning task merged, and that report covers the last 20 runs.
 No report is sent for a repository with fewer than 5 finished runs, or while a task that tunes its checks is open.
-The report holds the median minutes a run spends in checks and in CI, then each check and each CI job, ordered by the hours it costs.
+The report holds the median minutes a run spends in checks and in CI, then each check and each CI job, ordered by the time it costs.
+Summed times read as minutes a run, and counts name the number of runs they were counted in, for this report and for the one before it.
+Its first line names the runs of both.
 A check shows how often it ran, its median and longest minutes, its wait for a place, the median cores its runs held and the cores it uses, the returns it caused and its passes after a failure.
 A CI job shows its median and longest minutes, its set-up and its own minutes, its wait for a runner, the returns it caused and its passes on a re-run, and the report names the job that ends last.
 It lists each flaky test or job recorded since the last tuning task started, with how often it was recorded and in which runs, whatever runs the report covers.
 It also gives the same figures of the report before it, and the tuning task merged between the two.
 The planner reads the first lines of the report in the event, with how many lines are left out, and the whole report as `<repository>-checks-report.md` in the turn's files.
 The run of a tuning task gets the whole log of the CI job that ends last as `ci-last-job.txt`, and the whole output of the check that costs most as `costliest-check.txt`.
-It also gets the newest failed log of each flaky test of the report, one file for each.
+It also gets the newest failed log of each flaky test recorded since the last merged tuning task started, one file for each, also when no report is stored.
 It starts without a file whose read fails.
 
 ## Checks and CI tab

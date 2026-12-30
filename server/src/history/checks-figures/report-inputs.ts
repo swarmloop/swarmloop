@@ -127,8 +127,8 @@ export function backlogRunSql(backlogExpr: string): string {
 }
 
 /**
- * The finished runs of a pair one look reads, whatever the history holds: the report covers the runs among them that
- * publish the repository, and says how many it covers.
+ * The finished runs of a pair one look reads, whatever the history holds: the runs among them that publish the repository
+ * are the ones a look counts from, and a report covers only what its trigger takes.
  */
 const FINISHED_WINDOW = 100;
 

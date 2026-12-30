@@ -5,6 +5,7 @@ import { join } from 'path';
 import { CI_LAST_JOB_FILE, COSTLIEST_CHECK_FILE, MAIN_FAILED_JOB_FILE } from '../../core/files/brief-folders';
 import { attachmentsDir } from '../../history/files/run-paths';
 import type { ChecksReportRepository } from '../../history/checks-figures/checks-report.repository';
+import type { ChecksReportInputs } from '../../history/checks-figures/report-inputs';
 import type { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
 import type { ChecksReport } from '../../pipeline/backlog/checks-report/report-figures';
 import { TuningLogs } from '../../pipeline/backlog/checks-report/tuning-logs';
@@ -60,6 +61,7 @@ function doubles(row: Partial<RunEntity> = { title: null }) {
   const host = { failedMainJob: jest.fn().mockResolvedValue(null), readJobLog: jest.fn().mockResolvedValue('') };
   const reports = { latestBefore: jest.fn().mockResolvedValue(null) };
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: root }));
+  const inputs = { lastTuningMerge: jest.fn().mockResolvedValue(null), flakySince: jest.fn().mockResolvedValue([]) };
   const tuning = new TuningLogs(
     reports as unknown as ChecksReportRepository,
     { failedLogs: jest.fn().mockResolvedValue([]) } as unknown as FlakyTestRepository,
@@ -67,6 +69,7 @@ function doubles(row: Partial<RunEntity> = { title: null }) {
     files,
     config,
     clock,
+    inputs as unknown as ChecksReportInputs,
   );
   return { runs, commands, settings, files, clock, runRows, backlogs, stored, backlog, host, reports, tuning, root };
 }

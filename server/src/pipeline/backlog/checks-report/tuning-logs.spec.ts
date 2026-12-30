@@ -4,10 +4,13 @@ import { Logger } from '@nestjs/common';
 import { CI_LAST_JOB_FILE, COSTLIEST_CHECK_FILE, flakyLogFile } from '../../../core/files/brief-folders';
 import { checkOutputPath } from '../../../core/output/check-output';
 import { ChecksReportRepository } from '../../../history/checks-figures/checks-report.repository';
+import { ChecksReportInputs } from '../../../history/checks-figures/report-inputs';
+import { MERGED_OUTCOME, seedDoneRun, seedFlaky } from '../../../history/checks-figures/report-inputs.spec-helpers';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
 import { attachmentsDir, root } from '../../../history/files/run-paths';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
+import { reportOf } from '../../../testing/query-count.spec-helpers';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import { MainReruns } from '../../../steps/shared/ci-outage/main-reruns';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
@@ -31,6 +34,7 @@ const REPORT: ChecksReport = {
   flaky: [],
 };
 
+const HOUR = 60 * 60_000;
 const JOB_LOG = Array.from({ length: 500 }, (_, index) => `job line ${index}`).join('\n');
 const CHECK_OUTPUT = Array.from({ length: 500 }, (_, index) => `check line ${index}`).join('\n');
 
@@ -61,7 +65,15 @@ async function setup(report: ChecksReport | null = REPORT) {
     db.clock.advance(1000);
   }
   const store = new AttachmentStore(db.config, db.clock);
-  const logs = new TuningLogs(reports, db.app.get(FlakyTestRepository), host, store, db.config, db.clock);
+  const logs = new TuningLogs(
+    reports,
+    db.app.get(FlakyTestRepository),
+    host,
+    store,
+    db.config,
+    db.clock,
+    db.app.get(ChecksReportInputs),
+  );
   const writeOutput = (text: string) => {
     const path = checkOutputPath(root(db.config), 'run-7', 'checks', 'att-1', 2);
     mkdirSync(dirname(path), { recursive: true });
@@ -146,15 +158,7 @@ describe('TuningLogs', () => {
       jest.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => void warned.push(String(message)));
       h.writeOutput(CHECK_OUTPUT);
       jest.spyOn(h.app.get(FlakyTestRepository), 'failedLogs').mockRejectedValue(new Error('the database is gone'));
-      const listed = { ...REPORT, flaky: [{ test: 'unit', count: 1, runs: ['run-1'], newestId: 1 }] };
-      await h.app.get(ChecksReportRepository).store({
-        backlogId: 1,
-        repository: 'web',
-        eventKey: 'checks-report:web:slower:run-9',
-        report: JSON.stringify(listed),
-        createdAt: h.clock.iso(),
-      });
-      h.clock.advance(1000);
+      await seedFlaky(h.app, 'run-1', 'web', 'unit');
 
       await expect(h.logs.write('tune-1', 1, 'web', 'ada')).resolves.toBeUndefined();
 
@@ -243,4 +247,59 @@ describe('TuningLogs', () => {
 
       expect(h.store.names('tune-1')).toEqual([]);
     }, null));
+
+  it('writes the newest failed log of a flaky test recorded after the stored report', () =>
+    withSetup(async (h) => {
+      h.writeOutput(CHECK_OUTPUT);
+      h.clock.advance(HOUR);
+      const late = await seedFlaky(h.app, 'run-3', 'web', 'e2e', {
+        createdAt: h.clock.iso(),
+        failedLog: 'late failure',
+      });
+
+      await h.logs.write('tune-1', 1, 'web', 'ada');
+
+      expect(readFileSync(h.fileOf(flakyLogFile('e2e', late.id)), 'utf8')).toBe('late failure');
+    }));
+
+  it('writes the newest failed log of a flaky test when the repository has no stored report', () =>
+    withSetup(async (h) => {
+      const recorded = await seedFlaky(h.app, 'run-1', 'web', 'unit', { failedLog: 'unit failure' });
+
+      await h.logs.write('tune-1', 1, 'web', 'ada');
+
+      expect(readFileSync(h.fileOf(flakyLogFile('unit', recorded.id)), 'utf8')).toBe('unit failure');
+      expect(h.store.names('tune-1')).toEqual([flakyLogFile('unit', recorded.id)]);
+    }, null));
+
+  it('writes only the flaky logs recorded since the last merged tuning task started', () =>
+    withSetup(async (h) => {
+      await seedFlaky(h.app, 'run-1', 'web', 'earlier', { createdAt: '2026-12-20T10:00:00.000Z' });
+      await seedDoneRun(h.app, 'tune-run', '2026-12-22T10:00:00.000Z', {
+        backlogId: 1,
+        taskId: 'tune-web',
+        tunesChecks: 'web',
+        mergeOutcome: MERGED_OUTCOME,
+        createdAt: '2026-12-21T10:00:00.000Z',
+      });
+      const since = await seedFlaky(h.app, 'run-2', 'web', 'since', {
+        createdAt: '2026-12-23T10:00:00.000Z',
+        failedLog: 'since failure',
+      });
+
+      await h.logs.write('tune-1', 1, 'web', 'ada');
+
+      expect(h.store.names('tune-1')).toEqual([flakyLogFile('since', since.id)]);
+    }, null));
+
+  it('notes the tuning run on the operation that reads its flaky logs', () =>
+    withSetup(async (h) => {
+      h.writeOutput(CHECK_OUTPUT);
+
+      const { report } = await reportOf({ kind: 'pass', name: 'backlog pass' }, () =>
+        h.logs.write('tune-1', 1, 'web', 'ada'),
+      );
+
+      expect(report.tuned).toEqual(['tune-1']);
+    }));
 });

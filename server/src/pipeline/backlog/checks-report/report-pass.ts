@@ -23,6 +23,8 @@ const SLOWER_RUNS = 20;
 const REPORT_EVERY_FEW = 5;
 /** The report comes after this many finished runs once a repository has more than this many. */
 const REPORT_EVERY_MANY = 20;
+/** The report also comes once this long has passed since the later of the last report and the last tuning merge, from REPORT_EVERY_FEW new runs. */
+const REPORT_AFTER_MS = 24 * 60 * 60 * 1000;
 /** The finished runs one look reads: a full window, and as many before it to tell which step the count is at. */
 const HELD_RUNS = 2 * REPORT_EVERY_MANY;
 
@@ -71,19 +73,36 @@ function countedSince(runs: FinishedReportRun[], reportedAt: string | undefined,
   return Math.min(counted.length, REPORT_EVERY_MANY);
 }
 
+/** The later of the times given, or null when none is: the reference the 24 hours of a count report are counted from. */
+function laterOf(...times: Array<string | undefined>): string | null {
+  const present = times.filter((time): time is string => time !== undefined);
+  return present.length === 0 ? null : present.reduce((later, time) => (time > later ? time : later));
+}
+
+/**
+ * Whether a count report is due: 20 new runs, or from 5 when the repository has 20 or fewer before the count, or when a
+ * day has passed since the reference and 5 new runs did.
+ */
+function countDue(since: number, few: boolean, dayPassed: boolean): boolean {
+  if (since >= REPORT_EVERY_MANY) return true;
+  return since >= REPORT_EVERY_FEW && (few || dayPassed);
+}
+
 /**
  * Sends the checks report of each repository of each backlog to the planner, as one `checks-report` event.
  * Nothing is sent below 5 finished runs. From 5 on, while a repository has 20 or fewer, the report comes after every 5
- * finished runs, and after that after every 20, counted from the later of the last stored report and the last merged
- * tuning task, so a merge starts the count again. The slower trigger comes first: from 20 finished runs on, when the
- * median minutes of checks and CI over the last 20 are at least twice the lowest since the last tuning task merged,
- * once per slowdown. A pass sends at most one report per repository.
+ * finished runs; after that it comes when 20 new runs finished, or when 24 hours passed and 5 new runs did. The new runs
+ * and the 24 hours are counted from the later of the last stored report and the last merged tuning task, so a merge
+ * starts the count again. A count report covers exactly the new runs it was counted by, at most 20. The slower trigger
+ * comes first: from 20 finished runs on, when the median minutes of checks and CI over the last 20 are at least twice
+ * the lowest since the last tuning task merged, once per slowdown, and that report covers the last 20. A pass sends at
+ * most one report per repository.
  * The key of each trigger names its event, so each fires once. A backlog that is paused and a repository whose tuning
  * task is not settled get nothing. A run that finishes is put on a list in the write that records its end; the pass
  * looks only at the pairs with a run on that list that publishes the repository, which `newlyFinished` finds for every
  * backlog at once, saves the newest run it looked at, and takes what it handled off the list.
- * A look reads the pair's newest 100 finished runs and holds the newest 40 of them that publish the repository, so a
- * repository with fewer publishing runs among them gets a report over those it found, which says how many it covers.
+ * A look reads the pair's newest 100 finished runs and holds the newest 40 of them that publish the repository, to count
+ * from: a count report covers only the new runs it was counted by, at most 20, and the slower report the last 20.
  */
 @Injectable()
 export class ChecksReportPass {
@@ -173,9 +192,12 @@ export class ChecksReportPass {
     const { sent, ...figures } = await this.slower(backlogId, repository, baseline, held, merge?.taskId ?? null);
     if (sent) return figures;
     const since = countedSince(runs, last?.createdAt, merge?.doneAt);
+    const reference = laterOf(last?.createdAt, merge?.doneAt);
+    const dayPassed = reference !== null && Date.parse(now) - Date.parse(reference) >= REPORT_AFTER_MS;
     // The runs before the count's window say the step: the report due at 20 comes even when runs 20 and 21 finish between two passes.
-    if (since >= (runs.length - since < REPORT_EVERY_MANY ? REPORT_EVERY_FEW : REPORT_EVERY_MANY)) {
-      await this.send(backlogId, repository, `checks-report:${repository}:runs:${runs[0].key}`, held);
+    if (countDue(since, runs.length - since < REPORT_EVERY_MANY, dayPassed)) {
+      const counted = { ...held, runs: runs.slice(0, since) };
+      await this.send(backlogId, repository, `checks-report:${repository}:runs:${runs[0].key}`, counted);
     }
     return figures;
   }
