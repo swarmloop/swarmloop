@@ -33,6 +33,7 @@ const CORE_SENTENCES = [
   'every later task for the repository depends on the setup',
   'is shared, and so are the changes that several tasks need',
   'Aim for a depth of at most 3',
+  'Record one only when a later task would go wrong without it and no file of a repository says it.',
 ];
 
 /** The lines of the old general `Rules` block, which no brief carries any more. */
@@ -233,7 +234,9 @@ describe('the backlog-plan skill', () => {
   it('says the planner keeps one chat, and where the full briefs and all decisions are', () => {
     const start = skill.split('\n\n').find((paragraph) => paragraph.startsWith('You keep one chat'));
     expect(start).toContain('/work/brief/tasks/<slug>.md');
-    expect(start).toContain('/work/brief/decisions.md');
+    expect(start).toContain('/work/brief/ended-decisions.md');
+    expect(start).toContain('/work/brief/old-decisions.md');
+    expect(start).not.toContain('/work/brief/decisions.md');
   });
 
   it('reads the marks of every merge, whether or not the task covers a requirement, and adds one task for a real miss as case d', () => {
@@ -407,9 +410,16 @@ describe('the backlog-plan skill', () => {
     it('decides what the decision log answers, records it with a reason shown as an info line, and does not wait', () => {
       expect(section).toContain('Decide as `Decide what you hold` says, with what the backlog holds');
       expect(section).toContain('the decision log, the milestone');
-      expect(section).toContain('record it as a decision with a one-line reason');
+      expect(section).not.toContain('record it as a decision');
+      expect(section).toContain('Act on the answer');
       expect(section).toContain('info line');
       expect(section).toContain('nothing waits for the person');
+    });
+
+    it('says how a line is kept, replaced and ended, and how the person words and the old lines are closed', () => {
+      for (const word of ['milestone', 'replaces', 'personMessage', 'endDecision', 'andOlder']) {
+        expect(section).toContain(word);
+      }
     });
 
     it.each(CASES)('asks the person only about: %s', (kind) => {

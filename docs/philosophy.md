@@ -16,6 +16,7 @@ See [the flow](../ARCHITECTURE.md#13-the-flow), [the rules, one per mechanism](.
 A person's time comes last.
 When an agent cannot decide, it asks the planner that owns the plan; a planner that cannot decide asks the next one up; only the last one asks a person.
 A planner acts on what its saved decisions already answer and records why, so the same question is not asked twice.
+See [what swarmloop remembers](how-it-works.md#what-swarmloop-remembers).
 A person steers through the planners the same way, by a message to the planner of the run.
 
 See [Planners and the conversation](../architecture/planners-and-the-conversation.md), [Questions to a person](../architecture/questions-to-a-person.md) and [how a question travels](how-it-works.md#how-a-question-travels).

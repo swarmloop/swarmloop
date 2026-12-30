@@ -8,6 +8,7 @@ Its plan splits the work into tasks, only when its own implement and review agen
 A task has:
 - `depends`, and `covers` (requirement ids);
 - a **contract**: decisions any task may rely on, with a log of who decided what;
+  A merge look or a planner's reply writes a line into it only when the planner gives a decision, and the file chain writes none.
 - **kept capabilities**: what must keep working, and which tasks touch it.
   The lines follow the task list: a dropped task leaves each line that names it, a line left with no task moves to the tasks that cover the dropped task's requirements, or goes with a recorded reason.
   A reply is checked only for what it adds, never for a stored line it cannot change.

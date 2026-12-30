@@ -7,7 +7,13 @@ import { storedState } from '../../../history/run-state';
 import { OPEN_ITEM_KINDS, openItems } from '../../../steps/shared/questions/open-items';
 import { PassState } from '../scheduling/tick/pass-state';
 import { eventViewsOf } from '../view-rows';
+import { backlogQueriesOn } from '../queries.spec-helpers';
+import { StepEventLog } from '../../../history/documents/step-event.log';
 import { turnResult, withPlanner } from './planner-scenarios.spec-helpers';
+import { eventFactsOf } from './planner-facts.spec-helpers';
+import { RunReasons } from './facts/run-reason';
+import { BacklogTurnPrompt } from './turns/turn-prompt';
+import { BacklogTurnState, type RepositoryState } from './turns/turn-state';
 
 const task = (id: string, extra: object = {}) => ({
   id,
@@ -18,6 +24,9 @@ const task = (id: string, extra: object = {}) => ({
   files: [`${id}.ts`],
   ...extra,
 });
+
+const mounts = [{ hostPath: '/tmp/turn/web', containerPath: '/work/web', readonly: true }];
+const REPOS: RepositoryState[] = [{ name: 'web', address: null, commit: 'abc123' }];
 
 describe('planner scenarios: scripted turn results', () => {
   it('carries the milestone it proposes in the message, and starts nothing before the owner runs it', () =>
@@ -498,5 +507,59 @@ describe('planner scenarios: scripted turn results', () => {
         ['migrate-store', ['record-old-behavior']],
         ['migrate-api', ['record-old-behavior', 'migrate-store']],
       ]);
+    }));
+
+  it('ends the decisions a replacement and an accepted milestone take the place of, and lists them as ended in the next turn', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult(
+          '',
+          { action: 'recordDecision', text: 'Search uses the index', milestone: 1 },
+          { action: 'recordDecision', text: 'Results are paged', milestone: 1 },
+        ),
+      );
+      const ids = (await harness.backlogs.decisions(backlogId)).map((decision) => decision.id);
+      expect(ids).toHaveLength(2);
+      const [first, second] = ids as [number, number];
+      const state = new BacklogTurnState(
+        harness.backlogs,
+        harness.chat,
+        harness.runs,
+        harness.app.get(DocumentRepository),
+        eventFactsOf(harness.app, {} as never),
+        new RunReasons(harness.app.get(StepEventLog)),
+        harness.config,
+      );
+      const prompt = new BacklogTurnPrompt(state, harness.config);
+      const seen = await prompt.build('alpha', 'brief-1', mounts, REPOS, null);
+      await harness.chat.saveTurn({
+        backlogId,
+        turnKey: 'brief-1',
+        status: 'done',
+        reason: '',
+        nextTryAt: null,
+        createdAt: harness.clock.iso(),
+        seenState: seen.seen,
+      });
+
+      await harness.turns.apply(
+        'alpha',
+        'turn-2',
+        turnResult('', { action: 'recordDecision', text: 'Results are paged by 50', replaces: [first] }),
+      );
+      for (const requirement of await harness.backlogs.requirements(backlogId)) {
+        await harness.backlogs.saveRequirement({ ...requirement, status: 'closed' });
+      }
+      await harness.turns.apply('alpha', 'turn-3', turnResult('', { action: 'acceptMilestone', milestone: 1 }));
+
+      const next = await prompt.build('alpha', 'brief-2', mounts, REPOS, null);
+      expect(next.prompt).toContain('Ended decisions:');
+      expect(next.prompt).toContain(`- #${first}: replaced by a newer decision`);
+      expect(next.prompt).toContain(`- #${second}: milestone accepted`);
+      const page = await backlogQueriesOn(harness.app, harness.clock).decisions('alpha');
+      expect(page.map((decision) => decision.text)).toEqual(['Results are paged by 50']);
     }));
 });

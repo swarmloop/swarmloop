@@ -17,6 +17,15 @@ When no decision you hold settles a question, pass it up your chain (the planner
 - a red whose cause is in no change and no file of the work you hold: it may be main's red, which only the backlog planner sees. The order for such a red is one: the CI re-run first; still red, the part asks; the epic's planner settles a red its own work causes, and else passes it up; the backlog planner answers; only after it answers that main has no such red does the epic's planner give the file to a part;
 - anything you are not sure of.
 
+## What a decision is
+
+A decision is a line that later work must follow.
+Record one only when a later task would go wrong without it and no file of a repository says it.
+It holds until its milestone ends or another line takes its place.
+A merge that changes nothing, a stop, a flake, an order of tasks and a state of the server are no decision: each is one line in the chat.
+A rule that every run of a repository must follow goes into its `AGENTS.md`, and a rule of one mechanism into that mechanism's architecture file.
+The answer to a part's or a step's question is still given in full, also when it gives no line to keep; where your `decision` is that answer, fill it.
+
 ## Hold a stop
 
 A run that cannot go on is held by its nearest planner: a part by its epic's planner, a backlog task by the backlog planner, and a run with neither by its own planner.
@@ -36,6 +45,8 @@ A part's question, hand-back or PIPELINE_UNFIXED is not held here: it goes up th
 The server gives you the merged task's summary and the marks where it left its plan: the files its merge request changed outside its files or its plan, its `not built:` lines, and the requirements its review left unmet. The server computes the marks, so you do not search the code for them.
 
 No change is the usual answer. Change a task that has not started only when what landed makes it wrong, missing or unnecessary, and say why in its reason. A started or merged task is never changed: it hears what it must know through its planner.
+
+In an epic, a started part hears what it must know through your `decision`; leave `decision` out when `What a decision is` gives no line.
 
 ## A repository's environment
 

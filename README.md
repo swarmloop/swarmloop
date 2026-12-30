@@ -57,6 +57,8 @@ A pull request reaches you, or merges by itself in a backlog, only after your ch
 - **Epics:** A plan too big for one run splits into parts, planned wide rather than long, so the parts run side by side.
   Each part has its own branch and merges into the epic's branch as it turns green.
   When a part's result differs from its plan, the epic's planner looks at what is left, and the final review turns every requirement not fully met into a gap task.
+- **Decisions that stay:** What you or a planner decide is kept until it is replaced or its milestone ends.
+  The parts of an epic are told each other's decisions, the planner plans the next tasks by them, and a rule that holds for good moves into the repository's own files.
 - **A file chain:** Tasks whose files overlap run one after another, and the rest run side by side.
 - **Estimates** come from the history of finished runs of the same kind, count the time already spent and say plainly when a run takes longer than usual.
 - **Legacy rewrites** *(coming soon)*: Add the legacy repositories and an empty new one and say "rewrite".
