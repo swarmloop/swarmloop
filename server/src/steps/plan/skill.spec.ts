@@ -96,6 +96,16 @@ describe('the plan skill and the planner core', () => {
     }
   });
 
+  it('states when a decision is recorded once, in its own section that the merge look names', () => {
+    const decision = plannerCoreSection('What a decision is');
+    expect(core.split('## What a decision is')).toHaveLength(2);
+    expect(decision).toContain('would go wrong without it');
+    expect(decision).toContain('still given in full');
+    expect(plannerCoreSection('The look after a merge')).toContain('`What a decision is`');
+    expect(plannerCoreSection('The look after a merge')).toContain('No change is the usual answer');
+    expect(raw).not.toContain('would go wrong without it');
+  });
+
   it("takes the core's environment section into a first prompt, above Split, and repeats none of it", () => {
     const mark = "[planner core: A repository's environment]";
     expect(raw.split(mark)).toHaveLength(2);
