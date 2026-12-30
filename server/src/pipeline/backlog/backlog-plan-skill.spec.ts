@@ -367,7 +367,7 @@ describe('the backlog-plan skill', () => {
     expect(questions).toContain('first in the active milestone, as it does for a red main, and you do not place it');
     expect(questions).toContain('a second one for the same repository is refused while one is open');
     expect(questions).toContain(
-      'The server sends it after every 5 finished runs while the repository has 20 or fewer, after every 20 finished runs after that, counted from the last report or from the merge of the last tuning task, whichever is later, and at once when checks and CI become twice as slow.',
+      'The server sends it after every 5 new finished runs while the repository has 20 or fewer, and after that when 20 new runs finished, or when 24 hours passed and at least 5 did, counted from the last report or from the merge of the last tuning task, whichever is later; such a report covers only those new runs, at most 20. It also sends it at once when checks and CI become twice as slow, and that report covers the last 20 runs.',
     );
   });
 
@@ -396,6 +396,12 @@ describe('the backlog-plan skill', () => {
     expect(section).toContain('how a CI job is split, by the measured time of its tests');
     expect(section).toContain('no part is longer than the next longest job');
     expect(section).toContain('the design of a slow or flaky test whose cause is the test');
+    expect(section).toContain(
+      'It names each flaky test or job the report lists, whatever time it costs, and expects the cause of each to be fixed, and the cause of every other flaky test whose log its run gets, also one recorded while the task waited.',
+    );
+    expect(section).toContain(
+      'Its run also gets the newest failed log of each flaky test recorded since the last merged tuning task started, up to its start, one file for each, as the files of its brief.',
+    );
     expect(section).toContain('never takes a command from the checks that CI does not run');
     expect(section).toContain(
       'A server setting, such as `CHECKS_PARALLEL`, is named to the person in the chat and never changed.',

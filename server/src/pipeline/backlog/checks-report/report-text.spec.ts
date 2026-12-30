@@ -61,8 +61,8 @@ describe('reportText', () => {
   it('writes the head, a check with its browser and a job with its steps as plain words', () => {
     expect(reportText(report()).split('\n')).toEqual([
       'Checks and CI of web over the last 20 finished runs: a run spends a median of 20.0 min in checks and 30.0 min in CI',
-      'browser: ran 18 times, median 15.0 min, longest 40.0 min, waited 3.0 min for a place, held 4.00 cores and used 1.25 cores; its browser held 2.00 cores and used 2.00 cores; 5 returns; 2 passes after a failure; cost 3.0 h',
-      'test: median 12.0 min, longest 30.0 min, set-up 4.0 min and own commands 8.0 min, waited 1.0 min for a runner, 3 returns (failed step: Run tests), 1 passes on a re-run of the same commit, ends last in 14 runs, cost 2.0 h',
+      'browser: ran 18 times in 20 runs, median 15.0 min, longest 40.0 min, waited 0.1 min a run for a place, held 4.00 cores and used 1.25 cores; its browser held 2.00 cores and used 2.00 cores; 5 returns in 20 runs; 2 passes after a failure in 20 runs; cost 9.0 min a run',
+      'test: median 12.0 min, longest 30.0 min, set-up 4.0 min and own commands 8.0 min, waited 0.1 min a run for a runner, 3 returns in 20 runs (failed step: Run tests), 1 passes on a re-run of the same commit in 20 runs, ends last in 14 of 20 runs, cost 6.0 min a run',
       'The job that ends last, and so sets how long CI takes: test',
       'The check that costs most: browser',
       'No report before this one',
@@ -105,10 +105,10 @@ describe('reportText', () => {
         costliestCheck: null,
       }),
     );
-    expect(text).toContain('held 4.00 cores and used not measured; 5 returns');
+    expect(text).toContain('held 4.00 cores and used not measured; 5 returns in 20 runs');
     expect(text).not.toContain('its browser');
     expect(text).toContain('set-up not measured and own commands not measured');
-    expect(text).toContain('3 returns, 1 passes');
+    expect(text).toContain('3 returns in 20 runs, 1 passes on a re-run of the same commit in 20 runs');
     expect(text).toContain('No job ended last in any run');
     expect(text).toContain('No check ran');
   });
@@ -137,6 +137,27 @@ describe('reportText', () => {
     expect(lines[1]).not.toContain('before:');
     expect(lines[2]).not.toContain('before:');
     expect(lines.at(-1)).toBe('No tuning task merged since the report before');
+  });
+
+  it('names the runs of the report and of the report before it in the first line', () => {
+    const [head] = reportText(report({ runs: 5, previous: figures({ runs: 20 }) })).split('\n');
+    expect(head).toMatch(/^Checks and CI of web over the last 5 finished runs \(the report before: 20 runs\): /);
+  });
+
+  it('reads a summed time as minutes a run in a report of 5 runs and in one of 20 alike, and names the runs of each count', () => {
+    const check = (runs: number) =>
+      browserCheck({ runs, waitMs: (runs * MINUTE) / 5, costMs: runs * 2 * MINUTE, returns: runs / 5, flakyPasses: 0 });
+    const five = reportText(report({ runs: 5, checks: [check(5)], jobs: [] }));
+    const twenty = reportText(report({ runs: 20, checks: [check(20)], jobs: [] }));
+
+    for (const text of [five, twenty]) {
+      expect(text).toContain('waited 0.2 min a run for a place');
+      expect(text).toContain('cost 2.0 min a run');
+    }
+    expect(five).toContain('ran 5 times in 5 runs');
+    expect(five).toContain('1 returns in 5 runs');
+    expect(twenty).toContain('ran 20 times in 20 runs');
+    expect(twenty).toContain('4 returns in 20 runs');
   });
 
   it('holds no JSON, list or empty value', () => {

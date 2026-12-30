@@ -21,13 +21,18 @@ const PASS_PER_CHANGE = 2;
 /**
  * The most the backlog pass sends before it changes anything. It reads each kind of fact once, and with every case
  * active (a green main, waiting runs with held questions, epics on a main move, runs woken from the main wait) that
- * is more kinds than the 15 of another pass. Its own entry in OWN_BUDGETS adds the checks report allowances.
+ * is more kinds than the 15 of another pass. Its own entry in OWN_BUDGETS adds the checks report and tuning start allowances.
  */
 const BACKLOG_PASS_BUDGET = 25;
 /** What the backlog pass may send more for each repository the checks report pass looks at. */
 const CHECKS_LOOK_BUDGET = 8;
 /** What the backlog pass may send more for each checks report it sends. */
 const CHECKS_REPORT_BUDGET = 30;
+/**
+ * What the backlog pass may send more for each tuning task it starts: the start reads the last merged tuning task and the
+ * flaky tests recorded since it started, which no look or report of the pass holds at the start.
+ */
+const TUNING_START_BUDGET = 2;
 /**
  * The most a backlog planner turn sends, in an operation of its own that is not counted to the pass or request that woke
  * it. 115 is the count measured on the second turn of the two-turn flow in backlog-planner.e2e.spec, with the old-lines
@@ -74,7 +79,7 @@ export type BudgetFinding =
   | { rule: 'same query twice'; text: string; count: number }
   | { rule: 'one query per item'; text: string; count: number };
 
-type Counted = Pick<OperationReport, 'kind' | 'name' | 'changed' | 'looked' | 'reported'>;
+type Counted = Pick<OperationReport, 'kind' | 'name' | 'changed' | 'looked' | 'reported' | 'tuned'>;
 
 /** One operation that has a number of its own, with the reason the number of its kind does not hold it. The others keep theirs. */
 export const OWN_BUDGETS: readonly {
@@ -101,12 +106,13 @@ export const OWN_BUDGETS: readonly {
     kind: 'pass',
     name: 'backlog pass',
     reason:
-      'The pass reads each kind of fact once, and with every case active that is more kinds than 15. A checks report look reads the delivery lists, the baseline, the open tuning task and the finished runs, and a report also reads the last report, the last tuning merge, six kinds of rows of the runs of the report and the flaky tests recorded since the last tuning start, which is more than 2 per change.',
+      'The pass reads each kind of fact once, and with every case active that is more kinds than 15. A checks report look reads the delivery lists, the baseline, the open tuning task and the finished runs, and a report also reads the last report, the last tuning merge, six kinds of rows of the runs of the report and the flaky tests recorded since the last tuning start, which is more than 2 per change. The start of a tuning task reads the last tuning merge and the flaky tests recorded since that task started, which no look or report of the pass holds at the start, so it adds 2 for each tuning task it starts.',
     limit: (report) =>
       BACKLOG_PASS_BUDGET +
       PASS_PER_CHANGE * report.changed.length +
       CHECKS_LOOK_BUDGET * report.looked.length +
-      CHECKS_REPORT_BUDGET * report.reported.length,
+      CHECKS_REPORT_BUDGET * report.reported.length +
+      TUNING_START_BUDGET * report.tuned.length,
   },
 ];
 

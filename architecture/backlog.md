@@ -19,10 +19,11 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
      While a fixes-main task of a repository is not merged, every other task of that repository waits for it (a red main or a broken environment), and the fix task itself starts on its red main.
   When the fix task's run starts, the server writes the whole log of main's failed job into the run's files as `main-failed-job.txt`, beside the task's own files, so the run reads it under `/work/brief/attachments`; a main with no failed workflow job, or one whose read fails, gives no file, and the start never waits for that read.
   The check commands of a run that fixes main go first in the check line.
-  When the run of a task that tunes the checks starts, the server writes more files of its own into the run's files, from the newest stored checks report of its repository.
+  When the run of a task that tunes the checks starts, the server writes more files of its own into the run's files.
   `ci-last-job.txt` holds the whole log of the CI job that ends last, a green one included, read through the code host.
   `costliest-check.txt` holds the whole output of the check that costs most, read from the run log of the run that owns it.
-  `flaky-<record id>-<test>.txt` holds the newest failed log of each flaky test the report lists, one file for each.
+  Those two come from the newest stored checks report of the repository, and a repository with no stored report gets neither.
+  `flaky-<record id>-<test>.txt` holds the newest failed log of each flaky test of the repository recorded since the last merged tuning task started, up to this start, one file for each, also when no report is stored.
   All are written redacted, and a read that fails or finds nothing is logged, gives no file and never holds the start.
      A task the owner runs now starts once its dependencies have merged and a place is free, also with a fix task unmerged.
      It stands first in that line.
@@ -111,6 +112,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Each finding stores the repository folder it is for (`flaky_tests.repository`, indexed with its time), which the checks step and the CI pass both fill.
   A finding reaches the planner only in the checks report of its repository, as a flaky line.
   A flaky check whose run went on adds no task of its own: every flaky test the report lists is fixed by the one tuning task.
+  The tuning run gets the newest failed log of each flaky test of its repository recorded since the last merged tuning task started, up to its start, also when no report is stored.
   A check that stops a run is a run that cannot go on.
   A task added with `tunesChecks` names one of its repositories and, with no milestone, goes first in the active milestone as a `fixesMain` task does, so it starts by the scheduler's rules and not when its owner starts it.
   A task with `tunesChecks` holds no other task, since the main wait reads `fixesMain` alone.
@@ -118,15 +120,16 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Every other new task still starts only when its owner starts it.
   A run with no backlog only shows the finding.
 - **The checks report.**
-  Each repository of a backlog that has runs of its own gets one report over its last 20 finished runs, or over all of them while there are fewer, and the report says how many it covers.
+  Each repository of a backlog that has runs of its own gets reports over the runs their triggers count, and each report says how many runs it covers.
   A finished run of a repository is a done run of the backlog, a task's run or a part of it, that publishes the repository and has check or CI rows of it.
   A report is computed once, for the key of the event that asks for it, stored with that event (`checks_reports`, one row per backlog and key), and never computed on a read.
-  Its figures are the median minutes a run spends in checks and in CI, then a line for each check command and for each CI job, ordered by the hours each cost (its own time, its wait and its returns).
+  Its figures are the median minutes a run spends in checks and in CI, then a line for each check command and for each CI job, ordered by the time each costs (its own time, its wait and its returns).
   A check line holds how often it ran, its median and longest minutes, the minutes it waited for a place, the median cores its runs held (a browser check's browser too) and the cores it used, the returns it caused and its passes after a failure on the same files.
   A job line holds its median and longest minutes, how much of them its set-up steps took and how much its own commands, its wait for a runner, the returns it caused with the step that failed and its passes on a re-run of the same commit.
   The report names the job that ends last, because that job alone sets how long CI takes, and the check that costs most.
   It lists each flaky test or job of its repository recorded since the newest merged tuning task was started (every one while none merged), with how often it was recorded and in which runs, and no such line when there is none.
-  These lines come from one indexed read of `flaky_tests` by repository and time and do not depend on the last 20 runs, so a test recorded while a tuning task is open is listed by the first report after that task merges, and one recorded before the task started is not.
+  These lines come from one indexed read of `flaky_tests` by repository and time and do not depend on the runs of the report, so a test recorded while a tuning task is open is listed by the first report after that task merges, and one recorded before the task started is not.
+  Summed times read as minutes a run, and each count names the runs it was counted in, for this report and for the one before it.
   A report stored before the lines existed reads as having none.
   It carries the same figures of the report before it and the tuning task merged between the two.
   The scheduler's tick sends it as one `checks-report` event, after it observes the events (`ChecksReportPass`).
@@ -136,15 +139,20 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Whether a run publishes a repository is read from its delivery list with the one rule for it (`deliveryOf` and `toPublish`), and a run that only reads the repository is no finished run of it for the report.
   Only after every looked-at pair is saved the pass takes the runs it handled off the list, so a pass that failed on a pair sees that pair again.
   One look reads the pair's newest 100 finished runs in one query, and the delivery lists of those the pass does not hold yet in one more, whatever the number of older finished runs.
-  The one rule picks the runs among them that publish the repository, and the newest 40 of those are the ones the report is computed from, so a look never reads further back.
-  When fewer than 40 of the newest 100 publish the repository, the report covers the runs found and says how many it covers.
+  The one rule picks the runs among them that publish the repository, and the newest 40 of those are held only to count: a report covers at most 20 of them, so a look never reads further back.
+  When fewer than 40 of the newest 100 publish the repository, the runs found are the ones counted from.
+  A report covers only what its trigger takes: the new runs it was counted by, at most 20, for a count report, and the last 20 for the slower one.
   The pair's newest stored report and its last merged tuning task are read once each.
   A look reads its kinds of facts once each: the delivery lists, the baseline, the open tuning task and the finished runs.
   A report also reads the last report, the last tuning merge, six kinds of rows of the runs of the report and the flaky tests recorded since the last tuning start.
   That is more than the 2 a change adds, so the budget of the backlog pass adds 8 for each repository looked at and 30 for each report sent.
-  The count triggers start from 5 finished runs: while a repository has 20 or fewer, a report comes after every 5 finished runs.
-  Once it has more than 20, a report comes after every 20 finished runs.
-  The runs are counted from the later of the last stored report and the merge of the last tuning task, so two runs that finish between two passes never skip a count and a merged tuning task starts the count again.
+  While a repository has 20 or fewer finished runs, a report comes after every 5 new ones.
+  After that it comes when 20 new runs finished, or when 24 hours passed and at least 5 did.
+  New runs and the 24 hours are counted from the later of the last stored report and the merge of the last tuning task.
+  It is looked at when a run finishes, with no timer.
+  Such a report covers exactly the new runs it was counted by, at most 20.
+  The slower report covers the last 20 runs, which are the ones it compared.
+  Two runs that finish between two passes never skip a count, and a merged tuning task starts the count again.
   The event of a count report is recorded under the key `checks-report:<repository>:runs:<key of the newest finished run>`.
   A pass sends at most one report for a repository, the slower one first.
   When the newest stored report has no event, because the pass failed after it stored the report, the next pass records the event again under the same key.

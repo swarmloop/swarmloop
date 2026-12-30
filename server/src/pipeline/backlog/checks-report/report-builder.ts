@@ -14,7 +14,7 @@ function figuresOf(report: ChecksReport): ReportFigures {
 
 /** What the pass that asks for a report already holds, so the builder reads none of it again. */
 export interface HeldFigures {
-  /** The finished runs the report covers: the last 20, or all of them while there are fewer. */
+  /** The finished runs the report covers: the new runs a count report was counted by, or the last 20 for the slower one. */
   runs: FinishedReportRun[];
   /** The report stored before this one, or null for the first. */
   before: ChecksReportEntity | null;

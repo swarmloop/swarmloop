@@ -16,8 +16,9 @@ function report(
   changed: string[] = [],
   looked: string[] = [],
   reported: string[] = [],
+  tuned: string[] = [],
 ) {
-  return { kind, name, statements, changed, looked, reported } satisfies OperationReport;
+  return { kind, name, statements, changed, looked, reported, tuned } satisfies OperationReport;
 }
 
 describe('budgetOf', () => {
@@ -64,6 +65,10 @@ describe('budgetOf', () => {
     expect(budgetOf(report('pass', 'backlog pass', [], ['a'], ['1 web', '1 api'], ['checks-report:web:runs:r5']))).toBe(
       73,
     );
+  });
+
+  it('gives the backlog pass 2 more for each tuning task it starts', () => {
+    expect(budgetOf(report('pass', 'backlog pass', [], [], [], [], ['tune-1']))).toBe(27);
   });
 
   it('holds the number of its own for the backlog pass only', () => {
