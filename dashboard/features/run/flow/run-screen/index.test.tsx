@@ -438,7 +438,10 @@ describe('RunScreen step panel', () => {
 
     expect(screen.queryByRole('complementary', { name: /Conversation/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Widen|Narrow/ })).toBeNull();
-    expect(panel.previousElementSibling).toContainElement(board);
+    // The robot strip sits under the board, so the panel's previous sibling is the strip, and the strip's is the board.
+    const strip = screen.getByTestId('robot-strip');
+    expect(strip.previousElementSibling).toContainElement(board);
+    expect(panel.previousElementSibling).toBe(strip);
     expect(panel).toHaveStyle({ width: '100%' });
   });
 

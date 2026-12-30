@@ -124,6 +124,27 @@ describe('page scrollbar', () => {
   });
 });
 
+describe('robot strip colours', () => {
+  const overrides = theme.components?.MuiCssBaseline?.styleOverrides as {
+    '[data-light]': Record<string, string>;
+    '[data-dark]': Record<string, string>;
+  };
+  const robotNames = (block: Record<string, string>): string[] =>
+    Object.keys(block).filter((name) => name.startsWith('--robot-'));
+
+  it('defines the same robot variables in both schemes', () => {
+    expect(robotNames(overrides['[data-light]']).length).toBeGreaterThan(0);
+    expect(robotNames(overrides['[data-light]'])).toEqual(robotNames(overrides['[data-dark]']));
+  });
+
+  it('differs only in the paper and the floor between the schemes', () => {
+    const differing = robotNames(overrides['[data-light]']).filter(
+      (name) => overrides['[data-light]'][name] !== overrides['[data-dark]'][name],
+    );
+    expect(differing.sort()).toEqual(['--robot-floor', '--robot-paper']);
+  });
+});
+
 describe('surface tokens', () => {
   const schemes = (
     theme as unknown as {
