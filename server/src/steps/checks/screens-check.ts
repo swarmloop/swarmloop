@@ -6,6 +6,7 @@ import { servicesFailureBody } from '../../environment/checks/check-failures';
 import { RequiredCheckFailed } from '../../environment/project/environments';
 import { repositoryScreens, treeVersion, type RepositoryScreens } from '../../environment/screens/repository-screens';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
+import type { ApprovedLook } from '../shared/screens/approved-looks';
 import { checkedPages } from '../shared/screens/checked-pages';
 
 /** The name a failed capture goes by in the failed checks. */
@@ -77,11 +78,36 @@ function missingPagesFailure(
 }
 
 /**
+ * The checked pages a part leaves out when no screens name them: the pages of its epic's approved looks that neither its brief
+ * names nor a look the part keeps names. The epic checks them. A run that is no part has no epic's looks, so it leaves none out.
+ */
+export function leftOutPages(
+  run: { key: string },
+  looks: ApprovedLook[],
+  kept: ApprovedLook[],
+  brief: string[],
+): string[] {
+  const own = [...brief, ...kept.map((look) => look.page)];
+  const inherited = looks.filter((look) => look.owner !== run.key).map((look) => look.page);
+  return [...new Set(inherited)].filter((page) => !own.includes(page));
+}
+
+/** The line the checks visit says for the pages a part left out: which pages, that only the epic's picture asks for them, and that the epic checks them. */
+export function leftOutLines(left: string[]): string[] {
+  if (left.length === 0) return [];
+  return [
+    `screens: left out the checked pages ${left.join(', ')} for this part: no screens name them, and only the epic's approved ` +
+      'picture asks for them, so the epic checks them.',
+  ];
+}
+
+/**
  * Captures the pages the brief asked to check, once every other check is green: one capture for each written repository whose
  * screens name one of the named pages, at the tree the visit read. A named page that no repository's screens name, the screens
- * of a removed block included, is a failed check before any capture. No named page makes no call. A page that rendered and
- * failed is a failed check named `screens` with the capture log; an unreachable renderer throws and is not caught here.
- * Returns the pages each written repository with screens names, for the checks of the looks that follow.
+ * of a removed block included, is a failed check before any capture, unless `leftOut` names it: a part leaves out the page only
+ * its epic's approved look asks for. No named page makes no call. A page that rendered and failed is a failed check named
+ * `screens` with the capture log; an unreachable renderer throws and is not caught here.
+ * Returns the pages each written repository with screens names, for the checks of the looks that follow, and the pages left out.
  */
 export async function captureScreens(
   capture: ScreenCapture,
@@ -91,12 +117,15 @@ export async function captureScreens(
   trees: Record<string, string>,
   names: string[],
   named: CheckAnswer[],
-): Promise<ReadScreens[]> {
+  leftOut: string[],
+): Promise<{ read: ReadScreens[]; left: string[] }> {
   const reads = await readMounts(everyMount, trees);
   const written = new Set(mounts.map((mount) => mount.hostPath));
   const missing = missingPages(names, reads);
-  if (missing.length > 0) {
-    throw missingPagesFailure(missing, reads, trees, written);
+  const left = missing.filter((page) => leftOut.includes(page));
+  const failing = missing.filter((page) => !leftOut.includes(page));
+  if (failing.length > 0) {
+    throw missingPagesFailure(failing, reads, trees, written);
   }
   const failures: { repo: string; log: string; services: boolean }[] = [];
   const read: ReadScreens[] = [];
@@ -143,5 +172,5 @@ export async function captureScreens(
       })),
     );
   }
-  return read;
+  return { read, left };
 }

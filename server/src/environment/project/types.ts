@@ -36,6 +36,11 @@ export interface EnvironmentInput {
   files?: string[];
   /** The run has an approved look of a state: its browser checks run on every visit, so their kept files are in this visit's attempt. */
   stateLooks?: boolean;
+  /**
+   * Asked once by a checks visit, with the trees it captured, whether the run has such a look; it decides `stateLooks` for the
+   * visit when given. A design task has none, and it is judged from those trees, so the visit captures no tree of its own.
+   */
+  stateLooksAt?: (trees: Record<string, string>) => Promise<boolean>;
 }
 
 /** What a run keeps about its environment: the config it started with and how the setup went. */

@@ -1,17 +1,5 @@
-import { mkdirSync, writeFileSync } from 'fs';
-import { join } from 'path';
-import { git } from '../../../testing/git-fixture';
 import { captureBaseline } from './baseline';
 import { drawingRenderIn } from './drawings.spec-helpers';
-
-/** A git folder whose committed `.swarmloop.json` is the manifest given, as the tree of a run is. */
-function committedTree(tree: string, manifest: object): void {
-  mkdirSync(tree, { recursive: true });
-  writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify(manifest));
-  git(tree, ['init', '-b', 'main']);
-  git(tree, ['add', '.']);
-  git(tree, ['-c', 'user.email=a@b.c', '-c', 'user.name=A', 'commit', '-m', 'x']);
-}
 
 const OVERVIEW = [
   '/work/brief/images/plan/baseline/overview-20x10-light.png',
@@ -76,24 +64,12 @@ describe('captureBaseline', () => {
     }
   });
 
-  it('captures the screens the tree has, with the version they were read from', async () => {
-    const { render, capture, root, remove } = drawingRenderIn();
+  it('captures the screens the plan visit read, with the version they were read from', async () => {
+    const { render, capture, remove } = drawingRenderIn();
     try {
-      const tree = join(root, 'tree');
-      committedTree(tree, {
-        version: 1,
-        image: 'node:22',
-        screens: {
-          serve: 'npm run tree',
-          url: 'http://localhost:3000',
-          pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] }],
-        },
-      });
-      await captureBaseline({ ...render, tree }, ['overview']);
-      expect(capture.pageCalls[0]).toMatchObject({
-        version: expect.stringMatching(/^the last commit \([0-9a-f]{7}\)$/),
-        environment: { screens: { serve: 'npm run tree' } },
-      });
+      const version = 'the tree as it is (1a2b3c4)';
+      await captureBaseline({ ...render, version }, ['overview']);
+      expect(capture.pageCalls[0]).toMatchObject({ version, environment: render.environment });
     } finally {
       remove();
     }

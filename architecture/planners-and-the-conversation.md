@@ -49,7 +49,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A plan reply gives `pageChanges`, each with its page and its reason, when the run names screens or has checked pages.
   An amending reply and an epic's adding reply write their page changes in the same revision as their plan change.
   A step's answer gives `pageChanges` on the same terms, takes pages off only, and writes the list and its revision before the answer is recorded.
-  `PlanConversation.checkedPages` (`steps/shared/screens/page-write.ts`) is the one door to these changes.
+  `steps/shared/screens/page-write.ts` is the one owner of these changes: a plan visit, a plan-improve visit, a reply and a step's answer load and write the list through it.
   A step's answer changes nothing of the plan but the checked pages, and adds no requirements.
   A step that asks whether a page may come off gets it taken off with its reason, or is told to put it back.
   In a part, that is the part planner's own decision, and it is never escalated.

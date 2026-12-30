@@ -124,25 +124,64 @@ async function looksOf(
 ): Promise<ApprovedLook[]> {
   const looks = new Map<string, ApprovedLook>();
   for (const [index, namer] of chain.entries()) {
-    for (const entry of await namedLooks(deps.documents, namer.key, index === 0 ? own : undefined)) {
-      const resolvedPicture = await resolved(deps.config, entry.picture, chain.slice(index));
-      if (resolvedPicture)
-        looks.set(`${entry.page}\n${resolvedPicture.owner}\n${resolvedPicture.name}`, {
-          page: entry.page,
-          scheme: entry.scheme ?? 'light',
-          ...resolvedPicture,
-          ...carriedFields(entry),
-        });
-    }
+    const entries = await namedLooks(deps.documents, namer.key, index === 0 ? own : undefined);
+    await resolveEntries(deps.config, entries, chain.slice(index), looks);
   }
   return [...looks.values()];
 }
 
-/** The design rules file of each mounted repository that names one, with the repository's name in front of it. */
-async function designRulePaths(mounts: SandboxMount[], names: string[]): Promise<string[]> {
+type PlanLook = NonNullable<PlanResult['approvedLooks']>[number];
+
+/** The look a plan entry names, resolved against the chain from the run that names it; null when its picture is no file of the chain. */
+async function lookOf(config: AppConfig, entry: PlanLook, chain: { key: string }[]): Promise<ApprovedLook | null> {
+  const picture = await resolved(config, entry.picture, chain);
+  return picture ? { page: entry.page, scheme: entry.scheme ?? 'light', ...picture, ...carriedFields(entry) } : null;
+}
+
+/** The entries resolved into `looks`, a page keeping each file once: a file given again replaces its earlier entry. */
+async function resolveEntries(
+  config: AppConfig,
+  entries: PlanLook[],
+  chain: { key: string }[],
+  looks = new Map<string, ApprovedLook>(),
+): Promise<Map<string, ApprovedLook>> {
+  for (const entry of entries) {
+    const look = await lookOf(config, entry, chain);
+    if (look) looks.set(`${look.page}\n${look.owner}\n${look.name}`, look);
+  }
+  return looks;
+}
+
+/** A run's chain of looks, read once: `looks` are those each run of the chain names, and `own` resolves a result's own looks against that chain. */
+interface ChainLooks {
+  looks: ApprovedLook[];
+  own(entries: PlanLook[]): Promise<ApprovedLook[]>;
+}
+
+/** The looks of a run's chain, read once for a visit, a check or a write that needs both the chain's looks and its own result's. */
+export async function chainLooks(
+  deps: ResolveDeps & { documents: DocumentRepository },
+  run: { key: string; parentRunId?: number | null },
+): Promise<ChainLooks> {
+  const chain = [run, ...(await epicsAbove(deps.runs, run))];
+  return {
+    looks: await looksOf(deps, chain),
+    own: async (entries) => [...(await resolveEntries(deps.config, entries, chain)).values()],
+  };
+}
+
+/**
+ * The design rules file of each mounted repository that names one, with the repository's name in front of it. `trees` are the
+ * trees a checks visit captured; a repository with none is read as its working tree has it.
+ */
+async function designRulePaths(
+  mounts: SandboxMount[],
+  names: string[],
+  trees: Record<string, string>,
+): Promise<string[]> {
   const rules = await Promise.all(
     mounts.map(async (mount, index) => {
-      const rule = (await repositoryScreens(mount.hostPath))?.environment?.design?.rules;
+      const rule = (await repositoryScreens(mount.hostPath, trees[mount.hostPath]))?.environment?.design?.rules;
       return rule === undefined ? undefined : `${mountLabel(names, mount, index)}/${rule}`;
     }),
   );
@@ -165,21 +204,47 @@ async function briefPages(documents: DocumentRepository, key: string): Promise<s
 }
 
 /**
- * The approved looks a run is held against a screenshot for: its own looks, and an epic's looks for a page its own
- * brief names, so a part is not returned for a piece it does not build. The epic holds every look of its own. A design
- * task holds none, because it builds no page. `repos` are the repository names of the run.
+ * The looks a run keeps: its own, and an epic's for a page its brief names, so a part is not held to a piece it does not
+ * build. The epic keeps every look of its own.
  */
+export function keptLooks(looks: ApprovedLook[], key: string, brief: string[]): ApprovedLook[] {
+  return looks.filter((look) => look.owner === key || brief.includes(look.page));
+}
+
+/** The approved looks a run keeps, as `keptLooks` gives them, against the pages its research names. */
+async function pictureLooks(
+  deps: ResolveDeps & { documents: DocumentRepository },
+  run: { key: string; parentRunId?: number | null },
+): Promise<ApprovedLook[]> {
+  const looks = await approvedLooks(run, deps);
+  if (looks.length === 0) return [];
+  return keptLooks(looks, run.key, await briefPages(deps.documents, run.key));
+}
+
+/**
+ * The kept looks a run is held against a screenshot for. A design task holds none, because it builds no page: its files are
+ * the design rules files only, read with the trees a checks visit captured (`trees`), or as the working tree has them.
+ */
+export async function heldFrom(
+  pictured: ApprovedLook[],
+  run: { files: string },
+  mounts: SandboxMount[],
+  repos: string[],
+  trees: Record<string, string> = {},
+): Promise<ApprovedLook[]> {
+  if (pictured.length === 0) return [];
+  if (isDesignTask(run.files, await designRulePaths(mounts, repos, trees), repos)) return [];
+  return pictured;
+}
+
+/** The looks a run is held against: `pictureLooks` for a run that builds pages, see `heldFrom`. `repos` are the run's repository names. */
 export async function heldLooks(
   deps: ResolveDeps & { documents: DocumentRepository },
   run: { key: string; parentRunId?: number | null; files: string },
   mounts: SandboxMount[],
   repos: string[],
 ): Promise<ApprovedLook[]> {
-  const looks = await approvedLooks(run, deps);
-  if (looks.length === 0) return [];
-  if (isDesignTask(run.files, await designRulePaths(mounts, repos), repos)) return [];
-  const brief = await briefPages(deps.documents, run.key);
-  return looks.filter((look) => look.owner === run.key || brief.includes(look.page));
+  return heldFrom(await pictureLooks(deps, run), run, mounts, repos);
 }
 
 /** The path of the look's picture as the viewer sees it: its own attachments, or those of the epic that holds it. */

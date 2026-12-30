@@ -275,6 +275,25 @@ describe('checks that passed on the same files', () => {
         ['npm run e2e', 'passed'],
       ]);
     });
+
+    it('asks whether the run has state looks once, and runs the browser check on a yes', async () => {
+      const run = await afterPassingVisit();
+      const asked: Record<string, string>[] = [];
+      await run.service.check({
+        ...run.input,
+        stateLooksAt: async (trees) => {
+          asked.push(trees);
+          return true;
+        },
+      });
+      expect(asked).toHaveLength(1);
+      expect(run.lastRows()).toEqual([
+        [SERVER, 'skipped'],
+        ['npm test --prefix dashboard', 'skipped'],
+        ['npm run lint', 'skipped'],
+        ['npm run e2e', 'passed'],
+      ]);
+    });
   });
 
   describe('a browser check whose screens are edited', () => {

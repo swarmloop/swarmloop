@@ -40,7 +40,7 @@ interface ReplyShape {
   held?: { part: boolean };
   /** The reply changes the parts with the actions of a part's answer, and carries no plan and no tasks: the run has parts that started. */
   partActions?: true;
-  /** The run's checked pages may change: the reply may add or take off pages. Only an answer-only reply that takes pages off; a held reply never does. */
+  /** The run's checked pages may change: the reply may add or take off pages. An answer-only reply can only take pages off; a held reply never carries it. */
   pageChanges?: boolean;
 }
 

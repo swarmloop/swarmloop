@@ -66,6 +66,7 @@ Approved looks:
   Nothing is drawn for a page that has a person's picture.
   The plan names a person's picture in `approvedLooks`, the server refuses a name that is not such an attachment, and nobody redraws or approves it.
   The plan adds that page to the checked pages of the task and of each of its parts, whatever research names.
+  A part leaves such a page out of the screens check when no screens name it and only its epic's approved picture asks for it; the checks line says so, and the epic checks the page.
 - Otherwise the look is one the plan drew from the brief alone and got approved as `design.approval` says.
   The brief alone decides which pages are drawn: the plan draws a page the brief names to check that has no approved picture, and it never judges a change small.
   A drawn picture is of the page or of a state, at each of the page's sizes in each scheme.

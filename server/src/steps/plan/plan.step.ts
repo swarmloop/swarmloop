@@ -37,9 +37,9 @@ import { answerMessages, type MessageDeps } from './messages/answer';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { planInstructions } from '../shared/planning/plan-instructions';
-import { repositoryScreens } from '../../environment/screens/repository-screens';
-import { approvedLooks, withLookPages } from '../shared/screens/approved-looks';
-import { checkedPagesOf, pageWrite, pagesAfter, recordPageChanges } from '../shared/screens/page-changes';
+import { withLookPages } from '../shared/screens/approved-looks';
+import { pageNamesIn, readScreensOf } from '../shared/screens/page-names';
+import { pageOutputs, pageWrite, pagesAfter, recordPageChanges, visitPages } from '../shared/screens/page-write';
 import type { LooksDeps } from './drawings/approved-image';
 import type { PlanReads, PlanVisit } from './visit-state';
 import { launchPlan, withDrawings, type PlanLaunchDeps } from './visit-launch';
@@ -192,13 +192,17 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const list = await ctx.reread(ARTIFACTS.requirementList);
     const subtask = isSubtask(ctx.opened.run);
-    const environment = mounts[0] ? (await repositoryScreens(mounts[0].hostPath))?.environment : undefined;
-    const looks = await approvedLooks(ctx.opened.run, this.looksDeps());
-    const pages = await checkedPagesOf(ctx, mounts);
+    // The screens of the first mount are read once: the environment and its version belong to the drawings and the pages.
+    const screens = await readScreensOf(mounts);
+    const environment = screens[0]?.environment;
+    const version = screens[0]?.version;
+    const pages = await visitPages(this.looksDeps(), ctx, pageNamesIn(screens));
+    const looks = pages.looks;
     const checkPages = withLookPages(pages.stored, looks);
     const round = this.roundOf(ctx.opened.stats);
     const drawing = await drawingOf({ capture: this.capture, config: this.config }, ctx, {
       environment,
+      version,
       mounts,
       round,
       checkPages,
@@ -226,6 +230,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       subtask,
       asked,
       environment,
+      version,
       pages,
       looks,
       checkPages,
@@ -288,8 +293,8 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const fields = graph
       ? planFields(planItemsFromTasks(graph.tasks))
       : planFields(result.plan, result.name, result.overview);
-    const named = await approvedLooks(ctx.opened.run, this.looksDeps(), result.approvedLooks ?? []);
-    const written = pageWrite(visit.pages, result.pageChanges ?? [], [...visit.looks, ...named]);
+    const named = await visit.pages.ownLooks(result.approvedLooks ?? []);
+    const written = pageWrite(visit.pages, result, named);
     await recordPageChanges(this.planChat, ctx.opened.run.key, fields.items, written.changes, this.clock.iso());
     const summary = renderSummary(result.summary, fields.items);
     const assumed = assumedQuestions?.length ? assumptions(renderQuestions(assumedQuestions)) : '';
@@ -300,7 +305,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       outputs: [
         { artifact: ARTIFACTS.requirements, value: withPlan(input.requirements, fields) },
         { artifact: ARTIFACTS.planResult, value: result },
-        ...written.outputs,
+        ...pageOutputs(written),
         ...(limits.maySplit ? splitOutputs(graph) : []),
         ...(coverage
           ? [{ artifact: ARTIFACTS.requirementCoverage, value: coverageOf(coverage.list, coverage.units) }]
@@ -323,7 +328,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
   private async withDrawnLooks(run: RunEntity, result: PlanResult, visit: PlanVisit): Promise<PlanResult> {
     if (!this.files) return result;
     const deps = { ...this.looksDeps(), files: this.files };
-    const allowed = pagesAfter(visit.pages, result.pageChanges ?? [], visit.looks);
+    const allowed = pagesAfter(visit.pages, result);
     const drawn = await approvedDrawings(deps, run, result.approvedLooks, result.drawings, allowed);
     return drawn.length > 0 ? { ...result, approvedLooks: [...(result.approvedLooks ?? []), ...drawn] } : result;
   }

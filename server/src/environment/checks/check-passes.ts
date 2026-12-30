@@ -58,11 +58,17 @@ export async function visitStart(
       return null;
     }
     const imageId = await checksImageId(docker, prepared.launch.image);
-    const screens = (await repositoryScreens(mount.hostPath, captured.tree))?.environment.screens ?? null;
+    const screens = await screensAt(mount, captured.tree, prepared);
     return { tree: captured.tree, imageId, services: await servicesAt(mount, captured.tree, prepared), screens };
   } catch {
     return null;
   }
+}
+
+/** The screens at the tree the visit captured: the manifest the checks already read at that tree, else the reader's read of it. */
+async function screensAt(mount: SandboxMount, tree: string, prepared: PreparedEnvironment) {
+  if (prepared.head?.tree === tree) return prepared.head.config?.screens ?? null;
+  return (await repositoryScreens(mount.hostPath, tree))?.environment.screens ?? null;
 }
 
 async function servicesAt(mount: SandboxMount, tree: string, prepared: PreparedEnvironment): Promise<PassServices> {

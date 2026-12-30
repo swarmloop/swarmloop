@@ -25,6 +25,7 @@ import { RepositoryAccess } from '../git-work/repository-access';
 import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import { attachmentsDir } from '../../../history/files/run-paths';
+import { pageErrors } from '../screens/page-write';
 
 const answered = {
   responseText: '',
@@ -497,10 +498,10 @@ describe('PlanConversation.checkedPages: the page changes of a reply', () => {
     writeFileSync(join(attachmentsDir(config, 'run-1'), 'look.png'), 'png');
     const pages = await conversation.checkedPages(ctx.opened.run);
 
-    expect(pages.errors({ reply: 'x', pageChanges: [{ page: 'billing', action: 'add', reason: 'r' }] })).toEqual([
+    expect(pageErrors(pages, { pageChanges: [{ page: 'billing', action: 'add', reason: 'r' }] })).toEqual([
       'cannot add billing: the screens do not name a page of that name',
     ]);
-    expect(pages.errors({ reply: 'x', pageChanges: [ABOUT_OFF] })).toEqual([
+    expect(pageErrors(pages, { pageChanges: [ABOUT_OFF] })).toEqual([
       'cannot take off about: it has an approved look, and approved looks are always checked',
     ]);
   });

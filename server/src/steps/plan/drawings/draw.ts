@@ -17,6 +17,8 @@ export interface DrawingRender {
   key: string;
   round: string;
   environment: EnvironmentConfig;
+  /** The words that say which version of the screens the environment was read from. */
+  version?: string;
   /** Host path of the worktree. */
   tree: string;
   /** The answers the brief names as right; the baseline's capture passes them on. */

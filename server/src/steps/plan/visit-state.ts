@@ -7,7 +7,7 @@ import type { Artifact } from '../contract/artifact';
 import type { ARTIFACTS } from '../contract/artifacts';
 import type { StarterExchange } from '../shared/starters/starter-exchange';
 import type { ApprovedLook } from '../shared/screens/approved-looks';
-import type { CheckedPages } from '../shared/screens/page-changes';
+import type { CheckedPages } from '../shared/screens/page-write';
 import type { DrawnPicture } from './drawings/draw';
 import type { splitLimits } from './tasks';
 
@@ -41,6 +41,8 @@ export interface PlanVisit {
   asked: ReturnType<typeof planFor>;
   /** The project's environment, when it names screens. */
   environment: EnvironmentConfig | undefined;
+  /** The words that say which version of the screens the environment was read from. */
+  version?: string;
   /** The names of the pages the run's brief asks to check, from research; none when it asks for none. */
   checkPages: string[];
   /** The stored checked pages of the run and the screens' page names, read once for the visit. */

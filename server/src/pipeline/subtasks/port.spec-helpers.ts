@@ -37,9 +37,4 @@ export function specPlanning(
 
 /** The checked pages of a fake conversation: none to change, so an answer takes no page off. */
 export const noCheckedPages = () =>
-  Promise.resolve({
-    offered: false,
-    errors: () => [],
-    answerErrors: () => [],
-    write: () => ({ changes: [], pages: null }),
-  });
+  Promise.resolve({ stored: [], known: [], offered: false, looks: [], ownLooks: () => Promise.resolve([]) });

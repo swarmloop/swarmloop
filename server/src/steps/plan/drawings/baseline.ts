@@ -1,6 +1,5 @@
 import { stat } from 'fs/promises';
 import { join } from 'path';
-import { repositoryScreens } from '../../../environment/screens/repository-screens';
 import { screenSchemes } from '../../../environment/project/sections/screens-schema';
 import { imagesDir } from '../../../history/files/run-paths';
 import { checkedPages } from '../../shared/screens/checked-pages';
@@ -42,17 +41,15 @@ export async function captureBaseline(
   if ((await Promise.all(names.map((name) => isFile(join(folder, name))))).every(Boolean)) {
     return { paths: names.map((name) => agentImagePath(`plan/${BASELINE_ROUND}/${name}`)), failure: null };
   }
-  // The screens are read as the tree has them now, with the version they were read from.
-  const read = await repositoryScreens(render.tree);
-  const environment = read?.environment ?? render.environment;
+  // The screens are those the plan visit read, with the version they were read from.
   const result = await render.capture.capturePages({
     key: render.key,
     step: 'plan',
     round: BASELINE_ROUND,
-    environment,
+    environment: render.environment,
     tree: render.tree,
-    pages: checkedPages(environment.screens, pages).map((page) => page.name),
-    version: read?.version,
+    pages: checkedPages(render.environment.screens, pages).map((page) => page.name),
+    version: render.version,
     named: render.named,
   });
   if (!result.ok) {

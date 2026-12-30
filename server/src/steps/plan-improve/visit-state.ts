@@ -6,8 +6,7 @@ import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name'
 import type { PlanFields } from '../../integrations/requirements-source/requirements-record';
 import type { KeepLine } from '../shared/prompts/keep-lines';
 import type { TaskLimits } from '../plan/tasks';
-import type { ApprovedLook } from '../shared/screens/approved-looks';
-import type { CheckedPages } from '../shared/screens/page-changes';
+import type { CheckedPages } from '../shared/screens/page-write';
 
 /** What a plan-improve visit is built from: the stored plan, its split tasks, the repos and the chat it resumes. */
 export interface ImproveStart {
@@ -29,8 +28,6 @@ export interface ImproveStart {
   contract: string;
   keep: KeepLine[];
   list: Requirement[] | null;
-  /** The checked pages of the run and whether a visit offers page changes, read once for the visit. */
+  /** The checked pages of the run, with the approved looks they keep, and whether a visit offers page changes; read once. */
   pages: CheckedPages;
-  /** The approved looks that keep their pages checked; none when the visit offers no page change. */
-  looks: ApprovedLook[];
 }

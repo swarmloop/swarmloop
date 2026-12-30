@@ -48,7 +48,14 @@ import { buildRevision } from './plan-revision';
 import { withAdditions } from '../requirement-reads/requirement-additions';
 import { implementedWithoutTasks } from './amendment';
 import { coverageOf } from '../requirement-reads/requirement-coverage';
-import { checkedPagesOf, pageOutputs, type CheckedPages, type PageMove } from '../screens/page-write';
+import {
+  pageErrors,
+  pageOutputs,
+  pageWrite,
+  replyPages,
+  type CheckedPages,
+  type PageMove,
+} from '../screens/page-write';
 
 /** The items of a reply that changes no plan item: a record of the reply with no change to the plan. */
 const NO_ITEMS = { before: [] as string[], after: [] as string[] };
@@ -92,7 +99,7 @@ export class PlanConversation {
    * are the run's repositories, whose screens name the pages a reply may add.
    */
   checkedPages(run: RunEntity, mounts: SandboxMount[] = []): Promise<CheckedPages> {
-    return checkedPagesOf({ config: this.config, runs: this.runs, documents: this.documents }, run, mounts);
+    return replyPages({ config: this.config, runs: this.runs, documents: this.documents }, run, mounts);
   }
 
   /** Marks the planner of the run as replying while `work` runs: the plan step's own visit for a person's message. */
@@ -263,7 +270,7 @@ export class PlanConversation {
     const grown = withAdditions(list ?? [], reply.requirements ?? []);
     const grew = grown.length > (list?.length ?? 0);
     if (!replyHasPlan(reply) && !grew) {
-      const moved = pages.write(reply);
+      const moved = pageWrite(pages, reply);
       await this.record(ctx, reply, reason, NO_ITEMS, moved.changes);
       return { outputs: pageOutputs(moved) };
     }
@@ -275,7 +282,7 @@ export class PlanConversation {
         ? [{ artifact: ARTIFACTS.requirementCoverage, value: coverageOf(coverage.list, coverage.units) }]
         : []),
     ];
-    const moved = pages.write(final);
+    const moved = pageWrite(pages, final);
     if (!replyHasPlan(final)) {
       await this.record(ctx, reply, reason, NO_ITEMS, moved.changes);
       return { outputs: [...kept, ...pageOutputs(moved)] };
@@ -298,7 +305,7 @@ export class PlanConversation {
     reason: string,
     pages: CheckedPages,
   ): Promise<AppliedReply['outputs']> {
-    const moved = pages.write(reply);
+    const moved = pageWrite(pages, reply);
     await this.record(ctx, reply, reason, NO_ITEMS, moved.changes);
     return pageOutputs(moved);
   }
@@ -354,7 +361,7 @@ export class PlanConversation {
         result: planReplyFor({ split: limits.maySplit, subtask, pageChanges: pages.offered }),
         check: (value) => [
           ...planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms, names, readOnly),
-          ...pages.errors(value as PlanReplyResult),
+          ...pageErrors(pages, value as PlanReplyResult),
         ],
         read: (value) => ({
           ...(value as PlanReplyResult),

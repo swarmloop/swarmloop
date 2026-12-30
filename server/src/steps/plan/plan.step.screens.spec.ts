@@ -80,7 +80,14 @@ describe('plan step in a project with screens', () => {
       await seed(app, 'PROJ-50', '');
       const seeded = (await app.get(RunRepository).findRun('PROJ-50'))!;
       if (epicLook) await epicOf(app, seeded, epicLook);
-      if (checked) await app.get(DocumentRepository).putDocument(seeded, 'check_pages', JSON.stringify(checked));
+      if (checked) {
+        // Research records the brief's pages in its result, which the plan reads for the epic's looks it keeps.
+        const research = { summary: [], questions: [], impact: [], mechanisms: [], checkPages: checked };
+        await app
+          .get(DocumentRepository)
+          .putDocument(seeded, ARTIFACTS.researchResult.kind, ARTIFACTS.researchResult.format(research));
+        await app.get(DocumentRepository).putDocument(seeded, 'check_pages', JSON.stringify(checked));
+      }
       if (requirements) {
         const list = [{ id: 'R1', text: 'ship the page' }];
         await app.get(DocumentRepository).putDocument(seeded, 'requirement_list', `${JSON.stringify(list)}\n`);

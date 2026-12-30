@@ -21,7 +21,7 @@ import { planErrors } from '../../shared/planning/answer-checks/plan-errors';
 import type { MechanismName } from '../../shared/planning/answer-checks/mechanism-errors';
 import type { PlanConversation } from '../../shared/planning/plan-conversation';
 import { replyEscalation } from '../../shared/planning/reply-escalation';
-import type { CheckedPages } from '../../shared/screens/page-write';
+import { pageErrors, type CheckedPages } from '../../shared/screens/page-write';
 import { planInstructions } from '../../shared/planning/plan-instructions';
 import { storedImpact, storedMechanisms } from '../../shared/requirement-reads/research-reads';
 import { storedGraph } from '../../shared/subtasks/stored-graph';
@@ -98,7 +98,7 @@ async function replyRoute(
         readOnly,
       )
     : null;
-  const pageErrors = (value: unknown) => pages.errors(value as PlanReplyResult);
+  const checkPages = (value: unknown) => pageErrors(pages, value as PlanReplyResult);
   return {
     asked: planReplyFor({
       split: limits.maySplit,
@@ -110,13 +110,13 @@ async function replyRoute(
     implemented,
     read,
     check: read
-      ? (value: unknown) => [...messageCheck(read, deps.conversation.clock.iso(), source)(value), ...pageErrors(value)]
+      ? (value: unknown) => [...messageCheck(read, deps.conversation.clock.iso(), source)(value), ...checkPages(value)]
       : (value: unknown) => {
           const given = completePlan(value as Partial<PlanResult>);
           return [
             ...planErrors(given, limits, subtask, mechanisms, repos, readOnly),
             ...deps.exchange.check(run, given, facts, 'plan'),
-            ...pageErrors(value),
+            ...checkPages(value),
           ];
         },
   };

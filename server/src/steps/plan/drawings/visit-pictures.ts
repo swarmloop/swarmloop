@@ -23,9 +23,9 @@ export interface DrawingDeps {
 export function drawingRender(
   deps: DrawingDeps,
   ctx: ModelStepContext,
-  visit: Pick<PlanVisit, 'environment' | 'mounts' | 'round'>,
+  visit: Pick<PlanVisit, 'environment' | 'version' | 'mounts' | 'round'>,
 ): DrawingRender | null {
-  const { environment, mounts, round } = visit;
+  const { environment, version, mounts, round } = visit;
   if (!environment || !mounts[0]) return null;
   return {
     capture: deps.capture,
@@ -33,6 +33,7 @@ export function drawingRender(
     key: ctx.opened.run.key,
     round,
     environment,
+    version,
     tree: mounts[0].hostPath,
   };
 }
@@ -45,7 +46,7 @@ export function drawingRender(
 export async function drawingOf(
   deps: DrawingDeps,
   ctx: ModelStepContext,
-  visit: Pick<PlanVisit, 'environment' | 'mounts' | 'round' | 'checkPages'> & {
+  visit: Pick<PlanVisit, 'environment' | 'version' | 'mounts' | 'round' | 'checkPages'> & {
     looks: ApprovedLook[];
     named?: ResearchResult['checkAnswers'];
   },

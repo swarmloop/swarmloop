@@ -9,9 +9,7 @@ import { replyEscalation } from '../../steps/shared/planning/reply-escalation';
 import { planAnswersStep, planReadsAnswer } from '../../steps/plan/plan.prompts';
 import { planReplyFor, type PlanReplyResult } from '../../agent-result/definitions/plan/reply';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { ARTIFACTS } from '../../steps/contract/artifacts';
-import type { CheckedPages } from '../../steps/shared/screens/page-write';
-import { buildRevision } from '../../steps/shared/planning/plan-revision';
+import { answerErrors, pageWrite, storeAnswerPages, type CheckedPages } from '../../steps/shared/screens/page-write';
 import { recordPlannerAnswer } from './approval-record';
 
 /** What the planner left of a step's question: an answer, an escalation for the person, or nothing usable. */
@@ -56,12 +54,12 @@ export const hasReply = (value: unknown): string[] =>
 /** The checks of a step's answer: a reply with its text, and page changes that only take pages off. */
 const answerChecks = (value: unknown, pages: CheckedPages): string[] => [
   ...hasReply(value),
-  ...pages.answerErrors(value as PlanReplyResult),
+  ...answerErrors(pages, value as PlanReplyResult),
 ];
 
 /**
- * Writes the checked pages a reply takes off, and the revision that holds them, before the answer is recorded. The
- * revision goes first, so a stop between the two writes cannot lose it. A reply that moves no page writes nothing.
+ * Writes the checked pages a reply takes off, with their revision that carries the question, before the answer is recorded;
+ * a reply that moves none writes nothing.
  */
 async function writePages(
   deps: QuestionDeps,
@@ -70,19 +68,7 @@ async function writePages(
   pages: CheckedPages,
   reply: PlanReplyResult,
 ): Promise<void> {
-  const moved = pages.write(reply);
-  if (!moved.pages) return;
-  const log = await deps.chat.read(run.key);
-  const revision = buildRevision({
-    before: [],
-    after: [],
-    reason: question.text,
-    known: log.revisions,
-    at: deps.clock.iso(),
-    pages: moved.changes,
-  });
-  await deps.chat.appendRevision(run.key, revision);
-  await deps.documents.putDocument(run, ARTIFACTS.checkPages.kind, ARTIFACTS.checkPages.format(moved.pages));
+  await storeAnswerPages(deps, run, pageWrite(pages, reply), question.text);
 }
 
 /** The planner's answer to the step that asked, kept for the step to read once and, as any answer, in the record of answers. */

@@ -135,36 +135,26 @@ export class ProjectEnvironments extends ProjectPreparation {
     const starts = new Map<CheckedRepo, VisitStart>();
     const failures: CheckFailure[] = [];
     const flaky: FlakyPass[] = [];
-    const trees: Record<string, string> = {};
     let passed = 0;
     let total = 0;
-    for (const mount of input.mounts) {
-      // A read-only copy is mounted in the containers, so a check can read it, but it is never judged, as `rerunnable` does.
-      if (mount.scratch) continue;
-      let prepared: PreparedEnvironment | null;
-      try {
-        prepared = await this.prepareForChecks({ ...input, mounts: [mount] });
-      } catch (error) {
-        const reason = headFailure(error);
-        if (reason === null) throw error;
-        failures.push({ repo: basename(mount.hostPath), body: `${basename(mount.hostPath)}: ${reason}`, repeated: '' });
-        continue;
-      }
-      this.recordTree(trees, mount, prepared);
+    const { mounted, trees } = await this.prepareMounts(input, failures);
+    // The state looks are decided once, with the trees this visit captured, before any check row is added.
+    const decided = { ...input, stateLooks: input.stateLooksAt ? await input.stateLooksAt(trees) : input.stateLooks };
+    for (const { mount, prepared } of mounted) {
       failures.push(...(await this.sectionFailures(mount, prepared)));
       const entries = prepared?.record.config.checks ?? [];
       if (!prepared || entries.length === 0) {
         continue;
       }
-      const fingerprint = await this.fingerprint(input, prepared);
+      const fingerprint = await this.fingerprint(decided, prepared);
       // A repository with a command that is forced (see `forcedCommand`) is never skipped as a whole, as that command must run.
-      const keeps = entries.some((entry) => forcedCommand(input, waits, prepared.record.repo, entry));
+      const keeps = entries.some((entry) => forcedCommand(decided, waits, prepared.record.repo, entry));
       const skipped =
-        !keeps && (await skipIfPassed({ documents: this.documents, live: this.live }, input, prepared, fingerprint));
+        !keeps && (await skipIfPassed({ documents: this.documents, live: this.live }, decided, prepared, fingerprint));
       const start = skipped ? null : await visitStart(mount, prepared, (args, ms) => this.sandbox.run(args, ms));
       const { rows, byPaths } = await addCheckRows(
         { documents: this.documents, commands: this.commands, live: this.live },
-        { input, mount, prepared, waits, skipped, offset: total, start },
+        { input: decided, mount, prepared, waits, skipped, offset: total, start },
       );
       total += entries.length;
       passed += skipped ? entries.length : byPaths;
@@ -189,9 +179,35 @@ export class ProjectEnvironments extends ProjectPreparation {
     return { passed, total, flaky, trees };
   }
 
-  /** Records the tree a prepared repository was captured at, the tree the checks read its screens from. */
-  private recordTree(trees: Record<string, string>, mount: SandboxMount, prepared: PreparedEnvironment | null): void {
-    if (prepared?.head) trees[mount.hostPath] = prepared.head.tree;
+  /**
+   * Prepares each judged mount before any check row is added, and records the tree it was captured at: the tree the checks read
+   * its screens from. A mount whose preparation fails is a failure of the pass, and no other mount is held back by it.
+   */
+  private async prepareMounts(
+    input: EnvironmentInput,
+    failures: CheckFailure[],
+  ): Promise<{
+    mounted: { mount: SandboxMount; prepared: PreparedEnvironment | null }[];
+    trees: Record<string, string>;
+  }> {
+    const mounted: { mount: SandboxMount; prepared: PreparedEnvironment | null }[] = [];
+    const trees: Record<string, string> = {};
+    for (const mount of input.mounts) {
+      // A read-only copy is mounted in the containers, so a check can read it, but it is never judged, as `rerunnable` does.
+      if (mount.scratch) continue;
+      let prepared: PreparedEnvironment | null;
+      try {
+        prepared = await this.prepareForChecks({ ...input, mounts: [mount] });
+      } catch (error) {
+        const reason = headFailure(error);
+        if (reason === null) throw error;
+        failures.push({ repo: basename(mount.hostPath), body: `${basename(mount.hostPath)}: ${reason}`, repeated: '' });
+        continue;
+      }
+      if (prepared?.head) trees[mount.hostPath] = prepared.head.tree;
+      mounted.push({ mount, prepared });
+    }
+    return { mounted, trees };
   }
 
   /** Throws the failed checks of the pass as one error: none when there are none. */

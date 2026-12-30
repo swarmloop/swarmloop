@@ -234,10 +234,12 @@ The screens may name `schemes`, `light` and `dark`, and every page and every dra
 A browser check's pass stands only while `screens` are unchanged.
 Research first records the checked pages, and the plan owns them after that.
 A listed page that `screens` does not name fails the checks, and the return names the two ways on: put it back in `screens.pages`, or have the plan take it off.
-An amending reply or the planner's answer to a step's question may take a page off, and the answer changes nothing else of the plan.
-A page with an approved picture or approved drawing stays checked and cannot be taken off.
+A part of an epic leaves such a page out of that failure when only its epic's approved picture asks for it, and not its own research or a picture of its own: the checks line names the page and says the epic checks it.
+The plan, its improvement, an amending reply and the answer to a step's question may change the checked pages, each change with its reason, and the revision shows that reason.
+A page with an approved picture or an approved drawing stays checked and cannot be taken off.
 A drawing makes an approved look only for a page that is still checked.
-A page taken off stays off through later plan visits, and only a new research records the pages the brief names again.
+A page taken off stays off through later plan visits; only a new research records the pages the brief names again.
+An answer to a step's question only takes pages off, and it changes nothing else of the plan.
 
 A page may state the answers of its own requests that are right although they are a refusal or empty, with `answers`: each line has the method, the path with its query, and the status, or `empty` for an empty answer below 400.
 

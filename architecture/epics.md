@@ -45,6 +45,7 @@ Every check of an epic (stop, remove, rebase, branch names, implement, code revi
 Every visit of a part sees, read-only, the attachments and images of its epic, the approved pictures among them, and a person never sends them again.
 The part's prompt says where they are, in the place it says where the part's own attachments are ([an agent's visit](an-agent-visit.md)).
 Every part of an epic whose plan names a page's approved picture checks that page, and judges the piece its task builds against the picture; the epic judges the whole page.
+A part leaves out a checked page that no screens name when only the epic's approved picture asks for it, and the epic checks that page.
 An epic draws in its own plan, before it splits, so one look covers all its parts.
 Its approved pictures are attached to the epic.
 A part draws nothing for a page its epic has a picture of.

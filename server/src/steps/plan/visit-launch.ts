@@ -19,8 +19,7 @@ import { looksErrors, type LooksDeps } from './drawings/approved-image';
 import { drawingErrors, drawPictures, latestDrawings, type DrawingRender, type DrawnPicture } from './drawings/draw';
 import { seeRenders } from './drawings/see-renders';
 import { checkedPageLines, drawingPromptLines } from './drawings/prompt-lines';
-import { approvedLooks } from '../shared/screens/approved-looks';
-import { pageChangeErrors } from '../shared/screens/page-changes';
+import { pageErrors } from '../shared/screens/page-write';
 import { drawingRender, type DrawingDeps } from './drawings/visit-pictures';
 import { planContinue, planFollowUp } from './plan.prompts';
 import { withAddedRepos } from '../follow-up';
@@ -112,17 +111,11 @@ export async function launchPlan(
   let kept: DrawnPicture[] = [];
   const check = async (value: unknown): Promise<string[]> => {
     const read = completePlan(value as Partial<PlanResult>);
-    const changes = read.pageChanges ?? [];
-    const pageLooks =
-      visit.pages.offered && changes.length > 0
-        ? [...visit.looks, ...(await approvedLooks(ctx.opened.run, deps.looks, read.approvedLooks ?? []))]
-        : [];
     const errors = [
       ...planErrors(read, limits, subtask, visit.mechanisms, visit.names, visit.readOnly),
-      ...pageChangeErrors(
+      ...pageErrors(
         visit.pages,
-        changes,
-        pageLooks,
+        read,
         (read.drawings ?? []).map((drawing) => drawing.page),
       ),
       ...exchange.check(ctx.opened.run, read, facts, deps.step),
