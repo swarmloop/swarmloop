@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import { settingsPath } from '../../lib/view-paths';
 
 const LINKS: { label: string; href: Route }[] = [
-  { label: 'Runs', href: '/' },
+  { label: 'Runs', href: '/runs' },
   { label: 'Backlogs', href: '/backlogs' },
   { label: 'Settings', href: settingsPath() },
   { label: 'Connections', href: '/connections' },

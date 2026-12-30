@@ -11,7 +11,6 @@ export { useTakenCommands } from './live/use-taken-commands';
 export {
   LiveBridgeProvider,
   useActiveList,
-  useActiveRuns,
   useBacklogEvents,
   useBacklogLastMessage,
   useLiveActions,
@@ -20,7 +19,7 @@ export {
   useLiveWatch,
 } from './use-live-bridge';
 export { useBacklogFigures } from './use-backlog-figures';
-export { backlogHref, defaultBacklog, runBacklog, useSelectedBacklog } from './use-selected-backlog';
+export { backlogHref, backlogInPath, defaultBacklog, runBacklog, useSelectedBacklog } from './use-selected-backlog';
 export { useOnReconnect } from './live/use-on-reconnect';
 export { SidePanelHost, SidePanelProvider, SidePanelSlot } from './side-panel/side-panel';
 export { usePageHold } from './use-page-hold';

@@ -28,7 +28,8 @@ interface CommandContext {
   setReplay: Dispatch<SetStateAction<string | null>>;
   setPending: Dispatch<SetStateAction<{ prompt: string; phases: PhaseName[] } | null>>;
   memory: MutableRefObject<FlowMemory>;
-  follow: () => void;
+  /** Takes the address a command is given on and returns the move to the run's path for its answer. */
+  followFromHere: () => () => void;
 }
 
 /** A line the run page shows, tagged with the key of the run whose command it is about. */
@@ -49,7 +50,7 @@ export function useRunCommands({
   setReplay,
   setPending,
   memory,
-  follow,
+  followFromHere,
 }: CommandContext): {
   stopRun: () => Promise<void>;
   rebaseRun: () => Promise<void>;
@@ -120,12 +121,13 @@ export function useRunCommands({
     }
     const key = flow.key;
     setCommandError(null);
+    const moveOn = followFromHere();
     return rebaseEndpoint(key).then((answer) => {
       if (isTaken(answer)) {
-        watchTaken(key, 'Rebase', answer, follow);
+        watchTaken(key, 'Rebase', answer, moveOn);
         return;
       }
-      follow();
+      moveOn();
       setFlow((current) =>
         current
           ? {
@@ -146,15 +148,16 @@ export function useRunCommands({
     }
     const run = flow;
     setCommandError(null);
+    const moveOn = followFromHere();
     return replayStep(run.key, step, {
       prompt,
       phases,
       ...(attachments ? { attachments } : {}),
     } satisfies ReplayBody).then((answer) => {
       if (isTaken(answer)) {
-        watchTaken(run.key, 'Replay', answer, follow);
+        watchTaken(run.key, 'Replay', answer, moveOn);
       } else {
-        follow();
+        moveOn();
         memory.current = { ...memory.current, pinnedAt: run.updatedAt };
         setFlow((current) =>
           current
@@ -179,13 +182,14 @@ export function useRunCommands({
     }
     const run = flow;
     setCommandError(null);
+    const moveOn = followFromHere();
     resumeEndpoint(run.key)
       .then((answer) => {
         if (isTaken(answer)) {
-          watchTaken(run.key, 'Resume', answer, follow);
+          watchTaken(run.key, 'Resume', answer, moveOn);
           return;
         }
-        follow();
+        moveOn();
         memory.current = { ...memory.current, pinnedAt: run.updatedAt };
         setFlow((current) =>
           current

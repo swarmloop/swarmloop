@@ -19,6 +19,8 @@ type WorkingRun = OverviewWorking & { backlog?: string };
 
 interface WorkingNowProps {
   runs: WorkingRun[];
+  /** The backlog the Overview shows, which 'see all' opens the active runs of; null for every backlog. */
+  backlog: string | null;
   /** How many tasks are running in all; the number of runs given when left out. */
   count?: number;
   /** The time the elapsed times count to, in ms; the present when left out. */
@@ -111,11 +113,11 @@ function WorkingRow({ run, now }: { run: WorkingRun; now: number }): ReactElemen
 }
 
 /** Every running task as one card of rows, each with its money and its step or subtask bar. */
-export function WorkingNow({ runs, count = runs.length, now = Date.now() }: WorkingNowProps): ReactElement {
+export function WorkingNow({ runs, backlog, count = runs.length, now = Date.now() }: WorkingNowProps): ReactElement {
   return (
     <FigureCard component="section" aria-label="Working now" flush>
       <Box sx={{ px: 2, py: 1.5 }}>
-        <CardLabel component="h2" aside={<SeeAllLink />} count={count}>
+        <CardLabel component="h2" aside={<SeeAllLink backlog={backlog} />} count={count}>
           Working now
         </CardLabel>
       </Box>

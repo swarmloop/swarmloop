@@ -14,6 +14,7 @@ import { EpicGroup } from './epics/epic-group';
 import { isEpicRow } from './epics/epic-tasks';
 import { RunRow } from './rows/run-row';
 import { LeftPanel } from '../../components/ui/panel/left-panel';
+import { runsPath } from '../../lib/view-paths';
 
 /** Moves focus to the previous or next row, task line or fold button in the list. */
 function moveFocus(event: KeyboardEvent<HTMLElement>): void {
@@ -38,12 +39,6 @@ function RowSkeletons(): ReactElement {
       ))}
     </Box>
   );
-}
-
-/** The Runs page on one part, for the selected backlog when there is one. */
-function runsPage(show: 'planned' | 'done', backlog: string | null): Route {
-  const query = new URLSearchParams({ show, ...(backlog === null ? {} : { backlog }) });
-  return `/runs?${query.toString()}` as Route;
 }
 
 /** A link of the footer: the part's word, and its count once it is known. */
@@ -133,8 +128,8 @@ export function RunList({
       newBlockedBy={newBlockedBy}
       footer={
         <>
-          <FooterLink href={runsPage('planned', backlog)} word="Planned" count={planned} />
-          <FooterLink href={runsPage('done', backlog)} word="Done" count={done} />
+          <FooterLink href={runsPath('planned', backlog)} word="Planned" count={planned} />
+          <FooterLink href={runsPath('done', backlog)} word="Done" count={done} />
         </>
       }
     >

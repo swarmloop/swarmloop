@@ -2,25 +2,34 @@
 
 import { type ReactElement, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { backlogPath } from '../../lib/endpoints/backlog-path';
+import { useBacklogFigures, useSelectedBacklog } from '../shell';
 import { NewBacklogDialog } from './new-backlog-dialog';
 import { useBacklogs } from './data/use-backlogs';
 
-/** Opens the first backlog, or offers to make one when there is none. */
+/**
+ * Opens the selected backlog, the one the header shows, or offers to make one when there is none. The page waits for the
+ * figures, and shows their error when they cannot be read.
+ */
 export function BacklogsHome(): ReactElement | null {
   const router = useRouter();
   const { backlogs, loaded } = useBacklogs();
+  const { error } = useBacklogFigures();
+  const { name } = useSelectedBacklog();
   const [creating, setCreating] = useState(false);
-  const first = backlogs[0]?.name;
   useEffect(() => {
-    if (first !== undefined) {
-      router.replace(backlogPath(first));
+    if (name !== null) {
+      router.replace(backlogPath(name));
     }
-  }, [first, router]);
-  if (!loaded || first !== undefined) {
+  }, [name, router]);
+  if (error) {
+    return <Alert severity="error">{error}</Alert>;
+  }
+  if (!loaded || backlogs.length > 0 || name !== null) {
     return null;
   }
   return (

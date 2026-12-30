@@ -25,7 +25,7 @@ function Overview() {
       <TimeBlock time={block.time} />
       <MoneyTiles money={block.money} />
       <SentBack sentBack={block.sentBack} />
-      <WorkingNow runs={scope.working.runs} />
+      <WorkingNow runs={scope.working.runs} backlog={scope.backlog} />
     </>
   );
 }
@@ -45,13 +45,16 @@ describe('the Overview links', () => {
     render(
       <>
         <Links backlog="swarmloop" />
-        <SeeAllLink />
+        <SeeAllLink backlog="swarmloop" />
       </>,
     );
     expect(screen.getByRole('link', { name: 'Backlog' })).toHaveAttribute('href', '/backlogs/swarmloop');
     expect(screen.getByRole('link', { name: 'Planner chat' })).toHaveAttribute('href', '/?backlog=swarmloop&planner=');
     expect(screen.getByRole('link', { name: 'All statistics' })).toHaveAttribute('href', '/stats');
-    expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute('href', '/?backlog=swarmloop&show=active');
+    expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute(
+      'href',
+      '/runs?show=active&backlog=swarmloop',
+    );
   });
 
   it('send All backlogs to the backlog list and the planner without a name', () => {

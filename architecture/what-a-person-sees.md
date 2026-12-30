@@ -17,6 +17,7 @@ Its screens:
   Picking another backlog on a run's page opens that backlog's Overview, since the run does not belong to it.
   On the Runs page a pick moves the `backlog` filter when one is set, and the filter All leaves the header on the backlog it shows.
   There is no All backlogs scope.
+  A page whose name changes in place reads it from `useSelectedBacklog` and never from the route params.
 - **Overview:** one milestone of the selected backlog at a glance, every figure from the server's `scopes` (one per backlog, in the answer to the viewer's time zone, which the page asks for): a milestone switch (with All milestones, the same blocks summed), the milestone's title and goal as the backlog holds them, three chips (the state: all moving, N waits for you, or blocked by a failing readiness item or a blocked task; the time since the backlog's last merge; its repositories' main), one milestone progress card (a status line with Pause, Resume, Start or Accept, a ring of merged, running and the rest, merged of total, running, money so far, time left and the merge mode), its time, its money in three tiles, what was sent back before main by source, Working now (every running task as the task row, newest first, and how many run in all) and the links.
   Live, the server sends an `overview` event for each viewer's own time zone, only when what it would answer changes, for as long as the page is open (leaving it ends the watch).
   It answers a watched query when a change touches its figures, a merge, an estimate or a backlog, and sends only the parts that differ; no timer answers it again.
@@ -35,7 +36,11 @@ Its screens:
   It shows on every page but the Backlogs pages, the Runs page included, and is 360 px wide.
   Its active rows and counts come from the parts of its own watched view, the plain active part with no text, no filter and no cursor, which holds every active run of every backlog with its backlog; the view the Runs page holds never narrows it, and a panel that narrows it to one backlog does so over the rows it holds, with no read.
   Picking a run opens it without scrolling the list or the page, and the page keeps its height while the picked run loads.
-  When the open run finishes (done, failed, stopped or ready to merge) while it is open, the page opens the top run of the Active part as a click would; with no other active run it stays, and a run opened after it had finished never hands over;
+  A run that is done or waits only on its merge, while it is open, moves the page to the first run of the left list without it.
+  With no such run, the Overview of the run's backlog opens.
+  A failed or stopped run stays open.
+  The Overview never moves on by itself when a run starts later.
+  A run opened after it had finished never hands over.
   A failed or held run is not a run that needs you; its status reads as held by its planner, "with its planner".
 - **Runs page:** `/runs` holds every run, and `Runs` in the top bar opens it and is marked there and on a run's page; the logo opens the Overview.
   Its title is followed by the parts as pills with the server's counts (`Active`, `Needs you`, `Planned`, `Done`, `All`), a search over title, key and task, and three filters: `Backlog`, `Outcome` and `Ended`.

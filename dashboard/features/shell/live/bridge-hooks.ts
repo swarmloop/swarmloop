@@ -125,11 +125,6 @@ export function useBacklogLastMessage(name: string): string | null {
   return useLiveBridge((snapshot) => snapshot.lastMessageAt[name] ?? null);
 }
 
-/** The rows of the active part, kept live whatever view the run list shows. */
-export function useActiveRuns(): RunSummary[] {
-  return useLiveBridge((snapshot) => snapshot.activeRuns);
-}
-
 /** The active runs with their counts, kept live whatever view the run list shows; `loaded` is false until the first of them arrives. */
 export function useActiveList(): { runs: RunSummary[]; counts: PartCounts; loaded: boolean } {
   const runs = useLiveBridge((snapshot) => snapshot.activeRuns);

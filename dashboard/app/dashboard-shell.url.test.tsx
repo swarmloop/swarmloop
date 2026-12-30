@@ -116,7 +116,7 @@ describe('The shell around the backlog page, with several view states in one URL
   it('opens the tab and the milestone from the URL and writes both back, through Back as well', async () => {
     const user = userEvent.setup({ delay: null });
     window.history.pushState(null, '', url);
-    renderShell(<BacklogScreen name="b" />);
+    renderShell(<BacklogScreen />);
     await shown('Reports');
 
     await user.click(screen.getByRole('tab', { name: /^Tasks/, hidden: true }));
@@ -140,14 +140,14 @@ describe('The shell around the backlog page, with several view states in one URL
 
   it('shows the same states with the current data after a refresh', async () => {
     window.history.pushState(null, '', url);
-    const unmount = renderShell(<BacklogScreen name="b" />);
+    const unmount = renderShell(<BacklogScreen />);
     await shown('Reports');
     unmount();
 
     const figures = backlogFiguresFor(['b']);
     figures.backlogs[0].scope.milestones[2].title = 'Reports renamed';
     vi.mocked(getBacklogFigures).mockResolvedValue(figures);
-    renderShell(<BacklogScreen name="b" />);
+    renderShell(<BacklogScreen />);
 
     await shown('Reports renamed');
     expect(screen.queryByRole('heading', { name: 'Reports', hidden: true })).not.toBeInTheDocument();

@@ -133,9 +133,10 @@ describe('useSelectedBacklog', () => {
   });
 
   it('pushes the backlog path on a backlog page', async () => {
-    const result = await selected('/backlogs/swarmloop');
+    const result = await selected('/backlogs/swarmloop', 'milestone=4');
     result.current.select('billing');
     expect(window.location.pathname).toBe('/backlogs/billing');
+    expect(window.location.search).toBe('');
   });
 
   it('writes the `in` word and clears the milestone elsewhere', async () => {

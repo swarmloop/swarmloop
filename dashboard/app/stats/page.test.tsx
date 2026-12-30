@@ -180,7 +180,7 @@ describe('the foot of the Stats page', () => {
     const links = ['Runs', 'Backlogs', 'Settings', 'Connections'].map((name) =>
       footer.getByRole('link', { name }).getAttribute('href'),
     );
-    expect(links).toEqual(['/', '/backlogs', '/settings', '/connections']);
+    expect(links).toEqual(['/runs', '/backlogs', '/settings', '/connections']);
     expect(footer.queryByRole('link', { name: 'Stats' })).not.toBeInTheDocument();
   });
 });
