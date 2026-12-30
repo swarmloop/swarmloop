@@ -146,7 +146,7 @@ const ci = (): string =>
     'swing',
     3.6,
     '160px 20px',
-    `<path d="M50 62L106 76M270 62L214 76" stroke="var(--robot-wood)" stroke-width="2.500"/><g transform="translate(190 85) rotate(-86)"><g transform="scale(1)">${body}</g></g><g transform="translate(128 120) rotate(-16)">${head('shut')}</g><path d="M96 74q64 40 128 0q-14 27 -64 27t-64 -27z" fill="var(--robot-gold)"/><path d="M118 85l5 10M148 93l2 8M180 92l-2 8M203 85l-5 9" stroke="var(--robot-coral)" stroke-width="6"/>${arm('M160 70L168 50')}${cup(169, 41)}<path d="M170 34l5 -13" stroke="var(--robot-coral)" stroke-width="2.500" stroke-linecap="round"/>${bug(205, 79, 0.7, '', -1)}`,
+    `<path d="M50 62L97 74M270 62L223 74" stroke="var(--robot-wood)" stroke-width="2.500"/><g transform="translate(190 85) rotate(-86)"><g transform="scale(1)">${body}</g></g><g transform="translate(185.8 104.1) rotate(-56)">${head('shut')}</g><path d="M96 74q64 40 128 0q-14 27 -64 27t-64 -27z" fill="var(--robot-gold)"/><path d="M118 85l5 10M148 93l2 8M180 92l-2 8M203 85l-5 9" stroke="var(--robot-coral)" stroke-width="6"/>${arm('M172 74L177 50')}${cup(178, 41)}<path d="M179 34l5 -13" stroke="var(--robot-coral)" stroke-width="2.500" stroke-linecap="round"/>${bug(205, 79, 0.7, '', -1)}`,
   ) +
   Z(140, 38);
 
