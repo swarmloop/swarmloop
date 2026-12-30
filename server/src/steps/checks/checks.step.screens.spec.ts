@@ -6,6 +6,7 @@ import { attachmentsDir, checkFilesDir, imagesDir } from '../../history/files/ru
 import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed } from '../../environment/project/environments';
 import { changeFingerprint } from '../../git/change-fingerprint';
+import { captureTree } from '../../git/worktree-tree';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { readLoopDetail } from '../../history/visits/loop-detail';
@@ -108,6 +109,64 @@ describe('checks step', () => {
         await app.get(PipelineService).step('checks', 'PROJ-215');
         expect(capture).toHaveBeenCalledTimes(1);
         expect(capture.mock.calls[0]?.[0]).toMatchObject({ pages: ['run'] });
+      } finally {
+        await app.close();
+      }
+    });
+
+    /** The tree the checks captured for the repository at `tree`, as `environments.check` hands it out. */
+    async function capturedAs(tree: string): Promise<Record<string, string>> {
+      return { [tree]: (await captureTree(tree))!.tree };
+    }
+
+    it('captures the uncommitted edit of the screens, as the tree under test has it', async () => {
+      const { app, capture, tree } = await screensRun('PROJ-240', 'src/overview/page.ts');
+      try {
+        writeFileSync(
+          join(tree, '.swarmloop.json'),
+          JSON.stringify({ ...manifest, screens: { ...manifest.screens, serve: 'npm run dev' } }),
+        );
+        await app.get(PipelineService).step('checks', 'PROJ-240');
+        expect(capture.mock.calls[0]?.[0]?.environment.screens?.serve).toBe('npm run dev');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('fails before any capture when a checked page is taken out of screens.pages, with the two ways on', async () => {
+      const { app, runs, check, capture, tree } = await screensRun('PROJ-241', 'src/overview/page.ts');
+      try {
+        writeFileSync(
+          join(tree, '.swarmloop.json'),
+          JSON.stringify({ ...manifest, screens: { ...manifest.screens, pages: [manifest.screens.pages[1]] } }),
+        );
+        check.mockResolvedValue({ passed: 1, total: 1, flaky: [], trees: await capturedAs(tree) });
+        await app.get(PipelineService).step('checks', 'PROJ-241');
+        expect(capture).not.toHaveBeenCalled();
+        const run = (await runs.findRun('PROJ-241'))!;
+        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
+        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-241', 'issues')) ?? '[]');
+        expect(issues[0].body).toContain('the checked pages overview are not named in screens.pages');
+        expect(issues[0].body).toContain('(read from billing-api: the tree as it is (');
+        expect(issues[0].body).toContain('Put them back in screens.pages, or have the plan take them off');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('fails before any capture when the screens block is removed while a checked page is named', async () => {
+      const { app, runs, check, capture, tree } = await screensRun('PROJ-242', 'src/overview/page.ts');
+      try {
+        writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify({ version: 1, image: 'node:22' }));
+        check.mockResolvedValue({ passed: 1, total: 1, flaky: [], trees: await capturedAs(tree) });
+        await app.get(PipelineService).step('checks', 'PROJ-242');
+        expect(capture).not.toHaveBeenCalled();
+        const run = (await runs.findRun('PROJ-242'))!;
+        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
+        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-242', 'issues')) ?? '[]');
+        expect(issues[0].body).toContain('the checked pages overview are not named in screens.pages');
+        expect(issues[0].body).toContain('(read from billing-api: the tree as it is (');
+        expect(issues[0].body).toContain('Put them back in screens.pages, or have the plan take them off');
       } finally {
         await app.close();
       }

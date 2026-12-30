@@ -157,6 +157,7 @@ describe('the render lines of the implement prompt', () => {
     tree: '/tree',
     environment: { source: '.swarmloop.json', cache: [], checks: [] },
     pages: ['overview', 'backlog'],
+    names: ['overview', 'backlog'],
     looks: [],
   };
 
