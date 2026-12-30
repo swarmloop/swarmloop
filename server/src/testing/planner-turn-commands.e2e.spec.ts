@@ -56,7 +56,6 @@ const STANDING = [
 ];
 const standing = [
   { id: 'item-1', text: 'the api', owner: 'a' },
-  { id: 'item-2', text: 'gap-1 depends on c: both change src/c.ts', owner: 'gap-1' },
   {
     id: 'item-4',
     text: 'subtask gap-1 at 2026-01-01T00:00:00.000Z: The final requirements review marked R3 partial or missing: task gap-1 delivers them.',

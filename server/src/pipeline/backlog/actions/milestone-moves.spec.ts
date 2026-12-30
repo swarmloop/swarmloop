@@ -65,10 +65,7 @@ describe('MilestoneMoves', () => {
       await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
 
       expect(await dependsOf()).toEqual({ two: ['three'], three: [] });
-      expect((await harness.backlogs.decisions(1)).map(({ text }) => text)).toEqual([
-        'three depends on two: both change x.ts',
-        'two depends on three: both change x.ts',
-      ]);
+      expect(await harness.backlogs.decisions(1)).toEqual([]);
     }));
 
   it('relinks the proposed milestones among themselves and leaves the first with no link', () =>

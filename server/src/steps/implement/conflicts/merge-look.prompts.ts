@@ -9,9 +9,7 @@ function lookRules(): string {
   return [
     'A task of this run merged. Look at what landed against the plan.',
     skillSection('plan', 'The look after a merge'),
-    'Tell a started or merged task what it must know in `decision`.',
     'Do not use `waitFor`: the merged task waits for nothing.',
-    'Give `decision` as one short line: what the tasks that started must know, or that nothing changes.',
   ].join('\n');
 }
 

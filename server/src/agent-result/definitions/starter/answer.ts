@@ -40,6 +40,8 @@ export interface StarterAnswerResult extends PartActions {
   /** For a question about a reviewer's finding: whether the finding holds or is ruled out. */
   finding?: 'holds' | 'ruled-out';
   waitFor?: Need[];
+  /** Why added tasks come when there is no decision: their reason in the plan chat, never written to the contract. */
+  reason?: string;
 }
 
 /** A change a turn of the epic's planner made outside the pass, stored until the pass takes it. `key` names the event. */
@@ -95,16 +97,15 @@ export const actionKeys: Record<string, Joi.Schema> = {
 
 /** The schema of the answer. With `escalate` a decision is not needed; without it a decision is always required. */
 function starterSchema(withEscalate: boolean): Joi.ObjectSchema {
-  const decision = (actionKeys.decision as Joi.StringSchema).description(
-    withEscalate
-      ? 'The decision the task follows, written to the contract; leave out only when you escalate'
-      : 'The decision the task follows, written to the contract',
-  );
+  const decision = withEscalate
+    ? Joi.string()
+        .trim()
+        .description('The decision the task follows, written to the contract; leave out only when you escalate')
+        .when('escalate', { is: Joi.exist(), otherwise: Joi.required() })
+    : Joi.string().trim().allow('').default('').description('The decision the task follows, written to the contract');
   return Joi.object({
     ...actionKeys,
-    decision: withEscalate
-      ? decision.when('escalate', { is: Joi.exist(), otherwise: Joi.required() })
-      : decision.required(),
+    decision,
     ...(withEscalate ? { escalate, finding } : {}),
     waitFor: planKeys.needs.description('Tasks the asking task waits for; leave out when none'),
   });

@@ -65,7 +65,6 @@ describe('chainBacklog', () => {
     );
     expect(dependsOf(chained)).toEqual({ later: ['earlier'], earlier: [] });
     expect(chained.touched).toEqual(['later']);
-    expect(chained.decisions).toEqual(['later depends on earlier: both change x.ts']);
   });
 
   it('counts a started task as earlier than a task that has not started, even when its position is later', () => {
@@ -78,7 +77,6 @@ describe('chainBacklog', () => {
       new Map(),
     );
     expect(dependsOf(chained)).toEqual({ waiting: ['running'], running: [] });
-    expect(chained.decisions).toEqual(['waiting depends on running: both change x.ts']);
   });
 
   it('never adds an edge to a started task', () => {
@@ -91,7 +89,6 @@ describe('chainBacklog', () => {
       new Map(),
     );
     expect(chained.touched).toEqual([]);
-    expect(chained.decisions).toEqual([]);
     expect(dependsOf(chained)).toEqual({ a: [], b: [] });
   });
 
@@ -111,7 +108,6 @@ describe('chainBacklog', () => {
       new Map(),
     );
     expect(chained.touched).toEqual([]);
-    expect(chained.decisions).toEqual([]);
     expect(dependsOf(chained)).toEqual({ going: ['fix'], fix: [] });
   });
 
@@ -123,7 +119,6 @@ describe('chainBacklog', () => {
       expect(chained.tasks[0]).toBe(cannotMove);
       expect(dependsOf(chained).later).toEqual([]);
       expect(chained.touched).toEqual([]);
-      expect(chained.decisions).toEqual([]);
     },
   );
 
@@ -137,7 +132,6 @@ describe('chainBacklog', () => {
       new Map(),
     );
     expect(dependsOf(chained)).toEqual({ later: ['earlier'], earlier: [] });
-    expect(chained.decisions).toEqual(['later depends on earlier: both change x.ts']);
   });
 
   it('gives a task that fixes main no chain edge while a started task shares its files', () => {
@@ -151,7 +145,6 @@ describe('chainBacklog', () => {
     );
     expect(dependsOf(chained)).toEqual({ fix: [], running: [] });
     expect(chained.touched).toEqual([]);
-    expect(chained.decisions).toEqual([]);
   });
 
   it('drops the chain edges a task that fixes main had and keeps a dependency a person wrote', () => {
@@ -182,7 +175,6 @@ describe('chainBacklog', () => {
     const chained = chainBacklog([merged, skipped, record('open', 3, { files: ['x.ts'] })], MILESTONES, new Map());
     expect(chained.tasks.slice(0, 2)).toEqual([merged, skipped]);
     expect(dependsOf(chained).open).toEqual([]);
-    expect(chained.decisions).toEqual([]);
   });
 
   it('chains tasks that share a document as it chains any other file', () => {
@@ -194,7 +186,7 @@ describe('chainBacklog', () => {
       MILESTONES,
       new Map(),
     );
-    expect(chained.decisions).toEqual(['b depends on a: both change ARCHITECTURE.md']);
+    expect(dependsOf(chained).b).toEqual(['a']);
   });
 
   it('keeps the depends a task had, requirement refs among them, and appends the added ones', () => {
@@ -216,7 +208,7 @@ describe('chainBacklog', () => {
       MILESTONES,
       new Map(),
     );
-    expect(chained.decisions).toEqual([]);
+    expect(dependsOf(chained)).toEqual({ a: [], b: ['a'], c: ['b'] });
   });
 
   it('puts the active milestone first and the queued chain after it, whatever the numbers and positions', () => {
@@ -270,7 +262,7 @@ describe('chainBacklog', () => {
     expect(dependsOf(chained)).toEqual({ item: ['first'], first: [] });
   });
 
-  it('drops the old chain edge and makes the reverse one after a swap of positions, with one new decision line', () => {
+  it('drops the old chain edge and makes the reverse one after a swap of positions', () => {
     const before = chainBacklog(
       [record('a', 1, { files: ['x.ts'] }), record('b', 2, { files: ['x.ts'] })],
       MILESTONES,
@@ -288,7 +280,6 @@ describe('chainBacklog', () => {
     expect(dependsOf(swapped)).toEqual({ a: ['b'], b: [] });
     expect(swapped.tasks[0]).toMatchObject({ chained: ['b'] });
     expect(swapped.touched.sort()).toEqual(['a', 'b']);
-    expect(swapped.decisions).toEqual(['a depends on b: both change x.ts']);
   });
 
   it('keeps a dependency a person wrote through the remake, and no chain edge joins the tasks it joins', () => {
@@ -300,7 +291,6 @@ describe('chainBacklog', () => {
     expect(dependsOf(chained).b).toEqual(['a']);
     expect(chained.tasks[1].chained ?? []).toEqual([]);
     expect(chained.touched).toEqual([]);
-    expect(chained.decisions).toEqual([]);
   });
 
   it('keeps the chain edge of a started task and adds none to it', () => {
@@ -315,10 +305,9 @@ describe('chainBacklog', () => {
     const chained = chainBacklog([record('first', 1, { files: ['y.ts'] }), running], MILESTONES, new Map());
     expect(chained.tasks[1]).toBe(running);
     expect(chained.touched).toEqual([]);
-    expect(chained.decisions).toEqual([]);
   });
 
-  it('gives no touched task and no decision when the backlog is chained again', () => {
+  it('gives no touched task when the backlog is chained again', () => {
     const once = chainBacklog(
       [record('a', 1, { files: ['x.ts'] }), record('b', 2, { files: ['x.ts'] })],
       MILESTONES,
@@ -326,7 +315,6 @@ describe('chainBacklog', () => {
     );
     const again = chainBacklog(once.tasks, MILESTONES, new Map());
     expect(again.touched).toEqual([]);
-    expect(again.decisions).toEqual([]);
     expect(dependsOf(again)).toEqual(dependsOf(once));
   });
 
@@ -338,7 +326,6 @@ describe('chainBacklog', () => {
     );
     expect(dependsOf(chained).b).toEqual(['a']);
     expect(chained.touched).toEqual(['b']);
-    expect(chained.decisions).toEqual(['b depends on a: both change x.ts']);
   });
 
   it('drops the chain edge to a task that is settled since', () => {
@@ -352,7 +339,6 @@ describe('chainBacklog', () => {
     );
     expect(dependsOf(chained).b).toEqual([]);
     expect(chained.touched).toEqual(['b']);
-    expect(chained.decisions).toEqual([]);
   });
 
   it('chains a folder entry with a file under it', () => {
@@ -362,7 +348,6 @@ describe('chainBacklog', () => {
       new Map(),
     );
     expect(dependsOf(chained).b).toEqual(['a']);
-    expect(chained.decisions).toEqual(['b depends on a: both change server/src/api/x.ts']);
   });
 
   describe('with a docs list', () => {
@@ -378,7 +363,6 @@ describe('chainBacklog', () => {
         DOCS,
       );
       expect(dependsOf(chained)).toEqual({ a: [], b: [] });
-      expect(chained.decisions).toEqual([]);
       expect(chained.tasks.map((task) => task.files)).toEqual([
         ['architecture/backlog.md'],
         ['architecture/backlog.md'],
@@ -389,7 +373,6 @@ describe('chainBacklog', () => {
       const files = ['architecture/backlog.md', 'x.ts'];
       const chained = chainBacklog([record('a', 1, { files }), record('b', 2, { files })], MILESTONES, DOCS);
       expect(dependsOf(chained).b).toEqual(['a']);
-      expect(chained.decisions).toEqual(['b depends on a: both change x.ts']);
     });
 
     it('ties them as before when the docs list is empty', () => {
@@ -432,7 +415,6 @@ describe('chainBacklog', () => {
         DOCS_BY_REPO,
       );
       expect(dependsOf(chained)).toEqual({ a: [], b: [] });
-      expect(chained.decisions).toEqual([]);
     });
 
     it('ties tasks that share a file of one repository, folders included, and names the narrower entry', () => {
@@ -445,7 +427,6 @@ describe('chainBacklog', () => {
         DOCS_BY_REPO,
       );
       expect(dependsOf(chained).b).toEqual(['a']);
-      expect(chained.decisions).toEqual(['b depends on a: both change server/src/agent/x.ts']);
     });
 
     it('ties a task of both repositories against a task of each with a named and an unnamed entry', () => {
@@ -459,10 +440,8 @@ describe('chainBacklog', () => {
         DOCS_BY_REPO,
       );
       expect(dependsOf(chained)).toEqual({ both: [], 'web-only': ['both'], 'api-only': ['both'] });
-      expect(chained.decisions).toEqual([
-        'web-only depends on both: both change README.md',
-        'api-only depends on both: both change README.md',
-      ]);
+      expect(dependsOf(chained)['web-only']).toEqual(['both']);
+      expect(dependsOf(chained)['api-only']).toEqual(['both']);
     });
 
     it('ties a doc file of one repository that is no doc in the other', () => {

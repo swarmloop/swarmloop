@@ -113,9 +113,21 @@ describe('replyAnswer', () => {
     expect(replyAnswer({ reply: 'Done.', decision: ' Dates are UTC. ' })).toMatchObject({ decision: 'Dates are UTC.' });
   });
 
-  it('takes the reply text as the decision of actions given without one', () => {
+  it('keeps the reply text as the reason of actions given without a decision, never as the decision', () => {
     const answer = replyAnswer({ reply: ' Done. ', dropTask: [{ id: 'b', reason: 'Needless' }] });
 
-    expect(answer).toMatchObject({ decision: 'Done.', dropTask: [{ id: 'b' }] });
+    expect(answer).toMatchObject({ decision: '', reason: 'Done.', dropTask: [{ id: 'b' }] });
+  });
+
+  it('writes no contract line for a reply that adds a task with no decision, and the task keeps the reply as its reason', () => {
+    const answer = replyAnswer({ reply: 'Done.', addTask: [added('b')] })!;
+
+    const folded = withPending(state, [change('m1', answer)], [], AT);
+
+    expect(folded.taken[0].applied.errors).toEqual([]);
+    expect(folded.state.contract).toBe(state.contract);
+    expect(folded.taken[0].applied.changes).toEqual([
+      expect.objectContaining({ taskId: 'b', reason: 'A person asked (m1): Done.' }),
+    ]);
   });
 });

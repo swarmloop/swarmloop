@@ -96,7 +96,7 @@ export class MilestoneMoves {
           withIds(milestones),
         );
       }
-      await this.moves.rechain(writers, backlog, who, { tasks, milestones: linked });
+      await this.moves.rechain(writers, backlog, { tasks, milestones: linked });
       await this.support.record(writers, backlog.id as number, who, 'move milestone', {
         milestone: `M${number}`,
         after: after === null ? 'first' : `M${after.number}`,
@@ -174,7 +174,7 @@ export class MilestoneMoves {
       const milestone = milestones.find((other) => other.id === move.id) as Milestone;
       await writers.saveMilestone({ ...milestone, status: move.status, queuedAfterId: move.queuedAfterId });
     }
-    await this.moves.rechain(writers, backlog, who, { tasks, milestones: after });
+    await this.moves.rechain(writers, backlog, { tasks, milestones: after });
     await this.support.record(writers, backlog.id as number, who, action, facts);
   }
 

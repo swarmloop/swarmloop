@@ -82,7 +82,7 @@ export class BacklogTaskActions {
       for (const [index, task] of saved.entries()) {
         if (task.depends.length > 0) await writers.saveTask({ ...task, chained: mine[index].chained });
       }
-      await this.moves.writeEdges(writers, backlog, chained, mine, who);
+      await this.moves.writeEdges(writers, chained, mine);
       await this.support.record(writers, backlog.id as number, who, 'add tasks', { tasks: slugs.join(', ') }, context);
     });
     return outcome(this.queries, change, context);
@@ -135,7 +135,7 @@ export class BacklogTaskActions {
       await writers.saveTask({ ...mine[0], attachments });
       after.push(() => this.attachments.dropRemoved(task, attachments));
       await this.moves.saveMoved(writers, chained, moved, rest);
-      await this.moves.writeEdges(writers, backlog, chained, [...mine, ...moved], who);
+      await this.moves.writeEdges(writers, chained, [...mine, ...moved]);
       const facts: Record<string, string> = { task: slug };
       if (changed.description !== task.description) {
         facts.before = task.description;

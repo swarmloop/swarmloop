@@ -52,16 +52,14 @@ describe('EpicFiles', () => {
 
       expect((await h.task(id, 'epic')).files).toEqual(['brief.md', 'server/src/db/run.ts', 'two.ts']);
       expect((await h.task(id, 'other')).depends).toEqual(['epic']);
-      expect((await h.backlogs.decisions(id)).map(({ text }) => text)).toEqual([
-        'other depends on epic: both change server/src/db/run.ts',
-      ]);
+      expect(await h.backlogs.decisions(id)).toEqual([]);
       expect((await h.task(id, 'epic')).revision).toBe(0);
       expect((await h.task(id, 'other')).revision).toBe(0);
 
       await h.epicFiles.run(backlogs);
 
       expect((await h.task(id, 'epic')).revision).toBe(0);
-      expect(await h.backlogs.decisions(id)).toHaveLength(1);
+      expect(await h.backlogs.decisions(id)).toEqual([]);
     }));
 
   it('adds no part file that the task already names with its repository', () =>
