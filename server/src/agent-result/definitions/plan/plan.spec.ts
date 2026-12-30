@@ -360,6 +360,60 @@ describe('an answer read through the result a run was asked for', () => {
   });
 });
 
+describe('page changes of a plan', () => {
+  const PAGE = { page: 'backlogs', action: 'remove', reason: 'the screens no longer name it' };
+  // A run that is not a stored result asks for `change`, so each refusal below is for the page change alone.
+  const GIVEN = { ...PLAN, change: CHANGE };
+  const asked = planFor({ split: false, subtask: false, pageChanges: true });
+
+  it('lists pageChanges in the plan prompt only when the run may change its pages, not with screens alone', () => {
+    expect(resultPrompt(asked)).toContain('- pageChanges[].page (string, required)');
+    expect(resultPrompt(asked)).toContain('- pageChanges[].reason (string, required)');
+    expect(resultPrompt(planFor({ split: false, subtask: false, screens: true }))).not.toContain('pageChanges');
+  });
+
+  it('lists pageChanges in the plan-improve prompt only with the flag', () => {
+    expect(resultPrompt(planImproveFor(false, { pageChanges: true }))).toContain('- pageChanges[].action');
+    expect(resultPrompt(planImproveFor(false))).not.toContain('pageChanges');
+  });
+
+  it('reads the page changes of a plan and of a plan-improve, and of the stored results', () => {
+    expect(readResult(asked, block({ ...GIVEN, pageChanges: [PAGE] }))).toMatchObject({
+      ok: true,
+      value: { pageChanges: [PAGE] },
+    });
+    expect(readResult(plan, block({ ...PLAN, pageChanges: [PAGE] }))).toMatchObject({
+      ok: true,
+      value: { pageChanges: [PAGE] },
+    });
+    expect(readResult(planImprove, block({ ...PLAN, pageChanges: [PAGE] }))).toMatchObject({
+      ok: true,
+      value: { pageChanges: [PAGE] },
+    });
+    const improve = readResult(planImproveFor(true, { pageChanges: true }), block({ ...GIVEN, pageChanges: [PAGE] }));
+    expect(improve).toMatchObject({ ok: true, value: { pageChanges: [PAGE] } });
+  });
+
+  it('refuses a page change without a reason, and one that is neither add nor remove', () => {
+    const noReason = { page: 'backlogs', action: 'remove' };
+    expect(readResult(asked, block({ ...GIVEN, pageChanges: [noReason] })).ok).toBe(false);
+    expect(readResult(plan, block({ ...PLAN, pageChanges: [noReason] })).ok).toBe(false);
+    expect(readResult(planImprove, block({ ...PLAN, pageChanges: [noReason] })).ok).toBe(false);
+    expect(readResult(asked, block({ ...GIVEN, pageChanges: [{ ...PAGE, action: 'move' }] })).ok).toBe(false);
+  });
+
+  it('refuses an unknown key in a plan-improve that may split and has no page flag, as before', () => {
+    expect(readResult(planImproveFor(true), block({ ...GIVEN, pageChanges: [PAGE] })).ok).toBe(false);
+    const flagged = readResult(planImproveFor(true, { pageChanges: true }), block({ ...GIVEN, pageChanges: [PAGE] }));
+    expect(flagged.ok).toBe(true);
+  });
+
+  it('leaves completePlan without a default for the page changes', () => {
+    expect(completePlan(PLAN)).not.toHaveProperty('pageChanges');
+    expect(completePlanImprove(PLAN)).not.toHaveProperty('pageChanges');
+  });
+});
+
 describe('subtask answer result', () => {
   it('reads the answer whole, and names a missing one', () => {
     const answer = 'Use the helper:\n- one\n\n1. two';

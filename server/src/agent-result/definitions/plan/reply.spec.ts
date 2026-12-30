@@ -128,6 +128,51 @@ describe('plan reply result', () => {
     expect(readResult(answer, block({ reply: 'It stands.', finding: 'maybe' })).ok).toBe(false);
   });
 
+  describe('page changes', () => {
+    const PAGE = { page: 'backlogs', action: 'add', reason: 'the brief asks for it' };
+
+    it('offers pageChanges with the flag in the plain and the partActions shapes, and reads it', () => {
+      const plain = { split: true, subtask: false, pageChanges: true };
+      expect(fields(plain)).toContain('pageChanges');
+      expect(readResult(planReplyFor(plain), block({ reply: 'Added.', pageChanges: [PAGE] }))).toMatchObject({
+        ok: true,
+        value: { pageChanges: [PAGE] },
+      });
+      const actions: Parameters<typeof planReplyFor>[0] = {
+        split: true,
+        subtask: false,
+        partActions: true,
+        pageChanges: true,
+      };
+      expect(fields(actions)).toEqual(expect.arrayContaining(['pageChanges', 'decision', 'addTask']));
+      expect(fields(actions)).not.toContain('plan');
+    });
+
+    it('refuses a page change without a reason', () => {
+      const asked = planReplyFor({ split: false, subtask: false, pageChanges: true });
+      expect(readResult(asked, block({ reply: 'x', pageChanges: [{ page: 'backlogs', action: 'add' }] })).ok).toBe(
+        false,
+      );
+    });
+
+    it('is absent without the flag, in the plain and the partActions shapes', () => {
+      expect(fields({ split: true, subtask: false })).not.toContain('pageChanges');
+      expect(fields({ split: true, subtask: false, partActions: true })).not.toContain('pageChanges');
+    });
+
+    it('is absent with the flag in every answer-only shape and in the held shape', () => {
+      const shapes: Parameters<typeof planReplyFor>[0][] = [
+        { split: true, subtask: false, answerOnly: true, pageChanges: true },
+        { split: false, subtask: false, answerOnly: true, finding: true, pageChanges: true },
+        { split: false, subtask: false, answerOnly: true, acts: true, pageChanges: true },
+        { split: true, subtask: false, answerOnly: true, partActions: true, pageChanges: true },
+        { split: true, subtask: true, held: { part: true }, pageChanges: true },
+        { split: false, subtask: false, held: { part: false }, pageChanges: true },
+      ];
+      for (const shape of shapes) expect(fields(shape)).not.toContain('pageChanges');
+    });
+  });
+
   describe('held', () => {
     const part = planReplyFor({ split: true, subtask: true, held: { part: true } });
     const run = planReplyFor({ split: false, subtask: false, held: { part: false } });
