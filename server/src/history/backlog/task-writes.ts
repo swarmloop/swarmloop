@@ -14,7 +14,8 @@ export interface TaskWriteListener {
   /** `before` is the stored task before the write; null when the task is new. */
   taskSaved(before: BacklogTaskRecord | null, after: BacklogTaskRecord): Promise<void>;
   taskDeleted(task: BacklogTaskRecord): Promise<void>;
-  decisionAdded(record: DecisionRecord): Promise<void>;
+  /** The lines one write ended, oldest first; a new line is heard by nobody. */
+  decisionsEnded(records: DecisionRecord[]): Promise<void>;
 }
 
 type Delivery = (listener: TaskWriteListener) => Promise<void>;
@@ -60,8 +61,8 @@ export class TaskWriteLog {
     this.deliveries.push((listener) => listener.taskDeleted(task));
   }
 
-  decided(record: DecisionRecord): void {
-    this.deliveries.push((listener) => listener.decisionAdded(record));
+  ended(records: DecisionRecord[]): void {
+    this.deliveries.push((listener) => listener.decisionsEnded(records));
   }
 
   /** Tells the listener each write, one after another, in the order they were made. */
@@ -191,7 +192,6 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
     },
     async addDecision(record) {
       const saved = await base.addDecision(record);
-      log.decided(saved);
       const change = await changeOf(manager, log, saved.backlogId);
       change.firstDecisionId ??= saved.id as number;
       return saved;
@@ -199,6 +199,7 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
     async endDecisions(backlogId, which, reason, at) {
       const ended = await base.endDecisions(backlogId, which, reason, at);
       if (ended.length > 0) {
+        log.ended(ended);
         (await changeOf(manager, log, backlogId)).endedDecisionIds.push(...ended.map((line) => line.id as number));
       }
       return ended;

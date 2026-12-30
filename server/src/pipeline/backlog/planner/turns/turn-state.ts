@@ -16,6 +16,7 @@ import { BacklogRepository, type BacklogTaskRecord } from '../../../../history/b
 import type {
   BacklogEventRecord,
   BacklogMessageRecord,
+  DecisionRecord,
   MilestoneRecord,
   RequirementRecord,
 } from '../../../../history/backlog/writers';
@@ -34,14 +35,20 @@ const TURN_MESSAGES = 20;
 /** The name prefix of a drawn picture once its run's plan approved it (see `drawnLookName`). */
 const DRAWN_PREFIX = 'drawn-';
 
-/** How many of the newest decisions a turn's brief shows. */
-const TURN_DECISIONS = 20;
-
+/** A decision line that holds, as the brief shows it: who said it and until when it holds. */
 export interface DecisionState {
   id: number;
   text: string;
+  /** 'the planner' for a line the planner said, else the name the line was recorded with. */
   who: string;
-  at: string;
+  /** The milestone whose acceptance ends the line; null when it holds until it is replaced. */
+  milestone: number | null;
+}
+
+/** A decision line that ended, with the reason it ended for. */
+export interface EndedDecision {
+  id: number;
+  endReason: string | null;
 }
 
 interface RequirementState {
@@ -132,12 +139,10 @@ export interface TurnState {
   planned: MilestoneState[];
   /** The tasks that belong to no milestone. */
   items: TaskState[];
-  /** The newest decisions the brief shows, oldest first. */
+  /** The decisions that hold, oldest first. */
   decisions: DecisionState[];
-  /** How many decisions come before the ones shown. */
-  olderDecisions: number;
-  /** Every decision, newest first, for the file. */
-  allDecisions: DecisionState[];
+  /** The old lines still open: how many, and the newest id of them (null when none). They are named in the brief, not shown. */
+  oldDecisions: { count: number; last: number | null };
   messages: ChatMessage[];
   /** How many messages come before the ones shown. */
   olderMessages: number;
@@ -146,6 +151,15 @@ export interface TurnState {
   /** The state the chat saw at its last turn, as stored, or null. */
   lastSeen: string | null;
   events: TurnEvent[];
+}
+
+function decisionState({ id, text, who, saidBy, milestone }: DecisionRecord): DecisionState {
+  return {
+    id: id as number,
+    text,
+    who: saidBy === 'planner' ? 'the planner' : who,
+    milestone: milestone ?? null,
+  };
 }
 
 function messageState({ id, author, text, createdAt, attachments }: BacklogMessageRecord): ChatMessage {
@@ -170,18 +184,16 @@ export class BacklogTurnState {
     const backlog = await this.backlogs.findBacklog(backlogName);
     if (backlog === null) throw new SwarmloopError(`no backlog ${backlogName}`);
     const id = backlog.id as number;
-    const [milestones, requirements, records, decisions] = await Promise.all([
+    const [milestones, requirements, records, decisions, oldDecisions] = await Promise.all([
       this.backlogs.milestones(id),
       this.backlogs.requirements(id),
       this.backlogs.tasks(id),
       this.backlogs.decisions(id),
+      this.backlogs.oldDecisionCount(id),
     ]);
     const tasks = await this.taskStates(milestones, records);
     const recent = await this.chat.lastMessages(id, TURN_MESSAGES);
     const held = await this.chat.itemsOfTurn(turnKey);
-    const allDecisions = decisions
-      .map(({ id: decisionId, text, who, createdAt }) => ({ id: decisionId as number, text, who, at: createdAt }))
-      .reverse();
     const milestoneState = (milestone: MilestoneRecord): MilestoneState => ({
       number: milestone.number,
       title: milestone.title,
@@ -206,15 +218,20 @@ export class BacklogTurnState {
         .filter((milestone) => milestone.status === 'proposed' || milestone.status === 'queued')
         .map(milestoneState),
       items: tasks.filter((task) => task.milestoneId === null).map((task) => task.state),
-      decisions: allDecisions.slice(0, TURN_DECISIONS).reverse(),
-      olderDecisions: Math.max(0, allDecisions.length - TURN_DECISIONS),
-      allDecisions,
+      decisions: decisions.map(decisionState),
+      oldDecisions,
       messages: recent.messages.map(messageState),
       olderMessages: recent.older,
       messagesOfTurn: held.messages.map(messageState),
       lastSeen: await this.chat.lastSeenState(id),
       events: await this.factsOf(backlog.owner, held.events, turnKey),
     };
+  }
+
+  /** The lines with these ids that ended, with the reason each ended for, oldest first; the caller reads none for an empty list. */
+  async endedDecisions(backlogId: number, ids: number[]): Promise<EndedDecision[]> {
+    const lines = await this.backlogs.decisionsByIds(backlogId, ids);
+    return lines.map(({ id, endReason }) => ({ id: id as number, endReason: endReason ?? null }));
   }
 
   /** The given events of the turn with their facts, read the way the brief reads its events: a run's whole texts land in the turn's folder. */

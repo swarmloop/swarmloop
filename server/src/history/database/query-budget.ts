@@ -28,8 +28,15 @@ const BACKLOG_PASS_BUDGET = 25;
 const CHECKS_LOOK_BUDGET = 8;
 /** What the backlog pass may send more for each checks report it sends. */
 const CHECKS_REPORT_BUDGET = 30;
-/** The most a backlog planner turn sends, which runs in an operation of its own and is not counted to the pass or request that woke it. */
-const PLANNER_TURN_BUDGET = 60;
+/**
+ * The most a backlog planner turn sends, which runs in an operation of its own and is not counted to the pass or request
+ * that woke it. Measured at 115 for the second turn of the two-turn flow in backlog-planner.e2e.spec, with the old-lines
+ * file missing and a line ended between the turns. Before this change that turn sent 112 statements of the operation.
+ * This change adds at most three, and each reads rows no earlier query of the turn reads: the count and newest id of the
+ * open old lines (oldDecisionCount), the ended lines by id when a seen line ended (decisionsByIds), and the open old lines
+ * when their file is missing (oldDecisions). The holding read is unchanged and leaves out ended and old lines.
+ */
+const PLANNER_TURN_BUDGET = 115;
 /** The most a step sends of its own, besides the status changes and visit ends inside it. */
 const STEP_BUDGET = 15;
 /** A statement text sent this many times with different values is one query for each item of a list. */

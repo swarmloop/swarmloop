@@ -49,6 +49,7 @@ import { PlannerRules } from './rules';
 import { PlannerRunPort, type PlannerRunCommand } from './run-port';
 import { eventFactsOf } from './planner-facts.spec-helpers';
 import { BacklogTurnPrompt } from './turns/turn-prompt';
+import { TurnBriefFiles } from './turns/turn-brief-files';
 import { BacklogTurnRunner } from './turns/turn-runner';
 import { RunReasons } from './facts/run-reason';
 import { BacklogTurnState } from './turns/turn-state';
@@ -283,7 +284,7 @@ export async function plannerTurnsHarness(
       const items = await chat.itemsOfTurn(key);
       const own = [...items.messages.map((m) => `message ${m.id}`), ...items.events.map((e) => `event ${e.id}`)];
       const fresh = brief.fixed ?? `${own.map((item) => `${item}: `).join('')}plan ${name} in ${key}`;
-      return { prompt: `changes for ${name} in ${key}`, fresh, seen: `seen by ${key}` };
+      return { prompt: `changes for ${name} in ${key}`, fresh, seen: `seen by ${key}`, oldDecisions: 0 };
     },
     followUp: (...input: Parameters<BacklogTurnPrompt['followUp']>) =>
       new BacklogTurnPrompt(state, config).followUp(...input),
@@ -309,6 +310,7 @@ export async function plannerTurnsHarness(
     new TurnTies(h.backlogs, chat, h.runs),
     takes,
     models.stored,
+    new TurnBriefFiles(h.backlogs, config),
     live,
   );
   const shown: LiveBacklog[] = [];
