@@ -11,6 +11,8 @@ const strings = Joi.array().items(Joi.string().allow(''));
 
 export const taskSlug = Joi.string().min(1);
 export const milestoneNumber = Joi.number().integer().min(1);
+/** The id of a decision as the chat and the planner name it, `#<id>`. */
+export const decisionId = Joi.number().integer().min(1);
 /** The milestone word of a backlog read: a milestone's number, `items` or `all`. */
 export const shownMilestone = Joi.alternatives(milestoneNumber, Joi.string().valid('items', 'all'));
 export const revision = Joi.number().integer().min(0);
@@ -56,7 +58,18 @@ export const repositoryAccessBody = Joi.object({
   readOnly: Joi.boolean().required(),
 }).required();
 
-export const recordDecisionBody = Joi.object({ text: text.required() }).required();
+/** A decision of at most 400 characters: two rules are two decisions. `milestone` holds it until that milestone is accepted. */
+export const recordDecisionBody = Joi.object({
+  text: text.max(400).required(),
+  milestone: milestoneNumber,
+  replaces: Joi.array().items(decisionId),
+}).required();
+
+export const endDecisionBody = Joi.object({
+  decision: decisionId.required(),
+  andOlder: Joi.boolean(),
+  reason: text.required(),
+}).required();
 
 export const closeRequirementBody = Joi.object({ evidence: text.required() }).required();
 

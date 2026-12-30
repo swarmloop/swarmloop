@@ -1,11 +1,11 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import type { BacklogItemsPart } from '../../../contract/backlog/chat';
-import type { MoveMilestoneBody } from '../../../contract/commands/backlog-actions';
-import type { BacklogWriters } from '../../../history/backlog/writers';
-import { BacklogActionSupport, outcome, type Backlog, type Milestone } from './action-support';
-import { BacklogQueries } from '../queries';
-import { checkMilestoneOrder, checkTransition, orderByQueue, queueMilestones } from '../scheduling/rules';
-import { TaskMoves } from './task-moves';
+import type { BacklogItemsPart } from '../../../../contract/backlog/chat';
+import type { MoveMilestoneBody } from '../../../../contract/commands/backlog-actions';
+import type { BacklogWriters } from '../../../../history/backlog/writers';
+import { BacklogActionSupport, outcome, type Backlog, type Milestone } from '../action-support';
+import { BacklogQueries } from '../../queries';
+import { checkMilestoneOrder, checkTransition, orderByQueue, queueMilestones } from '../../scheduling/rules';
+import { TaskMoves } from '../task-moves';
 
 /** The milestones with their ids as numbers, as the queue and order rules read them. */
 function withIds(milestones: Milestone[]) {

@@ -8,6 +8,8 @@ import {
   addTasksBody,
   changeTaskFields,
   closeRequirementBody,
+  decisionId,
+  endDecisionBody,
   milestoneNumber,
   moveItemBody,
   position,
@@ -31,7 +33,7 @@ export interface TurnAnswer {
 }
 
 interface Reasoned {
-  /** One line that says why; an `answerRun`, a `passQuestion` or a `recordDecision` shows it as an info line, and an `answerRun` also records it as a decision. */
+  /** One line that says why; an `answerRun`, a `passQuestion`, a `recordDecision` or an `endDecision` shows it to the person as an info line. A `passQuestion` and an `endDecision` need it. */
   reason?: string;
 }
 
@@ -42,7 +44,14 @@ export type BacklogTurnAction = Reasoned &
     | { action: 'acceptMilestone'; milestone: number }
     | { action: 'deleteMilestone'; milestone: number }
     | { action: 'addRequirements'; milestone: number; texts: string[] }
-    | { action: 'recordDecision'; text: string }
+    | {
+        action: 'recordDecision';
+        text: string;
+        milestone?: number;
+        replaces?: number[];
+        personMessage?: number;
+      }
+    | { action: 'endDecision'; decision: number; andOlder?: boolean }
     | { action: 'addTasks'; tasks: AddTaskBody[] }
     | ({ action: 'changeTask'; task: string; revision: number } & Omit<ChangeTaskBody, 'expectedRevision'>)
     | { action: 'deleteTask'; task: string; revision: number }
@@ -106,7 +115,8 @@ const ACTIONS: Record<BacklogTurnAction['action'], Joi.ObjectSchema> = {
   acceptMilestone: onBacklog({ milestone: milestoneNumber.required() }),
   deleteMilestone: onBacklog({ milestone: milestoneNumber.required() }),
   addRequirements: onBacklog({ milestone: milestoneNumber.required() }, addRequirementsBody),
-  recordDecision: onBacklog({}, recordDecisionBody),
+  recordDecision: onBacklog({ personMessage }, recordDecisionBody),
+  endDecision: Joi.object({ decision: decisionId.required(), andOlder: Joi.boolean(), reason: reason.required() }),
   addTasks: onBacklog({ tasks: addTasksBody.required() }),
   changeTask: onBacklog({ task: taskSlug.required(), revision: revision.required(), ...changeTaskFields }),
   deleteTask: onBacklog({ task: taskSlug.required(), revision: revision.required() }),
@@ -176,7 +186,7 @@ const action = requiredBy(
       .required()
       .description('The action to take; the fields it needs are listed under it'),
     reason: text(
-      'One line that says why. For answerRun, passQuestion and recordDecision it is shown to the person as an info line; for answerRun it is also kept as a decision. passQuestion needs it',
+      'One line that says why. For answerRun, passQuestion, recordDecision and endDecision it is shown to the person as an info line. passQuestion and endDecision need it',
     ),
     title: changeTaskFields.title.description('The title'),
     description: changeTaskFields.description.description('The brief of the task'),
@@ -187,7 +197,7 @@ const action = requiredBy(
     proof: optionalOf(addTaskBody, 'proof', DESCRIPTIONS.proof),
     attachments: optionalOf(addTaskBody, 'attachments', DESCRIPTIONS.attachments),
     milestone: milestoneNumber.description(
-      'The number of the milestone; acceptMilestone, deleteMilestone: the milestone to accept, or to delete with its requirements and its tasks. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
+      'The number of the milestone; acceptMilestone, deleteMilestone: the milestone to accept, or to delete with its requirements and its tasks. recordDecision: the milestone whose acceptance ends the decision, when it holds only until then. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
     ),
     goal: optionalOf(proposeMilestoneBody, 'goal', 'proposeMilestone: the goal of the milestone'),
     texts: optionalOf(addRequirementsBody, 'texts', 'addRequirements: one requirement per entry'),
@@ -221,7 +231,22 @@ const action = requiredBy(
       'changeTask: the 0-based place the task takes among the tasks of its group (its milestone, or the items with none) as your brief lists them; a task never goes above a task it depends on, nor below one that depends on it',
     ),
     id: requirementRef.description('addItem: the item id; closeRequirement: the requirement, like M1.R2'),
-    text: optionalOf(recordDecisionBody, 'text', 'recordDecision: the decision'),
+    text: optionalOf(
+      recordDecisionBody,
+      'text',
+      'recordDecision: one rule of at most 400 characters; two rules are two decisions',
+    ),
+    replaces: optionalOf(
+      recordDecisionBody,
+      'replaces',
+      'recordDecision: the ids (#n) of the decisions this one takes the place of; they end at once',
+    ),
+    decision: decisionId.description('endDecision: the id (#n) of the decision to end'),
+    andOlder: optionalOf(
+      endDecisionBody,
+      'andOlder',
+      'endDecision: true ends the open old lines up to this decision, and works on an old line only',
+    ),
     evidence: optionalOf(closeRequirementBody, 'evidence', 'closeRequirement: what shows the requirement is met'),
     run: runKey.description(
       "answerRun, passQuestion, planChat, resume, replay, rebase, skipTask, stop: the run by its key; a task's run or any run below it, such as a part of an epic",
@@ -236,7 +261,7 @@ const action = requiredBy(
       "answerRun: who decided the answer: 'planner' for your own decision, 'person' for the person's words relayed as they wrote them",
     ),
     personMessage: personMessage.description(
-      "answerRun, a relay: the id (#n) of the person's message of this turn that holds the words; the server refuses a relay that names none",
+      "answerRun or recordDecision, only when the words are the person's: the id (#n) of the person's message of this turn that holds them; the server refuses one that names none. Leave it out for your own words",
     ),
     message: message.description('planChat: the message for the planner of the run'),
     step: step.description('replay: replay a run from a step with an instruction; the step to start from'),

@@ -8,6 +8,7 @@ import type {
   ChangeTaskBody,
   CloseRequirementBody,
   CreateBacklogBody,
+  EndDecisionBody,
   MoveItemBody,
   MoveMilestoneBody,
   ProposeMilestoneBody,
@@ -26,6 +27,7 @@ import {
   changeTaskFields,
   closeRequirementBody,
   createBacklogBody,
+  endDecisionBody,
   moveItemBody,
   milestoneNumber,
   moveMilestoneBody,
@@ -44,7 +46,8 @@ const move: MoveMilestoneBody = { after: 2 };
 const requirements: AddRequirementsBody = { texts: ['one'] };
 const repository: AddRepositoryBody = { repository: 'a', readOnly: true };
 const access: RepositoryAccessBody = { repository: 'a', readOnly: false };
-const decision: RecordDecisionBody = { text: 'why' };
+const decision: RecordDecisionBody = { text: 'why', milestone: 1, replaces: [2] };
+const endDecision: EndDecisionBody = { decision: 1, andOlder: true, reason: 'superseded' };
 const close: CloseRequirementBody = { evidence: 'spec' };
 const task: Required<AddTaskBody> = {
   id: 'a',
@@ -104,6 +107,7 @@ const cases: Case[] = [
   { name: 'addRepositoryBody', schema: addRepositoryBody, full: repository, required: 'repository' },
   { name: 'repositoryAccessBody', schema: repositoryAccessBody, full: access, required: 'repository' },
   { name: 'recordDecisionBody', schema: recordDecisionBody, full: decision, required: 'text' },
+  { name: 'endDecisionBody', schema: endDecisionBody, full: endDecision, required: 'decision' },
   { name: 'closeRequirementBody', schema: closeRequirementBody, full: close, required: 'evidence' },
   { name: 'addTaskBody', schema: addTaskBody, full: task, required: 'title', array: 'proof', item: true },
   { name: 'changeTaskBody', schema: changeTaskBody, full: change, array: 'proof' },
@@ -166,6 +170,16 @@ describe('backlog input rules', () => {
 
   it('refuses a blank text', () => {
     expect(refusal(recordDecisionBody, { text: '  ' })).toBe('"text" is not allowed to be empty');
+  });
+
+  it('accepts a decision of 400 characters and refuses one of 401, and refuses a replaced id that is not positive', () => {
+    expect(checkInput(recordDecisionBody, { text: 'x'.repeat(400) })).toEqual({ text: 'x'.repeat(400) });
+    expect(refusal(recordDecisionBody, { text: 'x'.repeat(401) })).toBe(
+      '"text" length must be less than or equal to 400 characters long',
+    );
+    expect(refusal(recordDecisionBody, { text: 'x', replaces: [0] })).toBe(
+      '"replaces[0]" must be greater than or equal to 1',
+    );
   });
 
   it('refuses an absent list of tasks', () => {

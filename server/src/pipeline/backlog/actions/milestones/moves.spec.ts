@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { actionsHarness } from '../main/backlog.spec-helpers';
+import { actionsHarness } from '../../main/backlog.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof actionsHarness>>;
 
