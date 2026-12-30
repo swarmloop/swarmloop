@@ -196,6 +196,13 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
       change.firstDecisionId ??= saved.id as number;
       return saved;
     },
+    async endDecisions(backlogId, which, reason, at) {
+      const ended = await base.endDecisions(backlogId, which, reason, at);
+      if (ended.length > 0) {
+        (await changeOf(manager, log, backlogId)).endedDecisionIds.push(...ended.map((line) => line.id as number));
+      }
+      return ended;
+    },
     async recordEvent(backlogId, key, kind, facts) {
       const written = await base.recordEvent(backlogId, key, kind, facts);
       if (written) (await changeOf(manager, log, backlogId)).events += 1;

@@ -87,6 +87,7 @@ describe('BacklogRepository', () => {
           mergeMode: false,
           milestones: [],
           firstDecisionId: null,
+          endedDecisionIds: [],
           requirements: false,
           events: 0,
           descriptions: [],
@@ -150,10 +151,23 @@ describe('BacklogRepository', () => {
             removedTasks: [],
             milestones: [2],
             firstDecisionId: decided[0].id,
+            endedDecisionIds: [],
             requirements: true,
             events: 1,
           },
         ]);
+      }));
+
+    it('reports the ids of the decisions a write ended in its change', () =>
+      withBacklogs(async (backlogs, db) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const { backlogChanges } = heardBy(db);
+        const line = await backlogs.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW });
+
+        const ended = await backlogs.endDecisions(id, { ids: [line.id as number] }, 'replaced', NOW);
+
+        expect(ended.map((record) => record.id)).toEqual([line.id]);
+        expect(backlogChanges.at(-1)).toMatchObject({ endedDecisionIds: [line.id] });
       }));
 
     it('reports a merge mode change, and not a pause, with the milestone a task moved from', () =>

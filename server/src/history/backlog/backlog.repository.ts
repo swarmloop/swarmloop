@@ -15,6 +15,8 @@ import { BacklogEntity } from './backlog.entities';
 import { purgeBacklog } from './rows/purge';
 import * as reads from './record-reads';
 import type { LastMerge, LatestMainEvent, MilestoneOfBacklog, TaskOwner } from './record-reads';
+import * as decisionReads from './rows/decisions';
+import type { DecisionSelection } from './rows/decisions';
 import {
   freeKey,
   toBacklog,
@@ -284,17 +286,32 @@ export class BacklogRepository implements BacklogWriters {
   }
 
   decisions(backlogId: number): Promise<DecisionRecord[]> {
-    return reads.decisions(this.dataSource.manager, backlogId);
+    return decisionReads.decisions(this.dataSource.manager, backlogId);
   }
 
   /** The decisions from the one with this id on, oldest first. */
   decisionTail(backlogId: number, firstDecisionId: number): Promise<DecisionRecord[]> {
-    return reads.decisionTail(this.dataSource.manager, backlogId, firstDecisionId);
+    return decisionReads.decisionTail(this.dataSource.manager, backlogId, firstDecisionId);
   }
 
-  /** The id of the newest decision of a backlog; null when it has none. */
+  /** The id of the newest decision of a backlog, of any line; null when it has none. */
   lastDecisionId(backlogId: number): Promise<number | null> {
-    return reads.lastDecisionId(this.dataSource.manager, backlogId);
+    return decisionReads.lastDecisionId(this.dataSource.manager, backlogId);
+  }
+
+  /** The lines with these ids, ended ones included, oldest first. */
+  decisionsByIds(backlogId: number, ids: number[]): Promise<DecisionRecord[]> {
+    return decisionReads.decisionsByIds(this.dataSource.manager, backlogId, ids);
+  }
+
+  /** How many old lines of a backlog are still open, and the newest of them. */
+  oldDecisionCount(backlogId: number): Promise<{ count: number; last: number | null }> {
+    return decisionReads.oldDecisionCount(this.dataSource.manager, backlogId);
+  }
+
+  /** The old lines of a backlog that are still open, oldest first. */
+  oldDecisions(backlogId: number): Promise<DecisionRecord[]> {
+    return decisionReads.oldDecisions(this.dataSource.manager, backlogId);
   }
 
   /** The newest events first. */
@@ -356,6 +373,11 @@ export class BacklogRepository implements BacklogWriters {
 
   addDecision(record: DecisionRecord): Promise<DecisionRecord> {
     return this.transaction((writers) => writers.addDecision(record));
+  }
+
+  /** Ends the open lines `which` selects, in one transaction; gives the lines it ended, oldest first. */
+  endDecisions(backlogId: number, which: DecisionSelection, reason: string, at: string): Promise<DecisionRecord[]> {
+    return this.transaction((writers) => writers.endDecisions(backlogId, which, reason, at));
   }
 
   deleteTask(id: number): Promise<void> {
