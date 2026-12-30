@@ -11,8 +11,8 @@ import { withAddedRepos } from '../follow-up';
 import { skillInstructionsFor, type DesignRules } from '../shared/git-work/project-rules';
 import { skillMessage } from '../shared/prompts/skill-prompt';
 import { appendMechanisms } from '../shared/visits/handoff';
-import { answerFollowUp, type readAnswers } from './asking/question';
-import { implementFollowUp, resultTextFor } from './implement.prompts';
+import { answerSection, type readAnswers } from './asking/question';
+import { implementFollowUp, type resultTextFor } from './implement.prompts';
 import type { RenderOffer } from './screen-renders';
 
 export type Ask = Parameters<typeof resultTextFor>[0];
@@ -95,10 +95,9 @@ export async function visitPrompt(
   const added = await deps.reread(ARTIFACTS.addedRepos);
   const continued = await resumableChat(deps.agentSteps, root(deps.config), start.key, 'implement', start.runtime);
   const received = receivedOf(continued);
+  const answered = answers.length > 0 ? [answerSection(answers)] : [];
   const followUp = appendMechanisms(
-    answers.length > 0
-      ? answerFollowUp(answers, resultTextFor(ask, received))
-      : implementFollowUp(start.plan, start.notes, start.merged, received, visit.subtask, renders),
+    implementFollowUp(start.plan, start.notes, [...start.merged, ...answered], received, visit.subtask, renders),
     start.mechanisms,
   );
   const basePrompt = withAddedRepos(continued?.chatId ? followUp : full, added);

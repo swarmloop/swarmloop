@@ -27,8 +27,8 @@ import { agentWorkplace, projectFor } from '../shared/agent-start/agent-environm
 import { assertUncommitted, worktreeStatus } from '../../git/worktree-git';
 import { RepositoryAccess, writtenMounts } from '../shared/git-work/repository-access';
 import { stepHeads } from './state/workplace';
-import { implementImproveAsk, implementImproveFollowUp, resultTextFor } from './implement.prompts';
-import { answerFollowUp, answerSection, mayAsk, readAnswers, takeAnswers } from './asking/question';
+import { implementImproveAsk, implementImproveFollowUp } from './implement.prompts';
+import { answerSection, mayAsk, readAnswers, takeAnswers } from './asking/question';
 import { withAssumptions } from './asking/asks';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
@@ -142,10 +142,8 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       design,
     );
     const received = receivedOf(continued);
-    const followUp =
-      answers.length > 0
-        ? answerFollowUp(answers, resultTextFor(ask, received))
-        : implementImproveFollowUp(returned, received, subtask);
+    const answered = answers.length > 0 ? [{ heading: 'Plan', body: plan }, answerSection(answers)] : [];
+    const followUp = implementImproveFollowUp(returned, received, subtask, answered);
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const files = await plannedFiles(this.documents, key);
     const place = {

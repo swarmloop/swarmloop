@@ -10,20 +10,11 @@ import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import { agentStateDir } from '../../../sandbox/launch/launch';
 import type { RunEntity } from '../../../history/entities';
 import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
-import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import { PlanChatStore, type StepAnswer } from '../../../history/backlog/plan-chat.store';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState } from '../../../history/run-state';
-import {
-  answerFollowUp,
-  answerSection,
-  assumedLine,
-  mayAsk,
-  readAnswers,
-  takeAnswers,
-  waitForPlanner,
-  withAssumed,
-} from './question';
+import { answerSection, assumedLine, mayAsk, readAnswers, takeAnswers, waitForPlanner, withAssumed } from './question';
 
 const QUESTION = 'Keep the cursor or the page number?';
 
@@ -200,19 +191,18 @@ describe('a step that asks the planner', () => {
   });
 });
 
-describe('the prompt after an answer', () => {
-  const answer = { text: ' Cursor, as in the brief. ' } as PlanChatEntry;
+describe('the answer section of a prompt', () => {
+  const answer = { text: ' Cursor, as in the brief. ' } as StepAnswer;
 
   it('names the planner answer and tells the step to decide any further choice itself', () => {
-    const text = answerFollowUp([answer], 'RESULT TEXT');
-    expect(text).toMatch(/^Answer from the planner:\nCursor, as in the brief\./);
-    expect(text).toContain('Decide any further open choice yourself');
-    expect(text.endsWith('RESULT TEXT')).toBe(true);
-    expect(answerSection([answer]).heading).toBe('Answer from the planner');
+    const { heading, body } = answerSection([answer]);
+    expect(heading).toBe('Answer from the planner');
+    expect(body).toMatch(/^Cursor, as in the brief\./);
+    expect(body).toContain('Decide any further open choice yourself');
   });
 
   it('lists several answers oldest first, and says the later one holds where two differ', () => {
-    const later = { text: 'The page number.' } as PlanChatEntry;
+    const later = { text: 'The page number.' } as StepAnswer;
     const { body } = answerSection([answer, later]);
     expect(
       body.startsWith(
@@ -220,6 +210,23 @@ describe('the prompt after an answer', () => {
       ),
     ).toBe(true);
     expect(body).toContain('Decide any further open choice yourself');
+  });
+
+  it('adds the line that the plan holds only to an answer given before the plan was last revised', () => {
+    const before = { text: 'Cursor, as in the brief.', beforeRevision: true } as StepAnswer;
+    const after = { text: 'The page number.' } as StepAnswer;
+    const { body } = answerSection([before, after]);
+    expect(
+      body.startsWith(
+        'Cursor, as in the brief.\n\nThis answer was given before the plan was last revised. Where the two differ, the plan holds.\n\nThe page number.\n\nWhere two of these answers differ, the later one holds.\n\n',
+      ),
+    ).toBe(true);
+    expect(answerSection([after]).body).not.toContain('the plan holds');
+  });
+
+  it('leaves the line out of a conflict prompt, which asks for markOlder false', () => {
+    const before = { text: 'Cursor, as in the brief.', beforeRevision: true } as StepAnswer;
+    expect(answerSection([before], false).body).not.toContain('the plan holds');
   });
 
   it('writes a further question as one assumed: line of the handoff, and nothing without one', () => {

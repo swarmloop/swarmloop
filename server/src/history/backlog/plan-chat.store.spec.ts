@@ -270,6 +270,49 @@ describe('PlanChatStore', () => {
     }
   });
 
+  it('marks only the waiting answers given before the latest plan revision', async () => {
+    const db = await repositoryDatabase();
+    try {
+      await db.app.get(RunRepository).openWaiting('run-1', '/target');
+      const store = db.app.get(PlanChatStore);
+      const answer = (key: string, at: string): PlanChatEntry => ({
+        ...entry(key, at),
+        role: 'planner',
+        kind: 'answer',
+        from: 'implement',
+      });
+      const marks = async () =>
+        (await store.answersFor('run-1', 'implement')).map(({ key, beforeRevision }) => [key, beforeRevision === true]);
+      const revision = (version: number, at: string) => ({
+        version,
+        reason: 'a message',
+        summary: 'changed one item',
+        added: [],
+        changed: ['one'],
+        dropped: [],
+        at,
+      });
+      await store.appendEntry('run-1', answer('answer-1', '2026-01-01T00:00:01.000Z'));
+      await store.appendEntry('run-1', answer('answer-3', '2026-01-01T00:00:03.000Z'));
+      await store.appendEntry('run-1', answer('answer-2', '2026-01-01T00:00:05.000Z'));
+      expect(await marks()).toEqual([
+        ['answer-1', false],
+        ['answer-3', false],
+        ['answer-2', false],
+      ]);
+
+      await store.appendRevision('run-1', revision(2, '2026-01-01T00:00:03.000Z'));
+      await store.appendRevision('run-1', revision(3, '2026-01-01T00:00:00.500Z'));
+      expect(await marks()).toEqual([
+        ['answer-1', true],
+        ['answer-3', false],
+        ['answer-2', false],
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('stores a wait on pending entries, keeps since on a later one, clears it, and drops it when the entry is taken', async () => {
     const db = await repositoryDatabase();
     try {

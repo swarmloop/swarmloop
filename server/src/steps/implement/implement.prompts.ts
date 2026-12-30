@@ -19,7 +19,7 @@ import { lookLabel, NO_SCREENSHOT } from '../shared/screens/look-pairs';
 /** The planner's answers to a conflict question, as the lines that end a conflict prompt's body. */
 function answerLines(answers: PlanChatEntry[] = []): string[] {
   if (answers.length === 0) return [];
-  const { heading, body } = answerSection(answers);
+  const { heading, body } = answerSection(answers, false);
   return [`${heading}:`, body];
 }
 
@@ -257,7 +257,12 @@ export function implementFollowUp(
 
 const CHECK_FAILED_LINE = 'The server check below failed on your files.';
 
-export function implementImproveFollowUp(notes: string | null, received: string | null, subtask = false): string {
+export function implementImproveFollowUp(
+  notes: string | null,
+  received: string | null,
+  subtask = false,
+  context: { heading: string; body: string }[] = [],
+): string {
   const lines = [
     'Go over the change in the working directory again and hand it over.',
     '',
@@ -273,6 +278,11 @@ export function implementImproveFollowUp(notes: string | null, received: string 
     for (const section of returnSections('implement-improve', returned)) {
       lines.push('', section);
     }
+  }
+  for (const { heading, body } of context) {
+    lines.push('', `${heading}:`, body.trim());
+  }
+  if (returned || context.length > 0) {
     lines.push('');
   }
   const ask = implementImproveAsk(returned ?? null, subtask);
