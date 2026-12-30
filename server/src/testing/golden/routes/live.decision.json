@@ -10,11 +10,13 @@
             {
               "at": "2026-01-01T00:00:00.000Z",
               "id": 3,
+              "saidBy": "person",
               "text": "Keep the field optional.",
               "who": "test-admin"
             }
           ],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [
             {
               "at": "2026-01-01T00:00:00.000Z",
@@ -90,11 +92,13 @@
             {
               "at": "2026-01-01T00:00:00.000Z",
               "id": 3,
+              "saidBy": "person",
               "text": "Keep the field optional.",
               "who": "test-admin"
             }
           ],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [
             {
               "at": "2026-01-01T00:00:00.000Z",
@@ -170,11 +174,13 @@
             {
               "at": "2026-01-01T00:00:00.000Z",
               "id": 3,
+              "saidBy": "person",
               "text": "Keep the field optional.",
               "who": "test-admin"
             }
           ],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [
             {
               "at": "2026-01-01T00:00:00.000Z",
@@ -250,11 +256,13 @@
             {
               "at": "2026-01-01T00:00:00.000Z",
               "id": 3,
+              "saidBy": "person",
               "text": "Keep the field optional.",
               "who": "test-admin"
             }
           ],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [
             {
               "at": "2026-01-01T00:00:00.000Z",
@@ -330,11 +338,13 @@
             {
               "at": "2026-01-01T00:00:00.000Z",
               "id": 3,
+              "saidBy": "person",
               "text": "Keep the field optional.",
               "who": "test-admin"
             }
           ],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [
             {
               "at": "2026-01-01T00:00:00.000Z",
@@ -410,11 +420,13 @@
             {
               "at": "2026-01-01T00:00:00.000Z",
               "id": 3,
+              "saidBy": "person",
               "text": "Keep the field optional.",
               "who": "test-admin"
             }
           ],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [
             {
               "at": "2026-01-01T00:00:00.000Z",
@@ -490,11 +502,13 @@
             {
               "at": "2026-01-01T00:00:00.000Z",
               "id": 3,
+              "saidBy": "person",
               "text": "Keep the field optional.",
               "who": "test-admin"
             }
           ],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [
             {
               "at": "2026-01-01T00:00:00.000Z",

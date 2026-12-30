@@ -2,6 +2,7 @@ import { chatNamed, isNamed, type ChatNamed } from './chat-names';
 import { applyListPart } from '../views/live-parts';
 import {
   BACKLOG_EVENTS_SHOWN,
+  type BacklogDecisionView,
   type BacklogEventView,
   type BacklogShown,
   type BacklogSummary,
@@ -10,6 +11,21 @@ import {
   type BacklogView,
 } from './backlog';
 import type { BacklogChatView, BacklogItemsPart, LiveBacklog } from './chat';
+
+/**
+ * The decisions after a part: the held ones without those it ends, then its decisions newer than the newest one left.
+ * Applying a part twice adds nothing, and a part that ends and adds nothing gives the held list itself.
+ */
+export function applyDecisions(held: BacklogDecisionView[], items: BacklogItemsPart): BacklogDecisionView[] {
+  const ended = new Set(items.endedDecisions);
+  const kept = held.filter((decision) => !ended.has(decision.id));
+  const last = kept.at(-1)?.id ?? 0;
+  const added =
+    items.lastDecisionId === null || items.lastDecisionId <= last
+      ? []
+      : items.decisions.filter((decision) => decision.id > last);
+  return kept.length === held.length && added.length === 0 ? held : [...kept, ...added];
+}
 
 /** True for a task of the milestone word a view was read with. */
 function isShown(task: BacklogTaskView, shown: BacklogShown | null): boolean {

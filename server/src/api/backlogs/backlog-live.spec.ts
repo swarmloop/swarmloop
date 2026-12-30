@@ -112,6 +112,28 @@ describe('BacklogLive', () => {
       expect(event.items?.events).toHaveLength(1);
     }));
 
+  it('sends the id of a line that ended, also when its end is batched with another write of the backlog', () =>
+    withActions(async (harness) => {
+      await harness.actions.recordDecision('ada', 'shop', { text: 'Use SQLite' });
+      const backlogId = (await harness.backlogs.findBacklog('shop')) as { id: number };
+      const [line] = await harness.backlogs.decisions(backlogId.id);
+
+      const batch = await heard(harness, async () => {
+        await harness.backlogs.endDecisions(
+          backlogId.id,
+          { ids: [line.id as number] },
+          'replaced',
+          '2026-12-30T10:00:00.000Z',
+        );
+        await harness.actions.addTasks('ada', 'shop', [task('one')]);
+      });
+      const events = await liveOf(harness).parts(batch);
+
+      expect(events).toHaveLength(1);
+      expect(events[0].items?.endedDecisions).toEqual([line.id]);
+      expect(events[0].items?.decisions).toEqual([]);
+    }));
+
   it('sends the paused flag and the summary for a pause', () =>
     withActions(async (harness) => {
       const batch = await heard(harness, () => harness.actions.pause('ada', 'shop').then(() => undefined));
