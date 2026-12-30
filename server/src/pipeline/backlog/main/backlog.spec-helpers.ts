@@ -255,7 +255,7 @@ function actionParts(
   );
   const files = new AttachmentStore(config, db.clock);
   const docs = docsFake();
-  const moves = new TaskMoves(backlogs, queries, db.clock, support, docs.docs);
+  const moves = new TaskMoves(backlogs, queries, support, docs.docs);
   const attachments = new TaskAttachments(files, db.app.get(RunRepository), backlogs);
   const taskActions = new BacklogTaskActions(backlogs, queries, taskRun, db.clock, support, attachments, moves);
   const milestoneMoves = new MilestoneMoves(queries, support, moves);

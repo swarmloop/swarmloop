@@ -34,6 +34,7 @@ describe('starter answer', () => {
 
   it('refuses an answer with no decision, a drop with no reason and a task with no proof', () => {
     expect(readResult(starterAnswer, block({ waitFor: [] })).ok).toBe(false);
+    expect(readResult(starterAnswer, block({ decision: '  ' })).ok).toBe(false);
     expect(readResult(starterAnswer, block({ decision: 'x', dropTask: [{ id: 'gone' }] })).ok).toBe(false);
     const { proof: _proof, ...bare } = TASK;
     expect(readResult(starterAnswer, block({ decision: 'x', addTask: [bare] })).ok).toBe(false);
@@ -64,6 +65,21 @@ describe('starter answer', () => {
     expect(readResult(starterAnswerWithoutEscalate, block({ escalate: 'which currency?' })).ok).toBe(false);
     expect(readResult(starterAnswerWithoutEscalate, block({ decision: 'x', escalate: 'y' })).ok).toBe(false);
     expect(readResult(starterAnswerWithoutEscalate, block({ decision: 'x', finding: 'holds' })).ok).toBe(false);
+  });
+
+  it('reads a missing or blank decision without escalate as an empty one, and trims a given one', () => {
+    expect(readResult(starterAnswerWithoutEscalate, block({ waitFor: [] }))).toMatchObject({
+      ok: true,
+      value: { decision: '' },
+    });
+    expect(readResult(starterAnswerWithoutEscalate, block({ decision: '   ' }))).toMatchObject({
+      ok: true,
+      value: { decision: '' },
+    });
+    expect(readResult(starterAnswerWithoutEscalate, block({ decision: ' use UTC ' }))).toMatchObject({
+      ok: true,
+      value: { decision: 'use UTC' },
+    });
   });
 
   it('gives both results the shared action keys, and only the question the escalation and the finding', () => {

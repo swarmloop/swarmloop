@@ -1,6 +1,6 @@
 import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
-import { decisionLine, sharedFileEdges, type SharedFileEdge } from '../../../steps/plan/tasks';
+import { sharedFileEdges, type SharedFileEdge } from '../../../steps/plan/tasks';
 import type { DocsLists, TaskFiles } from '../../../steps/shared/subtasks/file-overlap';
 import type { BacklogWriters, MilestoneRecord } from '../../../history/backlog/writers';
 import { holdOrRefuse } from '../actions/task-claim';
@@ -8,15 +8,13 @@ import { milestoneStartOrder } from './rules';
 import { isStarted } from './task-rules';
 import { mayStart } from './task-readiness';
 
-/** The backlog's tasks with the chain edges the shared files make, the tasks whose chain edges changed and one decision line per new edge. */
+/** The backlog's tasks with the chain edges the shared files make, and the tasks whose chain edges changed. */
 export interface ChainedBacklog {
   tasks: BacklogTaskRecord[];
   /** The tasks as they were given to the chain, before it remade any. */
   read: BacklogTaskRecord[];
   /** The slugs of the tasks that gained or lost a chain edge. */
   touched: string[];
-  /** The epic's own line for each new edge: `<later> depends on <earlier>: both change <file>`. */
-  decisions: string[];
 }
 
 /** A started task whose run failed or stopped: it cannot move by itself, so no task waits for it. */
@@ -100,23 +98,18 @@ export function chainBacklog(
     open.includes(record) && (!isStarted(record) || fixesMain(record)) ? remade(record, edges) : record,
   );
   const touched = tasks.filter((task, index) => task !== records[index]).map((task) => task.slug);
-  const decisions = edges
-    .filter((edge) => !chainEdges(records.find((record) => record.slug === edge.later)!).includes(edge.earlier))
-    .map(decisionLine);
-  return { tasks, read: records, touched, decisions };
+  return { tasks, read: records, touched };
 }
 
 /**
  * Writes what a chained action changed besides its own tasks: every other task whose chain edges changed (`touched`:
  * it gained or lost a chain edge) is held at the revision it was read at, which it keeps, and saved with its remade
- * depends (old chain edges dropped, new ones added). Each new edge is a decision of the actor, so the backlog page
- * shows why a task waits.
+ * depends (old chain edges dropped, new ones added). A chain edge writes no decision: the edge itself is the record.
  */
 export async function saveEdges(
   writers: BacklogWriters,
   chained: ChainedBacklog,
   own: ReadonlySet<string>,
-  edit: { backlogId: number; who: string; at: string },
 ): Promise<void> {
   const remade = chained.tasks.filter((task) => chained.touched.includes(task.slug) && !own.has(task.slug));
   await holdOrRefuse(
@@ -125,8 +118,5 @@ export async function saveEdges(
   );
   for (const record of remade) {
     await writers.saveTask(record);
-  }
-  for (const text of chained.decisions) {
-    await writers.addDecision({ backlogId: edit.backlogId, text, who: edit.who, createdAt: edit.at });
   }
 }

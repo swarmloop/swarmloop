@@ -69,7 +69,7 @@ export class MilestoneDeletes {
         group.filter((other) => other.id !== milestone.id),
       );
       // The delete took the edges of its tasks away from the tasks that were chained behind them.
-      await this.moves.rechain(writers, backlog, who, {
+      await this.moves.rechain(writers, backlog, {
         tasks: withoutLinksTo(tasks, own),
         milestones: linked.filter((other) => other.id !== milestone.id),
       });

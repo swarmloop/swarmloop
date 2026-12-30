@@ -248,10 +248,10 @@ describe('shared files', () => {
     };
   };
 
-  it('chains two parallel tasks naming one file, later to earlier, with one decisions line', () => {
+  it('chains two parallel tasks naming one file, later to earlier, and writes no contract line', () => {
     const result = stored([task('a', [], ['x.ts']), task('b', [], ['x.ts', 'y.ts'])]);
     expect(result.depends).toEqual({ a: [], b: ['a'] });
-    expect(result.contract).toBe('- the field is called `split`\n\ndecisions:\n- b depends on a: both change x.ts');
+    expect(result.contract).toBe('- the field is called `split`');
   });
 
   it('keeps tasks that share no file parallel and adds no decisions block', () => {
@@ -271,13 +271,13 @@ describe('shared files', () => {
     expect(result.depends.c).toEqual(['b']);
     expect(result.depends.b).toEqual([]);
     expect(result.depends.a).toEqual(['c']);
-    expect(result.contract).toContain('- a depends on c: both change x.ts');
+    expect(result.contract).not.toContain('both change');
   });
 
-  it('chains three tasks on one file with one edge and one line each, and no cycle', () => {
+  it('chains three tasks on one file with one edge each, and no cycle', () => {
     const result = stored([task('a', [], ['x.ts']), task('b', [], ['x.ts']), task('c', [], ['x.ts'])]);
     expect(result.depends).toEqual({ a: [], b: ['a'], c: ['b'] });
-    expect(result.contract.match(/depends on/g)).toHaveLength(2);
+    expect(result.contract).not.toContain('both change');
   });
 
   it('puts the line under an existing decisions heading', () => {
@@ -288,10 +288,10 @@ describe('shared files', () => {
     ).toBe('- a rule\n\ndecisions:\n- subtask q: chose it\n- b depends on a: both change x.ts\n\n- later note');
   });
 
-  it('gives one edge and one line for two shared files of one pair', () => {
+  it('gives one edge for two shared files of one pair', () => {
     const result = stored([task('a', [], ['x.ts', 'y.ts']), task('b', [], ['x.ts', 'y.ts'])]);
     expect(result.depends.b).toEqual(['a']);
-    expect(result.contract.match(/depends on/g)).toHaveLength(1);
+    expect(result.contract).not.toContain('both change');
   });
 
   const plain = (id: string, files: string[]): Subtask => ({
@@ -306,22 +306,21 @@ describe('shared files', () => {
 
   it('counts a started task as earlier than every task that has not started, and never adds an edge to it', () => {
     const [b, a] = [plain('b', ['x.ts']), plain('a', ['x.ts'])];
-    const lines = chainSharedFiles([b, a], new Map(), new Set(['a']));
+    chainSharedFiles([b, a], new Map(), new Set(['a']));
     expect(a.depends).toEqual([]);
     expect(b.depends).toEqual(['a']);
-    expect(lines).toEqual(['b depends on a: both change x.ts']);
   });
 
-  it('a folder entry and a file under it tie two tasks, and the decision names the file', () => {
+  it('a folder entry and a file under it tie two tasks, and the contract gets no line for the tie', () => {
     const result = stored([task('a', [], ['server/src/agent']), task('b', [], ['server/src/agent/launch/launch.ts'])]);
     expect(result.depends).toEqual({ a: [], b: ['a'] });
-    expect(result.contract).toContain('- b depends on a: both change server/src/agent/launch/launch.ts');
+    expect(result.contract).not.toContain('both change');
   });
 
   it('a folder with a trailing slash ties a file under it', () => {
     const result = stored([task('a', [], ['server/src/api/x.ts']), task('b', [], ['server/src/api/'])]);
     expect(result.depends).toEqual({ a: [], b: ['a'] });
-    expect(result.contract).toContain('- b depends on a: both change server/src/api/x.ts');
+    expect(result.contract).not.toContain('both change');
   });
 
   it('a folder does not tie a file of a sibling folder with the same prefix', () => {
@@ -330,7 +329,7 @@ describe('shared files', () => {
     expect(result.contract).not.toContain('decisions:');
   });
 
-  it('two parts that share only a file under a docs entry get no depends and no decision line', () => {
+  it('two parts that share only a file under a docs entry get no depends and no contract line', () => {
     const result = stored([task('a', [], ['docs/x.md']), task('b', [], ['docs/x.md'])], docsOf({ web: ['docs/'] }));
     expect(result.depends).toEqual({ a: [], b: [] });
     expect(result.contract).not.toContain('decisions:');
@@ -342,7 +341,7 @@ describe('shared files', () => {
       docsOf({ web: ['docs/'] }),
     );
     expect(result.depends).toEqual({ a: [], b: ['a'] });
-    expect(result.contract).toContain('- b depends on a: both change x.ts');
+    expect(result.contract).not.toContain('both change');
     expect(result.contract).not.toContain('docs/x.md');
   });
 
@@ -357,11 +356,11 @@ describe('shared files', () => {
     expect(result.depends).toEqual({ a: [], b: [] });
   });
 
-  it('ties two parts that name the same file of one repository, and the decision names the file', () => {
+  it('ties two parts that name the same file of one repository, and writes no contract line', () => {
     const docs = docsOf({ web: [], api: [] });
     const result = stored([task('a', [], ['web/README.md']), task('b', [], ['web/README.md'])], docs);
     expect(result.depends).toEqual({ a: [], b: ['a'] });
-    expect(result.contract).toContain('b depends on a: both change web/README.md');
+    expect(result.contract).not.toContain('both change');
   });
 
   it('chains a part with an unnamed entry behind a part of each repository', () => {
@@ -380,7 +379,7 @@ describe('shared files', () => {
     const docs = docsOf({ web: [] });
     const result = stored([task('a', [], ['web/x.ts']), task('b', [], ['x.ts'])], docs);
     expect(result.depends).toEqual({ a: [], b: ['a'] });
-    expect(result.contract).toContain('b depends on a: both change x.ts');
+    expect(result.contract).not.toContain('both change');
   });
 
   it('ties no part through a doc file that the one repository lists with its name in front', () => {
@@ -391,7 +390,7 @@ describe('shared files', () => {
 
   it('leaves two started tasks that share a file as they are', () => {
     const [a, b] = [plain('a', ['x.ts']), plain('b', ['x.ts'])];
-    expect(chainSharedFiles([a, b], new Map(), new Set(['a', 'b']))).toEqual([]);
+    chainSharedFiles([a, b], new Map(), new Set(['a', 'b']));
     expect(b.depends).toEqual([]);
   });
 
@@ -473,7 +472,6 @@ describe('withAddedTasks', () => {
     const free = withAddedTasks(base, added([doc]), limits, docsOf({ web: ['docs/'] })).graph;
     expect(ties?.tasks.find((task) => task.id === 'notes')?.depends.length).toBeGreaterThan(0);
     expect(free?.tasks.find((task) => task.id === 'notes')?.depends).toEqual([]);
-    expect(free?.decisions).toEqual([]);
   });
 
   it('ties an added part only to a stored part of the same repository', () => {
@@ -511,7 +509,7 @@ describe('withAddedTasks', () => {
 
     expect(graph?.tasks.find((task) => task.id === 'docs')?.depends).toEqual(['api']);
     expect(graph?.tasks.find((task) => task.id === 'api')).toEqual(stored().tasks[1]);
-    expect(graph?.decisions).toEqual(['docs depends on api: both change c.ts']);
+    expect(graph?.contract).toBe('- the field is called `split`\n\n- it is sent as JSON');
   });
 
   it('is not refused for a stored keep line that names a dropped task, and carries the line on the tasks that stay', () => {

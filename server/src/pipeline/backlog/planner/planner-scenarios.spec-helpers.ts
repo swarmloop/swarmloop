@@ -70,7 +70,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
     partEndsFake(runs, app.get(DocumentRepository), app.get(PlanChatStore), drives),
   );
   const docs = docsFake();
-  const moves = new TaskMoves(backlogs, queries, clock, support, docs.docs);
+  const moves = new TaskMoves(backlogs, queries, support, docs.docs);
   const attachments = new TaskAttachments(new AttachmentStore(config, clock), runs, backlogs);
   const taskActions = new BacklogTaskActions(backlogs, queries, taskRun, clock, support, attachments, moves);
   const remote = {

@@ -24,9 +24,7 @@ describe('task actions', () => {
       await harness.actions.addTasks('ada', 'shop', [task('both', { files: ['docs/x.md', 'one.ts'] })]);
       added = (await tasksOf(harness)).find((record) => record.slug === 'both')!;
       expect(added.depends).toEqual(['one']);
-      expect((await harness.backlogs.decisions(backlog.id)).map((row) => row.text)).toEqual([
-        'both depends on one: both change one.ts',
-      ]);
+      expect(await harness.backlogs.decisions(backlog.id)).toEqual([]);
     }));
 
   it('refuses a task with no files, for an add and a change, and writes nothing', () =>

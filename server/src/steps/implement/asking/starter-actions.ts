@@ -1,7 +1,7 @@
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import { hasStarted, type Subtask } from '../../../contract/steps/subtask';
 import type { StarterAnswerResult, TaskChange } from '../../../agent-result/definitions/starter/answer';
-import { planItemsFromTasks, withAddedTasks, withDecisions } from '../../plan/tasks';
+import { planItemsFromTasks, withAddedTasks } from '../../plan/tasks';
 import type { KeepLine } from '../../shared/prompts/keep-lines';
 import { mechanismErrors, type MechanismName } from '../../shared/planning/answer-checks/mechanism-errors';
 import { withAdditions } from '../../shared/requirement-reads/requirement-additions';
@@ -53,15 +53,17 @@ export interface AppliedAnswer {
 
 const lineOf = (task: Subtask): string => planItemsFromTasks([task])[0];
 
-/** What is wrong with the decision of an answer, and with actions where the answer may not act. */
+/** What is wrong with the actions of an answer where the answer may not act. The schema has already checked the decision. */
 export function decisionErrors(answer: StarterAnswerResult, mayAct: boolean): string[] {
   const acts = [answer.waitFor, answer.addTask, answer.changeTask, answer.dropTask, answer.requirements].some(
     (given) => given?.length,
   );
-  return [
-    ...(answer.decision.trim() ? [] : ['decision: give the decision']),
-    ...(acts && !mayAct ? ['actions are not allowed here: send the decision only'] : []),
-  ];
+  return acts && !mayAct ? ['actions are not allowed here: send the decision only'] : [];
+}
+
+/** The contract with the answer's decision line, when the answer gives one: a blank decision writes no line. */
+function withAnswerDecision(contract: string, asker: string, decision: string, at: string): string {
+  return decision.trim() ? withDecision(contract, asker, decision, at) : contract;
 }
 
 /**
@@ -141,7 +143,7 @@ export function applyStarterAnswer(
   at: string,
   source = `Subtask ${state.asker} asked for it`,
 ): AppliedAnswer {
-  const decided = withDecision(state.contract, state.asker, answer.decision, at);
+  const decided = withAnswerDecision(state.contract, state.asker, answer.decision, at);
   const refused = (errors: string[]): AppliedAnswer => ({
     errors,
     contract: decided,
@@ -181,11 +183,12 @@ export function applyStarterAnswer(
     return reason ? [`waitFor: ${need.id}: ${reason}`] : [];
   });
   if (uncovered.length + waits.length > 0) return refused([...uncovered, ...waits]);
-  const reason = `${source}: ${answer.decision.trim()}`;
+  const why = answer.decision.trim() || answer.reason?.trim() || '';
+  const reason = why ? `${source}: ${why}` : source;
   const appended = graph.tasks.slice(stored.tasks.length);
   return {
     errors: [],
-    contract: withDecisions(withDecision(graph.contract, state.asker, answer.decision, at), graph.decisions),
+    contract: withAnswerDecision(graph.contract, state.asker, answer.decision, at),
     tasks: graph.tasks,
     requirements,
     keep: [...state.keep, ...graph.keep],
