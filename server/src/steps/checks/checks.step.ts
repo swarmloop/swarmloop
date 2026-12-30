@@ -123,15 +123,15 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       }
       if (this.screens) {
         const attempt = opened.run.attemptsChecks + 1;
-        const committed = await captureScreens(this.screens, { key, attempt }, mounts, pages);
-        await checkLooks(
-          looksDeps,
-          opened.run,
+        const read = await captureScreens(
+          this.screens,
+          { key, attempt },
           mounts,
-          committed,
-          { checkFiles: place.attempt, screens: attempt },
-          held,
+          everyMount,
+          result.trees ?? {},
+          pages,
         );
+        await checkLooks(looksDeps, opened.run, mounts, read, { checkFiles: place.attempt, screens: attempt }, held);
       }
       return {
         route: { to: 'next' },

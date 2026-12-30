@@ -12,15 +12,16 @@ import { ARTIFACTS } from '../contract/artifacts';
 import { git, repoTemplate } from '../../testing/git-fixture';
 import { heldLooks } from '../shared/screens/approved-looks';
 import { checkLooks } from './looks-check';
-import type { CommittedScreens } from './screens-check';
+import type { ReadScreens } from './screens-check';
 
 const KEY = 'PROJ-1';
 const RUN = { key: KEY, parentRunId: null, files: '[]' };
 const ROUNDS = { checkFiles: 1, screens: 1 };
-/** The committed screens of the clone below, as the checks step's capture reads them. */
-const COMMITTED: CommittedScreens[] = [
+/** The screens of the clone below, as the checks step's capture read them. */
+const READ: ReadScreens[] = [
   {
     repo: 'billing-api',
+    version: 'the tree as it is (abc1234)',
     pages: [
       {
         name: 'overview',
@@ -80,7 +81,7 @@ function committedClone(): Promise<string> {
   return committed;
 }
 
-/** A run whose plan approves `looks`, with a repository whose committed screens name the page `overview`. */
+/** A run whose plan approves `looks`, with a repository whose screens name the page `overview`. */
 async function setup(looks: Look[]) {
   const clone = await committedClone();
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: mkdtempSync(join(tmpdir(), 'swarmloop-looks-')) }));
@@ -127,22 +128,22 @@ const DRAWN = {
   height: 10,
 };
 
-/** Holds the run's looks as the checks step does, then checks them against the committed screens and rounds. */
+/** Holds the run's looks as the checks step does, then checks them against the screens read and rounds. */
 async function check(
   deps: Parameters<typeof heldLooks>[0],
   mounts: SandboxMount[],
-  committed: CommittedScreens[] = COMMITTED,
+  read: ReadScreens[] = READ,
   rounds = ROUNDS,
   run = RUN,
   repos = ['billing-api'],
 ): Promise<void> {
-  return checkLooks(deps, run, mounts, committed, rounds, await heldLooks(deps, run, mounts, repos));
+  return checkLooks(deps, run, mounts, read, rounds, await heldLooks(deps, run, mounts, repos));
 }
 
 describe('checkLooks', () => {
   it('checks no look of a design task, whose files are the design rules file only', async () => {
     const { mounts, deps } = await setup([DRAWN]);
-    await expect(check(deps, mounts, COMMITTED, ROUNDS, { ...RUN, files: '["DESIGN.md"]' })).resolves.toBeUndefined();
+    await expect(check(deps, mounts, READ, ROUNDS, { ...RUN, files: '["DESIGN.md"]' })).resolves.toBeUndefined();
   });
 
   it('reads each design rules file with its repository in front, when the run has several', async () => {
@@ -150,9 +151,9 @@ describe('checkLooks', () => {
     mounts.push({ hostPath: mkdtempSync(join(tmpdir(), 'swarmloop-looks-api-')), containerPath: '/work/api' });
     const repos = ['billing-api', 'api'];
     await expect(
-      check(deps, mounts, COMMITTED, ROUNDS, { ...RUN, files: '["billing-api/DESIGN.md"]' }, repos),
+      check(deps, mounts, READ, ROUNDS, { ...RUN, files: '["billing-api/DESIGN.md"]' }, repos),
     ).resolves.toBeUndefined();
-    await expect(check(deps, mounts, COMMITTED, ROUNDS, { ...RUN, files: '["api/DESIGN.md"]' }, repos)).rejects.toThrow(
+    await expect(check(deps, mounts, READ, ROUNDS, { ...RUN, files: '["api/DESIGN.md"]' }, repos)).rejects.toThrow(
       STATE,
     );
   });
@@ -168,7 +169,7 @@ describe('checkLooks', () => {
   it('fails a state look found only in an older check-files attempt', async () => {
     const { config, mounts, deps } = await setup([DRAWN]);
     put(join(checkFilesDir(config, KEY), '1', 'billing-api', '1', STATE));
-    await expect(check(deps, mounts, COMMITTED, { checkFiles: 2, screens: 1 })).rejects.toThrow(STATE);
+    await expect(check(deps, mounts, READ, { checkFiles: 2, screens: 1 })).rejects.toThrow(STATE);
   });
 
   it('passes a state look whose screenshot is in this attempt', async () => {
@@ -186,7 +187,7 @@ describe('checkLooks', () => {
     const { config, mounts, deps } = await setup([PERSON]);
     put(join(imagesDir(config, KEY), 'checks', '1', PAGE));
     mkdirSync(join(imagesDir(config, KEY), 'checks', '2'), { recursive: true });
-    await expect(check(deps, mounts, COMMITTED, { checkFiles: 1, screens: 2 })).rejects.toThrow(PAGE);
+    await expect(check(deps, mounts, READ, { checkFiles: 1, screens: 2 })).rejects.toThrow(PAGE);
   });
 
   it('passes a page look whose screenshot is in this round', async () => {
@@ -199,7 +200,9 @@ describe('checkLooks', () => {
     const { mounts, deps } = await setup([{ page: 'settings', picture: '/work/brief/attachments/look.png' }]);
     const error = await failureOf(check(deps, mounts));
     expect(error.message).toContain('settings');
-    expect(error.message).toContain('committed .swarmloop.json screens lack this page');
+    expect(error.message).toContain(
+      "the screens of the run's .swarmloop.json, read from billing-api: the tree as it is (abc1234), lack this page",
+    );
   });
 
   it("checks a person's look at the page's first size, and a drawn look at its own size", async () => {
@@ -224,7 +227,7 @@ describe('checkLooks', () => {
   it('checks a look against the committed screens it is given, without reading the repository again', async () => {
     const { config, mounts, deps } = await setup([PERSON]);
     put(join(imagesDir(config, KEY), 'checks', '1', PAGE));
-    await expect(check(deps, mounts, [])).rejects.toThrow('committed .swarmloop.json screens lack this page');
+    await expect(check(deps, mounts, [])).rejects.toThrow("the screens of the run's .swarmloop.json lack this page");
   });
 
   it('names every problem in one message, with one failed entry named looks', async () => {

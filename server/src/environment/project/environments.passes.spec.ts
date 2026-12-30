@@ -65,7 +65,7 @@ describe('checks that passed on the same files', () => {
     expect(run.statuses()).toEqual(['passed', 'skipped', 'passed']);
     writeFiles(run.repo, { 'dashboard/b.ts': 'b\n' });
     const done = await run.visit();
-    expect(done).toEqual({ passed: 3, total: 3, flaky: [] });
+    expect(done).toEqual({ passed: 3, total: 3, flaky: [], trees: expect.any(Object) });
     expect(run.statuses()).toEqual(['skipped', 'passed', 'passed']);
     const reason = `passed on these files at ${AT}`;
     expect(run.stored.map((item) => item.body)).toContain(
@@ -126,7 +126,7 @@ describe('checks that passed on the same files', () => {
     it('is skipped when it passed earlier in the run on the very tree this visit starts on', async () => {
       const run = await afterFailedVisit();
       const done = await run.visit();
-      expect(done).toEqual({ passed: 2, total: 2, flaky: [] });
+      expect(done).toEqual({ passed: 2, total: 2, flaky: [], trees: expect.any(Object) });
       expect(run.rows.slice(-2).map((row) => [row.command, row.status])).toEqual([
         ['npm test', 'passed'],
         ['npm run lint', 'skipped'],
@@ -428,7 +428,7 @@ describe('a read-only copy of the run', () => {
     const copy = makeRepo({ '.swarmloop.json': JSON.stringify({ ...manifest, checks: entries }) });
     const mounts = [...made.input.mounts, { hostPath: copy, containerPath: '/work/legacy', scratch: true }];
     const done = await made.service.check({ ...made.input, mounts });
-    expect(done).toEqual({ passed: 3, total: 3, flaky: [] });
+    expect(done).toEqual({ passed: 3, total: 3, flaky: [], trees: expect.any(Object) });
     // A command's own repository is its first mount, so no command of the copy starts, while the copy is mounted beside the others.
     expect(made.spawned.some((launch) => launch.mounts[0]?.hostPath === copy)).toBe(false);
     expect(made.spawned.some((launch) => launch.mounts.some((mount) => mount.hostPath === copy))).toBe(true);

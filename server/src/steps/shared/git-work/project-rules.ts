@@ -40,7 +40,7 @@ export interface DesignRules {
 
 /**
  * The design rules of each mounted repository, in the order of the mounts, or null where there are none: the
- * repository's committed manifest names screens, and either no `pages` are given or one of its pages is among them.
+ * repository's manifest names screens, as the tree under test holds it, and either no `pages` are given or one of its pages is among them.
  * An unreadable or invalid manifest gives none.
  */
 export async function designRulesOf(mounts: SandboxMount[], pages?: string[]): Promise<(DesignRules | null)[]> {

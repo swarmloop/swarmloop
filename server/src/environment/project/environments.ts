@@ -122,13 +122,20 @@ export class ProjectEnvironments extends ProjectPreparation {
    * does the same. A command without `paths` is skipped when it passed earlier in this run on the very tree this visit
    * starts on. A browser check that keeps state files runs on every visit while the run has state looks.
    */
-  async check(input: EnvironmentInput): Promise<{ passed: number; total: number; flaky: FlakyPass[] }> {
+  async check(input: EnvironmentInput): Promise<{
+    passed: number;
+    total: number;
+    flaky: FlakyPass[];
+    /** The tree each prepared repository was captured at, by its host path: the tree the checks read the screens from. */
+    trees?: Record<string, string>;
+  }> {
     const attemptId = input.run.activeAttempt ?? '';
     const waits = await this.namedByPipeline(input);
     const repos: CheckedRepo[] = [];
     const starts = new Map<CheckedRepo, VisitStart>();
     const failures: CheckFailure[] = [];
     const flaky: FlakyPass[] = [];
+    const trees: Record<string, string> = {};
     let passed = 0;
     let total = 0;
     for (const mount of input.mounts) {
@@ -143,6 +150,7 @@ export class ProjectEnvironments extends ProjectPreparation {
         failures.push({ repo: basename(mount.hostPath), body: `${basename(mount.hostPath)}: ${reason}`, repeated: '' });
         continue;
       }
+      this.recordTree(trees, mount, prepared);
       failures.push(...(await this.sectionFailures(mount, prepared)));
       const entries = prepared?.record.config.checks ?? [];
       if (!prepared || entries.length === 0) {
@@ -177,18 +185,27 @@ export class ProjectEnvironments extends ProjectPreparation {
       flaky.push(...judged.flaky);
       passed += judged.passed;
     }
-    if (failures.length > 0) {
-      // A services failure is said first: it is one failure for the checks that needed the services, not a command's.
-      const ordered = [
-        ...failures.filter((failure) => failure.services),
-        ...failures.filter((failure) => !failure.services),
-      ];
-      const body = ordered.map((failure) => failure.body).join('\n\n');
-      const repeated = ordered.find((failure) => failure.repeated);
-      const failed = ordered.flatMap((failure) => failure.failed ?? []);
-      throw repeated ? new RequiredCheckRepeated(repeated.repeated, body) : new RequiredCheckFailed(body, failed);
-    }
-    return { passed, total, flaky };
+    this.throwFailures(failures);
+    return { passed, total, flaky, trees };
+  }
+
+  /** Records the tree a prepared repository was captured at, the tree the checks read its screens from. */
+  private recordTree(trees: Record<string, string>, mount: SandboxMount, prepared: PreparedEnvironment | null): void {
+    if (prepared?.head) trees[mount.hostPath] = prepared.head.tree;
+  }
+
+  /** Throws the failed checks of the pass as one error: none when there are none. */
+  private throwFailures(failures: CheckFailure[]): void {
+    if (failures.length === 0) return;
+    // A services failure is said first: it is one failure for the checks that needed the services, not a command's.
+    const ordered = [
+      ...failures.filter((failure) => failure.services),
+      ...failures.filter((failure) => !failure.services),
+    ];
+    const body = ordered.map((failure) => failure.body).join('\n\n');
+    const repeated = ordered.find((failure) => failure.repeated);
+    const failed = ordered.flatMap((failure) => failure.failed ?? []);
+    throw repeated ? new RequiredCheckRepeated(repeated.repeated, body) : new RequiredCheckFailed(body, failed);
   }
 
   /** The kept needs of every check command and service of the pass, in one load: the keys held are not read again. */

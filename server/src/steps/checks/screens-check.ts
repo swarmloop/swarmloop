@@ -3,40 +3,107 @@ import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { ScreenPage } from '../../environment/image/manifest-types';
 import { servicesFailureBody } from '../../environment/checks/check-failures';
 import { RequiredCheckFailed } from '../../environment/project/environments';
-import { repositoryScreens } from '../../environment/screens/repository-screens';
+import { repositoryScreens, treeVersion, type RepositoryScreens } from '../../environment/screens/repository-screens';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import { checkedPages } from '../shared/screens/checked-pages';
 
 /** The name a failed capture goes by in the failed checks. */
 const SCREENS_CHECK = 'screens';
 
-/** The screen pages one repository's committed `.swarmloop.json` names, as the capture of the checks step read them. */
-export interface CommittedScreens {
+/** The screen pages one repository's `.swarmloop.json` names, and the version of the file the checks read them from. */
+export interface ReadScreens {
   repo: string;
   pages: ScreenPage[];
+  /** The words that say which version was read, as the reader gives them. */
+  version: string;
+}
+
+/** One mount of the visit with the screens its manifest names at the tree the visit read, null when it names none. */
+interface MountRead {
+  mount: SandboxMount;
+  repo: string;
+  found: RepositoryScreens | null;
+}
+
+/** Reads the screens of every mount of the visit once, at the tree the checks captured for it. */
+async function readMounts(mounts: SandboxMount[], trees: Record<string, string>): Promise<MountRead[]> {
+  const reads: MountRead[] = [];
+  for (const mount of mounts) {
+    const found = await repositoryScreens(mount.hostPath, trees[mount.hostPath]);
+    reads.push({ mount, repo: basename(mount.hostPath), found });
+  }
+  return reads;
+}
+
+/** The checked pages that no repository's screens name, as the visit read them. */
+function missingPages(names: string[], reads: MountRead[]): string[] {
+  return names.filter((name) => !reads.some(({ found }) => found?.pages.includes(name)));
 }
 
 /**
- * Captures the pages the brief asked to check, once every other check is green: one capture for each repository whose
- * committed manifest names screens and has one of the named pages. No named page, or a project without screens,
- * makes no call. A page that rendered and failed is a failed check named `screens` with the capture
- * log; an unreachable renderer throws and is not caught here. Returns the pages each repository with screens names,
- * the one read of the committed manifests of the step, for the checks of the looks that follow.
+ * The version each repository was read at. A repository whose screens the read finds none in is named by the tree the
+ * checks captured for it, or by its `.swarmloop.json` as it stands when the visit captured no tree for it.
+ */
+function versionsOf(reads: MountRead[], trees: Record<string, string>): string {
+  return reads
+    .map(({ mount, repo, found }) => {
+      const tree = trees[mount.hostPath];
+      const version = found?.version ?? (tree ? treeVersion(tree) : 'its .swarmloop.json as it stands');
+      return `${repo}: ${version}`;
+    })
+    .join(', ');
+}
+
+/**
+ * The failed check of pages that no screens name: it says which versions were read and the two ways on. It is recorded for
+ * the written repositories only, as the other failed checks are.
+ */
+function missingPagesFailure(
+  missing: string[],
+  reads: MountRead[],
+  trees: Record<string, string>,
+  written: Set<string>,
+): RequiredCheckFailed {
+  const message =
+    `the checked pages ${missing.join(', ')} are not named in screens.pages (read from ${versionsOf(reads, trees)}), ` +
+    `so their pictures cannot be taken. Put them back in screens.pages, or have the plan take them off the checked pages.`;
+  return new RequiredCheckFailed(
+    message,
+    reads
+      .filter(({ mount }) => written.has(mount.hostPath))
+      .map(({ repo }) => ({ repo, command: SCREENS_CHECK, tail: message })),
+  );
+}
+
+/**
+ * Captures the pages the brief asked to check, once every other check is green: one capture for each written repository whose
+ * screens name one of the named pages, at the tree the visit read. A named page that no repository's screens name, the screens
+ * of a removed block included, is a failed check before any capture. No named page makes no call. A page that rendered and
+ * failed is a failed check named `screens` with the capture log; an unreachable renderer throws and is not caught here.
+ * Returns the pages each written repository with screens names, for the checks of the looks that follow.
  */
 export async function captureScreens(
   capture: ScreenCapture,
   run: { key: string; attempt: number },
   mounts: SandboxMount[],
+  everyMount: SandboxMount[],
+  trees: Record<string, string>,
   names: string[],
-): Promise<CommittedScreens[]> {
+): Promise<ReadScreens[]> {
+  const reads = await readMounts(everyMount, trees);
+  const written = new Set(mounts.map((mount) => mount.hostPath));
+  const missing = missingPages(names, reads);
+  if (missing.length > 0) {
+    throw missingPagesFailure(missing, reads, trees, written);
+  }
   const failures: { repo: string; log: string; services: boolean }[] = [];
-  const committed: CommittedScreens[] = [];
-  for (const mount of mounts) {
-    const environment = (await repositoryScreens(mount.hostPath))?.environment;
-    if (!environment) {
+  const read: ReadScreens[] = [];
+  for (const { mount, repo, found } of reads) {
+    if (!written.has(mount.hostPath) || !found) {
       continue;
     }
-    committed.push({ repo: basename(mount.hostPath), pages: environment.screens?.pages ?? [] });
+    const { environment } = found;
+    read.push({ repo, pages: environment.screens?.pages ?? [], version: found.version });
     const pages = checkedPages(environment.screens, names);
     if (pages.length === 0) {
       continue;
@@ -50,7 +117,7 @@ export async function captureScreens(
       pages: pages.map((page) => page.name),
     });
     if (!done.ok) {
-      failures.push({ repo: basename(mount.hostPath), log: done.log, services: done.servicesFailed === true });
+      failures.push({ repo, log: done.log, services: done.servicesFailed === true });
     }
   }
   if (failures.length > 0) {
@@ -72,5 +139,5 @@ export async function captureScreens(
       })),
     );
   }
-  return committed;
+  return read;
 }

@@ -137,10 +137,12 @@ describe('projectRules', () => {
       expect(await rulesOf(['b'], [withScreens('b', '{')], 'claude')).toHaveLength(1);
     });
 
-    it('takes the screens from the committed manifest, not from an edit of the worktree', async () => {
+    it('takes the screens and the design rules from the tree under test, not only from the committed manifest', async () => {
       const made = withScreens('api', { image: 'a' });
       writeFileSync(join(made.hostPath, '.swarmloop.json'), JSON.stringify({ version: 1, image: 'a', screens }));
-      expect(await rulesOf(['api'], [made], 'claude')).toHaveLength(1);
+      const entries = await rulesOf(['api'], [made], 'claude');
+      expect(entries).toHaveLength(2);
+      expect(entries[1]).toEqual({ heading: 'Design rules (DESIGN.md)', body: 'colors' });
     });
 
     it('adds nothing for a design file in a folder that links outside the mount', async () => {
