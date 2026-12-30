@@ -27,6 +27,22 @@ const size = Joi.object({
   height: Joi.number().integer().min(1).required(),
 });
 
+/** An answer of a page's own request that is right although it is a refusal or empty: a status from 400 to 599, or `empty`. */
+const stated = Joi.object({
+  method: Joi.string()
+    .pattern(/^[A-Z]+$/)
+    .required()
+    .messages({ 'string.pattern.base': '"method" must be an upper-case HTTP method, such as GET' }),
+  path: Joi.string().pattern(/^\//).required().messages({ 'string.pattern.base': '"path" must start with "/"' }),
+  status: Joi.any()
+    .custom((value: unknown, helpers) => {
+      const ok =
+        value === 'empty' || (typeof value === 'number' && Number.isInteger(value) && value >= 400 && value <= 599);
+      return ok ? value : helpers.message({ custom: '"status" must be an integer from 400 to 599, or "empty"' });
+    })
+    .required(),
+});
+
 const page = Joi.object({
   name: Joi.string()
     .pattern(/^[a-z0-9][a-z0-9-]*$/)
@@ -34,6 +50,7 @@ const page = Joi.object({
     .messages({ 'string.pattern.base': '"name" must be a file-name-safe slug (lowercase letters, digits and "-")' }),
   path: Joi.string().pattern(/^\//).required().messages({ 'string.pattern.base': '"path" must start with "/"' }),
   sizes: Joi.array().items(size).min(1).required(),
+  answers: Joi.array().items(stated),
 });
 
 const signIn = Joi.alternatives().try(

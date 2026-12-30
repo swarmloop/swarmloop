@@ -5,7 +5,7 @@ import { untilSignal, untilStartedOrHalted } from '../../core/errors/halted-runs
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { haltSignal } from '../../core/runtime/halt-scope';
 import type { ColorScheme } from '../../contract/documents/run-files';
-import { watchAnswers } from '../../contract/settled/answers';
+import { watchAnswers, type StatedAnswers } from '../../contract/settled/answers';
 import { pageFailure, type SettledPage } from '../../contract/settled/page';
 import { RENDER_PROXY_IP, type Egress } from '../containers/egress';
 import { CdpRelay } from './relay/cdp-relay';
@@ -70,6 +70,8 @@ export interface RenderRequest {
   signIn?: SignInForm;
   /** A saved browser session the context starts with. */
   session?: StorageState;
+  /** The answers the page states as right, counted or not, for a page of a URL source; none when absent. */
+  answers?: StatedAnswers;
 }
 
 /** What a check's browser context needs: the lease's hosts, the fonts and the sign-in. */
@@ -287,7 +289,7 @@ export class RendererClient {
       for (const size of request.sizes) {
         await page.setViewportSize({ width: size.width, height: size.height });
         if ('url' in request.source) {
-          watchAnswers(page, new URL(request.source.url).origin);
+          watchAnswers(page, new URL(request.source.url).origin, request.answers);
         }
         await open(page, request.source);
         const failure = await pageFailure(page, { size, app: 'url' in request.source });
