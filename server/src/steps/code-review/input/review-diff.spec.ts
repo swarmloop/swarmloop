@@ -260,6 +260,8 @@ describe('review diff', () => {
     writeFileSync(join(written, 'Own.php'), '<?php // written\n');
     writeFileSync(join(copy, 'README'), 'edited in the copy\n');
     writeFileSync(join(copy, 'Copy.php'), '<?php // copy\n');
+    mkdirSync(join(copy, 'installed'));
+    writeFileSync(join(copy, 'installed', 'pkg.txt'), 'installed\n');
     const access = new RepositoryAccess({ readOnlyOfRun: async () => ['web'] } as unknown as BacklogRepository);
     const run = { id: 1, key: 'PROJ-1', parentRunId: null, targetPath: null };
 
@@ -274,6 +276,7 @@ describe('review diff', () => {
     expect(section.patch).toContain('// written');
     expect(section.patch).not.toContain('edited in the copy');
     expect(section.patch).not.toContain('// copy');
+    expect(section.patch).not.toContain('installed/pkg.txt');
   });
 
   it('changes the review patch when only a commit of the branch changes', async () => {

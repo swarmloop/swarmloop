@@ -2,13 +2,13 @@ import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
-import { mkdirSync, rmSync } from 'fs';
+import { mkdirSync, rmSync, writeFileSync } from 'fs';
 
 import { mkdtemp } from 'fs/promises';
 
 import { tmpdir } from 'os';
 
-import { join } from 'path';
+import { basename, join } from 'path';
 
 import { RunRepository } from '../../history/runs/run.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
@@ -25,7 +25,9 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import * as delays from '../../core/runtime/delay';
 import { clearGitFaults, failGit } from '../../testing/git-fault.spec-helpers';
 import { git } from '../../testing/git-fixture';
-import { checkoutFingerprint } from '../shared/visits/gate';
+import { checkoutFingerprint, worktreesFingerprint } from '../shared/visits/gate';
+import { markReadOnly } from '../shared/visits/gate.spec-helpers';
+import { REVIEW_STEPS } from '../../contract/steps/steps';
 
 import {
   answerFor,
@@ -379,6 +381,50 @@ describe('code-review step', () => {
       expect(agent).not.toHaveBeenCalled();
       expect(await app.get(DocumentRepository).latestStamp('PROJ-199', 'review_code')).toBeNull();
       expect((await app.get(RunRepository).findRun('PROJ-199'))?.status).toBe('failed');
+    });
+
+    it('stamps the written repository alone, and a change in a read-only copy runs no reviewer again', async () => {
+      const written = join(root, 'worktrees', 'PROJ-301', 'billing-api');
+      const copy = join(root, 'worktrees', 'PROJ-301', 'legacy');
+      gitWorktree(written);
+      gitWorktree(copy);
+      const agent = jest.fn(async (input: AgentRunInput) => result(answerFor(input.step), input.step));
+      current = agent;
+      await seed(app, 'PROJ-301');
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      const seeded = await runs.findRun('PROJ-301');
+      await documents.putDocument(seeded!, 'repos', 'billing-api\nlegacy\n');
+      await markReadOnly(app, 'PROJ-301', ['legacy']);
+
+      const first = await app.get(PipelineService).step('code-review', 'PROJ-301');
+
+      expect(first.exitCode).toBe(0);
+      const firstCalls = agent.mock.calls.map((call) => call[0]);
+      expect(firstCalls.map((call) => call.step).filter((step) => REVIEW_STEPS.includes(step))).toEqual(
+        expect.arrayContaining([...REVIEW_STEPS]),
+      );
+      const mounts = firstCalls.find((call) => call.step === 'code-review-code')?.mounts ?? [];
+      expect(
+        mounts.map((mount) => [basename(mount.hostPath), mount.scratch ?? false, mount.readonly ?? false]).sort(),
+      ).toEqual([
+        ['billing-api', false, true],
+        ['legacy', true, false],
+      ]);
+      expect((await documents.latestStamp('PROJ-301', 'review_code'))?.fingerprint).toBe(
+        await worktreesFingerprint([written]),
+      );
+
+      const run = await runs.findRun('PROJ-301');
+      run!.status = 'waiting';
+      run!.currentStep = 'code-review';
+      await storeRun(runs, run!);
+      writeFileSync(join(copy, 'edit.txt'), 'changed in the copy\n');
+      agent.mockClear();
+      const second = await app.get(PipelineService).step('code-review', 'PROJ-301', { auto: true });
+
+      expect(second.exitCode).toBe(0);
+      expect(agent.mock.calls.map((call) => call[0].step)).toEqual(['code-review-report']);
     });
   });
 });
