@@ -7,7 +7,7 @@ import { ASKS_PLANNER_WORDS, REASON } from '../../../contract/states/run-state';
 import { isSubtask } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
 import type { AgentStepRepository } from '../../../history/visits/agent-step.repository';
-import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import type { PlanChatStore, StepAnswer } from '../../../history/backlog/plan-chat.store';
 import type { StepResult } from '../../contract/step-contract';
 
 /** The heading before the planner's answer in a prompt. */
@@ -17,6 +17,9 @@ const DECIDE_LINE =
   'This answers the question you asked. Decide any further open choice yourself, and do not ask again: name the choice in `summary` as an assumption.';
 
 const LATER_HOLDS_LINE = 'Where two of these answers differ, the later one holds.';
+
+const BEFORE_REVISION_LINE =
+  'This answer was given before the plan was last revised. Where the two differ, the plan holds.';
 
 /** The steps of a subtask whose questions the planner of its parent takes when its own planner escalates them. */
 export const SUBTASK_ASKING_STEPS: readonly string[] = ['implement', 'implement-improve'];
@@ -38,11 +41,7 @@ export async function mayAsk(
 }
 
 /** The planner's answers to this step's questions that the step did not read yet, oldest first; none without a chat. */
-export async function readAnswers(
-  chat: PlanChatStore | undefined,
-  key: string,
-  step: string,
-): Promise<PlanChatEntry[]> {
+export async function readAnswers(chat: PlanChatStore | undefined, key: string, step: string): Promise<StepAnswer[]> {
   return (await chat?.answersFor(key, step)) ?? [];
 }
 
@@ -60,19 +59,17 @@ export async function takeAnswers(
 }
 
 /**
- * The answers as a section of a first prompt. One answer is its text; several are their texts, oldest first, with a line
- * that the later one holds where two differ.
+ * The answers as a section of a prompt. One answer is its text; several are their texts, oldest first, with a line
+ * that the later one holds where two differ. An answer given before the plan's last revision gets a line that the plan
+ * holds where they differ, unless `markOlder` is false, as in a conflict prompt.
  */
-export function answerSection(answers: PlanChatEntry[]): { heading: string; body: string } {
-  const texts = answers.map((answer) => answer.text.trim());
+export function answerSection(answers: StepAnswer[], markOlder = true): { heading: string; body: string } {
+  const texts = answers.map((answer) => {
+    const text = answer.text.trim();
+    return markOlder && answer.beforeRevision ? `${text}\n\n${BEFORE_REVISION_LINE}` : text;
+  });
   const lines = texts.length > 1 ? [...texts, LATER_HOLDS_LINE] : texts;
   return { heading: ANSWER_HEADING, body: `${lines.join('\n\n')}\n\n${DECIDE_LINE}` };
-}
-
-/** The prompt that continues the step's own chat with the planner's answers. */
-export function answerFollowUp(answers: PlanChatEntry[], resultText: string): string {
-  const { heading, body } = answerSection(answers);
-  return [`${heading}:`, body, '', resultText].join('\n');
 }
 
 /** A choice the step made itself, for the handoff. */

@@ -10,6 +10,7 @@ import type { Repository } from 'typeorm';
 import { DocumentEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { AgentRunInput } from '../../agent/run/runner';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { EnvironmentService } from '../../environment/environment.service';
@@ -292,6 +293,41 @@ describe('implement-improve step', () => {
     expect(input.prompt).not.toContain('add the field');
     expect(input.prompt).not.toContain('changed the field parser');
     expect(input.prompt).not.toContain('What previous steps did');
+  });
+
+  it('continues the implement chat with the return notes, the plan and the planner answer while an answer waits', async () => {
+    const root = once.root();
+    once.tree('PROJ-734', 'billing-api');
+    mkdirSync(join(root, 'data'), { recursive: true });
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-734', 'agent-state', 'implement'), { recursive: true });
+    const agent = jest.fn().mockResolvedValue(result(reply));
+    const app = once.app();
+    once.use(agent);
+    await seedSession(app.get(AgentStepRepository), 'PROJ-734', 'implement', {
+      runtime: 'cursor',
+      chatId: 'implement-chat',
+    });
+    await seed(app, 'PROJ-734');
+    const run = await app.get(RunRepository).findRun('PROJ-734');
+    await app.get(DocumentRepository).putDocument(run!, 'return', '## code\n- the parser drops the field\n');
+    await app.get(PlanChatStore).appendEntry('PROJ-734', {
+      key: 'answer-1',
+      role: 'planner',
+      kind: 'answer',
+      from: 'implement-improve',
+      text: 'Cursor.',
+      at: '2026-01-01T00:00:00.000Z',
+      state: 'pending',
+    });
+    const done = await app.get(PipelineService).step('implement-improve', 'PROJ-734');
+    expect(done.exitCode).toBe(0);
+    const input = agent.mock.calls[0]?.[0] as AgentRunInput;
+    expect(input.resumeChatId).toBe('implement-chat');
+    expect(input.prompt).not.toContain('Ship the field');
+    expect(input.prompt.indexOf('- the parser drops the field')).toBeLessThan(input.prompt.indexOf('\n\nPlan:\n'));
+    expect(input.prompt.indexOf('\n\nPlan:\n')).toBeLessThan(input.prompt.indexOf('\n\nAnswer from the planner:\n'));
+    expect(input.prompt).toContain('add the field');
+    expect(input.prompt).toContain('Answer from the planner:\nCursor.');
   });
 
   describe('a failed server check', () => {

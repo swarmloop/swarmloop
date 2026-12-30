@@ -19,6 +19,8 @@ import {
   resultTextFor,
 } from './implement.prompts';
 import type { PlanRevision } from '../../contract/backlog/plan-chat';
+import type { StepAnswer } from '../../history/backlog/plan-chat.store';
+import { answerSection } from './asking/question';
 
 const notesOf = (tail: string) => `## checks\nrepo: required check failed (exit 1):\n${withCommand('npm test', tail)}`;
 
@@ -119,6 +121,13 @@ describe('the planner’s answer in a conflict prompt', () => {
     for (const prompt of [rebaseConflictPrompt(rebase), ownConflictPrompt(own)]) {
       expect(prompt).not.toContain('Answer from the planner');
     }
+  });
+
+  it('gives an answer given before the last plan revision no line that the plan holds', () => {
+    const stale = { ...answer, beforeRevision: true } as StepAnswer;
+    expect(rebaseConflictPrompt({ ...rebase, answers: [stale] })).toContain(answer.text);
+    expect(rebaseConflictPrompt({ ...rebase, answers: [stale] })).not.toContain('the plan holds');
+    expect(ownConflictPrompt({ ...own, answers: [stale] })).not.toContain('the plan holds');
   });
 });
 
@@ -291,6 +300,33 @@ describe('the follow-ups of implement and implement-improve', () => {
     expect(text).toContain('api: npm test\nFAIL one');
     expect(text).toContain(failedCheck);
     expect(text).not.toContain('Fix the cause, run each failed command again');
+  });
+});
+
+describe('the planner answer in the follow-up of a resumed chat', () => {
+  const plan = '- add the field';
+  const review = '## code\n- the parser drops the field\n';
+  const answer = { text: 'Cursor, as in the brief.' } as StepAnswer;
+  const stale = { text: 'Keep the page number.', beforeRevision: true } as StepAnswer;
+  const planHolds = 'This answer was given before the plan was last revised. Where the two differ, the plan holds.';
+  it('holds the checklist, the answer with the line that the plan holds, the decide line and the result text last', () => {
+    const text = implementFollowUp(plan, null, [answerSection([stale])], null);
+    expect(text).toContain(`Plan:\n${plan}`);
+    expect(text).toContain(`Answer from the planner:\nKeep the page number.\n\n${planHolds}`);
+    expect(text).toContain('Decide any further open choice yourself');
+    expect(text.endsWith(resultTextFor(implementAsk(null), null))).toBe(true);
+  });
+
+  it('gives the improve pass the return notes, the plan and the answer, in that order, with no double blank line', () => {
+    const text = implementImproveFollowUp(review, null, false, [
+      { heading: 'Plan', body: plan },
+      answerSection([answer]),
+    ]);
+    expect(text.indexOf(review.trim())).toBeLessThan(text.indexOf(`Plan:\n${plan}`));
+    expect(text.indexOf(`Plan:\n${plan}`)).toBeLessThan(text.indexOf('Answer from the planner:'));
+    expect(text).toContain('Answer from the planner:\nCursor, as in the brief.');
+    expect(text).not.toContain('\n\n\n');
+    expect(text.endsWith(resultTextFor(implementImproveAsk(review), null))).toBe(true);
   });
 });
 

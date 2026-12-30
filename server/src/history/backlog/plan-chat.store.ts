@@ -14,6 +14,9 @@ import type { RunEntity } from '../entities';
 import { keepPlanChatEntry } from '../kept-figures/person-messages';
 import { RunRepository } from '../runs/run.repository';
 
+/** A planner's answer that a step did not read yet. `beforeRevision` is set when the plan was revised after the answer was given. */
+export type StepAnswer = PlanChatEntry & { beforeRevision?: true };
+
 /** The person's messages of a read chat that wait for the planner, oldest first. */
 export function pendingMessages(log: Pick<PlanChatLog, 'entries'>): PlanChatEntry[] {
   return log.entries
@@ -104,12 +107,19 @@ export class PlanChatStore {
     return pendingEscalationsOf(await this.read(key));
   }
 
-  /** The planner's answers to the step's questions that the step did not read yet, oldest first. */
-  async answersFor(key: string, step: string): Promise<PlanChatEntry[]> {
-    const { entries } = await this.read(key);
+  /** The planner's answers to the step's questions that the step did not read yet, oldest first, each marked when the plan was revised after it. */
+  async answersFor(key: string, step: string): Promise<StepAnswer[]> {
+    const { entries, revisions } = await this.read(key);
+    const revisionTimes = revisions.map((revision) => revision.at).sort((a, b) => a.localeCompare(b));
+    const lastRevision = revisionTimes.at(-1);
     return entries
       .filter((entry) => entry.kind === 'answer' && entry.from === step && entry.state === 'pending')
-      .sort((a, b) => a.at.localeCompare(b.at));
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .map((entry): StepAnswer =>
+        lastRevision !== undefined && entry.at.localeCompare(lastRevision) < 0
+          ? { ...entry, beforeRevision: true }
+          : entry,
+      );
   }
 
   /**

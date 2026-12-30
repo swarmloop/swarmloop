@@ -38,6 +38,8 @@ import { memoryJournal } from '../../git/rebase/journal.spec-helpers';
 
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { repositoryVisit } from '../../history/repository.spec-helpers';
+import { ARTIFACTS } from '../contract/artifacts';
 import { sessionHome } from '../../history/accounts/session-group';
 import { storedState } from '../../history/run-state';
 import { agentStateDir } from '../../sandbox/launch/launch';
@@ -622,5 +624,91 @@ describe('implement step', () => {
     } finally {
       await app.close();
     }
+  });
+
+  describe('a resumed chat after a planner answer and a plan revised later', () => {
+    const ANSWER_AT = '2026-01-01T00:00:00.000Z';
+    const REVISED_AT = '2026-01-01T00:00:05.000Z';
+    const PLAN_HOLDS = 'This answer was given before the plan was last revised. Where the two differ, the plan holds.';
+
+    /** Runs the implement step of PROJ-160 once, with the answer waiting and the plan revised after it. */
+    async function resumeAfterRevision(finishedAt?: string) {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-implement-revised-'));
+      await writeEnv(root);
+      const tree = featureTree(root, 'PROJ-160', 'billing-api');
+      // The implement chat's state folder must exist for the chat to resume.
+      mkdirSync(agentStateDir(root, 'PROJ-160', sessionHome('implement')), { recursive: true });
+      const agent = jest.fn().mockImplementation(async () => {
+        writeFileSync(join(tree, 'field.ts'), 'export const field = 1;\n');
+        return result(reply);
+      });
+      const app = await boot(root, agent);
+      await seedSession(app.get(AgentStepRepository), 'PROJ-160', 'implement', {
+        runtime: 'cursor',
+        chatId: 'chat-impl',
+      });
+      await seed(app, 'PROJ-160', 'approve');
+      const run = (await app.get(RunRepository).findRun('PROJ-160'))!;
+      const chat = app.get(PlanChatStore);
+      await chat.appendEntry('PROJ-160', {
+        key: 'answer-1',
+        role: 'planner',
+        kind: 'answer',
+        from: 'implement',
+        text: 'Cursor.',
+        at: ANSWER_AT,
+        state: 'pending',
+      });
+      await app.get(DocumentRepository).putDocument(
+        run,
+        ARTIFACTS.planImproveResult.kind,
+        ARTIFACTS.planImproveResult.format({
+          summary: [],
+          plan: ['use the page number'],
+          contract: [],
+          tasks: [],
+          keep: [],
+        }),
+      );
+      await chat.appendRevision('PROJ-160', {
+        version: 2,
+        reason: 'an answer',
+        summary: 'Changed 1 item',
+        added: [],
+        changed: ['use the page number'],
+        dropped: ['add the field'],
+        at: REVISED_AT,
+      });
+      if (finishedAt) {
+        await app
+          .get(VisitRepository)
+          .finishVisit(run, { ...repositoryVisit(), step: 'implement', status: 'done', finishedAt });
+      }
+      await app.get(PipelineService).step('implement', 'PROJ-160');
+      return { app, prompt: (agent.mock.calls[0]?.[0] as AgentRunInput).prompt };
+    }
+
+    it('resumes the chat with the new checklist, the planner answer and the line that the plan holds', async () => {
+      const { app, prompt } = await resumeAfterRevision();
+      try {
+        expect(prompt).not.toContain('Ship the field');
+        expect(prompt).toContain('use the page number');
+        expect(prompt.indexOf('use the page number')).toBeLessThan(prompt.indexOf('Answer from the planner:'));
+        expect(prompt).toContain(`Answer from the planner:\nCursor.\n\n${PLAN_HOLDS}`);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('also holds the plan amendment of an earlier finished pass, between the checklist and the answer', async () => {
+      const { app, prompt } = await resumeAfterRevision('2026-01-01T00:00:02.000Z');
+      try {
+        expect(prompt.indexOf('use the page number')).toBeLessThan(prompt.indexOf('Plan amendment:'));
+        expect(prompt.indexOf('Plan amendment:')).toBeLessThan(prompt.indexOf('Answer from the planner:'));
+        expect(prompt).toContain(`Answer from the planner:\nCursor.\n\n${PLAN_HOLDS}`);
+      } finally {
+        await app.close();
+      }
+    });
   });
 });
