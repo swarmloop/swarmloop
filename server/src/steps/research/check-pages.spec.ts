@@ -3,7 +3,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { git } from '../../testing/git-fixture';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
-import { checkPageErrors, pageNamesOf } from './check-pages';
+import { pageNamesOf } from '../shared/screens/page-names';
+import { checkAnswerErrors, checkPageErrors } from './check-pages';
 
 const size = { width: 20, height: 10 };
 
@@ -68,5 +69,32 @@ describe('checkPageErrors', () => {
       'overview is not a page the run that started this task checks (run); a page beyond them is a question for it.',
     ]);
     expect(checkPageErrors(['run'], known, [])).toHaveLength(1);
+  });
+});
+
+describe('checkAnswerErrors', () => {
+  const known = ['overview', 'run'];
+  const refused = { page: 'run', method: 'GET', path: '/runs/1?tab=x', status: 403 };
+  const empty = { page: 'overview', method: 'GET', path: '/api/runs', status: 'empty' as const };
+
+  it('keeps the answers of known pages and an answer with none', () => {
+    expect(checkAnswerErrors([refused, empty], known, null)).toEqual([]);
+    expect(checkAnswerErrors([], known, null)).toEqual([]);
+    expect(checkAnswerErrors(undefined, known, null)).toEqual([]);
+  });
+
+  it('refuses an answer of a page the screens lack, worded as checkPageErrors words it', () => {
+    const [error, ...rest] = checkAnswerErrors([{ ...refused, page: 'billing' }], known, null);
+    expect(rest).toEqual([]);
+    expect(error).toBe(checkPageErrors(['billing'], known, null)[0]);
+  });
+
+  it("refuses a subtask's answer its parent does not record, also one differing only in status", () => {
+    expect(checkAnswerErrors([refused], known, [refused])).toEqual([]);
+    expect(checkAnswerErrors([refused], known, [{ ...refused, status: 404 }])).toEqual([
+      'GET /runs/1?tab=x on run (403) is not an answer the run that started this task records; an answer beyond those of that run is a question for it.',
+    ]);
+    expect(checkAnswerErrors([empty], known, [refused])).toHaveLength(1);
+    expect(checkAnswerErrors([refused], known, [])).toHaveLength(1);
   });
 });

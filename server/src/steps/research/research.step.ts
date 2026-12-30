@@ -32,9 +32,10 @@ import { partMechanismErrors } from './part-mechanisms';
 import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { researchContinue } from './research.prompts';
-import { researchFor, type ResearchResult } from '../../agent-result/definitions/plan/research';
+import { researchFor, type CheckAnswer, type ResearchResult } from '../../agent-result/definitions/plan/research';
 import { requirementErrors, requirementsToWrite } from './requirements';
-import { checkPageErrors, pageNamesOf } from './check-pages';
+import { checkAnswerErrors, checkPageErrors } from './check-pages';
+import { pageNamesOf } from '../shared/screens/page-names';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { runTitle } from '../../contract/documents/requirements-view';
 import { ARTIFACTS } from '../contract/artifacts';
@@ -166,7 +167,9 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     const received = chat?.chatId ? (chat.resultName ?? null) : null;
     const exchange = new StarterExchange(undefined, this.clock);
     const facts = await this.exchangeFacts(ctx.opened.run);
-    const epic = subtask ? await this.parentMechanisms(ctx.opened.run) : [];
+    const parent = subtask ? await this.parentResearch(ctx.opened.run) : null;
+    const epic = parent?.mechanisms ?? [];
+    const parentAnswers = parent?.checkAnswers ?? null;
     const parentPages = subtask ? await this.parentPages(ctx.opened.run) : null;
     const agentResult = await ctx.launch({
       prompt: promptFor(received),
@@ -178,6 +181,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
       result: asked,
       check: (raw) => [
         ...checkPageErrors((raw as ResearchResult).checkPages, pages, parentPages),
+        ...checkAnswerErrors((raw as ResearchResult).checkAnswers, pages, parentAnswers),
         ...exchange.check(ctx.opened.run, raw as ResearchResult, facts, this.name),
         ...(subtask
           ? partMechanismErrors(epic, (raw as ResearchResult).mechanisms ?? [])
@@ -199,10 +203,11 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     return stored === null ? [] : ARTIFACTS.checkPages.parse(stored);
   }
 
-  /** The mechanisms the epic lists; none when the run has no parent or the epic stored no research result. */
-  private async parentMechanisms(run: RunEntity): Promise<Mechanism[]> {
+  /** The mechanisms the epic lists and the answers it names as right; none when the epic stored no research result. */
+  private async parentResearch(run: RunEntity): Promise<{ mechanisms: Mechanism[]; checkAnswers: CheckAnswer[] }> {
     const stored = await this.parentDocument(run, ARTIFACTS.researchResult.kind);
-    return stored === null ? [] : (ARTIFACTS.researchResult.parse(stored).mechanisms ?? []);
+    const result = stored === null ? null : ARTIFACTS.researchResult.parse(stored);
+    return { mechanisms: result?.mechanisms ?? [], checkAnswers: result?.checkAnswers ?? [] };
   }
 
   /** The requirements list the visit writes: the answer of the agent merged with the stored one and the parent's. */
