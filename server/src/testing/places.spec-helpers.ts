@@ -1,6 +1,5 @@
 import { join } from 'path';
 import { parseSubtasks, type Subtask } from '../contract/steps/subtask';
-import type { StepName } from '../contract/steps/steps';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { CommandRepository } from '../history/commands/command.repository';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
@@ -13,6 +12,7 @@ import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { epicMainKit, KEY, MANIFEST, requirements } from './flow-epic-main.spec-helpers';
 import { createFlowHarness, ORIGIN, setOrigin, useGitlabOrigin } from './flow-harness';
+import type { GatedAgents } from './gated-agent.spec-helpers';
 import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { git, save } from './runs.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
@@ -27,16 +27,10 @@ export const waitsFor = (held: number): string => `waits for a free place: ${hel
 /**
  * Boots the real application on a repository with a real origin, with the pipeline step real and `runsParallel` places.
  * `runner` is the agent process: GatedAgents holds the agent of the harness key open, so that run keeps its place.
- * `realSteps` overrides the steps that run for real (the default is checks, commit and pipeline); the others are scripted.
  */
 export async function bootPlaces(
   runsParallel: number,
-  agents: {
-    runner?: FakeAgentRunner;
-    blocks?: BlockAgentRunner;
-    implementCommits?: boolean;
-    realSteps?: StepName[];
-  } = {},
+  agents: { runner?: FakeAgentRunner; blocks?: BlockAgentRunner } = {},
 ): Promise<PlacesFlow> {
   const flow = await createFlowHarness(KEY, {
     env: {
@@ -186,8 +180,8 @@ export function placesKit(flow: () => PlacesFlow) {
    * An epic between passes whose parts are all ready, with no run for any of them, as a pass leaves them. Each part has
    * its worktree on the epic's branch with a commit of its own, so the start that a pass sends runs the part's drive.
    */
-  async function seedReadyWorktrees(ready: Subtask[], started: Subtask[] = []): Promise<void> {
-    await seedReadyEpic(ready, started);
+  async function seedReadyWorktrees(ready: Subtask[]): Promise<void> {
+    await seedReadyEpic(ready);
     const clone = join(flow().app.root, 'demo');
     for (const item of ready) {
       const branch = kit.partWorktree(item.id);
@@ -240,10 +234,11 @@ export function placesKit(flow: () => PlacesFlow) {
     ).length;
   }
 
-  /** Waits until `check` holds, one turn of the event loop at a time, for the state that a hand-out or a wake sets. */
-  async function until(check: () => Promise<boolean>): Promise<void> {
-    while (!(await check())) await new Promise<void>((resolve) => setImmediate(resolve));
-  }
+  /**
+   * Waits until an agent of `gated` is open, or until the app has no work left. Both are events the case drives: an open
+   * agent is the launch the spec ends next, and `settled()` waits for drives and hand-outs and gives up with the owners' names.
+   */
+  const openOrIdle = (gated: GatedAgents): Promise<void> => Promise.race([gated.untilOpen(), flow().app.settled()]);
 
   const held = () => runs().heldPlaces();
   const commands = () => flow().app.app.get(CommandService);
@@ -268,7 +263,6 @@ export function placesKit(flow: () => PlacesFlow) {
     seedBareEpic,
     queue,
     drive,
-    until,
     seedReadyWorktrees,
     merged,
     readyForCi,
@@ -283,5 +277,6 @@ export function placesKit(flow: () => PlacesFlow) {
     commands,
     backlogPass,
     epicPass,
+    openOrIdle,
   };
 }

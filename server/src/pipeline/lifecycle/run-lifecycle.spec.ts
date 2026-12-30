@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
-import { REASON } from '../../contract/states/run-state';
+import { REASON, type StateReason } from '../../contract/states/run-state';
 import type { StepName } from '../../contract/steps/steps';
 import { isPlannedRun } from '../../history/backlog/task-rows';
 import { storedState, writeRunState } from '../../history/run-state';
@@ -150,9 +150,13 @@ describe('RunLifecycle.startDetached of a queued backlog start', () => {
     expect(isPlannedRun((await runs().findRun(TASK))!)).toBe(true);
   });
 
-  /** A run the lifecycle drives, stored `status` while its drive holds it, keeps its place until the drive leaves. */
+  /**
+   * A run the lifecycle drives, stored `status` with `reason` at implement while its drive holds it, keeps its place until
+   * the drive leaves.
+   */
   async function heldWhileDriven(
     status: 'waiting' | 'failed',
+    reason: StateReason | null,
     result: { exitCode: number; message: string },
   ): Promise<void> {
     let leave!: () => void;
@@ -165,7 +169,7 @@ describe('RunLifecycle.startDetached of a queued backlog start', () => {
     });
     jest.spyOn(RunDriver.prototype, 'drive').mockImplementationOnce(async () => {
       await runs().change(TASK, (row) => {
-        writeRunState(row, { status, currentStep: 'implement', reason: null });
+        writeRunState(row, { status, currentStep: 'implement', reason });
       });
       stored();
       return left;
@@ -187,8 +191,15 @@ describe('RunLifecycle.startDetached of a queued backlog start', () => {
   }
 
   it('keeps the place of a run between its steps while its drive holds it, and frees it when the drive leaves', () =>
-    heldWhileDriven('waiting', { exitCode: 0, message: 'done' }));
+    heldWhileDriven('waiting', null, { exitCode: 0, message: 'done' }));
 
   it('keeps the place of a run stored failed while its drive tries again, and frees it when the drive leaves', () =>
-    heldWhileDriven('failed', { exitCode: 1, message: 'the step failed' }));
+    heldWhileDriven('failed', null, { exitCode: 1, message: 'the step failed' }));
+
+  it('keeps the place of a run returned to implement while its drive holds it, and frees it when the drive leaves', () =>
+    heldWhileDriven(
+      'waiting',
+      { code: REASON.returned, message: 'The parser drops a row.' },
+      { exitCode: 0, message: 'done' },
+    ));
 });
