@@ -39,6 +39,15 @@ describe('screens and design of the manifest', () => {
     expect(screenSchemes(undefined)).toEqual(['light']);
   });
 
+  it('reads the answers a page states, a refusal status or empty', () => {
+    const answers = [
+      { method: 'GET', path: '/api/x?page=2', status: 403 },
+      { method: 'GET', path: '/api/runs', status: 'empty' },
+    ];
+    const config = fromSwarmloop(manifest({ screens: { ...screens, pages: [{ ...page, answers }] } }));
+    expect(config.screens?.pages[0]?.answers).toEqual(answers);
+  });
+
   it('reads a sign-in command', () => {
     const config = fromSwarmloop(manifest({ screens: { ...screens, signIn: { command: 'node login.js' } } }));
     expect(config.screens?.signIn).toEqual({ command: 'node login.js' });
@@ -85,6 +94,26 @@ describe('screens and design of the manifest', () => {
     ],
     ['a name that is not a slug', { pages: [{ ...page, name: 'Home Page' }] }, 'file-name-safe slug'],
     ['a path without a slash', { pages: [{ ...page, path: 'home' }] }, '"path" must start with "/"'],
+    [
+      'a stated answer with a status below 400',
+      { pages: [{ ...page, answers: [{ method: 'GET', path: '/api/x', status: 200 }] }] },
+      '"status" must be an integer from 400 to 599, or "empty"',
+    ],
+    [
+      'a stated answer with a status that is not a number',
+      { pages: [{ ...page, answers: [{ method: 'GET', path: '/api/x', status: '403' }] }] },
+      '"status" must be an integer from 400 to 599, or "empty"',
+    ],
+    [
+      'a stated answer with a lower-case method',
+      { pages: [{ ...page, answers: [{ method: 'get', path: '/api/x', status: 403 }] }] },
+      '"method" must be an upper-case HTTP method',
+    ],
+    [
+      'a stated answer with a path without a slash',
+      { pages: [{ ...page, answers: [{ method: 'GET', path: 'api/x', status: 'empty' }] }] },
+      '"path" must start with "/"',
+    ],
     ['no pages', { pages: [] }, '"screens.pages" must contain at least 1 items'],
     ['an empty build', { build: '' }, '"screens.build" is not allowed to be empty'],
     ['a scheme that is not light or dark', { schemes: ['sepia'] }, '"screens.schemes[0]" must be one of [light, dark]'],

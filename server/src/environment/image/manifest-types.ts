@@ -1,4 +1,5 @@
 import type { ColorScheme } from '../../contract/documents/run-files';
+import type { StatedAnswer } from '../../contract/settled/answers';
 
 /** The folder, relative to the repository, where a browser check that names none writes its screenshots, videos and traces. @public */
 export const DEFAULT_CHECK_ARTIFACTS = 'test-results/';
@@ -71,6 +72,8 @@ export interface ScreenPage {
   name: string;
   path: string;
   sizes: ScreenSize[];
+  /** The answers of the page's own requests that are right although they are a refusal or empty. */
+  answers?: StatedAnswer[];
 }
 
 export type ScreenSignIn = { page: string; fields: Record<string, string>; submit: string } | { command: string };

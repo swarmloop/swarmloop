@@ -403,7 +403,7 @@ describe('rendererFixtures', () => {
     await fixtureOf('page').run(
       { context, phases, worker: run.worker },
       async (page) => {
-        const fetch = { resourceType: () => 'fetch' };
+        const fetch = { resourceType: () => 'fetch', method: () => 'GET' };
         log.handlers.response?.forEach((handler) =>
           handler({ url: () => 'http://app/swarmloop-api/runs', status: () => 500, request: () => fetch }),
         );
@@ -412,7 +412,7 @@ describe('rendererFixtures', () => {
       testInfo,
     );
     await run.finish();
-    expect(failures).toEqual(["the page's request /swarmloop-api/runs answered 500"]);
+    expect(failures).toEqual(["the page's request GET /swarmloop-api/runs answered 500"]);
   });
 
   it("a test's phase line says where the browser's navigation stopped, and the test's end stops the watch", async () => {

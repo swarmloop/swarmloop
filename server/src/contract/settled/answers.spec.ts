@@ -1,4 +1,11 @@
-import { answerFailures, watchAnswers, type AnswerPage, type AnswerResponse } from './answers';
+import {
+  answerFailures,
+  missingAnswers,
+  watchAnswers,
+  type AnswerPage,
+  type AnswerResponse,
+  type StatedAnswer,
+} from './answers';
 import { startBudget } from './wait-budget';
 import { track } from './waiting-page.spec-helpers';
 
@@ -9,7 +16,7 @@ function answer(
   path: string,
   status: number,
   body: string | Error,
-  options: { type?: string; origin?: string; contentType?: string } = {},
+  options: { type?: string; origin?: string; contentType?: string; method?: string } = {},
 ): AnswerResponse {
   return {
     url: () => `${options.origin ?? ORIGIN}${path}`,
@@ -17,7 +24,7 @@ function answer(
     headers: (): Record<string, string> =>
       options.contentType === undefined ? {} : { 'content-type': options.contentType },
     body: () => (body instanceof Error ? Promise.reject(body) : Promise.resolve(new TextEncoder().encode(body))),
-    request: () => ({ resourceType: () => options.type ?? 'fetch' }),
+    request: () => ({ resourceType: () => options.type ?? 'fetch', method: () => options.method ?? 'GET' }),
   };
 }
 
@@ -54,18 +61,18 @@ async function appFailuresOf(...responses: AnswerResponse[]): Promise<string[]> 
 describe('watchAnswers', () => {
   it('names the path of a fetch that answered 404', async () => {
     expect(await failuresOf(answer('/api/runs?x=1', 404, 'Not found'))).toEqual([
-      "the page's request /api/runs?x=1 answered 404",
+      "the page's request GET /api/runs?x=1 answered 404",
     ]);
   });
 
   it('names the status of a failing xhr', async () => {
     expect(await failuresOf(answer('/api/x', 500, '{"a":1}', { type: 'xhr' }))).toEqual([
-      "the page's request /api/x answered 500",
+      "the page's request GET /api/x answered 500",
     ]);
   });
 
   it.each(['', '[]', '{}', 'null', ' [ ] \n'])('fails an answer whose body is %j as empty', async (body) => {
-    expect(await failuresOf(answer('/api/x', 200, body))).toEqual(["the page's request /api/x answered empty"]);
+    expect(await failuresOf(answer('/api/x', 200, body))).toEqual(["the page's request GET /api/x answered empty"]);
   });
 
   it('keeps an answer with data, a text that is not JSON, another origin, a document and an image', async () => {
@@ -86,8 +93,8 @@ describe('watchAnswers', () => {
 
   it('gives one line per failing request, in arrival order', async () => {
     expect(await failuresOf(answer('/a', 404, ''), answer('/ok', 200, '[1]'), answer('/b', 200, '{}'))).toEqual([
-      "the page's request /a answered 404",
-      "the page's request /b answered empty",
+      "the page's request GET /a answered 404",
+      "the page's request GET /b answered empty",
     ]);
   });
 
@@ -103,8 +110,8 @@ describe('watchAnswers', () => {
         answer('/swarmloop-api/settings', 200, '{"a":1}'),
       ),
     ).toEqual([
-      "the page's request /swarmloop-api/runs answered 500",
-      "the page's request /swarmloop-api/tasks answered empty",
+      "the page's request GET /swarmloop-api/runs answered 500",
+      "the page's request GET /swarmloop-api/tasks answered empty",
     ]);
   });
 
@@ -117,7 +124,7 @@ describe('watchAnswers', () => {
     emit({ ...answer('/swarmloop-api/runs', 200, ''), body: body('') });
     emit({ ...answer('/swarmloop-api/tasks', 200, ''), body: body('[{"id":1}]') });
     pageOpen = false;
-    expect(await answerFailures(page)).toEqual(["the page's request /swarmloop-api/runs answered empty"]);
+    expect(await answerFailures(page)).toEqual(["the page's request GET /swarmloop-api/runs answered empty"]);
   });
 
   it('leaves out an answer whose body cannot be read while the page is open', async () => {
@@ -139,7 +146,7 @@ describe('watchAnswers', () => {
 
   it('names a picture that answers an error, by its status', async () => {
     expect(await appFailuresOf(answer('/swarmloop-api/files/home.png', 404, '', { contentType: 'image/png' }))).toEqual(
-      ["the page's request /swarmloop-api/files/home.png answered 404"],
+      ["the page's request GET /swarmloop-api/files/home.png answered 404"],
     );
   });
 
@@ -151,7 +158,7 @@ describe('watchAnswers', () => {
 
   it('names an error answer whose body a navigation took away, by its status', async () => {
     expect(await appFailuresOf(answer('/swarmloop-api/runs', 500, GONE))).toEqual([
-      "the page's request /swarmloop-api/runs answered 500",
+      "the page's request GET /swarmloop-api/runs answered 500",
     ]);
   });
 
@@ -164,16 +171,16 @@ describe('watchAnswers', () => {
         answer('/swarmloop-api/d', 200, 'null', { contentType: 'application/json' }),
       ),
     ).toEqual([
-      "the page's request /swarmloop-api/a answered empty",
-      "the page's request /swarmloop-api/b answered empty",
-      "the page's request /swarmloop-api/c answered empty",
-      "the page's request /swarmloop-api/d answered empty",
+      "the page's request GET /swarmloop-api/a answered empty",
+      "the page's request GET /swarmloop-api/b answered empty",
+      "the page's request GET /swarmloop-api/c answered empty",
+      "the page's request GET /swarmloop-api/d answered empty",
     ]);
   });
 
   it('names an empty answer that has no content type', async () => {
     expect(await appFailuresOf(answer('/swarmloop-api/runs', 200, ''))).toEqual([
-      "the page's request /swarmloop-api/runs answered empty",
+      "the page's request GET /swarmloop-api/runs answered empty",
     ]);
   });
 
@@ -183,7 +190,7 @@ describe('watchAnswers', () => {
         answer('/swarmloop-api/a', 200, '[]', { contentType: 'application/problem+json' }),
         answer('/swarmloop-api/b', 200, '', { contentType: 'application/octet-stream' }),
       ),
-    ).toEqual(["the page's request /swarmloop-api/a answered empty"]);
+    ).toEqual(["the page's request GET /swarmloop-api/a answered empty"]);
   });
 
   it('judges the origin of the page when no origin is given, and leaves out another origin', async () => {
@@ -192,7 +199,7 @@ describe('watchAnswers', () => {
         answer('/swarmloop-api/runs', 404, '', { origin: 'http://other:1' }),
         answer('/swarmloop-api/tasks', 404, ''),
       ),
-    ).toEqual(["the page's request /swarmloop-api/tasks answered 404"]);
+    ).toEqual(["the page's request GET /swarmloop-api/tasks answered 404"]);
   });
 
   it('replaces the watch of an earlier call, which then adds no line to the new one', async () => {
@@ -200,11 +207,102 @@ describe('watchAnswers', () => {
     watchAnswers(page, ORIGIN);
     watchAnswers(page, ORIGIN);
     emit(answer('/a', 404, ''));
-    expect(await answerFailures(page)).toEqual(["the page's request /a answered 404"]);
+    expect(await answerFailures(page)).toEqual(["the page's request GET /a answered 404"]);
   });
 
   it('gives nothing for a page that has no watch', async () => {
     expect(await answerFailures(pageAt(`${ORIGIN}/`).page)).toEqual([]);
+  });
+});
+
+describe('watchAnswers with stated answers', () => {
+  const stated = (path: string, status: number | 'empty', method = 'GET'): StatedAnswer => ({ method, path, status });
+
+  /** The failures and the missing answers of a watch that states `counted` and `uncounted`, given the responses. */
+  async function judgedBy(
+    counted: StatedAnswer[],
+    uncounted: StatedAnswer[],
+    ...responses: AnswerResponse[]
+  ): Promise<{ failures: string[]; missing: string[] }> {
+    const { page, emit } = pageAt(`${ORIGIN}/`);
+    watchAnswers(page, ORIGIN, { counted, uncounted });
+    responses.forEach(emit);
+    return { failures: await answerFailures(page), missing: await missingAnswers(page) };
+  }
+
+  it('gives no failure and nothing missing for a counted 403 and a counted empty list', async () => {
+    expect(
+      await judgedBy(
+        [stated('/api/x', 403), stated('/api/runs', 'empty')],
+        [],
+        answer('/api/x', 403, 'Forbidden'),
+        answer('/api/runs', 200, '[]', { contentType: 'application/json' }),
+      ),
+    ).toEqual({ failures: [], missing: [] });
+  });
+
+  it('fails a counted line answered with another status, and reports it missing when no failure came', async () => {
+    // The failures come first, so the missing line of a failed picture is its failure.
+    expect(await judgedBy([stated('/api/x', 403)], [], answer('/api/x', 404, ''))).toEqual({
+      failures: ["the page's request GET /api/x answered 404"],
+      missing: ["the page's request GET /api/x answered 404"],
+    });
+    expect(await judgedBy([stated('/api/x', 403)], [], answer('/api/x', 200, '[1]'))).toEqual({
+      failures: [],
+      missing: ["the page's request GET /api/x never answered 403, the answer stated for it"],
+    });
+  });
+
+  it('reports a counted empty line missing when the answer has data, or its body cannot be read', async () => {
+    const missing = ["the page's request GET /api/runs never answered empty, the answer stated for it"];
+    expect(await judgedBy([stated('/api/runs', 'empty')], [], answer('/api/runs', 200, '[1]'))).toEqual({
+      failures: [],
+      missing,
+    });
+    expect(await judgedBy([stated('/api/runs', 'empty')], [], answer('/api/runs', 302, GONE))).toEqual({
+      failures: [],
+      missing,
+    });
+  });
+
+  it('does not match a line with another method or another query', async () => {
+    expect(
+      await judgedBy(
+        [stated('/api/x', 403)],
+        [],
+        answer('/api/x', 403, '', { method: 'POST' }),
+        answer('/api/x?page=2', 403, ''),
+      ),
+    ).toEqual({
+      failures: ["the page's request POST /api/x answered 403", "the page's request GET /api/x?page=2 answered 403"],
+      missing: ["the page's request POST /api/x answered 403", "the page's request GET /api/x?page=2 answered 403"],
+    });
+  });
+
+  it('gives no missing line for a watch that states no counted answer', async () => {
+    expect(await judgedBy([], [], answer('/api/x', 403, ''))).toEqual({
+      failures: ["the page's request GET /api/x answered 403"],
+      missing: [],
+    });
+    const { page } = pageAt(`${ORIGIN}/`);
+    watchAnswers(page, ORIGIN);
+    expect(await missingAnswers(page)).toEqual([]);
+  });
+
+  it('fails an answer an uncounted line states, and says it was not counted', async () => {
+    expect(await judgedBy([], [stated('/api/x', 404)], answer('/api/x', 404, ''))).toEqual({
+      failures: [
+        "the page's request GET /api/x answered 404; .swarmloop.json of the tree states this answer, but it was not counted, because neither the run's base nor the task's brief names it",
+      ],
+      missing: [],
+    });
+  });
+
+  it('passes an answer that a counted line states, though an uncounted line states it too', async () => {
+    expect(await judgedBy([stated('/api/x', 403)], [stated('/api/x', 403)], answer('/api/x', 403, ''))).toEqual({
+      failures: [],
+      missing: [],
+    });
   });
 });
 
@@ -232,8 +330,8 @@ describe('answerFailures within a budget', () => {
     expect(result.done()).toBe(false);
     await jest.advanceTimersByTimeAsync(1);
     expect(result.value()).toEqual([
-      "the page's request /api/gone answered 404",
-      "the page's request /api/slow had not finished answering after 15 s",
+      "the page's request GET /api/gone answered 404",
+      "the page's request GET /api/slow had not finished answering after 15 s",
     ]);
     expect(jest.getTimerCount()).toBe(0);
   });
@@ -243,7 +341,9 @@ describe('answerFailures within a budget', () => {
     watchAnswers(page, ORIGIN);
     emit(answer('/api/runs', 200, ''));
     emit(answer('/api/ok', 200, '[1]'));
-    expect(await answerFailures(page, startBudget(15_000))).toEqual(["the page's request /api/runs answered empty"]);
+    expect(await answerFailures(page, startBudget(15_000))).toEqual([
+      "the page's request GET /api/runs answered empty",
+    ]);
     expect(jest.getTimerCount()).toBe(0);
   });
 });
