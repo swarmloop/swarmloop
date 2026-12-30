@@ -128,6 +128,12 @@ describe('code-review skills', () => {
     expect(text).toContain('and `Proving the work` finds nothing to return');
   });
 
+  it('has the requirements skill still read the Check and Pipeline items of an older brief, and a Removes or Behavior change section', () => {
+    const text = skill('requirements');
+    expect(text).toContain('every `Check` and `Pipeline` item');
+    expect(text).toContain('`Removes` or `Behavior change`');
+  });
+
   it('has the report list the recorded behavior of an upgrade in Done, and name the files when it does not fit', () => {
     const text = skill('report');
     expect(text).toContain('the behaviors recorded, those that hold and each named difference');

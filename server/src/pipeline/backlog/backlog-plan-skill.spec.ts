@@ -26,7 +26,7 @@ const CORE_SENTENCES = [
   'The server computes the marks, so you do not search the code for them',
   'the files its merge request changed outside its files or its plan, its `not built:` lines, and the requirements its review left unmet',
   'Give each decision with a one-line reason that names the goal',
-  'the facts you were given, each with the file and line it rests on, to be checked against main',
+  'names each fact it rests on the same way, to be checked against main',
   'you do no code research to write a brief',
   'starts with a task that only gives it one',
   'and no checks yet',
@@ -53,16 +53,7 @@ const BRIEF_RULES = [
   "Every check, test or lint rule the brief adds goes into the project's CI in the same change.",
 ];
 
-const BRIEF_SECTIONS = [
-  'Carries out',
-  'Do',
-  'Must keep',
-  'Out of scope',
-  'Behavior change',
-  'Pipeline',
-  'Check',
-  'Cost',
-];
+const BRIEF_SECTIONS = ['Carries out', 'Facts', 'Do', 'Must keep', 'Out of scope', 'Behavior change', 'Check', 'Cost'];
 
 const REVISION_SENTENCE =
   "Every `changeTask` and `deleteTask` names the task's revision as your brief shows it. Change a task once per answer, with all the fields you change. A task that changed since your brief is refused, and the refusal shows the task as it is now: decide again on that.";
@@ -147,7 +138,7 @@ describe('the backlog-plan skill', () => {
     expect(skill).not.toContain('`Rules`');
     expect(skill).toContain('1. A first line that says what the task gives.\n2. `Carries out`');
     expect(skill).toContain(
-      '8. `Check`: what is verified and how.\n9. `Cost`: what opening and changing the thing costs and what that grows with, where none is an answer.\n\n',
+      '8. `Check`: the results that must hold.\n9. `Cost`: what opening and changing the thing costs and what that grows with, where none is an answer.\n\n',
     );
   });
 
@@ -199,6 +190,7 @@ describe('the backlog-plan skill', () => {
   it('reads the shared rules from the core, once, and repeats none of them', () => {
     expect(prompt).toContain(core);
     expect(skill.split('[planner core]')).toHaveLength(2);
+    expect(core).not.toContain('file and line');
     for (const rule of CORE_SENTENCES) {
       expect(core).toContain(rule);
       expect(skill).not.toContain(rule);
@@ -259,15 +251,22 @@ describe('the backlog-plan skill', () => {
     expect(section).toContain('every task of the backlog that has not started');
   });
 
-  it('writes a brief by the brief rule: goal, rule carried out, scope and check, by name and never by line', () => {
+  it('writes a brief in the shape of its one list, which names the rule carried out, the facts and each capability changed', () => {
     expect(skill).not.toMatch(/`Today`/);
-    expect(skill).toContain('never by line number');
-    expect(skill).toContain("because each run's research step reads the code as it is when the run starts");
-    expect(skill).toContain('are not rewritten');
     expect(skill).toContain(
-      'the facts you were given are named by their file and mechanism without a line, and this replaces the file and line that `A new task or a plan change` asks for',
+      '2. `Carries out`: the rule the task carries out (the `ARCHITECTURE.md` rule and its mechanism, by name) and the old path that goes.',
     );
-    expect(skill).toContain('the rule it carries out, what is out of scope and how the result is checked');
+    expect(skill).toContain('3. `Facts`: the facts the brief rests on; a brief does not retell main beyond them.');
+    expect(skill).toContain('7. `Behavior change`: each capability that changes or goes, or none.');
+    expect(skill).toContain('Briefs already written stay as they are and are not rewritten for this shape.');
+    for (const line of [
+      'never by line number',
+      'copies nothing of main',
+      'this replaces the file and line',
+      'Pipeline',
+    ]) {
+      expect(skill).not.toContain(line);
+    }
   });
 
   it('says a turn has no git and that a proof is something its own run can check', () => {

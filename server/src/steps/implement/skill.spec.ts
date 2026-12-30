@@ -7,12 +7,27 @@ const raw = skillInstructions('implement', { screens: true });
 
 describe('the implement skill', () => {
   it('leaves a red outside the task own files alone and lets only a run that is not a subtask send it up as a need that names no task', () => {
-    expect(raw).toContain('is not changed. Name it in `cause`.');
     expect(raw).toContain(
-      "Only a run that is not a subtask sends a failed test or job in a file outside the task's own files up as a `needs:` entry that names no task and names the file",
+      "is not changed until the plan or a planner's answer gives you the file. Name it in `cause`.",
+    );
+    expect(raw).toContain(
+      'and a run that is not a subtask a failed test or job in a file outside its own files, up as a `question` that names the failed test or job and the file',
+    );
+    expect(raw).not.toContain(
+      "Only a run that is not a subtask sends a failed test or job in a file outside the task's own files up as a `needs:`",
     );
     expect(raw).not.toContain('in a run that is not a subtask too');
     expect(raw).not.toContain('sends no `needs`');
+  });
+
+  it('says a failing test is left alone only when it also fails on the base, and that a slowed one belongs to the change', () => {
+    for (const name of ['implement', 'implement-improve']) {
+      const text = skillInstructions(name);
+      expect(text).toContain('left alone only when it also fails on the base');
+      expect(text).toContain('on a busy machine too');
+      expect(text).toContain('no task comes from it');
+      expect(text).not.toContain('fails only on a busy machine');
+    }
   });
 
   it('asks for a new file in the folder of its responsibility and names no number', () => {
@@ -85,7 +100,9 @@ describe('the implement skill', () => {
     expect(raw).toContain('which is not merged yet (the task map says who owns what and shows each sibling');
     expect(raw).toContain('A sibling that is already merged into the epic no longer holds its files back');
     expect(raw).toContain('make it as part of the task and name the file and why in `implementation`');
-    expect(raw).toContain('its failed job is in the code of a sibling that is not merged yet, fill `needs`');
+    expect(raw).toContain(
+      'its failed job is in the code of a sibling that is not merged yet and your change did not cause it, fill `needs`',
+    );
     expect(raw).not.toContain('such as a sibling that is already merged');
   });
 

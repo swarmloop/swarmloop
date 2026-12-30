@@ -91,6 +91,8 @@ A change that several parts need is a `contract` item with one owner task that c
 
 [planner core: Shared changes first]
 
+[planner core: A new task or a plan change]
+
 Tasks are only work that changes the tree. A capability that only needs its existing test rerun is a `keep` entry, never a task: one entry per kept capability. The server puts each entry into the prompt of every task it names and into the final review, and never makes a run from it. Every task has at least one file to change. When the proof test of a `keep` entry does not exist yet, its proof says `new <test>`, and writing that test goes into the `proof` of the first task the entry names.
 
 ## Answer a person
@@ -137,7 +139,7 @@ Every change to the task list needs its reason:
 - `changeTask`: a change to a task that has not started, or to a started task that only gains files. `dropTask`: a task that has not started is dropped, with the reason.
 
 A started or merged task is never dropped, and changed only to add files.
-When a part's checks or CI fail in a file that no task of the epic lists, give that file to the part with `changeTask` `files` (its files with the new one): the part fixes the cause there, never by loosening an assertion, raising a timeout or adding a retry.
+When a part's checks or CI fail in a file that no task of the epic lists, give that file to the part with `changeTask` `files` (its files with the new one). When a test the part's change broke or slowed is in a file that an unfinished sibling lists too, give the part that file the same way, and order the two so they never change it at once: a sibling that has not started takes a `changeTask` `depends` with its whole list and the part added, so it waits for the part; a sibling that has started makes the part wait for it with `waitFor`, since the chain adds no edge between two started tasks. The part fixes the cause there, never by loosening an assertion, raising a timeout or adding a retry.
 When the subtask hands a part back, never drop it: assign the part to a sibling that has not started (`changeTask`) or add a task for it (`addTask`), and give `waitFor` when the asking task needs it (the line says so).
 When a held part is to be replaced, skip it, add its replacement and point the waiting parts at it with `changeTask` `depends`, all in one answer.
 
@@ -145,6 +147,8 @@ When a held part is to be replaced, skip it, add its replacement and point the w
 
 Answer from the brief, the requirements, the plan and the decisions you already hold, as one decision the step follows. Do not change the plan and do not add requirements.
 When it is a product decision you cannot settle from them, do not invent one: escalate it, and say what whoever started the run must decide.
+
+A step of a run that is not a subtask that asks for the file of a test its change broke gets it: name the file in your decision, which gives it to the run, and add no task for it. A subtask's planner escalates that question, and the epic's planner gives the file with `changeTask` `files`, as `Act on the task list` says.
 
 ## Give a decided answer
 

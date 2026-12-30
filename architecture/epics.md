@@ -60,9 +60,10 @@ A part's question goes up releasing the part that asked, never the epic (`releas
 The part holds its question: it waits for the epic's planner while the planner holds it, and for the person once it is passed on or when no backlog started the epic.
 The part's wait is worked out and written when its question changes (asked, passed on, answered), through `releaseAsked`, `releaseNewAsks` and `releaseAsking` in `pipeline/planner/escalation.ts`, with one read of the epic's questions for all its parts (`QuestionHolds.partFacts`), and never on a pass or a read.
 The epic's own question, told from a part's by the asker in the stored parts (`isPartQuestion`, `steps/shared/questions/question-parts.ts`), still holds the epic.
-A failed job in a file that no task of the epic lists goes to the part.
+A failed job in a file that no task of the epic lists goes to the part, and so does a test that the part's change broke or slowed in a file that an unfinished sibling lists too.
 The part sends it up as a `question` that names the failed job and the file, and a CI failure that repeats on the same commit goes up the same way (`retryUnchangedPipeline`, `steps/implement/returns/pipeline-return.ts`).
 Its planner gives the part the file with a `changeTask` that only adds files, the one change a started task takes, and the file reaches the part as a revision of its plan.
+When the sibling that lists the file has not started, the planner gives it a `changeTask` `depends` with the part added, so it waits for the part; when it has started, the planner makes the part wait for it with `waitFor`, since the chain adds no edge between two started parts.
 The part then fixes the cause of the failure in that file, never by loosening an assertion, raising a timeout or adding a retry.
 `outOfScope` names the files of the work a part leaves out, and never another task's work.
 An entry with a file that another task of the epic lists in the parent's `subtasks` is refused in the launch with "outOfScope: <file> is <task>'s; that work is <task>'s, leave it out", so it never becomes a wait.

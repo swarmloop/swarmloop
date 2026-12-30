@@ -119,8 +119,9 @@ One approach for every test, whoever writes it:
    When a test is split, every assertion moves to the smaller test that proves it and still fails when its code is reverted, and the summary maps each old assertion to its new test.
    A test is deleted only when its assertions moved this way or the behavior it proves is removed on purpose.
 5. **A red you did not cause is not yours.**
-   A test outside your plan that fails only on a busy machine, or that also fails on the base: name it in your summary and do not change it.
-   Its planner gives that class of failure one task.
+   A test outside your plan that also fails on the base is not yours: name it in your summary and do not change it.
+   A test that passes on the base and fails or slows down with your change belongs to the change, on a busy machine too, and is fixed in the same run.
+   When its file is outside your task's files, ask for the file with a `question`; the planner's answer gives it to the run, and no task comes from it.
 6. Change a test only when the test itself is wrong or your task changes the behavior it proves, and say why in the summary.
 7. Each test run prints the ten slowest spec files.
    A change that adds a spec file that shows up in that list names it in implement's account with its time and cause; the behavior reviewer reads it.
@@ -157,7 +158,7 @@ One approach for every test, whoever writes it:
   No special cases, no extra checks, no exceptions for one input or one name.
   When a fix needs an exception, change the design instead.
 - In a subtask of an epic, change only your task's files, the files its own tests need and the shared files the contract names.
-  A red check in code that another task owns, or in a test that also fails on the base, is not yours: name it in your summary and do not change it.
+  A red check in code that another task owns, which your change did not cause, or in a test that also fails on the base, is not yours: name it in your summary and do not change it.
 - A capability (what a screen shows, what a command does, what a step receives, what the server guarantees) changes or goes only when the task names it in `Removes` or `Behavior change` (see `.github/CONTRIBUTING.md`).
   Any other removed capability is a stop, not a silent change.
 - Code, comments, commit messages and agent output are in English.

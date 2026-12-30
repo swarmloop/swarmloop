@@ -15,7 +15,7 @@ This page is the yardstick for every change to swarmloop:
 
 How the page is used:
 
-- A brief names the rule it carries out and the old path it removes.
+- A brief has the parts listed under `The brief of a task` in `skills/backlog-plan/SKILL.md`.
 - A reviewer returns a change that adds a second way to do something this page does once, as it returns a red test.
 - A change that changes a rule or the design of a mechanism updates that mechanism's file in the same change; a change that carries out a rule as written touches no architecture file.
   A task names the architecture files it changes in its files, as any other file.

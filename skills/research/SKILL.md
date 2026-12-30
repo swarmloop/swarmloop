@@ -18,6 +18,8 @@ A capability is something a person or a later step relies on: what a screen show
 
 `impact` has one entry per capability in the code the task will touch. Use `unreachable` for code that stays but can no longer run with the data the system writes today, such as a condition that is now always true or always false.
 
+Add an entry, too, for each thing outside the files the task itself changes that would break or has to change because the task changes a behavior, a default or a signature, tests included: `capability` says what relies on the old one, `file` is its file and `status` is `changed`. It follows a change the task asks for, so it raises no question. A caller the change leaves working is not listed.
+
 The task names a capability when the requirements hold a `Removes` or `Behavior change` section that mentions it, or when a person answered `yes` to the question about it. Mark a named capability `removed (named)` and ask nothing about it.
 
 When a capability would change, go away or become unreachable and the task does not name it, ask one question per capability in `questions`, in plain words: `This change makes <capability> <unreachable|go away|change>. Is that intended?` Ask only about real removals. Do not ask about an internal refactor that keeps every capability reachable, and do not ask about a capability the task names.

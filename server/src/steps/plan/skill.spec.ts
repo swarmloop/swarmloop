@@ -139,6 +139,40 @@ describe('the shared changes rule', () => {
   });
 });
 
+describe('the brief comparison rule', () => {
+  const mark = '[planner core: A new task or a plan change]';
+  const brief = plannerCoreSection('A new task or a plan change');
+
+  it('is taken into the Split section by its mark, and into the split and backlog prompts once', () => {
+    expect(raw.split(mark)).toHaveLength(2);
+    expect(raw.indexOf(mark)).toBeGreaterThan(raw.indexOf('## Split'));
+    expect(raw.indexOf(mark)).toBeLessThan(raw.indexOf('## Answer a person'));
+    for (const prompt of [skillInstructions('plan', { split: true }), skillInstructions('backlog-plan')]) {
+      expect(prompt.split(brief)).toHaveLength(2);
+      expect(prompt).toContain('compare the brief with them');
+    }
+    expect(skillInstructions('plan', { split: false })).not.toContain(brief);
+  });
+
+  it('says a step of a run that is not a subtask gets the file of a test its change broke, with no task, and a subtask escalates it', () => {
+    expect(skillSection('plan', 'Answer a step')).toContain(
+      'A step of a run that is not a subtask that asks for the file of a test its change broke gets it: name the file in your decision, which gives it to the run, and add no task for it.',
+    );
+    expect(skillSection('plan', 'Answer a step')).toContain(
+      "A subtask's planner escalates that question, and the epic's planner gives the file with `changeTask` `files`",
+    );
+    expect(skillSection('plan', 'Act on the task list')).toContain(
+      'is in a file that an unfinished sibling lists too, give the part that file the same way',
+    );
+    expect(skillSection('plan', 'Act on the task list')).toContain(
+      'a sibling that has not started takes a `changeTask` `depends` with its whole list and the part added',
+    );
+    expect(skillSection('plan', 'Act on the task list')).toContain(
+      'a sibling that has started makes the part wait for it with `waitFor`, since the chain adds no edge between two started tasks',
+    );
+  });
+});
+
 describe('the proving rule', () => {
   const mark = '[planner core: Proving the work]';
   const proving = plannerCoreSection('Proving the work');
@@ -152,6 +186,9 @@ describe('the proving rule', () => {
       '`ARCHITECTURE.md`, written from the requirements: its parts, the one path data takes through them and which part owns which state',
       'The requirements reviewer returns work whose combinable features have no scenario test',
       'The map task of a new project gives it an `ARCHITECTURE.md`',
+      'a result that must hold, not a kind of test',
+      'a flow has one whole-flow test, and its variants are proven at a cheaper level',
+      'never a proof for its level, unless the brief names the kind of test and says why',
     ]) {
       expect(proving).toContain(phrase);
     }

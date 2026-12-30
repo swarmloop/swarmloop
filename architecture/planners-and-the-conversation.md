@@ -51,7 +51,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A line answered before goes back to the agent in the same launch with its answer, "<line> was answered: <answer>; go on with it and leave it out", so it never becomes a wait.
 - **A part's asks are its planner's.**
   Every open item of a part goes to its epic's planner, whatever its answer and whether a backlog started the epic, and reaches a person only when a planner passes it on.
-  A failed job in a file that no task of the epic lists goes to the part through that planner, and a part's `outOfScope` names files and never another task's work ([epics](epics.md)).
+  A failed job in a file that no task of the epic lists goes to the part through that planner, and so does a test the part's change broke or slowed in a file that an unfinished sibling lists too; a part's `outOfScope` names files and never another task's work ([epics](epics.md)).
 - **A planner that cannot clear a stop passes it on with its reason.**
   Only then does the run read *needs you*.
   A person holds a stop only for `SPEND_LIMIT`, a picture OK that the person approves, and a pass-on with the planner's reason.
