@@ -1,6 +1,7 @@
 import type { PerRepo } from '../../../git/per-repo';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import type { ImplementationResult } from '../../../agent-result/definitions/implementation/implementation';
+import type { CheckAnswer } from '../../../agent-result/definitions/plan/research';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
 import type { PlanFields } from '../../../integrations/requirements-source/requirements-record';
 import type { StarterExchange } from '../../shared/starters/starter-exchange';
@@ -19,6 +20,8 @@ export interface VisitStart {
   merged: Section[];
   /** The mechanisms the research of the run names and their owners, or null when there are none. */
   mechanisms: string | null;
+  /** The answers the brief names as right, which the research recorded: the renders of the checked pages judge by them. */
+  checkAnswers: CheckAnswer[];
   handoff: string | null;
   branch: PerRepo<string>;
   runtime: RuntimeName;

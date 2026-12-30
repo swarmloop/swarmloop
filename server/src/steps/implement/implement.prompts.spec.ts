@@ -159,6 +159,7 @@ describe('the render lines of the implement prompt', () => {
     pages: ['overview', 'backlog'],
     names: ['overview', 'backlog'],
     looks: [],
+    named: [],
   };
 
   it('name the pages for a plan that touches a screen', () => {

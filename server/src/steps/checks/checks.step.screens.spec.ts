@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import type { CheckAnswer } from '../../agent-result/definitions/plan/research';
 import { ARTIFACTS } from '../contract/artifacts';
 import { attachmentsDir, checkFilesDir, imagesDir } from '../../history/files/run-paths';
 import { EnvironmentService } from '../../environment/environment.service';
@@ -41,10 +42,25 @@ describe('checks step', () => {
      * A booted run whose branch names screens and changes `changed`, whose brief asked to check `pages`, with the checks
      * passing. A run given `looks` has a plan result that approves them, with their picture in the run's attachments.
      */
-    async function screensRun(key: string, changed: string, pages: string[] = ['overview'], looks: Look[] = []) {
+    async function screensRun(
+      key: string,
+      changed: string,
+      pages: string[] = ['overview'],
+      looks: Look[] = [],
+      answers: CheckAnswer[] = [],
+    ) {
       const booting = await booted(key);
       const run = (await booting.runs.findRun(key))!;
       await booting.app.get(DocumentRepository).putDocument(run, 'check_pages', JSON.stringify(pages));
+      if (answers.length > 0) {
+        const research = ARTIFACTS.researchResult.format({
+          summary: [],
+          questions: [],
+          impact: [],
+          checkAnswers: answers,
+        });
+        await booting.app.get(DocumentRepository).putDocument(run, ARTIFACTS.researchResult.kind, research);
+      }
       if (looks.length > 0) {
         const config = booting.app.get(AppConfig);
         mkdirSync(attachmentsDir(config, key), { recursive: true });
@@ -88,6 +104,20 @@ describe('checks step', () => {
         });
         expect(check.mock.invocationCallOrder[0]).toBeLessThan(capture.mock.invocationCallOrder[0] ?? 0);
         expect((await runs.findRun('PROJ-210'))?.currentStep).toBe('code-review');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('hands the answers the research recorded, and the version of the screens read, to the capture', async () => {
+      const answers: CheckAnswer[] = [{ page: 'overview', method: 'GET', path: '/api/gone', status: 404 }];
+      const { app, capture } = await screensRun('PROJ-216', 'src/overview/page.ts', ['overview'], [], answers);
+      try {
+        await app.get(PipelineService).step('checks', 'PROJ-216');
+        expect(capture.mock.calls[0]?.[0]).toMatchObject({
+          named: answers,
+          version: expect.stringMatching(/^the last commit \([0-9a-f]{7}\)$/),
+        });
       } finally {
         await app.close();
       }

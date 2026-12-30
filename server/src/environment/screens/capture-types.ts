@@ -1,5 +1,6 @@
 import type { RunImageView } from '../../contract/documents/run-files';
 import type { EnvironmentConfig } from '../image/manifest-types';
+import type { NamedAnswer } from './stated-answers';
 
 interface CaptureInput {
   key: string;
@@ -15,6 +16,10 @@ interface CaptureInput {
 export interface CapturePagesInput extends CaptureInput {
   /** The names of the pages to capture. */
   pages: string[];
+  /** The version of `screens` the environment was read from, as the reader names it; a failed picture's log says it. */
+  version?: string;
+  /** The answers the brief names as right, each with its page. */
+  named?: NamedAnswer[];
 }
 
 export interface RenderDrawingInput extends CaptureInput {

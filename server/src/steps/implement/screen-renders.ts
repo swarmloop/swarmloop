@@ -5,6 +5,7 @@ import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { ImplementationResult } from '../../agent-result/definitions/implementation/implementation';
 import type { ResultDefinition } from '../../agent-result/result-definition';
 import { resultPromptFor } from '../../agent-result/result-prompt';
+import type { CheckAnswer } from '../../agent-result/definitions/plan/research';
 import { withEnvironment } from '../../environment/project/note';
 import type { ModelStepContext } from '../agent-step';
 import { withAddedRepos } from '../follow-up';
@@ -27,6 +28,8 @@ export interface RenderOffer {
   names: string[];
   /** The pages whose look is judged in this run, each with its approved pictures. */
   looks: PairedLook[];
+  /** The answers the brief names as right, each with its page: every render request of the offer passes them. */
+  named: CheckAnswer[];
 }
 
 /** The offer of a visit: set when the project names screens and the brief asked to check one of their pages. */
@@ -34,12 +37,13 @@ export async function renderOffer(
   mounts: SandboxMount[],
   names: string[],
   looks: () => Promise<PairedLook[]>,
+  named: CheckAnswer[],
 ): Promise<RenderOffer | null> {
   for (const mount of mounts) {
     const environment = (await repositoryScreens(mount.hostPath))?.environment;
     const pages = checkedPages(environment?.screens, names).map((page) => page.name);
     if (environment && pages.length > 0) {
-      return { tree: mount.hostPath, pages, names, looks: await looks() };
+      return { tree: mount.hostPath, pages, names, looks: await looks(), named };
     }
   }
   return null;
@@ -99,6 +103,8 @@ async function messageFor(
     tree: offer.tree,
     environment: read.environment,
     pages,
+    version: read.version,
+    named: offer.named,
   });
   if (!done.ok) {
     return [...lines, 'The render failed. Its log:', done.log].join('\n');

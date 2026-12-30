@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import type { PlanDrawing, PlanResult } from '../../../agent-result/definitions/plan/plan';
+import type { CheckAnswer } from '../../../agent-result/definitions/plan/research';
 import type { AppConfig } from '../../../config/env/env';
 import type { RunImageView } from '../../../contract/documents/run-files';
 import type { EnvironmentConfig } from '../../../environment/image/manifest-types';
@@ -18,6 +19,8 @@ export interface DrawingRender {
   environment: EnvironmentConfig;
   /** Host path of the worktree. */
   tree: string;
+  /** The answers the brief names as right; the baseline's capture passes them on. */
+  named?: CheckAnswer[];
 }
 
 /** A drawing the renderer drew, with the pictures it made of it. */

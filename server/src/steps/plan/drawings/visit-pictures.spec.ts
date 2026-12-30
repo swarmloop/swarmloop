@@ -59,6 +59,14 @@ describe('drawingOf', () => {
     );
   });
 
+  it('hands the answers the brief names to the baseline capture', async () => {
+    const looks = looksDepsIn({}, {});
+    const capture = new FakeScreenCapture(looks.config);
+    const named = [{ page: 'overview', method: 'GET', path: '/api/gone', status: 404 as const }];
+    await drawingOf({ capture, config: looks.config }, CTX, { ...visitOf(), named });
+    expect(capture.pageCalls).toEqual([expect.objectContaining({ step: 'plan', named })]);
+  });
+
   it('captures no baseline when no page is drawn', async () => {
     const looks = looksDepsIn({ 'EPIC-1': ['look.png'] }, { 'EPIC-1': [{ page: 'overview', picture: PICTURE }] });
     const capture = new FakeScreenCapture(looks.config);
