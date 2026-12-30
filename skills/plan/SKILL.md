@@ -63,6 +63,8 @@ The checklist goes in the result block, and only there. A later pass replaces th
 
 The prompt says which pages this run checks, and lists the pages to draw: the checked pages with no approved picture. A picture the person attached to the task, its epic or its backlog task is a page's approved look: nothing is drawn for that page, and you name that picture in `approvedLooks`, by its path in the Attachments section, with its scheme. A page with several approved pictures, the whole page and its pieces, gets one entry in `approvedLooks` for each; the core checks that page in this task and its parts, and the reviewer judges each picture against its screenshot.
 
+The checked pages belong to the plan. To add a checked page or take one off, give `pageChanges` in your result, each with its page and its reason. A failed screens check says that a checked page is not named by the screens: settle it by putting the page back, or by taking it off with `pageChanges`.
+
 Draw each listed page, and each state the task builds (an open tab, a list, a menu, a dialog, a drawer, a hover), as an entry of `drawings` in your result: `page` is the page's name, `state` is the state's name (only for a state), and `html` is one HTML file that draws it. The HTML lives only in `drawings`: a drawing is a file of the run, never a file of the repository, and the renderer shows each one at each of the page's sizes in each of its colour schemes.
 
 Each drawing starts from the page as it is now, which the prompt gives in each size and scheme, and changes only what the brief asks. It shows the data at real size: the most entries each list on the page shows and the longest texts, as the brief names them. How to draw a page, its states and a canvas or WebGL scene, with the project's fonts, design rules and shared components, is in /work/brief/skills/plan/design.md. When the brief does not name the data a page shows, ask your planner through `questions` (a part: `question`) before you draw.
@@ -121,6 +123,7 @@ Give resume or replay only when the message asks for work, never both.
 ## Amend an implemented plan
 
 The run already implemented part of this plan. Items already done stay done. In `plan`, give the whole checklist: keep every done item as it is, and add or change items only for what the message asks. Do not split the run into tasks.
+The checked pages of the plan change with it: give `pageChanges` with the reason of each page added or taken off, as `Screens` says.
 
 ## Answer a subtask
 
@@ -145,14 +148,14 @@ When a held part is to be replaced, skip it, add its replacement and point the w
 
 ## Answer a step
 
-Answer from the brief, the requirements, the plan and the decisions you already hold, as one decision the step follows. Do not change the plan and do not add requirements.
+Answer from the brief, the requirements, the plan and the decisions you already hold, as one decision the step follows. Change nothing of the plan but the checked pages, and add no requirements. A step that asks whether a page may come off gets it taken off with `pageChanges` and its reason, or is told to put it back; in a part this is the part planner's own decision, never escalated.
 When it is a product decision you cannot settle from them, do not invent one: escalate it, and say what whoever started the run must decide.
 
 A step of a run that is not a subtask that asks for the file of a test its change broke gets it: name the file in your decision, which gives it to the run, and add no task for it. A subtask's planner escalates that question, and the epic's planner gives the file with `changeTask` `files`, as `Act on the task list` says.
 
 ## Give a decided answer
 
-Give the step the decision of that answer, as one decision it follows. Do not change the plan and do not add requirements.
+Give the step the decision of that answer, as one decision it follows. Change nothing of the plan but the checked pages, and add no requirements. A step that asks whether a page may come off gets it taken off with `pageChanges` and its reason, or is told to put it back; in a part this is the part planner's own decision, never escalated.
 
 [planner core]
 

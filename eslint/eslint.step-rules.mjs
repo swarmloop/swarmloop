@@ -84,6 +84,7 @@ export const stepRuleBlocks = [
       'server/src/steps/shared/git-work/git-refusal.ts', // the answer to a host refusal is stored and read outside any visit: it happens inside the push or the open of another step
       'server/src/steps/shared/reports/report-refresh.ts', // a step end refreshes the merge request report of a run with no visit of its own to write through
       'server/src/steps/shared/planning/plan-conversation.ts', // a planner visit outside the plan step reads the repos of the run it mounts
+      'server/src/steps/shared/screens/page-write.ts', // reads the stored checked pages of a run for a planner's reply, which a step's answer also gives outside any visit: a question has no step to read through
       'server/src/steps/shared/limits/spend-limit.ts', // a start over a limit is stopped before any visit: the spend document is written with the block
       'server/src/steps/shared/agent-start/agent-door.ts', // a start over a limit while a step holds the run writes the spend document, and the same-input digest reads the run's documents
       'server/src/steps/merge-request/draft.ts', // a Rebase or Replay turns the merge requests back into drafts with no visit to write through

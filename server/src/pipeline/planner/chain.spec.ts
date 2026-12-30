@@ -9,6 +9,7 @@ import { holdServices, seedBacklogTask } from '../../steps/shared/questions/ques
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import type { Escalated } from '../../steps/shared/subtasks/subtask-ops';
 import { readAnsweredQuestions, type PlannerLine } from '../../steps/shared/questions/question-parts';
+import { noCheckedPages } from '../subtasks/port.spec-helpers';
 import { openChainQuestion, PlannerChain } from './chain';
 
 const AT = '2026-01-01T00:00:00.000Z';
@@ -29,6 +30,7 @@ async function setup() {
   const conversation = {
     chat,
     clock: { iso: () => AT, now: () => Date.parse(AT) },
+    checkedPages: noCheckedPages,
     visit: () => {
       const turn = turns.shift() ?? null;
       return Promise.resolve(turn ? { value: turn } : null);
