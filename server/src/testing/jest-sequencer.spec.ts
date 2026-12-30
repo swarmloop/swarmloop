@@ -1,7 +1,10 @@
 import { resolve } from 'node:path';
 
 type SpecFile = { path: string; context: { config: { rootDir: string } } };
-type Sequencer = { shard(tests: SpecFile[], options: { shardIndex: number; shardCount: number }): SpecFile[] };
+type Sequencer = {
+  shard(tests: SpecFile[], options: { shardIndex: number; shardCount: number }): SpecFile[];
+  sort(tests: SpecFile[]): SpecFile[];
+};
 
 /* eslint-disable @typescript-eslint/no-require-imports -- CommonJS files that Jest and the reporter load by path */
 const root = resolve(__dirname, '../..');
@@ -38,6 +41,21 @@ describe('the sequencer of the server suite', () => {
     const paths = (parts: SpecFile[][]) => parts.map((part) => part.map((file) => file.path).sort());
 
     expect(paths(partsOf([...listed].reverse()))).toEqual(paths(partsOf(listed)));
+  });
+
+  it('places every file of a related subset, as --findRelatedTests gives it, in exactly one part', () => {
+    const related = listed.filter((_, index) => index % 7 === 0);
+    const placed = partsOf(related).flatMap((part) => part.map((file) => file.path));
+
+    expect(placed.sort()).toEqual(related.map((file) => file.path).sort());
+  });
+
+  it('runs the files of a part longest first', () => {
+    const times = new TimedSequencer()
+      .sort(listed)
+      .map((file) => specTimes[specKey(file.context.config.rootDir, file.path)]);
+
+    expect(times).toEqual([...times].sort((a, b) => b - a));
   });
 
   it('places a spec file that the table does not list in exactly one part', () => {

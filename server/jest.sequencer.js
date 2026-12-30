@@ -3,7 +3,6 @@
 // Splits each pass of the suite into its parts by the measured time of every spec file in spec-times.json, so the parts
 // of a pass end together. It reads only that table and the list of files Jest gives it, so every part computes the
 // same split.
-const BaseSequencer = require('@jest/test-sequencer').default;
 const specTimes = require('./spec-times.json');
 const { specKey } = require('../scripts/spec-key.cjs');
 
@@ -20,24 +19,43 @@ function byKey(a, b) {
   return a.key < b.key ? -1 : 1;
 }
 
-class TimedSequencer extends BaseSequencer {
-  /** Puts each file, longest first, into the part with the smallest total so far, and returns part `shardIndex`. */
-  shard(tests, { shardIndex, shardCount }) {
-    const missing = missingWeight(Object.values(specTimes));
-    const weighted = tests.map((test) => {
+/** The files Jest gives, each with its weight, longest first and ties by key. */
+function weighted(tests) {
+  const missing = missingWeight(Object.values(specTimes));
+  return tests
+    .map((test) => {
       const key = specKey(test.context.config.rootDir, test.path);
       return { test, key, weight: specTimes[key] ?? missing };
-    });
-    weighted.sort((a, b) => b.weight - a.weight || byKey(a, b));
+    })
+    .sort((a, b) => b.weight - a.weight || byKey(a, b));
+}
+
+/** The sequencer Jest calls for the server suite. It keeps no cache of its own. */
+class TimedSequencer {
+  /** Puts each file, longest first, into the part with the smallest total so far, and returns part `shardIndex`. */
+  shard(tests, { shardIndex, shardCount }) {
     const parts = Array.from({ length: shardCount }, () => []);
     const totals = new Array(shardCount).fill(0);
-    for (const item of weighted) {
+    for (const item of weighted(tests)) {
       const lightest = totals.indexOf(Math.min(...totals));
       totals[lightest] += item.weight;
       parts[lightest].push(item.test);
     }
     return parts[shardIndex - 1];
   }
+
+  /** Runs the files of a part longest first. */
+  sort(tests) {
+    return weighted(tests).map((item) => item.test);
+  }
+
+  /** Jest's `-o` reruns the failed files from its cache, which this sequencer does not keep, so every file runs. */
+  allFailedTests(tests) {
+    return tests;
+  }
+
+  /** The table is the only input, so there is nothing to record after a run. */
+  cacheResults() {}
 }
 
 module.exports = TimedSequencer;
