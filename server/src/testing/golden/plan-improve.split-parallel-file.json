@@ -89,6 +89,7 @@
       "contract",
       "keep",
       "requirement_list",
+      "check_pages",
       "added_repos",
       "instructions:plan-improve",
       "requirement_coverage"
