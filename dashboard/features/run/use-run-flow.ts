@@ -149,6 +149,17 @@ export function useRunFlow(runKey: string): {
 
   const follow = (): void => go({ path: runPath(runKey) });
 
+  /**
+   * Takes the address a command is given on, and returns the move to the run's path for when the command's answer comes:
+   * it moves only while the address is still that one, so a step or a tab opened meanwhile stays open.
+   */
+  const followFromHere = (): (() => void) => {
+    const given = window.location.pathname + window.location.search;
+    return () => {
+      if (window.location.pathname + window.location.search === given) follow();
+    };
+  };
+
   const applyWaiting = (next: FlowView): void => {
     if (next.status === 'running') {
       follow();
@@ -170,7 +181,7 @@ export function useRunFlow(runKey: string): {
     setReplay,
     setPending,
     memory,
-    follow,
+    followFromHere,
   });
 
   return {

@@ -5,6 +5,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import Box from '@mui/material/Box';
 import MuiLink from '@mui/material/Link';
+import { runsPath } from '../../lib/view-paths';
 import { useViewUrl } from '../../lib/view-url';
 
 /** The Overview's own address with one word set, the other words kept. */
@@ -28,11 +29,10 @@ const linkSx = {
   minHeight: { xs: 40, md: 'auto' },
 };
 
-/** The 'see all' target of Working now: every running task in the run list. */
-export function SeeAllLink(): ReactElement {
-  const hrefOf = useWordHref();
+/** The 'see all' target of Working now: the Runs page on the active runs of the backlog the Overview shows. */
+export function SeeAllLink({ backlog }: { backlog: string | null }): ReactElement {
   return (
-    <MuiLink component={Link} href={hrefOf('show', 'active')} sx={linkSx}>
+    <MuiLink component={Link} href={runsPath('active', backlog)} sx={linkSx}>
       see all
     </MuiLink>
   );

@@ -196,7 +196,10 @@ describe('Overview page', () => {
     expect(links.getByRole('link', { name: 'Planner chat' })).toHaveAttribute('href', '/?in=swarmloop&planner=');
     expect(links.getByRole('link', { name: 'All statistics' })).toHaveAttribute('href', '/stats');
     expect(screen.getByRole('heading', { name: 'Working now 4' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute('href', '/?in=swarmloop&show=active');
+    expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute(
+      'href',
+      '/runs?show=active&backlog=swarmloop',
+    );
   });
 
   it('draws one Working now heading, from the card, and unfolds an epic into its subtasks', async () => {

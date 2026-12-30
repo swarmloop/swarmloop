@@ -130,6 +130,58 @@ test('the Planner is a drawer over the page, and a click on the backdrop closes 
   await settledPage(page);
 });
 
+test('picking another backlog in the header on a backlog page shows that backlog in every part, and Back shows the first again', async ({
+  page,
+}) => {
+  await gotoAtSize(page, '/backlogs/swarmloop?milestone=1', { width: 1440, height: 900 });
+  await settledPage(page);
+  const pill = (on: Page) => on.getByRole('group', { name: 'Milestone' }).getByRole('button', { name: /^M1/ });
+  await expect(pill(page)).toBeVisible();
+  await expect(page.getByText('Task f95').first()).toBeVisible();
+  await expect(page.getByText('Task f130')).toHaveCount(0);
+
+  await page.getByRole('banner').getByRole('button', { name: 'swarmloop', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'backlog-02', exact: true }).click();
+  await settledPage(page);
+
+  await expect(page).toHaveURL(/\/backlogs\/backlog-02$/);
+  await expect(page.getByRole('banner').getByRole('button', { name: 'backlog-02', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Reports' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Milestone progress' })).toContainText('0 of 9 merged');
+  await expect(page.getByText('Task f130').first()).toBeVisible();
+  for (const title of ['Task f95', 'Task f121', 'Task f123', 'Task f124']) {
+    await expect(page.getByText(title)).toHaveCount(0);
+  }
+  const repositories = page.getByRole('region', { name: 'Repositories' });
+  await expect(repositories.getByText('shop', { exact: true })).toBeVisible();
+  await expect(repositories.getByText('inshop-api', { exact: true })).toHaveCount(0);
+  const milestones = page.getByRole('navigation', { name: 'Milestones' });
+  await expect(milestones.getByRole('link', { name: /Reports/ })).toBeVisible();
+  await expect(milestones.getByRole('link', { name: /Record what the legacy system does/ })).toHaveCount(0);
+
+  await milestones.getByRole('link', { name: /Foundations/ }).click();
+  await expect(page).toHaveURL(/\/backlogs\/backlog-02\?milestone=0$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Foundations' })).toBeVisible();
+  await settledPage(page);
+
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/backlogs\/swarmloop\?milestone=1$/);
+  await expect(page.getByRole('banner').getByRole('button', { name: 'swarmloop', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Repositories' }).getByText('inshop-api', { exact: true }),
+  ).toBeVisible();
+  await expect(pill(page)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Record what the legacy system does' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Milestone progress' })).toContainText('10 of 22 merged');
+  await expect(page.getByText('Task f95').first()).toBeVisible();
+  await expect(page.getByText('Task f130')).toHaveCount(0);
+  await expect(milestones.getByRole('link', { name: /Record what the legacy system does/ })).toBeVisible();
+  await expect(milestones.getByRole('link', { name: /The rewrite/ })).toBeVisible();
+  await expect(milestones.getByRole('link', { name: /Reports/ })).toHaveCount(0);
+  await settledPage(page);
+});
+
 test('links the newest report beside the Requirements heading', async ({ page }) => {
   await page.goto('/backlogs/swarmloop');
   await settledPage(page);

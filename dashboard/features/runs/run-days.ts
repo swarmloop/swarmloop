@@ -8,7 +8,7 @@ import { dayLabel } from '../../lib/format/format';
 export function byDay(
   tops: RunSummary[],
   now: number,
-  timeOf: (run: RunSummary) => string = (run) => run.updatedAt,
+  timeOf: (run: RunSummary) => string,
 ): { label: string; runs: RunSummary[] }[] {
   const days = new Map<string, { label: string; latest: string; runs: RunSummary[] }>();
   for (const run of tops) {

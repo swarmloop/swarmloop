@@ -77,10 +77,15 @@ beforeEach(() => {
 
 fakeIntersectionObserver();
 
-/** What the run page does: it watches the run that the address names. */
+/** What the run page does: it watches the run that the address names, and reports that run's backlog as the run screen does. */
 function OpenRunPage(): null {
   const { watchRun } = useLiveActions();
   const key = /^\/runs\/([^/]+)/.exec(usePathname())?.[1] ?? null;
+  usePanelPage(
+    key === null
+      ? { backlog: null, task: null }
+      : { backlog: 'inshop-crm-legacy-rewrite', task: null, run: key, loaded: true },
+  );
   useEffect(() => watchRun(key), [watchRun, key]);
   return null;
 }
@@ -462,16 +467,23 @@ describe('Shell at 1280 px', () => {
 });
 
 describe('hands over to the next active run', () => {
+  /** A run of the backlog the shell selects by default, started and last changed at the same time. */
   const stamp = (key: string, name: string, updatedAt: string, state: RunSummary['state'] = 'working') => ({
     ...runSummary(),
     key,
     name,
     title: name,
     updatedAt,
+    createdAt: updatedAt,
     state,
     ...(state === 'done' ? { outcome: 'merged' as const } : {}),
   });
   const person = { code: 'NEEDS_ANSWERS', message: 'Needs answers', on: 'person' as const };
+  const crm = 'inshop-crm-legacy-rewrite';
+  const billing = (key: string, createdAt: string): RunSummary => ({
+    ...stamp(key, key, createdAt),
+    backlog: { name: 'billing', milestone: 1 },
+  });
 
   async function openA(rows: RunSummary[]): Promise<void> {
     vi.mocked(listRuns).mockImplementation(listRunsFrom(rows));
@@ -482,7 +494,7 @@ describe('hands over to the next active run', () => {
   }
 
   const address = () => window.location.pathname + window.location.search;
-  const flowOfA = (state: 'working' | 'done' | 'failed' | 'waiting', stateReason = null as typeof person | null) =>
+  const flowOfA = (state: RunSummary['state'], stateReason = null as typeof person | null) =>
     act(() => receive('flow', { key: 'a', view: flowView({ key: 'a', state, stateReason }) }));
   const others = [
     stamp('old', 'Fix old', '2026-01-01T10:00:00.000Z'),
@@ -500,23 +512,85 @@ describe('hands over to the next active run', () => {
     expect(pageScroll()).toBeGreaterThan(0);
   });
 
-  it('opens the next run when the open run failed and is still at the top of Active', async () => {
-    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z', 'failed'), ...others]);
-
-    flowOfA('working');
-    flowOfA('failed');
-
-    await waitFor(() => expect(address()).toBe('/runs/other'));
-  });
-
-  it('stays on the run when no other run is active', async () => {
-    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z', 'done')]);
+  it('opens the first run of the list, needs you first and then the newest start, and Back returns to the ended run', async () => {
+    const needsYou = {
+      ...stamp('waiting-mine', 'Needs you', '2026-01-02T10:00:00.000Z', 'waiting'),
+      stateReason: person,
+    };
+    await openA([
+      stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z'),
+      needsYou,
+      stamp('mine-newer', 'Newer', '2026-03-01T10:00:00.000Z'),
+      billing('other', '2026-05-01T10:00:00.000Z'),
+    ]);
 
     flowOfA('working');
     flowOfA('done');
 
-    await waitFor(() => expect(listRuns).toHaveBeenCalledWith({ part: 'active', q: '' }));
+    await waitFor(() => expect(address()).toBe('/runs/waiting-mine'));
+    act(() => window.history.back());
+    await waitFor(() => expect(address()).toBe('/runs/a'));
+    await act(async () => {});
     expect(address()).toBe('/runs/a');
+  });
+
+  it("opens the Overview of its backlog when only another backlog's run is left, and a run that starts later does not move the page", async () => {
+    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z'), billing('other', '2026-05-01T10:00:00.000Z')]);
+
+    flowOfA('working');
+    flowOfA('done');
+
+    await waitFor(() => expect(address()).toBe(`/?in=${crm}`));
+    act(() =>
+      receive(
+        'runs',
+        runsMessage([
+          billing('other', '2026-05-01T10:00:00.000Z'),
+          stamp('later', 'Later', '2026-06-01T10:00:00.000Z'),
+        ]),
+      ),
+    );
+    await act(async () => {});
+    expect(address()).toBe(`/?in=${crm}`);
+  });
+
+  it('keeps the page on a run that failed or was stopped', async () => {
+    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z'), ...others]);
+
+    flowOfA('working');
+    flowOfA('failed');
+    await act(async () => {});
+    expect(address()).toBe('/runs/a');
+
+    flowOfA('stopped');
+    await act(async () => {});
+    expect(address()).toBe('/runs/a');
+  });
+
+  it('opens the first run of the list when a part ends while its epic still works', async () => {
+    const epic = stamp('e', 'Epic', '2026-02-01T10:00:00.000Z');
+    const part = { ...stamp('a', 'Part', '2026-04-01T10:00:00.000Z'), parentKey: 'e' };
+    await openA([part, epic, stamp('old', 'Fix old', '2026-01-01T10:00:00.000Z')]);
+
+    flowOfA('working');
+    flowOfA('done');
+
+    await waitFor(() => expect(address()).toBe('/runs/e'));
+  });
+
+  it('does not move while the active list has not loaded', async () => {
+    vi.mocked(listRuns).mockReturnValue(new Promise(() => undefined));
+    window.history.pushState(null, '', '/runs/a');
+    renderShell(<OpenRunPage />);
+
+    flowOfA('working');
+    flowOfA('done');
+    await act(async () => {});
+    expect(address()).toBe('/runs/a');
+
+    act(() => receive('runs', runsMessage([stamp('other', 'Other', '2026-03-01T10:00:00.000Z')])));
+
+    await waitFor(() => expect(address()).toBe('/runs/other'));
   });
 
   it('never hands over a run that was first seen finished', async () => {

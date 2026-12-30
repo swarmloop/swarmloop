@@ -40,7 +40,7 @@ function runKeyInPath(pathname: string): string | null {
 }
 
 /** The backlog a path names on /backlogs/<name>; null on any other path. */
-function backlogInPath(pathname: string): string | null {
+export function backlogInPath(pathname: string): string | null {
   const [page, name] = pathname.split('/').filter((part) => part !== '');
   return page === BACKLOGS && name !== undefined ? decodePart(name) : null;
 }
@@ -142,7 +142,10 @@ function pickOnRun(
   router.push(`/?${query.toString()}` as Route);
 }
 
-/** A backlog page moves to the picked backlog's page; /runs with a filter sets the filter too; elsewhere the `in` word. */
+/**
+ * A backlog page moves to the picked backlog's page, with the `milestone` word taken out, since a milestone of one backlog
+ * is not one of another; /runs with a filter sets the filter too; elsewhere the `in` word.
+ */
 function pickElsewhere(
   picked: string,
   pathname: string,
@@ -150,7 +153,7 @@ function pickElsewhere(
   go: ReturnType<typeof useViewUrl>['go'],
 ): void {
   const onBacklogPage = pathname === `/${BACKLOGS}` || pathname.startsWith(`/${BACKLOGS}/`);
-  if (onBacklogPage) go({ path: backlogPath(picked) });
+  if (onBacklogPage) go({ path: backlogPath(picked), words: { milestone: null } });
   else if (pathname === RUNS && words.get(BACKLOG)) {
     go({ words: { [BACKLOG]: picked, [IN]: picked, from: null, milestone: null } });
   } else go({ words: { [IN]: picked, milestone: null } });

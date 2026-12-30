@@ -5,7 +5,7 @@ import { runSummary } from '../../test/fixtures/fixtures';
 import { runsPage } from '../../test/fixtures/runs-page';
 import { LiveBridgeProvider, useLiveActions, useLiveBridge, useLiveWatch } from './use-live-bridge';
 import { ACTIVE, wholeRuns } from './use-live-bridge.spec-helpers';
-import { useActiveList, useActiveRuns } from './index';
+import { useActiveList } from './index';
 import type { RunSummary } from '@contract/api';
 import type { RunsQuery } from '@contract/views/run-list';
 
@@ -298,7 +298,7 @@ describe('useLiveBridge held query', () => {
 
     it('gives each query its own rows: the parts of two queries reach their own state', () => {
       function Both() {
-        const active = useActiveRuns().map((run) => run.key);
+        const active = useActiveList().runs.map((run) => run.key);
         const runs = useLiveBridge((snapshot) => snapshot.runs).map((run) => run.key);
         actions = useLiveActions();
         useLiveWatch('runs', done);

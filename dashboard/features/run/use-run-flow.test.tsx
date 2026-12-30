@@ -236,8 +236,56 @@ describe('useRunFlow', () => {
       act(() => window.history.pushState(null, '', '/runs/run-1/requirements?tab=output'));
       await act(async () => finish?.());
 
-      expect(window.location.pathname).toBe('/runs/run-1');
+      // The person opened something else meanwhile, so the answer does not move the page.
+      expect(window.location.pathname).toBe('/runs/run-1/requirements');
       expect(window.location.search).toBe('?tab=output');
+    });
+
+    it('moves a pending resume to the run path when nothing was opened meanwhile', async () => {
+      vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'failed' }));
+      let finish: (() => void) | undefined;
+      vi.mocked(resumeRun).mockReturnValue(
+        new Promise((resolve) => {
+          finish = () => resolve(answered);
+        }),
+      );
+      window.history.pushState(null, '', '/runs/run-1/requirements');
+      render(<PathProbe />, { wrapper: LiveBridgeProvider });
+      await screen.findByText('selected: requirements');
+
+      act(() => screen.getByRole('button', { name: 'resume' }).click());
+      expect(window.location.pathname).toBe('/runs/run-1/requirements');
+      await act(async () => finish?.());
+
+      expect(window.location.pathname).toBe('/runs/run-1');
+    });
+
+    it('keeps a step opened while a taken resume is at work when the resume ends', async () => {
+      vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'failed' }));
+      vi.mocked(resumeRun).mockResolvedValue({
+        taken: true,
+        key: 'run-1',
+        commandId: 'c-1',
+        revision: 4,
+        state: 'working',
+      });
+      window.history.pushState(null, '', '/runs/run-1/requirements');
+      render(<PathProbe />, { wrapper: LiveBridgeProvider });
+      await screen.findByText('selected: requirements');
+
+      await act(async () => screen.getByRole('button', { name: 'resume' }).click());
+      act(() => screen.getByRole('button', { name: 'pick checks' }).click());
+      act(() =>
+        receive('command', {
+          commandId: 'c-1',
+          part: {
+            view: { commandId: 'c-1', type: 'resume', state: 'succeeded', value: { key: 'run-1' }, error: null },
+          },
+        }),
+      );
+      await act(async () => {});
+
+      expect(window.location.pathname).toBe('/runs/run-1/checks');
     });
   });
 

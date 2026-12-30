@@ -1,4 +1,5 @@
 import type { Route } from 'next';
+import type { Part } from '@contract/views/run-list';
 
 interface RunView {
   step: string | null;
@@ -93,6 +94,12 @@ export const PART_WORD = 'part';
 
 /** The change of the query words that opens the Brief & plan tab on its Brief part. */
 export const briefTabWords = (): Record<string, string | null> => ({ ...tabWords('brief'), [PART_WORD]: null });
+
+/** The path of the Runs page on one part, with the backlog filter when a backlog is given. */
+export const runsPath = (show: Part, backlog: string | null): Route => {
+  const query = new URLSearchParams({ show, ...(backlog === null ? {} : { backlog }) });
+  return `/runs?${query.toString()}` as Route;
+};
 
 /** The path of a backlog's Planner chat tab; the Tasks tab is the backlog's own path. */
 export const backlogChatPath = (name: string): Route => build('backlogs', name, 'chat');

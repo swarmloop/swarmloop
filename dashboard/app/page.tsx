@@ -105,6 +105,7 @@ export default function HomePage(): ReactElement {
             <SentBack sentBack={block.sentBack} />
             <WorkingNow
               runs={scope.working.runs.map((run) => ({ ...run, backlog: scope.backlog ?? undefined }))}
+              backlog={scope.backlog}
               count={scope.working.count}
             />
           </>

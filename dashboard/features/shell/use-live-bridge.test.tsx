@@ -15,7 +15,7 @@ import {
   useLiveWatch,
 } from './use-live-bridge';
 import { ACTIVE, wholeRuns } from './use-live-bridge.spec-helpers';
-import { useActiveRuns } from './index';
+import { useActiveList } from './index';
 import type { RunSummary } from '@contract/api';
 
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
@@ -480,7 +480,7 @@ describe('useLiveBridge parts', () => {
 
   it('keeps the active rows from the parts of the active view while the list shows another view', () => {
     function Active() {
-      const keys = useActiveRuns().map((run) => run.key);
+      const keys = useActiveList().runs.map((run) => run.key);
       return <p>active {keys.join(',') || 'none'}</p>;
     }
     function Shown() {

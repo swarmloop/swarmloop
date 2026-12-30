@@ -205,7 +205,7 @@ describe('Picking a backlog in the header', () => {
 
   it('scopes the Backlog page and the milestones panel together on /backlogs, with the path as the URL', async () => {
     window.history.pushState(null, '', `/backlogs/${CRM}`);
-    renderApp(<BacklogScreen name={CRM} />);
+    renderApp(<BacklogScreen />);
 
     expect(await screen.findByText('Sales pipeline', { selector: 'h1' })).toBeInTheDocument();
     expect(await screen.findByText(/^Milestones/)).toBeInTheDocument();
@@ -219,13 +219,42 @@ describe('Picking a backlog in the header', () => {
 
   it('reads the path back on a reload of the Backlog page: the heading, the progress and the milestones panel', async () => {
     window.history.pushState(null, '', '/backlogs/swarmloop');
-    renderApp(<BacklogScreen name="swarmloop" />);
+    renderApp(<BacklogScreen />);
 
     expect(await screen.findByText('One look', { selector: 'h1' })).toBeInTheDocument();
     expect(await screen.findAllByRole('link', { name: /M1 · One look/ })).not.toHaveLength(0);
     expect(screen.queryByRole('link', { name: /M1 · Sales pipeline/ })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Milestone progress')).toHaveTextContent('18 of 18 merged');
     expect(screen.getByRole('button', { name: 'swarmloop' })).toBeInTheDocument();
+  });
+
+  it('shows the picked backlog on a backlog page with a milestone, and takes the milestone word out of the address', async () => {
+    window.history.pushState(null, '', '/backlogs/swarmloop?milestone=1');
+    renderApp(<BacklogScreen />);
+    expect(await screen.findByText('One look', { selector: 'h1' })).toBeInTheDocument();
+
+    await pick(CRM);
+
+    expect(window.location.pathname + window.location.search).toBe(`/backlogs/${CRM}`);
+    expect(await screen.findByText('Sales pipeline', { selector: 'h1' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Milestone progress')).toHaveTextContent('10 of 22 merged'));
+    expect(screen.getByRole('button', { name: CRM })).toBeInTheDocument();
+  });
+
+  it('keeps the Planner chat text of one backlog out of the box of the other', async () => {
+    window.history.pushState(null, '', `/backlogs/${CRM}`);
+    renderApp(<BacklogScreen />);
+    expect(await screen.findByText('Sales pipeline', { selector: 'h1' })).toBeInTheDocument();
+    await pick('swarmloop');
+    expect(await screen.findByText('One look', { selector: 'h1' })).toBeInTheDocument();
+
+    await user.click(await screen.findByRole('tab', { name: 'Planner chat' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Message to the planner' }), 'Plan the ring');
+    await pick(CRM);
+    expect(await screen.findByText('Sales pipeline', { selector: 'h1' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('tab', { name: 'Planner chat' }));
+
+    expect(await screen.findByRole('textbox', { name: 'Message to the planner' })).toHaveValue('');
   });
 });
 

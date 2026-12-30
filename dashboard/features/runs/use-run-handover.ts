@@ -1,23 +1,25 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { useActiveRuns, useLiveBridge } from '../shell';
-import { nextActiveKey, workIsOver } from './next-active';
+import { useRouter } from 'next/navigation';
+import { isListedDone } from '@contract/views/run-list';
+import { backlogHref, useActiveList, useLiveBridge, useSelectedBacklog } from '../shell';
+import { panelOrder } from './panel-order';
 
 /**
- * Opens the top run of the Active part when the open run's work ends while the page is on it.
- * A run first seen already over never hands over, and neither does one that waits for a person or a place.
- * The next run comes from the live active list the left list shows, with no read. A list that holds no other run, or
- * a run that fails to open, leaves the page where it is.
+ * Moves the page on when the open run leaves the active runs, as the left list says it does: it is done or waits only on
+ * its merge. The page opens the first run of the selected backlog's list without it, else that backlog's Overview. A run
+ * that fails or is stopped stays open, and so does one first seen already over. Nothing moves while the active list has
+ * not loaded; the move waits for it.
  */
 export function useRunHandover({ selected, open }: { selected: string; open: (key: string) => void }): void {
   const flow = useLiveBridge((snapshot) => snapshot.flow);
-  const activeRuns = useActiveRuns();
-  const latest = useRef(open);
-  latest.current = open;
-  // The list is read when the work ends, not when it changes: the effect below runs for the flow.
-  const active = useRef(activeRuns);
-  active.current = activeRuns;
+  const { runs, loaded } = useActiveList();
+  const { name } = useSelectedBacklog();
+  const router = useRouter();
+  // The list and the backlog are read when the run ends, not when they change: the effect below runs for the flow.
+  const latest = useRef({ open, runs, name });
+  latest.current = { open, runs, name };
   const watch = useRef({ key: selected, sawWork: false });
   useEffect(() => {
     if (watch.current.key !== selected) {
@@ -26,17 +28,20 @@ export function useRunHandover({ selected, open }: { selected: string; open: (ke
     if (flow === null || flow.key !== selected) {
       return;
     }
-    if (!workIsOver(flow.state, flow.stateReason)) {
+    if (!isListedDone(flow.state, flow.stateReason)) {
       watch.current.sawWork = true;
       return;
     }
-    if (!watch.current.sawWork) {
+    if (!watch.current.sawWork || !loaded) {
       return;
     }
     watch.current.sawWork = false;
-    const key = nextActiveKey(active.current, Date.now(), selected);
-    if (key !== null) {
-      latest.current(key);
+    const { open: openRun, runs: rows, name: backlog } = latest.current;
+    const next = panelOrder(rows, backlog).tops.find((run) => run.key !== selected);
+    if (next) {
+      openRun(next.key);
+    } else {
+      router.push(backlogHref('/', backlog));
     }
-  }, [selected, flow]);
+  }, [selected, flow, loaded, router]);
 }
