@@ -77,10 +77,10 @@ describe('artifact catalog', () => {
     expect(ARTIFACTS.plannerChanges.summarize(changes)).toBe('1 planner changes: A person asked');
   });
 
-  it('registers the pages a run checks, written by research and by plan, and round-trips their names', () => {
+  it('registers the pages a run checks, written by research, plan and plan-improve, and round-trips their names', () => {
     expect(ARTIFACTS.checkPages).toMatchObject({
       kind: 'check_pages',
-      writers: ['research', 'plan'],
+      writers: ['research', 'plan', 'plan-improve'],
       readers: ['plan', 'plan-improve', 'implement', 'implement-improve', 'checks', 'code-review'],
     });
     const names = ['run', 'settings'];

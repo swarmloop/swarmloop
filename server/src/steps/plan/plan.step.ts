@@ -38,7 +38,8 @@ import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-cap
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { planInstructions } from '../shared/planning/plan-instructions';
 import { repositoryScreens } from '../../environment/screens/repository-screens';
-import { approvedLooks, withLookPages, type ApprovedLook } from '../shared/screens/approved-looks';
+import { approvedLooks, withLookPages } from '../shared/screens/approved-looks';
+import { checkedPagesOf, pageWrite, pagesAfter, recordPageChanges } from '../shared/screens/page-changes';
 import type { LooksDeps } from './drawings/approved-image';
 import type { PlanReads, PlanVisit } from './visit-state';
 import { launchPlan, withDrawings, type PlanLaunchDeps } from './visit-launch';
@@ -193,7 +194,8 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const subtask = isSubtask(ctx.opened.run);
     const environment = mounts[0] ? (await repositoryScreens(mounts[0].hostPath))?.environment : undefined;
     const looks = await approvedLooks(ctx.opened.run, this.looksDeps());
-    const checkPages = withLookPages((await ctx.reread(ARTIFACTS.checkPages)) ?? [], looks);
+    const pages = await checkedPagesOf(ctx, mounts);
+    const checkPages = withLookPages(pages.stored, looks);
     const round = this.roundOf(ctx.opened.stats);
     const drawing = await drawingOf({ capture: this.capture, config: this.config }, ctx, {
       environment,
@@ -203,7 +205,12 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       looks,
       named: reads.researched?.checkAnswers,
     });
-    const asked = planFor({ split: limits.maySplit, subtask, screens: Boolean(environment) });
+    const asked = planFor({
+      split: limits.maySplit,
+      subtask,
+      screens: Boolean(environment),
+      pageChanges: pages.offered,
+    });
     return {
       names,
       readOnly,
@@ -219,6 +226,8 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       subtask,
       asked,
       environment,
+      pages,
+      looks,
       checkPages,
       drawing,
       instructionsFor: await planInstructions(names, mounts, limits.maySplit, { screens: Boolean(environment) }),
@@ -269,13 +278,19 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     assumedQuestions: Parameters<typeof renderQuestions>[0],
   ): Promise<StepResult> {
     const { limits } = visit;
-    const result = await this.withDrawnLooks(ctx.opened.run, withDrawings(coverage?.value ?? first, first.drawings));
+    const result = await this.withDrawnLooks(
+      ctx.opened.run,
+      withDrawings(coverage?.value ?? first, first.drawings),
+      visit,
+    );
     const gaps = gapLines(coverage?.problems ?? []);
     const graph = isSplit(result) ? buildGraph(result, await this.repositoryDocs.of(visit.names)) : null;
     const fields = graph
       ? planFields(planItemsFromTasks(graph.tasks))
       : planFields(result.plan, result.name, result.overview);
-    const looks = await approvedLooks(ctx.opened.run, this.looksDeps(), result.approvedLooks ?? []);
+    const named = await approvedLooks(ctx.opened.run, this.looksDeps(), result.approvedLooks ?? []);
+    const written = pageWrite(visit.pages, result.pageChanges ?? [], [...visit.looks, ...named]);
+    await recordPageChanges(this.planChat, ctx.opened.run.key, fields.items, written.changes, this.clock.iso());
     const summary = renderSummary(result.summary, fields.items);
     const assumed = assumedQuestions?.length ? assumptions(renderQuestions(assumedQuestions)) : '';
     const notes = [...gaps, ...(assumed ? [assumed] : [])];
@@ -285,7 +300,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       outputs: [
         { artifact: ARTIFACTS.requirements, value: withPlan(input.requirements, fields) },
         { artifact: ARTIFACTS.planResult, value: result },
-        ...(await this.pageOutputs(ctx, looks)),
+        ...written.outputs,
         ...(limits.maySplit ? splitOutputs(graph) : []),
         ...(coverage
           ? [{ artifact: ARTIFACTS.requirementCoverage, value: coverageOf(coverage.list, coverage.units) }]
@@ -302,23 +317,15 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
 
   /**
    * The result with the approved looks of its drawn pictures added after the person's: their renders are copied into the
-   * run's attachments here, before the looks are resolved. Without an attachment store the result stays as it is.
+   * run's attachments here, before the looks are resolved. A drawing makes a look only for a page the checked list keeps
+   * after the result's changes, so a take-off lasts. Without an attachment store the result stays as it is.
    */
-  private async withDrawnLooks(run: RunEntity, result: PlanResult): Promise<PlanResult> {
+  private async withDrawnLooks(run: RunEntity, result: PlanResult, visit: PlanVisit): Promise<PlanResult> {
     if (!this.files) return result;
     const deps = { ...this.looksDeps(), files: this.files };
-    const drawn = await approvedDrawings(deps, run, result.approvedLooks, result.drawings);
+    const allowed = pagesAfter(visit.pages, result.pageChanges ?? [], visit.looks);
+    const drawn = await approvedDrawings(deps, run, result.approvedLooks, result.drawings, allowed);
     return drawn.length > 0 ? { ...result, approvedLooks: [...(result.approvedLooks ?? []), ...drawn] } : result;
-  }
-
-  /**
-   * The checked pages with the page of each approved look of the run and of the runs above it added, whatever research
-   * named. Written only when that adds a page, so a run without looks writes nothing new.
-   */
-  private async pageOutputs(ctx: ModelStepContext, looks: ApprovedLook[]): Promise<StepResult['outputs']> {
-    const named = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
-    const pages = withLookPages(named, looks);
-    return pages.length > named.length ? [{ artifact: ARTIFACTS.checkPages, value: pages }] : [];
   }
 
   /** What the messages of a person are answered with; null when the step has no plan chat or conversation. */

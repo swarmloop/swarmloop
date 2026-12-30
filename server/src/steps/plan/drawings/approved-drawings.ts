@@ -27,19 +27,25 @@ type ApprovedLooks = NonNullable<PlanResult['approvedLooks']>;
  * The approved looks of the drawn pictures the plan's OK approves: each render of the latest drawing of every page and
  * state is copied into the run's attachments and named as an approved look of its page. A page the person's own look
  * names, or a look of an epic above holds, gets none. `drawings` are the drawings of the visit that is done, which no
- * stored plan result holds yet. Calling it again changes nothing: the copies have the same names.
+ * stored plan result holds yet. With `allowed`, only a drawing of a page on that list (the checked pages after the result's
+ * changes) becomes a look, so a page taken off stays off in a later visit; without it every drawing counts.
+ * Calling it again changes nothing: the copies have the same names.
  */
 export async function approvedDrawings(
   deps: ApprovedDrawingsDeps,
   run: { id: number; key: string; parentRunId?: number | null },
   own: PlanResult['approvedLooks'],
   drawings: PlanDrawing[] = [],
+  allowed?: readonly string[],
 ): Promise<ApprovedLooks> {
   const kept = await keptPages(deps, run, own ?? []);
   const images = await listRunImages(deps.config, run.key);
   const looks: ApprovedLooks = [];
   for (const drawing of await drawingsOf(deps.documents, run.id, drawings)) {
-    if (!kept.has(drawing.page)) looks.push(...(await copiedLooks(deps, run, drawing, images)));
+    const approved = allowed === undefined || allowed.includes(drawing.page);
+    if (!kept.has(drawing.page) && approved) {
+      looks.push(...(await copiedLooks(deps, run, drawing, images)));
+    }
   }
   return looks;
 }
