@@ -98,6 +98,8 @@ export interface BacklogItemsPart {
   decisions: BacklogDecisionView[];
   /** The id of the newest decision the part carries; null when it carries none. */
   lastDecisionId: number | null;
+  /** The ids of the decisions that ended, which the page drops from the decisions it holds. */
+  endedDecisions: number[];
   /** The events added, newest first. */
   events: BacklogEventView[];
   /** The descriptions of the tasks whose description a write changed. */

@@ -94,8 +94,11 @@ export class RequirementEntity {
   status!: string;
 }
 
+/** A decision of a backlog. A line that holds has a speaker and no end; an old line has no speaker and no end; an ended one has both. */
 @Entity('backlog_decisions')
 @Index('IDX_backlog_decisions_backlog_id', ['backlogId', 'id'])
+@Index('IDX_backlog_decisions_holding', ['backlogId', 'id'], { where: `"ended_at" IS NULL AND "said_by" IS NOT NULL` })
+@Index('IDX_backlog_decisions_old', ['backlogId', 'id'], { where: `"ended_at" IS NULL AND "said_by" IS NULL` })
 export class DecisionEntity {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -111,6 +114,20 @@ export class DecisionEntity {
 
   @Column({ name: 'created_at', type: 'text' })
   createdAt!: string;
+
+  /** The milestone whose acceptance ends the line; null when it holds until it is replaced. */
+  @Column({ type: 'integer', nullable: true })
+  milestone!: number | null;
+
+  /** Who said it: the person, the planner; null for a line written before speakers were kept. */
+  @Column({ name: 'said_by', type: 'text', nullable: true })
+  saidBy!: 'person' | 'planner' | null;
+
+  @Column({ name: 'ended_at', type: 'text', nullable: true })
+  endedAt!: string | null;
+
+  @Column({ name: 'end_reason', type: 'text', nullable: true })
+  endReason!: string | null;
 }
 
 /** An event of a backlog, written once per key. Facts are a JSON map. The turn is empty until a planner handles it. */

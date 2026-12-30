@@ -12,25 +12,26 @@ describe('BacklogRepository', () => {
       backlogs.registerListener({
         taskSaved: async (before, after) => void heard.push(['saved', before?.description ?? null, after.description]),
         taskDeleted: async (gone) => void heard.push(['deleted', gone.slug]),
-        decisionAdded: async (record) => void heard.push(['decided', record.text]),
+        decisionsEnded: async (records) => void heard.push(['ended', records.map((record) => record.text)]),
       });
       return heard;
     }
 
-    it('hears an add, a change, a delete and a decision once each write committed', () =>
+    it('hears an add, a change, a delete and an ended decision once each write committed, and no new decision', () =>
       withBacklogs(async (backlogs) => {
         const id = (await seedBacklog(backlogs)).id as number;
         const heard = listening(backlogs);
 
         const saved = await backlogs.saveTask(task(id, 'one', { depends: [] }));
         await backlogs.saveTask({ ...saved, description: 'Changed' });
-        await backlogs.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW });
+        const line = await backlogs.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW });
+        await backlogs.endDecisions(id, { ids: [line.id as number] }, 'replaced', NOW);
         await backlogs.deleteTask(saved.id as number);
 
         expect(heard).toEqual([
           ['saved', null, 'Do the work'],
           ['saved', 'Do the work', 'Changed'],
-          ['decided', 'Use SQLite'],
+          ['ended', ['Use SQLite']],
           ['deleted', 'one'],
         ]);
       }));
@@ -54,7 +55,7 @@ describe('BacklogRepository', () => {
             finished = true;
           },
           taskDeleted: async () => undefined,
-          decisionAdded: async () => undefined,
+          decisionsEnded: async () => undefined,
         });
         await backlogs.saveTask(task(id, 'kept', { depends: [] }));
         expect(finished).toBe(true);
@@ -87,6 +88,7 @@ describe('BacklogRepository', () => {
           mergeMode: false,
           milestones: [],
           firstDecisionId: null,
+          endedDecisionIds: [],
           requirements: false,
           events: 0,
           descriptions: [],
@@ -150,10 +152,23 @@ describe('BacklogRepository', () => {
             removedTasks: [],
             milestones: [2],
             firstDecisionId: decided[0].id,
+            endedDecisionIds: [],
             requirements: true,
             events: 1,
           },
         ]);
+      }));
+
+    it('reports the ids of the decisions a write ended in its change', () =>
+      withBacklogs(async (backlogs, db) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const { backlogChanges } = heardBy(db);
+        const line = await backlogs.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW });
+
+        const ended = await backlogs.endDecisions(id, { ids: [line.id as number] }, 'replaced', NOW);
+
+        expect(ended.map((record) => record.id)).toEqual([line.id]);
+        expect(backlogChanges.at(-1)).toMatchObject({ endedDecisionIds: [line.id] });
       }));
 
     it('reports a merge mode change, and not a pause, with the milestone a task moved from', () =>

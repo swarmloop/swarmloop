@@ -39,6 +39,17 @@ async function finishWork(harness: Awaited<ReturnType<typeof actionsHarness>>, n
   });
 }
 
+type Harness = Awaited<ReturnType<typeof actionsHarness>>;
+
+/** The id of the backlog `shop`. */
+async function shopId(harness: Harness): Promise<number> {
+  return ((await harness.backlogs.findBacklog('shop')) as { id: number }).id;
+}
+
+/** The texts of the lines of `shop` that hold. */
+const holding = async (harness: Harness) =>
+  (await harness.backlogs.decisions(await shopId(harness))).map((line) => line.text);
+
 const statuses = async (harness: Awaited<ReturnType<typeof actionsHarness>>) =>
   (await harness.queries.view('shop')).milestones.map((milestone) => milestone.status);
 
@@ -426,6 +437,123 @@ describe('BacklogActions', () => {
       const part = await harness.actions.recordDecision('bob', 'shop', { text: ' Use SQLite ' });
       expect(part.lastDecisionId).toBe(1);
       expect(await harness.backlogs.decisions(1)).toMatchObject([{ text: 'Use SQLite', who: 'bob' }]);
+    }));
+
+  it('a replaced line ends at once with its reason, and the new line holds', () =>
+    withActions(async (harness) => {
+      await harness.actions.createBacklog('ada', NEW);
+      await harness.actions.recordDecision('ada', 'shop', { text: 'Use SQLite' });
+      await harness.actions.recordDecision('ada', 'shop', { text: 'Use Postgres', replaces: [1] });
+      const [old] = await harness.backlogs.decisionsByIds(await shopId(harness), [1]);
+      expect(old).toMatchObject({ endReason: 'replaced by a newer decision' });
+      expect(old.endedAt).toEqual(expect.any(String));
+      expect(await holding(harness)).toEqual(['Use Postgres']);
+    }));
+
+  it('refuses a line of 401 characters, an unknown or accepted milestone, and a replaced line that is unknown, ended or of another backlog, and writes nothing', () =>
+    withActions(async (harness) => {
+      await withMilestones(harness, 1);
+      await harness.actions.recordDecision('ada', 'shop', { text: 'kept' });
+      await harness.actions.recordDecision('ada', 'shop', { text: 'old' });
+      await harness.actions.recordDecision('ada', 'shop', { text: 'newer', replaces: [2] });
+      await harness.actions.createBacklog('ada', { ...NEW, name: 'other' });
+      await harness.actions.recordDecision('ada', 'other', { text: 'elsewhere' });
+      const otherId = ((await harness.backlogs.findBacklog('other')) as { id: number }).id;
+      const [elsewhere] = await harness.backlogs.decisions(otherId);
+      await harness.actions.runMilestone('ada', 'shop', 1);
+      await finishWork(harness, 1);
+      await harness.actions.acceptMilestone('ada', 'shop', 1);
+      await expect(harness.actions.recordDecision('ada', 'shop', { text: 'x'.repeat(401) })).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(harness.actions.recordDecision('ada', 'shop', { text: 'd', milestone: 9 })).rejects.toThrow(
+        NotFoundException,
+      );
+      await expect(harness.actions.recordDecision('ada', 'shop', { text: 'd', milestone: 1 })).rejects.toThrow(
+        ConflictException,
+      );
+      await expect(harness.actions.recordDecision('ada', 'shop', { text: 'd', replaces: [2] })).rejects.toThrow(
+        ConflictException,
+      );
+      await expect(
+        harness.actions.recordDecision('ada', 'shop', { text: 'd', replaces: [elsewhere.id as number] }),
+      ).rejects.toThrow(NotFoundException);
+      await expect(harness.actions.recordDecision('ada', 'shop', { text: 'd', replaces: [1, 99] })).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(await holding(harness)).toEqual(['kept', 'newer']);
+    }));
+
+  it('accepting a milestone ends its decisions with the reason, and deleting one ends its own, and no row is deleted', () =>
+    withActions(async (harness) => {
+      await withMilestones(harness, 2);
+      await harness.actions.runMilestone('ada', 'shop', 1);
+      await harness.actions.recordDecision('ada', 'shop', { text: 'for M1', milestone: 1 });
+      await harness.actions.recordDecision('ada', 'shop', { text: 'for M2', milestone: 2 });
+      await harness.actions.recordDecision('ada', 'shop', { text: 'forever' });
+      await finishWork(harness, 1);
+      await harness.actions.acceptMilestone('ada', 'shop', 1);
+      const id = await shopId(harness);
+      expect(await holding(harness)).toEqual(['for M2', 'forever']);
+      expect(await harness.backlogs.decisionsByIds(id, [1])).toMatchObject([
+        { text: 'for M1', endReason: 'milestone accepted' },
+      ]);
+      await harness.actions.deleteMilestone('ada', 'shop', 2);
+      expect(await harness.backlogs.decisionsByIds(id, [1, 2, 3])).toMatchObject([
+        { text: 'for M1', endReason: 'milestone accepted' },
+        { text: 'for M2', endReason: 'milestone deleted' },
+        { text: 'forever', endedAt: null },
+      ]);
+    }));
+
+  it('ends a holding line with its reason, and refuses a line that has already ended', () =>
+    withActions(async (harness) => {
+      await harness.actions.createBacklog('ada', NEW);
+      await harness.actions.recordDecision('ada', 'shop', { text: 'Use SQLite' });
+      await harness.actions.endDecision('ada', 'shop', { decision: 1, reason: 'no longer true' });
+      expect(await harness.backlogs.decisionsByIds(await shopId(harness), [1])).toMatchObject([
+        { endReason: 'no longer true' },
+      ]);
+      expect(await holding(harness)).toEqual([]);
+      await expect(harness.actions.endDecision('ada', 'shop', { decision: 1, reason: 'again' })).rejects.toThrow(
+        ConflictException,
+      );
+    }));
+
+  it('with andOlder ends the old lines up to the named one, and leaves newer old lines and holding lines', () =>
+    withActions(async (harness) => {
+      await harness.actions.createBacklog('ada', NEW);
+      const backlogId = await shopId(harness);
+      for (const text of ['old 1', 'old 2', 'old 3']) {
+        await harness.backlogs.addDecision({
+          backlogId,
+          text,
+          who: 'ada',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          saidBy: null,
+        });
+      }
+      await harness.actions.recordDecision('ada', 'shop', { text: 'holds' });
+      await harness.actions.endDecision('ada', 'shop', { decision: 2, andOlder: true, reason: 'superseded' });
+      expect(await harness.backlogs.decisionsByIds(backlogId, [1, 2])).toMatchObject([
+        { text: 'old 1', endReason: 'superseded' },
+        { text: 'old 2', endReason: 'superseded' },
+      ]);
+      expect((await harness.backlogs.oldDecisions(backlogId)).map((line) => line.text)).toEqual(['old 3']);
+      expect(await holding(harness)).toEqual(['holds']);
+    }));
+
+  it('refuses andOlder on a line with a speaker and a line that is not there, and writes nothing', () =>
+    withActions(async (harness) => {
+      await harness.actions.createBacklog('ada', NEW);
+      await harness.actions.recordDecision('ada', 'shop', { text: 'holds' });
+      await expect(
+        harness.actions.endDecision('ada', 'shop', { decision: 1, andOlder: true, reason: 'x' }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(harness.actions.endDecision('ada', 'shop', { decision: 9, reason: 'x' })).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(await holding(harness)).toEqual(['holds']);
     }));
 
   it('records every action with who did it and when', () =>

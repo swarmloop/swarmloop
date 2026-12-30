@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { attachmentsMount, briefMounts } from '../agent/launch/args';
 import { AppConfig } from '../config/env/env';
@@ -244,11 +244,40 @@ describe('a backlog of two repositories is planned, run and accepted through the
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: REPOSITORIES, mergeMode: 'green' });
     const id = (await backlogs().findBacklog(BACKLOG))!.id as number;
     const chat = flow.app.app.get(BacklogChatService);
+    const kept = await backlogs().addDecision({
+      backlogId: id,
+      text: 'Keep it small',
+      who: OWNER,
+      createdAt: '2026-11-12T10:00:00Z',
+      saidBy: 'person',
+    });
+    const old = await backlogs().addDecision({
+      backlogId: id,
+      text: 'Old rule',
+      who: OWNER,
+      createdAt: '2026-11-10T10:00:00Z',
+      saidBy: null,
+    });
 
     await chat.post(OWNER, BACKLOG, 'Plan the shop with orders.', 'first');
     await flow.app.settled();
+    const [mount] = briefMounts(
+      agentStateDir(root(flow.app.app.get(AppConfig)), plannerChatKey(id), sessionHome('backlog-plan')),
+      'backlog-plan',
+      [],
+    );
+    expect(readFileSync(join(mount.hostPath, 'old-decisions.md'), 'utf8')).toBe(
+      `- #${old.id}: Old rule (${OWNER}, 2026-11-10T10:00:00Z)\n`,
+    );
+    await backlogs().endDecisions(id, { ids: [kept.id as number] }, 'replaced by Keep it tiny', '2026-11-11T10:00:00Z');
+    expect(readFileSync(join(mount.hostPath, 'ended-decisions.md'), 'utf8')).toBe(
+      `- #${kept.id}: Keep it small (ended: replaced by Keep it tiny)\n`,
+    );
+
+    rmSync(join(mount.hostPath, 'old-decisions.md'));
     await chat.post(OWNER, BACKLOG, 'Thanks, carry on.', 'second');
     await flow.app.settled();
+    expect(existsSync(join(mount.hostPath, 'old-decisions.md'))).toBe(true);
 
     expect(launches).toHaveLength(2);
     const [first, second] = launches;
@@ -259,12 +288,8 @@ describe('a backlog of two repositories is planned, run and accepted through the
     expect(second.instructions).toBe(first.instructions);
     expect(first.prompt).not.toContain('You keep one chat for this backlog');
     expect(second.prompt).toContain('Thanks, carry on.');
+    expect(second.prompt).toContain(`Ended decisions:\n- #${kept.id}: replaced by Keep it tiny`);
     expect(second.prompt).not.toContain('You keep one chat for this backlog');
-    const [mount] = briefMounts(
-      agentStateDir(root(flow.app.app.get(AppConfig)), plannerChatKey(id), sessionHome('backlog-plan')),
-      'backlog-plan',
-      [],
-    );
     expect(mount).toMatchObject({ containerPath: '/work/brief', readonly: true });
     const briefFile = join(mount.hostPath, 'tasks', 'a.md');
     expect(existsSync(briefFile)).toBe(true);
@@ -274,13 +299,11 @@ describe('a backlog of two repositories is planned, run and accepted through the
     expect(readFileSync(briefFile, 'utf8')).toBe('A new brief of a.');
     await backlogs().addDecision({
       backlogId: id,
-      text: 'Keep it small',
+      text: 'Use Postgres',
       who: OWNER,
-      createdAt: '2026-11-12T10:00:00Z',
+      createdAt: '2026-11-12T11:00:00Z',
     });
-    expect(readFileSync(join(mount.hostPath, 'decisions.md'), 'utf8')).toBe(
-      `- Keep it small (${OWNER}, 2026-11-12T10:00:00Z)\n`,
-    );
+    expect(existsSync(join(mount.hostPath, 'decisions.md'))).toBe(false);
 
     writeFileSync(briefFile, 'left alone');
     await chat.post(OWNER, BACKLOG, 'One more thing.', 'third');

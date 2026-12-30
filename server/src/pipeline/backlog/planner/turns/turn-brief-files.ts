@@ -1,5 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { appendFile, chmod, mkdir, readFile, rm, writeFile } from 'fs/promises';
+import { access, appendFile, chmod, mkdir, rm, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { AppConfig } from '../../../../config/env/env';
 import { sessionHome } from '../../../../history/accounts/session-group';
@@ -9,7 +9,7 @@ import type { DecisionRecord } from '../../../../history/backlog/writers';
 import { root } from '../../../../history/files/run-paths';
 import { agentStateDir } from '../../../../sandbox/launch/launch';
 import { plannerChatKey } from '../chat-key';
-import { hasBriefFile, NONE } from './turn-lines';
+import { hasBriefFile } from './turn-lines';
 
 async function makeDir(dir: string): Promise<void> {
   await mkdir(dir, { recursive: true });
@@ -22,9 +22,10 @@ async function writeFileOf(file: string, text: string): Promise<void> {
 }
 
 /**
- * Keeps the files the planner chat reads from `/work/brief`: the brief of each task that has not started, and every
- * decision in the order recorded. It hears each task and decision write of `BacklogRepository` once it has committed and
- * writes only what that write changed. The writes of one backlog go one after another.
+ * Keeps the files the planner chat reads from `/work/brief`: the brief of each task that has not started, the decision
+ * lines that ended (`ended-decisions.md`), and the old decision lines still open (`old-decisions.md`, written once before
+ * a turn). It hears each task and ended-decision write of `BacklogRepository` once it has committed and writes only what
+ * that write changed. The writes of one backlog go one after another.
  */
 @Injectable()
 export class TurnBriefFiles implements TaskWriteListener, OnModuleInit, OnModuleDestroy {
@@ -61,15 +62,41 @@ export class TurnBriefFiles implements TaskWriteListener, OnModuleInit, OnModule
     return this.enqueue(task.backlogId, () => this.removeTask(task));
   }
 
-  decisionAdded(record: DecisionRecord): Promise<void> {
-    return this.enqueue(record.backlogId, async () => {
-      const dir = this.dir(record.backlogId);
-      const file = join(dir, 'decisions.md');
-      const line = `- ${record.text} (${record.who}, ${record.createdAt})\n`;
+  /** Appends the lines one write ended to `ended-decisions.md`, each with its id, its text and why it ended. */
+  decisionsEnded(records: DecisionRecord[]): Promise<void> {
+    const [first] = records;
+    if (!first) return Promise.resolve();
+    return this.enqueue(first.backlogId, async () => {
+      const dir = this.dir(first.backlogId);
+      const file = join(dir, 'ended-decisions.md');
+      const lines = records.map(
+        (record) => `- #${record.id}: ${record.text} (ended: ${record.endReason ?? 'no reason given'})\n`,
+      );
       await makeDir(dir);
-      const held = await readFile(file, 'utf8').catch(() => NONE);
-      if (held.trim() === NONE) await writeFileOf(file, line);
-      else await appendFile(file, line);
+      await appendFile(file, lines.join(''));
+      await chmod(file, 0o644);
+    });
+  }
+
+  /** Writes the old decision lines still open to `old-decisions.md` when there are some and the file is not there yet. */
+  writeOldDecisions(backlogId: number, count: number): Promise<void> {
+    if (count === 0) return Promise.resolve();
+    return this.enqueue(backlogId, async () => {
+      const dir = this.dir(backlogId);
+      const file = join(dir, 'old-decisions.md');
+      if (
+        await access(file).then(
+          () => true,
+          () => false,
+        )
+      )
+        return;
+      const old = await this.backlogs.oldDecisions(backlogId);
+      await makeDir(dir);
+      await writeFileOf(
+        file,
+        old.map((line) => `- #${line.id}: ${line.text} (${line.who}, ${line.createdAt})\n`).join(''),
+      );
     });
   }
 

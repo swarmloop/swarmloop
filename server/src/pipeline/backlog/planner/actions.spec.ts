@@ -272,6 +272,98 @@ describe('PlannerTurnActions', () => {
         'Keep the names',
       ]);
     }));
+  it('records a decision that holds until the milestone the turn names is accepted', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult('', { action: 'recordDecision', text: 'Keep the queue until M1 ends', milestone: 1 }),
+      );
+      expect(await harness.backlogs.decisions(backlogId)).toMatchObject([
+        { text: 'Keep the queue until M1 ends', milestone: 1 },
+      ]);
+    }));
+
+  it('an answer writes its reason as an info line and no decision', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.task(backlogId, null, 'going', { runKey: 'going-1', status: 'running' });
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult('', {
+          action: 'answerRun',
+          run: 'going-1',
+          answers: [{ body: 'use the queue' }],
+          source: 'planner',
+          reason: 'the queue is in place',
+        }),
+      );
+      expect(await harness.lines(backlogId)).toEqual(['the queue is in place']);
+      expect(await harness.backlogs.decisions(backlogId)).toEqual([]);
+    }));
+
+  it("refuses a decision that names a person's message of another turn, and records one of this turn as the person's", () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.chat.addPersonMessage(backlogId, 'an older word', 'message:older', []);
+      await harness.chat.takeInto(backlogId, 'turn-0');
+      const said = await harness.chat.addPersonMessage(backlogId, 'keep the queue', 'message:queue', []);
+      await harness.chat.takeInto(backlogId, 'turn-1');
+      const older = (await harness.chat.itemsOfTurn('turn-0')).messages[0];
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult(
+          '',
+          { action: 'recordDecision', text: 'from another turn', personMessage: older?.id },
+          { action: 'recordDecision', text: 'the queue stays', personMessage: said?.id },
+        ),
+      );
+      expect(await harness.backlogs.decisions(backlogId)).toMatchObject([
+        { text: 'the queue stays', saidBy: 'person' },
+      ]);
+    }));
+
+  it('refuses a decision that replaces an unknown line, and leaves the other line it names holding', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult('', { action: 'recordDecision', text: 'first' }, { action: 'recordDecision', text: 'second' }),
+      );
+      const [first] = await harness.backlogs.decisions(backlogId);
+      await harness.turns.apply(
+        'alpha',
+        'turn-2',
+        turnResult('', { action: 'recordDecision', text: 'third', replaces: [first.id as number, 99] }),
+      );
+      expect((await harness.backlogs.decisions(backlogId)).map((line) => line.text)).toEqual(['first', 'second']);
+    }));
+
+  it('ends the old lines up to the named one with andOlder, and shows its reason as an info line', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      for (const text of ['old 1', 'old 2', 'old 3']) {
+        await harness.backlogs.addDecision({
+          backlogId,
+          text,
+          who: 'owner',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          saidBy: null,
+        });
+      }
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult('', { action: 'endDecision', decision: 2, andOlder: true, reason: 'superseded by the queue' }),
+      );
+      expect((await harness.backlogs.oldDecisions(backlogId)).map((line) => line.text)).toEqual(['old 3']);
+      expect(await harness.lines(backlogId)).toEqual(['superseded by the queue']);
+    }));
+
   it('stores an accepted offer on the say message and leaves the milestone proposed', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();

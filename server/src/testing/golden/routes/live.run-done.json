@@ -103,6 +103,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -269,6 +270,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -508,6 +510,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -712,6 +715,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -836,6 +840,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -955,6 +960,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -1079,6 +1085,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -1198,6 +1205,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -1322,6 +1330,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -1441,6 +1450,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -1565,6 +1575,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -1931,6 +1942,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -2362,6 +2374,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {
@@ -2528,6 +2541,7 @@
           },
           "decisions": [],
           "descriptions": [],
+          "endedDecisions": [],
           "events": [],
           "lastDecisionId": null,
           "milestones": {

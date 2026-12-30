@@ -34,9 +34,14 @@ interface Evaluation {
   afterCommit: (() => Promise<void>)[];
 }
 
-/** An action whose reason is shown to the person as an info line: a decision of the planner, or why it passed a question on. */
+/** An action whose reason is shown to the person as an info line: an answer, a decision, or why a question was passed on or a decision ended. */
 function showsReason(action: BacklogTurnAction): boolean {
-  return action.action === 'answerRun' || action.action === 'recordDecision' || action.action === 'passQuestion';
+  return (
+    action.action === 'answerRun' ||
+    action.action === 'recordDecision' ||
+    action.action === 'passQuestion' ||
+    action.action === 'endDecision'
+  );
 }
 
 /** Thrown to end `check`'s transaction: nothing it wrote stays. */
@@ -192,9 +197,6 @@ export class PlannerTurnActions {
           result.proposed = Math.max(...numbers);
         }
         if (showsReason(action) && action.reason) {
-          // An answer to a run keeps its reason as a decision; a recordDecision is one already; a pass-on is not one.
-          if (action.action === 'answerRun')
-            await this.calls.run(call, { action: 'recordDecision', text: action.reason });
           // A question passed on shows its images in the chat, so the person sees what is asked.
           const shown =
             action.action === 'passQuestion'

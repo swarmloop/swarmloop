@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { startRun, task, tasksOf, withActions, type Harness } from './task-actions.spec-helpers';
+import { startRun, task, tasksOf, withActions, type Harness } from '../task-actions.spec-helpers';
 
 /** A backlog of `ada` with `count` proposed milestones. */
 async function withMilestones(harness: Harness, count: number) {

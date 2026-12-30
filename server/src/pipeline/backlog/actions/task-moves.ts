@@ -7,7 +7,6 @@ import {
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import type { MoveItemBody } from '../../../contract/commands/backlog-actions';
-import { Clock } from '../../../core/clock';
 import type { BacklogWriters } from '../../../history/backlog/writers';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import {
@@ -44,7 +43,6 @@ export class TaskMoves implements OnApplicationBootstrap {
   constructor(
     private readonly backlogs: BacklogRepository,
     private readonly queries: BacklogQueries,
-    private readonly clock: Clock,
     private readonly support: BacklogActionSupport,
     private readonly docs: RepositoryDocs,
   ) {}
@@ -58,7 +56,7 @@ export class TaskMoves implements OnApplicationBootstrap {
     const live = (await this.backlogs.storedBacklogs()).filter(({ deleting }) => !deleting);
     for (const { record } of live) {
       try {
-        await this.backlogs.transaction((writers) => this.rechain(writers, record, 'swarmloop'));
+        await this.backlogs.transaction((writers) => this.rechain(writers, record));
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         this.logger.error(`backlog ${record.name} not chained at start: ${reason}`);
@@ -87,7 +85,7 @@ export class TaskMoves implements OnApplicationBootstrap {
     const change = await this.support.change(context, name, async (writers) => {
       await claimOrRefuse(writers, task, task.revision ?? 0);
       await writers.saveTask(mine[0]);
-      await this.writeEdges(writers, backlog, chained, mine, who);
+      await this.writeEdges(writers, chained, mine);
       await this.support.record(
         writers,
         backlog.id as number,
@@ -212,23 +210,15 @@ export class TaskMoves implements OnApplicationBootstrap {
   async rechain(
     writers: BacklogWriters,
     backlog: Backlog,
-    who: string,
     read?: { tasks: BacklogTaskRecord[]; milestones: Milestone[] },
   ): Promise<void> {
     const tasks = read?.tasks ?? (await writers.tasks(backlog.id as number));
     const { chained } = await this.chainChecked(backlog, tasks, [], writers, read?.milestones);
-    await this.writeEdges(writers, backlog, chained, [], who);
+    await this.writeEdges(writers, chained, []);
   }
 
-  writeEdges(
-    writers: BacklogWriters,
-    backlog: Backlog,
-    chained: ChainedBacklog,
-    mine: BacklogTaskRecord[],
-    who: string,
-  ): Promise<void> {
-    const edit = { backlogId: backlog.id as number, who, at: this.clock.iso() };
-    return saveEdges(writers, chained, new Set(mine.map((task) => task.slug)), edit);
+  writeEdges(writers: BacklogWriters, chained: ChainedBacklog, mine: BacklogTaskRecord[]): Promise<void> {
+    return saveEdges(writers, chained, new Set(mine.map((task) => task.slug)));
   }
 
   private async scope(

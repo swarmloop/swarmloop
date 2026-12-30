@@ -25,7 +25,7 @@ function task(slug: string, overrides: Partial<TaskState> = {}): TaskState {
 }
 
 function stateOf(tasks: TaskState[], decisions: { id: number; text: string }[] = []): TurnState {
-  const all = decisions.map((item) => ({ ...item, who: 'owner', at: 'now' })).reverse();
+  const held = decisions.map((item) => ({ ...item, who: 'owner', milestone: null }));
   return {
     backlog: {
       id: 1,
@@ -45,9 +45,8 @@ function stateOf(tasks: TaskState[], decisions: { id: number; text: string }[] =
     },
     planned: [],
     items: [],
-    decisions: all,
-    olderDecisions: 0,
-    allDecisions: all,
+    decisions: held,
+    oldDecisions: { count: 0, last: null },
     messages: [],
     olderMessages: 0,
     messagesOfTurn: [],
@@ -124,7 +123,7 @@ describe('turn changes', () => {
     expect(changes.briefs).toEqual([]);
   });
 
-  it('reports the decisions after the seen one, oldest first', () => {
+  it('reports the holding decisions the chat has not seen, oldest first, and the seen ones that ended', () => {
     const seen = decodeSeen(
       encodeSeen(
         stateOf(
@@ -142,7 +141,6 @@ describe('turn changes', () => {
       stateOf(
         [],
         [
-          { id: 1, text: 'a' },
           { id: 2, text: 'b' },
           { id: 3, text: 'c' },
           { id: 4, text: 'd' },
@@ -151,14 +149,19 @@ describe('turn changes', () => {
     );
 
     expect(changes.decisions.map((item) => item.text)).toEqual(['c', 'd']);
+    expect(changes.ended).toEqual([1]);
     expect(changes.changed).toEqual([]);
   });
 
   it('counts a missing or unreadable seen state as none', () => {
     expect(decodeSeen(null)).toBeNull();
     expect(decodeSeen('{nope')).toBeNull();
-    expect(decodeSeen('{"lines":{"a":1},"briefs":{},"decision":0}')).toBeNull();
     expect(decodeSeen('"text"')).toBeNull();
+    expect(decodeSeen('{"lines":{},"briefs":{},"decisions":["1"]}')).toBeNull();
+  });
+
+  it('reads a seen state of the older shape, with one newest decision id, as none', () => {
+    expect(decodeSeen('{"lines":{},"briefs":{},"decision":7}')).toBeNull();
   });
 
   it('round-trips the state it encodes', () => {
@@ -167,7 +170,7 @@ describe('turn changes', () => {
     expect(decodeSeen(encodeSeen(state))).toEqual({
       lines: stateLinesOf(state),
       briefs: { a: expect.stringMatching(/^[0-9a-f]{12}$/) },
-      decision: 7,
+      decisions: [7],
     });
   });
 });

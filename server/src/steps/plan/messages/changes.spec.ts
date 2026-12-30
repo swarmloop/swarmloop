@@ -117,13 +117,13 @@ describe('a message to an epic with started parts', () => {
     ]);
   });
 
-  it('takes the reply text as the decision when the reply acts without one', async () => {
+  it('keeps the reply text as the reason, not the decision, when the reply acts without one', async () => {
     const state = await read();
     const answer = reply({ dropTask: [{ id: 'b', reason: 'r' }] });
 
     expect(messageCheck(state, AT, SOURCE)(answer)).toEqual([]);
     const [output] = messageOutputs(state, answer, event);
-    expect(output.value).toMatchObject([{ answer: { decision: 'Done.' } }]);
+    expect(output.value).toMatchObject([{ answer: { decision: '', reason: 'Done.' } }]);
   });
 
   it('checks a second message against the tasks the stored change leaves', async () => {

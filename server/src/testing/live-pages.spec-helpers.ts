@@ -1,5 +1,5 @@
 import type { Socket } from 'socket.io-client';
-import { applyChat, applyItems, applySummaries } from '../contract/backlog/apply-part';
+import { applyChat, applyDecisions, applyItems, applySummaries } from '../contract/backlog/apply-part';
 import type { BacklogSubtaskView } from '../contract/backlog/backlog';
 import type { BacklogChatView, BacklogItemsPart, LiveBacklog } from '../contract/backlog/chat';
 import type { ViewPart } from '../contract/views/live';
@@ -161,11 +161,7 @@ class BacklogPage extends OpenPage {
         ...Object.entries(held.descriptions).filter(([slug]) => !gone.has(slug)),
         ...items.descriptions.map((detail) => [detail.slug, detail.description] as const),
       ]);
-      const lastHeld = held.decisions.at(-1)?.id ?? 0;
-      const decisions =
-        items.lastDecisionId !== null && items.lastDecisionId > lastHeld
-          ? [...held.decisions, ...items.decisions.filter((decision) => decision.id > lastHeld)]
-          : held.decisions;
+      const decisions = applyDecisions(held.decisions, items);
       const view = applyItems(held.view, items);
       // An epic's lines the page holds apply the lines the event carries; an epic it does not hold yet reads them when it opens.
       const subtaskLines: Record<string, BacklogSubtaskView[]> = {};

@@ -1,11 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
 import { In } from 'typeorm';
-import { BACKLOG_EVENTS_SHOWN, type BacklogSummary } from '../../contract/backlog/backlog';
+import { BACKLOG_EVENTS_SHOWN, type BacklogDecisionView, type BacklogSummary } from '../../contract/backlog/backlog';
 import type { BacklogItemsPart } from '../../contract/backlog/chat';
 import type { SubtaskStatus } from '../../contract/steps/subtask';
 import type { ListChanges } from '../../contract/views/list-changes';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
-import type { BacklogRecord, BacklogTaskRecord, MilestoneRecord } from '../../history/backlog/writers';
+import type { BacklogRecord, BacklogTaskRecord, DecisionRecord, MilestoneRecord } from '../../history/backlog/writers';
 import type { RunEntity } from '../../history/entities';
 import type { FigureReads } from '../../history/kept-figures/figure-reads';
 import type { BacklogChange } from '../../live/change';
@@ -13,6 +13,20 @@ import { milestoneCosts } from './milestone-cost';
 import type { TaskFigures } from './task-figures';
 import { summaryOf, type BacklogSummaries } from './summaries';
 import { eventViewsOf, milestoneViewOf, requirementViewsOf, rowSources, taskViewOf } from './view-rows';
+
+/**
+ * The view of a decision that holds. The holding reads filter on a speaker, so a stored line here always has one, and
+ * the page's read and a part's decisions both take their view from this one mapping.
+ */
+export function decisionViewOf(decision: DecisionRecord): BacklogDecisionView {
+  return {
+    id: decision.id as number,
+    text: decision.text,
+    who: decision.who,
+    at: decision.createdAt,
+    saidBy: decision.saidBy as BacklogDecisionView['saidBy'],
+  };
+}
 
 /**
  * The merge requests a caller already holds by run key, which `itemsPart` fills from every row it builds, and the
@@ -219,13 +233,9 @@ export class BacklogLiveParts {
     ]);
     return {
       ...(requirements ? { requirements } : {}),
-      decisions: decided.map(({ id: decisionId, text, who, createdAt }) => ({
-        id: decisionId as number,
-        text,
-        who,
-        at: createdAt,
-      })),
+      decisions: decided.map(decisionViewOf),
       lastDecisionId: decided.at(-1)?.id ?? null,
+      endedDecisions: change.endedDecisionIds,
       events: eventViewsOf(events),
     };
   }

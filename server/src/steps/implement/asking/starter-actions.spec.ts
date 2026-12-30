@@ -142,14 +142,41 @@ describe('applyStarterAnswer', () => {
       expect(applied.errors).toEqual(['R9 is not a requirement: Task c - files: c.ts - proof: c.spec.ts']);
     });
 
-    it('chains a task that shares a file with an earlier one and says so under decisions', () => {
+    it('chains a task that shares a file with an earlier one and writes no chain line', () => {
       const shared = { ...added('c', ['R2']), files: ['b.ts'] };
       const applied = applyStarterAnswer(state(), answer({ addTask: [shared] }), AT);
 
       expect(applied.tasks.find((item) => item.id === 'c')?.depends).toEqual(['b']);
-      expect(readContract(applied.contract).decisions.map((item) => item.text)).toContain(
-        'c depends on b: both change b.ts',
+      expect(readContract(applied.contract).decisions.map((item) => item.text)).toEqual(['Use ids.']);
+    });
+
+    it('writes no decision line for a blank decision, and the reason of an added task is its source alone', () => {
+      const applied = applyStarterAnswer(state(), answer({ decision: '', addTask: [added('c', ['R2'])] }), AT);
+
+      expect(applied.errors).toEqual([]);
+      expect(readContract(applied.contract).decisions).toEqual([]);
+      expect(applied.changes[0].reason).toBe('Subtask a asked for it');
+    });
+
+    it('writes no decision line on a refused answer with a blank decision', () => {
+      const bad = { ...added('b'), proof: '' };
+      const applied = applyStarterAnswer(state(), answer({ decision: '', addTask: [bad] }), AT);
+
+      expect(applied.errors).toEqual(expect.arrayContaining(['task b has no proof']));
+      expect(readContract(applied.contract).decisions).toEqual([]);
+    });
+
+    it('chains a shared-file task, gives it the answer reason, and writes no decision line for a blank decision', () => {
+      const shared = { ...added('c', ['R2']), files: ['b.ts'] };
+      const applied = applyStarterAnswer(
+        state(),
+        answer({ decision: '', reason: 'b.ts is the file it needs', addTask: [shared] }),
+        AT,
       );
+
+      expect(applied.tasks.find((item) => item.id === 'c')?.depends).toEqual(['b']);
+      expect(applied.changes[0].reason).toBe('Subtask a asked for it: b.ts is the file it needs');
+      expect(readContract(applied.contract).decisions).toEqual([]);
     });
 
     it('adds no edge for a task that shares only a doc file with a stored task, and one for a shared code file too', () => {
@@ -379,8 +406,8 @@ describe('applyStarterAnswer', () => {
 });
 
 describe('decisionErrors', () => {
-  it('asks for a decision, and refuses actions where the answer may not act', () => {
-    expect(decisionErrors(answer({ decision: ' ' }), true)).toEqual(['decision: give the decision']);
+  it('refuses actions where the answer may not act, and asks nothing about a blank decision', () => {
+    expect(decisionErrors(answer({ decision: ' ' }), true)).toEqual([]);
     expect(decisionErrors(answer({ dropTask: [{ id: 'b', reason: 'x' }] }), false)).toEqual([
       'actions are not allowed here: send the decision only',
     ]);

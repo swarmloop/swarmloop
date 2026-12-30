@@ -44,8 +44,8 @@ describe('budgetOf', () => {
     expect(budgetOf(report('step', 'step plan', []))).toBe(15);
   });
 
-  it('gives a planner turn 60, judged like every other operation', () => {
-    expect(budgetOf(report('planner turn', 'planner turn', []))).toBe(60);
+  it('gives a planner turn 115, judged like every other operation', () => {
+    expect(budgetOf(report('planner turn', 'planner turn', []))).toBe(115);
   });
 
   it('gives a pass 15 and 2 more for each run or repository it changed', () => {
@@ -150,10 +150,10 @@ describe('judge', () => {
     ]);
   });
 
-  it('finds a planner turn over its 60 and not at it', () => {
-    expect(judge(report('planner turn', 'planner turn', distinct(60)))).toEqual([]);
-    expect(judge(report('planner turn', 'planner turn', distinct(61)))).toEqual([
-      { rule: 'over budget', count: 61, limit: 60 },
+  it('finds a planner turn over its 115 and not at it', () => {
+    expect(judge(report('planner turn', 'planner turn', distinct(115)))).toEqual([]);
+    expect(judge(report('planner turn', 'planner turn', distinct(116)))).toEqual([
+      { rule: 'over budget', count: 116, limit: 115 },
     ]);
   });
 

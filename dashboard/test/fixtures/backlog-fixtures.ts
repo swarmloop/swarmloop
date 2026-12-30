@@ -299,7 +299,7 @@ export function boardTaskDetail(slug: string): BacklogTaskDetail {
 
 /** The decisions of the board's backlog, as its folded section reads them when it opens. */
 export function boardDecisions(): BacklogDecisionView[] {
-  return [{ id: 1, text: 'Keep the field optional.', who: 'ada', at: '2026-01-01T10:00:00.000Z' }];
+  return [{ id: 1, text: 'Keep the field optional.', who: 'ada', saidBy: 'planner', at: '2026-01-01T10:00:00.000Z' }];
 }
 
 /** The names of the backlogs the list shows besides the board's: enough items for the list to scroll. */
@@ -382,6 +382,7 @@ export function itemsPart(overrides: Partial<BacklogItemsPart> = {}): BacklogIte
     subtasks: {},
     decisions: [],
     lastDecisionId: null,
+    endedDecisions: [],
     events: [],
     descriptions: [],
     briefs: {},

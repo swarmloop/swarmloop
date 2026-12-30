@@ -7,10 +7,34 @@ import { plannerAgentsSection } from '../../../../steps/shared/planning/planner-
 import { skillInstructionsFor } from '../../../../steps/shared/git-work/project-rules';
 import { skillMessage } from '../../../../steps/shared/prompts/skill-prompt';
 import { decodeSeen, diffSeen, encodeSeen, type StateChanges } from './turn-changes';
-import { NONE, backlogText, briefPath, eventText, messageText, milestoneText, tasksText } from './turn-lines';
-import { BacklogTurnState, type RepositoryState, type TurnState } from './turn-state';
+import {
+  NONE,
+  backlogText,
+  briefPath,
+  decisionText,
+  eventText,
+  messageText,
+  milestoneText,
+  oldDecisionsText,
+  tasksText,
+} from './turn-lines';
+import {
+  BacklogTurnState,
+  type DecisionState,
+  type EndedDecision,
+  type RepositoryState,
+  type TurnState,
+} from './turn-state';
 
 type Section = { heading: string; body: string };
+
+/** The decision lines a brief shows, each with its id, speaker and end, then the pointer to the old lines while any are open. */
+function decisionsText(lines: DecisionState[], old: TurnState['oldDecisions']): string {
+  return [
+    ...(lines.length > 0 ? lines.map(decisionText) : [NONE]),
+    ...(old.count > 0 ? ['', oldDecisionsText(old)] : []),
+  ].join('\n');
+}
 
 /** What the planner reads at a turn, as plain sections. Run keys, slugs and refs are the only names it shows. */
 function sectionsOf(state: TurnState, agents: Section): Section[] {
@@ -25,18 +49,7 @@ function sectionsOf(state: TurnState, agents: Section): Section[] {
     { heading: 'Active milestone', body: state.active ? milestoneText(state.active) : NONE },
     { heading: 'Planned milestones', body: planned.length > 0 ? planned.join('\n\n') : NONE },
     { heading: 'Backlog items', body: tasksText(state.items) },
-    {
-      heading: 'Decisions',
-      body: [
-        ...(state.decisions.length > 0 ? state.decisions.map((item) => `- ${item.text} (${item.who})`) : [NONE]),
-        ...(state.olderDecisions > 0
-          ? [
-              '',
-              `${state.olderDecisions} older decisions are left out; all of them, in the order they were recorded, are in /work/brief/decisions.md.`,
-            ]
-          : []),
-      ].join('\n'),
-    },
+    { heading: 'Decisions', body: decisionsText(state.decisions, state.oldDecisions) },
     {
       heading: 'Messages, oldest first',
       body: [
@@ -51,7 +64,7 @@ function sectionsOf(state: TurnState, agents: Section): Section[] {
 }
 
 /** What a resumed chat reads: only what changed in the database since it last saw the state, and the items of this turn. */
-function changesSections(changes: StateChanges, state: TurnState, agents: Section): Section[] {
+function changesSections(changes: StateChanges, state: TurnState, ended: EndedDecision[], agents: Section): Section[] {
   const changed = [
     ...changes.changed.map((item) => item.text),
     ...changes.gone.map((key) => `no longer in the backlog: ${key}`),
@@ -59,11 +72,12 @@ function changesSections(changes: StateChanges, state: TurnState, agents: Sectio
   ];
   return [
     { heading: 'Changed tasks, milestones and requirements', body: changed.length > 0 ? changed.join('\n') : NONE },
+    { heading: 'New decisions', body: decisionsText(changes.decisions, state.oldDecisions) },
     {
-      heading: 'New decisions',
+      heading: 'Ended decisions',
       body:
-        changes.decisions.length > 0
-          ? changes.decisions.map((item) => `- ${item.text} (${item.who})`).join('\n')
+        ended.length > 0
+          ? ended.map((item) => `- #${item.id}: ${item.endReason ?? 'no reason given'}`).join('\n')
           : NONE,
     },
     {
@@ -90,6 +104,7 @@ export class BacklogTurnPrompt {
   /**
    * `fresh` starts a chat with the short state brief; `prompt` is what a chat that has seen the state before reads, and
    * equals `fresh` when the stored state is missing or unreadable; `seen` is what to store once the chat has answered.
+   * `oldDecisions` is how many old decision lines are open, so the turn's files can name them.
    * `stored` is the owner's choice of agents: the task runs of the backlog start on them, and may split when SPLIT is `auto`.
    */
   async build(
@@ -98,28 +113,36 @@ export class BacklogTurnPrompt {
     mounts: SandboxMount[],
     repositories: RepositoryState[],
     stored: StoredAgents | null,
-  ): Promise<{ prompt: string; fresh: string; seen: string; instructionsFor: (runtime: string) => string }> {
+  ): Promise<{
+    prompt: string;
+    fresh: string;
+    seen: string;
+    oldDecisions: number;
+    instructionsFor: (runtime: string) => string;
+  }> {
     const state = await this.state.read(backlogName, turnKey, repositories);
     const names = repositories.map(({ name }) => name);
     const requirements = `Plan the backlog ${backlogName}: answer the messages and the events of this turn.`;
     const agents = plannerAgentsSection(this.config.env, { agents: stored }, this.config.env.SPLIT === 'auto');
     const fresh = skillMessage('backlog-plan', requirements, names, sectionsOf(state, agents), mounts);
     const seen = decodeSeen(state.lastSeen);
+    const changes = seen === null ? null : diffSeen(seen, state);
+    const ended =
+      changes !== null && changes.ended.length > 0
+        ? await this.state.endedDecisions(state.backlog.id, changes.ended)
+        : [];
     const prompt =
-      seen === null
+      changes === null
         ? fresh
         : [
             `${requirements} What changed since your last turn:`,
-            ...changesSections(diffSeen(seen, state), state, agents).flatMap(({ heading, body }) => [
-              '',
-              `${heading}:`,
-              body,
-            ]),
+            ...changesSections(changes, state, ended, agents).flatMap(({ heading, body }) => ['', `${heading}:`, body]),
           ].join('\n');
     return {
       prompt,
       fresh,
       seen: encodeSeen(state),
+      oldDecisions: state.oldDecisions.count,
       instructionsFor: skillInstructionsFor('backlog-plan', names, mounts, []),
     };
   }

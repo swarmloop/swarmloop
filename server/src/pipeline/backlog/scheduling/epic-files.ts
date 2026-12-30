@@ -9,9 +9,6 @@ import { isStarted } from './task-rules';
 import type { PassState } from './tick/pass-state';
 import { listsFile } from '../../../steps/shared/subtasks/file-overlap';
 
-/** The name the decisions of the chain carry when no person made the change. */
-const ACTOR = 'swarmloop';
-
 /** Whether the task's files already cover the file, read with its repositories (see `listsFile`). */
 const namesFile = (task: BacklogTaskRecord, file: string): boolean => listsFile(task.files, file, task.repositories);
 
@@ -60,7 +57,7 @@ export class EpicFiles {
   }
 
   private rechain(backlog: BacklogRecord): Promise<void> {
-    return this.support.write(undefined, (writers) => this.moves.rechain(writers, backlog, ACTOR));
+    return this.support.write(undefined, (writers) => this.moves.rechain(writers, backlog));
   }
 
   /** A refusal of a write (a task changed since it was read, a chain that would close a cycle) is told and left for the next change of the backlog or the next pass. */

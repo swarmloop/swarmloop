@@ -46,6 +46,8 @@ function describeBacklogAction(action: Exclude<BacklogTurnAction, RunAction>): s
       return `add requirements to milestone M${action.milestone}`;
     case 'recordDecision':
       return 'record a decision';
+    case 'endDecision':
+      return 'end a decision';
     case 'addTasks':
       return `add ${action.tasks.map((task) => task.id).join(', ')}`;
     case 'changeTask':

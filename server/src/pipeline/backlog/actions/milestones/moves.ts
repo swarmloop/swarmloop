@@ -1,11 +1,11 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import type { BacklogItemsPart } from '../../../contract/backlog/chat';
-import type { MoveMilestoneBody } from '../../../contract/commands/backlog-actions';
-import type { BacklogWriters } from '../../../history/backlog/writers';
-import { BacklogActionSupport, outcome, type Backlog, type Milestone } from './action-support';
-import { BacklogQueries } from '../queries';
-import { checkMilestoneOrder, checkTransition, orderByQueue, queueMilestones } from '../scheduling/rules';
-import { TaskMoves } from './task-moves';
+import type { BacklogItemsPart } from '../../../../contract/backlog/chat';
+import type { MoveMilestoneBody } from '../../../../contract/commands/backlog-actions';
+import type { BacklogWriters } from '../../../../history/backlog/writers';
+import { BacklogActionSupport, outcome, type Backlog, type Milestone } from '../action-support';
+import { BacklogQueries } from '../../queries';
+import { checkMilestoneOrder, checkTransition, orderByQueue, queueMilestones } from '../../scheduling/rules';
+import { TaskMoves } from '../task-moves';
 
 /** The milestones with their ids as numbers, as the queue and order rules read them. */
 function withIds(milestones: Milestone[]) {
@@ -96,7 +96,7 @@ export class MilestoneMoves {
           withIds(milestones),
         );
       }
-      await this.moves.rechain(writers, backlog, who, { tasks, milestones: linked });
+      await this.moves.rechain(writers, backlog, { tasks, milestones: linked });
       await this.support.record(writers, backlog.id as number, who, 'move milestone', {
         milestone: `M${number}`,
         after: after === null ? 'first' : `M${after.number}`,
@@ -174,7 +174,7 @@ export class MilestoneMoves {
       const milestone = milestones.find((other) => other.id === move.id) as Milestone;
       await writers.saveMilestone({ ...milestone, status: move.status, queuedAfterId: move.queuedAfterId });
     }
-    await this.moves.rechain(writers, backlog, who, { tasks, milestones: after });
+    await this.moves.rechain(writers, backlog, { tasks, milestones: after });
     await this.support.record(writers, backlog.id as number, who, action, facts);
   }
 

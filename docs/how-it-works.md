@@ -119,6 +119,18 @@ Each task is a run from the start: a task that has not started is a **planned ru
 A run holds a place while a step of it is going or while its start is accepted and not taken up yet; a run in its pipeline step (waiting for CI), an epic while the server's pass over its parts runs, and every other wait hold none.
 See [Backlog](../architecture/backlog.md).
 
+## What swarmloop remembers
+
+| What | Where it is kept | Until when | Who is told |
+|---|---|---|---|
+| the brief of a task | on the task in its backlog | as long as the task | the task's run and the backlog planner |
+| the contract of an epic | with the epic's run | as long as that run | the epic's planner, its parts and its code review |
+| a decision of a milestone | in the backlog | until the milestone is accepted or deleted, or the line is replaced or ended | the backlog planner, and you in the chat |
+| a decision of a backlog | in the backlog | until it is replaced or ended | the backlog planner, and you in the chat |
+| `AGENTS.md` and the architecture files | in the repository | until a merged change rewrites them | the agents that work in that repository |
+
+To change any of it, tell the planner in the chat.
+
 ## Screens judged by looking
 
 A change to a screen is judged by looking at it. swarmloop ships one renderer, a browser in its own container, and every step that needs a picture draws it there ([`RENDERER_CDP_URL`](configuration.md)).
@@ -134,7 +146,7 @@ See [Project environment](project-environment.md#screens-and-design).
 An agent that cannot decide asks.
 The question goes up one chain, and an answer comes back down the same way ([Questions to a person](../architecture/questions-to-a-person.md)):
 
-1. **The run's own planner** answers when its saved decisions or its plan cover the question, and records the decision with a one-line reason that the conversation shows.
+1. **The run's own planner** answers when its saved decisions or its plan cover the question, and gives the answer with a one-line reason that the conversation shows.
 2. **The planner of each epic above the run**, one level at a time, when the run is a child of an epic.
 3. **Whoever started the run.**
    For a run of a backlog that is the backlog planner: the question is held with it until it passes the question on, and only then does it reach the person.

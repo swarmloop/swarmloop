@@ -12,8 +12,6 @@ import { sharedFiles, type DocsLists, type TaskFiles } from '../shared/subtasks/
 export interface TaskGraph {
   contract: string;
   tasks: Subtask[];
-  /** One line per dependency the server added, in the form of the contract's `decisions:`. */
-  decisions: string[];
   /** The capabilities that must keep working. They are constraints on tasks, never tasks. */
   keep: KeepLine[];
 }
@@ -80,12 +78,8 @@ export function buildGraph(value: SplitFields, docs: DocsLists, started: Readonl
     covers: [...(task.covers ?? [])],
     status: 'pending',
   }));
-  return {
-    contract: renderContract(value.contract),
-    tasks,
-    decisions: chainSharedFiles(tasks, docs, started),
-    keep: value.keep,
-  };
+  chainSharedFiles(tasks, docs, started);
+  return { contract: renderContract(value.contract), tasks, keep: value.keep };
 }
 
 /** The graph a run stores: its tasks, the contract text and the kept capabilities. */
@@ -124,11 +118,11 @@ export function withAddedTasks(
   const built = buildGraph(added, docs);
   // The stored tasks are chained as copies: only the added tasks gain dependencies.
   const copies = stored.tasks.map((task) => ({ ...task, depends: [...task.depends] }));
-  const decisions = [...built.decisions, ...chainSharedFiles([...copies, ...built.tasks], docs)];
+  chainSharedFiles([...copies, ...built.tasks], docs);
   const contract = [stored.contract, built.contract].filter((part) => part.trim()).join('\n\n');
   const tasks = [...stored.tasks, ...built.tasks];
   const followed = keepAfter(stored.keep, stored.tasks, tasks);
-  const graph = { contract, tasks, decisions, keep: [...followed.keep, ...added.keep] };
+  const graph = { contract, tasks, keep: [...followed.keep, ...added.keep] };
   return { graph, errors, gone: followed.gone };
 }
 
@@ -157,7 +151,7 @@ export function splitOutputs(graph: TaskGraph | null): ArtifactValue[] {
   return [
     { artifact: ARTIFACTS.subtasks, value: graph?.tasks ?? [] },
     { artifact: ARTIFACTS.keep, value: graph?.keep ?? [] },
-    ...(graph ? [{ artifact: ARTIFACTS.contract, value: withDecisions(graph.contract, graph.decisions) }] : []),
+    ...(graph ? [{ artifact: ARTIFACTS.contract, value: graph.contract }] : []),
   ];
 }
 
@@ -247,16 +241,10 @@ function topologicalOrder(tasks: Subtask[]): Subtask[] {
   return ordered;
 }
 
-/** An edge the file chain made: `later` waits for `earlier` because both change `file`. */
+/** An edge the file chain made: `later` waits for `earlier` because both change a file. */
 export interface SharedFileEdge {
   later: string;
   earlier: string;
-  file: string;
-}
-
-/** The epic's own line for an edge, in the form of the contract's `decisions:`. */
-export function decisionLine(edge: SharedFileEdge): string {
-  return `${edge.later} depends on ${edge.earlier}: both change ${edge.file}`;
 }
 
 /**
@@ -282,20 +270,20 @@ export function sharedFileEdges(
       const [file] = sharedFiles(later, earlier, docs);
       if (file && !reaches(tasks, later.id, earlier.id) && !reaches(tasks, earlier.id, later.id)) {
         later.depends.push(earlier.id);
-        edges.push({ later: later.id, earlier: earlier.id, file });
+        edges.push({ later: later.id, earlier: earlier.id });
       }
     }
   });
   return edges;
 }
 
-/** The edges of `sharedFileEdges` as one decisions line each. */
+/** Adds the depends links of `sharedFileEdges` to the tasks in place. A link writes no contract line: the link is the record. */
 export function chainSharedFiles(
   tasks: (Subtask & TaskFiles)[],
   docs: DocsLists,
   started: ReadonlySet<string> = new Set(),
-): string[] {
-  return sharedFileEdges(tasks, docs, started).map(decisionLine);
+): void {
+  sharedFileEdges(tasks, docs, started);
 }
 
 /** The ids of one cycle in dependency order, or null when the graph is acyclic. */

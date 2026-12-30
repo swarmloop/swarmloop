@@ -1,6 +1,6 @@
 import type { AttachmentRef } from '../../../../contract/documents/attachments';
 import { settled } from '../../../../contract/steps/subtask';
-import type { RepositoryState, TaskState, TurnState } from './turn-state';
+import type { DecisionState, RepositoryState, TaskState, TurnState } from './turn-state';
 
 export const NONE = 'none';
 
@@ -87,6 +87,17 @@ export function backlogText(backlog: TurnState['backlog']): string {
 
 export function milestoneHead(milestone: MilestoneOf): string {
   return `M${milestone.number} ${milestone.title} (${milestone.status}): ${milestone.goal}`;
+}
+
+/** A decision line that holds: its id, who said it, and until when it holds. */
+export function decisionText(decision: DecisionState): string {
+  const until = decision.milestone === null ? 'until replaced' : `until M${decision.milestone} is accepted`;
+  return `- #${decision.id}, said by ${decision.who}, ${until}: ${decision.text}`;
+}
+
+/** The old decision lines still open: how many, the newest id, and the file that holds them all. */
+export function oldDecisionsText(old: { count: number; last: number | null }): string {
+  return `${old.count} old decision lines are still open; the newest is #${old.last}. All of them are in /work/brief/old-decisions.md.`;
 }
 
 export function requirementText(item: MilestoneOf['requirements'][number]): string {

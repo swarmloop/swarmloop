@@ -160,7 +160,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A task that fixes main gains no chain edge and counts as started in the chain, so it starts on its red main beside the started tasks it shares files with, which rebase onto it after it merges; a dependency a person or the planner wrote stays.
   Two entries overlap when they are equal or one is a folder above the other (`filesOverlap`, with or without a trailing slash).
   An entry is compared with its repository as rule 19 says, so tasks of different repositories run side by side unless `depends` orders them.
-  The edges the chain makes are marked `chained` in `run_dependencies` and are the chain's, apart from the dependencies a person or the planner wrote: each run drops the chain edges of the tasks that have not started and makes them again from the current order, and each new edge is a decision of the actor, shown on the backlog page.
+  The edges the chain makes are marked `chained` in `run_dependencies` and are the chain's, apart from the dependencies a person or the planner wrote: each run drops the chain edges of the tasks that have not started and makes them again from the current order.
+  No edge writes a decisions line.
   A task whose chain edges were remade is written only when unchanged since it was read, and keeps its revision (the `BacklogTaskRecord` rule).
   At server start every backlog that is not being deleted, paused ones included, is chained once by `TaskMoves.onApplicationBootstrap` before the scheduler's first pass, so the edges an older rule made go and a task that waited only for one starts on that pass; a backlog that fails is logged with its name and the reason while the others go on, and its next change or the next start chains it.
   An epic's task names the files of its brief and every file its parts name: the backlog scheduler's pass (`EpicFiles`) adds the files of the parts when the epic splits or its plan changes them.
@@ -221,6 +222,13 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **The dashboard** shows the owner an Accept button on the active milestone (the same accept action), lists the milestones in the left panel newest first, and counts a skipped task as done in every progress.
 - **When `main` moves,** an epic takes a green head that carries a merged fix of main its worktree lacks, also while its parts run ([epics](epics.md)); any other head waits for its merge.
 - **Another running task** is rebased only when the host reads its request as behind or conflicting or refuses its merge as a conflict.
+- **Decisions.**
+  A decision is a line that later work must follow; the planner core says when one is recorded.
+  No chain edge, merge or answer to a run writes one by itself.
+  A line holds until another line replaces it or `endDecision` ends it, and a line of a milestone also ends when that milestone is accepted or deleted.
+  Ending a line deletes nothing: it keeps its text and why it ended.
+  Each line says who said it, the person or the planner.
+  A line with no speaker is an old line: it is not in the list and stays open until `endDecision` ends it or another line replaces it; recording its text again does not close it.
 - **Writes.**
   The planner ([planners and the conversation](planners-and-the-conversation.md)) and the person write through one writer (`backlog-actions`), which validates the change, writes it in one transaction and records who did it.
   A task change or delete carries the revision it read (the expected revision of [commands and a person's actions](commands-and-a-persons-actions.md)), and a stale one is refused with the current task.

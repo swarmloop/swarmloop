@@ -72,6 +72,12 @@ function messageRow(
   return { type: 'message', key, message, offers };
 }
 
+/** A decision's line: the planner's own, or the person's, by who said it. */
+function decisionSentence(decision: BacklogDecisionView): string {
+  const speaker = decision.saidBy === 'planner' ? 'planner' : decision.who;
+  return `${speaker} decided: ${decision.text}`;
+}
+
 function olderSentence(older: number): string {
   return `${older} older ${older === 1 ? 'message is' : 'messages are'} left out.`;
 }
@@ -134,9 +140,9 @@ export function chatRows(
         at: event.at,
         row: { type: 'info' as const, key: `action-${index}`, sentence: actionSentence(chat.tasks, event.facts) },
       })),
-    ...decisions.map((decision, index) => ({
+    ...decisions.map((decision) => ({
       at: decision.at,
-      row: { type: 'decision' as const, key: `decision-${index}`, sentence: `planner decided: ${decision.text}` },
+      row: { type: 'decision' as const, key: `decision-${decision.id}`, sentence: decisionSentence(decision) },
     })),
   ];
   const rows = dated.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((item) => item.row);

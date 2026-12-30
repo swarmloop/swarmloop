@@ -409,26 +409,101 @@ describe('BacklogTurnPrompt', () => {
       expect(existsSync(join(attachmentsDir(h.config, 't1'), 'run-1-error.txt'))).toBe(true);
     }));
 
-  it('shows the newest 20 decisions with the count of older ones and where all are', () =>
+  it('shows every decision that holds with its id, who said it and until when, and names the old lines still open', () =>
     withPrompt(async (h, prompt) => {
       const id = await h.addBacklog();
-      for (let number = 1; number <= 23; number += 1) {
-        await h.backlogs.addDecision({
+      const ids: number[] = [];
+      for (let number = 1; number <= 60; number += 1) {
+        const line = await h.backlogs.addDecision({
           backlogId: id,
           text: `decided ${number}x`,
           who: 'owner',
           createdAt: h.clock.iso(),
+          saidBy: number % 2 === 0 ? 'person' : 'planner',
+          milestone: number === 60 ? 2 : null,
         });
+        ids.push(line.id as number);
       }
+      const old = await h.backlogs.addDecision({
+        backlogId: id,
+        text: 'old rule',
+        who: 'owner',
+        createdAt: h.clock.iso(),
+        saidBy: null,
+      });
+      const oldLine = `1 old decision lines are still open; the newest is #${old.id}. All of them are in /work/brief/old-decisions.md.`;
 
       const { fresh } = await prompt.build('alpha', 't1', mounts, REPOS, null);
 
-      expect(fresh).toContain('decided 4x');
-      expect(fresh).toContain('decided 23x');
-      expect(fresh).not.toContain('decided 3x');
-      expect(fresh).toContain(
-        '3 older decisions are left out; all of them, in the order they were recorded, are in /work/brief/decisions.md.',
-      );
+      expect(fresh.split('\n').filter((line) => /^- #\d+, said by /.test(line))).toHaveLength(60);
+      expect(fresh).toContain(`- #${ids[0]}, said by the planner, until replaced: decided 1x`);
+      expect(fresh).toContain(`- #${ids[1]}, said by owner, until replaced: decided 2x`);
+      expect(fresh).toContain(`- #${ids[59]}, said by owner, until M2 is accepted: decided 60x`);
+      expect(fresh).toContain(oldLine);
+      expect(fresh).not.toContain('old rule');
+
+      await h.chat.takeInto(id, 't1');
+      const first = await prompt.build('alpha', 't1', mounts, REPOS, null);
+      await h.chat.saveTurn({
+        backlogId: id,
+        turnKey: 't1',
+        status: 'done',
+        reason: '',
+        nextTryAt: null,
+        createdAt: h.clock.iso(),
+        seenState: first.seen,
+      });
+      const added = await h.backlogs.addDecision({
+        backlogId: id,
+        text: 'one more',
+        who: 'owner',
+        createdAt: h.clock.iso(),
+        saidBy: 'person',
+      });
+      await h.chat.takeInto(id, 't2');
+
+      const { prompt: resumed } = await prompt.build('alpha', 't2', mounts, REPOS, null);
+
+      expect(resumed).toContain(`- #${added.id}, said by owner, until replaced: one more`);
+      expect(resumed).toContain(oldLine);
+    }));
+
+  it('gives a resumed turn the decisions that ended since it saw them with their reasons, and names the old lines', () =>
+    withPrompt(async (h, prompt) => {
+      const id = await h.addBacklog();
+      const line = await h.backlogs.addDecision({
+        backlogId: id,
+        text: 'use sqlite',
+        who: 'owner',
+        createdAt: h.clock.iso(),
+        saidBy: 'person',
+      });
+      const old = await h.backlogs.addDecision({
+        backlogId: id,
+        text: 'old rule',
+        who: 'owner',
+        createdAt: h.clock.iso(),
+        saidBy: null,
+      });
+      await h.chat.takeInto(id, 't1');
+      const first = await prompt.build('alpha', 't1', mounts, REPOS, null);
+      await h.chat.saveTurn({
+        backlogId: id,
+        turnKey: 't1',
+        status: 'done',
+        reason: '',
+        nextTryAt: null,
+        createdAt: h.clock.iso(),
+        seenState: first.seen,
+      });
+      await h.backlogs.endDecisions(id, { ids: [line.id as number] }, 'replaced by use postgres', h.clock.iso());
+      await h.chat.takeInto(id, 't2');
+
+      const { prompt: text } = await prompt.build('alpha', 't2', mounts, REPOS, null);
+
+      expect(text).toContain(`Ended decisions:\n- #${line.id}: replaced by use postgres`);
+      expect(text).toContain(`1 old decision lines are still open; the newest is #${old.id}.`);
+      expect(text).not.toContain('use sqlite');
     }));
 
   it('gives a chat that saw the state only what changed, and the messages and events of the turn', () =>
@@ -437,7 +512,13 @@ describe('BacklogTurnPrompt', () => {
       await h.addTask(id, 'keep', { description: 'Keep brief.' });
       await h.addTask(id, 'edit', { description: 'Edit brief.' });
       await h.addTask(id, 'drop', { description: 'Drop brief.' });
-      await h.backlogs.addDecision({ backlogId: id, text: 'old decision', who: 'owner', createdAt: h.clock.iso() });
+      await h.backlogs.addDecision({
+        backlogId: id,
+        text: 'old decision',
+        who: 'owner',
+        createdAt: h.clock.iso(),
+        saidBy: 'person',
+      });
       await h.addMessage(id, 'earlier talk');
       await h.chat.takeInto(id, 't1');
       const first = await prompt.build('alpha', 't1', mounts, REPOS, null);
@@ -454,7 +535,13 @@ describe('BacklogTurnPrompt', () => {
       await h.backlogs.saveTask({ ...tasks.find((task) => task.slug === 'edit')!, description: 'Edited by a person.' });
       await h.backlogs.saveTask({ ...tasks.find((task) => task.slug === 'keep')!, note: 'waits for main' });
       await h.backlogs.deleteTask(tasks.find((task) => task.slug === 'drop')!.id as number);
-      await h.backlogs.addDecision({ backlogId: id, text: 'new decision', who: 'owner', createdAt: h.clock.iso() });
+      const added = await h.backlogs.addDecision({
+        backlogId: id,
+        text: 'new decision',
+        who: 'owner',
+        createdAt: h.clock.iso(),
+        saidBy: 'person',
+      });
       await h.addMessage(id, 'a short yes');
       await h.chat.takeInto(id, 't2');
 
@@ -470,7 +557,7 @@ describe('BacklogTurnPrompt', () => {
       expect(text).toContain('waits: waits for main');
       expect(text).toContain('no longer in the backlog: task:drop');
       expect(text).toContain('its brief changed: /work/brief/tasks/edit.md');
-      expect(text).toContain('- new decision (owner)');
+      expect(text).toContain(`- #${added.id}, said by owner, until replaced: new decision`);
       expect(text).not.toContain('old decision');
       expect(text).toContain('a short yes');
       expect(text).not.toContain('earlier talk');

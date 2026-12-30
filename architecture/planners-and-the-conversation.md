@@ -21,8 +21,11 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A turn takes the messages and events that arrive while it runs and gets them in one follow-up in the same chat before its answer is applied; only what comes after starts the next turn.
   It keeps one chat for the backlog, which every turn resumes, so a short message costs a short call; the database stays the truth, and a resumed turn's prompt holds only what changed since the chat's last turn.
   The chat is renewed, with a line in the log and nothing in the chat, when it is gone, when the turn runs on another agent than the chat's, or when its last request passed a share of the model's context.
-  A renewed chat starts from the short state brief, with the full task briefs and all decisions in files the planner reads when it needs them.
-  Those files are kept by the one funnel of the backlog store: a task's brief is written when the task is added or its description changes, removed when the task starts, settles or is dropped, and a decision is appended when it is recorded.
+  A renewed chat starts from the short state brief, which lists every decision that holds.
+  The full task briefs, the ended decisions and the old lines still open are in files the planner reads when it needs them.
+  A resumed turn gets the new decisions and the ones that ended, with why.
+  While old lines are open, the brief names their file, their number and the last id.
+  Those files are kept by the one funnel of the backlog store: a task's brief is written when the task is added or its description changes, removed when the task starts, settles or is dropped, a decision is added to the ended file when it ends, and the old lines' file is written before a turn while old lines are open and it is missing.
   A turn writes no file and stores no transcript.
   A turn has its own time limit, and a turn stopped at it says so in the chat with the Resume line.
   A turn hands heavy reading (code, long briefs, logs, diffs) to read-only helpers and decides itself (so does every planner by default): its skill takes the shared text `Reading with a reader`: it hands the reading to the reader, reads itself only to settle a doubt, and checks a fact it acts on by its quote with one search.

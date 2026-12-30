@@ -45,15 +45,13 @@ describe('task actions chain', () => {
       expect(await tasksOf(harness)).toEqual([]);
     }));
 
-  it('chains an added task behind a running task that shares a file, and shows why in the decisions', () =>
+  it('chains an added task behind a running task that shares a file, and writes no decision', () =>
     withActions(async (harness) => {
       await started(harness, 'live');
       await harness.actions.addTasks('ada', 'shop', [task('next', { files: ['live.ts', 'other.ts'] })]);
       expect((await tasksOf(harness)).map((record) => record.depends)).toEqual([[], ['live']]);
       expect((await tasksOf(harness))[1].files).toEqual(['live.ts', 'other.ts']);
-      expect(await harness.backlogs.decisions(1)).toMatchObject([
-        { text: 'next depends on live: both change live.ts', who: 'ada' },
-      ]);
+      expect(await harness.backlogs.decisions(1)).toEqual([]);
     }));
 
   it('chains a changed task that now shares a file, and the later task that shares its new file', () =>
@@ -63,10 +61,7 @@ describe('task actions chain', () => {
       const tasks = await tasksOf(harness);
       expect(tasks.map((record) => record.depends)).toEqual([[], ['a'], ['b']]);
       expect(tasks.map((record) => record.revision)).toEqual([0, 1, 0]);
-      expect((await harness.backlogs.decisions(1)).map(({ text }) => text)).toEqual([
-        'b depends on a: both change a.ts',
-        'c depends on b: both change c.ts',
-      ]);
+      expect(await harness.backlogs.decisions(1)).toEqual([]);
     }));
 
   it('refuses a remake of the chain that read a task before a person changed it, and writes nothing', () =>
@@ -81,11 +76,9 @@ describe('task actions chain', () => {
       expect(chained.touched).toEqual(['b']);
       await harness.actions.changeTask('ada', 'shop', 'b', { title: 'Changed' });
 
-      await expect(
-        harness.backlogs.transaction((writers) =>
-          saveEdges(writers, chained, new Set(), { backlogId: 1, who: 'swarmloop', at: '2026-11-12T10:00:00Z' }),
-        ),
-      ).rejects.toThrow('b changed since it was read: it is now revision 1');
+      await expect(harness.backlogs.transaction((writers) => saveEdges(writers, chained, new Set()))).rejects.toThrow(
+        'b changed since it was read: it is now revision 1',
+      );
 
       expect(
         (await tasksOf(harness)).map(({ slug, title, depends, revision }) => [slug, title, depends, revision]),
@@ -104,9 +97,7 @@ describe('task actions chain', () => {
       await harness.backlogs.saveTask({ ...stored, files: ['a.ts'] });
       await harness.actions.moveItem('ada', 'shop', 'b', { milestone: 1 });
       expect((await tasksOf(harness)).map((record) => record.depends)).toEqual([['b'], []]);
-      expect((await harness.backlogs.decisions(1)).map(({ text }) => text)).toEqual([
-        'a depends on b: both change a.ts',
-      ]);
+      expect(await harness.backlogs.decisions(1)).toEqual([]);
     }));
 
   it('gives the depend to the task moved into a later milestone, never to the task of the active one', () =>
@@ -181,10 +172,7 @@ describe('task actions chain', () => {
 
       expect(await read('a')).toMatchObject({ depends: ['b'], chained: ['b'] });
       expect(await read('b')).toMatchObject({ depends: [], chained: [] });
-      expect((await harness.backlogs.decisions(1)).map(({ text }) => text)).toEqual([
-        'b depends on a: both change server/src/api/x.ts',
-        'a depends on b: both change server/src/api/x.ts',
-      ]);
+      expect(await harness.backlogs.decisions(1)).toEqual([]);
 
       await expect(harness.actions.changeTask('ada', 'shop', 'c', { position: 0 })).rejects.toThrow(
         new ConflictException('c waits for d: it stays below it'),

@@ -207,22 +207,48 @@ describe('merge look', () => {
     expect((await tasksOf(app)).map((item) => item.id)).toEqual(['a', 'b', 'c']);
   });
 
-  it('asks the look for a decision only: its prompt offers no escalation', async () => {
+  it('asks the look for no decision line: its prompt offers no escalation', async () => {
     const { prompts } = await lookWorld({ decision: 'Nothing changes.' });
     await merge('a');
 
     await pass(app);
 
     expect(prompts).toHaveLength(1);
-    expect(prompts[0]).toContain('decision');
     const rules = skillSection('plan', 'The look after a merge');
     expect(rules).not.toBe('');
     expect(prompts[0]).toContain(rules);
     expect(prompts[0]).toContain('The server computes the marks, so you do not search the code for them');
-    expect(prompts[0]).toContain('Tell a started or merged task what it must know in `decision`.');
+    expect(prompts[0]).not.toContain('Tell a started or merged task what it must know');
+    expect(prompts[0]).not.toContain('Give `decision` as one short line');
     expect(prompts[0]).toContain('Do not use `waitFor`');
     expect(prompts[0]).not.toContain('escalate');
     expect(prompts[0]).not.toContain('finding');
+  });
+
+  it('applies a change the look gives with no decision, writes no contract line and keeps the change reason in the plan chat', async () => {
+    const { documents } = await lookWorld({
+      changeTask: [{ id: 'b', reason: 'a left the docs out', description: 'Does b and the docs' }],
+    });
+    await merge('a');
+
+    await pass(app);
+
+    expect((await tasksOf(app)).find((item) => item.id === 'b')?.description).toBe('Does b and the docs');
+    expect(await documents.latestBody(KEY, 'contract')).not.toContain('decisions:');
+    for (const key of [KEY, `${KEY}-b`]) {
+      expect(await documents.latestBody(key, 'plan_chat')).toContain('a left the docs out');
+    }
+  });
+
+  it('leaves the contract and the tasks as they are for a look with no action and no decision', async () => {
+    const { documents } = await lookWorld({});
+    await merge('a');
+
+    await pass(app);
+
+    expect((await tasksOf(app)).map((item) => item.id)).toEqual(['a', 'b', 'c']);
+    expect(await documents.latestBody(KEY, 'contract')).not.toContain('decisions:');
+    expect(await looks(documents)).toEqual([{ task: 'a', marks: [], at: expect.any(String) }]);
   });
 
   it('does not visit twice for a task it looked at', async () => {

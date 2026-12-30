@@ -258,7 +258,7 @@ describe('BacklogChat turns and lines', () => {
       backlogChatView({ messages: [chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' })] }),
       view,
       'ada',
-      [{ id: 1, text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' }],
+      [{ id: 1, text: 'Use cards only', who: 'ada', saidBy: 'planner', at: '2026-01-01T10:05:00.000Z' }],
     );
 
     const line = screen.getByText('planner decided: Use cards only');
