@@ -51,8 +51,37 @@
         "milestones": [],
         "sinceMergeMs": null,
         "working": {
-          "count": 0,
-          "runs": []
+          "count": 1,
+          "runs": [
+            {
+              "key": "PROJ-472",
+              "sentBack": 0,
+              "slug": null,
+              "startedAt": "<t>",
+              "steps": {
+                "current": 13,
+                "names": [
+                  "requirements",
+                  "prepare",
+                  "research",
+                  "plan",
+                  "plan-improve",
+                  "branch",
+                  "implement",
+                  "implement-improve",
+                  "checks",
+                  "code-review",
+                  "commit",
+                  "merge-request",
+                  "pipeline",
+                  "done"
+                ]
+              },
+              "subtasks": null,
+              "title": "PROJ-472 Ship the field",
+              "usd": 5.75
+            }
+          ]
         }
       }
     ]

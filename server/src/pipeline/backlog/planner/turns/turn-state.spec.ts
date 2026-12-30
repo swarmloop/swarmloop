@@ -163,10 +163,12 @@ describe('BacklogTurnState', () => {
       const after = await measureStatements(source, () => state.read('alpha', 'turn-1', REPOS));
 
       expect(after.result.decisions.map((item) => item.text)).toEqual(['d1', 'd2', 'd3']);
+      // The reads of one turn are sent together, so their order is not fixed: the test compares the same statements with the same rows.
       const decisionReads = (counted: CountedStatement[]) =>
         counted
           .filter((statement) => statement.text.includes('backlog_decisions'))
-          .map(({ text, rows }) => ({ text, rows }));
+          .map(({ text, rows }) => ({ text, rows }))
+          .sort((a, b) => a.text.localeCompare(b.text));
       expect(decisionReads(after.counted)).toEqual(decisionReads(before.counted));
     }));
 
