@@ -31,6 +31,7 @@ import { BacklogDeleting1803100000000 } from './1803100000000-backlog-deleting';
 import { StatsPage1803200000000 } from './1803200000000-stats-page';
 import { ReplayCommand1803300000000 } from './1803300000000-replay-command';
 import { ReadOnlyRepositories1803400000000 } from './1803400000000-read-only-repositories';
+import { DecisionLife1803500000000 } from './1803500000000-decision-life';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -69,5 +70,6 @@ export function postgresMigrations(): MigrationClass[] {
     StatsPage1803200000000,
     ReplayCommand1803300000000,
     ReadOnlyRepositories1803400000000,
+    DecisionLife1803500000000,
   ];
 }

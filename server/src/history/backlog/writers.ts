@@ -8,15 +8,10 @@ import { conditionalUpdate } from '../runs/conditional-write';
 import { dependencyLinks } from '../runs/dependencies/dependency-links';
 import { insertedOnce } from '../database/transaction';
 import { writeRunState } from '../run-state';
-import {
-  BacklogEntity,
-  BacklogEventEntity,
-  DecisionEntity,
-  MilestoneEntity,
-  RequirementEntity,
-} from './backlog.entities';
+import { BacklogEntity, BacklogEventEntity, MilestoneEntity, RequirementEntity } from './backlog.entities';
 import { moveSettledCount } from '../kept-figures/units/settled-counts';
 import { rows } from '../database/raw-query';
+import { decisionWritersOn, type DecisionRecord, type DecisionWriters } from './rows/decisions';
 import { messageWritersOn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
 import { touchBacklog } from './rows/change-times';
 import { saveRow } from './rows/save-row';
@@ -34,6 +29,8 @@ import {
 } from './task-rows';
 
 export type { BacklogMessageRecord, BacklogTaskInput, BacklogTaskRecord, BacklogTurnRecord };
+
+export type { DecisionRecord };
 
 export type Facts = Record<string, string>;
 
@@ -82,14 +79,6 @@ export interface RequirementRecord {
   status: RequirementStatus;
 }
 
-export interface DecisionRecord {
-  id?: number;
-  backlogId: number;
-  text: string;
-  who: string;
-  createdAt: string;
-}
-
 export interface BacklogEventRecord {
   id: number;
   backlogId: number;
@@ -101,12 +90,11 @@ export interface BacklogEventRecord {
 }
 
 /** The writes of a backlog, and the reads its actions use; the same ones run alone or inside one transaction. */
-export interface BacklogWriters {
+export interface BacklogWriters extends DecisionWriters {
   saveBacklog(record: BacklogInput): Promise<BacklogRecord>;
   saveMilestone(record: MilestoneRecord): Promise<MilestoneRecord>;
   saveRequirement(record: RequirementRecord): Promise<RequirementRecord>;
   saveTask(record: BacklogTaskInput): Promise<BacklogTaskRecord>;
-  addDecision(record: DecisionRecord): Promise<DecisionRecord>;
   /** Deletes the tasks with their dependency rows, flows and settled counts, in a fixed number of statements. */
   deleteTasks(ids: readonly number[]): Promise<void>;
   /** Deletes the milestone and its requirements; the backlog and the number it had, or null when there was none. */
@@ -140,7 +128,6 @@ export interface BacklogWriters {
   tasks(backlogId: number): Promise<BacklogTaskRecord[]>;
   /** The tasks of a backlog with these ids, in plan order, each with its depends and chain edges; none read when no id is given. */
   tasksById(backlogId: number, ids: number[]): Promise<BacklogTaskRecord[]>;
-  decisions(backlogId: number): Promise<DecisionRecord[]>;
 }
 
 export function toBacklog(row: BacklogEntity): BacklogRecord {
@@ -315,9 +302,6 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
     saveTask(record) {
       return saveTaskRun(manager, clock, plannedRun, record);
     },
-    async addDecision(record) {
-      return saveRow(manager, DecisionEntity, { ...record, id: record.id as number });
-    },
     async deleteTasks(ids) {
       if (ids.length === 0) return;
       await deleteTaskRows(manager, await manager.find(RunEntity, { where: { id: In([...ids]) } }));
@@ -374,6 +358,7 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
       );
     },
     ...messageWritersOn(manager),
+    ...decisionWritersOn(manager),
     async findBacklog(name, lock) {
       const row = await manager.findOne(BacklogEntity, {
         where: { name, deleting: false },
@@ -396,9 +381,6 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
     },
     async tasksById(backlogId, ids) {
       return ids.length === 0 ? [] : (await taskRunsOn(manager, backlogId, { id: In(ids) })).tasks;
-    },
-    async decisions(backlogId) {
-      return manager.find(DecisionEntity, { where: { backlogId }, order: { id: 'ASC' } });
     },
   };
 }

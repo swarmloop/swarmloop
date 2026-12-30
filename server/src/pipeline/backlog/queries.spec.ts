@@ -208,6 +208,7 @@ function changeOf(overrides: Partial<BacklogChange>): BacklogChange {
     removedTasks: [],
     milestones: [],
     firstDecisionId: null,
+    endedDecisionIds: [],
     requirements: false,
     events: 0,
     ...overrides,
@@ -372,6 +373,21 @@ describe('BacklogQueries itemsPart', () => {
       expect(part.events).toEqual([{ kind: 'action', facts: { action: 'x' }, at: expect.any(String) }]);
       expect(none).toMatchObject({ decisions: [], lastDecisionId: null });
       expect(sources.filter((sql) => /backlog_decisions/.test(sql))).toEqual([]);
+    }));
+
+  it('records a decision of a person as the person, and one written in a planner turn as the planner', () =>
+    withHarness(async (h) => {
+      const shop = await h.seedBacklog('shop');
+      const backlogs = h.db.app.get(BacklogRepository);
+      await h.actions.recordDecision('ada', 'shop', { text: 'Use SQLite' });
+      await backlogs.transaction((writers) =>
+        h.actions.recordDecision('ada', 'shop', { text: 'Use Postgres' }, { turn: 'turn-1', writers, afterCommit: [] }),
+      );
+
+      expect((await backlogs.decisions(shop.id as number)).map(({ text, saidBy }) => [text, saidBy])).toEqual([
+        ['Use SQLite', 'person'],
+        ['Use Postgres', 'planner'],
+      ]);
     }));
 });
 

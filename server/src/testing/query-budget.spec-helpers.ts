@@ -49,7 +49,7 @@ async function addVisits(app: TestApp, count: number): Promise<void> {
 /**
  * The rows the history run's visits leave in the other tables that grow with use: documents of the kinds a run writes, step events and their outputs, ended commands,
  * dependencies, waits, agent launches, check commands, CI jobs, flows, loop events, visit starts, pastes, flaky tests, resource samples and agent texts of the run, the checks reports,
- * server stalls and slow requests, the kept needs of other work, and decisions of a paused backlog of their own, one set-based insert each. The scenario's backlog and its planner stay as they are.
+ * server stalls and slow requests, the kept needs of other work, and ended decisions of a paused backlog of their own, one set-based insert each. The scenario's backlog and its planner stay as they are.
  */
 async function addHistoryRows(app: TestApp, count: number): Promise<void> {
   const source = app.app.get(DataSource);
@@ -169,8 +169,8 @@ async function addHistoryRows(app: TestApp, count: number): Promise<void> {
       [AT, count],
     ],
     [
-      `INSERT INTO backlog_decisions (backlog_id, text, who, created_at)
-       SELECT $1, 'history', 'person', $2::text FROM generate_series(1, $3::int) n`,
+      `INSERT INTO backlog_decisions (backlog_id, text, who, created_at, said_by, ended_at, end_reason)
+       SELECT $1, 'history', 'person', $2::text, 'person', $2::text, 'history rows of the budget' FROM generate_series(1, $3::int) n`,
       [backlogId, AT, count],
     ],
   ];

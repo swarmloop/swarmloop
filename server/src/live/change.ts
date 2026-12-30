@@ -78,6 +78,8 @@ export interface BacklogChange {
   milestones: number[];
   /** The id of the first decision added; null when none was. Its decisions are the ones from this id on. */
   firstDecisionId: number | null;
+  /** The ids of the decisions a write ended, in the order they were ended. */
+  endedDecisionIds: number[];
   requirements: boolean;
   /** How many events were added. */
   events: number;
@@ -94,6 +96,7 @@ export function emptyChange(backlog: string): BacklogChange {
     removedTasks: [],
     milestones: [],
     firstDecisionId: null,
+    endedDecisionIds: [],
     requirements: false,
     events: 0,
   };

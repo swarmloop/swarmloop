@@ -1,18 +1,12 @@
 import type { EntityManager } from 'typeorm';
-import { In, IsNull, MoreThanOrEqual, Not } from 'typeorm';
+import { In, IsNull, Not } from 'typeorm';
 import type { MilestoneStatus, RunBacklog } from '../../contract/backlog/backlog';
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { RunEntity } from '../entities';
 import { rows } from '../database/raw-query';
 import { jsonText } from '../database/sql-dialect';
 import { mergedRunSql } from '../run-state';
-import {
-  BacklogEntity,
-  BacklogEventEntity,
-  DecisionEntity,
-  MilestoneEntity,
-  RequirementEntity,
-} from './backlog.entities';
+import { BacklogEntity, BacklogEventEntity, MilestoneEntity, RequirementEntity } from './backlog.entities';
 import { isPlannedRun, isStartedRun } from './task-rows';
 import {
   toBacklog,
@@ -22,7 +16,6 @@ import {
   type BacklogEventRecord,
   type BacklogRecord,
   type BacklogTaskRecord,
-  type DecisionRecord,
   type MilestoneRecord,
   type RequirementRecord,
 } from './writers';
@@ -250,32 +243,6 @@ export async function acceptedMilestoneRuns(manager: EntityManager): Promise<Acc
     const runKeys = runs.filter((run) => run.milestoneId === milestone.id && isStartedRun(run)).map((run) => run.key);
     return [{ backlog, number: milestone.number, title: milestone.title, runKeys }];
   });
-}
-
-export async function decisions(manager: EntityManager, backlogId: number): Promise<DecisionRecord[]> {
-  return manager.find(DecisionEntity, { where: { backlogId }, order: { id: 'ASC' } });
-}
-
-/** The decisions of a backlog from the one with this id on, oldest first, by the index on the backlog and the id. */
-export async function decisionTail(
-  manager: EntityManager,
-  backlogId: number,
-  firstDecisionId: number,
-): Promise<DecisionRecord[]> {
-  return manager.find(DecisionEntity, {
-    where: { backlogId, id: MoreThanOrEqual(firstDecisionId) },
-    order: { id: 'ASC' },
-  });
-}
-
-/** The id of the newest decision of a backlog; null when it has none. One read by the index on the backlog and the id. */
-export async function lastDecisionId(manager: EntityManager, backlogId: number): Promise<number | null> {
-  const newest = await manager.findOne(DecisionEntity, {
-    select: { id: true },
-    where: { backlogId },
-    order: { id: 'DESC' },
-  });
-  return newest?.id ?? null;
 }
 
 /** The newest events first. */

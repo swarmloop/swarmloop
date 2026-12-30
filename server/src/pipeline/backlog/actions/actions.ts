@@ -224,7 +224,13 @@ export class BacklogActions {
     const who = this.support.person(actor);
     const backlog = await this.support.load(name, context);
     const change = await this.support.change(context, name, async (writers) => {
-      await writers.addDecision({ backlogId: backlog.id as number, text, who, createdAt: this.clock.iso() });
+      await writers.addDecision({
+        backlogId: backlog.id as number,
+        text,
+        who,
+        createdAt: this.clock.iso(),
+        saidBy: context ? 'planner' : 'person',
+      });
       await this.support.record(writers, backlog.id as number, who, 'record decision', {}, context);
     });
     return outcome(this.queries, change, context);
