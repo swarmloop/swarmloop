@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import type { PageChange } from '../../../contract/backlog/plan-chat';
 import type { ColorScheme } from '../../../contract/documents/run-files';
 import { defineResult, type ResultDefinition } from '../../result-definition';
 import type { Need } from './research';
@@ -51,6 +52,8 @@ export interface PlanResult extends SplitFields {
     width?: number;
     height?: number;
   }[];
+  /** The pages of this run's checks the plan adds or takes off, each with its reason; a stored plan may have none. */
+  pageChanges?: PageChange[];
 }
 
 const filled = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
@@ -63,6 +66,24 @@ export function planShapeError(value: Partial<PlanResult>): string | null {
   return [value.plan, value.questions, value.tasks].filter(filled).length === 1
     ? null
     : 'exactly one of plan, questions and tasks must be filled in';
+}
+
+/** The `pageChanges` key of a plan or plan-improve answer: the pages of this run's checks to add or take off, each with its reason. */
+export function pageChangesKey(): Joi.ArraySchema {
+  return Joi.array()
+    .items(
+      Joi.object({
+        page: Joi.string().required().description('The name of the page, as the screens name it'),
+        action: Joi.string()
+          .valid('add', 'remove')
+          .required()
+          .description('add to check the page, or remove to take it off'),
+        reason: Joi.string().required().description('Why the page is added or taken off, in plain words'),
+      }),
+    )
+    .description(
+      "The pages of this run's checks to add or take off, one per entry, each with its reason; a page is added only when the brief or the person's message asks for it; leave out when none",
+    );
 }
 
 const keys = {
@@ -138,6 +159,7 @@ const keys = {
     .description(
       'The pictures the person gave as the approved look of a page (a file attached to the task or to its epic), by their path in the Attachments section, each with the page it shows; such a page is not drawn: its picture is its look.',
     ),
+  pageChanges: pageChangesKey(),
   covers: coversKey(),
   mechanism: mechanismKey(),
   apart: apartKey(),
@@ -175,15 +197,22 @@ export const STARTER_FIELDS = Object.keys(starterKeys());
 
 /**
  * The plan result a run is asked for: a run that may not split is not told about tasks, a project without screens is
- * not told about `drawings` and `approvedLooks`, a run that is not a subtask is not told about `needs`, `question`,
- * `decisions` and `outOfScope`, a subtask asks `question` in place of `questions`, and none is told about the name and
- * overview the stored result may hold. The kind is the same.
+ * not told about `drawings` and `approvedLooks`, a run whose checked pages may change is told about `pageChanges`, a
+ * run that is not a subtask is not told about `needs`, `question`, `decisions` and `outOfScope`, a subtask asks
+ * `question` in place of `questions`, and none is told about the name and overview the stored result may hold. The
+ * kind is the same.
  */
-export function planFor(shape: { split: boolean; subtask: boolean; screens?: boolean }): ResultDefinition {
+export function planFor(shape: {
+  split: boolean;
+  subtask: boolean;
+  screens?: boolean;
+  pageChanges?: boolean;
+}): ResultDefinition {
   const hidden = [
     'name',
     'overview',
     ...(shape.screens ? [] : ['drawings', 'approvedLooks']),
+    ...(shape.pageChanges ? [] : ['pageChanges']),
     ...(shape.split ? [] : SPLIT_KEYS),
     ...(shape.subtask ? ['questions'] : ['needs', ...STARTER_FIELDS]),
   ];
