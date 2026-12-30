@@ -88,7 +88,7 @@ describe('applyItems', () => {
       }),
       requirements: [],
       lastDecisionId: 2,
-      decisions: [{ id: 2, text: 'Cards only', who: 'ada', at: '2026-01-02T10:00:00.000Z' }],
+      decisions: [{ id: 2, text: 'Cards only', who: 'ada', saidBy: 'planner', at: '2026-01-02T10:00:00.000Z' }],
     });
 
     const reloaded = backlogView({
@@ -107,8 +107,9 @@ describe('applyItems', () => {
 });
 
 describe('appendDecisions', () => {
-  const first = { id: 4, text: 'One', who: 'ada', at: '2026-01-01T10:00:00.000Z' };
-  const second = { id: 7, text: 'Two', who: 'ada', at: '2026-01-02T10:00:00.000Z' };
+  const first = { id: 4, text: 'One', who: 'ada', saidBy: 'planner' as const, at: '2026-01-01T10:00:00.000Z' };
+  const second = { id: 7, text: 'Two', who: 'ada', saidBy: 'person' as const, at: '2026-01-02T10:00:00.000Z' };
+  const third = { id: 9, text: 'Three', who: 'ada', saidBy: 'planner' as const, at: '2026-01-03T10:00:00.000Z' };
 
   it('an event applied twice adds its decisions once', () => {
     const items = itemsPart({ decisions: [second], lastDecisionId: 7 });
@@ -129,6 +130,24 @@ describe('appendDecisions', () => {
 
   it('keeps the held decisions for a part that carries none', () => {
     expect(appendDecisions([first], itemsPart())).toEqual([first]);
+  });
+
+  it('drops an ended line, also when the event is applied twice and when it adds nothing', () => {
+    const ends = itemsPart({ endedDecisions: [second.id] });
+
+    const once = appendDecisions([first, second], ends);
+
+    expect(once).toEqual([first]);
+    expect(appendDecisions(once, ends)).toEqual([first]);
+  });
+
+  it('drops an ended line and adds the new one of the same part, once each time it is applied', () => {
+    const items = itemsPart({ endedDecisions: [second.id], decisions: [third], lastDecisionId: 9 });
+
+    const once = appendDecisions([first, second], items);
+
+    expect(once).toEqual([first, third]);
+    expect(appendDecisions(once, items)).toEqual([first, third]);
   });
 });
 

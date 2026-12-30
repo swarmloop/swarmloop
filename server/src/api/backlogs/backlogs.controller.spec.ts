@@ -24,6 +24,7 @@ const PART = {
   subtasks: {},
   decisions: [],
   lastDecisionId: null,
+  endedDecisions: [],
   events: [{ kind: 'action', facts: { action: 'change task', task: 'one' } }],
   descriptions: [],
   briefs: {},
@@ -68,7 +69,7 @@ function controller() {
       files: [`${slug}.ts`],
     }),
     taskNames: async () => [{ slug: 'one', title: 'One', milestone: 1, status: 'waiting', runKey: null }],
-    decisions: async () => [{ id: 5, text: 'Use SQLite', who: 'bob', at: 'then' }],
+    decisions: async () => [{ id: 5, text: 'Use SQLite', who: 'bob', saidBy: 'person', at: 'then' }],
     subtaskLines: async (_name: string, slug: string) => [{ runKey: `${slug}-a` }],
   };
   return {
@@ -146,7 +147,9 @@ describe('BacklogsController', () => {
     expect(await routes.taskNames('shop')).toEqual([
       { slug: 'one', title: 'One', milestone: 1, status: 'waiting', runKey: null },
     ]);
-    expect(await routes.decisions('shop')).toEqual([{ id: 5, text: 'Use SQLite', who: 'bob', at: 'then' }]);
+    expect(await routes.decisions('shop')).toEqual([
+      { id: 5, text: 'Use SQLite', who: 'bob', saidBy: 'person', at: 'then' },
+    ]);
     expect(await routes.subtaskLines('shop', 'one')).toEqual([{ runKey: 'one-a' }]);
   });
 
@@ -227,7 +230,7 @@ function queriesOver(
     },
     taskSlugs: async () => tasks.map((candidate) => candidate.slug),
     tasks: async () => tasks,
-    decisions: async () => [{ id: 5, text: 'Use SQLite', who: 'bob', createdAt: 'then' }],
+    decisions: async () => [{ id: 5, text: 'Use SQLite', who: 'bob', saidBy: 'person', createdAt: 'then' }],
     lastDecisionId: async () => 5,
     events: async () => [],
   };
@@ -292,7 +295,9 @@ describe('BacklogQueries view', () => {
       description: 'about a',
       task: { slug: 'a', milestone: 3, waitsFor: null },
     });
-    expect(await queries.decisions('shop')).toEqual([{ id: 5, text: 'Use SQLite', who: 'bob', at: 'then' }]);
+    expect(await queries.decisions('shop')).toEqual([
+      { id: 5, text: 'Use SQLite', who: 'bob', saidBy: 'person', at: 'then' },
+    ]);
     expect(await queries.subtaskLines('shop', 'a')).toMatchObject([{ runKey: 'run-1-a' }]);
     expect(await queries.subtaskLines('shop', 'b')).toEqual([]);
     await expect(queries.taskDetail('shop', 'missing')).rejects.toThrow('no task missing');

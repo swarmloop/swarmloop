@@ -28,9 +28,12 @@ describe('chatRows', () => {
     expect(rows[1]).toMatchObject({ type: 'info', sentence: 'ada paused the backlog.' });
   });
 
-  it('puts each decision among the messages by its time as a decision row', () => {
+  it('puts each decision among the messages by its time, named by who said it, keyed by its id', () => {
     const view = backlogView();
-    const decisions = [{ id: 1, text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' }];
+    const decisions = [
+      { id: 1, text: 'Use cards only', who: 'ada', saidBy: 'planner' as const, at: '2026-01-01T10:05:00.000Z' },
+      { id: 2, text: 'Ship it', who: 'bob', saidBy: 'person' as const, at: '2026-01-01T10:06:00.000Z' },
+    ];
     const chat = backlogChatView({
       messages: [
         chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' }),
@@ -40,15 +43,16 @@ describe('chatRows', () => {
 
     const rows = chatRows(chat, view, 'ada', decisions);
 
-    expect(rows.map((row) => row.key)).toEqual(['message-1', 'decision-0', 'message-2']);
-    expect(rows[1]).toEqual({ type: 'decision', key: 'decision-0', sentence: 'planner decided: Use cards only' });
+    expect(rows.map((row) => row.key)).toEqual(['message-1', 'decision-1', 'decision-2', 'message-2']);
+    expect(rows[1]).toEqual({ type: 'decision', key: 'decision-1', sentence: 'planner decided: Use cards only' });
+    expect(rows[2]).toEqual({ type: 'decision', key: 'decision-2', sentence: 'bob decided: Ship it' });
   });
 
   it('puts a decision older than every message first and one newer last, before the turn row', () => {
     const view = backlogView();
     const decisions = [
-      { id: 2, text: 'Late', who: 'ada', at: '2026-01-01T11:00:00.000Z' },
-      { id: 1, text: 'Early', who: 'ada', at: '2026-01-01T09:00:00.000Z' },
+      { id: 2, text: 'Late', who: 'ada', saidBy: 'planner' as const, at: '2026-01-01T11:00:00.000Z' },
+      { id: 1, text: 'Early', who: 'ada', saidBy: 'planner' as const, at: '2026-01-01T09:00:00.000Z' },
     ];
     const chat = backlogChatView({
       messages: [chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' })],
@@ -57,7 +61,7 @@ describe('chatRows', () => {
 
     const rows = chatRows(chat, view, 'ada', decisions);
 
-    expect(rows.map((row) => row.key)).toEqual(['decision-1', 'message-1', 'decision-0', 'turn']);
+    expect(rows.map((row) => row.key)).toEqual(['decision-1', 'message-1', 'decision-2', 'turn']);
   });
 
   it('puts a line first that says how many older messages are left out', () => {

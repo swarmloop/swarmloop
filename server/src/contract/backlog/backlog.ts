@@ -168,6 +168,8 @@ export interface BacklogDecisionView {
   text: string;
   who: string;
   at: string;
+  /** Who said it: the person, or the planner. A decision that holds always has a speaker. */
+  saidBy: 'person' | 'planner';
 }
 
 export interface BacklogEventView {

@@ -40,6 +40,7 @@ function joined(changes: BacklogChange[]): BacklogChange {
     all.requirements ||= change.requirements;
     if (change.firstDecisionId !== null)
       all.firstDecisionId = Math.min(all.firstDecisionId ?? change.firstDecisionId, change.firstDecisionId);
+    all.endedDecisionIds.push(...change.endedDecisionIds);
     all.events += change.events;
     all.tasks.push(...change.tasks);
     all.descriptions.push(...change.descriptions);

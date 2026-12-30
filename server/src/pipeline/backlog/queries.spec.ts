@@ -346,11 +346,17 @@ describe('BacklogQueries itemsPart', () => {
       const shop = await h.seedBacklog('shop');
       const backlogs = h.db.app.get(BacklogRepository);
       const ids: number[] = [];
-      for (const text of ['one', 'two', 'three']) {
+      const lines = [
+        { text: 'one', saidBy: 'person' as const },
+        { text: 'two', saidBy: 'planner' as const },
+        { text: 'three', saidBy: 'planner' as const },
+      ];
+      for (const { text, saidBy } of lines) {
         const saved = await backlogs.addDecision({
           backlogId: shop.id as number,
           text,
           who: 'owner',
+          saidBy,
           createdAt: h.db.clock.iso(),
         });
         ids.push(saved.id as number);
@@ -367,6 +373,12 @@ describe('BacklogQueries itemsPart', () => {
       expect(part.decisions.map(({ id, text }) => [id, text])).toEqual([
         [ids[1], 'two'],
         [ids[2], 'three'],
+      ]);
+      expect(part.decisions.map(({ saidBy }) => saidBy)).toEqual(['planner', 'planner']);
+      expect((await queries.decisions('shop')).map(({ id, saidBy }) => [id, saidBy])).toEqual([
+        [ids[0], 'person'],
+        [ids[1], 'planner'],
+        [ids[2], 'planner'],
       ]);
       expect(part.lastDecisionId).toBe(ids[2]);
       expect(view.lastDecisionId).toBe(ids[2]);

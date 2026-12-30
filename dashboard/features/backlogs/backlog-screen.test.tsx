@@ -278,7 +278,7 @@ describe('BacklogScreen scenario', () => {
   it('shows the planner decisions in the Planner chat tab, whose path is a segment', async () => {
     vi.mocked(getBacklog).mockResolvedValue(crmView({ lastDecisionId: 1 }));
     vi.mocked(getBacklogDecisions).mockResolvedValue([
-      { id: 1, text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' },
+      { id: 1, text: 'Use cards only', who: 'ada', saidBy: 'planner', at: '2026-01-01T10:05:00.000Z' },
     ]);
     const user = userEvent.setup({ delay: null });
     renderBacklog(CRM);

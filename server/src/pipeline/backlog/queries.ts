@@ -22,7 +22,7 @@ import type { BacklogChange } from '../../live/change';
 import { milestoneCosts, type MilestoneCost } from './milestone-cost';
 import { TaskFigures } from './task-figures';
 import { BacklogSummaries } from './summaries';
-import { BacklogLiveParts, statusesOf, type LivePart, type MergeRequestMemory } from './live-parts';
+import { BacklogLiveParts, decisionViewOf, statusesOf, type LivePart, type MergeRequestMemory } from './live-parts';
 import { milestoneNumbers, milestoneViewOf, requirementViewsOf, rowSources, taskNameOf, taskViewOf } from './view-rows';
 
 type StoredBacklog = NonNullable<Awaited<ReturnType<BacklogRepository['findBacklog']>>>;
@@ -166,8 +166,7 @@ export class BacklogQueries {
   async decisions(name: string): Promise<BacklogDecisionView[]> {
     const backlog = await this.backlogs.findBacklog(name);
     if (backlog === null) throw new NotFoundException(`no backlog ${name}`);
-    const decisions = await this.backlogs.decisions(backlog.id as number);
-    return decisions.map(({ id, text, who, createdAt }) => ({ id: id as number, text, who, at: createdAt }));
+    return (await this.backlogs.decisions(backlog.id as number)).map(decisionViewOf);
   }
 
   /** The subtask lines of a task's run; none for a task without a run. */
