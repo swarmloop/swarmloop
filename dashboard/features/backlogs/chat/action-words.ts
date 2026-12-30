@@ -38,8 +38,6 @@ function backlogSentence(facts: Facts): string | undefined {
       return `set ${facts.repository} to ${facts.access}`;
     case 'record decision':
       return 'recorded a decision';
-    case 'end decision':
-      return 'ended a decision';
     case 'pause':
       return 'paused the backlog';
     case 'unpause':

@@ -116,7 +116,7 @@ const ACTIONS: Record<BacklogTurnAction['action'], Joi.ObjectSchema> = {
   deleteMilestone: onBacklog({ milestone: milestoneNumber.required() }),
   addRequirements: onBacklog({ milestone: milestoneNumber.required() }, addRequirementsBody),
   recordDecision: onBacklog({ personMessage }, recordDecisionBody),
-  endDecision: Joi.object({ decision: decisionId.required(), andOlder: Joi.boolean(), reason: reason.required() }),
+  endDecision: endDecisionBody,
   addTasks: onBacklog({ tasks: addTasksBody.required() }),
   changeTask: onBacklog({ task: taskSlug.required(), revision: revision.required(), ...changeTaskFields }),
   deleteTask: onBacklog({ task: taskSlug.required(), revision: revision.required() }),

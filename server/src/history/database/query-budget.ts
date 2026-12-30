@@ -30,11 +30,11 @@ const CHECKS_LOOK_BUDGET = 8;
 const CHECKS_REPORT_BUDGET = 30;
 /**
  * The most a backlog planner turn sends, in an operation of its own that is not counted to the pass or request that woke
- * it. Measured at 115 on the second turn of the two-turn flow in backlog-planner.e2e.spec, with the old-lines file missing
- * and a line ended between the turns. The turn reads the holding lines and the changed ones by index, the count and newest
- * id of the open old lines (oldDecisionCount), the ended lines by id when a seen line ended (decisionsByIds), and the open
- * old lines when their file is missing (oldDecisions). Each of those reads rows no other query of the turn reads, and the
- * holding read leaves out ended and old lines.
+ * it. 115 is the count measured on the second turn of the two-turn flow in backlog-planner.e2e.spec, with the old-lines
+ * file missing and a line ended between the turns. The turn reads the holding lines and the changed ones by index, the
+ * count and newest id of the open old lines (oldDecisionCount), the ended lines by id when a seen line ended
+ * (decisionsByIds), and the open old lines when their file is missing (oldDecisions). The holding read leaves out ended
+ * and old lines.
  */
 const PLANNER_TURN_BUDGET = 115;
 /** The most a step sends of its own, besides the status changes and visit ends inside it. */
