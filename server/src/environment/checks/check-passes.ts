@@ -5,7 +5,8 @@ import { git } from '../../git/git';
 import { captureTree } from '../../git/worktree-tree';
 import { checksImageId } from './fingerprint';
 import { checkRun } from '../project/config';
-import type { CheckEntry, ServicesConfig } from '../image/manifest-types';
+import type { CheckEntry, ScreensConfig, ServicesConfig } from '../image/manifest-types';
+import { repositoryScreens } from '../screens/repository-screens';
 import type { CheckedRepo, EnvironmentInput, PreparedEnvironment } from '../project/types';
 
 /** One document per repository: the last pass of each of its commands, by command text. */
@@ -14,7 +15,10 @@ export const COMMAND_PASSES = 'command_passes';
 /** The services a command runs beside this visit: their config and the git object of the compose file at the visit's tree. Null when the repository names none. */
 type PassServices = { config: ServicesConfig; compose: string } | null;
 
-/** What one command passed on: the tree its visit started on and everything else that could change its answer, its services included. */
+/** The screens of the tree a visit starts on, as its `screens` settings give them. Null when the tree names none. */
+type PassScreens = ScreensConfig | null;
+
+/** What one command passed on: the tree its visit started on and everything else that could change its answer, its services and screens included. */
 export interface CommandPass {
   tree: string;
   generation: number | undefined;
@@ -24,6 +28,8 @@ export interface CommandPass {
   hosts: unknown;
   /** Absent in a pass stored before services joined the comparison: such a pass never counts. */
   services?: PassServices;
+  /** Absent in a pass stored before screens joined the comparison: a browser pass without it never counts. */
+  screens?: PassScreens;
   at: string;
 }
 
@@ -32,6 +38,7 @@ export interface VisitStart {
   tree: string;
   imageId: string;
   services: PassServices;
+  screens: PassScreens;
 }
 
 interface PassDeps {
@@ -39,7 +46,7 @@ interface PassDeps {
   documents: Pick<DocumentRepository, 'latestBody' | 'putDocument'>;
 }
 
-/** The tree, the image id and the services (config and compose file object) this visit starts on. Null when any cannot be read: nothing is then skipped or kept. */
+/** The tree, the image id, the services (config and compose file object) and the screens this visit starts on. Null when any cannot be read: nothing is then skipped or kept. */
 export async function visitStart(
   mount: SandboxMount,
   prepared: PreparedEnvironment,
@@ -51,7 +58,8 @@ export async function visitStart(
       return null;
     }
     const imageId = await checksImageId(docker, prepared.launch.image);
-    return { tree: captured.tree, imageId, services: await servicesAt(mount, captured.tree, prepared) };
+    const screens = (await repositoryScreens(mount.hostPath, captured.tree))?.environment.screens ?? null;
+    return { tree: captured.tree, imageId, services: await servicesAt(mount, captured.tree, prepared), screens };
   } catch {
     return null;
   }
@@ -91,6 +99,7 @@ function passFor(
     setup: record.setup?.command,
     hosts: record.config.hosts,
     services: start.services,
+    screens: start.screens,
     at,
   };
 }

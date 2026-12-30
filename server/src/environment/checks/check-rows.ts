@@ -49,12 +49,28 @@ export async function untouchedPaths(
   return changed ? null : `no change under ${paths.join(', ')}`;
 }
 
+function isBrowserCheck(entry: CheckEntry): boolean {
+  return typeof entry === 'object' && entry.browser === true;
+}
+
+/**
+ * A browser check passes on the same files only with the `screens` its pass saw: a pass stored without them never counts.
+ * Any other command is not compared by screens.
+ */
+function sameScreens(entry: CheckEntry, pass: CommandPass, start: VisitStart): boolean {
+  if (!isBrowserCheck(entry)) {
+    return true;
+  }
+  return pass.screens !== undefined && JSON.stringify(pass.screens) === JSON.stringify(start.screens);
+}
+
 /**
  * Why a command does not run: it passed earlier in this run on files that are the same. Every part of that must hold:
- * the same generation, image, command, setup, hosts and services (their config and the compose file's object), not
- * forced (a pass stored without `services` never counts, so its command runs), and then, for a command with `paths`,
- * no difference between the tree it passed on and the tree this visit starts on under its `paths`; for a command
- * without `paths`, which covers the whole tree, the very same tree. Null when it runs, also when any part cannot be read.
+ * the same generation, image, command, setup, hosts and services (their config and the compose file's object), and for a
+ * browser check the same screens (see `sameScreens`), not forced (a pass stored without `services` never counts, so its
+ * command runs), and then, for a command with `paths`, no difference between the tree it passed on and the tree this visit
+ * starts on under its `paths`; for a command without `paths`, which covers the whole tree, the very same tree. Null when it
+ * runs, also when any part cannot be read.
  */
 async function passedOnSameFiles(args: {
   input: EnvironmentInput;
@@ -76,7 +92,8 @@ async function passedOnSameFiles(args: {
     pass.setup === record.setup?.command &&
     JSON.stringify(pass.hosts) === JSON.stringify(record.config.hosts) &&
     pass.services !== undefined &&
-    JSON.stringify(pass.services) === JSON.stringify(start.services);
+    JSON.stringify(pass.services) === JSON.stringify(start.services) &&
+    sameScreens(entry, pass, start);
   if (!same) {
     return null;
   }
@@ -97,7 +114,7 @@ async function passedOnSameFiles(args: {
  * state looks it runs on every visit: no skip of any kind applies to it.
  */
 function keepsStateFiles(input: Pick<EnvironmentInput, 'stateLooks'>, entry: CheckEntry): boolean {
-  return input.stateLooks === true && typeof entry === 'object' && entry.browser === true;
+  return input.stateLooks === true && isBrowserCheck(entry);
 }
 
 /**

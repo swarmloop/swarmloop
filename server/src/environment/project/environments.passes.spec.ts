@@ -277,6 +277,47 @@ describe('checks that passed on the same files', () => {
     });
   });
 
+  describe('a browser check whose screens are edited', () => {
+    const server = { run: SERVER, name: 'server tests', paths: ['server/'] };
+    const e2e = { run: 'npm run e2e', name: 'e2e', paths: ['dashboard/'], browser: true };
+    const screens = {
+      serve: 'npm start',
+      url: 'http://localhost:3000',
+      pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] }],
+    };
+
+    /** A first visit where both commands pass on a change under their own paths, then a way to read the last two rows. */
+    async function afterBothPassed() {
+      const made = setup({ writes: true, config: { ...manifest, screens, checks: [server, e2e] } });
+      const repo = made.input.mounts[0].hostPath;
+      writeFiles(repo, { 'server/a.ts': 'a\n', 'dashboard/b.ts': 'b\n' });
+      await made.service.check(made.input);
+      const lastRows = () => made.rows.slice(-2).map((row) => [row.command, row.status]);
+      return { ...made, repo, lastRows };
+    }
+
+    it('stays skipped when a change outside its paths leaves the screens alone', async () => {
+      const run = await afterBothPassed();
+      writeFiles(run.repo, { 'README.md': 'r\n' });
+      await visitRun(run);
+      expect(run.lastRows()).toEqual([
+        [SERVER, 'skipped'],
+        ['npm run e2e', 'skipped'],
+      ]);
+    });
+
+    it('runs again after an uncommitted edit of only its screens, and the other command stays skipped', async () => {
+      const run = await afterBothPassed();
+      const edited = { ...manifest, screens: { ...screens, url: 'http://localhost:4000' }, checks: [server, e2e] };
+      writeFiles(run.repo, { '.swarmloop.json': `${JSON.stringify(edited)}\n` });
+      await visitRun(run);
+      expect(run.lastRows()).toEqual([
+        [SERVER, 'skipped'],
+        ['npm run e2e', 'passed'],
+      ]);
+    });
+  });
+
   describe('a change under docs', () => {
     it.each([
       ['with docs', { docs: ['docs/'] }, ['skipped', 'skipped', 'passed']],
