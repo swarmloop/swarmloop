@@ -67,7 +67,7 @@ describe('the fixture socket', () => {
     expect(active.query).toEqual({ part: 'active', q: '' });
     expect(active.rows.items.length).toBeGreaterThan(0);
     expect(active.rows.items.every((run) => run.state !== 'done')).toBe(true);
-    expect(active.page.view.counts).toMatchObject({ done: 463, planned: 22 });
+    expect(active.page.view.counts).toMatchObject({ done: 462, planned: 22 });
     const [, done] = JSON.parse(packets[1].slice(2)) as [string, { rows: { items: Array<{ state: string }> } }];
     expect(done.rows.items.every((run) => run.state === 'done')).toBe(true);
   });

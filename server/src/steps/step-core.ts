@@ -51,6 +51,8 @@ export interface StepEnd {
   /** What the attempt did, for the event that ends it. */
   facts?: AttemptFacts;
   visit?: Partial<VisitDraft>;
+  /** The run ends with no merge request to watch. */
+  noMergeRequest?: true;
 }
 
 export interface StepContext {
@@ -290,6 +292,7 @@ export abstract class StepCore implements Step {
       code: input.code,
       limit: input.limit,
       retryAt: input.retryAt,
+      noMergeRequest: input.noMergeRequest,
       visit,
     });
     await recordEnd(this.documents, this.kernel.stepEvents, {

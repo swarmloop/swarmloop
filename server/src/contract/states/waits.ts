@@ -1,5 +1,6 @@
 import { ERROR_CODES } from '../reasons/error-codes';
 import { NEEDS_ANSWERS, REASON, type StateReason, type WaitOn } from '../reasons/reason-words';
+import { isPlanned } from './planned';
 import type { RunState } from './run-state';
 
 /** What ends a wait: the one thing its wake rule looks at. */
@@ -132,6 +133,29 @@ export function outsideWaitOfRun(status: string, code: string | null | undefined
 /** Whether a run is ready to merge: its work is done and it waits on the merge of its merge requests. */
 export function waitsOnMerge(state: RunState, reason: StateReason | null | undefined): boolean {
   return state === 'waiting' && reason?.on === 'merge';
+}
+
+/**
+ * Whether a run waits on a merge swarmloop watches: its work is done, its merge requests are stored and the watch has
+ * not given up. A run with no merge request, or one the watch gave up on, waits on no watched merge.
+ */
+export function waitsOnWatchedMerge(state: RunState, reason: StateReason | null | undefined): boolean {
+  return waitsOnMerge(state, reason) && !reason?.unwatched && reason?.code !== REASON.mergeWatchStopped;
+}
+
+/**
+ * Whether a top-level run is active: it runs from its start until it is merged, closed or skipped. A merge wait counts
+ * while swarmloop watches its merge request; a run with no merge request, or one the watch gave up on, is done. Planned
+ * runs are not started, so they are not active.
+ */
+export function isActiveRun(state: RunState, reason: StateReason | null | undefined): boolean {
+  if (isPlanned(state, reason) || state === 'done') return false;
+  return waitsOnMerge(state, reason) ? waitsOnWatchedMerge(state, reason) : true;
+}
+
+/** Whether a run's work is done: it is done, or its work is done and it waits on the merge of its merge requests. */
+export function workIsDone(state: RunState, reason: StateReason | null | undefined): boolean {
+  return state === 'done' || waitsOnMerge(state, reason);
 }
 
 /** The waits on a person that no stop of the run caused: an answer to a question, a return, a run that went quiet. */

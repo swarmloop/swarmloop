@@ -9,6 +9,7 @@ import IconButton from '@mui/material/IconButton';
 import ListItemButton from '@mui/material/ListItemButton';
 import type { RunSummary } from '@contract/api';
 import { isPlanned } from '@contract/states/planned';
+import { waitsOnWatchedMerge } from '@contract/states/waits';
 import { BacklogLabel } from '../../../components/ui/backlog-label';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { hoursMinutes, localTime, money } from '../../../lib/format/format';
@@ -27,11 +28,16 @@ export const ROW_COLUMNS = '28px 24px minmax(0, 1fr) 210px 100px 90px 80px 60px 
 /** The colour of an outcome word: green for merged, red for failed, quiet for any other. */
 const OUTCOME_COLORS: Record<string, string> = { merged: 'success.main', failed: 'error.main' };
 
-/** The outcome column: how the run ended, the step it is at, or the state word of a planned run. */
+/** A run whose work is done and that swarmloop still watches for its merge: it is active, so it is not shown as ended. */
+function awaitsMerge(run: RunSummary): boolean {
+  return waitsOnWatchedMerge(run.state, run.stateReason);
+}
+
+/** The outcome column: how the run ended, the step it is at, or the state word of a planned or merge-waiting run. */
 function outcomeWord(run: RunSummary): string {
   if (run.state === 'failed') return 'failed';
   if (run.outcome) return run.outcome;
-  if (isPlanned(run.state, run.stateReason)) return runWord(run).word;
+  if (isPlanned(run.state, run.stateReason) || awaitsMerge(run)) return runWord(run).word;
   return run.currentStep.replace(/[-_]/g, ' ');
 }
 
@@ -112,7 +118,7 @@ function RunTableRow({
         {money(run.epic?.usd ?? run.usd)}
       </Box>
       <Box sx={{ fontFamily: MONO, fontSize: 13, textAlign: 'right', color: 'text.secondary' }}>
-        {run.endedAt ? localTime(run.endedAt) : ''}
+        {run.endedAt && !awaitsMerge(run) ? localTime(run.endedAt) : ''}
       </Box>
       <RowDelete run={run} shown={shown} onRemove={onRemove} />
     </ListItemButton>

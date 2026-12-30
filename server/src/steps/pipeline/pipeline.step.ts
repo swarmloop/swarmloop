@@ -145,7 +145,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     const recorded = parsePipelineRefs(input.pipelineRef ?? '');
     const skipped = input.ciSkip?.trim() ?? '';
     if (recorded.length === 0 && skipped) {
-      return finish('ok', report(opened, skipped), 'skipped', skipped);
+      return { ...finish('ok', report(opened, skipped), 'skipped', skipped), noMergeRequest: true };
     }
     // A run is done only when no repository is still publishing; a run with no list has none (see `deliveryOf`).
     const publishing = stillPublishing(deliveryOf(await ctx.reread(ARTIFACTS.delivery), []));

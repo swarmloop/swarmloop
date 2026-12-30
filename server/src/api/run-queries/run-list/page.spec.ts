@@ -26,7 +26,7 @@ async function finishPlain(app: Awaited<ReturnType<typeof seededBoot>>, total: n
   const runs = app.get(RunRepository);
   for (let n = 1; n <= total - 4; n++) {
     const run = (await runs.findRun(`plain-${n}`))!;
-    writeRunState(run, { status: 'done', currentStep: 'commit' });
+    writeRunState(run, { status: 'done', currentStep: 'commit', merge: { merged: {} } });
     await storeRun(runs, run);
   }
 }

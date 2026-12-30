@@ -273,6 +273,71 @@ describe('the reason a waiting end stores', () => {
   });
 });
 
+describe('the reason a done end stores', () => {
+  const topRun = (extra: Partial<RunEntity> = {}): RunEntity =>
+    ({ id: 1, key: 'K-1', status: 'running', currentStep: 'merge-request', parentRunId: null, ...extra }) as RunEntity;
+
+  /** Ends the merge-request step as done with `phases` active, and returns what the run stores. */
+  async function doneEnd(run: RunEntity, phases: string[], extra: Partial<Parameters<typeof closeStep>[0]> = {}) {
+    await closeStep({
+      runs: { change: jest.fn(), notify: jest.fn() } as never,
+      visits: { finalize: jest.fn().mockResolvedValue(null) } as never,
+      flows: { activePhases: jest.fn().mockResolvedValue(phases) } as never,
+      root: '/tmp',
+      clock: new FakeClock(),
+      run,
+      stats: [],
+      attemptId: 'attempt-1',
+      previousStep: 'merge-request',
+      previousStatus: 'running',
+      step: 'merge-request',
+      outcome: 'ok',
+      moveTo: 'done',
+      visit: repositoryVisit(),
+      line: 'merge-request done',
+      exitCode: 0,
+      ...extra,
+    });
+    return storedState(run);
+  }
+
+  it('marks a top-level run with no merge request unwatched, so it is done and not active', async () => {
+    const state = await doneEnd(topRun(), ['planning', 'implementation', 'checks', 'ci'], { noMergeRequest: true });
+    expect(state).toMatchObject({ state: 'waiting', reason: { code: 'READY_TO_MERGE', on: 'merge', unwatched: true } });
+  });
+
+  it('marks a top-level run whose flow has no CI phase unwatched', async () => {
+    const state = await doneEnd(topRun(), ['planning', 'implementation', 'checks', 'code-review']);
+    expect(state).toMatchObject({ state: 'waiting', reason: { code: 'READY_TO_MERGE', unwatched: true } });
+  });
+
+  it('leaves a top-level run with a merge request on the watched merge', async () => {
+    const state = await doneEnd(topRun(), ['planning', 'implementation', 'checks', 'code-review', 'ci']);
+    expect(state.state).toBe('waiting');
+    expect(state.reason?.unwatched).toBeUndefined();
+  });
+
+  it('leaves a subtask without the flag, whatever its flow', async () => {
+    const state = await doneEnd(topRun({ parentRunId: 7 }), ['planning', 'implementation'], { noMergeRequest: true });
+    expect(state.state).toBe('waiting');
+    expect(state.reason?.unwatched).toBeUndefined();
+  });
+
+  it('keeps the stored flag when a later close of the done run stores its end again', async () => {
+    const stored = {
+      code: 'READY_TO_MERGE',
+      message: 'Ready to merge',
+      on: 'merge' as const,
+      unwatched: true as const,
+    };
+    const state = await doneEnd(topRun({ status: 'done' }), ['planning', 'ci'], {
+      previousStatus: 'done',
+      previousReason: stored,
+    });
+    expect(state.reason).toMatchObject({ code: 'READY_TO_MERGE', unwatched: true });
+  });
+});
+
 describe('the visit stats a step holds', () => {
   const stat = (id: number, finishedAt: string) => ({ id, finishedAt }) as StepStatEntity;
 

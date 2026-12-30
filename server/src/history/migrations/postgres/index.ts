@@ -32,6 +32,7 @@ import { StatsPage1803200000000 } from './1803200000000-stats-page';
 import { ReplayCommand1803300000000 } from './1803300000000-replay-command';
 import { ReadOnlyRepositories1803400000000 } from './1803400000000-read-only-repositories';
 import { DecisionLife1803500000000 } from './1803500000000-decision-life';
+import { UnwatchedMergeWaits1803600000000 } from './1803600000000-unwatched-merge-waits';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -71,5 +72,6 @@ export function postgresMigrations(): MigrationClass[] {
     ReplayCommand1803300000000,
     ReadOnlyRepositories1803400000000,
     DecisionLife1803500000000,
+    UnwatchedMergeWaits1803600000000,
   ];
 }

@@ -1,21 +1,74 @@
 import type { RunSummary } from '../api';
 import { REASON, type StateReason } from '../reasons/reason-words';
-import { filterRuns, isListedDone, needsLook, needsYou, parseEnded, parsePart, isRunOutcomeFilter } from './run-list';
+import { filterRuns, needsLook, needsYou, parseEnded, parsePart, isRunOutcomeFilter } from './run-list';
+import { isActiveRun, workIsDone } from '../states/waits';
 
-describe('isListedDone', () => {
-  const ready = { code: 'READY_TO_MERGE', message: 'ready', on: 'merge' as const };
+const ready = { code: 'READY_TO_MERGE', message: 'ready', on: 'merge' as const };
+const unwatched = { ...ready, unwatched: true as const };
+const gaveUp = { code: 'MERGE_WATCH_STOPPED', message: 'x', on: 'merge' as const };
+const unavailable = { code: 'MERGE_WATCH_UNAVAILABLE', message: 'x', on: 'merge' as const };
 
-  it('lists a done run, and a run whose work is done and waits on its merge', () => {
-    expect(isListedDone('done', null)).toBe(true);
-    expect(isListedDone('waiting', ready)).toBe(true);
+describe('isActiveRun', () => {
+  it('counts a working, stopped, failed and person-waiting run as active', () => {
+    expect(isActiveRun('working', null)).toBe(true);
+    expect(isActiveRun('stopped', null)).toBe(true);
+    expect(isActiveRun('failed', null)).toBe(true);
+    expect(isActiveRun('waiting', { code: 'NEEDS_ANSWERS', message: 'x', on: 'person' })).toBe(true);
   });
 
-  it('leaves every run that is still going, stopped or failed in the active part', () => {
-    expect(isListedDone('working', null)).toBe(false);
-    expect(isListedDone('waiting', { code: 'NEEDS_ANSWERS', message: 'x', on: 'person' })).toBe(false);
-    expect(isListedDone('waiting', null)).toBe(false);
-    expect(isListedDone('stopped', null)).toBe(false);
-    expect(isListedDone('failed', null)).toBe(false);
+  it('counts a merge wait that swarmloop still watches as active', () => {
+    expect(isActiveRun('waiting', ready)).toBe(true);
+    expect(isActiveRun('waiting', unavailable)).toBe(true);
+  });
+
+  it('leaves merged, skipped, planned, a given-up watch and an unwatched merge wait out of active', () => {
+    expect(isActiveRun('done', null)).toBe(false);
+    expect(isActiveRun('waiting', gaveUp)).toBe(false);
+    expect(isActiveRun('waiting', unwatched)).toBe(false);
+    expect(isActiveRun('waiting', { code: 'NOT_STARTED', message: 'x', on: 'backlog' })).toBe(false);
+  });
+});
+
+describe('workIsDone', () => {
+  it('is true for a done run and a merge wait, whether watched or not', () => {
+    expect(workIsDone('done', null)).toBe(true);
+    expect(workIsDone('waiting', ready)).toBe(true);
+    expect(workIsDone('waiting', unwatched)).toBe(true);
+  });
+
+  it('is false for every run that is still going, stopped or failed', () => {
+    expect(workIsDone('working', null)).toBe(false);
+    expect(workIsDone('waiting', { code: 'NEEDS_ANSWERS', message: 'x', on: 'person' })).toBe(false);
+    expect(workIsDone('waiting', null)).toBe(false);
+    expect(workIsDone('stopped', null)).toBe(false);
+    expect(workIsDone('failed', null)).toBe(false);
+  });
+});
+
+describe('filterRuns with merge waits', () => {
+  const run = (key: string, state: RunSummary['state'], reason: RunSummary['stateReason'] = null) =>
+    ({ key, name: key, title: key, state, parentKey: null, stateReason: reason }) as unknown as RunSummary;
+  const runs = [
+    run('watched', 'waiting', ready),
+    run('none', 'waiting', unwatched),
+    run('bad', 'failed'),
+    run('d', 'done'),
+  ];
+
+  it('counts a watched merge wait in active and an unwatched one in done', () => {
+    expect(filterRuns(runs, '', 'all').counts).toEqual({
+      active: 2,
+      'needs-you': 0,
+      working: 2,
+      done: 2,
+      planned: 0,
+      all: 4,
+    });
+  });
+
+  it('keeps a failed run in active and the list order inside each part', () => {
+    expect(filterRuns(runs, '', 'active').visible.map((r) => r.key)).toEqual(['watched', 'bad']);
+    expect(filterRuns(runs, '', 'done').visible.map((r) => r.key)).toEqual(['none', 'd']);
   });
 });
 

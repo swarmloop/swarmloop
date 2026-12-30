@@ -139,9 +139,14 @@ describe('the shell follows the server', () => {
     await remember(runs(), app.app.get(DocumentRepository), key, 'implement', 'running');
   }
 
-  async function moveTo(status: string, currentStep: string, key = KEY): Promise<void> {
+  async function moveTo(
+    status: string,
+    currentStep: string,
+    key = KEY,
+    merge?: { merged: Record<string, never> },
+  ): Promise<void> {
     const run = (await runs().findRun(key))!;
-    writeRunState(run, { status, currentStep });
+    writeRunState(run, { status, currentStep, merge });
     await storeRun(runs(), run);
     await pass();
   }
@@ -167,7 +172,7 @@ describe('the shell follows the server', () => {
     await pass();
     expect(shell.counts).toEqual({ active: 1, 'needs-you': 0, working: 1, done: 0, planned: 0, all: 1 });
 
-    await moveTo('done', 'done');
+    await moveTo('done', 'done', KEY, { merged: {} });
     expect(shell.counts).toEqual({ active: 0, 'needs-you': 0, working: 0, done: 1, planned: 0, all: 1 });
 
     await awayDuring(socket, () => start('PROJ-931'));
@@ -186,7 +191,7 @@ describe('the shell follows the server', () => {
     await moveTo('running', 'checks');
     expect(shell.active.map((row) => [row.key, row.status])).toEqual([[KEY, 'running']]);
 
-    await moveTo('done', 'done');
+    await moveTo('done', 'done', KEY, { merged: {} });
     expect(shell.active).toEqual([]);
 
     await awayDuring(socket, () => start('PROJ-931'));

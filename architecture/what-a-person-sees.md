@@ -18,7 +18,7 @@ Its screens:
   On the Runs page a pick moves the `backlog` filter when one is set, and the filter All leaves the header on the backlog it shows.
   There is no All backlogs scope.
   A page whose name changes in place reads it from `useSelectedBacklog` and never from the route params.
-- **Overview:** one milestone of the selected backlog at a glance, every figure from the server's `scopes` (one per backlog, in the answer to the viewer's time zone, which the page asks for): a milestone switch (with All milestones, the same blocks summed), the milestone's title and goal as the backlog holds them, three chips (the state: all moving, N waits for you, or blocked by a failing readiness item or a blocked task; the time since the backlog's last merge; its repositories' main), one milestone progress card (a status line with Pause, Resume, Start or Accept, a ring of merged, running and the rest, merged of total, running, money so far, time left and the merge mode), its time, its money in three tiles, what was sent back before main by source, Working now (every running task as the task row, newest first, and how many run in all) and the links.
+- **Overview:** one milestone of the selected backlog at a glance, every figure from the server's `scopes` (one per backlog, in the answer to the viewer's time zone, which the page asks for): a milestone switch (with All milestones, the same blocks summed), the milestone's title and goal as the backlog holds them, three chips (the state: all moving, N waits for you, or blocked by a failing readiness item or a blocked task; the time since the backlog's last merge; its repositories' main), one milestone progress card (a status line with Pause, Resume, Start or Accept, a ring of merged, running and the rest, merged of total, running, money so far, time left and the merge mode), its time, its money in three tiles, what was sent back before main by source, Working now (every running task and every task waiting on its watched merge, as the task row, newest first, and how many run in all) and the links.
   Live, the server sends an `overview` event for each viewer's own time zone, only when what it would answer changes, for as long as the page is open (leaving it ends the watch).
   It answers a watched query when a change touches its figures, a merge, an estimate or a backlog, and sends only the parts that differ; no timer answers it again.
   Every answer is read from kept numbers: the quarter rows of every day up to today for the viewer's offset (its ended local days held summed by split as a copy of `figure_quarters`, dropped after the commit of any write to them and read again after a restart) and `figure_totals`.
@@ -35,8 +35,11 @@ Its screens:
   Its `+ New` is off, with the failing item's action as its hover text, while a readiness item fails, and on when the report cannot be read.
   It shows on every page but the Backlogs pages, the Runs page included, and is 360 px wide.
   Its active rows and counts come from the parts of its own watched view, the plain active part with no text, no filter and no cursor, which holds every active run of every backlog with its backlog; the view the Runs page holds never narrows it, and a panel that narrows it to one backlog does so over the rows it holds, with no read.
+  The list holds every run not yet merged, closed or skipped, so a run that waits on a merge swarmloop still watches is active and its row reads `Ready to merge`.
+  A run with no merge request, or one the merge watch gave up on, is done.
   Picking a run opens it without scrolling the list or the page, and the page keeps its height while the picked run loads.
-  A run that is done or waits only on its merge, while it is open, moves the page to the first run of the left list without it.
+  A run that is merged, closed or skipped, or no longer watched, while it is open, moves the page to the first run of the left list without it.
+  A run that starts to wait on its watched merge does not move the page; it moves when the merge lands.
   With no such run, the Overview of the run's backlog opens.
   A failed or stopped run stays open.
   The Overview never moves on by itself when a run starts later.
@@ -47,6 +50,7 @@ Its screens:
   A run is in `Needs you` only after a planner passed it on with its reason, or when it waits on spending or a picture OK that the person approves.
   A failed or held run reads "with its planner" and is not in `Needs you`.
   The runs of the part are a table grouped by the day each ended, with the state, title and key, backlog and milestone, outcome (the step while a run is active), time, cost and when it ended; an epic opens to its subtasks; below 900 px the table is the run column's rows. `Newer` and `Older` follow the cursors the server gives, with the part's count in words.
+  While a merge is waited for, the outcome reads the state word and the Ended cell is empty, and the time shows again once the run is merged or closed.
   Every word of the view is in the URL (`show`, `filter`, `backlog`, `outcome`, `ended`, `from`, and `in` for the selected backlog), each change is a history entry, and a word the page cannot read is ignored.
   Every figure is the server's.
   The page reads its view when it opens, when its view changes and after a reconnect, and the parts of that view keep its rows, counts and cursors current; an open epic watches its own subtask view the same way.

@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import type { PartCounts } from '@contract/views/run-list';
+import { localTime } from '../../../lib/format/format';
 import { LiveBridgeProvider } from '../../shell';
 import { listRun } from '../run-list.spec-helpers';
 import { RunsListProvider } from '../list-context';
@@ -124,6 +125,26 @@ describe('RunsScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Newer' }));
     expect(window.location.search).toBe('?show=done&from=newer-1');
     expect(screen.getByRole('button', { name: 'Older' })).toBeDisabled();
+  });
+
+  it('shows an active merge wait as Ready to merge with no end time, and a merged run with its end', () => {
+    const waiting = listRun({
+      key: 'r-2',
+      title: 'Waiting run',
+      status: 'done',
+      state: 'waiting',
+      stateReason: { code: 'READY_TO_MERGE', message: 'Ready to merge', on: 'merge' },
+      outcome: null,
+      endedAt: new Date(2026, 10, 12, 11).toISOString(),
+    });
+    screenWith({ runs: [waiting, done] });
+
+    const waitingRow = screen.getByText('Waiting run').closest('li') as HTMLElement;
+    expect(within(waitingRow).getByText('Ready to merge', { selector: 'div' })).toBeInTheDocument();
+    expect(within(waitingRow).queryByText('done')).not.toBeInTheDocument();
+    expect(within(waitingRow).queryByText(localTime(waiting.endedAt as string))).not.toBeInTheDocument();
+    const mergedRow = screen.getByText('First done run').closest('li') as HTMLElement;
+    expect(within(mergedRow).getByText(localTime(done.endedAt as string))).toBeInTheDocument();
   });
 
   it('puts the count line and Newer and Older after the table region, outside it', () => {

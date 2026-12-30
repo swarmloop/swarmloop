@@ -34,6 +34,8 @@ export interface StateReason {
   retryAt?: string;
   /** Set with `HOST_UNAVAILABLE` when the chain's ask after a same-input refusal met a model host outage. */
   refusedStart?: true;
+  /** Set on a merge wait of a run that has no merge request, so nothing watches it: the run is Done, not active. */
+  unwatched?: true;
 }
 
 /** The codes of a state reason. */
