@@ -40,7 +40,7 @@ export function drawingRender(
 /**
  * The pages the visit draws, and the page as it is now that each drawing starts from. The pages are the checked pages
  * minus those with an approved look (`looks`, of the run and of the epics above); a capture of the baseline runs only
- * when there are pages. `named` are the answers the brief names as right; the drawing does not use them yet.
+ * when there are pages. `named` are the answers the brief names as right, which the baseline's capture passes on.
  */
 export async function drawingOf(
   deps: DrawingDeps,
@@ -53,7 +53,7 @@ export async function drawingOf(
   const pages = pagesToDraw(visit.checkPages, visit.looks);
   const render = drawingRender(deps, ctx, visit);
   if (!render) return { pages, baseline: { paths: [], failure: null } };
-  return { pages, baseline: await captureBaseline(render, pages) };
+  return { pages, baseline: await captureBaseline({ ...render, named: visit.named }, pages) };
 }
 
 /**

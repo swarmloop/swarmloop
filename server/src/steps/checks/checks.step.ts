@@ -35,6 +35,7 @@ import { checkLooks } from './looks-check';
 const INPUTS = {
   repos: { artifact: ARTIFACTS.repos, need: 'start' },
   checkPages: lateInput(ARTIFACTS.checkPages),
+  researchResult: lateInput(ARTIFACTS.researchResult),
 } as const satisfies InputSpec;
 
 /** The content tree of each project's worktree, by origin project: what a pipeline commit is compared with later. */
@@ -123,6 +124,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       }
       if (this.screens) {
         const attempt = opened.run.attemptsChecks + 1;
+        const named = pages.length > 0 ? ((await ctx.reread(ARTIFACTS.researchResult))?.checkAnswers ?? []) : [];
         const read = await captureScreens(
           this.screens,
           { key, attempt },
@@ -130,6 +132,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
           everyMount,
           result.trees ?? {},
           pages,
+          named,
         );
         await checkLooks(looksDeps, opened.run, mounts, read, { checkFiles: place.attempt, screens: attempt }, held);
       }

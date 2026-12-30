@@ -34,13 +34,25 @@ export async function visitStart(setup: StartSetup, ctx: ModelStepContext): Prom
   const mounts = await setup.access.mounts(ctx.opened.run, root(setup.config), key, names, ctx.opened.run.targetPath);
   const notes = await returnedNotes(setup.documents, ctx.opened.run.id);
   const merged = await mergedSections(setup.documents, ctx);
-  const mechanisms = storedMechanisms(
-    await ctx.reread(ARTIFACTS.researchResult),
-    await ctx.reread(ARTIFACTS.mechanisms),
-  );
+  const research = await ctx.reread(ARTIFACTS.researchResult);
+  const mechanisms = storedMechanisms(research, await ctx.reread(ARTIFACTS.mechanisms));
+  const checkAnswers = research?.checkAnswers ?? [];
   const handoff = await ctx.reread(ARTIFACTS.handoff);
   const branch = await setup.runNames.branchOf(ctx.opened.run, names);
-  return { key, current, plan, names, mounts, notes, merged, mechanisms, handoff, branch, runtime: setup.runtime };
+  return {
+    key,
+    current,
+    plan,
+    names,
+    mounts,
+    notes,
+    merged,
+    mechanisms,
+    checkAnswers,
+    handoff,
+    branch,
+    runtime: setup.runtime,
+  };
 }
 
 /** The subtask list and contract of a split run, then the amendment its answers made. */

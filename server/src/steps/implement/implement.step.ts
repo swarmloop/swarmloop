@@ -242,18 +242,22 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     );
     const subtask = isSubtask(ctx.opened.run);
     const pages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
-    const renders = await renderOffer(start.mounts, pages, async () =>
-      pairedLooks(
-        this.config,
-        key,
-        await judgedLooks(
-          { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents },
-          ctx.opened.run,
-          start.mounts,
-          start.names,
-          pages,
+    const renders = await renderOffer(
+      start.mounts,
+      pages,
+      async () =>
+        pairedLooks(
+          this.config,
+          key,
+          await judgedLooks(
+            { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents },
+            ctx.opened.run,
+            start.mounts,
+            start.names,
+            pages,
+          ),
         ),
-      ),
+      start.checkAnswers,
     );
     const ask = implementAsk(start.notes, subtask, renders);
     const design = await designRulesOf(start.mounts, pages);

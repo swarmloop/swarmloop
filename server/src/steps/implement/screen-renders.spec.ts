@@ -51,6 +51,7 @@ beforeEach(() => {
     pages: ['overview'],
     names: ['overview'],
     looks: [],
+    named: [],
   };
 });
 
@@ -115,6 +116,15 @@ describe('answerRenders', () => {
     expect(launches[0]?.freshPrompt).toContain('FULL');
     expect(launches[0]?.images).toMatchObject({ containerPath: '/work/brief/images', readonly: true });
     expect(value.summary).toEqual(['done']);
+  });
+
+  it('passes the answers the brief names, and the version the render read, to the capture', async () => {
+    const named = [{ page: 'overview', method: 'GET', path: '/api/gone', status: 404 as const }];
+    await run([{ summary: ['done'] }], { render: ['overview'] }, { ...offer, named });
+    expect(capture.pageCalls[0]).toMatchObject({
+      named,
+      version: expect.stringMatching(/^the last commit \([0-9a-f]{7}\)$/),
+    });
   });
 
   it('keeps the visit instructions on the relaunch that carries the renders', async () => {
@@ -286,8 +296,11 @@ describe('renderOffer', () => {
 
   it('offers only the recorded pages of a project with screens', async () => {
     const repo = project({ version: 1, image: 'node:22', screens });
-    const made = await renderOffer([{ hostPath: repo, containerPath: '/work/repo' }], ['overview', 'unknown'], () =>
-      Promise.resolve([]),
+    const made = await renderOffer(
+      [{ hostPath: repo, containerPath: '/work/repo' }],
+      ['overview', 'unknown'],
+      () => Promise.resolve([]),
+      [],
     );
     expect(made).toMatchObject({
       pages: ['overview'],
@@ -303,8 +316,11 @@ describe('renderOffer', () => {
         renders: [{ width: 20, height: 10, scheme: 'light' as const, path: '/work/brief/images/plan/1/m.png' }],
       },
     ];
-    const made = await renderOffer([{ hostPath: repo, containerPath: '/work/repo' }], ['overview'], () =>
-      Promise.resolve(looks),
+    const made = await renderOffer(
+      [{ hostPath: repo, containerPath: '/work/repo' }],
+      ['overview'],
+      () => Promise.resolve(looks),
+      [],
     );
     expect(made?.looks).toEqual(looks);
   });
@@ -312,11 +328,16 @@ describe('renderOffer', () => {
   it('gives none without recorded pages or for a project without screens', async () => {
     const withScreens = project({ version: 1, image: 'node:22', screens });
     const mounts = [{ hostPath: withScreens, containerPath: '/work/repo' }];
-    expect(await renderOffer(mounts, [], () => Promise.resolve([]))).toBeNull();
+    expect(await renderOffer(mounts, [], () => Promise.resolve([]), [])).toBeNull();
     rmSync(withScreens, { recursive: true, force: true });
     const plain = project({ version: 1, image: 'node:22' });
     expect(
-      await renderOffer([{ hostPath: plain, containerPath: '/work/repo' }], ['overview'], () => Promise.resolve([])),
+      await renderOffer(
+        [{ hostPath: plain, containerPath: '/work/repo' }],
+        ['overview'],
+        () => Promise.resolve([]),
+        [],
+      ),
     ).toBeNull();
   });
 });

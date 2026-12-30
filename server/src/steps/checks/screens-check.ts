@@ -1,5 +1,6 @@
 import { basename } from 'path';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { CheckAnswer } from '../../agent-result/definitions/plan/research';
 import type { ScreenPage } from '../../environment/image/manifest-types';
 import { servicesFailureBody } from '../../environment/checks/check-failures';
 import { RequiredCheckFailed } from '../../environment/project/environments';
@@ -89,6 +90,7 @@ export async function captureScreens(
   everyMount: SandboxMount[],
   trees: Record<string, string>,
   names: string[],
+  named: CheckAnswer[],
 ): Promise<ReadScreens[]> {
   const reads = await readMounts(everyMount, trees);
   const written = new Set(mounts.map((mount) => mount.hostPath));
@@ -115,6 +117,8 @@ export async function captureScreens(
       tree: mount.hostPath,
       environment,
       pages: pages.map((page) => page.name),
+      version: found.version,
+      named,
     });
     if (!done.ok) {
       failures.push({ repo, log: done.log, services: done.servicesFailed === true });
