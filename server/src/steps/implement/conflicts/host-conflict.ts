@@ -49,6 +49,7 @@ export async function settleHostConflict(
     deps.environments,
     place,
     `${hostConflictPrompt({ repos: names, conflict: text, requirements, base: baseText(run.baseTips), answers })}\n`,
+    false,
   );
   const resolved = await ctx.launch({
     ...workplace,

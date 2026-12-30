@@ -161,6 +161,7 @@ export async function settleRebase(
       deps.environments,
       place,
       `${await conflictPrompt(ctx, own, outcome, requirements, carried)}\n`,
+      false,
     );
     launched = true;
     const resolved = await ctx.launch({

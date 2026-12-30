@@ -14,6 +14,8 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { FlowRepository } from '../../history/documents/flow.repository';
+import { EnvironmentService } from '../../environment/environment.service';
+import type { PreparedEnvironment } from '../../environment/project/types';
 import { hostConflictMarker } from '../shared/git-work/host-conflict-marker';
 import { ownConflictMarker } from './conflicts/own-conflict-marker';
 import { runJournal } from '../shared/publishing/rebase-journal';
@@ -43,6 +45,35 @@ const TASKS = [
     status: 'running',
   },
 ];
+
+/** A project environment that names the service `db`: a conflict launch is told the service is not started beside it. */
+function servicedProject(): PreparedEnvironment {
+  return {
+    launch: {
+      image: 'img',
+      cliVolume: 'swarmloop-cli-codex-0123456789ab',
+      path: '/usr/bin',
+      certFile: false,
+      caches: [],
+    },
+    record: {
+      repo: 'billing-api',
+      config: {
+        source: '.swarmloop.json',
+        cache: [],
+        checks: [],
+        services: { compose: 'compose.yaml', use: { db: {} } },
+      },
+    },
+  };
+}
+
+/** The conflict launch says its project's services are not started beside it, and never that there is no database. */
+function expectServicesNotStarted(prompt: string | undefined): void {
+  expect(prompt).toContain("The project's services (db) are not started for this launch");
+  expect(prompt).not.toContain('These services run beside you');
+  expect(prompt).not.toContain('no database or other service');
+}
 
 /** What an agent that gives the merge up leaves: the parked rebase is gone and the files are as before, so the next rebase stops on the same file. */
 function undoMerge(tree: string, tip: string): void {
@@ -80,11 +111,13 @@ describe('implement with a parked conflict of an epic whose tasks are open', () 
     tree.path = world.tree;
     tip.value = git(world.tree, ['rev-parse', `refs/heads/${BRANCH(key)}`]);
     const rebase = jest.spyOn(world.app.get(SubtaskOps), 'rebase');
+    jest.spyOn(world.app.get(EnvironmentService), 'prepare').mockResolvedValue(servicedProject());
     try {
       const done = await world.app.get(PipelineService).step('implement', key);
       expect(done.exitCode).toBe(0);
       const prompt = agent.mock.calls[0]?.[0].prompt;
       expect(prompt).toContain('- src/field.ts');
+      expectServicesNotStarted(prompt);
       expect(git(world.tree, ['ls-remote', 'origin', `refs/heads/${BRANCH(key)}`])).toContain(
         git(world.tree, ['rev-parse', 'HEAD']),
       );
@@ -533,12 +566,14 @@ describe('implement with a conflict only the code host sees', () => {
   ])('launches the conflict agent once and jumps to %s', async (next, phases) => {
     const key = `PROJ-71${next === 'checks' ? 1 : 2}`;
     const world = await hostWorld(key, phases);
+    jest.spyOn(world.app.get(EnvironmentService), 'prepare').mockResolvedValue(servicedProject());
     try {
       const done = await world.app.get(PipelineService).step('implement', key);
       expect(done.exitCode).toBe(0);
       expect(world.agent).toHaveBeenCalledTimes(1);
       const prompt = world.agent.mock.calls[0]?.[0].prompt;
       expect(prompt).toContain(HOST_TEXT);
+      expectServicesNotStarted(prompt);
       expect(prompt).not.toContain('The commit being replayed is');
       expect(await world.documents.latestBody(key, 'rebase_resolution_result')).toBeTruthy();
       expect((await world.runs.findRun(key))?.currentStep).toBe(next);

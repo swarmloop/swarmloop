@@ -108,6 +108,48 @@ describe('environmentNote does not invite the agent to run checks', () => {
   });
 });
 
+describe('environmentNote says which version each part is', () => {
+  const withServices = (network: 'registries' | 'setup'): EnvironmentRecord => ({
+    ...record,
+    config: { ...record.config, network, services: { compose: 'compose.yaml', use: { db: {} } } },
+  });
+
+  it.each(['registries', 'setup'] as const)('names the base, the last commit and the tree, with %s', (network) => {
+    const note = environmentNote({ ...record, config: { ...record.config, network } });
+    expect(note).toContain(
+      "The image, setup, check commands, network and caches are those of the run's base, not of your edits.",
+    );
+    expect(note).toContain(
+      'The checks step takes the image, the Dockerfile, the services and `screens` from the tree as it is, with your uncommitted edits',
+    );
+    expect(note).toContain('A render you ask for reads `screens` from the tree at the moment you ask.');
+    expect(note).not.toContain('run beside you');
+    expect(note).toContain('There is no Docker, no database or other service, and no other network.');
+  });
+
+  it.each(['registries', 'setup'] as const)(
+    'says a launch that starts no services does not have them beside it, with %s',
+    (network) => {
+      const note = environmentNote(withServices(network), false);
+      expect(note).toContain(
+        "The project's services (db) are not started for this launch, so they are not running beside you.",
+      );
+      expect(note).not.toContain('These services run beside you');
+      expect(note).not.toContain('no database or other service');
+      expect(note).toContain('There is no Docker, and no other network.');
+    },
+  );
+
+  it.each(['registries', 'setup'] as const)('names the services beside the agent, with %s', (network) => {
+    const note = environmentNote(withServices(network));
+    expect(note).toContain(
+      "These services run beside you with the base's settings and the files at the last commit: db. Your own edits of them are first tried by the checks.",
+    );
+    expect(note).toContain('There is no Docker, and no other network.');
+    expect(note).not.toContain('no database or other service');
+  });
+});
+
 describe('withEnvironment', () => {
   it('preserves explicit task restrictions instead of deleting matching sentences', () => {
     const prompt = 'Task: update docs. Do not run tests. Do not change CI configuration.';

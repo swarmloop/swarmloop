@@ -8,6 +8,8 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { attachmentsDir, imagesDir } from '../history/files/run-paths';
 import { RunRepository } from '../history/runs/run.repository';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../steps/shared/screens/screen-capture';
+import { CommandService } from '../pipeline/commands/command.service';
+import type { CheckAnswer } from '../agent-result/definitions/plan/research';
 import { checkDocker } from './check-docker.spec-helpers';
 import { FakeScreenCapture } from './fakes/fake-screen-capture';
 import { createFlowHarness } from './flow-harness';
@@ -17,6 +19,7 @@ import { remember } from './runs.spec-helpers';
 
 const KEY = 'PROJ-480';
 const PAGE = 'src/overview/page.ts';
+const QUESTION = 'May the page run come off the checked pages?';
 const SCREENS = {
   serve: 'npm start',
   url: 'http://localhost:3000',
@@ -25,8 +28,10 @@ const SCREENS = {
     { name: 'run', path: '/runs/a', sizes: [{ width: 20, height: 10 }] },
   ],
 };
+const swarmloopJson = (screens: object | undefined) =>
+  JSON.stringify({ version: 1, image: 'node:22-bookworm', checks: ['npm test'], screens });
 const manifest = (screens: object | undefined) => ({
-  '.swarmloop.json': JSON.stringify({ version: 1, image: 'node:22-bookworm', checks: ['npm test'], screens }),
+  '.swarmloop.json': swarmloopJson(screens),
   'DESIGN.md': '# Design rules\n\nOne meaning per color.\n',
 });
 /** What a reviewer was given: its instructions, then its message. */
@@ -54,12 +59,14 @@ describe('a change to a named screen is captured for the implementer and in the 
 
   /**
    * The app is up on a repository with the files; the implement agent writes `changed` into the worktree on every pass. The research
-   * agent answers `research` on top of its default: `checkPages` names the pages the brief asks to check.
+   * agent answers `research` on top of its default: `checkPages` names the pages the brief asks to check, `checkAnswers` the
+   * answers it names as right. With `without`, the first implement pass also takes that page out of `screens.pages`, uncommitted.
    */
   async function boot(
     files: Record<string, string>,
     scripts: ConstructorParameters<typeof BlockAgentRunner>[0] = {},
-    research: { checkPages?: string[] } = { checkPages: ['overview'] },
+    research: { checkPages?: string[]; checkAnswers?: CheckAnswer[] } = { checkPages: ['overview'] },
+    without?: string,
   ) {
     blocks = new BlockAgentRunner(scripts, { research: { ...DEFAULT_RESEARCH, ...research } });
     flow = await createFlowHarness(KEY, {
@@ -78,8 +85,13 @@ describe('a change to a named screen is captured for the implementer and in the 
     let passes = 0;
     jest.spyOn(blocks, 'run').mockImplementation((input) => {
       if (input.step === 'implement') {
+        passes += 1;
         mkdirSync(dirname(join(flow.tree, changed)), { recursive: true });
-        writeFileSync(join(flow.tree, changed), `export const page = ${(passes += 1)};\n`);
+        writeFileSync(join(flow.tree, changed), `export const page = ${passes};\n`);
+        if (passes === 1 && without) {
+          const pages = SCREENS.pages.filter((page) => page.name !== without);
+          writeFileSync(join(flow.tree, '.swarmloop.json'), swarmloopJson({ ...SCREENS, pages }));
+        }
       }
       return delegate(input);
     });
@@ -95,9 +107,14 @@ describe('a change to a named screen is captured for the implementer and in the 
   const stepOf = async () => (await flow.app.app.get(RunRepository).findRun(KEY))?.currentStep;
 
   it('renders for the implementer when it asks, captures in the checks, keeps the images and shows them to the requirements reviewer only', async () => {
-    await boot(manifest(SCREENS), {
-      implement: [{ block: { implementation: ['changed the page'], summary: ['did it'], render: ['overview'] } }],
-    });
+    const checkAnswers = [{ page: 'overview', method: 'GET', path: '/api/gone', status: 403 }];
+    await boot(
+      manifest(SCREENS),
+      {
+        implement: [{ block: { implementation: ['changed the page'], summary: ['did it'], render: ['overview'] } }],
+      },
+      { checkPages: ['overview'], checkAnswers },
+    );
     const references = imagesDir(config(), KEY);
     mkdirSync(attachmentsDir(config(), KEY), { recursive: true });
     writeFileSync(join(attachmentsDir(config(), KEY), 'sketch.png'), 'x');
@@ -108,6 +125,7 @@ describe('a change to a named screen is captured for the implementer and in the 
       ['implement', '1', ['overview']],
       ['checks', '1', ['overview']],
     ]);
+    expect(capture.mock.calls.find(([input]) => input.step === 'implement')?.[0].named).toEqual(checkAnswers);
     const implement = blocks.prompts.filter((launch) => launch.step === 'implement');
     expect(implement[1]?.prompt).toContain('/work/brief/images/implement/1/overview-20x10-light.png');
     expect(existsSync(join(references, 'checks', '1', 'overview-20x10-light.png'))).toBe(true);
@@ -236,5 +254,53 @@ describe('a change to a named screen is captured for the implementer and in the 
     const reason = JSON.parse(run.stateReason ?? '{}') as { code: string; message: string };
     expect(reason.code).toBe('DOCKER_UNAVAILABLE');
     expect(reason.message).toContain('next try at');
+  });
+
+  it('takes a page off when implement asks its planner, and the next checks do not open it, also after a replay from plan', async () => {
+    const takeOff = {
+      reply: 'The brief no longer checks the run page.',
+      pageChanges: [{ page: 'run', action: 'remove', reason: 'the brief no longer checks it' }],
+    };
+    await boot(
+      manifest(SCREENS),
+      {
+        implement: [
+          { block: { implementation: ['changed the page'], summary: ['did it'] } },
+          { block: { implementation: [], summary: ['stopped at a choice'], question: QUESTION } },
+        ],
+        plan: [
+          {
+            block: {
+              summary: ['planned the change'],
+              plan: ['do the change - files: a.ts - proof: a.spec.ts'],
+              covers: [['R1']],
+              change: PLAN_CHANGE,
+            },
+          },
+          { block: takeOff },
+        ],
+      },
+      { checkPages: ['overview', 'run'] },
+      'run',
+    );
+    await start();
+
+    const checked = async () =>
+      JSON.parse((await flow.app.app.get(DocumentRepository).latestBody(KEY, 'check_pages')) ?? 'null');
+    const implement = blocks.prompts.filter((launch) => launch.step === 'implement');
+    expect(implement[1]?.prompt).toContain('Put them back in screens.pages, or have the plan take them off');
+    expect(blocks.prompts.find((launch) => launch.step === 'plan' && launch.prompt.includes(QUESTION))).toBeDefined();
+    expect(await checked()).toEqual(['overview']);
+    expect(capture.mock.calls.filter(([input]) => input.step === 'checks').map(([input]) => input.pages)).toEqual([
+      ['overview'],
+    ]);
+    expect(await stepOf()).toBe('done');
+
+    const plans = () => blocks.prompts.filter((launch) => launch.step === 'plan').length;
+    const before = plans();
+    await flow.app.app.get(CommandService).submit('replay', KEY, { step: 'plan', prompt: 'Keep the plan as it is.' });
+    await flow.app.settled();
+    expect(plans()).toBeGreaterThan(before);
+    expect(await checked()).toEqual(['overview']);
   });
 });
