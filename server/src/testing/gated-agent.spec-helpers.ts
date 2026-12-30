@@ -71,8 +71,17 @@ export class GatedAgents implements FakeAgentRunner {
     this.running += 1;
     this.peak = Math.max(this.peak, this.running);
     for (const open of this.opening.splice(0)) open();
-    if (this.holding) await new Promise<void>((end) => this.ends.push(end));
-    this.running -= 1;
+    // An agent stops being open at the moment it is ended, so `open` and `untilOpen()` are right at once after `endOldest()`.
+    if (this.holding) {
+      await new Promise<void>((ended) =>
+        this.ends.push(() => {
+          this.running -= 1;
+          ended();
+        }),
+      );
+    } else {
+      this.running -= 1;
+    }
     release();
     return dies ? DIED : undefined;
   }
