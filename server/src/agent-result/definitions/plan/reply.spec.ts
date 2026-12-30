@@ -160,16 +160,29 @@ describe('plan reply result', () => {
       expect(fields({ split: true, subtask: false, partActions: true })).not.toContain('pageChanges');
     });
 
-    it('is absent with the flag in every answer-only shape and in the held shape', () => {
-      const shapes: Parameters<typeof planReplyFor>[0][] = [
-        { split: true, subtask: false, answerOnly: true, pageChanges: true },
-        { split: false, subtask: false, answerOnly: true, finding: true, pageChanges: true },
-        { split: false, subtask: false, answerOnly: true, acts: true, pageChanges: true },
-        { split: true, subtask: false, answerOnly: true, partActions: true, pageChanges: true },
-        { split: true, subtask: true, held: { part: true }, pageChanges: true },
-        { split: false, subtask: false, held: { part: false }, pageChanges: true },
+    it('shows pageChanges in the plain and the finding answer only with the flag, and never in a held shape', () => {
+      const answers: Parameters<typeof planReplyFor>[0][] = [
+        { split: false, subtask: false, answerOnly: true },
+        { split: false, subtask: false, answerOnly: true, finding: true },
       ];
-      for (const shape of shapes) expect(fields(shape)).not.toContain('pageChanges');
+      for (const answer of answers) {
+        expect(fields({ ...answer, pageChanges: true })).toContain('pageChanges');
+        expect(fields(answer)).not.toContain('pageChanges');
+      }
+      const held: Parameters<typeof planReplyFor>[0][] = [
+        { split: true, subtask: true, held: { part: true } },
+        { split: false, subtask: false, held: { part: false } },
+      ];
+      for (const shape of held) expect(fields({ ...shape, pageChanges: true })).not.toContain('pageChanges');
+    });
+
+    it('reads a page change of a plain answer with the flag', () => {
+      const PAGE = { page: 'backlogs', action: 'remove', reason: 'the brief drops it' };
+      const answer = planReplyFor({ split: false, subtask: false, answerOnly: true, pageChanges: true });
+      expect(readResult(answer, block({ reply: 'Off.', pageChanges: [PAGE] }))).toMatchObject({
+        ok: true,
+        value: { pageChanges: [PAGE] },
+      });
     });
   });
 

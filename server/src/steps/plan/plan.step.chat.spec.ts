@@ -308,6 +308,24 @@ describe('plan step with a person message on a split run', () => {
     }
   });
 
+  it('takes a checked page off beside its task changes: the shorter list and its revision', async () => {
+    const flow = await splitRun('running', {
+      decision: 'b follows a',
+      addTask: [added],
+      pageChanges: [{ page: 'about', action: 'remove', reason: 'the brief drops it' }],
+    });
+    try {
+      await flow.documents.putDocument((await flow.runs.findRun(KEY))!, 'check_pages', '["home","about"]\n');
+      await flow.step();
+      expect(await flow.documents.latestBody(KEY, 'check_pages')).toBe('["home"]\n');
+      expect((await flow.store.read(KEY)).revisions).toMatchObject([
+        { pages: [{ page: 'about', action: 'remove', reason: 'the brief drops it' }] },
+      ]);
+    } finally {
+      await flow.app.close();
+    }
+  });
+
   it('stores nothing for a reply without actions', async () => {
     const flow = await splitRun('running', {});
     try {

@@ -31,5 +31,15 @@ export function specPlanning(
     new PlanChatStore(runs, documents),
     new RepositoryDocs(config, documents),
     new RepositoryAccess({ readOnlyOfRun: () => Promise.resolve([]) } as unknown as BacklogRepository),
+    runs,
   );
 }
+
+/** The checked pages of a fake conversation: none to change, so an answer takes no page off. */
+export const noCheckedPages = () =>
+  Promise.resolve({
+    offered: false,
+    errors: () => [],
+    answerErrors: () => [],
+    write: () => ({ changes: [], pages: null }),
+  });

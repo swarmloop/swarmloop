@@ -196,7 +196,10 @@ export function checksStillRed(red: FailedCommand[], received: string | null): s
   ].join('\n');
 }
 
-/** The `Plan amendment` section of an implement pass: only the items the plan added or changed since the last pass. */
+/**
+ * The `Plan amendment` section of an implement pass: only the items the plan added or changed since the last pass. A
+ * revision that only changes the checked pages adds no line, since it has no added or changed item.
+ */
 export function planAmendment(revisions: readonly PlanRevision[]): { heading: string; body: string }[] {
   const lines = (label: string, items: string[]): string[] =>
     items.length > 0 ? [`${label}:`, ...items.map((item) => `- ${item}`)] : [];

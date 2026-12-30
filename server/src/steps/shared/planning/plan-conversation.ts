@@ -12,6 +12,8 @@ import { repoNames, checkedRepoNames } from '../../../git/repo-names';
 import { RepositoryAccess } from '../git-work/repository-access';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
+import { RunRepository } from '../../../history/runs/run.repository';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { root } from '../../../history/files/run-paths';
 import { VisitRepository } from '../../../history/visits/visit.repository';
@@ -46,6 +48,10 @@ import { buildRevision } from './plan-revision';
 import { withAdditions } from '../requirement-reads/requirement-additions';
 import { implementedWithoutTasks } from './amendment';
 import { coverageOf } from '../requirement-reads/requirement-coverage';
+import { checkedPagesOf, pageOutputs, type CheckedPages, type PageMove } from '../screens/page-write';
+
+/** The items of a reply that changes no plan item: a record of the reply with no change to the plan. */
+const NO_ITEMS = { before: [] as string[], after: [] as string[] };
 
 /** The session name of a chat the planner's turn opens when the run has no plan chat yet: no step shares it. */
 const ONE_OFF_SESSION = 'plan-turn';
@@ -76,9 +82,18 @@ export class PlanConversation {
     readonly chat: PlanChatStore,
     readonly docs: RepositoryDocs,
     readonly access: RepositoryAccess,
+    private readonly runs: RunRepository,
   ) {}
 
   private readonly replyingKeys = new Set<string>();
+
+  /**
+   * The checked pages of the run as a reply sees them: the one door to a change of them, see page-write.ts. `mounts`
+   * are the run's repositories, whose screens name the pages a reply may add.
+   */
+  checkedPages(run: RunEntity, mounts: SandboxMount[] = []): Promise<CheckedPages> {
+    return checkedPagesOf({ config: this.config, runs: this.runs, documents: this.documents }, run, mounts);
+  }
 
   /** Marks the planner of the run as replying while `work` runs: the plan step's own visit for a person's message. */
   async whileReplying<T>(key: string, work: () => Promise<T>): Promise<T> {
@@ -242,15 +257,17 @@ export class PlanConversation {
     reply: PlanReplyResult,
     reason: string,
     mechanisms: MechanismName[],
+    pages: CheckedPages,
   ): Promise<AppliedReply> {
     const list = await ctx.reread(ARTIFACTS.requirementList);
     const grown = withAdditions(list ?? [], reply.requirements ?? []);
     const grew = grown.length > (list?.length ?? 0);
     if (!replyHasPlan(reply) && !grew) {
-      await this.record(ctx, reply, reason, null);
-      return { outputs: [] };
+      const moved = pages.write(reply);
+      await this.record(ctx, reply, reason, NO_ITEMS, moved.changes);
+      return { outputs: pageOutputs(moved) };
     }
-    const coverage = grown.length > 0 ? await this.checkedCoverage(ctx, reply, grown, mechanisms) : null;
+    const coverage = grown.length > 0 ? await this.checkedCoverage(ctx, reply, grown, mechanisms, pages) : null;
     const final = coverage?.value ?? reply;
     const kept = [
       ...(grew ? [{ artifact: ARTIFACTS.requirementList, value: grown }] : []),
@@ -258,20 +275,32 @@ export class PlanConversation {
         ? [{ artifact: ARTIFACTS.requirementCoverage, value: coverageOf(coverage.list, coverage.units) }]
         : []),
     ];
+    const moved = pages.write(final);
     if (!replyHasPlan(final)) {
-      await this.record(ctx, reply, reason, null);
-      return { outputs: kept };
+      await this.record(ctx, reply, reason, NO_ITEMS, moved.changes);
+      return { outputs: [...kept, ...pageOutputs(moved)] };
     }
     const planned = completePlan(final);
     // A reply that gives no change keeps the one the run was planned with: its names come from it.
     const change = planned.change ?? (await currentChange(this.documents, ctx.opened.run.key));
-    const changed = await this.changedPlan(ctx, change ? { ...planned, change } : planned, reply, reason);
-    return { outputs: [...changed.outputs, ...kept], handoff: changed.handoff };
+    const withChange = change ? { ...planned, change } : planned;
+    const changed = await this.changedPlan(ctx, withChange, reply, reason, moved.changes);
+    return { outputs: [...changed.outputs, ...kept, ...pageOutputs(moved)], handoff: changed.handoff };
   }
 
-  /** Records the reply of a person's message as an entry of the chat, once, and changes no plan. */
-  async recordReply(ctx: ModelStepContext, reply: PlanReplyResult, reason: string): Promise<void> {
-    await this.record(ctx, reply, reason, null);
+  /**
+   * Records the reply of a person's message as an entry of the chat, and the revision of its page changes, and changes no
+   * plan item. Gives the checked pages the reply leaves, for the step to write.
+   */
+  async recordReply(
+    ctx: ModelStepContext,
+    reply: PlanReplyResult,
+    reason: string,
+    pages: CheckedPages,
+  ): Promise<AppliedReply['outputs']> {
+    const moved = pages.write(reply);
+    await this.record(ctx, reply, reason, NO_ITEMS, moved.changes);
+    return pageOutputs(moved);
   }
 
   /** Records the revision of a reply that holds a plan, and gives the plan outputs of the plan step. */
@@ -280,6 +309,7 @@ export class PlanConversation {
     result: PlanResult,
     reply: PlanReplyResult,
     reason: string,
+    changes: PageMove['changes'],
   ): Promise<Required<AppliedReply>> {
     const run = ctx.opened.run;
     const docs = await this.docs.ofRun(run.key);
@@ -290,7 +320,7 @@ export class PlanConversation {
       ? planFields(planItemsFromTasks(graph.tasks), before?.name, before?.overview)
       : planFields(result.plan, before?.name, before?.overview);
     const prior = (await currentPlan(this.documents, run.key))?.items ?? [];
-    await this.record(ctx, reply, reason, { before: prior, after: fields.items });
+    await this.record(ctx, reply, reason, { before: prior, after: fields.items }, changes);
     return {
       outputs: [
         { artifact: ARTIFACTS.requirements, value: withPlan(body, fields) },
@@ -307,6 +337,7 @@ export class PlanConversation {
     reply: PlanReplyResult,
     grown: Requirement[],
     mechanisms: MechanismName[],
+    pages: CheckedPages,
   ) {
     const run = ctx.opened.run;
     const limits = await this.limits(run);
@@ -320,10 +351,16 @@ export class PlanConversation {
       {
         mounts,
         instructionsFor: await planInstructions(names, mounts, limits.maySplit),
-        result: planReplyFor({ split: limits.maySplit, subtask }),
-        check: (value) =>
-          planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms, names, readOnly),
-        read: (value) => ({ ...(value as PlanReplyResult), requirements: reply.requirements }),
+        result: planReplyFor({ split: limits.maySplit, subtask, pageChanges: pages.offered }),
+        check: (value) => [
+          ...planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms, names, readOnly),
+          ...pages.errors(value as PlanReplyResult),
+        ],
+        read: (value) => ({
+          ...(value as PlanReplyResult),
+          requirements: reply.requirements,
+          pageChanges: (value as PlanReplyResult).pageChanges ?? reply.pageChanges,
+        }),
         listOf: () => grown,
         unitsOf: (value) => improveUnits(completePlan(value), coverage),
       },
@@ -332,21 +369,23 @@ export class PlanConversation {
   }
 
   /**
-   * The reply entry, and the revision when the plan items changed. A reply of an event that was recorded is not written again.
+   * The reply entry, and the revision when the plan items or the checked pages changed. A reply of an event that was
+   * recorded is not written again.
    */
   private async record(
     ctx: ModelStepContext,
     reply: PlanReplyResult,
     reason: string,
-    items: { before: string[]; after: string[] } | null,
+    items: { before: string[]; after: string[] },
+    pages: PageMove['changes'],
   ): Promise<void> {
     const key = ctx.opened.run.key;
     const entryKey = `reply-${ctx.opened.startedAt}`;
     const log = await this.chat.read(key);
     if (log.entries.some((entry) => entry.key === entryKey)) return;
     const at = this.clock.iso();
-    const changed = items && JSON.stringify(items.before) !== JSON.stringify(items.after);
-    const revision = changed ? buildRevision({ ...items, reason, known: log.revisions, at }) : null;
+    const changed = JSON.stringify(items.before) !== JSON.stringify(items.after) || pages.length > 0;
+    const revision = changed ? buildRevision({ ...items, pages, reason, known: log.revisions, at }) : null;
     if (revision) await this.chat.appendRevision(key, revision);
     await this.chat.appendEntry(key, {
       key: entryKey,
