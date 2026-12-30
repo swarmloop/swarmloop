@@ -8,6 +8,8 @@ module.exports = {
   },
   cacheDirectory: '<rootDir>/.jest-cache',
   testEnvironment: 'node',
+  // Splits each --shard part by the measured time of each spec file in spec-times.json.
+  testSequencer: '<rootDir>/jest.sequencer.js',
   globalSetup: '<rootDir>/jest.global-setup.js',
   globalTeardown: '<rootDir>/jest.global-teardown.js',
   setupFiles: ['<rootDir>/jest.setup.js'],

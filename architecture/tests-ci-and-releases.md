@@ -37,6 +37,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   It runs the whole server suite when it changes a file that is not a `.ts` file under `server/`, under `dashboard/` or in the `docs` list, and no server spec when it changes no such file.
   A job skipped this way reads green.
   Each pass of the server suite, `server-test` and each seed of `server-test-seeds`, runs as three jobs side by side, each with one third of jest's `--shard`, so the three parts run the whole suite between them under the same seed.
+  The parts of a pass are balanced by the measured times in `server/spec-times.json`, which the sequencer `server/jest.sequencer.js` reads to give each part files of about equal total time.
+  To refresh the table, run the whole suite with no test path, `SPEC_TIMES_FILE=spec-times.json npm test --prefix server`, and commit the file.
+  A run on a part of the suite writes only that part, so it must not be committed as the table.
+  A spec file the table does not list counts as the median time of the table until the table is refreshed.
   A part is named `server-test part 1|2|3` or `server-test-seeds part 1|2|3 (<seed>)`, with only the seed in brackets.
   A failed CI job runs once more when a job whose name differs only in a bracketed part passed, and the parts of a pass run different tests, so the part stays outside the brackets.
   A failed part stops no other job, and each part keeps its own jest cache.

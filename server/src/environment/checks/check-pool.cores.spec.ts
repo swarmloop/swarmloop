@@ -310,7 +310,8 @@ describe('CheckPool', () => {
         .filter((launch) => younger.includes(launch.project?.shell ?? ''))
         .flatMap((launch) => launch.cpuSlice?.cores ?? []);
       expect(seen[0]?.placed).toBe(younger.length);
-      expect(seen[0]?.held).toHaveLength(3);
+      expect(seen[0]?.held).toHaveLength(2);
+      expect(spawned.find((launch) => launch.project?.shell === dashboard.run)?.cpuSlice?.cores).toHaveLength(2);
       expect(placed.filter((core) => seen[0]?.held.includes(core))).toEqual([]);
     });
 

@@ -23,7 +23,7 @@ import { backgroundWork } from '../../core/runtime/background-work';
 import { isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { ServerClosing } from '../../core/errors/server-closing';
 import { RunStop } from '../../agent/run/stop';
-import { CommandOutcomes } from './command-outcomes';
+import { CommandOutcomes, supersededError } from './command-outcomes';
 import { CommandRecovery } from './recovery';
 import { commandView } from './command-view';
 import { LiveHub } from '../../live/live.hub';
@@ -330,7 +330,7 @@ export class CommandService {
       await this.outcomes.settleStored(stored);
       return;
     }
-    const error = new ConflictException(`${key} command was superseded`);
+    const error = supersededError(key);
     if (stored?.state === 'superseded') {
       this.tellEnded(command, 'superseded', { error: { message: error.message } });
     }
