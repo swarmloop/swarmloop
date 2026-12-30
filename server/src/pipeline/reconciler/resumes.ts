@@ -6,8 +6,7 @@ import type { AppConfig } from '../../config/env/env';
 import type { FlowItem } from '../../contract/api';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/states/run-state';
-import { waitOf } from '../../contract/states/waits';
-import { isListedDone } from '../../contract/views/run-list';
+import { waitOf, workIsDone } from '../../contract/states/waits';
 import type { Clock } from '../../core/clock';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import type { RunEntity } from '../../history/entities';
@@ -229,7 +228,7 @@ export class ReconcilerResumes {
   /** Whether the run can take a message or stop after a model host wait: it is not running, not done and no step of this process holds it. */
   private canTakeMessage(run: RunEntity): boolean {
     const { state, reason } = storedState(run);
-    return run.status !== 'running' && !isListedDone(state, reason) && !this.claimed()(run.key);
+    return run.status !== 'running' && !workIsDone(state, reason) && !this.claimed()(run.key);
   }
 
   /**

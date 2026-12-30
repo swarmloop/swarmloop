@@ -15,5 +15,6 @@ export function nothingToMergeResult(startedAt: string, reason: string): StepRes
     summary: `${startedAt} merge-request done\n${NOTHING_TO_MERGE}${why ? `\n${why}` : ''}`,
     outputs: [{ artifact: ARTIFACTS.commit, value: `${DELIVERED_PREFIX} ${NOTHING_TO_MERGE}\n` }],
     handoff: `- ${NOTHING_TO_MERGE}\n`,
+    noMergeRequest: true,
   };
 }

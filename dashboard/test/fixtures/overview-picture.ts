@@ -7,6 +7,7 @@ import type {
   OverviewWorking,
 } from '@contract/api';
 import { STEPS } from '@contract/steps/steps';
+import { REASON } from '@contract/reasons/reason-words';
 import { overviewScopes } from './overview-scopes';
 
 const HOUR = 3_600_000;
@@ -24,7 +25,7 @@ export const PICTURE_COST = { usd: 143.96, tasksUsd: 130.4, plannerUsd: 13.56 };
 
 /** Milestone 1 of the picture: 10 of 22 tasks merged, 24 h 07 min in, $143.96 spent, 44 sent back. */
 const RECORDING: OverviewBlock = {
-  tasks: { merged: 10, running: 4, waiting: 9, total: 22, percent: 45, epics: 3, subtasks: 22, repositories: 4 },
+  tasks: { merged: 10, running: 5, waiting: 9, total: 22, percent: 45, epics: 3, subtasks: 22, repositories: 4 },
   time: {
     startedAt: '2026-12-14T20:03:00.000Z',
     endAt: '2026-12-16T06:15:00.000Z',
@@ -76,6 +77,16 @@ function etaIn(leftMs: number): NonNullable<RunSummary['eta']> {
 
 function working(): OverviewWorking[] {
   return [
+    {
+      key: 'run-merge-wait',
+      slug: 'settings-export',
+      startedAt: startedAgo(2 * HOUR + 40 * MINUTE),
+      title: 'Export the legacy settings, translations and mail templates to fixtures',
+      usd: 9.4,
+      sentBack: 0,
+      steps: { names: [...STEPS], current: STEPS.indexOf('done') },
+      subtasks: null,
+    },
     {
       key: 'inshop-30',
       slug: 'api-rec-clients',
@@ -133,7 +144,7 @@ const MILESTONES: OverviewMilestonePick[] = [
 /** The scopes of the approved Overview picture: the legacy rewrite at 45%, swarmloop at 85% and All backlogs. */
 export function pictureScopes(): OverviewScope[] {
   const [rewrite, ...rest] = overviewScopes();
-  return [{ ...rewrite, working: { runs: working(), count: 4 }, milestones: MILESTONES, all: RECORDING }, ...rest];
+  return [{ ...rewrite, working: { runs: working(), count: 5 }, milestones: MILESTONES, all: RECORDING }, ...rest];
 }
 
 /** The Overview answer the screen check draws: the picture's scopes. */
@@ -141,7 +152,7 @@ export function overviewPictureView(): OverviewView {
   return { scopes: pictureScopes() };
 }
 
-/** The four active runs of the picture, all of its backlog: the epic that waits for a person and three that work. */
+/** The five active runs of the picture, all of its backlog: the epic that waits for a person, three that work, and one that waits on its merge. */
 export function pictureActive(): Partial<RunSummary>[] {
   return [
     {
@@ -156,6 +167,17 @@ export function pictureActive(): Partial<RunSummary>[] {
       title: 'Record the legacy API: clients, contacts, contact types, addresses, countries',
       taskCounts: { merged: 6, waiting: 1 },
       epic: { usd: 22.57, durationMs: 6 * HOUR + 13 * MINUTE },
+    },
+    {
+      title: 'Export the legacy settings, translations and mail templates to fixtures',
+      status: 'waiting',
+      state: 'waiting',
+      stateReason: { code: REASON.readyToMerge, message: 'Ready to merge', on: 'merge' },
+      currentStep: 'done',
+      usd: 9.4,
+      durationMs: 2 * HOUR + 40 * MINUTE,
+      eta: undefined,
+      steps: { done: 6, running: 0, waiting: 0, blocked: 0 },
     },
     {
       title: 'Record the legacy API access matrix: every role against every endpoint',

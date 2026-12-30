@@ -75,6 +75,7 @@ function readReason(stored: string | null | undefined): StateReason | null {
       ...(parsed.limit ? { limit: parsed.limit } : {}),
       ...(typeof parsed.retryAt === 'string' ? { retryAt: parsed.retryAt } : {}),
       ...(parsed.refusedStart === true ? { refusedStart: true as const } : {}),
+      ...(parsed.unwatched === true ? { unwatched: true as const } : {}),
     };
   } catch {
     return null;

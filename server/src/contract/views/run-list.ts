@@ -1,7 +1,6 @@
 import type { RunSummary } from '../api';
-import type { RunState, StateReason } from '../states/run-state';
 import { isPlanned } from '../states/planned';
-import { heldByPlanner, waitsOnMerge } from '../states/waits';
+import { heldByPlanner, isActiveRun } from '../states/waits';
 import { stateWord } from '../states/state-words';
 
 export type Part = 'active' | 'needs-you' | 'done' | 'planned' | 'all';
@@ -75,11 +74,6 @@ const PARTS: readonly string[] = ['active', 'needs-you', 'done', 'planned', 'all
 /** The part whose matches the list offers when its own part has none: active and done offer each other, planned offers active. */
 const OFFERED: Record<GroupPart, GroupPart> = { active: 'done', done: 'active', planned: 'active' };
 
-/** Whether a run is shown among the done runs: it is done, or its work is done and it waits on its merge. */
-export function isListedDone(state: RunState, reason: StateReason | null | undefined): boolean {
-  return state === 'done' || waitsOnMerge(state, reason);
-}
-
 export function parsePart(value: string | null): Part {
   return PARTS.includes(value ?? '') ? (value as Part) : 'active';
 }
@@ -119,7 +113,7 @@ export function needsLook(
 
 function groupPart(top: RunSummary): GroupPart {
   if (isPlanned(top.state, top.stateReason)) return 'planned';
-  return isListedDone(top.state, top.stateReason) ? 'done' : 'active';
+  return isActiveRun(top.state, top.stateReason) ? 'active' : 'done';
 }
 
 /** Whether a group is in the part the list offers when `part` has no match; `all` offers none. */

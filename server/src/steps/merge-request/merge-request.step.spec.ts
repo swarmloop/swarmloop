@@ -298,6 +298,14 @@ describe('merge-request step', () => {
       expect(opened.message).toContain('changed the field');
       expect(open).not.toHaveBeenCalled();
       expect(await app.get(DocumentRepository).latestBody('PROJ-220', 'merge_request')).toBeFalsy();
+      const run = await app.get(RunRepository).findRun('PROJ-220');
+      expect(run).toMatchObject({ status: 'done', state: 'waiting' });
+      expect(JSON.parse(run?.stateReason ?? '{}')).toMatchObject({
+        code: 'READY_TO_MERGE',
+        message: 'Ready to merge',
+        on: 'merge',
+        unwatched: true,
+      });
     } finally {
       await app.close();
     }

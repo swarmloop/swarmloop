@@ -105,6 +105,21 @@ async function stopRecordOf(
 }
 
 /**
+ * The reason a done end stores. A later close of a done run keeps the reason it stored, so a flag or a skip survives it.
+ * A top-level run with no merge request, or whose flow has no CI phase, has no request for the merge watch to read: it
+ * waits unwatched, so it is done and not active.
+ */
+function doneReasonOf(
+  input: Pick<Parameters<typeof closeStep>[0], 'run' | 'previousStatus' | 'previousReason' | 'noMergeRequest'>,
+  phases: readonly string[],
+): StateReason | undefined {
+  if (input.previousStatus === 'done') return input.previousReason ?? undefined;
+  if (input.run.parentRunId) return undefined;
+  if (!input.noMergeRequest && phases.includes('ci')) return undefined;
+  return { code: REASON.readyToMerge, message: 'Ready to merge', unwatched: true };
+}
+
+/**
  * The status and reason a step's end stores. A stopped end stores STOPPED only with a Stop's record; without one, the run
  * waits at its step with no reason.
  */
@@ -143,6 +158,7 @@ export async function closeStep(input: {
   code?: string;
   limit?: LimitState;
   retryAt?: string;
+  noMergeRequest?: true;
 }): Promise<PipelineResult> {
   const phases = await input.flows.activePhases(input.run.id);
   const settled = settle(input.previousStep, input.previousStatus, input.step, input.outcome, input.moveTo, phases);
@@ -156,7 +172,10 @@ export async function closeStep(input: {
   }
   const text = failureText(input.line);
   const stop = settled.status === 'stopped' ? await stopRecordOf(input, settled.currentStep) : null;
-  const state = stateOf(settled.status, input, text, stop);
+  const state =
+    settled.status === 'done'
+      ? { status: 'done', reason: doneReasonOf(input, phases) }
+      : stateOf(settled.status, input, text, stop);
   writeRunState(input.run, {
     status: state.status,
     currentStep: settled.currentStep,

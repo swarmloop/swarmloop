@@ -256,6 +256,7 @@ describe('commit step on a clean tree', () => {
       expect(done.message).toContain('already delivered: src/readme.ts');
       const run = await app.get(RunRepository).findRun('PROJ-135');
       expect(run?.status).toBe('done');
+      expect(JSON.parse(run?.stateReason ?? '{}')).toMatchObject({ code: 'READY_TO_MERGE', unwatched: true });
       expect(await app.get(DocumentRepository).latestBody('PROJ-135', 'commit')).toBe(
         'already delivered: src/readme.ts\n',
       );

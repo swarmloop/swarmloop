@@ -24,6 +24,7 @@ export function deliveredResult(startedAt: string, where: string): StepResult {
     summary: `${startedAt} commit done\n${note}`,
     outputs: [{ artifact: ARTIFACTS.commit, value: `${note}\n` }],
     handoff: `- ${note}\n`,
+    noMergeRequest: true,
   };
 }
 

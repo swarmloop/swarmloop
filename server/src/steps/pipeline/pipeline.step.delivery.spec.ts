@@ -66,6 +66,8 @@ describe('pipeline step and the delivery list', () => {
       expect(result.exitCode).toBe(0);
       expect(result.message).toContain('CI skipped: there is no origin to push.');
       expect(read).not.toHaveBeenCalled();
+      const stored = await app.get(RunRepository).findRun(KEY);
+      expect(JSON.parse(stored?.stateReason ?? '{}')).toMatchObject({ code: 'READY_TO_MERGE', unwatched: true });
     } finally {
       await app.close();
     }

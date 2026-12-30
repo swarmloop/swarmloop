@@ -173,6 +173,27 @@ describe('RunRow estimate of a run that needs you', () => {
   });
 });
 
+describe('RunRow of a top-level merge wait', () => {
+  const MERGE_WAIT: Partial<RunSummary> = {
+    title: 'Export the legacy settings',
+    status: 'done',
+    currentStep: 'done',
+    state: 'waiting',
+    stateReason: READY_TO_MERGE,
+    durationMs: 160 * MIN,
+    usd: 9.4,
+    eta: undefined,
+    backlog: { name: 'swarmloop', milestone: 1 },
+  };
+
+  it('reads Ready to merge where a working row shows its step, with its spent time and money and no time left', () => {
+    row(MERGE_WAIT);
+
+    expect(screen.getByText('$9.40').parentElement).toHaveTextContent(/^Ready to merge · 2 h 40 min · \$9\.40/);
+    expect(screen.queryByText(/^~/)).not.toBeInTheDocument();
+  });
+});
+
 describe('RunRow state words', () => {
   it.each(STATE_RUNS)(
     'names the state $word on its icon, never with a commit or login in the text',

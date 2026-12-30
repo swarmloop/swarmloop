@@ -23,9 +23,14 @@ describe('the fixture API', () => {
     const { status, body } = await answer('/runs?part=active');
     expect(status).toBe(200);
     const page = body as RunsPage;
-    expect(page.runs.map((run) => run.state)).toEqual(['working', 'failed', ...ACTIVE_RUN_KEYS.map(() => 'working')]);
+    expect(page.runs.map((run) => run.state)).toEqual([
+      'working',
+      'failed',
+      'waiting',
+      ...ACTIVE_RUN_KEYS.map(() => 'working'),
+    ]);
     const picture = page.runs.filter((run) => run.backlog?.name === 'inshop-crm-legacy-rewrite');
-    expect(picture.map((run) => run.state)).toEqual(['working', 'failed', 'working', 'working']);
+    expect(picture.map((run) => run.state)).toEqual(['working', 'failed', 'waiting', 'working', 'working']);
     expect(picture[1]).toMatchObject({ stateReason: { code: 'CHECK_FAILED' }, taskCounts: { merged: 6, waiting: 1 } });
     expect(picture[1]?.tasksNeedLook).toBeUndefined();
     expect(page.next).toBeNull();
@@ -46,7 +51,7 @@ describe('the fixture API', () => {
     const page = (await answer('/runs?part=done')).body as RunsPage;
     expect(page.runs.map((run) => run.key).slice(0, DRAWN_RUN_KEYS.length)).toEqual(DRAWN_RUN_KEYS);
     expect(page.runs[0]).toMatchObject({ outcome: 'merged', usd: 3.24, backlog: { name: 'swarmloop', milestone: 6 } });
-    expect(page.counts).toMatchObject({ done: 463, planned: 22 });
+    expect(page.counts).toMatchObject({ done: 462, planned: 22 });
     expect(page.next).not.toBeNull();
   });
 
@@ -115,15 +120,15 @@ describe('the fixture API', () => {
       [2, 'queued', 0],
     ]);
     expect(crm.milestones[0]).toMatchObject({ title: 'Record what the legacy system does' });
-    expect(crm.milestones[0].block.tasks).toMatchObject({ merged: 10, running: 4, total: 22 });
+    expect(crm.milestones[0].block.tasks).toMatchObject({ merged: 10, running: 5, total: 22 });
     expect(crm.milestones[1].block.time.startedAt).toBeNull();
     expect(all.milestones).toEqual([]);
     expect(all.state).toEqual({ kind: 'moving' });
     expect(all.sinceMergeMs).toBe(153 * 60_000);
     expect(all.main).toMatchObject({ repositories: 4, red: [] });
     expect(all.working.count).toBe(4);
-    expect(crm.working.runs).toHaveLength(4);
-    expect(crm.working.count).toBe(4);
+    expect(crm.working.runs).toHaveLength(5);
+    expect(crm.working.count).toBe(5);
     expect(crm.milestones[1]).toMatchObject({ title: 'The rewrite' });
     expect(crm.milestones[0]?.block.time.leftMs).toBe(37_800_000);
     expect(crm.milestones[0]?.block).toMatchObject({
@@ -147,7 +152,7 @@ describe('the fixture API', () => {
     ]);
     for (const entry of figures.backlogs.slice(0, 2)) {
       expect(entry.scope.milestones[0]?.block).toMatchObject({
-        tasks: { merged: 10, running: 4, total: 22 },
+        tasks: { merged: 10, running: 5, total: 22 },
         money: { total: { usd: 143.96 } },
       });
       expect(entry.scope.milestones[0]?.title).toBe('Record what the legacy system does');
@@ -189,16 +194,20 @@ describe('the fixture API', () => {
     expect((await answer('/backlogs/swarmloop/tasks/f95')).body).toMatchObject({ slug: 'f95' });
   });
 
-  it('answers the picture backlog with 4 running, 9 up next and 10 merged tasks over four repositories', async () => {
+  it('answers the picture backlog with 4 running, 1 green, 9 up next and 10 merged tasks over four repositories', async () => {
     for (const name of ['swarmloop', 'inshop-crm-legacy-rewrite']) {
       const board = (await answer(`/backlogs/${name}?milestone=all`)).body as BacklogView;
       const first = board.tasks.filter((task) => task.milestone === 1);
       expect(first.filter((task) => task.status === 'running')).toHaveLength(4);
+      expect(first.filter((task) => task.status === 'green')).toHaveLength(1);
       expect(first.filter((task) => task.status === 'waiting')).toHaveLength(9);
       expect(first.filter((task) => task.status === 'merged')).toHaveLength(10);
       expect(board.repositories).toHaveLength(4);
       expect(board.milestones.map((one) => one.title)).toEqual(['Record what the legacy system does', 'The rewrite']);
     }
+    const picture = (await answer('/backlogs/inshop-crm-legacy-rewrite?milestone=all')).body as BacklogView;
+    const exported = picture.tasks.find((task) => task.slug === 'settings-export');
+    expect(exported?.run).toMatchObject({ state: 'waiting', stateReason: { code: 'READY_TO_MERGE' } });
   });
 
   it('answers more than five merged tasks of the active milestone, one an epic whose subtasks are all merged', async () => {

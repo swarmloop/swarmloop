@@ -43,7 +43,7 @@ A return counts for its milestone and for its run, and for its epic, whenever th
 So the money of a milestone and the spend on the Stats page are parts of one sum, and a figure never counts the same work twice.
 
 **Time** shows the milestone's elapsed time and its time left.
-**Working now** lists every running task, newest first.
+**Working now** lists every running task and every task waiting on its merge, newest first.
 
 ## Review rounds and returns
 

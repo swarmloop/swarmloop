@@ -7,6 +7,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import type { RunSummary } from '@contract/api';
 import { needsYou } from '@contract/views/run-list';
+import { waitsOnWatchedMerge } from '@contract/states/waits';
 import { openRunMs } from '../../../lib/format/elapsed';
 import type { epicFigures } from '@contract/steps/epic-figures';
 import type { RunEta } from '@contract/views/eta';
@@ -111,7 +112,10 @@ export function RunRow({
 }): ReactElement {
   const { shown, handlers } = useRowReveal();
   const view = runWord(run);
-  const step = view.tone === 'working' && run.state !== 'done' ? run.currentStep.replace(/[-_]/g, ' ') : '';
+  // A top-level run whose work is done and that waits on its watched merge is still active: its line says what it waits for.
+  const awaitingMerge = !run.parentKey && waitsOnWatchedMerge(run.state, run.stateReason);
+  const workStep = view.tone === 'working' && run.state !== 'done' ? run.currentStep.replace(/[-_]/g, ' ') : '';
+  const step = awaitingMerge ? view.word : workStep;
   // An epic's time is the server's wall clock; any other run adds the step it is in, which `durationMs` leaves out.
   const totals = run.epic ?? { durationMs: run.durationMs + openRunMs(run, now), usd: run.usd };
   const eta = run.eta && !needsYou(run) ? etaOfRow(run.eta, now) : null;

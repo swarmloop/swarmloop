@@ -75,6 +75,8 @@ export interface StepResult {
   facts?: AttemptFacts;
   exitCode?: number;
   visit?: Partial<VisitDraft>;
+  /** The run ends with no merge request to watch: a done run it leaves waits unwatched. */
+  noMergeRequest?: true;
   /** Runs once the visit is closed, and may replace the result the step returns. */
   afterClose?(ended: PipelineResult): Promise<PipelineResult>;
 }

@@ -105,8 +105,8 @@ const DRAWN = [
 /** The keys of the Done rows the picture draws, newest first. */
 export const DRAWN_RUN_KEYS: string[] = DRAWN.map(({ key }) => key);
 
-/** The older merged rows that bring the Done count to the picture's 463 with the drawn, today's and listed rows. */
-const OLDER_COUNT = 463 - DRAWN.length - 1 - LISTED_RUN_KEYS.length;
+/** The older merged rows that bring the Done count to the picture's 462 with the drawn, today's and listed rows. */
+const OLDER_COUNT = 462 - DRAWN.length - 1 - LISTED_RUN_KEYS.length;
 
 /** The planned rows the picture counts: waiting for their turn. */
 const PLANNED_COUNT = 22;
@@ -169,8 +169,9 @@ function builtListedRuns(): RunSummary[] {
     }),
     mergedRun('run-merged'),
     ...LISTED_RUN_KEYS.map((key, index) => listedRun(key, index)),
+    workingRun('run-merge-wait', pictureRun(2)),
     ...ACTIVE_RUN_KEYS.map((key, index) =>
-      workingRun(key, index < 2 ? pictureRun(index + 2) : { backlog: { name: 'swarmloop', milestone: 3 } }),
+      workingRun(key, index < 2 ? pictureRun(index + 3) : { backlog: { name: 'swarmloop', milestone: 3 } }),
     ),
     ...Array.from({ length: OLDER_COUNT }, (_, index) => olderRun(index)),
     ...Array.from({ length: PLANNED_COUNT }, (_, index) => plannedRun(index)),

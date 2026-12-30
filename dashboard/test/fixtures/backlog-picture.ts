@@ -2,6 +2,7 @@ import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogFigures } from '@contract/backlog/figures';
 import type { OverviewScope } from '@contract/api';
 import { boardBacklog } from './backlog-fixtures';
+import { REASON } from '@contract/reasons/reason-words';
 import { PICTURE_COST, PICTURE_GOAL, pictureScopes } from './overview-picture';
 
 const HOUR = 3_600_000;
@@ -17,7 +18,7 @@ function cutFrom(template: Task, slug: string, position: number, overrides: Part
 }
 
 /**
- * The backlog page of the approved picture: milestone 1 has 4 running, 9 waiting and 10 merged tasks over four
+ * The backlog page of the approved picture: milestone 1 has 5 running, 9 waiting and 10 merged tasks over four
  * repositories, milestone 2 is queued. It is the board's backlog with those counts, so every board task is still there.
  */
 export function pictureBacklog(name: string): BacklogView {
@@ -26,6 +27,20 @@ export function pictureBacklog(name: string): BacklogView {
   const [running, waiting, merged] = [bySlug('f95'), bySlug('f124'), bySlug('f141')];
   const extra = [
     cutFrom(running, 'f125', 5, { runKey: 'run-f125' }),
+    cutFrom(running, 'settings-export', 6, {
+      runKey: 'run-merge-wait',
+      title: 'Export the legacy settings, translations and mail templates to fixtures',
+      status: 'green',
+      run: {
+        state: 'waiting',
+        stateReason: { code: REASON.readyToMerge, message: 'Ready to merge', on: 'merge' },
+        outcome: null,
+      },
+      step: null,
+      elapsedMs: 0,
+      usd: 0,
+      etaMs: null,
+    }),
     ...Array.from({ length: 7 }, (_, index) => cutFrom(waiting, `f15${index}`, 20 + index)),
     ...Array.from({ length: 3 }, (_, index) =>
       cutFrom(merged, `f16${index}`, 30 + index, {

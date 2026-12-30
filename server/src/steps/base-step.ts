@@ -96,6 +96,7 @@ export abstract class BaseStep<S extends InputSpec = InputSpec> extends StepCore
       limit: result.route.to === 'wait' ? result.route.limit : undefined,
       retryAt: result.route.to === 'wait' ? result.route.retryAt : undefined,
       issues: result.route.to === 'return' ? result.route.issues : undefined,
+      noMergeRequest: result.noMergeRequest,
       facts: result.facts,
       visit: { ...result.visit, ...(documents.length > 0 ? { documents } : {}) },
     });
