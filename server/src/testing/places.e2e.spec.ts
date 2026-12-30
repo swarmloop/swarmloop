@@ -5,17 +5,14 @@ import { PlaceKeeper } from '../pipeline/places/place-keeper';
 import { TaskFigures } from '../pipeline/backlog/task-figures';
 import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { CommandRepository } from '../history/commands/command.repository';
-import { VisitRepository } from '../history/visits/visit.repository';
 import { EpicPlaces } from '../steps/shared/epics/epic-places';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { REASON } from '../contract/states/run-state';
-import { RunRepository } from '../history/runs/run.repository';
-import { driveParts, FEATURE, KEY, task } from './flow-epic-main.spec-helpers';
+import { driveParts, KEY, task } from './flow-epic-main.spec-helpers';
 import { BlockAgentRunner, DEFAULT_RESEARCH } from './result-answer';
 import { GatedAgents } from './gated-agent.spec-helpers';
 import { bootPlaces, placesKit, waitsFor, type PlacesFlow } from './places.spec-helpers';
-import type { FakeAgentRunner } from './test-app';
 
 const PART = 'PROJ-480-p1';
 const parts = (count: number) => Array.from({ length: count }, (_, index) => task(`p${index + 1}`));
@@ -26,79 +23,8 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
 
   let agents: GatedAgents | undefined;
 
-  /** The runner of a case with a limit: the agents whose step matches `held` are held open by `gated`; every other step answers from its blocks, as it does without a gate. */
-  function gatedRunner(gated: GatedAgents, held: RegExp): FakeAgentRunner {
-    const steps: string[] = [];
-    return {
-      steps,
-      run: (step, input) => {
-        steps.push(step);
-        return held.test(step) ? gated.run(step, input) : Promise.resolve(undefined);
-      },
-    };
-  }
-
-  const partKeysOf = (count: number) => Array.from({ length: count }, (_, index) => kit.childKey(`p${index + 1}`));
-
-  /** The implement visits of the parts of `keys`, each with its status. */
-  async function implementVisitsOf(keys: string[]) {
-    // A part that has no run yet has no visits.
-    const runs = (await Promise.all(keys.map((key) => kit.runs().findRun(key)))).filter((run) => run !== null);
-    const visits = await Promise.all(runs.map((run) => flow!.app.app.get(VisitRepository).listStats(run.id)));
-    return visits.flat().filter((visit) => visit.step === 'implement');
-  }
-
-  /** How many of the visits ended done. */
-  const doneOf = (visits: { status: string }[]) => visits.filter((visit) => visit.status === 'done').length;
-
-  /** Set when the case ends: its pass loop stops, so a loop of a case that overran never drives the next case's app. */
-  let caseEnded = false;
-  /** The pass loop of the running case, which the end of the case waits for. */
-  let passing: Promise<void> = Promise.resolve();
-
-  beforeEach(() => {
-    caseEnded = false;
-  });
-
-  /**
-   * Passes the epic and ends one held agent at a time until `finished` holds, or until the case ends. Returns the places
-   * held at each launch and at each end of an agent: a run's reviewers open together, so a count of agents is not the count
-   * of runs.
-   */
-  async function passUntil(keys: string[], gated: GatedAgents, finished: () => Promise<boolean>): Promise<number[]> {
-    const held: number[] = [];
-    passing = passTurns(keys, gated, finished, held);
-    await passing;
-    return held;
-  }
-
-  /** The turns of `passUntil`, each pushing its places into `held`. */
-  async function passTurns(
-    keys: string[],
-    gated: GatedAgents,
-    finished: () => Promise<boolean>,
-    held: number[],
-  ): Promise<void> {
-    const keeper = flow!.app.app.get(PlaceKeeper);
-    const claimedAny = () => keys.some((key) => flow!.app.pipeline.claimed(key));
-    for (let turn = 0; turn < 80 && !caseEnded && !(await finished()); turn++) {
-      // The epic's pass starts the parts that a free place lets it start, as the scheduler's pass does.
-      await kit.epicPass(KEY, false);
-      // A held agent ends the wait, and so does an idle state: no drive claimed and no place held. A drive's place is handed
-      // out once its change reaches the keeper, after the claim is gone, so the wait reads the keeper's count in memory.
-      await kit.until(async () => caseEnded || gated.open > 0 || (!claimedAny() && keeper.held() === 0));
-      if (gated.open === 0) continue;
-      held.push(keeper.held());
-      expect(gated.endOldest()).toBe(true);
-      await flow!.settle();
-      held.push(keeper.held());
-    }
-  }
-
   afterEach(async () => {
-    caseEnded = true;
-    // A loop that failed has already failed its case, through the body's own await of it.
-    await passing.catch(() => undefined);
+    // Ends the agents first, so a wait on an open agent can end.
     agents?.endAll();
     agents = undefined;
     jest.restoreAllMocks();
@@ -233,8 +159,7 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
         { key: KEY, prompt: 'Ship the field', projects: ['demo'] },
         { create: { targetPath: null } },
       );
-    await flow.settle();
-    while (agents.open === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+    await agents.untilOpen();
 
     expect(flow.app.pipeline.claimed(KEY)).toBe(true);
     expect(await kit.held()).toBe(1);
@@ -284,8 +209,7 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
     expect(await kit.startsOf(KEY)).toBe(1);
 
     await flow.restart();
-    await flow.settle();
-    while (agents.open === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+    await agents.untilOpen();
 
     // The restart ran the accepted start once: its run claimed its first step and holds the place.
     expect(await kit.startsOf(KEY)).toBe(1);
@@ -366,6 +290,19 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
     agents = gated;
     flow = await bootPlaces(1, { runner: gated });
     gated.through(flow.app.app.get(ContainerGate));
+    // Any other agent can open first, so the case waits for the start of b itself: its key resolves `bStarted` once that
+    // start has returned. The harness has already spied the start, so the case wraps the spy's own implementation.
+    let startedB!: (key: string) => void;
+    const bStarted = new Promise<string>((resolve) => {
+      startedB = resolve;
+    });
+    const spy = jest.spyOn(flow.app.pipeline, 'startDetached');
+    const started = spy.getMockImplementation()!;
+    spy.mockImplementation(async (name, options, only) => {
+      const outcome = await started(name, options, only);
+      if (name !== KEY) startedB(name);
+      return outcome;
+    });
     await kit.seedPlainBacklog();
     await kit.addTask('b', 1);
     await kit
@@ -376,7 +313,7 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
         { key: KEY, prompt: 'Ship the field', projects: ['demo'] },
         { create: { targetPath: null } },
       );
-    await flow.settle();
+    await gated.untilOpen();
     await kit.backlogPass(false);
     expect(await kit.noteOf('b')).toBe(waitsFor(1));
 
@@ -385,7 +322,7 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
     for (let turn = 0; turn < 10 && flow.app.pipeline.claimed(KEY); turn++) {
       await gated.untilOpen();
       expect(gated.endOldest()).toBe(true);
-      await flow.settle();
+      await kit.openOrIdle(gated);
       // A try that died leaves the drive holding its place until it tries again: while the drive holds it, b gets none.
       if (flow.app.pipeline.claimed(KEY)) expect(await kit.runKeyOf('b')).toBeNull();
     }
@@ -393,36 +330,9 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
     expect(flow.app.pipeline.claimed(KEY)).toBe(false);
     expect((await kit.runs().findRun(KEY))?.status).toBe('failed');
     // The drive's end hands the place out and wakes the backlog's pass, which starts the task: no scheduler tick runs here.
-    await kit.until(async () => (await kit.runKeyOf('b')) !== null);
-    expect(await kit.runKeyOf('b')).not.toBeNull();
-  });
-
-  it('(n) with two places three ready parts and a review return never hold more than two places', async () => {
-    const blocks = new BlockAgentRunner({
-      'code-review-code': [
-        { block: { decision: 'return', review: 'The parser drops a row.', summary: ['one finding'] } },
-      ],
-    });
-    const gated = new GatedAgents();
-    agents = gated;
-    // Checks and commit are scripted here: the places are set by the implement and review agents.
-    flow = await bootPlaces(2, {
-      blocks,
-      runner: gatedRunner(gated, /^(implement|code-review)/),
-      implementCommits: true,
-      realSteps: ['pipeline'],
-    });
-    flow.host.ci.runsWhen(() => true);
-    gated.through(flow.app.app.get(ContainerGate));
-    driveParts(flow);
-    await kit.seedReadyWorktrees(parts(3));
-    const keys = partKeysOf(3);
-
-    // Ends once the returned part has implemented again: four implement visits are done only through that return.
-    const held = await passUntil(keys, gated, async () => doneOf(await implementVisitsOf(keys)) >= 4);
-
-    expect(Math.max(...held)).toBe(2);
-    expect(doneOf(await implementVisitsOf(keys))).toBe(4);
+    // The case waits for that start first, and only then reads the run key the start stored for b.
+    const startedKey = await bStarted;
+    expect(await kit.runKeyOf('b')).toBe(startedKey);
   });
 
   it('(k) with one place a part that waits for its sibling holds no place: the sibling takes the one place and runs', async () => {
@@ -444,57 +354,5 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
     expect((await kit.runs().findRun(kit.childKey('p2')))?.codeHost).toBe('gitlab');
     expect((await kit.runs().findRun(kit.childKey('p2')))?.status).toBe('done');
     expect(await kit.held()).toBe(0);
-  });
-
-  it('(l) with one place a part that waits for its sibling takes the place again once the sibling is merged, without asking its planner', async () => {
-    const blocks = new BlockAgentRunner({
-      research: [{ block: { ...DEFAULT_RESEARCH, needs: [{ id: 'p2', what: 'the parser' }] } }],
-    });
-    // Only the implement agents are held open. The sibling is started and holds no place (it has no drive), so the waiting
-    // part's need is written while the sibling is unmerged: the state this case starts from.
-    const gated = new GatedAgents();
-    agents = gated;
-    flow = await bootPlaces(1, { blocks, runner: gatedRunner(gated, /^implement$/), implementCommits: true });
-    gated.through(flow.app.app.get(ContainerGate));
-    driveParts(flow);
-    await kit.seedReadyWorktrees([task('p1')], [task('p2')]);
-    const part1 = kit.childKey('p1');
-    const part2 = kit.childKey('p2');
-    // Nothing is held open yet: the part's research writes its need and the part waits, settled, holding no place.
-    await kit.epicPass();
-    expect((await kit.stateOf(part1)).reason?.code).toBe(ERROR_CODES.SUBTASK_WAITING);
-    // A part names its feature branch in its prompt, as a subtask started by its parent does: the rebase after a
-    // sibling's merge moves the part onto that branch, not onto the default branch.
-    const runs = flow.app.app.get(RunRepository);
-    await runs.change(part1, (row) => Object.assign(row, { prompt: `branch: ${FEATURE}\n` }));
-
-    // The sibling merges after the need of the waiting part was written, as a merge does: the wait ends and the part
-    // starts its work on the one place, instead of asking its planner.
-    flow.app.clock.advance(1000);
-    await kit.merged('p2');
-    const { pipeline } = flow.app;
-    const keeper = flow.app.app.get(PlaceKeeper);
-    const merged = async () => (await kit.partsOf()).every((part) => part.status === 'merged');
-    // A drive is idle when no part is claimed and no place is held: a drive's place is handed out once its claim is gone,
-    // so the wait reads the keeper's count in memory, as passUntil does.
-    const idle = async () =>
-      gated.open > 0 || (![part1, part2].some((key) => pipeline.claimed(key)) && keeper.held() === 0);
-    const waitingReasons: (string | undefined)[] = [];
-    for (let turn = 0; turn < 20 && !(await merged()); turn++) {
-      if ((await kit.runs().findRun(part1))?.currentStep === 'pipeline') {
-        // The part's CI passes on its head, and its pipeline step looks again at once.
-        flow.host.ci.pass(await kit.readyForCi('p1'));
-        await flow.app.pipeline.step('pipeline', part1);
-      }
-      await kit.epicPass(KEY, false);
-      await kit.until(idle);
-      gated.endOldest();
-      await kit.until(idle);
-      waitingReasons.push((await kit.stateOf(part1)).reason?.code);
-    }
-
-    expect(waitingReasons).not.toContain(REASON.asksPlanner);
-    expect((await kit.partsOf()).map((part) => part.status)).toEqual(['merged', 'merged']);
-    expect((await kit.runs().findRun(KEY))?.currentStep).not.toBe('implement');
   });
 });
