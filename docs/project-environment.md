@@ -216,7 +216,10 @@ A repository that had checks and never had a section is checked as before.
 
 ## Screens and design
 
-A project that has a user interface names its screens in `.swarmloop.json` under `screens`, with how to serve the app and how to sign in. `screens.build` names an optional build that runs before `serve` starts the app, so a slow build never counts against the time the app has to start answering. swarmloop ships one renderer, a browser in its own container, and every step that needs a picture draws it there: a plan draws the pictures of the pages the brief names that have no approved picture, and the reviewers look at the pages the brief asks to check instead of judging them from code alone.
+A project that has a user interface names its screens in `.swarmloop.json` under `screens`, with how to serve the app and how to sign in.
+`screens.build` names an optional build that runs before `serve` starts the app, so a slow build never counts against the time the app has to start answering.
+swarmloop ships one renderer, a browser in its own container, and every step that needs a picture draws it there.
+A plan draws the pictures of the pages the brief names that have no approved picture, and the reviewers look at the pages the brief asks to check instead of judging them from code alone.
 A run captures nothing unless its brief names pages by their names in `screens.pages`; a page in the config has a name, a path and sizes.
 The screens may name `schemes`, `light` and `dark`, and every page and every drawn picture is drawn at each size in each of them; without it they are drawn in light only.
 
@@ -226,6 +229,26 @@ The screens may name `schemes`, `light` and `dark`, and every page and every dra
 - A picture must be approved before the work that builds on it goes on.
   With `person`, the question reaches a person; with `planner`, the planner above the run decides (in a backlog's run, the backlog planner), and with `agent` the implementing agent does.
 - Every approved picture is held against a real screenshot, a state's saved by the project's browser test as `looks/<page>/<state>-<width>x<height>-<scheme>.png` in its check's artifacts folder.
+
+`screens` is read from the tree under test, and the tree is captured only when the settings file is uncommitted; otherwise the committed file is read.
+A browser check's pass stands only while `screens` are unchanged.
+Research first records the checked pages, and the plan owns them after that.
+A listed page that `screens` does not name fails the checks, and the return names the two ways on: put it back in `screens.pages`, or have the plan take it off.
+An amending reply or the planner's answer to a step's question may take a page off, and the answer changes nothing else of the plan.
+A page with an approved picture or approved drawing stays checked and cannot be taken off.
+A drawing makes an approved look only for a page that is still checked.
+A page taken off stays off through later plan visits, and only a new research records the pages the brief names again.
+
+A page may state the answers of its own requests that are right although they are a refusal or empty, with `answers`: each line has the method, the path with its query, and the status, or `empty` for an empty answer below 400.
+
+```json
+"answers": [{ "method": "GET", "path": "/api/x", "status": 403 }, { "method": "GET", "path": "/api/list", "status": "empty" }]
+```
+
+A line counts only when the run's base states it or the brief names it.
+A line that only the run's tree states is not counted, and the failure says so.
+Any status of 400 or more fails a picture unless a counted line states it, and a stated answer that does not come fails the picture too.
+A failure names the page, the request and the screens version it was read from.
 
 ## Browser checks
 

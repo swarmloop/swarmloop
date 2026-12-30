@@ -164,7 +164,10 @@ describe('checks step', () => {
     });
 
     it('fails before any capture when a checked page is taken out of screens.pages, with the two ways on', async () => {
-      const { app, runs, check, capture, tree } = await screensRun('PROJ-241', 'src/overview/page.ts');
+      const { app, runs, check, capture, tree } = await screensRun('PROJ-241', 'src/overview/page.ts', [
+        'overview',
+        'run',
+      ]);
       try {
         writeFileSync(
           join(tree, '.swarmloop.json'),
@@ -179,6 +182,11 @@ describe('checks step', () => {
         expect(issues[0].body).toContain('the checked pages overview are not named in screens.pages');
         expect(issues[0].body).toContain('(read from billing-api: the tree as it is (');
         expect(issues[0].body).toContain('Put them back in screens.pages, or have the plan take them off');
+        await app.get(DocumentRepository).putDocument(run, 'check_pages', JSON.stringify(['run']));
+        await app.get(PipelineService).step('checks', 'PROJ-241');
+        expect(capture).toHaveBeenCalledTimes(1);
+        expect(capture.mock.calls[0]?.[0]).toMatchObject({ pages: ['run'] });
+        expect((await runs.findRun('PROJ-241'))?.currentStep).toBe('code-review');
       } finally {
         await app.close();
       }

@@ -19,6 +19,7 @@ import type { EnvironmentService } from '../environment.service';
 import type { ScreensConfig } from '../image/manifest-types';
 import type { CapturePagesInput, RenderDrawingInput } from './capture-types';
 import { CaptureService } from './capture-service';
+import { repositoryScreens } from './repository-screens';
 import { BUILD, NAME, screens as baseScreens, setupServing, type ServingOptions } from './serve-container.spec-helpers';
 import type { StatedAnswer } from '../../contract/settled/answers';
 import { git } from '../../testing/git-fixture';
@@ -27,8 +28,8 @@ const ADDRESS = '10.9.0.7';
 const SERVICE_ADDRESS = '10.9.0.9';
 
 const BASE_LINE: StatedAnswer = { method: 'GET', path: '/api/base', status: 403 };
-const TREE_LINE: StatedAnswer = { method: 'GET', path: '/api/tree', status: 'empty' };
-const BRIEF_LINE: StatedAnswer = { method: 'GET', path: '/api/brief', status: 404 };
+const TREE_LINE: StatedAnswer = { method: 'GET', path: '/api/tree', status: 404 };
+const BRIEF_LINE: StatedAnswer = { method: 'GET', path: '/api/brief', status: 'empty' };
 
 /** The screens of the spec with the `home` page stating `answers`. */
 function homeStating(answers: StatedAnswer[]): Partial<ScreensConfig> {
@@ -180,6 +181,24 @@ describe('CaptureService stated answers', () => {
     const { call, render } = setup({ ...base, screens: homeStating([BASE_LINE, BRIEF_LINE]) });
     await call(['home'], { named: [{ page: 'home', ...BRIEF_LINE }] });
     expect(sent(render).answers).toEqual({ counted: [BRIEF_LINE], uncounted: [BASE_LINE] });
+  });
+
+  it('captures the sizes and the scheme of an uncommitted edit of screens, read from the tree', async () => {
+    const base = JSON.stringify({ version: 1, image: 'node:22', screens: baseScreens });
+    const { call, render, tree } = setup({ base });
+    const edited = {
+      ...baseScreens,
+      pages: [{ name: 'home', path: '/', sizes: [{ width: 390, height: 844 }] }],
+      schemes: ['dark'],
+    };
+    writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify({ version: 1, image: 'node:22', screens: edited }));
+    const read = await repositoryScreens(tree);
+    if (!read) {
+      throw new Error('the edited screens were not read');
+    }
+    await call(['home'], { environment: read.environment, version: read.version });
+    expect(sent(render).sizes.map(({ width, height }) => ({ width, height }))).toEqual([{ width: 390, height: 844 }]);
+    expect(sent(render).scheme).toBe('dark');
   });
 
   it('sends a page that states no answers without answers', async () => {

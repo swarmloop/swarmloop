@@ -428,6 +428,10 @@ describe('plan step in a project with screens', () => {
       });
       expect(planned.pages).toEqual(['overview']);
       expect(planned.stored?.approvedLooks ?? []).toEqual([]);
+      expect((planned.stored?.approvedLooks ?? []).map((look) => look.page)).not.toContain('settings');
+      expect(planned.revisions).toEqual([]);
+      expect(planned.capture.drawingCalls.map((call) => call.page)).not.toContain('settings');
+      expect(planned.capture.pageCalls.flatMap((call) => call.pages)).not.toContain('settings');
     });
 
     it('stays off through a further visit that draws nothing, when the take-off came after its drawing', async () => {
