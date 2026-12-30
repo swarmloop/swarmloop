@@ -49,6 +49,36 @@ Chart colors, checked for colour-blind separation and contrast against each mode
 | `--chart-axis`         | `#8a847a` | `#8f877a` |
 | `--swarmloop-skipped`  | `#8a847a` | `#c4bbae` |
 
+### The run page's robot strip
+
+The strip's drawing takes these variables, the same in both schemes unless a row says otherwise.
+
+| Variable            | Light     | Dark      |
+| ------------------- | --------- | --------- |
+| `--robot-shade`     | `#36896a` | `#36896a` |
+| `--robot-body`      | `#62c39a` | `#62c39a` |
+| `--robot-shine`     | `#8fe0bd` | `#8fe0bd` |
+| `--robot-screen`    | `#15231f` | `#15231f` |
+| `--robot-cream`     | `#fff6e6` | `#fff6e6` |
+| `--robot-gold`      | `#ffc15e` | `#ffc15e` |
+| `--robot-coral`     | `#ff7d6b` | `#ff7d6b` |
+| `--robot-sky`       | `#8db8ff` | `#8db8ff` |
+| `--robot-wood`      | `#d7a36a` | `#d7a36a` |
+| `--robot-wood-dark` | `#8a5a2a` | `#8a5a2a` |
+| `--robot-sand`      | `#b9ab95` | `#b9ab95` |
+| `--robot-amber`     | `#e8a15a` | `#e8a15a` |
+| `--robot-iron`      | `#4a4236` | `#4a4236` |
+| `--robot-stone`     | `#8a847a` | `#8a847a` |
+| `--robot-white`     | `#fff`    | `#fff`    |
+| `--robot-lamp`      | `#3a9e66` | `#3a9e66` |
+| `--robot-stamp`     | `#2f8a57` | `#2f8a57` |
+| `--robot-bug-dark`  | `#2b1a30` | `#2b1a30` |
+| `--robot-bug`       | `#8a4f7d` | `#8a4f7d` |
+| `--robot-paper`     | `#fffdf8` | `#f7f4ee` |
+| `--robot-floor`     | `#cfc6b6` | `#4a4236` |
+
+A colour of the run page's robot strip tells no state.
+
 ### One meaning per color
 
 - Money is secondary (`--chart-money` in a chart).
@@ -57,7 +87,7 @@ Chart colors, checked for colour-blind separation and contrast against each mode
 - Errors and failed are error (`--chart-failed` in a chart).
 - Code review is `--chart-active` (blue); checks are info.
   A run that waits for a person is warning; a returned run is `--chart-returns`, which is the info colour; a skipped step is `--swarmloop-skipped`.
-  No purple is used.
+  No purple is used, except the one exception: the bug's purple of the robot strip (`--robot-bug`, with `--robot-bug-dark`).
 - The run board's return lines are `text.secondary`, a neutral standard color the product owner chose, one equal 16 px gap apart in height and width; a returned run keeps `--chart-returns` (now the info colour).
 - A color never carries a second meaning, and a state is never told by color alone: its words are next to it.
 

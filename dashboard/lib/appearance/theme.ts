@@ -7,6 +7,29 @@ function touchRoot({ theme: t }: { theme: Theme }) {
   return { [t.breakpoints.down('md')]: TOUCH_MIN };
 }
 
+/** The colours of the run page's robot strip that are no theme token, the same in both schemes. */
+const ROBOT_SHARED = {
+  '--robot-shade': '#36896a',
+  '--robot-body': '#62c39a',
+  '--robot-shine': '#8fe0bd',
+  '--robot-screen': '#15231f',
+  '--robot-cream': '#fff6e6',
+  '--robot-gold': '#ffc15e',
+  '--robot-coral': '#ff7d6b',
+  '--robot-sky': '#8db8ff',
+  '--robot-wood': '#d7a36a',
+  '--robot-wood-dark': '#8a5a2a',
+  '--robot-sand': '#b9ab95',
+  '--robot-amber': '#e8a15a',
+  '--robot-iron': '#4a4236',
+  '--robot-stone': '#8a847a',
+  '--robot-white': '#fff',
+  '--robot-lamp': '#3a9e66',
+  '--robot-stamp': '#2f8a57',
+  '--robot-bug-dark': '#2b1a30',
+  '--robot-bug': '#8a4f7d',
+};
+
 export const theme = createTheme({
   cssVariables: {
     colorSchemeSelector: 'data',
@@ -77,6 +100,9 @@ export const theme = createTheme({
         },
         // Chart colors, checked for colour-blind separation and contrast against each mode's paper.
         '[data-light]': {
+          ...ROBOT_SHARED,
+          '--robot-paper': '#fffdf8',
+          '--robot-floor': '#cfc6b6',
           '--swarmloop-skipped': '#8a847a',
           '--chart-done': '#2f8a57',
           '--chart-active': '#3a74b8',
@@ -87,6 +113,9 @@ export const theme = createTheme({
           '--chart-axis': '#8a847a',
         },
         '[data-dark]': {
+          ...ROBOT_SHARED,
+          '--robot-paper': '#f7f4ee',
+          '--robot-floor': '#4a4236',
           '--swarmloop-skipped': '#c4bbae',
           '--chart-done': '#3a9e66',
           '--chart-active': '#5b95e0',

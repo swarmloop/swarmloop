@@ -24,6 +24,8 @@ import { settingsPath } from '../../../lib/view-paths';
 import { readmeUrl } from './links';
 import { AccountVersion } from './version';
 import { AccountTheme } from './theme';
+import { AccountRobot } from './robot';
+import { itemSx } from './item-style';
 import type { AccountHost } from './trigger';
 import { useMenuKeys } from './menu-keys';
 
@@ -59,12 +61,6 @@ function Row({ icon, children, hint }: { icon: ReactNode; children: ReactNode; h
       {hint}
     </>
   );
-}
-
-/** An item of the menu: 36 px tall on a pointer, 40 px on a phone, where it is a touch target. */
-function itemSx(phone: boolean): { height: number; minHeight: number; gap: number; px: number; typography: string } {
-  const height = phone ? 40 : 36;
-  return { height, minHeight: height, gap: 1.5, px: 2, typography: 'body2' };
 }
 
 function AccountMenu(props: AccountPanelProps): ReactElement {
@@ -129,6 +125,7 @@ function AccountMenu(props: AccountPanelProps): ReactElement {
         </MenuItem>
         <Divider sx={{ my: 0.5 }} />
         <AccountTheme />
+        <AccountRobot />
         <Divider sx={{ my: 0.5 }} />
         {sourceUrl ? (
           <MenuItem

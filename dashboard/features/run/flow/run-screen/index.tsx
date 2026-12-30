@@ -11,6 +11,7 @@ import { usePageBacklog } from '../../use-page-backlog';
 import { useRunFlow } from '../../use-run-flow';
 import { expandReviewPhases } from '../../status/phases';
 import { FlowBoard } from '../board';
+import { RobotStrip } from '../strip';
 import { GitAuthBanner } from '../git-auth-banner';
 import { LimitBanner } from '../limit-banner';
 import { RunDialogs } from './run-dialogs';
@@ -94,6 +95,7 @@ export function RunScreen({ runKey, brief }: { runKey: string; brief?: (flow: Fl
         checkCommands={flow.checkCommands}
         stateReason={flow.stateReason ?? null}
       />
+      <RobotStrip flow={flow} />
       <StepPanel
         key={flow.key}
         flow={flow}

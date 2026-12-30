@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,6 +43,7 @@ async function openMenu(): Promise<ReturnType<typeof userEvent.setup>> {
 }
 
 beforeEach(() => {
+  window.localStorage.clear();
   vi.mocked(getSession).mockReset();
   vi.mocked(logout).mockReset().mockResolvedValue({ ok: true });
   assign.mockReset();
@@ -347,6 +348,49 @@ describe('Account', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveFocus();
     await user.keyboard('{ArrowUp}');
     expect(screen.getByRole('menuitemradio', { name: 'System' })).toHaveFocus();
+  });
+
+  it('the Robot row is checked by default, a click unchecks it and a second click checks it again', async () => {
+    vi.mocked(getSession).mockResolvedValue(signedIn);
+
+    renderAccount();
+    const user = await openMenu();
+    const robot = screen.getByRole('menuitemcheckbox', { name: 'Robot' });
+    expect(robot).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(robot);
+    expect(robot).toHaveAttribute('aria-checked', 'false');
+    await user.click(robot);
+    expect(robot).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menu', { name: 'Account' })).toBeInTheDocument();
+  });
+
+  it('the Robot choice is still there after the menu mounts again', async () => {
+    vi.mocked(getSession).mockResolvedValue(signedIn);
+
+    renderAccount();
+    const user = await openMenu();
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Robot' }));
+    await user.keyboard('{Escape}');
+    cleanup();
+
+    renderAccount();
+    await openMenu();
+
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Robot' })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('ArrowDown from the last theme part reaches the Robot row and then the next row', async () => {
+    vi.mocked(getSession).mockResolvedValue(signedIn);
+
+    renderAccount();
+    const user = await openMenu();
+
+    screen.getByRole('menuitemradio', { name: 'Dark' }).focus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Robot' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Documentation' })).toHaveFocus();
   });
 
   it('Home and End go to the first and last item and the arrows wrap', async () => {

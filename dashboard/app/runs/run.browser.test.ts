@@ -489,3 +489,40 @@ for (const size of SIZES) {
     });
   }
 }
+
+for (const size of SIZES) {
+  test(`the run page draws the robot strip under its board and above the step panel, reading Sisyphusing, on a ${size.name}`, async ({
+    page,
+  }) => {
+    await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
+    await settledPage(page);
+    const strip = page.getByTestId('robot-strip');
+    await expect(strip).toContainText('Sisyphusing');
+    const board = await page.getByTestId('board-card').boundingBox();
+    const box = await strip.boundingBox();
+    const tabs = await page.getByRole('tablist', { name: 'Step panel' }).boundingBox();
+    expect(board).not.toBeNull();
+    expect(box).not.toBeNull();
+    expect(tabs).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(board!.y + board!.height);
+    expect(tabs!.y).toBeGreaterThanOrEqual(box!.y + box!.height);
+    await expectNothingCut(page, size);
+  });
+}
+
+test('the run page keeps the robot strip words whole in a window of 900 px, beside the run column', async ({ page }) => {
+  await gotoAtSize(page, '/runs/run-working', { width: 900, height: 900 });
+  await settledPage(page);
+  await expect(page.getByTestId('robot-strip')).toContainText('Sisyphusing');
+  // A line that is wider than the card is cut by the card, so a line's text must end inside the card's edge.
+  const cut = await page.getByTestId('robot-strip').evaluate((strip) => {
+    const edge = strip.getBoundingClientRect().right;
+    return [...strip.querySelectorAll('p')].some((line) => {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      return range.getBoundingClientRect().right > edge;
+    });
+  });
+  expect(cut).toBe(false);
+  await expectNothingCut(page, { name: 'narrow desktop', width: 900, height: 900 });
+});
