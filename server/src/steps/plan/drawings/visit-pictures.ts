@@ -6,6 +6,7 @@ import type { ApprovedLook } from '../../shared/screens/approved-looks';
 import type { ScreenCapture } from '../../shared/screens/screen-capture';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { imagesDir } from '../../../history/files/run-paths';
+import type { ResearchResult } from '../../../agent-result/definitions/plan/research';
 import type { PlanLaunch, PlanReads, PlanVisit } from '../visit-state';
 import { askApproval } from './approval';
 import { captureBaseline } from './baseline';
@@ -39,12 +40,15 @@ export function drawingRender(
 /**
  * The pages the visit draws, and the page as it is now that each drawing starts from. The pages are the checked pages
  * minus those with an approved look (`looks`, of the run and of the epics above); a capture of the baseline runs only
- * when there are pages.
+ * when there are pages. `named` are the answers the brief names as right; the drawing does not use them yet.
  */
 export async function drawingOf(
   deps: DrawingDeps,
   ctx: ModelStepContext,
-  visit: Pick<PlanVisit, 'environment' | 'mounts' | 'round' | 'checkPages'> & { looks: ApprovedLook[] },
+  visit: Pick<PlanVisit, 'environment' | 'mounts' | 'round' | 'checkPages'> & {
+    looks: ApprovedLook[];
+    named?: ResearchResult['checkAnswers'];
+  },
 ): Promise<PlanVisit['drawing']> {
   const pages = pagesToDraw(visit.checkPages, visit.looks);
   const render = drawingRender(deps, ctx, visit);

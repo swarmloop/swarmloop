@@ -46,6 +46,8 @@ A subtask of a split run may need a sibling task before it can go on: something 
 
 When the prompt lists the project's screens, `checkPages` records the pages the run checks: only the pages the brief explicitly asks to check, by their names as the prompt lists them. A brief that asks for no UI check gives `[]`, or leave the field out. Never add a page because the files it changes seem to belong to it. A page the brief names that the project's screens lack is a question in `questions`: do not guess which page is meant.
 
+`checkAnswers` records only the refused or empty answers the brief names as right: each with its `page`, its `method`, its `path` (with its query) and its `status`, or `empty` for an empty answer. Record one only when the brief names it; never infer one from the code or from `.swarmloop.json`.
+
 `summary` also says what is still open when `questions` is not empty.
 
 `questions` lists a decision the requirement leaves open only when two choices would build different things, and neither the requirement nor the tree decides it. A detail a later step can settle from the requirement or from ordinary practice is not a question.

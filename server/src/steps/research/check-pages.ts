@@ -1,10 +1,8 @@
-import type { SandboxMount } from '../../core/files/sandbox-mount';
-import { repositoryScreens } from '../../environment/screens/repository-screens';
+import type { CheckAnswer } from '../../agent-result/definitions/plan/research';
 
-/** The names of the pages of every mounted repository's committed screens, once each; none for a project without screens. */
-export async function pageNamesOf(mounts: SandboxMount[]): Promise<string[]> {
-  const found = await Promise.all(mounts.map(async (mount) => (await repositoryScreens(mount.hostPath))?.pages ?? []));
-  return [...new Set(found.flat())];
+/** The error for a name the project's screens lack: a question for a person, never a guess. */
+function unknownPageError(name: string, known: string[]): string {
+  return `${name} is not a page in screens.pages (pages: ${known.join(', ')}). Do not guess: ask a person in questions which page is meant.`;
 }
 
 /**
@@ -19,9 +17,7 @@ export function checkPageErrors(
 ): string[] {
   return (answered ?? []).flatMap((name) => {
     if (!known.includes(name)) {
-      return [
-        `${name} is not a page in screens.pages (pages: ${known.join(', ')}). Do not guess: ask a person in questions which page is meant.`,
-      ];
+      return [unknownPageError(name, known)];
     }
     if (parentPages && !parentPages.includes(name)) {
       return [
@@ -30,4 +26,31 @@ export function checkPageErrors(
     }
     return [];
   });
+}
+
+/**
+ * What is wrong with the answers the brief names as right: a page the project's screens lack is refused as in
+ * `checkPageErrors`. A subtask (its parent's answers given, `[]` when the parent stored none) may not name an answer
+ * the run that started it does not name, with the same page, method, path and status.
+ */
+export function checkAnswerErrors(
+  answered: CheckAnswer[] | undefined,
+  known: string[],
+  parentAnswers: CheckAnswer[] | null,
+): string[] {
+  return (answered ?? []).flatMap((answer) => {
+    if (!known.includes(answer.page)) {
+      return [unknownPageError(answer.page, known)];
+    }
+    if (parentAnswers && !parentAnswers.some((parent) => sameAnswer(parent, answer))) {
+      return [
+        `${answer.method} ${answer.path} on ${answer.page} (${answer.status}) is not an answer the run that started this task records; an answer beyond those of that run is a question for it.`,
+      ];
+    }
+    return [];
+  });
+}
+
+function sameAnswer(a: CheckAnswer, b: CheckAnswer): boolean {
+  return a.page === b.page && a.method === b.method && a.path === b.path && a.status === b.status;
 }

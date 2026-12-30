@@ -201,6 +201,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       round,
       checkPages,
       looks,
+      named: reads.researched?.checkAnswers,
     });
     const asked = planFor({ split: limits.maySplit, subtask, screens: Boolean(environment) });
     return {
