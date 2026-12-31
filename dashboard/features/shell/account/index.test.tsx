@@ -469,6 +469,19 @@ describe('Account at 1280 px', () => {
     expect(screen.getByRole('link', { name: /1\.2\.3/ })).toBeInTheDocument();
   });
 
+  it('opens over its row, at the left edge of the row and as wide as the row', async () => {
+    vi.mocked(getSession).mockResolvedValue(signedIn);
+
+    renderAccount();
+    const trigger = await screen.findByRole('button', { name: /octocat/ });
+    Object.defineProperty(trigger, 'offsetWidth', { value: 360 });
+    await userEvent.setup({ delay: null }).click(trigger);
+
+    await vi.waitFor(() =>
+      expect(document.querySelector('.MuiPopover-paper')).toHaveStyle({ left: '0px', width: '360px' }),
+    );
+  });
+
   it('keeps the compact items and leaves the popover open on Documentation', async () => {
     vi.mocked(getSession).mockResolvedValue(signedIn);
 

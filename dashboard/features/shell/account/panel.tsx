@@ -186,6 +186,7 @@ export function AccountPanel(props: AccountPanelProps): ReactElement {
       onClose={onClose}
       anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
       transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+      marginThreshold={0}
       slots={{ transition: Fade }}
       slotProps={{
         transition: { timeout: reduced ? 0 : 120 },
