@@ -52,6 +52,7 @@
       "repositories": 1
     },
     "milestones": [],
+    "paused": false,
     "sinceMergeMs": 50400000,
     "state": {
       "kind": "blocked",
@@ -296,6 +297,7 @@
             "title": "Milestone 2"
           }
         ],
+        "paused": false,
         "sinceMergeMs": 50400000,
         "state": {
           "kind": "blocked",

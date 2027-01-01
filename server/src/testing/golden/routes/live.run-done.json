@@ -1847,6 +1847,7 @@
                     "title": "Milestone 2"
                   }
                 ],
+                "paused": true,
                 "sinceMergeMs": 0,
                 "state": {
                   "kind": "blocked",
@@ -1949,6 +1950,7 @@
                   "repositories": 1
                 },
                 "milestones": [],
+                "paused": false,
                 "sinceMergeMs": 0,
                 "state": {
                   "kind": "blocked",
@@ -2265,6 +2267,7 @@
                     "title": "Milestone 2"
                   }
                 ],
+                "paused": true,
                 "sinceMergeMs": 0,
                 "state": {
                   "kind": "blocked",
@@ -2339,6 +2342,7 @@
                   "repositories": 1
                 },
                 "milestones": [],
+                "paused": false,
                 "sinceMergeMs": 0,
                 "state": {
                   "kind": "blocked",

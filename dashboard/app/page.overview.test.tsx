@@ -228,13 +228,37 @@ describe('Overview page', () => {
     expect(getBacklogSubtasks).toHaveBeenCalledWith('inshop-crm-legacy-rewrite', 'move-contact-history');
   });
 
-  it('draws the merge mode from the backlog view, with Pause for a signed-in person and Resume once paused', async () => {
-    vi.mocked(getBacklog).mockImplementation(async (name) => backlogView({ name, paused: true, mergeMode: 'ok' }));
+  it('draws the merge mode from the backlog view, with Pause for a signed-in person', async () => {
+    vi.mocked(getBacklog).mockImplementation(async (name) => backlogView({ name, mergeMode: 'ok' }));
     open('?in=inshop-crm-legacy-rewrite');
     const card = await screen.findByRole('region', { name: 'Milestone progress' });
     expect(card).toHaveTextContent('Waits for your OK');
-    expect(within(card).getByRole('heading', { name: 'Paused' })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+  });
+
+  it('reads a pause and a resume from the scope of one live change: the card, its button and the chip, with no reload', async () => {
+    open('?in=inshop-crm-legacy-rewrite');
+    const card = await screen.findByRole('region', { name: 'Milestone progress' });
+    await waitFor(() => expect(within(card).getByRole('button', { name: 'Pause' })).toBeInTheDocument());
+    const send = (paused: boolean): void => {
+      const next = answer();
+      next.scopes[0].paused = paused;
+      act(() => receive('overview', { range: 'week', part: { view: next } }));
+    };
+
+    send(true);
+    await waitFor(() => expect(within(card).getByRole('heading', { name: 'Paused' })).toBeInTheDocument());
     expect(within(card).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument();
+    expect(screen.getByText('Paused', { selector: '.MuiChip-label' })).toBeInTheDocument();
+    expect(screen.getByText(/^paused · about/)).toBeInTheDocument();
+    expect(screen.queryByText(/^done about /)).not.toBeInTheDocument();
+
+    send(false);
+    await waitFor(() => expect(within(card).getByRole('button', { name: 'Pause' })).toBeInTheDocument());
+    expect(within(card).getByRole('heading', { name: 'In progress' })).toBeInTheDocument();
+    expect(screen.getByText(/^running · about/)).toBeInTheDocument();
+    expect(getBacklog).toHaveBeenCalledTimes(1);
   });
 
   it('shows Start of a proposed milestone to the owner of the backlog only', async () => {

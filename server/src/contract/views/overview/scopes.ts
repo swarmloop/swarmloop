@@ -108,6 +108,8 @@ export interface OverviewWorking {
 /** The Overview for one backlog, or for All backlogs (`backlog: null`). */
 export interface OverviewScope {
   backlog: string | null;
+  /** Whether the backlog is paused; All backlogs never is. */
+  paused: boolean;
   /** The percent of the active milestone; null with none. */
   activePercent: number | null;
   activeMilestone: number | null;

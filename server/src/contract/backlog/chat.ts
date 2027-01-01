@@ -84,8 +84,8 @@ export interface PostBacklogMessageBody {
 
 /** What a write or a batch of run changes changed of one backlog's page: only the items it touched. */
 export interface BacklogItemsPart {
-  /** The backlog's repositories, merge mode and paused flag, when one of them changed. */
-  own?: Pick<BacklogView, 'repositories' | 'readOnly' | 'mergeMode' | 'paused'>;
+  /** The backlog's repositories, and merge mode, when one of them changed. */
+  own?: Pick<BacklogView, 'repositories' | 'readOnly' | 'mergeMode'>;
   /** The task rows that changed (by slug), the slugs that are gone and the slugs in the backlog's task order. */
   tasks: ListChanges<BacklogTaskView>;
   /** The milestones that changed (by number), with their money and time left, and the numbers in order. */

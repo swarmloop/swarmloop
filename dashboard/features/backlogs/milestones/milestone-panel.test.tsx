@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBacklogFigures } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogFiguresView } from '../../../test/fixtures/backlog-figures-fixtures';
+import { receive } from '../../../test/environment/fake-socket';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { LiveBridgeProvider, SidePanelProvider } from '../../shell';
 import { MilestonePanel } from './milestone-panel';
@@ -28,6 +29,31 @@ beforeEach(() => {
 });
 
 describe('MilestonePanel', () => {
+  it('reads a pause and a resume from one live change of the scope, with no reload', async () => {
+    renderPanel();
+    await screen.findAllByRole('link');
+    const tz = new Date().getTimezoneOffset();
+    const active = () => screen.getByRole('img', { name: /^(In progress|Paused)$/ });
+    expect(active()).toHaveAttribute('aria-label', 'In progress');
+    const send = (paused: boolean): void => {
+      const [first] = backlogFiguresView().backlogs;
+      act(() =>
+        receive('figures', {
+          tz,
+          part: { changed: { backlogs: [{ ...first, scope: { ...first.scope, paused } }] }, removed: [] },
+        }),
+      );
+    };
+
+    send(true);
+    await waitFor(() => expect(active()).toHaveAttribute('aria-label', 'Paused'));
+    expect(screen.queryByRole('img', { name: 'Working' })).not.toBeInTheDocument();
+
+    send(false);
+    await waitFor(() => expect(active()).toHaveAttribute('aria-label', 'In progress'));
+    expect(getBacklogFigures).toHaveBeenCalledTimes(1);
+  });
+
   it('lists the milestones of the selected backlog only, newest first, with their count', async () => {
     renderPanel();
 

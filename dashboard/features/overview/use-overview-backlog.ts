@@ -3,7 +3,7 @@ import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { useBacklog } from '../backlogs';
 
 interface OverviewBacklog {
-  /** The backlog's view, for its merge mode and whether it is paused; null while it loads. */
+  /** The backlog's view, for its merge mode; null while it loads. */
   view: BacklogView | null;
   /** Whether the signed-in person owns the backlog. */
   owner: boolean;

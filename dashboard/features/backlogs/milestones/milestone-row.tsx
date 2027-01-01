@@ -5,8 +5,10 @@ import type { OverviewMilestonePick } from '@contract/api';
 import { backlogPath } from '../../../lib/endpoints/backlog-path';
 import { ListRow } from '../../../components/ui/panel/list-row';
 import type { Segment } from '../../../components/ui/progress/segments';
+import { milestoneStatus } from '../../../components/ui/milestone/status';
 import { RunStateIcon } from '../../../components/ui/status/state-icon';
-import { activeWords, mergedOfTotal, milestoneState, milestoneTitle } from './milestone-words';
+import { useCountedTime } from '../../../lib/format/counted-time';
+import { activeWords, mergedOfTotal, milestoneTitle } from './milestone-words';
 
 function activeBar(pick: OverviewMilestonePick): { segments: Segment[]; label: string } {
   const { merged, running, waiting } = pick.block.tasks;
@@ -20,41 +22,47 @@ function activeBar(pick: OverviewMilestonePick): { segments: Segment[]; label: s
   };
 }
 
-function Caption({ pick }: { pick: OverviewMilestonePick }): ReactElement {
-  if (pick.status === 'active') {
-    const { money, left } = activeWords(pick);
-    return (
-      <>
-        <Box component="span" sx={{ color: 'secondary.main', fontFamily: 'var(--font-mono)' }}>
-          {money}
-        </Box>
-        {` · ${left}`}
-      </>
-    );
-  }
-  return <>{pick.status === 'accepted' ? 'done' : 'not started'}</>;
+/** The money and the counted time left of the active milestone; only this caption runs the page clock. */
+function ActiveCaption({ pick, paused }: { pick: OverviewMilestonePick; paused: boolean }): ReactElement {
+  const { money, left } = activeWords(pick, useCountedTime(pick.block.time, paused));
+  return (
+    <>
+      <Box component="span" sx={{ color: 'secondary.main', fontFamily: 'var(--font-mono)' }}>
+        {money}
+      </Box>
+      {` · ${left}`}
+    </>
+  );
 }
 
-/** One milestone of the panel: its status icon, `M<n> · <title>`, merged of total, and for the active one its money, time left and bar. */
+function Caption({ pick, paused }: { pick: OverviewMilestonePick; paused: boolean }): ReactElement {
+  if (pick.status === 'active') return <ActiveCaption pick={pick} paused={paused} />;
+  return <>{milestoneStatus(paused, pick.block, pick.status).word.toLowerCase()}</>;
+}
+
+/** One milestone of the panel: its status icon, `M<n> · <title>`, merged of total, and for the active one its money, time left and bar; any other shows its status word. */
 export function MilestoneRow({
   pick,
   backlog,
+  paused,
   selected,
   onPick,
 }: {
   pick: OverviewMilestonePick;
   /** The backlog the milestone is in: the row opens its page on this milestone. */
   backlog: string;
+  /** Whether the backlog is paused, as its scope says. */
+  paused: boolean;
   selected: boolean;
   /** A plain click: the panel writes the milestone word, so every other word of the page stays. */
   onPick: () => void;
 }): ReactElement {
   return (
     <ListRow
-      icon={<RunStateIcon view={milestoneState(pick.status)} size={20} />}
+      icon={<RunStateIcon view={milestoneStatus(paused, pick.block, pick.status)} size={20} />}
       title={milestoneTitle(pick)}
       figure={mergedOfTotal(pick)}
-      caption={<Caption pick={pick} />}
+      caption={<Caption pick={pick} paused={paused} />}
       bar={pick.status === 'active' ? activeBar(pick) : undefined}
       selected={selected}
       href={`${backlogPath(backlog)}?milestone=${pick.number}` as Route}

@@ -90,6 +90,7 @@ describe('OverviewFigures', () => {
       costOf: (id: number) =>
         id === 7 ? { usd: 2.425, tasksUsd: 2.125, plannerUsd: 0.3 } : { usd: 0, tasksUsd: 0, plannerUsd: 0 },
       repositoriesOf: () => 2,
+      pausedOf: () => false,
     };
 
     /** A task row for the epic and one for the other run, both in milestone 7. */

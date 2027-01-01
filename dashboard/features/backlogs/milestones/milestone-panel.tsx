@@ -27,6 +27,7 @@ export function MilestonePanel({ onPick }: { onPick?: () => void }): ReactElemen
             key={item.number}
             pick={item}
             backlog={entry?.backlog ?? ''}
+            paused={entry?.scope.paused ?? false}
             selected={pick?.number === item.number}
             onPick={() => {
               go({ path: backlogPath(entry?.backlog ?? ''), words: { milestone: String(item.number) } });

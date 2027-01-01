@@ -145,6 +145,7 @@ const WORKING: OverviewWorking[] = [
 function scope(overrides: Partial<OverviewScope>): OverviewScope {
   return {
     backlog: null,
+    paused: false,
     activePercent: null,
     activeMilestone: null,
     state: { kind: 'moving' },

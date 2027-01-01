@@ -13,6 +13,7 @@ import { OverviewService, workingKeysOf } from '../overview/overview.service';
 import { figureKeysOf, mergeChanged } from '../overview/shown-changes';
 import { BacklogFacts, type BacklogFactsRead, type HeldBacklogFacts } from '../overview/scopes/backlog-facts';
 import { allBacklogsOf } from '../overview/scopes/scopes';
+import { pausedOf } from '../overview/figures/scope-blocks';
 import { milestoneCost } from '../../pipeline/backlog/milestone-cost';
 import { groupOf } from './backlog-groups';
 
@@ -155,6 +156,7 @@ function proposedReads(facts: BacklogFactsRead) {
     etaOf: () => null,
     costOf: (id: number) => facts.costs.get(id) ?? milestoneCost(undefined),
     repositoriesOf: (name: string) => repositories.get(name) ?? 0,
+    pausedOf: pausedOf(facts),
   };
 }
 

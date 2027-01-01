@@ -81,7 +81,7 @@ describe('applyItems', () => {
 
   it('gives the reloaded view for a changed milestone, the requirements, the backlog fields and a decision', () => {
     const items = itemsPart({
-      own: { repositories: ['shop', 'api'], readOnly: [], mergeMode: 'ok', paused: true },
+      own: { repositories: ['shop', 'api'], readOnly: [], mergeMode: 'ok' },
       tasks: rowChanges([], bySlug, { order: ['one', 'two', 'three'] }),
       milestones: rowChanges([milestone({ number: 4, title: 'Shipping', status: 'active', etaMs: 5 })], byNumber, {
         order: ['3', '4'],
@@ -95,7 +95,6 @@ describe('applyItems', () => {
       ...before.view,
       repositories: ['shop', 'api'],
       mergeMode: 'ok',
-      paused: true,
       milestones: [milestone(), milestone({ number: 4, title: 'Shipping', status: 'active', etaMs: 5 })],
       requirements: [],
       lastDecisionId: 2,

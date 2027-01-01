@@ -226,7 +226,6 @@ export class BacklogQueries {
       repositories: backlog.repositories,
       readOnly: backlog.readOnly,
       mergeMode: backlog.mergeMode,
-      paused: backlog.paused,
       milestones: milestones.map((milestone) => milestoneViewOf(milestone, sources, { tasks, figures, costs })),
       requirements,
       tasks: tasks.map((task) => taskViewOf(task, sources)),

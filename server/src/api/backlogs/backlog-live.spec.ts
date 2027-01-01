@@ -143,7 +143,6 @@ describe('BacklogLive', () => {
         repositories: ['web', 'server'],
         readOnly: [],
         mergeMode: 'green',
-        paused: true,
       });
       expect(event.summaries?.changed[0].paused).toBe(true);
       expect(event.items).toMatchObject({ tasks: { changed: [] }, milestones: { changed: [] } });

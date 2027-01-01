@@ -43,6 +43,7 @@ interface ScopeInput {
 /** One scope's own part of the input: its milestones, repositories, rows and runs. */
 interface ScopeParts {
   backlog: string | null;
+  paused: boolean;
   backlogIds: number[];
   picks: OverviewMilestonePick[];
   repositories: BacklogRepositoryName[];
@@ -63,6 +64,7 @@ function scopeOf(parts: ScopeParts, input: ScopeInput, active: OverviewMilestone
   const lastMergeAt = lastMergeOf(parts.backlogIds, facts);
   return {
     backlog: parts.backlog,
+    paused: parts.paused,
     activePercent: active?.block.tasks.percent ?? null,
     activeMilestone: active?.number ?? null,
     state: stateOf({ rows: parts.rows.filter(inMilestone), runs: parts.runs, readiness: facts.readiness }),
@@ -135,6 +137,7 @@ export function allBacklogsOf(scopes: OverviewScope[], input: AllBacklogsInput):
   const items = scopes.flatMap((scope) => (scope.items === null ? [] : [scope.items]));
   return {
     backlog: null,
+    paused: false,
     activePercent: null,
     activeMilestone: null,
     state: allStateOf(scopes, input),
@@ -171,6 +174,7 @@ export function scopesOf(input: ScopeInput): OverviewScope[] {
     const own = picks.get(backlog.id as number) ?? [];
     const parts: ScopeParts = {
       backlog: backlog.name,
+      paused: backlog.paused,
       backlogIds: [backlog.id as number],
       picks: own,
       repositories: repositoriesOf(backlog),

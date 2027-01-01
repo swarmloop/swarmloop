@@ -78,7 +78,6 @@ export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
     repositories: ['shop'],
     readOnly: [],
     mergeMode: 'green',
-    paused: false,
     milestones: [milestone()],
     requirements,
     tasks,
@@ -89,14 +88,14 @@ export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
   };
 }
 
-/** The summary the list answers for a backlog. */
+/** The summary the list answers for a backlog; the sample backlog is not paused. */
 export function summaryOf(view: BacklogView): BacklogSummary {
-  const { name, repositories, mergeMode, paused } = view;
+  const { name, repositories, mergeMode } = view;
   return {
     name,
     repositories,
     mergeMode,
-    paused,
+    paused: false,
     milestones: view.milestones.map(({ number, title, status }) => ({ number, title, status })),
     changedAt: '2026-01-01T10:00:00.000Z',
     lastMessageAt: null,

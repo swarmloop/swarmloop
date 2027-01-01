@@ -8,13 +8,15 @@ import type { OverviewBlock, OverviewMilestonePick } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { milestoneWork } from '@contract/steps/milestone-work';
-import { milestoneStatusWords } from '../../../components/ui/milestone/status';
+import { milestoneStatus } from '../../../components/ui/milestone/status';
 import { acceptMilestone, pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
 import { ConfirmDialog } from '../../shell';
 import { MilestoneDelete } from './milestone-delete';
 
 interface MilestoneActionsProps {
   view: BacklogView;
+  /** Whether the backlog is paused, as its scope says. */
+  paused: boolean;
   /** The figures the progress card shows: Pause is offered only while its status line says In progress. */
   block: OverviewBlock;
   /** The picked milestone; null is All milestones, which has no Start and no Accept. */
@@ -31,6 +33,7 @@ interface MilestoneActionsProps {
 /** Pause or Resume for a signed-in person, Start for the owner of a proposed milestone, Delete for a proposed or a queued one, Accept for an active one. */
 export function MilestoneActions({
   view,
+  paused,
   block,
   pick,
   owner,
@@ -54,7 +57,7 @@ export function MilestoneActions({
 
   const toggle = (): ReactElement | null => {
     if (login === null) return null;
-    if (view.paused) {
+    if (paused) {
       return (
         <Button
           size="small"
@@ -68,7 +71,7 @@ export function MilestoneActions({
         </Button>
       );
     }
-    if (milestoneStatusWords(view.paused, block) !== 'In progress') return null;
+    if (milestoneStatus(paused, block, pick?.status).word !== 'In progress') return null;
     return (
       <Button
         size="small"
@@ -87,7 +90,7 @@ export function MilestoneActions({
   return (
     <>
       {toggle()}
-      {owner && !view.paused && pick?.status === 'proposed' ? (
+      {owner && !paused && pick?.status === 'proposed' ? (
         <Button
           size="small"
           variant="contained"

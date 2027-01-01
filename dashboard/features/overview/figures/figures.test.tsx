@@ -21,7 +21,7 @@ describe('TimeBlock', () => {
   afterEach(() => vi.useRealTimers());
 
   it('shows an open milestone: elapsed, left, the bar and the end', () => {
-    const { container } = render(<TimeBlock time={open.time} />);
+    const { container } = render(<TimeBlock time={open.time} paused={false} />);
     expect(screen.getByRole('heading', { name: 'Time' })).toBeInTheDocument();
     expect(screen.getByText('120 h 00 min')).toBeInTheDocument();
     expect(container).toHaveTextContent('running · about 120 h left');
@@ -31,8 +31,21 @@ describe('TimeBlock', () => {
     expect(screen.getByRole('img', { name: 'Time: 50% of the time used, the rest left' })).toBeInTheDocument();
   });
 
+  it('says paused in a paused backlog, keeps the time left as sent while the elapsed time counts on, and names no end', () => {
+    const { container } = render(<TimeBlock time={open.time} paused />);
+    expect(container).toHaveTextContent('paused · about 120 h left');
+    expect(screen.queryByText(/^done about /)).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(12 * HOUR);
+    });
+
+    expect(screen.getByText('132 h 00 min')).toBeInTheDocument();
+    expect(container).toHaveTextContent('paused · about 120 h left');
+  });
+
   it('counts elapsed, time left and the percent on with the page clock, from the sent times', () => {
-    const { container } = render(<TimeBlock time={open.time} />);
+    const { container } = render(<TimeBlock time={open.time} paused={false} />);
     expect(screen.getByText('120 h 00 min')).toBeInTheDocument();
     expect(container).toHaveTextContent('running · about 120 h left');
     expect(screen.getByText('50% of the time')).toBeInTheDocument();
@@ -54,7 +67,7 @@ describe('TimeBlock', () => {
   });
 
   it('stops counting a finished milestone: its elapsed time is its start to its end', () => {
-    render(<TimeBlock time={done.time} />);
+    render(<TimeBlock time={done.time} paused={false} />);
     act(() => {
       vi.advanceTimersByTime(10 * MINUTE);
     });
@@ -74,7 +87,7 @@ describe('TimeBlock', () => {
       percentOfTime: 70,
       noEstimate: null,
     };
-    const { container } = render(<TimeBlock time={time} />);
+    const { container } = render(<TimeBlock time={time} paused={false} />);
     expect(screen.getByText('24 h 07 min')).toBeInTheDocument();
     expect(container).toHaveTextContent('running · about 10 h left');
     expect(screen.getByText('started Mon 20:03')).toBeInTheDocument();
@@ -83,7 +96,7 @@ describe('TimeBlock', () => {
   });
 
   it('shows a finished milestone as done, with its final end', () => {
-    render(<TimeBlock time={done.time} />);
+    render(<TimeBlock time={done.time} paused={false} />);
     expect(screen.getByText('done')).toBeInTheDocument();
     expect(screen.getByText('100% of the time')).toBeInTheDocument();
     expect(screen.getByText(`done ${weekdayTime(done.time.endAt ?? '')}`)).toBeInTheDocument();
@@ -97,7 +110,7 @@ describe('TimeBlock', () => {
       percentOfTime: null,
       noEstimate: 'no estimate while a task waits for you',
     };
-    render(<TimeBlock time={time} />);
+    render(<TimeBlock time={time} paused={false} />);
     expect(screen.getByText('running · no estimate while a task waits for you')).toBeInTheDocument();
     expect(screen.queryByText(/done about/)).not.toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
@@ -111,7 +124,7 @@ describe('TimeBlock', () => {
       percentOfTime: null,
       noEstimate: 'takes longer than usual',
     };
-    const { container } = render(<TimeBlock time={time} />);
+    const { container } = render(<TimeBlock time={time} paused={false} />);
     expect(screen.getByText('running · takes longer than usual')).toBeInTheDocument();
     expect(container).not.toHaveTextContent('left');
     expect(screen.queryByText(/done about/)).not.toBeInTheDocument();
@@ -119,13 +132,13 @@ describe('TimeBlock', () => {
 
   it('only formats a left time of under a minute, with no minimum of its own', () => {
     const { container } = render(
-      <TimeBlock time={{ ...open.time, endAt: new Date(Date.now() + 30_000).toISOString() }} />,
+      <TimeBlock time={{ ...open.time, endAt: new Date(Date.now() + 30_000).toISOString() }} paused={false} />,
     );
     expect(container).toHaveTextContent('running · about under 1 min left');
   });
 
   it('says a milestone has not started and draws no bar', () => {
-    render(<TimeBlock time={queued.time} />);
+    render(<TimeBlock time={queued.time} paused={false} />);
     expect(screen.getByText('Not started yet')).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });

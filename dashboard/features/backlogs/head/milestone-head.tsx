@@ -53,11 +53,13 @@ export function MilestoneHead({
         <MilestoneProgress
           block={block}
           mergeMode={view.mergeMode}
-          paused={view.paused}
+          status={pick?.status}
+          paused={scope.paused}
           aside={<NewestReport view={view} />}
           actions={
             <MilestoneActions
               view={view}
+              paused={scope.paused}
               block={block}
               pick={pick}
               owner={owner}

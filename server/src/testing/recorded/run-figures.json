@@ -49,6 +49,7 @@
           "repositories": 0
         },
         "milestones": [],
+        "paused": false,
         "sinceMergeMs": null,
         "working": {
           "count": 1,

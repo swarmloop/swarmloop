@@ -54,7 +54,7 @@ describe('useOverviewBacklog', () => {
     expect(result.current.owner).toBe(false);
   });
 
-  it('takes merge mode and paused from a socket part with no second read', async () => {
+  it('takes repositories and merge mode from a socket part with no second read', async () => {
     const { result } = renderHook(() => useOverviewBacklog('swarmloop', 3), { wrapper });
     await settle();
 
@@ -62,13 +62,13 @@ describe('useOverviewBacklog', () => {
       receive('backlog', {
         backlog: 'swarmloop',
         message: null,
-        items: itemsPart({ own: { repositories: ['shop'], readOnly: [], mergeMode: 'ok', paused: true } }),
+        items: itemsPart({ own: { repositories: ['shop'], readOnly: [], mergeMode: 'ok' } }),
       }),
     );
     await settle();
 
     expect(result.current.view?.mergeMode).toBe('ok');
-    expect(result.current.view?.paused).toBe(true);
+    expect(result.current.view?.repositories).toEqual(['shop']);
     expect(getBacklog).toHaveBeenCalledTimes(1);
   });
 
