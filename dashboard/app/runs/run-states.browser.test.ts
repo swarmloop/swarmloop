@@ -23,6 +23,7 @@ for (const size of SIZES) {
     for (const state of STATES) {
       test(`the run page draws ${state.name} on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
         await page.emulateMedia({ colorScheme: scheme });
+        await state.prepare?.(page);
         await gotoAtSize(page, state.url, { width: size.width, height: size.height });
         await settledPage(page);
         await expect(state.ready(page), `${state.name} reads its data`).toBeVisible();

@@ -1,8 +1,12 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { NEEDS_ANSWERS, REASON } from '@contract/reasons/reason-words';
 import { flowView } from '../../../../test/fixtures/fixtures';
-import { WaitCard } from './wait-card';
+import { useConversation } from '../../conversation/use-conversation';
+import { WaitCard, WaitedCard } from './wait-card';
+
+vi.mock('../../conversation/use-conversation', () => ({ useConversation: vi.fn() }));
 
 const waiting = (code: string, on: 'person' | 'planner' | 'outside', sentence: string) =>
   flowView({ state: 'waiting', stateReason: { code, message: sentence, on }, sentence });
@@ -58,5 +62,80 @@ describe('WaitCard', () => {
     const { container } = render(<WaitCard flow={flowView()} />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+const question = (key: string, text: string): PlanChatEntry => ({
+  key,
+  role: 'planner',
+  from: 'implement',
+  kind: 'question',
+  text,
+  at: '2026-01-01T10:00:00.000Z',
+  state: 'taken',
+});
+
+function conversation(entries: PlanChatEntry[]): void {
+  vi.mocked(useConversation).mockReturnValue({
+    view: { composer: 'plan', replying: false, entries, revisions: [], questions: [] },
+    error: null,
+    loading: false,
+    retry: vi.fn(),
+  });
+}
+
+describe('WaitedCard', () => {
+  beforeEach(() => vi.mocked(useConversation).mockReset());
+
+  it('shows the questions an implement visit asked, a conflict ask included, and no other visit`s', () => {
+    conversation([
+      question('ask-implement-attempt-5', 'Which endpoint?'),
+      question('ask-implement-conflict-attempt-5', 'Which side wins?'),
+      question('ask-implement-attempt-4', 'An earlier visit asked this.'),
+    ]);
+    render(<WaitedCard runKey="run-1" step="implement" attemptId="attempt-5" />);
+
+    expect(screen.getByText('Waited for the planner')).toBeInTheDocument();
+    expect(screen.getByText('Which endpoint?')).toBeInTheDocument();
+    expect(screen.getByText('Which side wins?')).toBeInTheDocument();
+    expect(screen.queryByText('An earlier visit asked this.')).toBeNull();
+    expect(screen.queryByText(/since/)).toBeNull();
+    expect(screen.queryByText(/goes on by itself|needs you/)).toBeNull();
+  });
+
+  it('shows one question for each reviewer that asked on the code review visit', () => {
+    conversation([
+      question('ask-code-review-requirements-attempt-2', 'Is the field required?'),
+      question('ask-code-review-code-attempt-2', 'Is the retry meant?'),
+    ]);
+    render(<WaitedCard runKey="run-1" step="code-review" attemptId="attempt-2" />);
+
+    expect(screen.getByText('Is the field required?')).toBeInTheDocument();
+    expect(screen.getByText('Is the retry meant?')).toBeInTheDocument();
+  });
+
+  it('shows a reviewer visit only its own question', () => {
+    conversation([
+      question('ask-code-review-requirements-attempt-2', 'Is the field required?'),
+      question('ask-code-review-code-attempt-2', 'Is the retry meant?'),
+    ]);
+    render(<WaitedCard runKey="run-1" step="code-review-code" attemptId="attempt-2" />);
+
+    expect(screen.getByText('Is the retry meant?')).toBeInTheDocument();
+    expect(screen.queryByText('Is the field required?')).toBeNull();
+  });
+
+  it('draws nothing while the read is under way, when it failed and when no question matches', () => {
+    vi.mocked(useConversation).mockReturnValue({ view: null, error: null, loading: true, retry: vi.fn() });
+    const loading = render(<WaitedCard runKey="run-1" step="implement" attemptId="attempt-5" />);
+    expect(loading.container).toBeEmptyDOMElement();
+
+    vi.mocked(useConversation).mockReturnValue({ view: null, error: 'failed', loading: false, retry: vi.fn() });
+    const failed = render(<WaitedCard runKey="run-1" step="implement" attemptId="attempt-5" />);
+    expect(failed.container).toBeEmptyDOMElement();
+
+    conversation([question('ask-implement-attempt-4', 'Other visit.')]);
+    const none = render(<WaitedCard runKey="run-1" step="implement" attemptId="attempt-5" />);
+    expect(none.container).toBeEmptyDOMElement();
   });
 });

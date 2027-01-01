@@ -57,7 +57,7 @@ export function RunScreen({ runKey, brief }: { runKey: string; brief?: (flow: Fl
 
   const phases = expandReviewPhases(flow.phases);
   const chip = phases.flatMap((phase) => phase.steps).find((step) => step.name === selected);
-  const { runningElsewhere, choice } = replayFacts(flow, replay);
+  const { stopsRunning, choice } = replayFacts(flow, replay);
 
   return (
     <Box sx={{ minWidth: 0 }}>
@@ -126,7 +126,7 @@ export function RunScreen({ runKey, brief }: { runKey: string; brief?: (flow: Fl
         pending={pending}
         setPending={setPending}
         replay={replay}
-        runningElsewhere={runningElsewhere}
+        stopsRunning={stopsRunning}
         stopRun={stopRun}
         startReplay={startReplay}
       />

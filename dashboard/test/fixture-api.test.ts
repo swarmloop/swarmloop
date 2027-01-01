@@ -247,7 +247,7 @@ describe('the fixture API', () => {
     expect(flow).not.toHaveProperty('conversation');
     expect(flow.brief).toEqual({ planned: false });
     const conversation = (await answer('/runs/run-working/conversation')).body as ConversationView;
-    expect(conversation.entries.map((entry) => entry.role)).toEqual(['person', 'planner']);
+    expect(conversation.entries.map((entry) => entry.role)).toEqual(['person', 'planner', 'planner']);
     for (const name of STEPS) {
       const { status, body } = await answer(`/runs/run-working/steps/${name}`);
       expect(status).toBe(200);

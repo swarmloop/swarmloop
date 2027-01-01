@@ -1,4 +1,5 @@
 import type { FlowView, VisitView } from '../contract/api';
+import { stepState } from '../contract/states/step-state';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
@@ -267,17 +268,11 @@ export interface Shown {
 }
 
 /** The shown status of a visit in the panel, as the dashboard restates it (features/run/status/step-view.ts shownStatus). */
-function shownStatus(visit: VisitView, latest: boolean, runStatus: string | undefined, step: string): string {
-  const { status, decision, killReason } = visit;
+function shownStatus(visit: VisitView, latest: boolean, runStatus: string | undefined): string {
+  const { status, killReason } = visit;
   if (killReason === 'process died') return 'interrupted';
-  if (step.startsWith('code-review') && status !== 'running') {
-    if (decision === 'decision: ok') return 'done';
-    if (decision === 'decision: return') return 'returned';
-  }
-  if (step.startsWith('code-review-') && (status === 'waiting' || status === 'failed')) return status;
   const waited = status === 'waiting' && !(latest && runStatus === 'waiting');
-  if (waited) return ['checks', 'code-review', 'pipeline'].includes(step) ? 'returned' : 'done';
-  return status;
+  return waited ? stepState('waited', null).word.toLowerCase() : status;
 }
 
 /** The run page as the dashboard reads it: the board from GET /runs/:key, each step's visits from GET /runs/:key/steps/:name. */
@@ -292,7 +287,7 @@ export async function readRun(flow: Flow, key: string): Promise<Shown> {
     const detail = await get<{ visits: VisitView[] }>(`/runs/${key}/steps/${name}`);
     const runStatus = name === view.currentStep ? view.status : undefined;
     visits[name] = detail.visits.map((visit, index) =>
-      visit.status === 'running' ? 'live' : shownStatus(visit, index === detail.visits.length - 1, runStatus, name),
+      visit.status === 'running' ? 'live' : shownStatus(visit, index === detail.visits.length - 1, runStatus),
     );
   }
   return { status: view.status, currentStep: view.currentStep, board, visits };

@@ -40,7 +40,13 @@ const stored = (value: 'ok' | 'return') => ({
 /** The reviewer step of a run in code review, whose stored events and call rows are `reads`; no file exists anywhere. */
 function reviewerSteps(
   reads: StoredSaid,
-  over: { running: boolean; stats?: StepStatEntity[]; documents?: object[]; rows?: Map<string, LatestRow> },
+  over: {
+    running: boolean;
+    stats?: StepStatEntity[];
+    documents?: object[];
+    rows?: Map<string, LatestRow>;
+    calls?: { stepStatId: number; attemptId: string }[];
+  },
 ) {
   const run = { id: 1, key: 'K-1', status: 'running', currentStep: 'code-review', activeAttempt: 'two' } as RunEntity;
   const steps = new ReviewerSteps({
@@ -49,7 +55,7 @@ function reviewerSteps(
     visits: {
       listStats: async () => over.stats ?? [],
       listSamples: async () => [],
-      exchangeLog: async () => ({ rows: [], withText: new Set() }),
+      exchangeLog: async () => ({ rows: (over.calls ?? []) as never, withText: new Set() }),
     } as never,
     calls: { rowsOfAttempt: async () => [], rowsOfVisit: async () => [] },
     events: reads.events,
@@ -64,7 +70,13 @@ function reviewerSteps(
 
 function stepOf(
   reads: StoredSaid,
-  over: { running: boolean; stats?: StepStatEntity[]; documents?: object[]; rows?: Map<string, LatestRow> },
+  over: {
+    running: boolean;
+    stats?: StepStatEntity[];
+    documents?: object[];
+    rows?: Map<string, LatestRow>;
+    calls?: { stepStatId: number; attemptId: string }[];
+  },
 ) {
   return reviewerSteps(reads, over).steps.step('K-1', NAME);
 }
@@ -132,6 +144,12 @@ describe('ReviewerSteps from stored events', () => {
     const reads = new StoredSaid().store(NAME, 'one', { said: ['abc', 'de'] });
     const view = await stepOf(reads, { running: false, stats });
     expect(view.visits).toMatchObject([{ attemptId: 'one', logBytes: 6 }]);
+  });
+
+  it("keeps the attempt of a reviewer's stored visit while a later round runs", async () => {
+    const stats = [{ id: 8, step: NAME, attemptId: null, status: 'waiting', attempt: 1 }] as StepStatEntity[];
+    const view = await stepOf(new StoredSaid(), { running: true, stats, calls: [{ stepStatId: 8, attemptId: 'one' }] });
+    expect(view.visits).toMatchObject([{ attemptId: 'one' }]);
   });
 
   it('builds the same visits from the rows it is given as the step reads', async () => {

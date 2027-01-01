@@ -148,14 +148,11 @@ export class ReviewerSteps {
   }
 
   /**
-   * The attempt a visit's agent ran in. A reviewer's own visit stores no attempt id: its latest visit is the active
-   * attempt while the review runs, else the attempt of the log rows linked to it.
+   * The attempt a visit's agent ran in. A reviewer's own visit stores no attempt id: it is the attempt of the log rows
+   * linked to the visit, else, for its latest visit while the review runs, the active attempt.
    */
   private attemptOf(stat: StepStatEntity, running: string | null, rows: readonly AgentCallRow[]): string | null {
-    if (stat.attemptId || running) {
-      return stat.attemptId ?? running;
-    }
-    return rows.find((row) => row.stepStatId === stat.id && row.attemptId)?.attemptId ?? null;
+    return stat.attemptId ?? rows.find((row) => row.stepStatId === stat.id && row.attemptId)?.attemptId ?? running;
   }
 
   /** What a reviewer's stored events said in each of these attempts, in one read. */

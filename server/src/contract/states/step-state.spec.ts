@@ -12,6 +12,7 @@ const STATUSES = [
   'skipped',
   'done',
   'again',
+  'waited',
   'odd',
 ];
 
@@ -47,6 +48,7 @@ describe('stepState', () => {
     expect(stepState('done', null)).toMatchObject({ tone: 'done', icon: 'done' });
     expect(stepState('skipped', null)).toMatchObject({ tone: 'neutral', icon: 'skipped' });
     expect(stepState('again', null)).toEqual({ word: 'Will run again', tone: 'neutral', icon: 'idle' });
+    expect(stepState('waited', null)).toMatchObject({ word: 'Waited', tone: 'neutral' });
     expect(stepState('odd', null).icon).toBe('idle');
   });
 });

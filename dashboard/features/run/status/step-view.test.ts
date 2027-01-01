@@ -8,6 +8,7 @@ import {
   tokenUsage,
   usage,
   visitChecks,
+  WAITED,
   windowLabel,
   withLog,
   withPush,
@@ -77,32 +78,31 @@ describe('reportAgrees', () => {
 });
 
 describe('shownStatus', () => {
-  it('maps review decisions and folds a waiting step that is not the live wait', () => {
-    assert.equal(shownStatus('running', true, 'failed', 'code-review', 'decision: ok'), 'running');
-    assert.equal(shownStatus('idle', true, 'failed', 'code-review', 'decision: ok'), 'done');
-    assert.equal(shownStatus('idle', true, 'failed', 'code-review', 'decision: return'), 'returned');
-    assert.equal(shownStatus('idle', true, undefined, 'code-review', null), 'idle');
-    assert.equal(shownStatus('waiting', true, 'failed', 'code-review-quality', 'decision: ok'), 'done');
-    assert.equal(shownStatus('waiting', true, undefined, 'code-review-quality', null), 'waiting');
-    assert.equal(shownStatus('failed', false, 'running', 'code-review-quality', null), 'failed');
-    assert.equal(shownStatus('waiting', true, 'waiting', 'implement', null), 'waiting');
-    assert.equal(shownStatus('waiting', false, 'waiting', 'implement', null), 'done');
-    assert.equal(shownStatus('waiting', true, 'failed', 'implement', null), 'done');
-    assert.equal(shownStatus('blocked', true, 'blocked', 'implement', null), 'blocked');
+  it('reads a finished waiting visit as waited at every step', () => {
+    for (const step of ['implement', 'checks', 'code-review', 'code-review-quality', 'pipeline']) {
+      assert.equal(shownStatus('waiting', false, 'running'), WAITED, step);
+      assert.equal(shownStatus('waiting', true, 'failed'), WAITED, step);
+    }
+    assert.equal(WAITED, 'waited');
   });
 
-  it('shows a loop visit that sent work back as returned, never done', () => {
-    assert.equal(shownStatus('waiting', true, undefined, 'checks', null), 'returned');
-    assert.equal(shownStatus('waiting', false, 'running', 'checks', null), 'returned');
-    assert.equal(shownStatus('waiting', false, 'waiting', 'pipeline', null), 'returned');
-    assert.equal(shownStatus('waiting', true, 'waiting', 'pipeline', null), 'waiting');
-    assert.equal(shownStatus('failed', true, 'failed', 'checks', null), 'failed');
+  it('reads the live wait of the current step as waiting', () => {
+    assert.equal(shownStatus('waiting', true, 'waiting'), 'waiting');
+    assert.equal(shownStatus('waiting', false, 'waiting'), WAITED);
+  });
+
+  it('shows the stored word for every other status, a returned visit as returned', () => {
+    assert.equal(shownStatus('returned', false, 'running'), 'returned');
+    assert.equal(shownStatus('returned', true, 'waiting'), 'returned');
+    assert.equal(shownStatus('done', true, 'failed'), 'done');
+    assert.equal(shownStatus('running', true, 'failed'), 'running');
+    assert.equal(shownStatus('blocked', true, 'blocked'), 'blocked');
+    assert.equal(shownStatus('failed', true, 'failed', null), 'failed');
   });
 
   it('shows a visit a server restart cut as interrupted, and another failed visit as failed', () => {
-    assert.equal(shownStatus('failed', true, 'waiting', 'checks', null, 'process died'), 'interrupted');
-    assert.equal(shownStatus('failed', true, 'failed', 'checks', null, null), 'failed');
-    assert.equal(shownStatus('failed', true, 'failed', 'checks', null, 'time limit'), 'failed');
+    assert.equal(shownStatus('failed', true, 'waiting', 'process died'), 'interrupted');
+    assert.equal(shownStatus('failed', true, 'failed', 'time limit'), 'failed');
   });
 });
 
@@ -381,9 +381,9 @@ describe('the visits of a step', () => {
 void describe('windowLabel', () => {
   void it('says a relaunched step that has run before will run again, and one that has not is not started', () => {
     const done = visit({ status: 'done' });
-    assert.equal(windowLabel('again', done, true, 'waiting', 'commit'), 'Will run again');
-    assert.equal(windowLabel('idle', done, true, 'waiting', 'commit'), 'Not started');
-    assert.equal(windowLabel('done', done, true, 'waiting', 'commit'), 'done');
+    assert.equal(windowLabel('again', done, true, 'waiting'), 'Will run again');
+    assert.equal(windowLabel('idle', done, true, 'waiting'), 'Not started');
+    assert.equal(windowLabel('done', done, true, 'waiting'), 'done');
   });
 });
 
