@@ -9,9 +9,15 @@ import { storedRowOf } from '../../../history/runs/run-read';
 export class HeardRows {
   private readonly rows = new Map<string, ListedRun>();
   private readonly unheard = new Set<string>();
+  private readonly statusOnly = new Set<string>();
 
   /** Notes a change: the row it carries, or that the run changed in a way no row shows. */
   hear(change: LiveChange): void {
+    // A status change writes no run row, so the row held for its run is still the one the list shows.
+    if (change.kind === 'status') {
+      this.statusOnly.add(change.key);
+      return;
+    }
     const row = storedRowOf(change);
     if (row) this.rows.set(change.key, listedRunOf(row));
     else this.unheard.add(change.key);
@@ -22,16 +28,24 @@ export class HeardRows {
     this.unheard.add(key);
   }
 
-  /** The rows held for `keys`, and the keys that need a read. Everything held for `keys` is dropped. */
-  take(keys: readonly string[]): { heard: ListedRun[]; unread: string[] } {
+  /**
+   * The rows held for `keys`, and the keys that need a read. Everything held for `keys` is dropped. A run whose only
+   * changes were status changes takes the row the list already keeps for it.
+   */
+  take(
+    keys: readonly string[],
+    kept: (key: string) => ListedRun | undefined,
+  ): { heard: ListedRun[]; unread: string[] } {
     const heard: ListedRun[] = [];
     const unread: string[] = [];
     for (const key of keys) {
       const row = this.rows.get(key);
-      if (row && !this.unheard.has(key)) heard.push(row);
+      const held = row ?? (this.statusOnly.has(key) ? kept(key) : undefined);
+      if (held && !this.unheard.has(key)) heard.push(held);
       else unread.push(key);
       this.rows.delete(key);
       this.unheard.delete(key);
+      this.statusOnly.delete(key);
     }
     return { heard, unread };
   }

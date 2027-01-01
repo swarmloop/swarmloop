@@ -1,6 +1,6 @@
 import type { DocumentEntity, FlowEntity, RunEntity, StepStatEntity } from '../history/entities';
 import { mergeHandoff } from '../steps/shared/visits/handoff';
-import { openRelaunch, relaunchSteps, relaunchViews } from './relaunch';
+import { relaunchSteps, relaunchViews } from './relaunch';
 
 const T = (minute: number): string => new Date(Date.parse('2026-11-22T01:00:00.000Z') + minute * 60_000).toISOString();
 
@@ -68,14 +68,6 @@ describe('relaunchViews', () => {
 
   it('leaves launches that are not a rebase out', () => {
     expect(relaunchViews(alone, [row(0, ['planning'], 'x', null)], [], [])).toEqual([]);
-  });
-});
-
-describe('openRelaunch', () => {
-  it('is the latest relaunch that is open', () => {
-    const view = (at: string, open: boolean) => ({ at, open, reason: '', phases: [], steps: [] });
-    expect(openRelaunch([view('a', true), view('b', false)])?.at).toBe('a');
-    expect(openRelaunch([view('a', false)])).toBeUndefined();
   });
 });
 

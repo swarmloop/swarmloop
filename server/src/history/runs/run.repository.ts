@@ -2,15 +2,28 @@ import { agentFor } from '../../config/agents/agents';
 import type { StoredAgents } from '../../contract/api';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
 import { KeyedQueue } from '../../core/runtime/concurrency/keyed-queue';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
-import { adoptRow } from './run-read';
+import { adoptRow, runOf } from './run-read';
 import { claimedColumns, inStatusChange } from '../run-state';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
+import { heldBy, whileLettingGo } from '../held-runs';
+import {
+  followRun,
+  keepHeldRunning,
+  latestStatuses,
+  removeOpen,
+  setAgain,
+  settleStaleRunning,
+  tellStatuses,
+  writeHeldRow,
+} from '../step-status';
+import { FINISHED_ROW } from '../stats/finished';
+import { pipelineStepOf } from '../../contract/steps/steps';
 import { keepRequirementsOf, leaveRuns, releaseRun, type ReleaseChange } from './run-release';
 import { claimedRow, waitingRow } from './run-new-rows';
 import { heldPlaces, type PlaceHolder, unclaimedStarts } from './run-state-sql';
@@ -29,7 +42,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { isUniqueViolation, uniqueConstraintOf } from '../database/driver-errors';
 import { runBusy } from '../commands/run-busy';
 import { BacklogEntity } from '../backlog/backlog.entities';
-import { RunEntity } from '../entities';
+import { RunEntity, StepStatEntity } from '../entities';
 import type { LastPassFailure } from '../../contract/views/run-summary';
 
 /** The unique constraint of `runs.key`: a start that breaks it lost the race for the key. */
@@ -202,6 +215,27 @@ export class RunRepository extends RunReads {
     return this.isLeaving;
   }
 
+  /** The server takes the run: the row of its current step reads running, in one statement by the run's key. */
+  async hold(key: string): Promise<void> {
+    tellStatuses(this.live, key, await writeHeldRow(this.dataSource.manager, key, true));
+  }
+
+  /** The server lets the run go: the row of its current step reads the run's stored status again. */
+  async letGo(key: string): Promise<void> {
+    const changed = await whileLettingGo(this.dataSource, key, () => writeHeldRow(this.dataSource.manager, key, false));
+    tellStatuses(this.live, key, changed);
+  }
+
+  /** Registers the keys of the runs this server drives: each counts as held until its let-go. */
+  drivenBy(source: () => readonly string[]): void {
+    heldBy(this.dataSource, source);
+  }
+
+  /** At start no run is held: a running row left on a run that is not running reads the run's status. */
+  settleStaleRunning(): Promise<void> {
+    return settleStaleRunning(this.dataSource.manager);
+  }
+
   /** Takes the run for a step with one conditional write. The loser of a race gets `already running`. */
   async claim(key: string, step: string, runner: RunEntity['runner'] = 'agent'): Promise<RunEntity> {
     if (this.isLeaving) throw runBusy(key);
@@ -231,17 +265,19 @@ export class RunRepository extends RunReads {
             .update()
             .set(columns)
             .where('key = :key AND revision = :revision', { key, revision: existing.revision })
+            .returning('*')
             .execute();
-          if (result.affected) {
-            await touchBacklog(manager, existing.backlogId, now);
-            if (before) await addOutcomeChange(manager, existing.id, before);
-          }
-          return result;
+          if (!result.affected) return { affected: 0, steps: [] };
+          await touchBacklog(manager, existing.backlogId, now);
+          if (before) await addOutcomeChange(manager, existing.id, before);
+          const row = runOf(manager, (result.raw as Record<string, unknown>[])[0]);
+          return { affected: result.affected, steps: await followRun(manager, before, row) };
         }),
       );
       if (claimed.affected) {
         // Only the winner touches the live spend; a loser must not disturb the run it lost to.
         this.live?.clearSpend(key);
+        tellStatuses(this.live, key, claimed.steps);
         const claimedRun = await this.runs.findOneByOrFail({ key });
         this.notify(key, Object.keys(columns), claimedRun);
         return claimedRun;
@@ -256,6 +292,7 @@ export class RunRepository extends RunReads {
       clock: this.clock,
       openItems: this.openItems,
       notify: (key, columns, row) => this.notify(key, columns, row),
+      tell: (key, steps) => tellStatuses(this.live, key, steps),
     };
   }
 
@@ -270,6 +307,7 @@ export class RunRepository extends RunReads {
       clock: this.clock,
       openItems: this.openItems,
       notify: (key: string, columns: readonly string[], row: RunEntity) => this.notify(key, columns, row),
+      tell: (key: string, steps: readonly string[]) => tellStatuses(this.live, key, steps),
     };
     return releaseRun(deps, run, change);
   }
@@ -301,13 +339,15 @@ export class RunRepository extends RunReads {
 
   /** Stores a run copy that is not stored yet, makes it the stored row and tells the dashboard. A run row is created only here and in `CommandRepository.accept`, which creates the row of a command for a run that does not exist yet, inside its own transaction. */
   async insertRun(run: RunEntity): Promise<RunEntity> {
-    await transaction(this.dataSource, async (manager) => {
+    const steps = await transaction(this.dataSource, async (manager) => {
       await manager.getRepository(RunEntity).save(run);
       await moveSettledCount(manager, null, run);
       await touchBacklog(manager, run.backlogId, run.updatedAt);
+      return followRun(manager, null, run);
     });
     adoptRow(run, await this.runs.findOneByOrFail({ id: run.id }));
     this.live?.changed({ kind: 'run', key: run.key, columns: Object.keys(run) });
+    tellStatuses(this.live, run.key, steps);
     return run;
   }
 
@@ -347,6 +387,38 @@ export class RunRepository extends RunReads {
   /** Drop this run's rows and the files swarmloop stored for it. The worktrees, agent state and /tmp folders go through RunFolders. */
   async remove(run: RunEntity): Promise<void> {
     await this.removal.remove(run);
+  }
+
+  /**
+   * Marks the steps a rebase runs again: each of the listed steps that has a visit gets an unfinished row that reads
+   * `again`, and its visit is left as it is. One read of the finished rows and one upsert; a step with no visit gets none.
+   */
+  async markAgain(run: Pick<RunEntity, 'id' | 'key'>, steps: readonly string[]): Promise<void> {
+    if (steps.length === 0) return;
+    const changed = await transaction(this.dataSource, async (manager) => {
+      const visited = await manager
+        .getRepository(StepStatEntity)
+        .find({ select: { step: true }, where: { runId: run.id, step: In(steps), ...FINISHED_ROW } });
+      const marked = await setAgain(manager, run.id, visited.map(({ step }) => step));
+      return [...marked, ...(await keepHeldRunning(manager, run.key))];
+    });
+    tellStatuses(this.live, run.key, changed);
+  }
+
+  /**
+   * Removes the `again` rows of the steps a Replay leaves out: the newest row of each step is read once, and one delete
+   * removes the unfinished rows that read `again` and whose run step is not in `kept`. A reviewer's row belongs to its
+   * code review. Nothing is deleted when none is left out.
+   */
+  async dropAgain(run: Pick<RunEntity, 'id' | 'key'>, kept: readonly string[]): Promise<void> {
+    const removed = await transaction(this.dataSource, async (manager) => {
+      const newest = (await latestStatuses(manager, [run.id])).get(run.id) ?? new Map<string, string>();
+      const left = [...newest]
+        .filter(([step, status]) => status === 'again' && !kept.includes(pipelineStepOf(step)))
+        .map(([step]) => step);
+      return left.length > 0 ? removeOpen(manager, run.id, left) : [];
+    });
+    tellStatuses(this.live, run.key, removed);
   }
 
   held(run: RunEntity): boolean {

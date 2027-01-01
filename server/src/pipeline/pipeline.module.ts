@@ -56,7 +56,6 @@ import { FlakyRecorder } from '../steps/shared/reports/flaky-recorder';
 import { SpendLimit } from '../steps/shared/limits/spend-limit';
 import { TurnInput } from '../steps/shared/visits/turn-input';
 import { RunReport } from '../steps/shared/reports/run-report';
-import { OpenReviewRounds } from '../steps/shared/review-rounds/open-review-rounds';
 import { StaleReview } from '../steps/shared/review-rounds/stale-review';
 import { ReportRefresh } from '../steps/shared/reports/report-refresh';
 import { LimitFailover } from '../steps/shared/limits/limit-failover';
@@ -205,7 +204,6 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     LimitFailover,
     LimitRelease,
     RunReport,
-    OpenReviewRounds,
     StaleReview,
     ReportRefresh,
     StepKernel,
@@ -333,7 +331,6 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     AgentDoor,
     SpendLimit,
     RunReport,
-    OpenReviewRounds,
     ReportRefresh,
     StepRegistry,
   ],

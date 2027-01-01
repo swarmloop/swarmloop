@@ -3,6 +3,7 @@ import { REASON } from '../../../contract/states/run-state';
 import { TIMED_RETRY_CODES } from '../../../contract/commands/run-actions';
 import type { StateReason } from '../../../contract/reasons/reason-words';
 import type { StepStatEntity } from '../../../history/entities';
+import { WAITING_STATUSES } from '../../../history/stats/finished';
 import type { VisitStartEntity } from '../../../history/visits/visit-start.entity';
 import { KILL_REASONS } from '../../../core/errors/kill-reason';
 import { visitKillReason } from '../prompts/model-visit';
@@ -34,7 +35,7 @@ type SameInputDecision =
   /** The step already had this input: `visit` is the number the run page gives that visit, `statId` its stored row, `answerErrors` the errors stored with it. */
   | { kind: 'same'; visit: number; statId: number; answerErrors?: readonly string[] };
 
-const FINISHED = ['done', 'waiting', 'blocked'];
+const FINISHED = ['done', ...WAITING_STATUSES, 'blocked'];
 
 /** The waits on something outside swarmloop that the reconciler clears by itself: the retry runs the visit again. */
 const OUTSIDE_WAIT_CODES: readonly string[] = [...TIMED_RETRY_CODES, ERROR_CODES.GIT_AUTH];

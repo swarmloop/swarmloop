@@ -7,7 +7,7 @@ import type { VisitRepository } from '../history/visits/visit.repository';
 import type { VisitDraft } from '../history/visits/visit';
 import { barrier } from '../core/runtime/barrier';
 import type { PipelineResult } from '../core/errors/pipeline-result';
-import { settle } from '../core/errors/pipeline-result';
+import { returnedStatus, settle } from '../core/errors/pipeline-result';
 import type { HaltedRuns } from '../core/errors/halted-runs';
 import type { StepName } from '../contract/steps/steps';
 import type { Clock } from '../core/clock';
@@ -183,7 +183,9 @@ export async function closeStep(input: {
     at: input.clock.iso(),
   });
   await barrier('before-finalize');
-  const stat = await input.visits.finalize(input.attemptId, input.run, input.visit);
+  // A visit that sent work back is stored as returned; one that only waits stays waiting.
+  const visit = { ...input.visit, status: returnedStatus(input.visit.status, input.outcome, input.moveTo) };
+  const stat = await input.visits.finalize(input.attemptId, input.run, visit);
   if (stat && !input.stats.some((item) => item.id === stat.id)) input.stats.push(stat);
   await barrier('after-finalize');
   input.runs.notify(input.run.key);

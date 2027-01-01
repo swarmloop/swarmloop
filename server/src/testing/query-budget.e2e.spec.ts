@@ -517,9 +517,10 @@ describe('the stop of a waiting run', () => {
     const large = await stopCost('large', true);
     for (const { ended, counted, ownStatements } of [small, large]) {
       expect(ended.map((report) => report.changed)).toEqual([[STOPPED_RUN]]);
-      expect(ended[0].statements.length).toBeLessThanOrEqual(20);
-      // The change and what it causes outside the answers of the pages: the write, the wait log, the estimate, the batch.
-      expect(ownStatements).toBeLessThanOrEqual(20);
+      expect(ended[0].statements.length).toBeLessThanOrEqual(22);
+      // The change and what it causes outside the answers of the pages: the write, the wait log, the estimate, the batch,
+      // and the one read of the stopped run's step statuses for the runs list bar (by IDX_step_stats_run_id).
+      expect(ownStatements).toBeLessThanOrEqual(23);
       // Each open page answers in its own live operation, judged by its own budget: no finding in any of them.
       expect(counted.findings).toEqual([]);
     }

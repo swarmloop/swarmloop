@@ -1,36 +1,53 @@
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
-import { checkedSections } from '../../../testing/result-answer';
+import type { LatestRow } from '../../../history/step-status';
 import { phases } from './flow';
-import { NO_REVIEWS, StoredReviews, type StoredReviewer } from './review-reads.spec-helpers';
 
-/** The review a reviewer's visit stores: its result, which its chip reads. */
-const reviewResult = (stepStatId: number, angle: string, decision: 'ok' | 'return'): DocumentEntity =>
-  ({
-    stepStatId,
-    kind: `review_${angle}_result`,
-    body: JSON.stringify({ decision, review: 'r', summary: [], ...checkedSections(angle) }),
-  }) as DocumentEntity;
+/** A step's newest row: its word, and open while its visit runs or waits. */
+const row = (status: string): LatestRow => ({ status, open: ['preparing', 'running', 'waiting'].includes(status) });
+
+/** The newest rows of a run, by step name. */
+const rowsOf = (words: Record<string, string>): Map<string, LatestRow> =>
+  new Map(Object.entries(words).map(([step, word]) => [step, row(word)]));
+
+/** The steps of a phase, by name, with their statuses. */
+const statusesOf = (flow: Awaited<ReturnType<typeof phases>>, phase?: string): Record<string, string> =>
+  Object.fromEntries(
+    flow
+      .filter((item) => phase === undefined || item.phase === phase)
+      .flatMap((item) => item.steps)
+      .map((step) => [step.name, step.status]),
+  );
+
+const ANGLES = ['requirements', 'code', 'behavior'];
+const roundOne = new Date(1000);
+const roundTwo = new Date(5000);
+
+/** Round 2 of a run at code review, from the newest rows it holds; round 1 returned on every angle and stored its visit. */
+async function chips(words: Record<string, string>): Promise<Record<string, string>> {
+  const documents = [
+    ...ANGLES.map((angle) => ({ stepStatId: 1, kind: `review_${angle}`, body: 'old\ndecision: return\n' })),
+  ] as DocumentEntity[];
+  const stats = [
+    { id: 1, step: 'code-review', attempt: 1, status: 'returned', stepStartedAt: roundOne.toISOString() },
+  ] as StepStatEntity[];
+  const run = {
+    id: 1,
+    key: 'K-1',
+    status: 'running',
+    currentStep: 'code-review',
+    activeAttempt: 'two',
+    stepStartedAt: roundTwo.toISOString(),
+  } as RunEntity;
+  return statusesOf(await phases(run, stats, documents, rowsOf(words)), 'code-review');
+}
 
 describe('reviewer chip in a later round', () => {
-  /** Round 1 stored its visit with an ok result, 'aaa' is round 2. */
-  async function chipOf(roundTwo: StoredReviewer | null): Promise<{ status: string; attempts: number }> {
-    const reads = new StoredReviews().store('code-review-code', 'zzz', { launched: true, ended: true });
-    if (roundTwo) reads.store('code-review-code', 'aaa', roundTwo);
-    const run = { id: 1, key: 'K-1', status: 'running', currentStep: 'code-review', activeAttempt: 'aaa' } as RunEntity;
-    const roundOne = [
-      { id: 1, step: 'code-review-code', attempt: 1, status: 'done', stepStartedAt: 'round one' },
-    ] as StepStatEntity[];
-    const flow = await phases(run, roundOne, [reviewResult(1, 'code', 'ok')], reads);
-    const step = flow.flatMap((phase) => phase.steps).find((item) => item.name === 'code-review-code');
-    return { status: step!.status, attempts: step!.attempts };
-  }
-
-  it('does not show the decision of round 1 before round 2 has launched anything', async () => {
-    expect((await chipOf(null)).status).not.toBe('done');
+  it('does not show the decision of round 1 before round 2 has stored a row for the reviewer', async () => {
+    expect((await chips({}))['code-review-code']).not.toBe('done');
   });
 
   it('shows only the running attempt', async () => {
-    expect((await chipOf({ launched: true })).status).toBe('running');
+    expect((await chips({ 'code-review-code': 'running' }))['code-review-code']).toBe('running');
   });
 });
 
@@ -40,134 +57,84 @@ describe('reviewer chip of a limited reviewer', () => {
     const stats = [
       { id: 1, step: 'code-review-code', status: 'interrupted', killReason: 'RUNTIME_LIMIT', attempt: 1 },
     ] as StepStatEntity[];
-    const step = (await phases(run, stats, [], NO_REVIEWS))
-      .flatMap((phase) => phase.steps)
-      .find((item) => item.name === 'code-review-code');
-    expect(step?.status).toBe('waiting');
+    const steps = (await phases(run, stats, [], rowsOf({ 'code-review-code': 'waiting' }))).flatMap(
+      (phase) => phase.steps,
+    );
+    expect(steps.find((item) => item.name === 'code-review-code')?.status).toBe('waiting');
   });
 });
 
 describe('chips of a code-review that is preparing', () => {
-  async function reviewChips(run: Partial<RunEntity>, reads = new StoredReviews()): Promise<Record<string, string>> {
-    const flow = await phases(
-      { id: 1, key: 'K-1', status: 'running', currentStep: 'code-review', activeAttempt: 'aaa', ...run } as RunEntity,
-      [],
-      [],
-      reads,
-    );
-    const steps = flow.find((phase) => phase.phase === 'code-review')?.steps ?? [];
-    return Object.fromEntries(steps.map((step) => [step.name, step.status]));
+  async function reviewChips(words: Record<string, string>): Promise<Record<string, string>> {
+    const run = { id: 1, key: 'K-1', status: 'running', currentStep: 'code-review', activeAttempt: 'aaa' } as RunEntity;
+    return statusesOf(await phases(run, [], [], rowsOf(words)), 'code-review');
   }
 
-  it('shows every reviewer and the report as preparing, never idle, right after checks end', async () => {
-    const chips = await reviewChips({});
+  it('shows every reviewer as preparing, never idle, and the report as waiting for them right after checks end', async () => {
+    const chips = await reviewChips({
+      'code-review-requirements': 'preparing',
+      'code-review-code': 'preparing',
+      'code-review-behavior': 'preparing',
+      'code-review': 'waiting',
+    });
 
     expect(Object.keys(chips).length).toBeGreaterThan(2);
     expect(Object.values(chips).filter((status) => status === 'idle')).toEqual([]);
     expect(chips['code-review-code']).toBe('preparing');
-    expect(chips['code-review']).toBe('preparing');
+    expect(chips['code-review']).toBe('waiting');
   });
 
-  it('shows no card as preparing once a reviewer has launched', async () => {
-    const chips = await reviewChips({}, new StoredReviews().store('code-review-code', 'aaa', { launched: true }));
+  it('shows no card as preparing once the reviewers have launched', async () => {
+    const chips = await reviewChips({
+      'code-review-requirements': 'running',
+      'code-review-code': 'running',
+      'code-review-behavior': 'running',
+      'code-review': 'running',
+    });
 
     expect(Object.values(chips)).not.toContain('preparing');
     expect(chips['code-review-requirements']).toBe('running');
   });
 
   it('keeps a card idle when the run is not in code-review', async () => {
-    expect((await reviewChips({ currentStep: 'implement' }))['code-review-code']).toBe('idle');
+    const run = { id: 1, key: 'K-1', status: 'running', currentStep: 'implement', activeAttempt: 'aaa' } as RunEntity;
+    const steps = (await phases(run, [], [], new Map())).flatMap((phase) => phase.steps);
+    expect(steps.find((item) => item.name === 'code-review-code')?.status).toBe('idle');
   });
 });
 
 describe('chips of a second code-review round', () => {
-  const ANGLES = ['requirements', 'code', 'behavior'];
-  const roundOne = new Date(1000);
-  const roundTwo = new Date(5000);
-  const NAMES = [...ANGLES.map((angle) => `code-review-${angle}`), 'code-review-report'];
-
-  /** What round 2 has stored of a reviewer: its events, and the decision its visit holds once the visit is stored. */
-  type Stored = StoredReviewer & { decision?: 'ok' | 'return' };
-
-  /** Round 1 returned on every angle and the report; round 2 has stored the given reviewers. */
-  async function chips(second: Record<string, Stored>): Promise<Record<string, string>> {
-    const reads = new StoredReviews();
-    for (const name of NAMES) {
-      reads.store(name, 'one', { launched: true, ended: true });
-    }
-    const documents = [
-      ...ANGLES.map((angle) => ({ stepStatId: 1, kind: `review_${angle}`, body: 'old\ndecision: return\n' })),
-      { stepStatId: 1, kind: 'review_report', body: 'old\ndecision: return\n' },
-    ] as DocumentEntity[];
-    const stats = [
-      { id: 1, step: 'code-review', attempt: 1, status: 'waiting', stepStartedAt: roundOne.toISOString() },
-    ] as StepStatEntity[];
-    for (const [index, [name, { decision, ...events }]] of Object.entries(second).entries()) {
-      reads.store(name, 'two', events);
-      if (decision && name !== 'code-review-report') {
-        const id = 10 + index;
-        stats.push({
-          id,
-          step: name,
-          attempt: 1,
-          status: 'done',
-          stepStartedAt: roundTwo.toISOString(),
-        } as StepStatEntity);
-        documents.push(reviewResult(id, name.slice('code-review-'.length), decision));
-      }
-    }
-    if (second['code-review-report']?.decision) {
-      stats.push({ id: 20, step: 'code-review', attemptId: 'two', status: 'done' } as StepStatEntity);
-      documents.push(
-        ...Object.entries(second).flatMap(([name, { decision }]) =>
-          decision && name !== 'code-review-report'
-            ? [reviewResult(20, name.slice('code-review-'.length), decision)]
-            : [],
-        ),
-      );
-    }
-    const run = {
-      id: 1,
-      key: 'K-1',
-      status: 'running',
-      currentStep: 'code-review',
-      activeAttempt: 'two',
-      stepStartedAt: roundTwo.toISOString(),
-    } as RunEntity;
-    const steps =
-      (await phases(run, stats, documents, reads)).find((phase) => phase.phase === 'code-review')?.steps ?? [];
-    return Object.fromEntries(steps.map((step) => [step.name, step.status]));
-  }
-
   const NOT_YET = ['returned', 'failed', 'waiting', 'done', 'idle'];
-  const decided = (decision: 'ok' | 'return'): Stored => ({ launched: true, ended: true, decision });
-
-  it('shows every reviewer and the report as preparing before anything is launched in round 2', async () => {
-    expect(new Set(Object.values(await chips({})))).toEqual(new Set(['preparing']));
-  });
 
   it('shows a reviewer that was admitted and not launched as preparing, and the others, as running', async () => {
     const shown = await chips({
-      'code-review-code': { launched: true },
-      'code-review-behavior': { called: true },
+      'code-review-requirements': 'running',
+      'code-review-code': 'running',
+      'code-review-behavior': 'preparing',
+      'code-review': 'waiting',
     });
-    expect(Object.values(shown).filter((status) => NOT_YET.includes(status))).toEqual([]);
+    expect(Object.values(shown).filter((status) => NOT_YET.includes(status))).toEqual(['waiting']);
     expect(shown['code-review-code']).toBe('running');
     expect(shown['code-review-behavior']).toBe('preparing');
-    expect(shown['code-review']).toBe('running');
+    expect(shown['code-review']).toBe('waiting');
   });
 
-  it('walks one reviewer through preparing, running and done from its stored events alone', async () => {
+  it('walks one reviewer through preparing, running, done and returned from its stored rows alone', async () => {
     const code = 'code-review-code';
-    const rest = { 'code-review-requirements': { launched: true }, 'code-review-behavior': { launched: true } };
-    expect((await chips({ ...rest, [code]: { called: true } }))[code]).toBe('preparing');
-    expect((await chips({ ...rest, [code]: { launched: true } }))[code]).toBe('running');
-    expect((await chips({ ...rest, [code]: decided('ok') }))[code]).toBe('done');
-    expect((await chips({ ...rest, [code]: decided('return') }))[code]).toBe('returned');
+    const rest = { 'code-review-requirements': 'running', 'code-review-behavior': 'running' };
+    expect((await chips({ ...rest, [code]: 'preparing' }))[code]).toBe('preparing');
+    expect((await chips({ ...rest, [code]: 'running' }))[code]).toBe('running');
+    expect((await chips({ ...rest, [code]: 'done' }))[code]).toBe('done');
+    expect((await chips({ ...rest, [code]: 'returned' }))[code]).toBe('returned');
   });
 
   it('shows only the reviewer that decided in round 2 as decided, and the report as running', async () => {
-    const shown = await chips({ 'code-review-code': decided('ok'), 'code-review-behavior': { launched: true } });
+    const shown = await chips({
+      'code-review-code': 'done',
+      'code-review-behavior': 'running',
+      'code-review-requirements': 'running',
+      'code-review': 'running',
+    });
     expect(shown['code-review-code']).toBe('done');
     expect(shown['code-review-behavior']).toBe('running');
     expect(shown['code-review-requirements']).toBe('running');
@@ -175,84 +142,86 @@ describe('chips of a second code-review round', () => {
   });
 
   it('shows a reviewer that returned in round 2 as returned and the report as returned once all decided', async () => {
-    const all = Object.fromEntries(ANGLES.map((angle) => [`code-review-${angle}`, decided('ok')]));
-    all['code-review-code'] = decided('return');
-    const shown = await chips({ ...all, 'code-review-report': decided('ok') });
+    const shown = await chips({
+      'code-review-requirements': 'done',
+      'code-review-code': 'returned',
+      'code-review-behavior': 'done',
+      'code-review': 'returned',
+    });
     expect(shown['code-review-code']).toBe('returned');
     expect(shown['code-review-requirements']).toBe('done');
     expect(shown['code-review']).toBe('returned');
   });
 
   it('shows the report as done once all decided ok, and as running while its visit is not stored', async () => {
-    const all = Object.fromEntries(ANGLES.map((angle) => [`code-review-${angle}`, decided('ok')]));
-    expect((await chips({ ...all, 'code-review-report': decided('ok') }))['code-review']).toBe('done');
-    expect((await chips({ ...all, 'code-review-report': { launched: true, ended: true } }))['code-review']).toBe(
-      'running',
-    );
+    const all = {
+      'code-review-requirements': 'done',
+      'code-review-code': 'done',
+      'code-review-behavior': 'done',
+    };
+    expect((await chips({ ...all, 'code-review': 'done' }))['code-review']).toBe('done');
+    expect((await chips({ ...all, 'code-review': 'running' }))['code-review']).toBe('running');
   });
 });
 
 describe('reviewer chip after the round ended', () => {
-  /** The run waits with no active attempt; the reviewer has no stat of its own, only the code-review step's attempt 'old'. */
-  async function chipOf(stored: StoredReviewer, decision?: 'ok' | 'return'): Promise<string> {
-    const reads = new StoredReviews().store('code-review-code', 'old', stored);
+  /** The run waits with no active attempt; the reviewer's newest row is the one the round left it with. */
+  async function chipOf(word: string | undefined): Promise<string | undefined> {
+    const words: Record<string, string> = word === undefined ? {} : { 'code-review-code': word };
     const run = { id: 1, key: 'K-1', status: 'waiting', currentStep: 'code-review', activeAttempt: null } as RunEntity;
     const stats = [{ id: 1, step: 'code-review', attemptId: 'old' }] as StepStatEntity[];
-    const documents = decision ? [reviewResult(1, 'code', decision)] : [];
-    const steps = (await phases(run, stats, documents, reads)).flatMap((phase) => phase.steps);
-    return steps.find((item) => item.name === 'code-review-code')!.status;
+    const steps = (await phases(run, stats, [], rowsOf(words))).flatMap((phase) => phase.steps);
+    return steps.find((item) => item.name === 'code-review-code')?.status;
   }
 
-  it('shows the decision the reviewer answered in the last known attempt', async () => {
-    expect(await chipOf({ launched: true, ended: true }, 'ok')).toBe('done');
+  it('shows the word the reviewer answered with', async () => {
+    expect(await chipOf('done')).toBe('done');
   });
 
   it('shows a reviewer that ended without a decision as failed', async () => {
-    expect(await chipOf({ launched: true, ended: true })).toBe('failed');
+    expect(await chipOf('failed')).toBe('failed');
   });
 });
 
 describe('reviewer chip seen only through an older attempt', () => {
-  /** A newer attempt 'new' is active; the reviewer has no stat of its own, and was stored only under attempt 'old'. */
-  async function chipOf(stored: StoredReviewer | null, decision?: 'ok' | 'return') {
-    const reads = new StoredReviews();
-    if (stored) reads.store('code-review-code', 'old', stored);
+  /** A newer attempt 'new' is active; the reviewer has no stat of its own, and its row is the one the round left it with. */
+  async function chipOf(word: string | undefined) {
+    const words: Record<string, string> = word === undefined ? {} : { 'code-review-code': word };
     const run = { id: 1, key: 'K-1', status: 'waiting', currentStep: 'code-review', activeAttempt: 'new' } as RunEntity;
     const stats = [
       { id: 1, step: 'code-review', attemptId: 'old' },
       { id: 2, step: 'code-review', attemptId: 'new' },
     ] as StepStatEntity[];
-    const documents = decision ? [reviewResult(1, 'code', decision)] : [];
-    const steps = (await phases(run, stats, documents, reads)).flatMap((phase) => phase.steps);
+    const steps = (await phases(run, stats, [], rowsOf(words))).flatMap((phase) => phase.steps);
     return steps.find((item) => item.name === 'code-review-code')!;
   }
 
-  it('shows a reviewer that launched and ended in the older attempt with no decision as failed', async () => {
-    const chip = await chipOf({ launched: true, ended: true });
+  it('shows a reviewer that ended in the older attempt with no decision as failed', async () => {
+    const chip = await chipOf('failed');
     expect(chip).toMatchObject({ status: 'failed', attempts: 0 });
     expect(chip).not.toHaveProperty('note');
   });
 
-  it('shows a reviewer stored in neither attempt as idle', async () => {
-    const chip = await chipOf(null);
+  it('shows a reviewer with no row as idle', async () => {
+    const chip = await chipOf(undefined);
     expect(chip).toMatchObject({ status: 'idle', attempts: 0 });
     expect(chip).not.toHaveProperty('note');
   });
 
-  it('shows the decision of a reviewer that launched in the older attempt as done', async () => {
-    const chip = await chipOf({ launched: true }, 'ok');
+  it('shows the word of a reviewer that answered in the older attempt as done', async () => {
+    const chip = await chipOf('done');
     expect(chip).toMatchObject({ status: 'done', attempts: 0 });
     expect(chip).not.toHaveProperty('note');
   });
 });
 
 describe('reviewers of a run on the board', () => {
-  const reviewers = async (documents: Partial<DocumentEntity>[]): Promise<Record<string, string>> => {
+  const reviewers = async (
+    documents: Partial<DocumentEntity>[],
+    words: Record<string, string> = {},
+  ): Promise<Record<string, string>> => {
     const run = { key: 'K-1', status: 'done', currentStep: 'done' } as RunEntity;
-    const steps = (await phases(run, [], documents as DocumentEntity[], NO_REVIEWS))
-      .filter((phase) => phase.phase === 'code-review')
-      .flatMap((phase) => phase.steps);
-    return Object.fromEntries(steps.map((step) => [step.name, step.status]));
+    return statusesOf(await phases(run, [], documents as DocumentEntity[], rowsOf(words)), 'code-review');
   };
   const result = (kind: string, decision: string) => ({
     id: 1,
@@ -269,12 +238,15 @@ describe('reviewers of a run on the board', () => {
     ]);
   });
 
-  it('shows the five reviewers an old run was reviewed by, each with its stored decision', async () => {
-    const shown = await reviewers([
-      { ...result('review_requirements_result', 'ok'), id: 1 },
-      { ...result('review_quality_result', 'return'), id: 2 },
-      { ...result('review_security_result', 'ok'), id: 3 },
-    ]);
+  it('shows the five reviewers an old run was reviewed by, each with its stored word', async () => {
+    const shown = await reviewers(
+      [
+        { ...result('review_requirements_result', 'ok'), id: 1 },
+        { ...result('review_quality_result', 'return'), id: 2 },
+        { ...result('review_security_result', 'ok'), id: 3 },
+      ],
+      { 'code-review-quality': 'returned', 'code-review-security': 'done' },
+    );
     expect(Object.keys(shown)).toEqual([
       'code-review-requirements',
       'code-review-quality',
@@ -290,25 +262,10 @@ describe('reviewers of a run on the board', () => {
 
 describe('reviewer chip from the stored visit', () => {
   const started = new Date(5000).toISOString();
-  /** Each runtime's own stream shape, saying the opposite of what its reviewer stored. */
-  const RUNTIMES: [string, string, string[]][] = [
-    ['Claude Code', 'claude-opus-5-5', ['{"type":"result","subtype":"success","result":"decision: return"}']],
-    ['Codex', 'gpt-5.5-codex', ['{"type":"item.completed","item":{"type":"agent_message","text":"decision: return"}}']],
-    ['Cursor', 'composer-2', []],
-  ];
-  const OUTCOMES: ['ok' | 'return' | null, string][] = [
-    ['ok', 'done'],
-    ['return', 'returned'],
-    [null, 'failed'],
-  ];
 
-  /** The chip of the code reviewer in a running round whose launch ended, with the visit it stored if it did. */
-  async function chipOf(stored: { model: string; decision: 'ok' | 'return' | null; said: string[] } | null) {
-    const reads = new StoredReviews().store('code-review-code', 'two', {
-      launched: true,
-      ended: true,
-      said: stored?.said,
-    });
+  /** The chip of the code reviewer in a running round, from the word its visit stored (or none when it has no visit). */
+  async function chipOf(word: string | undefined): Promise<string | undefined> {
+    const words: Record<string, string> = word === undefined ? {} : { 'code-review-code': word };
     const run = {
       id: 1,
       key: 'K-1',
@@ -317,35 +274,46 @@ describe('reviewer chip from the stored visit', () => {
       activeAttempt: 'two',
       stepStartedAt: started,
     } as RunEntity;
-    const stats = stored
+    const stats = word
       ? ([
           {
             id: 3,
             step: 'code-review-code',
             attempt: 1,
-            model: stored.model,
-            status: stored.decision ? 'done' : 'failed',
+            model: 'claude-opus-5-5',
+            status: word,
             stepStartedAt: started,
           },
         ] as StepStatEntity[])
       : [];
-    const documents = stored?.decision ? [reviewResult(3, 'code', stored.decision)] : [];
-    const steps = (await phases(run, stats, documents, reads)).flatMap((phase) => phase.steps);
-    return steps.find((item) => item.name === 'code-review-code')!.status;
+    const steps = (await phases(run, stats, [], rowsOf(words))).flatMap((phase) => phase.steps);
+    return steps.find((item) => item.name === 'code-review-code')?.status;
   }
 
-  it.each(
-    RUNTIMES.flatMap(([runtime, model, said]) =>
-      OUTCOMES.map(([decision, shown]) => [runtime, model, said, decision, shown] as const),
-    ),
-  )(
-    'shows a %s reviewer (%s) by its stored review, whatever its log says: %j then %s',
-    async (_runtime, model, said, decision, shown) => {
-      expect(await chipOf({ model, decision, said })).toBe(shown);
-    },
-  );
+  it.each([
+    ['done', 'done'],
+    ['returned', 'returned'],
+    ['failed', 'failed'],
+  ])('shows a reviewer whose visit stored %s as %s', async (word, shown) => {
+    expect(await chipOf(word)).toBe(shown);
+  });
 
   it('shows a reviewer whose launch ended and whose visit is not stored yet as running', async () => {
-    expect(await chipOf(null)).toBe('running');
+    expect(await chipOf('running')).toBe('running');
+  });
+});
+
+describe('reviewer chip of a visit that sent work back', () => {
+  const chip = async (status: string) => {
+    const run = { key: 'K-1', status: 'waiting', currentStep: 'code-review', activeAttempt: null } as RunEntity;
+    const stats = [{ id: 1, step: 'code-review-code', status, killReason: null, attempt: 1 }] as StepStatEntity[];
+    const steps = (await phases(run, stats, [], rowsOf({ 'code-review-code': status }))).flatMap(
+      (phase) => phase.steps,
+    );
+    return steps.find((item) => item.name === 'code-review-code')?.status;
+  };
+
+  it('shows a returned reviewer as returned, where the visit sent the work back', async () => {
+    expect(await chip('returned')).toBe('returned');
   });
 });

@@ -13,7 +13,7 @@ function baseProps(overrides: Partial<ComponentProps<typeof RunDialogs>> = {}): 
     pending: null,
     setPending: vi.fn(),
     replay: null,
-    runningElsewhere: false,
+    stopsRunning: false,
     stopRun: vi.fn().mockResolvedValue(undefined),
     startReplay: vi.fn().mockResolvedValue(undefined),
     ...overrides,
@@ -51,7 +51,7 @@ describe('RunDialogs', () => {
     const user = userEvent.setup({ delay: null });
     const props = dialogs({
       replay: 'implement',
-      runningElsewhere: true,
+      stopsRunning: true,
       pending: { prompt: 'Try again', phases: ['planning'] },
     });
     expect(props.startReplay).not.toHaveBeenCalled();
@@ -65,7 +65,7 @@ describe('RunDialogs', () => {
     const user = userEvent.setup({ delay: null });
     const props = dialogs({
       replay: 'implement',
-      runningElsewhere: true,
+      stopsRunning: true,
       pending: { prompt: 'Try again', phases: ['planning'], attachments: ['u1'] },
     });
 
@@ -78,7 +78,7 @@ describe('RunDialogs', () => {
     const user = userEvent.setup({ delay: null });
     dialogs({
       replay: 'implement',
-      runningElsewhere: true,
+      stopsRunning: true,
       pending: { prompt: 'Try again', phases: ['planning'] },
       startReplay: vi.fn().mockRejectedValue(new Error('replay refused')),
     });

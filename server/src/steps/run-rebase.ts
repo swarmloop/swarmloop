@@ -33,6 +33,7 @@ import { BaseTips } from './shared/prompts/base-tips';
 import { stampGate, worktreesFingerprint } from './shared/visits/gate';
 import { RunMoves } from './shared/base-moves/run-moves';
 import { runBusy } from '../history/commands/run-busy';
+import { REVIEW_STEPS, stepsOf, type PhaseName } from '../contract/steps/steps';
 
 /** The steps a run is at once its review has passed. */
 const PAST_REVIEW: readonly string[] = ['commit', 'merge-request', 'pipeline'];
@@ -293,12 +294,25 @@ export class RunRebase {
   /** The reviews stand after a clean move: the checks and CI run again. */
   private async startAtChecks(run: RunEntity): Promise<'start'> {
     const checks = (await this.flows.activePhases(run.id)).includes('checks');
-    await this.flows.noteFlow(run.key, checks ? ['checks', 'ci'] : ['ci'], checks ? 'checks' : 'commit', 'rebase');
+    const from = checks ? 'checks' : 'commit';
+    const phases: PhaseName[] = checks ? ['checks', 'ci'] : ['ci'];
+    await this.flows.noteFlow(run.key, phases, from, 'rebase');
     await this.runs.change(run.key, (next) => {
-      writeRunState(next, { status: 'waiting', currentStep: checks ? 'checks' : 'commit' });
+      writeRunState(next, { status: 'waiting', currentStep: from });
       next.stepStartedAt = null;
     });
+    await this.markAgain(run, from, phases);
     return 'start';
+  }
+
+  /**
+   * Marks the steps a move runs again: the steps of its phases after `from`, the run's own step left out. The reviewers
+   * of a code review that runs again run again with it, so their rows are marked with it.
+   */
+  private markAgain(run: RunEntity, from: string, phases: readonly PhaseName[]): Promise<void> {
+    const steps = stepsOf(from, phases).filter((step) => step !== from);
+    const reviewers = steps.includes('code-review') ? REVIEW_STEPS : [];
+    return this.runs.markAgain(run, [...steps, ...reviewers]);
   }
 
   private async rebaseWorktrees(
@@ -346,14 +360,17 @@ export class RunRebase {
   }
 
   private async startAtImplement(run: RunEntity): Promise<'start'> {
-    const phases = await this.flows.activePhases(run.id);
-    if (!phases.includes('implementation')) {
-      await this.flows.noteFlow(run.key, ['implementation', 'checks', 'code-review', 'ci'], 'implement', 'rebase');
+    const active = await this.flows.activePhases(run.id);
+    const implementing = active.includes('implementation');
+    const phases: PhaseName[] = implementing ? active : ['implementation', 'checks', 'code-review', 'ci'];
+    if (!implementing) {
+      await this.flows.noteFlow(run.key, phases, 'implement', 'rebase');
     }
     await this.runs.change(run.key, (fresh) => {
       writeRunState(fresh, { status: 'waiting', currentStep: 'implement' });
       fresh.stepStartedAt = null;
     });
+    await this.markAgain(run, 'implement', phases);
     return 'start';
   }
 

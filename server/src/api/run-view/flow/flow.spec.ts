@@ -7,9 +7,20 @@ import { REBASE_COUNTER } from '../../../history/visits/loop-detail';
 import { BACKLOG_PLANNER_ACTOR, stoppedWords } from '../../../contract/states/state-words';
 import { stateColumns, stateOfStatus, storedState, writeRunState } from '../../../history/run-state';
 import { parkedConflictIn } from '../../../pipeline/commands/parked-conflict';
-import type { RelaunchView } from '../../../contract/commands/relaunch';
+import type { LatestRow } from '../../../history/step-status';
 import { phases, returns, usageFigures } from './flow';
-import { NO_REVIEWS } from './review-reads.spec-helpers';
+
+/** No step has a stored row: every step reads from its stats alone. */
+const NO_ROWS: ReadonlyMap<string, LatestRow> = new Map();
+
+/** The newest rows of a run by step name: open while the visit runs, waits or is marked again. */
+const rowsOf = (words: Record<string, string>): Map<string, LatestRow> =>
+  new Map(
+    Object.entries(words).map(([step, status]) => [
+      step,
+      { status, open: ['preparing', 'running', 'waiting', 'again'].includes(status) },
+    ]),
+  );
 
 import { HELD_ACTION, reasonText } from '../../../steps/contract/route';
 import { reason, resumeState, sentence, stateView } from './waiting';
@@ -72,7 +83,7 @@ describe('visits of an epic that waits for its tasks', () => {
   const pass = (attempt: number, model: string | null): StepStatEntity =>
     ({ id: attempt, step: 'implement', attempt, model, status: 'done' }) as StepStatEntity;
   const countOf = async (stats: StepStatEntity[]): Promise<number | undefined> =>
-    (await phases(run, stats, [], NO_REVIEWS, [], undefined, [], undefined, new Set(), () => Promise.resolve(launched)))
+    (await phases(run, stats, [], NO_ROWS, [], [], new Set(), () => Promise.resolve(launched)))
       .flatMap((phase) => phase.steps)
       .find((step) => step.name === 'implement')?.attempts;
 
@@ -108,7 +119,7 @@ describe('visits of a server step', () => {
   const visit = (id: number): StepStatEntity =>
     ({ id, step: 'pipeline', attempt: id, model: null, status: 'waiting' }) as StepStatEntity;
   const countOf = async (server: Set<string>): Promise<number | undefined> =>
-    (await phases(run, [1, 2, 3, 4, 5, 6].map(visit), [], NO_REVIEWS, [], undefined, [], undefined, server))
+    (await phases(run, [1, 2, 3, 4, 5, 6].map(visit), [], NO_ROWS, [], [], server))
       .flatMap((phase) => phase.steps)
       .find((step) => step.name === 'pipeline')?.attempts;
 
@@ -123,58 +134,46 @@ describe('visits of a server step', () => {
 
 describe('steps of an open relaunch', () => {
   const finished = '2026-11-22T01:50:00.000Z';
-  const relaunchAt = '2026-11-22T02:00:00.000Z';
   const stat = (step: string, finishedAt = finished): StepStatEntity =>
     ({ id: 1, step, status: 'done', finishedAt }) as StepStatEntity;
   const steps = ['checks', 'implement', 'code-review', 'commit', 'merge-request', 'pipeline'];
   const stats = steps.map((step) => stat(step));
-  const relaunch: RelaunchView = {
-    at: relaunchAt,
-    reason: 'Rebased onto the epic after input merged',
-    phases: ['checks', 'ci'],
-    steps: ['checks', 'commit', 'merge-request', 'pipeline'],
-    open: true,
-  };
   const run = { key: 'r', currentStep: 'checks', status: 'waiting', attemptsReview: 1 } as RunEntity;
-  const statuses = async (open?: RelaunchView, own = stats): Promise<Record<string, string>> =>
+  const statuses = async (
+    words: Record<string, string> = {},
+    own = stats,
+    current = run,
+  ): Promise<Record<string, string>> =>
     Object.fromEntries(
-      (await phases(run, own, [], NO_REVIEWS, [], undefined, [], open))
+      (await phases(current, own, [], rowsOf(words)))
         .flatMap((phase) => phase.steps)
         .map((step) => [step.name, step.status]),
     );
 
-  it('shows the steps the relaunch runs again that have run as will run again, the others as not started', async () => {
-    const withoutMergeRequest = stats.filter((item) => item.step !== 'merge-request');
-    expect(await statuses(relaunch)).toMatchObject({
+  it('shows the steps a rebase marked to run again as again, and the others as they ran', async () => {
+    const again = { implement: 'done', commit: 'again', 'merge-request': 'again', pipeline: 'again' };
+    expect(await statuses(again)).toMatchObject({
       implement: 'done',
-      checks: 'waiting',
       commit: 'again',
       'merge-request': 'again',
       pipeline: 'again',
     });
-    expect(await statuses(relaunch, withoutMergeRequest)).toMatchObject({ commit: 'again', 'merge-request': 'idle' });
-    expect(await statuses(undefined)).toMatchObject({ commit: 'done', 'merge-request': 'done', pipeline: 'done' });
+    const ran = { implement: 'done', commit: 'done', 'merge-request': 'done', pipeline: 'done' };
+    expect(await statuses(ran)).toMatchObject({ commit: 'done', 'merge-request': 'done', pipeline: 'done' });
   });
 
   it('shows a step that ran on the new head as it ran', async () => {
     const own = stats.map((item) => (item.step === 'commit' ? stat('commit', '2026-11-22T02:05:00.000Z') : item));
-    expect(await statuses(relaunch, own)).toMatchObject({ commit: 'done', 'merge-request': 'again' });
+    expect(await statuses({ commit: 'done', 'merge-request': 'again' }, own)).toMatchObject({
+      commit: 'done',
+      'merge-request': 'again',
+    });
   });
 
-  it('shows the reviewers, the report and the steps after a relaunched code review as waiting to run', async () => {
-    const review = {
-      ...relaunch,
-      phases: ['code-review', 'ci'],
-      steps: ['code-review', 'commit', 'merge-request', 'pipeline'],
-    };
+  it('shows the reviewers of a relaunched code review as idle until they have rows, and the steps after it as again', async () => {
     const inReview = { ...run, currentStep: 'code-review' };
-    const chips = async (open?: RelaunchView) =>
-      Object.fromEntries(
-        (await phases(inReview, stats, [], NO_REVIEWS, [], undefined, [], open))
-          .flatMap((phase) => phase.steps)
-          .map((step) => [step.name, step.status]),
-      );
-    expect(await chips(review)).toMatchObject({
+    const words = { implement: 'done', commit: 'again', 'merge-request': 'again', pipeline: 'again' };
+    expect(await statuses(words, stats, inReview)).toMatchObject({
       'code-review-requirements': 'idle',
       'code-review-behavior': 'idle',
       'code-review': 'idle',
@@ -194,7 +193,13 @@ describe('steps of an open relaunch', () => {
     } as LoopEventEntity;
     const waitingPipeline = stats.map((item) => (item.step === 'pipeline' ? { ...item, status: 'waiting' } : item));
     const shown = (
-      await phases({ ...run, attemptsPipeline: 3 }, waitingPipeline, [], NO_REVIEWS, [loop], undefined, [], relaunch)
+      await phases(
+        { ...run, attemptsPipeline: 3 },
+        waitingPipeline,
+        [],
+        rowsOf({ commit: 'again', 'merge-request': 'again', pipeline: 'again' }),
+        [loop],
+      )
     )
       .flatMap((phase) => phase.steps)
       .map((step) => [step.name, step.lastOutcome]);
@@ -216,7 +221,7 @@ describe('steps of an open relaunch', () => {
     } as LoopEventEntity;
     const waitingPipeline = stats.map((item) => (item.step === 'pipeline' ? { ...item, status: 'waiting' } : item));
     const shown = (
-      await phases({ ...run, attemptsPipeline: 1 }, waitingPipeline, [], NO_REVIEWS, [loop], undefined, [], relaunch)
+      await phases({ ...run, attemptsPipeline: 1 }, waitingPipeline, [], rowsOf({ pipeline: 'again' }), [loop])
     )
       .flatMap((phase) => phase.steps)
       .map((step) => [step.name, step.lastOutcome]);
@@ -275,7 +280,7 @@ describe('returned step note', () => {
   const issues = JSON.stringify([{ id: 'a' }, { id: 'b' }]);
   const documents = [{ stepStatId: 5, kind: 'issues', body: issues }] as DocumentEntity[];
   const noteOf = async (loops: LoopEventEntity[], docs = documents): Promise<(string | undefined)[]> =>
-    (await phases(run, stats, docs, NO_REVIEWS, loops))
+    (await phases(run, stats, docs, rowsOf({ checks: 'returned' }), loops))
       .flatMap((phase) => phase.steps)
       .filter((step) => step.name === 'checks')
       .map((step) => step.returnNote);
@@ -292,7 +297,7 @@ describe('returned step note', () => {
   it('names the failed command by its short name in words', async () => {
     const loops = [{ counter: 'checks', reason: 'x', detail: '{"commands":["lint --all"]}' }] as LoopEventEntity[];
     const rows = [{ command: 'lint --all', name: 'lint' }] as CheckCommandView[];
-    const note = (await phases(run, stats, documents, NO_REVIEWS, loops, undefined, rows))
+    const note = (await phases(run, stats, documents, rowsOf({ checks: 'returned' }), loops, rows))
       .flatMap((phase) => phase.steps)
       .find((step) => step.name === 'checks')?.returnNote;
     expect(note).toBe('Checks sent it back: lint');
@@ -465,13 +470,17 @@ describe('sentence of a run that waits for its subtasks', () => {
 
 describe('implement-improve of a split parent', () => {
   const run = { key: 'K-1', status: 'waiting', currentStep: 'checks', activeAttempt: null } as RunEntity;
-  const chip = async (stats: Partial<StepStatEntity>[], name: string) =>
-    (await phases(run, stats as StepStatEntity[], [], NO_REVIEWS))
+  const chip = async (stats: Partial<StepStatEntity>[], name: string, words: Record<string, string>) =>
+    (await phases(run, stats as StepStatEntity[], [], rowsOf(words)))
       .flatMap((phase) => phase.steps)
       .find((step) => step.name === name);
 
   it('is listed as skipped with the reason', async () => {
-    const step = await chip([{ id: 1, step: 'implement-improve', status: 'skipped', attempt: 1 }], 'implement-improve');
+    const step = await chip(
+      [{ id: 1, step: 'implement-improve', status: 'skipped', attempt: 1 }],
+      'implement-improve',
+      { 'implement-improve': 'skipped' },
+    );
     expect(step).toMatchObject({ status: 'skipped', note: 'each task checked its own work' });
   });
 
@@ -480,7 +489,7 @@ describe('implement-improve of a split parent', () => {
     async (status) => {
       const live = { ...run, status, currentStep: 'implement-improve' };
       const stats = [{ id: 1, step: 'implement-improve', status: 'skipped', attempt: 1 }] as StepStatEntity[];
-      const step = (await phases(live, stats, [], NO_REVIEWS))
+      const step = (await phases(live, stats, [], rowsOf({ 'implement-improve': status })))
         .flatMap((phase) => phase.steps)
         .find((item) => item.name === 'implement-improve');
       expect(step?.status).toBe(status);
@@ -489,13 +498,17 @@ describe('implement-improve of a split parent', () => {
   );
 
   it('gives a skipped pipeline chip no note', async () => {
-    const step = await chip([{ id: 1, step: 'pipeline', status: 'skipped', attempt: 1 }], 'pipeline');
+    const step = await chip([{ id: 1, step: 'pipeline', status: 'skipped', attempt: 1 }], 'pipeline', {
+      pipeline: 'skipped',
+    });
     expect(step).toMatchObject({ status: 'skipped' });
     expect(step?.note).toBeUndefined();
   });
 
   it('has no note when it is not skipped', async () => {
-    const step = await chip([{ id: 1, step: 'implement-improve', status: 'ok', attempt: 1 }], 'implement-improve');
+    const step = await chip([{ id: 1, step: 'implement-improve', status: 'ok', attempt: 1 }], 'implement-improve', {
+      'implement-improve': 'done',
+    });
     expect(step?.note).toBeUndefined();
   });
 });

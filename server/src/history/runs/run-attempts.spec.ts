@@ -1,8 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { getDataSourceToken } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
+import { STEPS } from '../../contract/steps/steps';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { ResourceSampleEntity, StepStatEntity, AgentExchangeEntity, DocumentEntity } from '../entities';
+import { FINISHED_ROW } from '../stats/finished';
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
 import { refusedAsBusy } from '../commands/run-busy';
 import { RunRepository } from './run.repository';
@@ -16,9 +18,19 @@ async function setup() {
   return { database, runs, visits, dataSource };
 }
 
+/** The rows of the visit tables: a step's rows count visits only, since a run's own write may store an unfinished row. */
 async function rowCounts(dataSource: DataSource): Promise<number[]> {
-  const entities = [StepStatEntity, DocumentEntity, ResourceSampleEntity, AgentExchangeEntity];
-  return Promise.all(entities.map((entity) => dataSource.getRepository(entity).count()));
+  const visits = await dataSource.getRepository(StepStatEntity).count({ where: FINISHED_ROW });
+  const others = [DocumentEntity, ResourceSampleEntity, AgentExchangeEntity];
+  return [visits, ...(await Promise.all(others.map((entity) => dataSource.getRepository(entity).count())))];
+}
+
+/** The unfinished rows of a run, as step and status, oldest first: what a run's own writes leave open. */
+async function openRowsOf(dataSource: DataSource, runId: number) {
+  return dataSource.query<{ step: string; status: string }[]>(
+    'SELECT step, status FROM step_stats WHERE run_id = $1 AND finished_at IS NULL ORDER BY id',
+    [runId],
+  );
 }
 
 describe('run attempts', () => {
@@ -63,9 +75,14 @@ describe('run attempts', () => {
       run.spentUsd = 1.5;
       run.status = 'done';
       const first = await visits.finalize(attemptId, run, repositoryVisit());
+      const openAfterFirst = await openRowsOf(dataSource, run.id);
       const second = await visits.finalize(attemptId, run, repositoryVisit());
       expect(second?.id).toBe(first?.id);
-      expect(await dataSource.getRepository(StepStatEntity).count()).toBe(1);
+      expect(await dataSource.getRepository(StepStatEntity).count({ where: FINISHED_ROW })).toBe(1);
+      // The repeated end leaves the unfinished rows of the first end as they are, and adds none.
+      expect(await openRowsOf(dataSource, run.id)).toEqual(openAfterFirst);
+      // The begin of code-review wrote done for each step before it; the run's own step's visit is stored, not open.
+      expect(openAfterFirst).toEqual(STEPS.slice(0, STEPS.indexOf('code-review')).map((step) => ({ step, status: 'done' })));
       expect(await runs.findRun('A-3')).toMatchObject({
         status: 'done',
         agentCalls: 2,
@@ -86,11 +103,13 @@ describe('run attempts', () => {
     try {
       const run = await runs.begin('A-4', 'code-review');
       const before = await runs.findRun('A-4');
+      const openBefore = await openRowsOf(dataSource, before?.id as number);
       run.status = 'done';
       const visit = repositoryVisit();
       visit.document = { kind: 'review_report', fileName: 'report.md', body: null as never };
       await expect(visits.finalize(run.activeAttempt, run, visit)).rejects.toThrow();
       expect(await rowCounts(dataSource)).toEqual([0, 0, 0, 0]);
+      expect(await openRowsOf(dataSource, before?.id as number)).toEqual(openBefore);
       expect(await runs.findRun('A-4')).toEqual(before);
     } finally {
       await database.close();
@@ -104,12 +123,14 @@ describe('run attempts', () => {
       const staleAttempt = stale.activeAttempt as string;
       await dataSource.getRepository('RunEntity').update({ key: 'A-5' }, { status: 'waiting', activeAttempt: null });
       const current = await runs.begin('A-5', 'qa');
+      const openBefore = await openRowsOf(dataSource, current.id);
       const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
       stale.status = 'done';
       const result = await visits.finalize(staleAttempt, stale, repositoryVisit());
       expect(result).toBeNull();
       expect(warn).toHaveBeenCalledWith(`stale attempt ${staleAttempt} of A-5`);
       expect(await rowCounts(dataSource)).toEqual([0, 0, 0, 0]);
+      expect(await openRowsOf(dataSource, current.id)).toEqual(openBefore);
       expect(await runs.findRun('A-5')).toEqual(current);
       expect(stale).toMatchObject({ status: 'running', currentStep: 'qa', activeAttempt: current.activeAttempt });
       warn.mockRestore();

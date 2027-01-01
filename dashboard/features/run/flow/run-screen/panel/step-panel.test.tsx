@@ -264,6 +264,42 @@ describe('StepPanel', () => {
       expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
     });
 
+    it('offers Replay on a visit that waited while the run is running', async () => {
+      vi.mocked(getStep).mockResolvedValue(stepView({ visits: [visitView({ status: 'waiting' })] }));
+      detail({ runStatus: 'running', onReplay: vi.fn() });
+
+      expect(await screen.findByRole('button', { name: 'Replay' })).toHaveClass('MuiButton-outlined');
+      expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
+    });
+
+    it('offers Replay on a visit that waited when the step reads Will run again', async () => {
+      vi.mocked(getStep).mockResolvedValue(
+        stepView({ visits: [visitView({ status: 'waiting', attemptId: 'attempt-5' })] }),
+      );
+      vi.mocked(getConversation).mockResolvedValue({
+        composer: 'plan',
+        replying: false,
+        entries: [
+          {
+            key: 'ask-implement-attempt-5',
+            role: 'planner',
+            kind: 'question',
+            text: 'Which endpoint?',
+            at: '2026-01-01T10:00:00.000Z',
+            state: 'taken',
+          },
+        ],
+        revisions: [],
+        questions: [],
+      });
+      detail({ runStatus: 'running', boardStatus: 'again', onReplay: vi.fn() });
+
+      expect(await screen.findByText('Will run again')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Replay' })).toBeInTheDocument();
+      expect(await screen.findByText('Waited for the planner')).toBeInTheDocument();
+      expect(screen.getByText('Which endpoint?')).toBeInTheDocument();
+    });
+
     it('shows Retry on a failed step', async () => {
       vi.mocked(getStep).mockResolvedValue(stepView({ visits: [visitView({ status: 'failed' })] }));
       detail({ runStatus: 'failed', onReplay: vi.fn() });

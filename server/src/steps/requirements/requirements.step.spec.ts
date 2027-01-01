@@ -15,9 +15,10 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import type { Repository } from 'typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, IsNull } from 'typeorm';
 
 import { AgentExchangeEntity, DocumentEntity, StepStatEntity } from '../../history/entities';
+import { FINISHED_ROW } from '../../history/stats/finished';
 
 import { REQUIREMENTS_SOURCE } from '../../integrations/requirements-source/requirements-source.module';
 import type { RequirementsSource } from '../../integrations/requirements-source/requirements-source';
@@ -316,7 +317,11 @@ describe('requirements step', () => {
         message: expect.stringMatching(/^requirements failed: disk full \(E-[0-9a-z]{8}\)$/),
       });
       const stats = app.get<Repository<StepStatEntity>>(getRepositoryToken(StepStatEntity));
-      expect(await stats.count()).toBe(0);
+      // No visit is stored. The claim's unfinished row is the only row, and it reads running, as the run does: the save
+      // failed before the run's state changed again.
+      expect(await stats.count({ where: FINISHED_ROW })).toBe(0);
+      const open = await stats.find({ where: { finishedAt: IsNull() }, order: { id: 'ASC' } });
+      expect(open.map(({ step, status }) => ({ step, status }))).toEqual([{ step: 'requirements', status: 'running' }]);
     } finally {
       await app.close();
     }

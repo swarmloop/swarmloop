@@ -17,6 +17,7 @@ import { epicsAbove } from '../../../history/runs/subtasks/epics-above';
 import { sessionHome } from '../../../history/accounts/session-group';
 import type { WorkKey } from '../../../history/stats/kept-needs';
 import { KeptNeedsRepository } from '../../../history/stats/kept-needs.repository';
+import { StepStatuses } from '../../../history/step-status';
 import type { WorkNeed } from '../../../sandbox/limits/work-room';
 import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import { NO_USAGE } from '../../../agent/stream/since-recorded';
@@ -84,6 +85,7 @@ export class AgentLauncher {
     @Optional() private readonly runs?: RunRepository,
     @Optional() private readonly launchLanguage?: LaunchLanguage,
     @Optional() private readonly keptNeeds?: KeptNeedsRepository,
+    @Optional() private readonly statuses?: StepStatuses,
   ) {}
 
   /**
@@ -223,7 +225,7 @@ export class AgentLauncher {
       chatId,
       resumed: chatId !== null,
     };
-    recordStart(request, launch, row !== null, removed);
+    await recordStart(request, launch, row !== null, removed, this.statuses);
     const instructions = request.instructionsFor?.(request.runtime);
     const call = await this.calls?.begin(request, { chatId, instructions, ...link });
     const feed = new AgentWorkFeed(

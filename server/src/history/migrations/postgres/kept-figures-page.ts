@@ -3,6 +3,7 @@ import { rows } from '../../database/raw-query';
 import { isJson, jsonText } from '../../database/sql-dialect';
 import { mergedRunSql, plannedColumn, skippedRunSql } from '../../run-state';
 import { isReturn } from '../../visits/loop-detail';
+import { finishedSql } from '../../stats/finished';
 
 /** A run with what the fill needs of it and of its family. */
 export interface PageRun {
@@ -109,7 +110,8 @@ export async function readPage(manager: EntityManager, ids: number[]): Promise<P
        step.kill_reason AS "killReason", step.usd AS usd, step.tokens_in AS "tokensIn", step.tokens_out AS "tokensOut",
        step.duration_ms AS "durationMs", step.step_started_at AS "stepStartedAt", step.started_at AS "startedAt",
        step.finished_at AS "finishedAt", step.report_ms AS "reportMs"
-     FROM step_stats step JOIN runs run ON run.id = step.run_id WHERE step.run_id IN (:...ids) ORDER BY step.id`,
+     FROM step_stats step JOIN runs run ON run.id = step.run_id
+     WHERE step.run_id IN (:...ids) AND ${finishedSql('step')} ORDER BY step.id`,
     { ids },
   );
   const pings = await rows<PagePing>(

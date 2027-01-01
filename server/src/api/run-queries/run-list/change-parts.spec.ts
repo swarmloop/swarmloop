@@ -19,16 +19,19 @@ describe('partsOf', () => {
     expect(partsOf({ kind: 'document', key: 'run-1', document: 'plan' })).toEqual([]);
   });
 
-  it('redoes the durations for a visit, the label for a label and the row for a removal', () => {
-    expect(partsOf({ kind: 'visit', key: 'run-1', step: 'implement' })).toEqual(['duration']);
+  it('redoes the durations and the steps for a visit, the label for a label and the row for a removal', () => {
+    expect(partsOf({ kind: 'visit', key: 'run-1', step: 'implement' })).toEqual(['duration', 'steps']);
     expect(partsOf({ kind: 'label', key: 'run-1' })).toEqual(['label']);
     expect(partsOf({ kind: 'removed', key: 'run-1' })).toEqual(['row']);
   });
 
-  it('redoes the figures for an agent and nothing for a loop, a review round or a check', () => {
+  it('redoes the steps for a status', () => {
+    expect(partsOf({ kind: 'status', key: 'run-1', step: 'review' })).toEqual(['steps']);
+  });
+
+  it('redoes the figures for an agent and nothing for a loop or a check', () => {
     expect(partsOf({ kind: 'agent', key: 'run-1', step: 'implement' })).toEqual(['figures']);
     expect(partsOf({ kind: 'loop', key: 'run-1' })).toEqual([]);
-    expect(partsOf({ kind: 'review-round', key: 'run-1', step: 'review' })).toEqual([]);
     expect(partsOf({ kind: 'check', key: 'run-1', step: 'checks' })).toEqual([]);
   });
 });

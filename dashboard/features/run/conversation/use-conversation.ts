@@ -8,7 +8,7 @@ import { getConversation } from '../../../lib/endpoints/endpoints';
 import { useLiveMessage, useLiveWatch, useOnReconnect } from '../../shell';
 
 /**
- * The conversation of a run. It is read when the Planner tab first mounts (and on `retry`) and after a reconnect. Between
+ * The conversation of a run. It is read when the Planner tab first mounts or a finished visit that waited for the planner is chosen (and on `retry`) and after a reconnect. Between
  * those the socket's `conversation` parts keep it current; a part that comes while a read runs is applied to that read's answer.
  */
 export function useConversation(runKey: string): {

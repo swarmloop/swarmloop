@@ -22,6 +22,7 @@ import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { reviewAnswerKey } from '../../shared/review-rounds/review-answer-key';
 import { closeReview, type ReportCall } from '../report/review-report';
 import type { Finished, Reviewer, Usage } from '../report/reviewer';
+import type { StepStatuses } from '../../../history/step-status';
 import { stampGate } from '../../shared/visits/gate';
 import { oneLine } from '../../shared/reports/report-text';
 
@@ -144,6 +145,7 @@ interface SubtaskPlanner {
   entries: PlanChatEntry[];
   counted: string[];
   fingerprint: string;
+  statuses?: StepStatuses;
 }
 
 /** The epic planner's typed answer to these questions, when it gave one that is not taken yet. */
@@ -191,6 +193,10 @@ async function closeRuledOut(
       await stampGate(documents, ctx.opened.run, reviewer.kind, planner.fingerprint);
     }
   }
+  await planner.statuses?.ruledOut(
+    ctx.opened.run,
+    ruled.map((reviewer) => `code-review-${reviewer.name}`),
+  );
   await planner.chat.markTaken(key, [answer.key]);
   return closed;
 }

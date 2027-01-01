@@ -1,3 +1,4 @@
+import type { VisitView } from '../../../contract/api';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { ReviewResult } from '../../../agent-result/definitions/review';
@@ -43,10 +44,13 @@ const PASSED: ReviewResult = {
   reason: 'The planner ruled the finding out.',
 };
 
-/** A code-review visit whose requirements reviewer stored ok, and which also stored the return notes of a return when `returned`. */
-async function reviewVisit(returned: boolean) {
+/**
+ * A code-review visit whose requirements reviewer stored ok, and which also stored the return notes of a return when
+ * `returned`. Its stored row carries the word the writer gave it (`status`, and `killReason` for a process that died).
+ */
+async function reviewVisit(returned: boolean, status: string, killReason: string | null = null): Promise<VisitView> {
   const stored = reviewResultOf('requirements');
-  const stats = [{ id: 7, step: 'code-review', attempt: 1, status: 'waiting' }] as StepStatEntity[];
+  const stats = [{ id: 7, step: 'code-review', attempt: 1, status, killReason }] as StepStatEntity[];
   const documents = [
     { id: 1, stepStatId: 7, kind: stored.kind, body: stored.format(PASSED) },
     ...(returned
@@ -67,11 +71,23 @@ async function reviewVisit(returned: boolean) {
 }
 
 describe('the verdict of a stored code-review visit', () => {
-  it('shows a visit that returned the run as returned, though its only stored review is ok for a ruled-out finding', async () => {
-    expect(await reviewVisit(true)).toMatchObject({ status: 'returned', decision: 'decision: return' });
+  it('shows a visit that sent work back as returned, with its return decision', async () => {
+    expect(await reviewVisit(true, 'returned')).toMatchObject({ status: 'returned', decision: 'decision: return' });
   });
 
   it('shows a visit that returned nothing as done with its ok decision', async () => {
-    expect(await reviewVisit(false)).toMatchObject({ status: 'done', decision: 'decision: ok' });
+    expect(await reviewVisit(false, 'done')).toMatchObject({ status: 'done', decision: 'decision: ok' });
+  });
+
+  it('shows the stored word over the documents: a ruled-out finding reads done, whatever the documents say', async () => {
+    expect(await reviewVisit(true, 'done')).toMatchObject({ status: 'done', decision: 'decision: return' });
+  });
+
+  it('shows a visit that waited as waiting, whatever the documents say', async () => {
+    expect(await reviewVisit(true, 'waiting')).toMatchObject({ status: 'waiting', decision: 'decision: return' });
+  });
+
+  it('shows a visit whose process died as interrupted', async () => {
+    expect(await reviewVisit(false, 'failed', 'process died')).toMatchObject({ status: 'interrupted' });
   });
 });

@@ -96,6 +96,12 @@ The tables of allowed returns and jumps are the only place a route is decided.
    Then it records the start.
 3. **One door for every state change.**
    A run's state changes only through `history/run-state.ts`, in the same write as the change that causes it.
+   A step's status lives only in `step_stats.status`, and changes only through `history/step-status.ts`, in the same write as the change that causes it.
+   While the server holds a run, the row of its current step reads running, though the run is stored waiting.
+   That write is made when the drive takes the run, it is kept through every write while the run is held, and it is set back to the run's stored status when the drive lets go and at the server's start.
+   It is never written for code review or for a reviewer.
+   Code review is never written done without a stored verdict: a report or a reviewer's decision.
+   A run that passes it without one stores skipped, and a run that moves back before it leaves its row as it was.
 4. **Gates by generation.**
    A review, a check pass or a CI result counts only for the generation and the files it judged.
    Replay and Rebase raise the generation, so stale judgements stop counting by themselves.

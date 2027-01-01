@@ -141,4 +141,17 @@ describe('withFilePaths', () => {
       { id: 'a', name: 'a b.png', size: 1, path: '/files/proj-1/attachments/a%20b.png' },
     ]);
   });
+
+  it('keeps the route of a file that has one, and gives a file without one the attachments route', () => {
+    const picture = '/files/proj-1/images/plan/1/drawing-home-1440x900-light.png';
+    expect(
+      withFilePaths('proj-1', [
+        { id: 'a', name: 'drawing-home-1440x900-light.png', size: 1, path: picture },
+        { id: 'b', name: 'notes.txt', size: 2 },
+      ]),
+    ).toEqual([
+      { id: 'a', name: 'drawing-home-1440x900-light.png', size: 1, path: picture },
+      { id: 'b', name: 'notes.txt', size: 2, path: '/files/proj-1/attachments/notes.txt' },
+    ]);
+  });
 });

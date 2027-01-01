@@ -11,10 +11,10 @@ describe('report path', () => {
   it('lists implement once, each return, the last review and CI', () => {
     const stats = [
       visit(1, 'implement', 'done'),
-      visit(2, 'checks', 'waiting'),
+      visit(2, 'checks', 'returned'),
       visit(3, 'implement', 'done'),
       visit(4, 'checks', 'done'),
-      visit(5, 'code-review', 'waiting'),
+      visit(5, 'code-review', 'returned'),
       visit(6, 'implement', 'done'),
       visit(7, 'checks', 'done'),
       visit(8, 'code-review', 'done'),
@@ -24,6 +24,18 @@ describe('report path', () => {
     ];
     const path = reportPath(stats, []).map((item) => `${item.step} ${item.mark}`.trim());
     expect(path).toEqual(['implement', 'checks ❌', 'review ↩', 'review ✅', 'CI 🟢']);
+  });
+
+  it('marks a visit stored as returned as a return, and a waiting one as not', () => {
+    const sent = (status: string) =>
+      reportPath([visit(1, 'implement', 'done'), visit(2, 'checks', status), visit(3, 'implement', 'done')], []);
+    expect(sent('returned')[1]?.returned).toBe(true);
+    expect(sent('waiting').some((item) => item.returned)).toBe(false);
+  });
+
+  it('counts no return for a returned visit that no implement visit follows', () => {
+    const path = reportPath([visit(1, 'implement', 'done'), visit(2, 'checks', 'returned')], []);
+    expect(path.some((item) => item.returned)).toBe(false);
   });
 
   describe('the reason of a checks return', () => {
@@ -36,7 +48,7 @@ describe('report path', () => {
     const reasonOf = (failed: ReturnType<typeof failure>[]) => {
       const issue = { id: 'checks-1', source: 'checks', title: 'required checks failed', body: '', failed };
       const documents = [{ stepStatId: 2, kind: ARTIFACTS.issues.kind, body: JSON.stringify([issue]) }];
-      const stats = [visit(1, 'implement', 'done'), visit(2, 'checks', 'waiting'), visit(3, 'implement', 'done')];
+      const stats = [visit(1, 'implement', 'done'), visit(2, 'checks', 'returned'), visit(3, 'implement', 'done')];
       return reportPath(stats, documents)[1]?.reason;
     };
 

@@ -151,6 +151,20 @@ describe('RunRemoval', () => {
     }
   });
 
+  it('remove deletes the unfinished step rows of the run with its visits', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await seed(db, 'run-open');
+      await db.app
+        .get(DataSource)
+        .query(`INSERT INTO step_stats (run_id, step, status) VALUES ($1, 'implement', 'running')`, [run.id]);
+      await db.app.get(RunRemoval).remove(run);
+      expect(await counts(db.app.get(DataSource))).toEqual(Object.fromEntries(COUNTED.map((table) => [table, 0])));
+    } finally {
+      await db.close();
+    }
+  });
+
   it('remove takes the run folder by its path, lists nothing in data/ and leaves no row', async () => {
     const db = await repositoryDatabase();
     try {

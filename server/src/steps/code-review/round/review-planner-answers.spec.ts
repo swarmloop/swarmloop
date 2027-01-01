@@ -5,10 +5,12 @@ import { mkdtemp } from 'fs/promises';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { DataSource } from 'typeorm';
 
 import type { AgentRunInput } from '../../../agent/run/runner';
 import type { ReviewResult } from '../../../agent-result/definitions/review';
 import { DocumentRepository } from '../../../history/documents/document.repository';
+import { latestStatuses } from '../../../history/step-status';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import { sessionHome } from '../../../history/accounts/session-group';
@@ -145,11 +147,20 @@ describe('a code-review round settled by the answers of the planner', () => {
     expect((await chat().read(key)).entries.find((entry) => entry.kind === 'answer')?.state).toBe('taken');
   });
 
+  /** The newest status of one step of a run, as the step's row reads it. */
+  async function statusOf(key: string, step: string): Promise<string | undefined> {
+    const run = (await runs().findRun(key))!;
+    return (await latestStatuses(app.get(DataSource).manager, [run.id])).get(run.id)?.get(step);
+  }
+
   it('stores a ruled-out return as an ok review and goes on with the report only', async () => {
     const { key, question, launched, documents } = await asked();
+    // A return that asked reads returned until the planner rules it out.
+    expect(await statusOf(key, 'code-review-requirements')).toBe('returned');
     await answer(key, question, { finding: 'ruled-out', text: 'The brief removes it.' });
 
     await again(key);
+    expect(await statusOf(key, 'code-review-requirements')).toBe('done');
 
     expect(launched).toEqual(['code-review-report']);
     expect((await runs().findRun(key))?.currentStep).toBe('commit');

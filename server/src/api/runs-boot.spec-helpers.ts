@@ -8,6 +8,8 @@ import { AgentStepRepository } from '../history/visits/agent-step.repository';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { StepEventLog } from '../history/documents/step-event.log';
+import { setOpenStatus } from '../history/step-status';
+import { DataSource } from 'typeorm';
 import type { StepEventDraft } from '../contract/steps/step-events';
 
 type BootArguments = Parameters<typeof boot>;
@@ -81,6 +83,17 @@ export async function storeLaunch(
   if (stored.called) {
     await seedCall(app.get(AgentCallRepository), { runKey: run.key, attemptId, step });
   }
+  if (stored.launched) await storeRow(app, run, step, 'running');
+}
+
+/** Sets a step's unfinished row to a word through the one status writer, as the running run does. */
+export async function storeRow(
+  app: Awaited<ReturnType<typeof seededBoot>>,
+  run: { id: number },
+  step: string,
+  word: string,
+): Promise<void> {
+  await app.get(DataSource).transaction((manager) => setOpenStatus(manager, run.id, step, word));
 }
 
 /**
@@ -98,7 +111,7 @@ export async function storeReviewerVisit(
   const angle = name.slice('code-review-'.length);
   const result = { decision, review: 'notes', summary: ['notes'], ...checkedSections(angle) };
   await app.get(VisitRepository).finishVisit(run!, {
-    ...visit(name, decision === 'return' ? 'waiting' : decision ? 'done' : 'failed'),
+    ...visit(name, decision === 'return' ? 'returned' : decision ? 'done' : 'failed'),
     samples,
     documents: decision
       ? [

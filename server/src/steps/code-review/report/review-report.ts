@@ -114,11 +114,20 @@ export async function writeReport(
   const empty: Usage = { tokensIn: 0, tokensOut: 0, usd: 0, samples: [] };
   let startId: string | undefined;
   try {
-    deps.onReportStart?.();
     const { by, level, round: admittedRound } = deps.start;
     const input = { visitOf: 'code-review' as const, prompt: deps.start.prompt, texts: [brief] };
     const result = await deps.door.outside(
-      { step: 'code-review-report', by, level, input, admitted: (id) => (startId = id), round: admittedRound },
+      {
+        step: 'code-review-report',
+        by,
+        level,
+        input,
+        admitted: async (id) => {
+          startId = id;
+          await deps.statuses?.admit(opened.run, 'code-review-report');
+        },
+        round: admittedRound,
+      },
       {
         root: deps.root,
         run: opened.run,
@@ -180,6 +189,18 @@ export async function writeReport(
   }
 }
 
+/**
+ * The word a reviewer's visit ends with: a return decision is returned, whether it asked or not; an ask without a return
+ * is waiting; an ok decision is done. An outage and a failure keep their words.
+ */
+function angleStatus(item: Finished): string {
+  if (item.outage) return HOST_VISIT.status;
+  if (item.error) return 'failed';
+  if (item.parsed?.decision === 'return') return 'returned';
+  if (item.asked) return 'waiting';
+  return item.parsed ? 'done' : 'failed';
+}
+
 /** One reviewer visit, with its own chart and calls, the same shape as any other step. */
 export async function recordAngle(deps: ReviewDeps, opened: OpenedStep, item: Finished): Promise<void> {
   const result = item.result;
@@ -187,15 +208,7 @@ export async function recordAngle(deps: ReviewDeps, opened: OpenedStep, item: Fi
     return;
   }
   const parsed = item.parsed;
-  const status = item.outage
-    ? HOST_VISIT.status
-    : item.error
-      ? 'failed'
-      : item.asked || parsed?.decision === 'return'
-        ? 'waiting'
-        : parsed
-          ? 'done'
-          : 'failed';
+  const status = angleStatus(item);
   const broken = item.error !== undefined && !item.outage;
   const step = `code-review-${item.reviewer.name}`;
   const stat = await deps.visits.finishVisit(opened.run, {

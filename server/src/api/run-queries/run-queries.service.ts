@@ -17,6 +17,7 @@ import { FlowRepository } from '../../history/documents/flow.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
+import { StepStatuses } from '../../history/step-status';
 import { reviewRunning, runningVisit, type StepVisitDeps } from './step-visits';
 import { readStepDetail, type StepDetailSources } from './step-detail';
 import { LiveHub } from '../../live/live.hub';
@@ -53,7 +54,6 @@ import { runsWatch } from './run-list/runs-watch';
 import { readCallTexts } from './call-texts';
 import { PlannerTurns } from '../../pipeline/planner/turns';
 import { RunReport } from '../../steps/shared/reports/run-report';
-import { OpenReviewRounds } from '../../steps/shared/review-rounds/open-review-rounds';
 export { requireRun } from './run';
 
 @Injectable()
@@ -81,10 +81,10 @@ export class RunQueriesService implements OnModuleDestroy {
     private readonly callTextRows: AgentCallTextRepository,
     private readonly agentSteps: AgentStepRepository,
     private readonly runFiles: RunFiles,
+    private readonly statuses: StepStatuses,
     @Optional() private readonly live?: LiveHub,
     @Optional() private readonly gate: ContainerGate = new ContainerGate(),
     @Optional() private readonly turns?: PlannerTurns,
-    @Optional() private readonly openRounds?: OpenReviewRounds,
     @Optional() watches?: LiveWatches,
   ) {
     watches?.define(
@@ -107,6 +107,7 @@ export class RunQueriesService implements OnModuleDestroy {
       visits,
       calls,
       events: stepEventLog,
+      statuses: this.statuses,
       config,
       live,
       reviewRunning: (run) => reviewRunning(this.visitDeps(), run),
@@ -194,14 +195,13 @@ export class RunQueriesService implements OnModuleDestroy {
       commands: this.commands,
       events: this.events,
       checkouts: this.checkouts,
-      stepEventLog: this.stepEventLog,
+      statuses: this.statuses,
       pipeline: this.pipeline,
       config: this.config,
       clock: this.clock,
       checkCommands: this.checkCommands,
       backlogs: this.backlogs,
       holds: this.holds,
-      calls: this.calls,
       dependencies: this.dependencies,
       agentSteps: this.agentSteps,
       gate: this.gate,
@@ -210,7 +210,6 @@ export class RunQueriesService implements OnModuleDestroy {
       serverSteps: () => this.serverSteps(),
       live: this.live,
       turns: this.turns,
-      openRounds: this.openRounds,
     };
   }
 
@@ -276,6 +275,7 @@ export class RunQueriesService implements OnModuleDestroy {
       runReport: this.runReport,
       reviewers: this.reviewers,
       visitDeps: this.visitDeps(),
+      statuses: this.statuses,
       config: this.config,
       clock: this.clock,
       meta: (run, step) => this.meta(run, step),

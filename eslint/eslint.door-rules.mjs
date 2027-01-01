@@ -5,6 +5,7 @@ import { propertyKey, rule } from './eslint.door-kit.mjs';
 import { bindingName, candidates, isBinding, isKnownAs, memberReads, staticValues } from './eslint.door-resolve.mjs';
 import { hostDoorRules } from './eslint.host-door-rules.mjs';
 import { inputDoorRules } from './eslint.input-door-rules.mjs';
+import { stepRowDoorRules } from './eslint.step-row-rules.mjs';
 import { stateDoorRules } from './eslint.state-door-rules.mjs';
 
 const DEFINITION_IDS = new Set([
@@ -296,6 +297,7 @@ export const doorPlugin = {
     'state-icon-table': stateIconTableRule,
     ...hostDoorRules,
     ...stateDoorRules,
+    ...stepRowDoorRules,
     ...inputDoorRules,
   },
 };

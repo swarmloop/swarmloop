@@ -13,6 +13,7 @@ import { BlockAgentRunner, checkedSections, reviewLog } from './result-answer';
 import { expectGolden } from './step-trace.spec-helpers';
 import { visit } from './runs.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
+import { setOpenStatus } from '../history/step-status';
 import type { FakeAgentInput, FakeAgentRunner } from './test-app';
 
 const RECORDED = join(__dirname, 'recorded');
@@ -103,7 +104,7 @@ const OLDER = 'code-review-code';
 
 /**
  * A run past code-review whose only code-review visit and whose `OLDER` launch belong to an older attempt, with no
- * stored visit or decision of that reviewer: its chip reads from the launch events of the known attempts.
+ * stored visit or decision of that reviewer: its chip reads the row the launch left, which ended as failed.
  */
 async function olderLaunch(): Promise<Chips> {
   const flow = await createFlowHarness(KEY, { realHost: true });
@@ -134,6 +135,7 @@ async function olderLaunch(): Promise<Chips> {
       }),
       event(2, { kind: 'agent.block', block: 'status', type: 'x', text: 'exit 0' }),
     ]);
+    await app.get(DataSource).transaction((manager) => setOpenStatus(manager, run.id, OLDER, 'failed'));
     run.currentStep = 'merge-request';
     run.activeAttempt = 'newer';
     await storeRun(app.get(RunRepository), run);

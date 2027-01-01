@@ -6,6 +6,7 @@ import { statusOf } from '../backlog/task-rows';
 import { rows } from '../database/raw-query';
 import { doneRunSql, mergedRunSql, taskStateColumn, type TaskStateRow } from '../run-state';
 import { readLoopDetail } from '../visits/loop-detail';
+import { finishedSql } from '../stats/finished';
 
 /** A finished run of a repository, with the checks and CI time its visits kept. */
 export interface FinishedReportRun {
@@ -263,7 +264,7 @@ export class ChecksReportInputs {
       this.dataSource,
       `SELECT s.attempt_id AS "attemptId", r.source, r.cpu_percent AS "cpuPercent"
        FROM resource_samples r JOIN step_stats s ON s.id = r.step_stat_id
-       WHERE s.run_id IN (:...ids) AND s.step = 'checks' AND r.source IS NOT NULL`,
+       WHERE s.run_id IN (:...ids) AND s.step = 'checks' AND r.source IS NOT NULL AND ${finishedSql('s')}`,
       { ids },
     );
   }
@@ -272,7 +273,7 @@ export class ChecksReportInputs {
     return rows<VisitRow>(
       this.dataSource,
       `SELECT run_id AS "runId", step, duration_ms AS "durationMs" FROM step_stats
-       WHERE run_id IN (:...ids) AND step IN ('implement', 'checks', 'pipeline')`,
+       WHERE run_id IN (:...ids) AND step IN ('implement', 'checks', 'pipeline') AND ${finishedSql('step_stats')}`,
       { ids },
     );
   }

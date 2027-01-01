@@ -9,7 +9,7 @@ import { useViewUrl } from '../../../../../lib/view-url';
 import { CheckCommands } from '../../step-detail/check-commands';
 import { StepChart } from '../../step-detail/step-chart';
 import { StepNotice } from '../../step-detail/step-notice';
-import { WaitCard } from '../../step-detail/wait-card';
+import { WaitCard, WaitedCard } from '../../step-detail/wait-card';
 import { StepImages } from '../../step-detail/images/step-images';
 import { StepLoading } from '../../step-detail/parts';
 import { FinishedSummary } from '../header/finished-summary';
@@ -87,6 +87,9 @@ export function StatusTab({
             interruption={loaded.visit?.interruption}
           />
           {scope.run.current && !scope.run.sentBack ? <WaitCard flow={flow} /> : null}
+          {loaded.facts.waited && loaded.visit?.attemptId ? (
+            <WaitedCard runKey={flow.key} step={scope.step} attemptId={loaded.visit.attemptId} />
+          ) : null}
           {loaded.visit?.now ? <NowLine running={loaded.visit.now} now={now} /> : null}
           {loaded.commands ? (
             <>

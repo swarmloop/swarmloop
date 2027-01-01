@@ -62,6 +62,13 @@ Its screens:
   A pick goes through the shell's one `openRun`, so it starts the page hold as in the run column; the title stays a link for a new tab;
 - **Run page:** a header with one card of figures (time, cost, left, returns, started), and the flow board by phase (above the board, a line for each return to implement, tagged with the step that sent work back and how many times, with why on hover, and a line for each automatic rebase, which says the target branch moved and the run was rebased and points at the step the run went to: checks or commit after a clean move, implement after a conflict), and one panel for the chosen step with its tabs Status, Output, Planner and Brief & plan, each read on its first open and kept current by its watch;
   under the flow board a small decorative strip shows a robot and a bug acting out the step the run is at, only while the run reads Working, waits for a usage limit or reads Merged, and the `Robot` row of the account menu turns it off, kept in the browser;
+  the board's word of each step, the panel's status, the step's visit list and the report's card read the stored statuses of the run's step rows, one read of them by the run's index, and never launch events, call rows or memory;
+  a row is written by its one writer when the step's status changes, so the board never works a word out of its own;
+  the panel and the visit list show the stored word, and the dashboard only turns a stored status (for a waiting step, with the run's wait reason) into a word and an icon, with `interrupted` for a dead process as the one word of its own;
+  a step's visit list keeps each visit's own word, so a step the run left after a failed or waited visit reads done on the board while its visit keeps failed or waited;
+  a finished visit that waited reads `waited` in the panel chip and the visit list, in the neutral tone and with no icon, and a visit that sent work back reads `returned` at every step;
+  the Status tab of a finished visit that waited for the planner shows a card titled `Waited for the planner` with the questions that visit asked, read from the run's plan chat by the visit's attempt id, and it shows no card when the visit asked none or the read is not there;
+  a visit that waited offers Replay also while the run is running, and the confirm then says that the running step stops;
   an epic has a first tab, Subtasks, which shows the page's own tasks and reads nothing more;
   the page read carries no conversation and, of the brief, only whether the run is planned: the Planner tab reads the conversation and the Brief & plan tab reads the brief, the plan and, for an epic, the decisions;
   there is no history of visits, documents and logs: each part of it is in the step it belongs to;
@@ -95,7 +102,7 @@ Its screens:
   A spend of a run is a change of that run in the same batch as any other change, so it reaches the lists as a changed row and the run's room as a part of its `metrics`; no message of its own carries it.
   A batch is the changes of a 100 ms window that starts at the first change.
   One batch runs at a time: a batch starts after the one before it has ended, the Stats refresh included, and the changes that come meanwhile are the next batch.
-  A change names what it wrote: a run change its columns, a document change its kind and its row id, a visit change its step and its row id, a check or review-round change its step and its round, and a step event its seq.
+  A change names what it wrote: a run change its columns, a document change its kind and its row id, a visit change its step and its row id, a check change its step and its round, a status change its step, and a step event its seq.
   A watch's `next` gets the changes of the batch that it heeds, so a definition reads only the part they name.
   A watch's own owner names the items it rebuilt or wrote (a readiness item's id, a remote host) in one change of kind `items`, which reaches a watch only through a refresh and never the hub.
   Readiness sends a part only when a rebuild changed an item for that login: the changed items as a list part by id, with the caller's own model-credential item when that moved, and the time the result last changed.

@@ -8,6 +8,7 @@ import { transaction } from '../database/transaction';
 import { addOutcomeChange, OUTCOME_COLUMNS, type OutcomeColumns } from '../kept-figures/run-outcome';
 import { inStatusChange, OPEN_ITEM_COLUMNS, STATE_READ_COLUMNS, stampEndedAt, stampWaitSince } from '../run-state';
 import { adoptRow, changedColumns, readValue } from './run-read';
+import { followRun, type StatusFacts } from '../step-status';
 
 /**
  * Writes `changed` and `extra` to the row with this id, on the condition that each changed column still holds the
@@ -72,14 +73,17 @@ interface StoredChange {
   run: RunEntity;
   changed: boolean;
   columns: string[];
+  /** The steps whose status row the write changed, told once the transaction committed. */
+  steps: string[];
 }
 
-/** What a run change needs: the database, time, the open items of a run and the dashboard notice. */
+/** What a run change needs: the database, time, the open items of a run, the dashboard notice and the status tell. */
 export interface RunChangeDeps {
   dataSource: DataSource;
   clock: Clock;
   openItems: { hold(manager: EntityManager, ref: { id: number }, row?: RunEntity): Promise<RunEntity | null> };
   notify: (key: string, columns: readonly string[], row: RunEntity) => void;
+  tell: (key: string, steps: readonly string[]) => void;
 }
 
 type Admit = (manager: EntityManager, run: RunEntity) => Promise<boolean>;
@@ -111,11 +115,17 @@ export async function writeRunChange(
     if (done === LOST) continue;
     if (done === REFUSED) return null;
     if (done?.changed && !quiet) deps.notify(key, seen.columns, done.run);
+    if (done) deps.tell(key, done.steps);
     return done?.run ?? null;
   }
   throw new SwarmloopError(
     `${key}: ${seen.columns.join(', ')} changed under every one of three tries; nothing was written`,
   );
+}
+
+/** The facts a step's status follows, as the run row holds them before a write. */
+function statusFactsOf(run: RunEntity): StatusFacts {
+  return { status: run.status, currentStep: run.currentStep, activeAttempt: run.activeAttempt };
 }
 
 function attempt(
@@ -134,12 +144,13 @@ function attempt(
       throw gone();
     }
     if (admit && !(await admit(manager, run))) return REFUSED;
+    const before = statusFactsOf(run);
     apply(run);
     stampWaitSince(run, deps.clock.iso());
     stampEndedAt(run, deps.clock.iso());
     const changed = changedColumns(run);
     seen.columns = Object.keys(changed);
-    const store = () => storeChange(deps, manager, run, changed, quiet, seen.columns, gone);
+    const store = () => storeChange(deps, manager, run, changed, quiet, seen.columns, gone, before);
     const stored = await (changesStatus(seen.columns) ? inStatusChange(key, store) : store());
     if (stored !== LOST && stored !== null) seen.columns = stored.columns;
     return stored;
@@ -158,6 +169,7 @@ async function storeChange(
   quiet: boolean,
   columns: string[],
   gone: () => Error,
+  before: StatusFacts,
 ): Promise<StoredChange | typeof LOST | null> {
   const updatedAt = deps.clock.iso();
   const extra = quiet ? {} : { updatedAt };
@@ -168,7 +180,7 @@ async function storeChange(
     if (!quiet) await touchBacklog(manager, run.backlogId, updatedAt);
   }
   const held = await deps.openItems.hold(manager, { id: run.id });
-  if (columns.length === 0 && !held) return { run, changed: false, columns };
+  if (columns.length === 0 && !held) return { run, changed: false, columns, steps: [] };
   // The state the open items give is written in the same transaction: it is part of what changed.
   const all = held ? [...new Set([...columns, ...OPEN_ITEM_COLUMNS])] : columns;
   const stored = await manager.getRepository(RunEntity).findOneBy({ id: run.id });
@@ -177,5 +189,7 @@ async function storeChange(
     throw gone();
   }
   adoptRow(run, stored);
-  return { run, changed: true, columns: all };
+  // The run's current step's row follows the stored state, in the same transaction.
+  const steps = await followRun(manager, before, stored);
+  return { run, changed: true, columns: all, steps };
 }

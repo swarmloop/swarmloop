@@ -1,41 +1,6 @@
-import type { StepStatEntity } from '../../history/entities';
 import type { RunRow } from '../../history/runs/reads/listed-runs';
-import { isLoopStep } from '../../core/errors/pipeline-result';
 import { readOutcome } from '../../history/run-state';
-import type { RelaunchView } from '../../contract/commands/relaunch';
-import { awaitsRelaunch } from '../../pipeline/relaunch';
 import type { MergeOutcome } from '../../contract/states/run-state';
-import { STEPS } from '../../contract/steps/steps';
-import type { StepName } from '../../contract/steps/steps';
-
-export function stepStatus(
-  name: string,
-  run: RunRow,
-  stat: StepStatEntity | undefined,
-  relaunch?: RelaunchView,
-): string {
-  if (name === 'done') {
-    return run.status === 'done' ? 'done' : 'idle';
-  }
-  if (name === run.currentStep) {
-    return run.status === 'done' ? 'done' : run.status;
-  }
-  if (awaitsRelaunch(name, stat, relaunch)) {
-    return stat ? 'again' : 'idle';
-  }
-  if (stat?.status === 'skipped') {
-    return 'skipped';
-  }
-  if (isLoopStep(name) && stat?.status === 'waiting') {
-    return 'returned';
-  }
-  const current = STEPS.indexOf(run.currentStep as StepName);
-  const index = STEPS.indexOf(name as StepName);
-  if (index < current || stat) {
-    return 'done';
-  }
-  return 'idle';
-}
 
 export { latest } from '../../history/documents/latest-document';
 

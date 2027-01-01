@@ -15,7 +15,7 @@ import { SubtaskPort } from '../../pipeline/subtasks/port';
 import type { SubtaskStart } from '../../steps/shared/subtasks/subtask-ops';
 import { SubtaskClose } from './subtask-close';
 import { storedState, writeRunState } from '../../history/run-state';
-import { PhaseName, pipelineStepOf, STEPS, type StepName } from '../../contract/steps/steps';
+import { PhaseName, pipelineStepOf, stepsOf, STEPS, type StepName } from '../../contract/steps/steps';
 import { isEpic } from '../../contract/steps/subtask';
 import { REASON } from '../../contract/states/run-state';
 import { checkBlockResumeStep } from '../../steps/shared/visits/check-block-resume';
@@ -185,7 +185,7 @@ export class RunCommandsService {
     if (!text) {
       throw new BadRequestException('prompt is missing');
     }
-    await requireRun(this.runs, key);
+    const run = await requireRun(this.runs, key);
     await this.refuseStoppedStart(key, name, start);
     // Runs once the step has left: nothing of the replay starts, moves or removes before it. A Stop that was still at
     // work when the replay asked may have stored the run stopped meanwhile, so the start is checked again here.
@@ -198,6 +198,8 @@ export class RunCommandsService {
       if (phases !== undefined) {
         await this.flows.noteFlow(key, phaseNames(phases), name);
       }
+      const kept = phases !== undefined ? phaseNames(phases) : await this.flows.activePhases(run.id);
+      await this.runs.dropAgain(run, stepsOf(name, kept));
     };
     const result = await this.pipeline.replay(key, name, text, start, before, commandId);
     return this.accepted(key, result);

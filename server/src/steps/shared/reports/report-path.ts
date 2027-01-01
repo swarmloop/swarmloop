@@ -1,4 +1,5 @@
 import type { StepStatEntity } from '../../../history/stats/step-stat.entity';
+import { isWaiting } from '../../../history/stats/finished';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Issue } from '../../contract/step-contract';
 import { SERVICES_STOPPED_WORDS } from '../../../contract/reasons/services-stopped';
@@ -43,7 +44,7 @@ function markOf(step: string, status: string, returned: boolean): string {
   if (returned) {
     return step === 'code-review' ? '↩' : step === 'pipeline' ? '🔴' : '❌';
   }
-  return status === 'waiting' ? '⏳' : '❌';
+  return isWaiting(status) ? '⏳' : '❌';
 }
 
 /** The reason a visit sent the run back, from the issues it stored: the failed command, or the reviewer and its finding. */
@@ -73,7 +74,7 @@ export function reportPath(stats: StepStatEntity[], documents: StoredDocument[])
     const next = shown[index + 1];
     const returned =
       label !== LABELS.implement &&
-      stat.status === 'waiting' &&
+      stat.status === 'returned' &&
       next !== undefined &&
       labelOf(next.step) === LABELS.implement;
     const later = shown.slice(index + 1).some((item) => item.step === stat.step && item.status === 'done');
