@@ -156,5 +156,13 @@ export const doorRuleBlocks = [
     message:
       'Read step rows through history/stats/finished.ts: take FINISHED_ROW or finishedSql, so an open row is never read as a visit.',
   }),
+  door('step-status-write', {
+    ignores: [
+      ...SPECS,
+      'server/src/history/step-status.ts', // the one writer of a step's status
+      'server/src/history/migrations/**', // a migration corrects the stored rows as they are
+    ],
+    message: 'Write a step status only through history/step-status.ts: it is the one writer of step_stats.status.',
+  }),
   door('input-schema', { message: 'Check this input through input(schema), the one input door.' }),
 ];

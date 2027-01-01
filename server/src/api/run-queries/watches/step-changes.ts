@@ -147,7 +147,7 @@ async function layRunChanges(
   moved: Moved,
 ): Promise<StepSources> {
   let next = kept;
-  if (changes.some((change) => ['run', 'review-round', 'removed'].includes(change.kind))) {
+  if (changes.some((change) => ['run', 'status', 'removed'].includes(change.kind))) {
     const run = await requireRun(sources.runs, kept.run.key);
     next = { ...kept, run, meta: await sources.meta(run, kept.name) };
     moved.running = true;

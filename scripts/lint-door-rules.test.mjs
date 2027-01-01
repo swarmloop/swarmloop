@@ -454,3 +454,49 @@ test('a repository or join read of step rows fails without the finished definiti
   const counted = `export async function read(stepStats: Repository<StepStatEntity>) {\n  await stepStats.findAndCountBy({ runId: 1, ...FINISHED_ROW });\n}\n`;
   assert.equal(await count('step-stats-read', STEP_READ_PATH, `${STEP_HEADER}\n${counted}`), 0);
 });
+
+test('a write of a step status fails outside the status module, for each write form', async () => {
+  const forms = {
+    'repository save': `export class Writer {\n  constructor(private readonly stepStats: Repository<StepStatEntity>) {}\n  async write() {\n    await this.stepStats.save({ runId: 1, step: 'plan', status: 'running' });\n  }\n}\n`,
+    'manager save': `export async function write(manager: EntityManager) {\n  await manager.save(StepStatEntity, { runId: 1, status: 'running' });\n}\n`,
+    'manager insert': `export async function write(manager: EntityManager) {\n  await manager.insert(StepStatEntity, { runId: 1, status: 'running' });\n}\n`,
+    'query builder insert': `export async function write(manager: EntityManager) {\n  await manager.createQueryBuilder().insert().into(StepStatEntity).values({ runId: 1 }).execute();\n}\n`,
+    'repository update with status': `export class Writer {\n  constructor(private readonly stepStats: Repository<StepStatEntity>) {}\n  async write() {\n    await this.stepStats.update(1, { status: 'done' });\n  }\n}\n`,
+    'query builder set with status': `export class Writer {\n  constructor(private readonly stepStats: Repository<StepStatEntity>) {}\n  async write() {\n    await this.stepStats.createQueryBuilder().update().set({ status: 'done' }).where('id = 1').execute();\n  }\n}\n`,
+    'raw insert':
+      "export async function write(data: DataSource) {\n  await data.query('INSERT INTO step_stats (run_id, step, status) VALUES (1, 1, 1)');\n}\n",
+    'raw update of status':
+      'export async function write(data: DataSource) {\n  await data.query("UPDATE step_stats SET status = \'done\' WHERE id = 1");\n}\n',
+    'raw update of a quoted status':
+      'export async function write(data: DataSource) {\n  await data.query(`UPDATE "step_stats" SET "status" = 0 WHERE id = 1`);\n}\n',
+    'raw update of a status through an alias':
+      'export async function write(data: DataSource) {\n  await data.query(`UPDATE step_stats AS s SET status = 0 WHERE s.id = 1`);\n}\n',
+    'manager update of a status with criteria':
+      "export async function write(manager: EntityManager) {\n  await manager.update(StepStatEntity, { id: 1 }, { status: 'done' });\n}\n",
+    'update of a status on the entity query builder':
+      "export class Writer {\n  constructor(private readonly stepStats: Repository<StepStatEntity>) {}\n  async write() {\n    await this.stepStats.createQueryBuilder().update(StepStatEntity).set({ status: 'done' }).where('id = 1').execute();\n  }\n}\n",
+  };
+  for (const [form, body] of Object.entries(forms)) {
+    assert.equal(await count('step-status-write', STEP_READ_PATH, `${STEP_HEADER}\n${body}`), 1, form);
+  }
+});
+
+test('the step table writes that leave the status alone pass, and the status module and migrations are allowed', async () => {
+  const allowed = [
+    "export async function write(data: DataSource) {\n  await data.query('DELETE FROM step_stats WHERE run_id = 1');\n}\n",
+    "export async function write(data: DataSource) {\n  await data.query('UPDATE step_stats SET kept = 1 WHERE run_id = 1 AND status = 1');\n}\n",
+    'export async function write(manager: EntityManager) {\n  await manager.delete(StepStatEntity, { runId: 1 });\n  await manager.update(RunEntity, { id: 1 }, { status: "done" });\n}\n',
+    'export class Writer {\n  constructor(private readonly stepStats: Repository<StepStatEntity>) {}\n  async write() {\n    await this.stepStats.update({ id: 1 }, { kept: 1 });\n  }\n}\n',
+    'export class Writer {\n  constructor(private readonly stepStats: Repository<StepStatEntity>) {}\n  async write() {\n    await this.stepStats.createQueryBuilder().update(StepStatEntity).set({ kept: 1 }).where("id = 1").execute();\n  }\n}\n',
+    'export async function write(data: DataSource) {\n  await data.query(`UPDATE step_stats AS s SET kept = 1 WHERE s.status = 1`);\n}\n',
+    'export async function write(manager: EntityManager) {\n  await manager.update(StepStatEntity, 1, { kept: 1 });\n}\n',
+  ];
+  for (const body of allowed) {
+    assert.equal(await count('step-status-write', STEP_READ_PATH, `${STEP_HEADER}\n${body}`), 0, body);
+  }
+  await assertAllowed(
+    'step-status-write',
+    ['server/src/history/step-status.ts', 'server/src/history/migrations/postgres/1803800000000-step-statuses.ts'],
+    `${STEP_HEADER}\nexport async function write(data: DataSource) {\n  await data.query("UPDATE step_stats SET status = 'done'");\n}\n`,
+  );
+});

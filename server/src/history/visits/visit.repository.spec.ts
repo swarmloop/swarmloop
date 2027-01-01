@@ -1,3 +1,4 @@
+import { STEPS } from '../../contract/steps/steps';
 import { storedState, writeRunState } from '../run-state';
 import { DocumentRepository } from '../documents/document.repository';
 import {
@@ -37,6 +38,7 @@ describe('VisitRepository', () => {
       expect(heard).toEqual([
         { kind: 'document', key: 'run-visit', document: 'review_report', id: stored.id },
         { kind: 'visit', key: 'run-visit', step: 'code-review', id: stat.id },
+        { kind: 'status', key: 'run-visit', step: 'code-review' },
       ]);
     } finally {
       await db.close();
@@ -55,6 +57,7 @@ describe('VisitRepository', () => {
       expect(heard).toEqual([
         { kind: 'document', key: 'run-final', document: 'review_report', id: stored.id },
         { kind: 'visit', key: 'run-final', step: 'code-review', id: stat?.id },
+        { kind: 'status', key: 'run-final', step: 'code-review' },
       ]);
       heard.length = 0;
       expect(await visits.finalize('another-attempt', run, { ...repositoryVisit(), step: 'code-review' })).toBeNull();
@@ -151,7 +154,7 @@ describe('VisitRepository', () => {
     }
   });
 
-  it('ends the visit that fails a top-level backlog run within 20 queries whatever its samples, with its outcome figures', async () => {
+  it('ends the visit that fails a top-level backlog run within 23 queries whatever its samples, with its outcome figures', async () => {
     const db = await repositoryDatabase();
     try {
       const runs = db.app.get(RunRepository);
@@ -201,7 +204,7 @@ describe('VisitRepository', () => {
         expect(totals.find(({ scope }) => scope === 'all')?.failed).toBe(index + 1);
       }
       expect(counts[0]).toBe(counts[1]);
-      expect(counts[0]).toBeLessThanOrEqual(20);
+      expect(counts[0]).toBeLessThanOrEqual(23);
     } finally {
       await db.close();
     }
@@ -337,6 +340,15 @@ describe('VisitRepository', () => {
       expect(heard).toContainEqual({ kind: 'document', key: 'run-ended', document: 'interruption', id: stored.id });
       expect((await runs.findRun('run-ended'))!.status).toBe('failed');
       expect(JSON.parse((await noteOf())!)).toEqual(ended);
+      // The relaunch gives the run's own step its failed word; the steps the begin passed stay done.
+      const open = await db.app
+        .get(DataSource)
+        .query<{ step: string; status: string }[]>(
+          'SELECT step, status FROM step_stats WHERE run_id = $1 AND finished_at IS NULL ORDER BY id',
+          [begun.id],
+        );
+      const passed = STEPS.slice(0, STEPS.indexOf('code-review')).map((step) => ({ step, status: 'done' }));
+      expect(open).toEqual([...passed, { step: 'code-review', status: 'failed' }]);
     } finally {
       await db.close();
     }

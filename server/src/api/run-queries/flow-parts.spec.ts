@@ -59,7 +59,7 @@ describe('the parts of the run page a change touches', () => {
       'files',
     ]);
     expect(touched({ kind: 'loop', key: KEY })).toEqual(['phases']);
-    expect(touched({ kind: 'review-round', key: KEY, step: 'code-review' })).toEqual(['phases']);
+    expect(touched({ kind: 'status', key: KEY, step: 'code-review' })).toEqual(['phases']);
     expect(touched({ kind: 'check', key: KEY, step: 'checks' })).toEqual(['phases', 'files']);
     expect(touched({ kind: 'agent', key: KEY, step: 'implement' })).toEqual([
       'tasks',

@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { STEPS } from '../../../contract/steps/steps';
 import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../../agent-calls/agent-call.repository';
 import { EventRepository } from '../../documents/event.repository';
@@ -86,9 +87,15 @@ async function olderBuildRows() {
 
 describe('the start pass that counts rows an older build wrote', () => {
   it('counts every figure into its run, turn and visit, links the attempt call, and changes nothing the second time', async () => {
-    const { db, data, written, figures } = await olderBuildRows();
+    const { db, data, run, written, figures } = await olderBuildRows();
     try {
       const catchUp = db.app.get(KeptFiguresCatchUp);
+      const openRows = async () =>
+        data.query<{ step: string; status: string }[]>(
+          `SELECT step, status FROM step_stats WHERE run_id = $1 AND finished_at IS NULL ORDER BY id`,
+          [run.id],
+        );
+      const openBefore = await openRows();
       await catchUp.onModuleInit();
       const counted = await figures();
       expect(counted.runs).toEqual(written.runs);
@@ -100,10 +107,19 @@ describe('the start pass that counts rows an older build wrote', () => {
       expect(
         await data.query(`SELECT 1 FROM agent_exchanges WHERE kept = 0 AND kind <> 'ping' AND run_key IS NOT NULL`),
       ).toEqual([]);
-      expect(await data.query(`SELECT 1 FROM step_stats WHERE kept = 0`)).toEqual([]);
+      // An unfinished row holds a status and no figures, so only the visits are counted into their runs.
+      expect(await data.query(`SELECT 1 FROM step_stats WHERE kept = 0 AND finished_at IS NOT NULL`)).toEqual([]);
+      // The unfinished rows hold the run's statuses, which the count leaves as they were.
+      expect(await openRows()).toEqual(openBefore);
+      // The begin of implement wrote done for each step before it, and implement's own row running.
+      expect(openBefore).toEqual([
+        ...STEPS.slice(0, STEPS.indexOf('implement')).map((step) => ({ step, status: 'done' })),
+        { step: 'implement', status: 'running' },
+      ]);
       expect(await data.query(`SELECT 1 FROM loop_events WHERE kept = 0`)).toEqual([]);
       await catchUp.onModuleInit();
       expect(await figures()).toEqual(counted);
+      expect(await openRows()).toEqual(openBefore);
     } finally {
       await db.close();
     }

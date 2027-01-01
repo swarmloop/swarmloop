@@ -142,4 +142,79 @@ const stepRowReadRule = rule(
   },
 );
 
-export const stepRowDoorRules = { 'step-stats-read': stepRowReadRule };
+// The write forms of the step table: a save, insert or upsert, the `.into(...)` of an insert, and an update or a `set`
+// that assigns a status. Deletes and updates of other columns are not matched.
+const STEP_WRITE_CALLS = new Set(['save', 'insert', 'upsert', 'into']);
+const INSERT_STEP_ROWS = /\bINSERT\s+INTO\s+"?step_stats"?\b/i;
+const UPDATE_STEP_ROWS =
+  /\bUPDATE\s+"?step_stats"?(?:\s+(?:AS\s+)?(?!SET\b)"?\w+"?)?\s+SET\s+((?:(?!\bWHERE\b)[\s\S])*)/i;
+const STATUS_ASSIGNED = /"?\bstatus"?\s*=/i;
+
+// Whether a node on a call chain is the step table, by its entity, its table name or the field that holds its repository.
+function namesStepTable(node, context) {
+  if (node.type === 'CallExpression') {
+    return node.arguments.some((argument) => isStepEntity(argument, context) || argument.value === 'step_stats');
+  }
+  return isStepTable(node, context);
+}
+
+// Whether a chain of calls writes the step table: any call or member of it names the table.
+function writesStepTable(node, context) {
+  let current = node;
+  while (current.type === 'CallExpression' || current.type === 'MemberExpression') {
+    if (namesStepTable(current, context)) {
+      return true;
+    }
+    current = current.type === 'CallExpression' ? current.callee : current.object;
+  }
+  return isStepTable(current, context);
+}
+
+// Whether a values object assigns the status column, or is not an object literal at all.
+function assignsStatus(values) {
+  if (values?.type !== 'ObjectExpression') {
+    return true;
+  }
+  return values.properties.some(
+    (property) =>
+      property.type === 'Property' && !property.computed && (property.key.name ?? property.key.value) === 'status',
+  );
+}
+
+const stepStatusWriteRule = rule(
+  'Report a write of step_stats outside history/step-status.ts: a status is written only by that module.',
+  (context) => {
+    const { message } = context.options[0];
+    const report = (node) => context.report({ node, message });
+    const checkSql = (node) => {
+      const text = stringText(node);
+      if (text === null) {
+        return;
+      }
+      const update = UPDATE_STEP_ROWS.exec(text);
+      if (INSERT_STEP_ROWS.test(text) || (update && STATUS_ASSIGNED.test(update[1]))) {
+        report(node);
+      }
+    };
+    return {
+      Literal: checkSql,
+      TemplateLiteral: checkSql,
+      CallExpression(node) {
+        const { callee } = node;
+        if (callee.type !== 'MemberExpression' || callee.computed || !writesStepTable(node, context)) {
+          return;
+        }
+        const name = callee.property.name;
+        if (STEP_WRITE_CALLS.has(name)) {
+          report(node);
+        } else if (name === 'update' && node.arguments.length > 1 && assignsStatus(node.arguments.at(-1))) {
+          report(node);
+        } else if (name === 'set' && assignsStatus(node.arguments[0])) {
+          report(node);
+        }
+      },
+    };
+  },
+);
+
+export const stepRowDoorRules = { 'step-stats-read': stepRowReadRule, 'step-status-write': stepStatusWriteRule };

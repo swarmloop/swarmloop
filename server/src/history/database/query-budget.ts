@@ -89,6 +89,13 @@ export const OWN_BUDGETS: readonly {
   limit(report: Counted): number;
 }[] = [
   {
+    kind: 'visit end',
+    name: 'visit end',
+    reason:
+      "A visit end of a top-level run sends its own writes as before, and the status writer adds one delete of the step's open row by IDX_step_stats_open, and the run's status follow: one read of the run's newest rows, one multi-row upsert and at most one delete. None of them repeats a query or runs once for each step. Measured at 23 queries on the top-level fixture.",
+    limit: () => 23,
+  },
+  {
     kind: 'request',
     name: 'GET /stats',
     reason:

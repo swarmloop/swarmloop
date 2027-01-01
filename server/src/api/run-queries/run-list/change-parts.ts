@@ -61,7 +61,7 @@ export function partsOf(change: LiveChange): RowPart[] {
     case 'removed':
       return ['row'];
     case 'loop':
-    case 'review-round':
+    case 'status':
     case 'check':
       return [];
   }
@@ -78,7 +78,7 @@ export function touchesParent(change: LiveChange): boolean {
     case 'document':
     case 'visit':
     case 'loop':
-    case 'review-round':
+    case 'status':
     case 'check':
     case 'label':
       return false;

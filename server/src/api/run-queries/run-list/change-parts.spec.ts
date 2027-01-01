@@ -25,10 +25,10 @@ describe('partsOf', () => {
     expect(partsOf({ kind: 'removed', key: 'run-1' })).toEqual(['row']);
   });
 
-  it('redoes the figures for an agent and nothing for a loop, a review round or a check', () => {
+  it('redoes the figures for an agent and nothing for a loop, a status or a check', () => {
     expect(partsOf({ kind: 'agent', key: 'run-1', step: 'implement' })).toEqual(['figures']);
     expect(partsOf({ kind: 'loop', key: 'run-1' })).toEqual([]);
-    expect(partsOf({ kind: 'review-round', key: 'run-1', step: 'review' })).toEqual([]);
+    expect(partsOf({ kind: 'status', key: 'run-1', step: 'review' })).toEqual([]);
     expect(partsOf({ kind: 'check', key: 'run-1', step: 'checks' })).toEqual([]);
   });
 });
