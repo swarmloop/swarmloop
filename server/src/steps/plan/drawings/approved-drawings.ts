@@ -5,72 +5,79 @@ import { briefFolderPath } from '../../../core/files/brief-folders';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { AttachmentStore } from '../../../history/files/attachment-store';
 import { listRunImages } from '../../../history/files/run-image-list';
-import type { RunRepository } from '../../../history/runs/run.repository';
-import { epicsAbove } from '../../../history/runs/subtasks/epics-above';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { approvedLooks } from '../../shared/screens/approved-looks';
+import type { ApprovedLook } from '../../shared/screens/approved-looks';
 import { drawingName, drawnLookName } from '../../shared/screens/look-files';
 import { imageRelativePath } from './image-path';
-import { latestDrawings } from './draw';
+import { latestDrawings, type DrawnPicture } from './draw';
 
-/** What the drawn pictures of a run are read and copied with: the config, the runs above, the plan results and the attachments. */
+/** What the approved drawings are copied with: the config for the images and the attachments. */
 export interface ApprovedDrawingsDeps {
   config: AppConfig;
-  runs: Pick<RunRepository, 'findById'>;
-  documents: DocumentRepository;
   files: Pick<AttachmentStore, 'copyImage'>;
 }
 
 type ApprovedLooks = NonNullable<PlanResult['approvedLooks']>;
 
+/** What the choice of drawings reads from the database: the drawings of the stored plan results and the pages an epic above holds a look of. */
+export interface DrawingRecord {
+  stored: PlanDrawing[];
+  epicPages: string[];
+}
+
 /**
- * The approved looks of the drawn pictures the plan's OK approves: each render of the latest drawing of every page and
- * state is copied into the run's attachments and named as an approved look of its page. A page the person's own look
- * names, or a look of an epic above holds, gets none. `drawings` are the drawings of the visit that is done, which no
- * stored plan result holds yet. With `allowed`, only a drawing of a page on that list (the checked pages after the result's
- * changes) becomes a look, so a page taken off stays off in a later visit; without it every drawing counts.
+ * Reads the drawings of the run's stored plan results. The epic pages are those of `looks`, the looks of the run's chain
+ * the visit already read: the ones an epic above holds, not the run itself.
+ */
+export async function readDrawingRecord(
+  deps: { documents: Pick<DocumentRepository, 'bodiesOfKind'> },
+  run: { id: number; key: string },
+  looks: ApprovedLook[],
+): Promise<DrawingRecord> {
+  const bodies = await deps.documents.bodiesOfKind(run.id, ARTIFACTS.planResult.kind);
+  const stored = bodies.flatMap((body) => ARTIFACTS.planResult.parse(body).drawings ?? []);
+  const epicPages = looks.filter((look) => look.owner !== run.key).map((look) => look.page);
+  return { stored, epicPages };
+}
+
+/**
+ * The drawings the plan's OK approves, each with its newest renders: the latest drawing of every page and state over the
+ * stored results and the given `drawings` (those of the visit, which no stored result holds yet), minus the pages the
+ * person's own look (`own`) or an epic above holds. With `allowed`, only a drawing of a page on that list (the checked
+ * pages after the result's changes) counts; without it every drawing does. A drawing with no render is left out.
+ */
+export function approvableDrawings(
+  record: DrawingRecord,
+  images: RunImageView[],
+  own: PlanResult['approvedLooks'],
+  drawings: PlanDrawing[] = [],
+  allowed?: readonly string[],
+): DrawnPicture[] {
+  const kept = new Set([...(own ?? []).map((look) => look.page), ...record.epicPages]);
+  return latestDrawings([...record.stored, ...drawings])
+    .filter((drawing) => !kept.has(drawing.page) && (allowed === undefined || allowed.includes(drawing.page)))
+    .map((drawing) => ({ drawing, images: rendersOf(images, drawingName(drawing.page, drawing.state)) }))
+    .filter((picture) => picture.images.length > 0);
+}
+
+/**
+ * The approved looks of the drawn pictures the plan's OK approves (`approvableDrawings`): each render of each is copied
+ * into the run's attachments and named as an approved look of its page. The `record` is the one the visit read.
  * Calling it again changes nothing: the copies have the same names.
  */
 export async function approvedDrawings(
   deps: ApprovedDrawingsDeps,
-  run: { id: number; key: string; parentRunId?: number | null },
+  run: { key: string },
+  record: DrawingRecord,
   own: PlanResult['approvedLooks'],
   drawings: PlanDrawing[] = [],
   allowed?: readonly string[],
 ): Promise<ApprovedLooks> {
-  const kept = await keptPages(deps, run, own ?? []);
   const images = await listRunImages(deps.config, run.key);
+  const chosen = approvableDrawings(record, images, own, drawings, allowed);
   const looks: ApprovedLooks = [];
-  for (const drawing of await drawingsOf(deps.documents, run.id, drawings)) {
-    const approved = allowed === undefined || allowed.includes(drawing.page);
-    if (!kept.has(drawing.page) && approved) {
-      looks.push(...(await copiedLooks(deps, run, drawing, images)));
-    }
-  }
+  for (const { drawing, images: renders } of chosen) looks.push(...(await copiedLooks(deps, run, drawing, renders)));
   return looks;
-}
-
-/** The pages with a look of the person's own, or of an epic above: nothing is approved for them here. */
-async function keptPages(
-  deps: ApprovedDrawingsDeps,
-  run: { id: number; parentRunId?: number | null },
-  own: ApprovedLooks,
-): Promise<Set<string>> {
-  // The nearest epic's looks already include the looks of the epics above it.
-  const [epic] = await epicsAbove(deps.runs, run);
-  const epicPages = epic ? (await approvedLooks(epic, deps)).map((look) => look.page) : [];
-  return new Set([...own.map((look) => look.page), ...epicPages]);
-}
-
-/** The latest drawing of each page and state, over the stored plan results of the run and the given drawings, oldest first. */
-async function drawingsOf(
-  documents: DocumentRepository,
-  runId: number,
-  drawings: PlanDrawing[],
-): Promise<PlanDrawing[]> {
-  const bodies = await documents.bodiesOfKind(runId, ARTIFACTS.planResult.kind);
-  const stored = bodies.flatMap((body) => ARTIFACTS.planResult.parse(body).drawings ?? []);
-  return latestDrawings([...stored, ...drawings]);
 }
 
 /** The renders of a drawing in the newest round that holds any of them. A page's renders and a state's never match each other. */
@@ -85,11 +92,11 @@ async function copiedLooks(
   deps: ApprovedDrawingsDeps,
   run: { key: string },
   drawing: PlanDrawing,
-  images: RunImageView[],
+  renders: RunImageView[],
 ): Promise<ApprovedLooks> {
   const name = drawingName(drawing.page, drawing.state);
   const looks: ApprovedLooks = [];
-  for (const render of rendersOf(images, name)) {
+  for (const render of renders) {
     const copy = drawnLookName({ name, width: render.width, height: render.height, scheme: render.scheme });
     await deps.files.copyImage(run.key, imageRelativePath(run.key, render), run.key, copy);
     looks.push({

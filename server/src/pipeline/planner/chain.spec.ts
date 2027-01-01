@@ -10,6 +10,7 @@ import type { PlanConversation } from '../../steps/shared/planning/plan-conversa
 import type { Escalated } from '../../steps/shared/subtasks/subtask-ops';
 import { readAnsweredQuestions, type PlannerLine } from '../../steps/shared/questions/question-parts';
 import { noCheckedPages } from '../subtasks/port.spec-helpers';
+import { askedPictures } from '../../contract/backlog/plan-chat';
 import { openChainQuestion, PlannerChain } from './chain';
 
 const AT = '2026-01-01T00:00:00.000Z';
@@ -27,6 +28,7 @@ async function setup() {
   const epicAnswers: (string | Escalated | null)[] = [];
   const sides: PlannerLine[][] = [];
   const shown: unknown[] = [];
+  const about: unknown[] = [];
   const conversation = {
     chat,
     clock: { iso: () => AT, now: () => Date.parse(AT) },
@@ -38,7 +40,10 @@ async function setup() {
   } as unknown as PlanConversation;
   const chain = new PlannerChain(
     {
-      askAbout: () => Promise.resolve(epicAnswers.shift() ?? null),
+      askAbout: (_opened, _task, _question, _contract, _asker, attachments) => {
+        about.push(attachments);
+        return Promise.resolve(epicAnswers.shift() ?? null);
+      },
       // What the real hand-up leaves: the task's question among the questions of its parent's implement step.
       handUp: async (parent, _task, text, lines, images) => {
         sides.push(lines);
@@ -55,7 +60,7 @@ async function setup() {
   const epic = await runs.openWaiting('EPIC-1', '/target');
   const task = await runs.openSubtask('EPIC-1-a', epic.id, 'a');
   const alone = await runs.openWaiting('ALONE-1', '/target');
-  return { db, runs, documents, chat, turns, epicAnswers, sides, shown, chain, epic, task, alone };
+  return { db, runs, documents, chat, turns, epicAnswers, sides, shown, about, chain, epic, task, alone };
 }
 
 describe('PlannerChain', () => {
@@ -440,6 +445,93 @@ describe('PlannerChain', () => {
         await h.chain.askUp(h.task, picture('person'), 0);
 
         expect(h.shown).toEqual([{ attachments: [image('a.png')], approval: 'person' }]);
+      } finally {
+        await h.db.close();
+      }
+    });
+
+    /** The kinds of the entries of a run's chat that hold the pictures of asks, oldest first. */
+    const recorded = async (chat: PlanChatStore, key: string) =>
+      (await chat.read(key)).entries.filter((entry) => entry.attachments?.length).map((entry) => entry.kind);
+
+    it('leaves one entry with its pictures for a run that asks its own planner', async () => {
+      const h = await setup();
+      try {
+        h.turns.push({ reply: 'OK, it follows the rules.' });
+        await h.chain.askUp(h.alone, picture('planner'), 0);
+
+        expect(await recorded(h.chat, 'ALONE-1')).toEqual(['question']);
+        expect(askedPictures(await h.chat.read('ALONE-1'))).toEqual([[image('a.png')]]);
+      } finally {
+        await h.db.close();
+      }
+    });
+
+    it('leaves one entry with its pictures for a run of no parent that asks the person, also when asked again', async () => {
+      const h = await setup();
+      try {
+        await h.chain.askUp(h.alone, picture('person'), 0);
+        await h.chain.askUp(h.alone, picture('person'), 0);
+
+        expect(await recorded(h.chat, 'ALONE-1')).toEqual(['escalation']);
+      } finally {
+        await h.db.close();
+      }
+    });
+
+    it("leaves one entry with its pictures in a part's own chat, of the kind of who approves, also when asked again", async () => {
+      const h = await setup();
+      try {
+        await h.chain.askUp(h.task, picture('person'), 0);
+        await h.chain.askUp(h.task, picture('person'), 0);
+        expect(await recorded(h.chat, 'EPIC-1-a')).toEqual(['escalation']);
+        expect(askedPictures(await h.chat.read('EPIC-1-a'))).toEqual([[image('a.png')]]);
+
+        const other = await h.runs.openSubtask('EPIC-1-b', h.epic.id, 'b');
+        h.epicAnswers.push('OK');
+        await h.chain.askUp(other, picture('planner'), 0);
+        expect(await recorded(h.chat, 'EPIC-1-b')).toEqual(['question']);
+      } finally {
+        await h.db.close();
+      }
+    });
+
+    it('records the pictures of an ask the person answered before, which no entry of the chat holds', async () => {
+      const h = await setup();
+      try {
+        const ask = picture('person');
+        const images = ask.attachments.map((file) => file.path).join('\n');
+        const record = [{ asker: 'plan', decide: ask.text, answer: 'OK', at: AT, images }];
+        await h.documents.putDocument(h.alone, 'answered_questions', JSON.stringify(record));
+
+        const asked = await h.chain.askUp(h.alone, ask, 0);
+
+        expect(asked).toMatchObject({ asked: 'starter', answer: 'OK' });
+        expect(await recorded(h.chat, 'ALONE-1')).toEqual(['escalation']);
+      } finally {
+        await h.db.close();
+      }
+    });
+
+    it('writes no entry with pictures for a question without pictures', async () => {
+      const h = await setup();
+      try {
+        await h.chain.askUp(h.task, { ...question, approval: 'person' }, 0);
+
+        const { entries } = await h.chat.read('EPIC-1-a');
+        expect(entries.filter((entry) => entry.key.startsWith('asked-'))).toEqual([]);
+      } finally {
+        await h.db.close();
+      }
+    });
+
+    it("asks the epic's planner with the pictures of the part's question", async () => {
+      const h = await setup();
+      try {
+        h.epicAnswers.push('OK');
+        await h.chain.askUp(h.task, picture('planner'), 0);
+
+        expect(h.about).toEqual([[image('a.png')]]);
       } finally {
         await h.db.close();
       }

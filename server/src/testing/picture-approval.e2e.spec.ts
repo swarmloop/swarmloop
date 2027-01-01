@@ -118,7 +118,10 @@ describe('a new page waits for the OK of its picture through the one question pa
     const { item, parts } = await held(runs.a);
     expect((await world.state(runs.a)).reason?.code).toBe('ASKS_PLANNER');
     expect(parts).toMatchObject({ decide: QUESTION_TEXT, approval: 'person' });
-    expect(parts?.attachments?.map((file) => file.name)).toEqual(['drawing-home-20x10-light.png']);
+    expect(parts?.attachments?.map((file) => file.name)).toEqual([
+      'drawing-home-20x10-light.png',
+      'home-20x10-light.png',
+    ]);
 
     // Another task of the backlog goes on while the first waits for its OK.
     await world.plan(runs.b);
@@ -133,7 +136,10 @@ describe('a new page waits for the OK of its picture through the one question pa
     await world.plannerPass();
     const chat = await world.get(BacklogChatService).chat(BACKLOG);
     const passed = chat.messages.find((message) => message.kind === 'info');
-    expect(passed?.attachments?.map((file) => file.name)).toEqual([`${runs.a}-plan-1-drawing-home-20x10-light.png`]);
+    expect(passed?.attachments?.map((file) => file.name)).toEqual([
+      `${runs.a}-plan-1-drawing-home-20x10-light.png`,
+      `${runs.a}-plan-baseline-home-20x10-light.png`,
+    ]);
     expect(passed?.attachments?.[0].path).toContain('/attachments/');
     expect((await world.state(runs.a)).reason?.code).toBe('NEEDS_ANSWERS');
 
@@ -211,7 +217,9 @@ describe('a new page waits for the OK of its picture through the one question pa
     expect(parts?.decide).toBe(TWO_QUESTION_TEXT);
     expect(parts?.attachments?.map((file) => file.name)).toEqual([
       'drawing-home-20x10-light.png',
+      'home-20x10-light.png',
       'drawing-settings-20x10-light.png',
+      'settings-20x10-light.png',
     ]);
 
     pass.block.actions.push({ action: 'passQuestion', run: runs.a, question: item.id, reason: 'Please look.' });
@@ -262,7 +270,10 @@ describe('a new page waits for the OK of its picture through the one question pa
     expect(await world.items(runs.a)).toHaveLength(1);
     expect(asked.item.id).not.toBe(first.item.id);
     expect(asked.parts?.decide).toBe(QUESTION_TEXT);
-    expect(asked.parts?.attachments?.map((file) => file.name)).toEqual(['drawing-home-20x10-light.png']);
+    expect(asked.parts?.attachments?.map((file) => file.name)).toEqual([
+      'drawing-home-20x10-light.png',
+      'home-20x10-light.png',
+    ]);
     expect(asked.parts?.attachments?.[0].path).toContain('/plan/2/');
   });
 

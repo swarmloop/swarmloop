@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { QuestionParts } from '../../contract/api';
 import type { Clock } from '../../core/clock';
 import type { PlanChatEntry, PlanChatLog } from '../../contract/backlog/plan-chat';
+import type { AttachmentRef } from '../../contract/documents/attachments';
 import { parseSubtasks, SUBTASKS_KIND, CONTRACT_KIND, type Subtask } from '../../contract/steps/subtask';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
@@ -48,6 +49,7 @@ interface ChainAncestors {
     question: string,
     contract: string,
     asker?: RunEntity,
+    attachments?: AttachmentRef[],
   ): Promise<string | Escalated | null>;
   /**
    * Puts a question of a task of `parent` among the questions of `parent` for whoever started the run, with the line of
@@ -77,6 +79,18 @@ function entryKey(question: ChainQuestion): string {
 /** The key of the escalation the run's own planner writes for a question of the chain. */
 function escalationKey(question: ChainQuestion): string {
   return `escalate-${entryKey(question)}`;
+}
+
+/** The key of the entry that holds the pictures of a question that no other entry of the run's chat shows. */
+function recordedKey(question: ChainQuestion): string {
+  return `asked-${entryKey(question)}`;
+}
+
+/** True when an entry of the chat already holds the pictures of the question, or the question has none. */
+function holdsPictures(entries: PlanChatEntry[], question: ChainQuestion): boolean {
+  if (!question.attachments?.length) return true;
+  const keys = [entryKey(question), escalationKey(question), recordedKey(question)];
+  return entries.some((entry) => keys.includes(entry.key) && entry.attachments?.length);
 }
 
 /** The question the chain left open in a read plan chat for its planner, or null. */
@@ -123,6 +137,8 @@ export class PlannerChain {
     const starter = above.length + 1;
     const levels = await this.levels(run);
     const done = levels[key] ?? [];
+    // A part's picture ask skips its own planner, so no entry of its chat would show the pictures.
+    if (above.length > 0 && question.approval) await this.recordPictures(run, question);
     const first = Math.max(startLevel, await this.firstLevel(run, question, starter));
     let level = Math.min(starter, Math.max(first, done.length > 0 ? Math.max(...done) + 1 : 0));
     const lines: PlannerLine[] = [];
@@ -144,13 +160,27 @@ export class PlannerChain {
         break;
       }
     }
-    const earlier = await this.ownAnswer(run, question);
-    const stored = await this.storedAnswer(run, above[0] ?? null, question, earlier);
+    return this.atStarter(run, above[0] ?? null, question, { lines, levels, done, key, starter });
+  }
+
+  /** The question reached the person who started the run: their earlier answer, or the ask put to them once. */
+  private async atStarter(
+    run: RunEntity,
+    parent: RunEntity | null,
+    question: ChainQuestion,
+    tried: { lines: PlannerLine[]; levels: Record<string, number[]>; done: number[]; key: string; starter: number },
+  ): Promise<ChainAsked> {
+    const { lines, levels, done, key, starter } = tried;
+    const { entries } = await this.chat.read(run.key);
+    const earlier = entries.find((entry) => entry.key === `answer-${entryKey(question)}`)?.text ?? null;
+    const stored = await this.storedAnswer(run, parent, question, earlier);
     if (stored !== null) {
+      // An ask an earlier version answered has no entry with its pictures: it is recorded now, so it is not asked again.
+      if (!holdsPictures(entries, question)) await this.recordPictures(run, question);
       return { asked: 'starter', level: starter, answer: await this.recorded(run, question, stored) };
     }
     if (!done.includes(starter)) {
-      const given = await this.toStarter(run, above[0] ?? null, question, lines, earlier);
+      const given = await this.toStarter(run, parent, question, lines, earlier);
       await this.remember(run, levels, key, starter);
       const answer = given === null ? null : await this.recorded(run, question, given);
       return { asked: 'starter', level: starter, answer, lines };
@@ -179,6 +209,24 @@ export class PlannerChain {
     return answer;
   }
 
+  /**
+   * Appends the entry that holds the pictures of an ask no entry of the run's chat holds: taken, of kind `question` when
+   * a planner approves and `escalation` when the person does. Its key names the ask, so a repeat appends it once.
+   */
+  private async recordPictures(run: RunEntity, question: ChainQuestion): Promise<void> {
+    if (!question.attachments?.length) return;
+    await this.chat.appendEntry(run.key, {
+      key: recordedKey(question),
+      role: 'planner',
+      kind: question.approval === 'planner' ? 'question' : 'escalation',
+      from: question.from,
+      text: question.text,
+      at: this.clock.iso(),
+      state: 'taken',
+      attachments: question.attachments,
+    });
+  }
+
   private async own(run: RunEntity, question: ChainQuestion): Promise<Reply> {
     const key = entryKey(question);
     const entry: PlanChatEntry = {
@@ -189,6 +237,7 @@ export class PlannerChain {
       text: question.text,
       at: this.clock.iso(),
       state: 'pending',
+      ...(question.attachments?.length ? { attachments: question.attachments } : {}),
     };
     await this.chat.appendEntry(run.key, entry);
     const known = (await this.chat.read(run.key)).entries.find((item) => item.key === key) ?? entry;
@@ -229,21 +278,13 @@ export class PlannerChain {
       question.text,
       contract,
       level === 1 ? run : undefined,
+      question.attachments,
     );
     if (!decision) return { kind: 'none' };
     if (isEscalated(decision)) return { kind: 'escalated', words: decision.escalate };
     const handoff = await this.documents.latestBody(run.key, ARTIFACTS.handoff.kind);
     await this.documents.putDocument(run, ARTIFACTS.handoff.kind, mergeHandoff(handoff, question.from, decision));
     return { kind: 'answered', text: decision };
-  }
-
-  /**
-   * What the run's own planner answered to this question before. It is in the record too, but a question asked again
-   * after it is one it did not settle, so it is not a person's answer.
-   */
-  private async ownAnswer(run: RunEntity, question: ChainQuestion): Promise<string | null> {
-    const { entries } = await this.chat.read(run.key);
-    return entries.find((entry) => entry.key === `answer-${entryKey(question)}`)?.text ?? null;
   }
 
   /** The answer the person gave before to this question of the run, asked by `question.from` or by the task of the epic above. */

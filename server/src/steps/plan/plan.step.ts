@@ -12,18 +12,15 @@ import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
 import { AgentDoor } from '../shared/agent-start/agent-door';
-import { assumptions, withHandoff, withImpact, withMechanisms } from '../shared/visits/handoff';
+import { withHandoff, withImpact, withMechanisms } from '../shared/visits/handoff';
 import { unanswered } from '../shared/questions/answers';
 import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
 import { checkedRepoNames } from '../../git/repo-names';
-import { planFields, readPlan, renderSummary, withPlan } from './record';
-import { renderQuestions } from '../research/record';
-import { buildGraph, isSplit, planItemsFromTasks, splitLimits, splitOutputs } from './tasks';
+import { readPlan } from './record';
+import { splitLimits } from './tasks';
 import { withNamedFileLines } from './named-file-lines';
 import { planFor, type PlanResult } from '../../agent-result/definitions/plan/plan';
 import { ARTIFACTS } from '../contract/artifacts';
-import { correctCoverage, gapLines } from '../shared/planning/coverage-correction';
-import { coverageOf } from '../shared/requirement-reads/requirement-coverage';
 import { checkedCoverage } from './coverage';
 import { waitingForAnswers } from './waiting';
 import { readExchangeFacts } from '../shared/starters/exchange-facts';
@@ -32,19 +29,21 @@ import { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { PlanConversation } from '../shared/planning/plan-conversation';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
-import { splitFacts } from './task-depth';
 import { answerMessages, type MessageDeps } from './messages/answer';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { planInstructions } from '../shared/planning/plan-instructions';
 import { withLookPages } from '../shared/screens/approved-looks';
 import { pageNamesIn, readScreensOf } from '../shared/screens/page-names';
-import { pageOutputs, pageWrite, pagesAfter, recordPageChanges, visitPages } from '../shared/screens/page-write';
+import { visitPages } from '../shared/screens/page-write';
 import type { LooksDeps } from './drawings/approved-image';
+import { readOnce } from '../../core/runtime/concurrency/read-once';
 import type { PlanReads, PlanVisit } from './visit-state';
-import { launchPlan, withDrawings, type PlanLaunchDeps } from './visit-launch';
+import { launchPlan, type PlanLaunchDeps } from './visit-launch';
 import { drawingOf, pictureApproval } from './drawings/visit-pictures';
-import { approvedDrawings } from './drawings/approved-drawings';
+import { planDone, type PlanDoneDeps } from './done-result';
+import { readDrawingRecord } from './drawings/approved-drawings';
+import type { PlanChatLog } from '../../contract/backlog/plan-chat';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
@@ -126,7 +125,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       return approval;
     }
     const coverage = visit.list ? await checkedCoverage(ctx, visit, launch, visit.list) : null;
-    return this.done(input, ctx, visit, coverage, launch.result, outcome?.assumed ?? []);
+    return planDone(this.doneDeps(), input, ctx, visit, coverage, launch.result, outcome?.assumed ?? []);
   }
 
   private async readsOf(ctx: ModelStepContext): Promise<PlanReads> {
@@ -134,7 +133,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const answers = (await ctx.reread(ARTIFACTS.answers)) ?? '';
     const researched = await ctx.reread(ARTIFACTS.researchResult);
     const planned = await ctx.reread(ARTIFACTS.planResult);
-    return { questions, answers, researched, planned };
+    return { questions, answers, researched, planned, chat: readOnce(() => this.planChatLog(ctx.opened.run.key)) };
   }
 
   /** The result of a visit that needs no agent: open questions, a message of a person, or a plan already stored. */
@@ -150,7 +149,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
         outputs: [],
       };
     }
-    const answered = await answerMessages(this.messageDeps(), ctx);
+    const answered = await answerMessages(this.messageDeps(), ctx, reads.chat);
     if (answered) return answered;
     const { requirements } = input;
     const stored = readPlan(requirements);
@@ -235,6 +234,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       looks,
       checkPages,
       drawing,
+      drawingRecord: readOnce(() => readDrawingRecord(this.looksDeps(), ctx.opened.run, looks)),
       instructionsFor: await planInstructions(names, mounts, limits.maySplit, { screens: Boolean(environment) }),
       round,
     };
@@ -274,63 +274,22 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     };
   }
 
-  private async done(
-    input: StepInput<typeof INPUTS>,
-    ctx: ModelStepContext,
-    visit: PlanVisit,
-    coverage: Awaited<ReturnType<typeof correctCoverage<PlanResult>>> | null,
-    first: PlanResult,
-    assumedQuestions: Parameters<typeof renderQuestions>[0],
-  ): Promise<StepResult> {
-    const { limits } = visit;
-    const result = await this.withDrawnLooks(
-      ctx.opened.run,
-      withDrawings(coverage?.value ?? first, first.drawings),
-      visit,
-    );
-    const gaps = gapLines(coverage?.problems ?? []);
-    const graph = isSplit(result) ? buildGraph(result, await this.repositoryDocs.of(visit.names)) : null;
-    const fields = graph
-      ? planFields(planItemsFromTasks(graph.tasks))
-      : planFields(result.plan, result.name, result.overview);
-    const named = await visit.pages.ownLooks(result.approvedLooks ?? []);
-    const written = pageWrite(visit.pages, result, named);
-    await recordPageChanges(this.planChat, ctx.opened.run.key, fields.items, written.changes, this.clock.iso());
-    const summary = renderSummary(result.summary, fields.items);
-    const assumed = assumedQuestions?.length ? assumptions(renderQuestions(assumedQuestions)) : '';
-    const notes = [...gaps, ...(assumed ? [assumed] : [])];
+  private async planChatLog(key: string): Promise<PlanChatLog> {
+    return this.planChat ? this.planChat.read(key) : { entries: [], revisions: [] };
+  }
+
+  private doneDeps(): PlanDoneDeps {
     return {
-      route: { to: 'next' },
-      summary: [`${ctx.opened.startedAt} plan done`, ...fields.items, ...gaps].join('\n'),
-      outputs: [
-        { artifact: ARTIFACTS.requirements, value: withPlan(input.requirements, fields) },
-        { artifact: ARTIFACTS.planResult, value: result },
-        ...pageOutputs(written),
-        ...(limits.maySplit ? splitOutputs(graph) : []),
-        ...(coverage
-          ? [{ artifact: ARTIFACTS.requirementCoverage, value: coverageOf(coverage.list, coverage.units) }]
-          : []),
-      ],
-      handoff: notes.length > 0 ? [summary.trimEnd(), ...notes].join('\n') : summary,
-      ...(limits.maySplit && graph ? { facts: splitFacts(graph.tasks) } : {}),
+      looks: this.looksDeps(),
+      files: this.files,
+      repositoryDocs: this.repositoryDocs,
+      planChat: this.planChat,
+      clock: this.clock,
     };
   }
 
   private looksDeps(): LooksDeps {
     return { config: this.config, runs: this.runs, documents: this.documents };
-  }
-
-  /**
-   * The result with the approved looks of its drawn pictures added after the person's: their renders are copied into the
-   * run's attachments here, before the looks are resolved. A drawing makes a look only for a page the checked list keeps
-   * after the result's changes, so a take-off lasts. Without an attachment store the result stays as it is.
-   */
-  private async withDrawnLooks(run: RunEntity, result: PlanResult, visit: PlanVisit): Promise<PlanResult> {
-    if (!this.files) return result;
-    const deps = { ...this.looksDeps(), files: this.files };
-    const allowed = pagesAfter(visit.pages, result);
-    const drawn = await approvedDrawings(deps, run, result.approvedLooks, result.drawings, allowed);
-    return drawn.length > 0 ? { ...result, approvedLooks: [...(result.approvedLooks ?? []), ...drawn] } : result;
   }
 
   /** What the messages of a person are answered with; null when the step has no plan chat or conversation. */

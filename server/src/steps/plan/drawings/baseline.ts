@@ -8,7 +8,7 @@ import type { DrawingRender } from './draw';
 import { agentImagePath, imageRelativePath } from './image-path';
 
 /** The round the baseline is kept under: the page as it is now is the same on every visit of the run, so it is captured once. */
-const BASELINE_ROUND = 'baseline';
+export const BASELINE_ROUND = 'baseline';
 
 /** The names of the screenshots the capture of the pages writes: each size of each existing page in each scheme. */
 function expectedNames(render: DrawingRender, pages: string[]): string[] {
