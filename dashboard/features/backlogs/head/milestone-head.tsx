@@ -4,15 +4,19 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
-import type { BacklogItemsPart } from '@contract/backlog/chat';
+import type { BacklogChatView, BacklogItemsPart } from '@contract/backlog/chat';
 import type { StatusCounts } from '@contract/steps/status-counts';
 import { MilestoneHeading } from '../../../components/ui/milestone/heading';
 import { MilestoneProgress } from '../../../components/ui/milestone/progress';
+import { BacklogDelete } from './backlog-delete';
 import { MilestoneActions } from './milestone-actions';
+import { NewestReport } from './newest-report';
 
 interface MilestoneHeadProps {
   view: BacklogView;
   scope: OverviewScope;
+  /** The planner chat the page holds, which the backlog's delete counts. */
+  chat: BacklogChatView;
   /** The picked milestone; null is All milestones, or Backlog items when `itemsPicked` is true. */
   pick: OverviewMilestonePick | null;
   owner: boolean;
@@ -24,10 +28,11 @@ interface MilestoneHeadProps {
   onSelect: (selection: number | 'all' | 'items') => void;
 }
 
-/** The milestone's heading and progress card, or the Backlog items heading with no card while the items are picked. */
+/** The milestone's heading and progress card with its buttons and newest report link, or the Backlog items heading with no card while the items are picked. */
 export function MilestoneHead({
   view,
   scope,
+  chat,
   pick,
   owner,
   login,
@@ -49,6 +54,7 @@ export function MilestoneHead({
           block={block}
           mergeMode={view.mergeMode}
           paused={view.paused}
+          aside={<NewestReport view={view} />}
           actions={
             <MilestoneActions
               view={view}
@@ -58,6 +64,7 @@ export function MilestoneHead({
               login={login}
               onItems={onItems}
               onSelect={onSelect}
+              trailing={owner ? <BacklogDelete view={view} chat={chat} scope={scope} /> : null}
             />
           }
         />

@@ -137,7 +137,8 @@ Its screens:
   the page reads only the tasks of the milestone it shows, by the milestone word of its read (a number, `items` or `all`), each row with the slug it waits for, and the backlog's task count, which opens the Planner on the first visit of a backlog with no tasks;
   the task editor reads the task's files and the names of the other tasks when it opens, and a task outside the shown milestone is read through the task's own read;
   the Tasks tab holds the three sections Running, Up next (three shown, in order, put in order by dragging with mouse, touch or keyboard, with Run now or `waits for <slug>`) and Merged (five shown, latest first), every task, epic and subtask row opening its run, then the folded Requirements and the folded milestones' order, where queued and proposed milestones are put in order by dragging;
-  the Requirements heading carries one `newest report` link, to the newest report of the last task that closed a listed requirement, and none while no task closed one;
+  the card carries one `newest report` link at the right of its merge mode line, to the newest report of the last task that closed a listed requirement, and none while no task closed one; the Requirements heading has none, and the Overview's card has none;
+  the owner's `Delete backlog` icon ends the card's buttons, the Overview's card has none, and the Repositories row has no delete;
   the list on the left holds the backlog's milestones newest first, by number whatever their status, each with its status icon, and its `+ New` opens the Planner;
   picking a milestone in the list opens it without scrolling the list or the page, and the Planner chat's message box takes no focus on its own;
 - **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen as a drawer over the page, on one conversation.

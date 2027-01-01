@@ -88,6 +88,19 @@ for (const size of SIZES) {
       }
       expect(card!.x + card!.width).toBeLessThanOrEqual(size.width);
 
+      const progress = page.getByRole('region', { name: 'Milestone progress' });
+      const remove = await progress.getByRole('button', { name: 'Delete backlog' }).boundingBox();
+      expect(remove).not.toBeNull();
+      if (size.name === 'desktop') {
+        const pause = await progress.getByRole('button', { name: 'Pause' }).boundingBox();
+        const accept = await progress.getByRole('button', { name: 'Accept M1' }).boundingBox();
+        expect(Math.abs(pause!.y - remove!.y)).toBeLessThan(8);
+        expect(Math.abs(accept!.y - remove!.y)).toBeLessThan(8);
+      } else {
+        expect(remove!.height).toBeGreaterThanOrEqual(40);
+        expect(remove!.width).toBeGreaterThanOrEqual(40);
+      }
+
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(0);
 
@@ -182,11 +195,14 @@ test('picking another backlog in the header on a backlog page shows that backlog
   await settledPage(page);
 });
 
-test('links the newest report beside the Requirements heading', async ({ page }) => {
+test('links the newest report in the milestone card, and not beside Requirements', async ({ page }) => {
   await page.goto('/backlogs/swarmloop');
   await settledPage(page);
-  const link = page.getByRole('link', { name: 'Newest report of Task f95' });
+  const link = page.getByRole('region', { name: 'Milestone progress' }).getByRole('link', {
+    name: 'Newest report of Task f95',
+  });
   await expect(link).toHaveCount(1);
+  await expect(page.getByRole('link', { name: /^Newest report of/ })).toHaveCount(1);
   await expect(link).toHaveAttribute('href', '/runs/run-working/reports');
 
   await link.click();
@@ -212,15 +228,6 @@ for (const size of SIZES) {
       await saveLook(page, testInfo, { page: 'backlogs', state: 'requirements-open', scheme, ...size });
     });
   }
-}
-
-/**
- * The fixture backlog belongs to another person; the looks of a queued milestone and of the planner are the owner's, who has
- * Delete and writes to the planner. The answer changes in the page, where the browser asks for it: the test runs on a host
- * that does not know the app's name. The backlog's view has a query only when a milestone is shown, so the query is optional.
- */
-async function ownTheBacklog(page: Page): Promise<void> {
-  await answerSwarmloopRead(page, '/backlogs/swarmloop(\\?|$)', { owner: 'fixture' });
 }
 
 /**
@@ -324,18 +331,25 @@ for (const size of SIZES) {
       page,
     }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await ownTheBacklog(page);
       await gotoAtSize(page, '/backlogs/swarmloop?milestone=2', { width: size.width, height: size.height });
       await settledPage(page);
       await expect(page.getByRole('button', { name: 'Delete M2' })).toBeVisible();
       await saveLook(page, testInfo, { page: 'backlogs', state: 'queued-milestone', scheme, ...size });
     });
 
+    test(`the hovered Delete backlog, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
+      await settledPage(page);
+      await page.getByRole('button', { name: 'Delete backlog' }).hover();
+      await expect(page.getByRole('tooltip', { name: 'Delete backlog' })).toBeVisible();
+      await saveLook(page, testInfo, { page: 'backlogs', state: 'delete-hover', scheme, ...size });
+    });
+
     test(`the confirm of deleting a queued milestone, saved as a look on a ${size.name} in ${scheme}`, async ({
       page,
     }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await ownTheBacklog(page);
       await gotoAtSize(page, '/backlogs/swarmloop?milestone=2', { width: size.width, height: size.height });
       await settledPage(page);
       await page.getByRole('button', { name: 'Delete M2' }).click();
@@ -351,7 +365,6 @@ for (const size of SIZES) {
       page,
     }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await ownTheBacklog(page);
       await answerSwarmloopRead(page, '/backlogs/swarmloop/messages(\\?|$)', { messages: PLANNER_CONVERSATION });
       await gotoAtSize(page, '/backlogs/swarmloop?planner=swarmloop', { width: size.width, height: size.height });
       await settledPage(page);
@@ -366,7 +379,6 @@ for (const size of SIZES) {
       page,
     }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await ownTheBacklog(page);
       await answerSwarmloopRead(page, '/backlogs/swarmloop/messages(\\?|$)', { messages: PLANNER_CONVERSATION });
       await gotoAtSize(page, '/backlogs/swarmloop?planner=swarmloop&about=f125', {
         width: size.width,
@@ -386,7 +398,6 @@ for (const size of SIZES) {
   for (const scheme of SCHEMES) {
     test(`the add-repository dialog, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await ownTheBacklog(page);
       await answerCheckoutLists(page);
       await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
       await settledPage(page);
@@ -401,7 +412,6 @@ for (const size of SIZES) {
 
     test(`the new backlog dialog, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await ownTheBacklog(page);
       await answerCheckoutLists(page);
       await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
       await settledPage(page);
@@ -422,7 +432,6 @@ for (const size of SIZES) {
 
     test(`the repository access menu, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await ownTheBacklog(page);
       await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
       await settledPage(page);
       await page.getByRole('button', { name: 'Access of inshop-legacy' }).click();

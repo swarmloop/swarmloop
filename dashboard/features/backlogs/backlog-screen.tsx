@@ -73,6 +73,7 @@ function BacklogBoard({ name, scope, pick, items, selectedItems, onSelect }: Bac
       <MilestoneHead
         view={view}
         scope={scope}
+        chat={chat}
         pick={pick}
         owner={owner}
         login={login}
@@ -81,7 +82,7 @@ function BacklogBoard({ name, scope, pick, items, selectedItems, onSelect }: Bac
         itemsPicked={selectedItems}
         onSelect={onSelect}
       />
-      <BacklogHeading view={view} owner={owner} onItems={onItems} chat={chat} scope={scope} />
+      <BacklogHeading view={view} owner={owner} onItems={onItems} />
       <BacklogTabs
         view={view}
         chat={chat}

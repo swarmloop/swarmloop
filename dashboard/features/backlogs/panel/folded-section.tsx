@@ -4,16 +4,14 @@ import Button from '@mui/material/Button';
 import Collapse from '@mui/material/Collapse';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 
-/** A section folded under its title and count; `action` sits beside the button, not inside it. */
+/** A section folded under its title and count; the body opens under it. */
 export function FoldedSection({
   title,
   count,
-  action,
   children,
 }: {
   title: string;
   count?: number;
-  action?: ReactNode;
   children: ReactNode;
 }): ReactElement {
   const [open, setOpen] = useState(false);
@@ -33,7 +31,6 @@ export function FoldedSection({
         >
           {label}
         </Button>
-        {action}
       </Box>
       <Collapse in={open} unmountOnExit>
         <Box id={bodyId} sx={{ pl: 2, minWidth: 0 }}>

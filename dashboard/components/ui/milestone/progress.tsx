@@ -19,6 +19,8 @@ interface MilestoneProgressProps {
   paused: boolean;
   /** The buttons at the right of the status line. */
   actions?: ReactNode;
+  /** Drawn at the right of the merge mode line. */
+  aside?: ReactNode;
 }
 
 const STATUS_ICONS: Record<MilestoneStatusWords, StateWord> = {
@@ -70,7 +72,7 @@ function TimeLeft({ time: sent }: { time: OverviewBlock['time'] }): ReactElement
 }
 
 /** The milestone's progress in one card: its status line with the page's actions, a ring of merged, running and the rest, the counts, money and time left beside it, and the merge mode below. */
-export function MilestoneProgress({ block, mergeMode, paused, actions }: MilestoneProgressProps): ReactElement {
+export function MilestoneProgress({ block, mergeMode, paused, actions, aside }: MilestoneProgressProps): ReactElement {
   const { tasks, time, money: spent } = block;
   const status = milestoneStatusWords(paused, block);
   return (
@@ -121,9 +123,22 @@ export function MilestoneProgress({ block, mergeMode, paused, actions }: Milesto
           <TimeLeft time={time} />
         </Box>
       </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ borderTop: 1, borderColor: 'divider', pt: 1.5 }}>
-        {MERGE_MODE_WORDS[mergeMode]}
-      </Typography>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          columnGap: 1.5,
+          borderTop: 1,
+          borderColor: 'divider',
+          pt: 1.5,
+        }}
+      >
+        <Typography variant="body2" color="text.secondary">
+          {MERGE_MODE_WORDS[mergeMode]}
+        </Typography>
+        {aside ? <Box sx={{ ml: 'auto' }}>{aside}</Box> : null}
+      </Box>
     </FigureCard>
   );
 }

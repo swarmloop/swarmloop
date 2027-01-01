@@ -1,0 +1,110 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OverviewMilestonePick } from '@contract/api';
+import { deleteBacklog } from '../../../lib/endpoints/backlog-endpoints';
+import { backlogChatView, backlogView, milestone } from '../../../test/fixtures/backlog-fixtures';
+import { overviewScopes } from '../../../test/fixtures/overview-scopes';
+import { QueryWrapper } from '../../../test/render/query-wrapper';
+import { LiveBridgeProvider, SidePanelProvider } from '../../shell';
+import { MilestoneHead } from './milestone-head';
+
+vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
+  acceptMilestone: vi.fn(),
+  deleteBacklog: vi.fn(),
+  deleteBacklogMilestone: vi.fn(),
+  getBacklogFigures: vi.fn(),
+  pauseBacklog: vi.fn(),
+  runMilestone: vi.fn(),
+  unpauseBacklog: vi.fn(),
+}));
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
+
+const scope = overviewScopes()[0];
+const view = backlogView({ milestones: [milestone({ number: 1 }), milestone({ number: 2, status: 'proposed' })] });
+const [, active, proposed] = scope.milestones;
+
+function Wrapper({ children }: { children: React.ReactNode }) {
+  return (
+    <QueryWrapper>
+      <LiveBridgeProvider>
+        <SidePanelProvider>{children}</SidePanelProvider>
+      </LiveBridgeProvider>
+    </QueryWrapper>
+  );
+}
+
+function head(over: { pick?: OverviewMilestonePick | null; owner?: boolean; itemsPicked?: boolean; closed?: boolean }) {
+  const { pick = active, owner = true, itemsPicked = false, closed = true } = over;
+  const shown = closed ? view : backlogView({ ...view, requirements: [] });
+  return render(
+    <MilestoneHead
+      view={shown}
+      scope={scope}
+      chat={backlogChatView()}
+      pick={pick}
+      owner={owner}
+      login="ada"
+      onItems={vi.fn()}
+      items={null}
+      itemsPicked={itemsPicked}
+      onSelect={vi.fn()}
+    />,
+    { wrapper: Wrapper },
+  );
+}
+
+const card = () => screen.getByRole('region', { name: 'Milestone progress' });
+
+beforeEach(() => vi.mocked(deleteBacklog).mockReset());
+
+describe('MilestoneHead', () => {
+  const picks: [string, OverviewMilestonePick | null][] = [
+    ['an active milestone', active],
+    ['a proposed milestone', { ...proposed, status: 'proposed' }],
+    ['a finished milestone', { ...active, status: 'accepted' }],
+    ['All milestones', null],
+  ];
+
+  it.each(picks)('gives the owner one Delete backlog in the card, last of its buttons, for %s', (_name, pick) => {
+    head({ pick });
+    const inCard = within(card()).getAllByRole('button', { name: 'Delete backlog' });
+    expect(inCard).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Delete backlog' })).toHaveLength(1);
+    const buttons = within(card()).getAllByRole('button');
+    expect(buttons.at(-1)).toBe(inCard[0]);
+  });
+
+  it('gives another person no Delete backlog', () => {
+    head({ owner: false });
+    expect(screen.queryByRole('button', { name: 'Delete backlog' })).toBeNull();
+  });
+
+  it('puts the newest report link in the card for the owner and for another person', () => {
+    const { unmount } = head({});
+    const link = within(card()).getByRole('link', { name: 'Newest report of Task 4' });
+    expect(link).toHaveAttribute('href', '/runs/run-task-4/reports');
+    unmount();
+    head({ owner: false });
+    expect(within(card()).getByRole('link', { name: 'Newest report of Task 4' })).toBeInTheDocument();
+  });
+
+  it('shows no link while no task closed a requirement', () => {
+    head({ closed: false });
+    expect(screen.queryByRole('link', { name: /^Newest report of/ })).toBeNull();
+  });
+
+  it('draws no card, no Delete backlog and no link while Backlog items is picked', () => {
+    head({ itemsPicked: true });
+    expect(screen.queryByRole('region', { name: 'Milestone progress' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete backlog' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Newest report of/ })).toBeNull();
+  });
+
+  it('opens the confirm on a press and deletes nothing', async () => {
+    head({});
+    await userEvent.click(within(card()).getByRole('button', { name: 'Delete backlog' }));
+    expect(screen.getByText('Delete backlog swarmloop?')).toBeInTheDocument();
+    expect(deleteBacklog).not.toHaveBeenCalled();
+  });
+});
