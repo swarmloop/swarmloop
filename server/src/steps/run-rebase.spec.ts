@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { RunRebase } from './run-rebase';
 import { RunMoves } from './shared/base-moves/run-moves';
 import { refusedAsBusy } from '../history/commands/run-busy';
@@ -6,7 +7,11 @@ import { REASON, type RunState } from '../contract/states/run-state';
 import { actionsFor } from '../contract/commands/run-actions';
 import { storedState, writeRunState } from '../history/run-state';
 import { HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error';
-import type { RunEntity } from '../history/entities';
+import { RunEntity, StepStatEntity } from '../history/entities';
+import { repositoryDatabase } from '../history/repository.spec-helpers';
+import { RunRepository } from '../history/runs/run.repository';
+import { FlowRepository } from '../history/documents/flow.repository';
+import { storeFinishedVisit } from '../history/step-status';
 import { rebaseFeatureRepos } from '../git/rebase';
 import { ARTIFACTS } from './contract/artifacts';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
@@ -192,6 +197,8 @@ function movingRun(
     reason,
     repos = 'demo',
     backToDraft = async () => undefined,
+    runs: realRuns,
+    flows: realFlows,
   }: {
     epicAt?: string | null;
     publisher?: object;
@@ -199,6 +206,9 @@ function movingRun(
     reason?: string;
     repos?: string;
     backToDraft?: () => Promise<void>;
+    /** The real repositories of a case on a database; the fakes above when none is given. */
+    runs?: object;
+    flows?: object;
   } = {},
 ) {
   const run = {
@@ -223,28 +233,29 @@ function movingRun(
         ? { kind: 'clean', leases: [] }
         : { kind: 'conflict', repo: 'demo', files: [], stderr: '', base: 'b', commit: 'c' },
     );
-  const runs = {
+  const fakeRuns = {
     findRun: async () => run,
     // A part of the epic runs: no rebase of an epic waits for its parts.
     childRuns: async () => [{ status: 'running' }],
     held: () => false,
     bumpGeneration: async () => void (run.generation += 1),
     change: async (_key: string, change: (fresh: RunEntity) => void) => change(run),
+    markAgain: async () => undefined,
   };
   const documents = {
     latestBody: async (_key: string, kind: string) => bodies[kind] ?? null,
     putDocument: async (_run: RunEntity, kind: string, body: string) => void seen.documents.push([kind, body]),
     stampLatest: async (_run: RunEntity, kind: string, stamp: unknown) => void seen.stamps.push([kind, stamp]),
   };
-  const flows = {
+  const fakeFlows = {
     activePhases: async () => ['checks'],
     noteFlow: async (...args: unknown[]) => void seen.flow.push(args),
   };
   const moves = new RunMoves();
   const rebase = new RunRebase(
-    runs as never,
+    (realRuns ?? fakeRuns) as never,
     documents as never,
-    flows as never,
+    (realFlows ?? fakeFlows) as never,
     { env: {} } as never,
     {} as never,
     { refreshAfterRebase: async () => undefined },
@@ -488,5 +499,207 @@ describe('run rebase outcomes', () => {
 
     expect(seen.documents).toContainEqual([ARTIFACTS.rebaseConflict.kind, `pending\nhost-conflict\n${said}\n`]);
     expect(run.currentStep).toBe('implement');
+  });
+});
+
+const STORED_AT = '2026-01-01T00:00:00.000Z';
+
+/** A real database with the repositories the rows are written through; the run's git stays mocked. */
+async function database() {
+  const db = await repositoryDatabase();
+  return { db, data: db.app.get(DataSource) };
+}
+
+/** The run row a case moves, stored under the key the case moves. */
+function storedRun(data: DataSource, currentStep: string, status: string): Promise<RunEntity> {
+  const row: Partial<RunEntity> = {
+    key: 'f36-1',
+    status,
+    currentStep,
+    runtime: 'claude',
+    codeHost: '',
+    createdAt: STORED_AT,
+    updatedAt: STORED_AT,
+    stepStartedAt: STORED_AT,
+  };
+  return data.getRepository(RunEntity).save(row as RunEntity);
+}
+
+/** Stores a finished visit of a step, as the visit end does. */
+function visit(data: DataSource, runId: number, step: string, status: string): Promise<StepStatEntity> {
+  return storeFinishedVisit(data.getRepository(StepStatEntity), {
+    runId,
+    step,
+    attempt: 1,
+    startedAt: STORED_AT,
+    finishedAt: STORED_AT,
+    durationMs: 1,
+    status,
+  });
+}
+
+/** The unfinished rows of a run as each step's word, and its visits as step and word, oldest first. */
+async function rowsOf(data: DataSource, runId: number) {
+  const rows = await data.query<{ step: string; status: string; finished: boolean }[]>(
+    'SELECT step, status, finished_at IS NOT NULL AS finished FROM step_stats WHERE run_id = $1 ORDER BY id',
+    [runId],
+  );
+  return {
+    open: Object.fromEntries(rows.filter((row) => !row.finished).map((row) => [row.step, row.status])),
+    visits: rows.filter((row) => row.finished).map(({ step, status }) => ({ step, status })),
+  };
+}
+
+/** A run at pipeline with visits of commit and merge-request, moved by a clean rebase to checks on the real repositories. */
+async function rebasedToChecks(db: Awaited<ReturnType<typeof repositoryDatabase>>, data: DataSource) {
+  const run = await storedRun(data, 'pipeline', 'waiting');
+  await visit(data, run.id, 'commit', 'done');
+  await visit(data, run.id, 'merge-request', 'returned');
+  const runs = db.app.get(RunRepository);
+  const { rebase } = movingRun('pipeline', 'waiting', 'clean', { runs, flows: db.app.get(FlowRepository) });
+  expect(await rebase.rebase('f36-1', false, false, false, false, null)).toBe('start');
+  return { run, runs };
+}
+
+describe('run rebase rows', () => {
+  it('marks the steps a clean move to checks runs again, and leaves their visits as they are', async () => {
+    const { db, data } = await database();
+    try {
+      const { run, runs } = await rebasedToChecks(db, data);
+      const rows = await rowsOf(data, run.id);
+
+      expect(rows.open).toEqual({ checks: 'waiting', commit: 'again', 'merge-request': 'again' });
+      expect(rows.visits).toEqual([
+        { step: 'commit', status: 'done' },
+        { step: 'merge-request', status: 'returned' },
+      ]);
+
+      await runs.claim('f36-1', 'merge-request');
+      expect((await rowsOf(data, run.id)).open['merge-request']).toBe('running');
+      await visit(data, run.id, 'merge-request', 'done');
+      expect((await rowsOf(data, run.id)).visits).toEqual([...rows.visits, { step: 'merge-request', status: 'done' }]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('marks the visited steps after a conflict sends the run to implement, when implementation is not an active phase', async () => {
+    const { db, data } = await database();
+    try {
+      const run = await storedRun(data, 'pipeline', 'waiting');
+      await visit(data, run.id, 'checks', 'returned');
+      await visit(data, run.id, 'merge-request', 'done');
+      await db.app.get(FlowRepository).noteFlow('f36-1', ['planning', 'code-review', 'ci'], null);
+      const { rebase } = movingRun('pipeline', 'waiting', 'conflict', {
+        runs: db.app.get(RunRepository),
+        flows: db.app.get(FlowRepository),
+      });
+
+      expect(await rebase.rebase('f36-1', false, false, false, false, null)).toBe('resolve');
+
+      expect((await rowsOf(data, run.id)).open).toEqual({
+        implement: 'waiting',
+        checks: 'again',
+        'merge-request': 'again',
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('marks only the visited steps of the phases an active implementation is on', async () => {
+    const { db, data } = await database();
+    try {
+      const run = await storedRun(data, 'pipeline', 'waiting');
+      await visit(data, run.id, 'checks', 'returned');
+      await visit(data, run.id, 'merge-request', 'done');
+      await db.app.get(FlowRepository).noteFlow('f36-1', ['implementation', 'ci'], null);
+      const { rebase } = movingRun('pipeline', 'waiting', 'conflict', {
+        runs: db.app.get(RunRepository),
+        flows: db.app.get(FlowRepository),
+      });
+
+      expect(await rebase.rebase('f36-1', false, false, false, false, null)).toBe('resolve');
+
+      expect((await rowsOf(data, run.id)).open).toEqual({ implement: 'waiting', 'merge-request': 'again' });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('removes the again rows a Replay leaves out and keeps the ones of the steps it runs', async () => {
+    const { db, data } = await database();
+    try {
+      const { run, runs } = await rebasedToChecks(db, data);
+
+      await runs.dropAgain(run, ['merge-request']);
+
+      expect((await rowsOf(data, run.id)).open).toEqual({ checks: 'waiting', 'merge-request': 'again' });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('marks a reviewer with a visit when code review runs again, and a Replay keeps it only while it keeps code review', async () => {
+    const { db, data } = await database();
+    try {
+      const run = await storedRun(data, 'pipeline', 'waiting');
+      await visit(data, run.id, 'code-review-requirements', 'returned');
+      await visit(data, run.id, 'merge-request', 'done');
+      const { rebase } = movingRun('pipeline', 'waiting', 'conflict', {
+        runs: db.app.get(RunRepository),
+        flows: db.app.get(FlowRepository),
+      });
+
+      expect(await rebase.rebase('f36-1', false, false, false, false, null)).toBe('resolve');
+
+      const rows = await rowsOf(data, run.id);
+      expect(rows.open).toEqual({
+        implement: 'waiting',
+        'code-review-requirements': 'again',
+        'merge-request': 'again',
+      });
+      expect(rows.visits).toEqual([
+        { step: 'code-review-requirements', status: 'returned' },
+        { step: 'merge-request', status: 'done' },
+      ]);
+
+      const runs = db.app.get(RunRepository);
+      await runs.dropAgain(run, ['code-review', 'merge-request']);
+      expect((await rowsOf(data, run.id)).open['code-review-requirements']).toBe('again');
+      await runs.dropAgain(run, ['merge-request']);
+      expect((await rowsOf(data, run.id)).open).toEqual({ implement: 'waiting', 'merge-request': 'again' });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('leaves no again row when a merge watch ends the run as done', async () => {
+    const { db, data } = await database();
+    try {
+      const { run, runs } = await rebasedToChecks(db, data);
+
+      await runs.release(run, { status: 'done' });
+
+      expect(Object.values((await rowsOf(data, run.id)).open)).not.toContain('again');
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('leaves no again row when a skip ends the run as done with its reason', async () => {
+    const { db, data } = await database();
+    try {
+      const { run, runs } = await rebasedToChecks(db, data);
+
+      await runs.change('f36-1', (next) => {
+        writeRunState(next, { status: 'done', reason: { code: REASON.skipped, message: 'skipped' } });
+        next.stepStartedAt = null;
+      });
+
+      expect(Object.values((await rowsOf(data, run.id)).open)).not.toContain('again');
+    } finally {
+      await db.close();
+    }
   });
 });

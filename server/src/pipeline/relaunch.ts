@@ -1,5 +1,5 @@
 import type { RelaunchView } from '../contract/commands/relaunch';
-import { PHASE_STEPS, STEPS } from '../contract/steps/steps';
+import { PHASE_STEPS, stepsOf } from '../contract/steps/steps';
 import type { PhaseName } from '../contract/steps/steps';
 import { normalizePhases } from '../core/errors/pipeline-result';
 import type { DocumentEntity, FlowEntity, RunEntity, StepStatEntity } from '../history/entities';
@@ -27,14 +27,6 @@ function phasesOf(row: RebaseRow): PhaseName[] {
   } catch {
     return [];
   }
-}
-
-/** The steps of the row's phases from its first step on. `done` is the run's end, not a step that runs. */
-function stepsOf(row: RebaseRow, phases: readonly PhaseName[]): string[] {
-  const from = row.fromStep === null ? 0 : STEPS.indexOf(row.fromStep as (typeof STEPS)[number]);
-  return phases
-    .flatMap((phase) => PHASE_STEPS[phase])
-    .filter((step) => step !== 'done' && STEPS.indexOf(step as (typeof STEPS)[number]) >= Math.max(from, 0));
 }
 
 /** The one rule for a step that has run on the new head: it has a visit that finished after the relaunch. */
@@ -73,7 +65,7 @@ function viewsOf(
   handoffs: readonly HandoffVersion[],
 ): RelaunchView[] {
   return rows.map((row, index) => {
-    const steps = stepsOf(row, phasesOf(row));
+    const steps = stepsOf(row.fromStep, phasesOf(row));
     const phases = phasesOf(row).filter((phase) => PHASE_STEPS[phase].some((step) => steps.includes(step)));
     return {
       at: row.createdAt,

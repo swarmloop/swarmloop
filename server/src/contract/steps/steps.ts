@@ -55,6 +55,14 @@ export const PHASE_STEPS: Record<PhaseName, readonly string[]> = {
   ci: ['commit', 'merge-request', 'pipeline', 'done'],
 };
 
+/** The steps of these phases from `fromStep` on (from the first step when it is null). `done` is the run's end, not a step that runs. */
+export function stepsOf(fromStep: string | null, phases: readonly PhaseName[]): string[] {
+  const from = fromStep === null ? 0 : STEPS.indexOf(fromStep as (typeof STEPS)[number]);
+  return phases
+    .flatMap((phase) => PHASE_STEPS[phase])
+    .filter((step) => step !== 'done' && STEPS.indexOf(step as (typeof STEPS)[number]) >= Math.max(from, 0));
+}
+
 /** Why the merge visit of a split parent skips implement-improve. */
 export const IMPROVE_SKIPPED_NOTE = 'each task checked its own work';
 
