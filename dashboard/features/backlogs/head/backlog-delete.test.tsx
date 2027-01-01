@@ -6,7 +6,7 @@ import type { OverviewScope } from '@contract/api';
 import type { BacklogFiguresView } from '@contract/backlog/figures';
 import { deleteBacklog, getBacklogFigures } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogFiguresView } from '../../../test/fixtures/backlog-figures-fixtures';
-import { backlogChatView, backlogView } from '../../../test/fixtures/backlog-fixtures';
+import { backlogChatView, backlogView, milestone } from '../../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { LiveBridgeProvider, SidePanelProvider, useBacklogFigures } from '../../shell';
 import { BacklogDelete } from './backlog-delete';
@@ -19,11 +19,27 @@ vi.mock('../../../lib/live', async () => (await import('../../../test/environmen
 
 const view = backlogView({ name: 'swarmloop' });
 
-function scopeOfView(): OverviewScope {
+const fullView = backlogView({
+  name: 'swarmloop',
+  milestones: [milestone({ number: 1 }), milestone({ number: 2 })],
+  taskCount: 14,
+});
+
+/** The scope of the backlog of the view, with `working` runs at work and `usd` in its all-time totals. */
+function scopeOf(working = 2, usd = 12.5): OverviewScope {
   const entry = backlogFiguresView().backlogs.find((item) => item.backlog === view.name);
   if (!entry) throw new Error('fixture');
-  return entry.scope;
+  const { scope } = entry;
+  return {
+    ...scope,
+    working: { runs: [], count: working },
+    all: { ...scope.all, money: { ...scope.all.money, total: { ...scope.all.money.total, usd } } },
+  };
 }
+
+const deleteOf = (scope = scopeOf()) => (
+  <BacklogDelete view={fullView} chat={backlogChatView({ older: 4 })} scope={scope} />
+);
 
 /** The page holds the list of the backlogs through its figures, so a delete refetches the list the default is read from. */
 function ListHeld({ children }: { children: ReactNode }) {
@@ -50,7 +66,7 @@ async function deleteWithListLeft(left: BacklogFiguresView): Promise<void> {
     deleted = true;
   });
   vi.mocked(getBacklogFigures).mockImplementation(async () => (deleted ? left : backlogFiguresView()));
-  render(<BacklogDelete view={view} chat={backlogChatView()} scope={scopeOfView()} />, { wrapper: Wrapper });
+  render(deleteOf(), { wrapper: Wrapper });
   await userEvent.click(await screen.findByRole('button', { name: 'Delete backlog' }));
   await userEvent.click(screen.getByRole('button', { name: 'Delete backlog' }));
 }
@@ -68,5 +84,52 @@ describe('BacklogDelete', () => {
     await deleteWithListLeft({ ...list, backlogs: list.backlogs.filter((entry) => entry.backlog !== view.name) });
     await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs/inshop-crm-legacy-rewrite'));
     expect(window.location.search).toBe('?planner=');
+  });
+
+  it('names its icon button and its tooltip Delete backlog', async () => {
+    render(deleteOf(), { wrapper: Wrapper });
+    const button = screen.getByRole('button', { name: 'Delete backlog' });
+    expect(button.querySelector('[data-testid="DeleteOutlineIcon"]')).not.toBeNull();
+    await userEvent.hover(button);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Delete backlog');
+  });
+
+  it('asks with the milestones, tasks, chat and cost that go, and the runs at work now', async () => {
+    render(deleteOf(), { wrapper: Wrapper });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete backlog' }));
+    expect(screen.getByText('Delete backlog swarmloop?')).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Deleting swarmloop also deletes 2 milestones, 14 tasks with their runs, the planner chat with 5 messages and the $12.50 all-time cost in the totals. 2 runs are at work now and will be stopped. Only swarmloop's own data on this machine is deleted; the repositories, branches and merge requests on the code host stay as they are. This cannot be undone.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it('leaves out the runs-at-work sentence when no run is at work', async () => {
+    render(deleteOf(scopeOf(0, 0)), { wrapper: Wrapper });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete backlog' }));
+    expect(
+      screen.getByText(
+        "Deleting swarmloop also deletes 2 milestones, 14 tasks with their runs, the planner chat with 5 messages and the $0 all-time cost in the totals. Only swarmloop's own data on this machine is deleted; the repositories, branches and merge requests on the code host stay as they are. This cannot be undone.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it('sends nothing when the person cancels', async () => {
+    render(deleteOf(), { wrapper: Wrapper });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete backlog' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(deleteBacklog).not.toHaveBeenCalled();
+  });
+
+  it('opens the default backlog of the ones left after the confirm', async () => {
+    const list = backlogFiguresView();
+    await deleteWithListLeft({ ...list, backlogs: list.backlogs.filter((entry) => entry.backlog !== view.name) });
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs/inshop-crm-legacy-rewrite'));
+  });
+
+  it('opens the backlog list after the confirm when none is left', async () => {
+    await deleteWithListLeft({ ...backlogFiguresView(), backlogs: [] });
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs'));
   });
 });

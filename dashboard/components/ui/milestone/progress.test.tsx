@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewBlock } from '@contract/api';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
+import { MERGE_MODE_WORDS } from './merge-mode-words';
 import { MilestoneProgress } from './progress';
 
 const scope = overviewScopes()[0];
@@ -29,6 +30,17 @@ describe('MilestoneProgress', () => {
     expect(screen.getByRole('heading', { name: 'In progress' })).toBeInTheDocument();
     expect(screen.getByLabelText('In progress')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Act' })).toBeInTheDocument();
+  });
+
+  it('draws the aside on the merge mode line, and nothing there without one', () => {
+    const { unmount } = render(
+      <MilestoneProgress block={active} mergeMode="green" paused={false} aside={<a href="/r">report</a>} />,
+    );
+    const line = screen.getByText(MERGE_MODE_WORDS.green).parentElement as HTMLElement;
+    expect(line).toContainElement(screen.getByRole('link', { name: 'report' }));
+    unmount();
+    progress();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('says Paused when the backlog is paused, whatever its tasks do', () => {

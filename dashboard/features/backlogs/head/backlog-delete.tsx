@@ -3,7 +3,9 @@
 import { type ReactElement, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import type { OverviewScope } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView } from '@contract/backlog/chat';
@@ -37,15 +39,15 @@ export function BacklogDelete({ view, chat, scope }: BacklogDeleteProps): ReactE
   const body = `Deleting ${view.name} also deletes ${count(view.milestones.length, 'milestone')}, ${count(view.taskCount, 'task')} with their runs, the planner chat with ${count(messages, 'message')} and the ${money(scope.all.money.total.usd)} all-time cost in the totals.${atWork(scope.working.count)} Only swarmloop's own data on this machine is deleted; the repositories, branches and merge requests on the code host stay as they are. This cannot be undone.`;
   return (
     <>
-      <Button
-        size="small"
-        variant="outlined"
-        color="inherit"
-        sx={{ borderColor: 'divider' }}
-        onClick={() => setAsking(true)}
+      <Tooltip
+        title="Delete backlog"
+        placement="bottom-end"
+        slotProps={{ popper: { modifiers: [{ name: 'offset', options: { offset: [0, -6] } }] } }}
       >
-        Delete backlog
-      </Button>
+        <IconButton size="small" aria-label="Delete backlog" onClick={() => setAsking(true)}>
+          <DeleteOutline fontSize="small" />
+        </IconButton>
+      </Tooltip>
       <ConfirmDialog
         open={asking}
         title={`Delete backlog ${view.name}?`}

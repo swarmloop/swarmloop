@@ -1,15 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OverviewScope } from '@contract/api';
+import { describe, expect, it, vi } from 'vitest';
 import type { BacklogView } from '@contract/backlog/backlog';
-import type { BacklogFiguresView } from '@contract/backlog/figures';
-import { deleteBacklog, getBacklogFigures, setRepositoryAccess } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogFiguresView } from '../../../test/fixtures/backlog-figures-fixtures';
-import { backlogChatView, backlogView, itemsPart, milestone } from '../../../test/fixtures/backlog-fixtures';
+import { setRepositoryAccess } from '../../../lib/endpoints/backlog-endpoints';
+import { backlogView, itemsPart, milestone } from '../../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
-import { LiveBridgeProvider, SidePanelProvider, useBacklogFigures } from '../../shell';
 import { BacklogHeading } from './backlog-heading';
 
 vi.mock('./repository-chip', () => ({
@@ -21,8 +17,6 @@ vi.mock('../add-repository-dialog', () => ({
   AddRepositoryDialog: ({ open }: { open: boolean }) => (open ? <div role="dialog">Add a repository</div> : null),
 }));
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
-  deleteBacklog: vi.fn(),
-  getBacklogFigures: vi.fn(),
   setRepositoryAccess: vi.fn(),
 }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
@@ -30,70 +24,17 @@ vi.mock('../../../lib/live', async () => (await import('../../../test/environmen
 const view = backlogView({
   repositories: ['api', 'web'],
   milestones: [milestone({ number: 1 }), milestone({ number: 2 })],
-  taskCount: 14,
 });
 
-/** The scope of the backlog of the view, with `working` runs at work and `usd` in its all-time totals. */
-function scopeOf(working: number, usd: number): OverviewScope {
-  const entry = backlogFiguresView().backlogs.find((item) => item.backlog === view.name);
-  if (!entry) throw new Error('fixture');
-  const { scope } = entry;
-  return {
-    ...scope,
-    working: { runs: [], count: working },
-    all: { ...scope.all, money: { ...scope.all.money, total: { ...scope.all.money.total, usd } } },
-  };
-}
-
-const heading = (owner: boolean, scope = scopeOf(2, 12.5)) => (
-  <BacklogHeading view={view} owner={owner} onItems={vi.fn()} chat={backlogChatView({ older: 4 })} scope={scope} />
-);
+const heading = (owner: boolean) => <BacklogHeading view={view} owner={owner} onItems={vi.fn()} />;
 
 const headingOf = (current: BacklogView, owner: boolean, onItems = vi.fn()) => (
-  <BacklogHeading
-    view={current}
-    owner={owner}
-    onItems={onItems}
-    chat={backlogChatView({ older: 4 })}
-    scope={scopeOf(2, 12.5)}
-  />
+  <BacklogHeading view={current} owner={owner} onItems={onItems} />
 );
 
-/** The page holds the list of the backlogs through its figures, so a delete refetches the list the default is read from. */
-function ListHeld({ children }: { children: ReactNode }) {
-  useBacklogFigures();
-  return <>{children}</>;
-}
-
 function Wrapper({ children }: { children: ReactNode }) {
-  return (
-    <QueryWrapper>
-      <LiveBridgeProvider>
-        <SidePanelProvider>
-          <ListHeld>{children}</ListHeld>
-        </SidePanelProvider>
-      </LiveBridgeProvider>
-    </QueryWrapper>
-  );
+  return <QueryWrapper>{children}</QueryWrapper>;
 }
-
-/** Opens the owner's Delete backlog and confirms it, the list read after the delete being `left`. */
-async function deleteWithListLeft(left: BacklogFiguresView): Promise<void> {
-  let deleted = false;
-  vi.mocked(deleteBacklog).mockImplementation(async () => {
-    deleted = true;
-  });
-  vi.mocked(getBacklogFigures).mockImplementation(async () => (deleted ? left : backlogFiguresView()));
-  render(heading(true), { wrapper: Wrapper });
-  await userEvent.click(await screen.findByRole('button', { name: 'Delete backlog' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Delete backlog' }));
-}
-
-beforeEach(() => {
-  vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
-  vi.mocked(deleteBacklog).mockResolvedValue(undefined);
-  window.history.replaceState(null, '', '/backlogs/swarmloop');
-});
 
 describe('BacklogHeading', () => {
   it('shows a chip per repository', () => {
@@ -152,50 +93,8 @@ describe('BacklogHeading', () => {
     await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
-  it('shows Delete backlog to the owner only', async () => {
-    const { unmount } = render(heading(false), { wrapper: Wrapper });
+  it('has no Delete backlog, which stands in the milestone card', () => {
+    render(heading(true), { wrapper: Wrapper });
     expect(screen.queryByRole('button', { name: 'Delete backlog' })).toBeNull();
-    unmount();
-    render(heading(true), { wrapper: Wrapper });
-    expect(await screen.findByRole('button', { name: 'Delete backlog' })).toBeTruthy();
-  });
-
-  it('asks with the milestones, tasks, chat and cost that go, and the runs at work now', async () => {
-    render(heading(true), { wrapper: Wrapper });
-    await userEvent.click(screen.getByRole('button', { name: 'Delete backlog' }));
-    expect(screen.getByText('Delete backlog swarmloop?')).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Deleting swarmloop also deletes 2 milestones, 14 tasks with their runs, the planner chat with 5 messages and the $12.50 all-time cost in the totals. 2 runs are at work now and will be stopped. Only swarmloop's own data on this machine is deleted; the repositories, branches and merge requests on the code host stay as they are. This cannot be undone.",
-      ),
-    ).toBeTruthy();
-  });
-
-  it('leaves out the runs-at-work sentence when no run is at work', async () => {
-    render(heading(true, scopeOf(0, 0)), { wrapper: Wrapper });
-    await userEvent.click(screen.getByRole('button', { name: 'Delete backlog' }));
-    expect(
-      screen.getByText(
-        "Deleting swarmloop also deletes 2 milestones, 14 tasks with their runs, the planner chat with 5 messages and the $0 all-time cost in the totals. Only swarmloop's own data on this machine is deleted; the repositories, branches and merge requests on the code host stay as they are. This cannot be undone.",
-      ),
-    ).toBeTruthy();
-  });
-
-  it('sends nothing when the person cancels', async () => {
-    render(heading(true), { wrapper: Wrapper });
-    await userEvent.click(screen.getByRole('button', { name: 'Delete backlog' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(deleteBacklog).not.toHaveBeenCalled();
-  });
-
-  it('opens the default backlog of the ones left after the confirm', async () => {
-    const list = backlogFiguresView();
-    await deleteWithListLeft({ ...list, backlogs: list.backlogs.filter((entry) => entry.backlog !== view.name) });
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs/inshop-crm-legacy-rewrite'));
-  });
-
-  it('opens the backlog list after the confirm when none is left', async () => {
-    await deleteWithListLeft({ ...backlogFiguresView(), backlogs: [] });
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs'));
   });
 });

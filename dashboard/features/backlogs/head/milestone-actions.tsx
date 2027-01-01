@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactElement, useState } from 'react';
+import { type ReactElement, type ReactNode, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import PauseIcon from '@mui/icons-material/Pause';
@@ -24,6 +24,8 @@ interface MilestoneActionsProps {
   onItems: (items: BacklogItemsPart) => void;
   /** Picks a milestone on the page; only the backlog page gives it, and only there is Delete offered. */
   onSelect?: (selection: number | 'all' | 'items') => void;
+  /** Ends the row of buttons, after Accept; the backlog page gives the delete of the backlog. */
+  trailing?: ReactNode;
 }
 
 /** Pause or Resume for a signed-in person, Start for the owner of a proposed milestone, Delete for a proposed or a queued one, Accept for an active one. */
@@ -35,6 +37,7 @@ export function MilestoneActions({
   login,
   onItems,
   onSelect,
+  trailing,
 }: MilestoneActionsProps): ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +113,7 @@ export function MilestoneActions({
           Accept
         </Button>
       ) : null}
+      {trailing}
       {error ? (
         <Alert severity="error" role="alert" sx={{ flexBasis: '100%' }}>
           {error}

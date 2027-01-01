@@ -7,11 +7,9 @@ import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
-import type { OverviewScope } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
-import type { BacklogChatView, BacklogItemsPart } from '@contract/backlog/chat';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { AddRepositoryDialog } from '../add-repository-dialog';
-import { BacklogDelete } from './backlog-delete';
 import { RepositoryAccessMenu } from './repository-access-menu';
 import { RepositoryChip } from './repository-chip';
 
@@ -19,12 +17,10 @@ interface BacklogHeadingProps {
   view: BacklogView;
   owner: boolean;
   onItems: (items: BacklogItemsPart) => void;
-  chat: BacklogChatView;
-  scope: OverviewScope;
 }
 
-/** The backlog's repositories under a divider, with the owner's way to add one, to change its access and to delete the backlog. */
-export function BacklogHeading({ view, owner, onItems, chat, scope }: BacklogHeadingProps): ReactElement {
+/** The backlog's repositories under a divider, with the owner's way to add one and to change its access. */
+export function BacklogHeading({ view, owner, onItems }: BacklogHeadingProps): ReactElement {
   const [adding, setAdding] = useState(false);
   const [accessError, setAccessError] = useState<string | null>(null);
   return (
@@ -66,7 +62,6 @@ export function BacklogHeading({ view, owner, onItems, chat, scope }: BacklogHea
             onClick={() => setAdding(true)}
           />
         ) : null}
-        {owner ? <BacklogDelete view={view} chat={chat} scope={scope} /> : null}
       </Box>
       {accessError ? <Alert severity="error">{accessError}</Alert> : null}
       {owner ? (

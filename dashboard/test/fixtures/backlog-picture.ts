@@ -53,6 +53,7 @@ export function pictureBacklog(name: string): BacklogView {
   return {
     ...board,
     name,
+    owner: 'fixture',
     repositories: REPOSITORIES,
     readOnly: ['inshop-legacy'],
     mergeMode: 'green',

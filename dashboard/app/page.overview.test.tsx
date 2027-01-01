@@ -72,6 +72,15 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('Overview page', () => {
+  it('draws the card with neither Delete backlog nor the newest report link, though the owner is signed in and a task closed a requirement', async () => {
+    open('?in=inshop-crm-legacy-rewrite&milestone=1');
+    await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' });
+    await screen.findByRole('button', { name: 'Pause' });
+
+    expect(within(progress()).queryByRole('button', { name: 'Delete backlog' })).toBeNull();
+    expect(within(progress()).queryByRole('link', { name: /^Newest report of/ })).toBeNull();
+  });
+
   it('shows the milestone the URL names: its title, goal and blocks', async () => {
     open('?in=inshop-crm-legacy-rewrite&milestone=2');
     expect(await screen.findByRole('heading', { level: 1, name: 'Reports' })).toBeInTheDocument();
