@@ -2,11 +2,26 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type DeepPartial, type EntityManager, type Repository } from 'typeorm';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
-import { STEPS } from '../contract/steps/steps';
 import { LiveHub } from '../live/live.hub';
 import { LIMIT_VISIT } from './kept-figures/figure-writes';
 import type { RunEntity, StepStatEntity } from './entities';
 import { isWaiting } from './stats/finished';
+import { stepsAwaitingRebase } from './documents/rebase-steps';
+import {
+  aheadRows,
+  isKeptWord,
+  isPassed,
+  leftVisits,
+  movedBack,
+  movesRun,
+  movesStatus,
+  newestOf,
+  passedSteps,
+  type StatusFacts,
+  type StepRow,
+} from './step-moves';
+
+export type { StatusFacts };
 
 /**
  * The one writer of a step's status (ARCHITECTURE.md rule 3). A step's status lives in `step_stats.status`: a row with a
@@ -15,27 +30,14 @@ import { isWaiting } from './stats/finished';
  * the commit with `tellStatuses`. A repeat or an out-of-order write changes nothing and raises nothing.
  */
 
-/** The run facts a status follows: its status, its current step and its active attempt. */
-export type StatusFacts = Pick<RunEntity, 'status' | 'currentStep' | 'activeAttempt'>;
-
 /** A run's facts with its id, as a follow writes them. */
 type RunFacts = StatusFacts & Pick<RunEntity, 'id'>;
-
-/** A row as a follow reads it: its step, its status, and whether it is a visit. */
-interface StepRow {
-  step: string;
-  status: string;
-  finished: boolean;
-}
 
 /** The kill reasons of a visit that waits and does not fail: its host did not answer, or a provider limit stopped it. */
 const WAIT_KILLS: readonly string[] = [ERROR_CODES.HOST_UNAVAILABLE, LIMIT_VISIT.killReason];
 
 /** The words of a step that is under way: its row is taken only while the run runs at it. */
 const LIVE_WORDS: readonly string[] = ['preparing', 'running'];
-
-/** The words of a step that has passed: a passed step whose newest row says one of these keeps it. */
-const PASSED_WORDS: readonly string[] = ['done', 'skipped', 'returned'];
 
 /** The run step a step's row belongs to: a reviewer's row belongs to code-review. */
 function runStepOf(step: string): string {
@@ -208,21 +210,13 @@ export async function latestStatuses(
 /** The newest finished visit of each step and the unfinished rows of a run, in one read by the run index. */
 async function readRows(manager: EntityManager, runId: number): Promise<StepRow[]> {
   return manager.query(
-    `(SELECT DISTINCT ON (step) step, status, TRUE AS finished FROM step_stats
+    `(SELECT DISTINCT ON (step) step, status, TRUE AS finished, finished_at AS "finishedAt" FROM step_stats
       WHERE run_id = $1 AND finished_at IS NOT NULL ORDER BY step, id DESC)
      UNION ALL
-     (SELECT step, status, FALSE AS finished FROM step_stats
+     (SELECT step, status, FALSE AS finished, NULL AS "finishedAt" FROM step_stats
       WHERE run_id = $1 AND finished_at IS NULL)`,
     [runId],
   );
-}
-
-/** The newest status of each step: its unfinished row when it has one, else its newest visit. */
-function newestOf(rows: readonly StepRow[]): Map<string, string> {
-  const newest = new Map<string, string>();
-  for (const row of rows.filter((item) => item.finished)) newest.set(row.step, row.status);
-  for (const row of rows.filter((item) => !item.finished)) newest.set(row.step, row.status);
-  return newest;
 }
 
 /**
@@ -274,85 +268,6 @@ export async function settleOpen(
   return applySettled(manager, runId, words, removed);
 }
 
-/** Whether a run's status, current step or active attempt differs between two reads of it. */
-function movesStatus(before: StatusFacts | null, after: StatusFacts): boolean {
-  return (
-    before === null ||
-    before.status !== after.status ||
-    before.currentStep !== after.currentStep ||
-    before.activeAttempt !== after.activeAttempt
-  );
-}
-
-/** Whether a run's status or current step differs between two reads; its active attempt may change without it. */
-function movesRun(before: StatusFacts | null, after: StatusFacts): boolean {
-  return before === null || before.status !== after.status || before.currentStep !== after.currentStep;
-}
-
-/** The steps a run passed over when it moved forward: from the step it left up to the one it moved to, or from the start. */
-function passedSteps(before: StatusFacts | null, after: StatusFacts): string[] {
-  const from = before === null ? 0 : STEPS.indexOf(before.currentStep as (typeof STEPS)[number]);
-  const to = STEPS.indexOf(after.currentStep as (typeof STEPS)[number]);
-  return from >= 0 && to > from ? STEPS.slice(from, to) : [];
-}
-
-/** Whether a step comes before the run's current step in the flow's order. */
-function isPassed(step: string, current: string): boolean {
-  const position = STEPS.indexOf(current as (typeof STEPS)[number]);
-  const at = STEPS.indexOf(step as (typeof STEPS)[number]);
-  return at >= 0 && at < position;
-}
-
-/** The words a left step keeps: a passed word, and again for a step the run will run again. */
-const KEPT_WORDS: readonly string[] = [...PASSED_WORDS, 'again'];
-
-/**
- * The run's own steps the run is past that read done today: each whose newest row is not kept, on every write, so a visit
- * that ends after the run moved on (a failed plan visit stored while the run is at implement) does not leave its row
- * reading failed. Reviewer rows are left out, since their words belong to the reviewer events.
- */
-function leftVisits(rows: readonly StepRow[], current: string): string[] {
-  const own = STEPS as readonly string[];
-  const visited = new Set(rows.filter((row) => row.finished).map((row) => row.step));
-  const position = own.indexOf(current);
-  return [...newestOf(rows)]
-    .filter(
-      ([step, status]) =>
-        step !== current &&
-        own.includes(step) &&
-        !KEPT_WORDS.includes(status) &&
-        (visited.has(step) || own.indexOf(step) < position),
-    )
-    .map(([step]) => step);
-}
-
-/** The words of an unfinished row that a move to an earlier step keeps: today's board reads the others as not started. */
-const AHEAD_KEPT: readonly string[] = ['again', 'skipped'];
-
-/**
- * The run's own steps ahead of the step a backward move went to, whose unfinished row has no visit behind it and does not
- * read again or skipped. Today's board reads such a step as not started, so its row goes.
- */
-function aheadRows(rows: readonly StepRow[], current: string): string[] {
-  const own = STEPS as readonly string[];
-  const position = own.indexOf(current);
-  const visited = new Set(rows.filter((row) => row.finished).map((row) => row.step));
-  return rows
-    .filter(
-      (row) =>
-        !row.finished && own.indexOf(row.step) > position && !visited.has(row.step) && !AHEAD_KEPT.includes(row.status),
-    )
-    .map((row) => row.step);
-}
-
-/** Whether a run's move went to a step earlier in STEPS than the one it left. */
-function movedBack(before: StatusFacts | null, after: StatusFacts): boolean {
-  if (before === null) return false;
-  const from = STEPS.indexOf(before.currentStep as (typeof STEPS)[number]);
-  const to = STEPS.indexOf(after.currentStep as (typeof STEPS)[number]);
-  return from >= 0 && to >= 0 && to < from;
-}
-
 /** The word the current step's row takes from the run, unless a stored visit of that step already says it. */
 function currentWord(after: StatusFacts, storedVisit?: Pick<StepStatEntity, 'step' | 'status'>): string | null {
   // The done step has a row only once the run is done, and then it reads done.
@@ -364,6 +279,25 @@ function currentWord(after: StatusFacts, storedVisit?: Pick<StepStatEntity, 'ste
 /** The steps whose unfinished row reads again: a step that will run again, which a run that ends never runs. */
 function againOf(rows: readonly StepRow[]): string[] {
   return rows.filter((row) => !row.finished && row.status === 'again').map((row) => row.step);
+}
+
+/**
+ * The left or passed steps with a finished visit that the run's latest rebase marked to run again and that have not run
+ * since. Whichever way the run moved, the run page reads them again, so their row says it, not done. The rebase row is
+ * read only when such a step exists.
+ */
+async function awaitingRebase(
+  manager: EntityManager,
+  runId: number,
+  rows: readonly StepRow[],
+  steps: readonly string[],
+): Promise<string[]> {
+  const visits = new Map<string, { finishedAt: string }>();
+  for (const row of rows) {
+    if (row.finished && steps.includes(row.step) && row.finishedAt)
+      visits.set(row.step, { finishedAt: row.finishedAt });
+  }
+  return visits.size === 0 ? [] : stepsAwaitingRebase(manager, runId, visits);
 }
 
 /**
@@ -412,10 +346,10 @@ export async function followRun(
   const removed = [...settled.removed.filter((step) => !ahead.includes(step)), ...ahead];
   if (after.status === 'done') removed.push(...againOf(rows));
   const newest = newestOf(rows);
-  for (const step of passedSteps(before, after)) {
-    if (!KEPT_WORDS.includes(newest.get(step) ?? '')) words.set(step, 'done');
-  }
-  for (const step of leftVisits(rows, after.currentStep)) words.set(step, 'done');
+  const overtaken = passedSteps(before, after).filter((step) => !isKeptWord(newest.get(step) ?? ''));
+  const lefts = leftVisits(rows, after.currentStep);
+  const again = await awaitingRebase(manager, after.id, rows, [...overtaken, ...lefts]);
+  for (const step of [...overtaken, ...lefts]) words.set(step, again.includes(step) ? 'again' : 'done');
   const current = currentWord(after, storedVisit);
   if (current !== null) words.set(after.currentStep, current);
   return applySettled(manager, after.id, words, removed);

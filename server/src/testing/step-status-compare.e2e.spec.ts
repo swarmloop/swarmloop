@@ -44,6 +44,10 @@ import type { FakeAgentInput, FakeAgentRunner } from './test-app';
  * TEMPORARY: switch-server deletes this spec. It reads the same runs the old way, through the run page's own routes, and
  * the new way, through history/step-status.ts and api/run-view/stored-status.ts, and lists every difference. A difference
  * is allowed only when a Behavior change sentence names it; each scenario asserts its exact list of differences.
+ * It holds the short flows: a clean run, a review return, a reviewer that asks and the planner says the finding holds (the
+ * asker ends last), a limit, a failed step, a Stop and a Resume, a refused start, a restart, and the open review rounds.
+ * The one long run, with the planner ruling the finding out, the red CI, the rebase, the Stop, the Resume and the merge,
+ * is in step-status-compare-long.e2e.spec.ts.
  */
 
 const KEY = 'PROJ-880';
@@ -176,74 +180,65 @@ describe('stored step statuses against what the run page shows today', () => {
     ]);
   });
 
-  it.each(['first', 'last'] as const)(
-    'a reviewer that asks, and the planner answers, when the asker ends %s: the question reads as the run page shows it at each event',
-    async (order) => {
-      const harness = await start({
-        'code-review-requirements': [asks('The field is missing.', 'Is the field part of this change?'), metAgain],
-        'code-review-code': [passes, passes],
-        'code-review-behavior': [passes, passes],
-        plan: [answer('holds', 'The field is part of it.')],
-      });
-      const events: Event[] = [];
-      const gate = holdEnds(blocks, ROUND_REVIEWERS, harness);
-      watchLaunches(harness, blocks, KEY, events, ROUND_REVIEWERS);
-      const drive = harness.app.pipeline.runThrough(KEY, { auto: true });
-      await gate.untilParked(ROUND_REVIEWERS);
-      events.push(await compareAt(harness, KEY, 'all ends held'));
-      if (order === 'first') {
-        await gate.end('code-review-requirements');
-        await untilVisitsStored(harness, KEY, ['code-review-requirements']);
-        events.push(await compareAt(harness, KEY, 'asker ended, others held'));
-      } else {
-        await gate.end('code-review-code');
-        await gate.end('code-review-behavior');
-        events.push(await compareAt(harness, KEY, 'others ended, asker held'));
-      }
-      // The first round ends, the planner answers, and the asker's second round is held before it ends too.
-      await gate.endAll();
-      const stored = Promise.race([
-        gate.untilVisitsStoredInOrder(ROUND_REVIEWERS).then(() => true),
-        drive.then(() => false),
-      ]);
-      expect(await stored).toBe(true);
-      // The answer reopens the whole round: every reviewer parks again before the comparison.
-      const parked = await Promise.race([gate.untilParked(ROUND_REVIEWERS).then(() => true), drive.then(() => false)]);
-      expect(parked).toBe(true);
-      events.push(await compareAt(harness, KEY, 'second round held'));
-      gate.disarm();
-      await drive;
-      events.push(await compareAt(harness, KEY, 'end'));
+  it('a reviewer that asks, and the planner says the finding holds, when the asker ends last: the question reads as the run page shows it at each event', async () => {
+    const harness = await start({
+      'code-review-requirements': [asks('The field is missing.', 'Is the field part of this change?'), metAgain],
+      'code-review-code': [passes, passes],
+      'code-review-behavior': [passes, passes],
+      plan: [answer('holds', 'The field is part of it.')],
+    });
+    const events: Event[] = [];
+    const gate = holdEnds(blocks, ROUND_REVIEWERS, harness);
+    watchLaunches(harness, blocks, KEY, events, ROUND_REVIEWERS);
+    const drive = harness.app.pipeline.runThrough(KEY, { auto: true });
+    await gate.untilParked(ROUND_REVIEWERS);
+    events.push(await compareAt(harness, KEY, 'all ends held'));
+    await gate.end('code-review-code');
+    await gate.end('code-review-behavior');
+    events.push(await compareAt(harness, KEY, 'others ended, asker held'));
+    // The first round ends, the planner answers, and the asker's second round is held before it ends too.
+    await gate.endAll();
+    const stored = Promise.race([
+      gate.untilVisitsStoredInOrder(ROUND_REVIEWERS).then(() => true),
+      drive.then(() => false),
+    ]);
+    expect(await stored).toBe(true);
+    // The answer reopens the whole round: every reviewer parks again before the comparison.
+    const parked = await Promise.race([gate.untilParked(ROUND_REVIEWERS).then(() => true), drive.then(() => false)]);
+    expect(parked).toBe(true);
+    events.push(await compareAt(harness, KEY, 'second round held'));
+    gate.disarm();
+    await drive;
+    events.push(await compareAt(harness, KEY, 'end'));
 
-      expect(events.at(-1)?.shown.status).toBe('done');
-      // Both orders end the same way; the comparison while the round is held adds one bar line of its own.
-      const bar = (from: string, to: string) => `bar ${from} -> ${to}`;
-      const held = order === 'first' ? 'asker ended, others held' : 'others ended, asker held';
-      const running = '{"done":9,"running":1,"waiting":3,"blocked":0}';
-      const idle = '{"done":9,"running":0,"waiting":4,"blocked":0}';
-      expect(classified(events)).toEqual(
-        [
-          `all ends held | barFromStatuses | ${bar(running, idle)}`,
-          `${held} | barFromStatuses | ${bar(running, idle)}`,
-          `second round held | barFromStatuses | ${bar(running, idle)}`,
-          'second round held | waitedReadsWaited | visit code-review returned -> waiting',
-          'end | waitedReadsWaited | visit code-review returned -> waiting',
-          'launch code-review-report | waitedReadsWaited | visit code-review returned -> waiting',
-          `launch implement | barFromStatuses | ${bar('{"done":6,"running":1,"waiting":6,"blocked":0}', '{"done":8,"running":1,"waiting":4,"blocked":0}')}`,
-          'launch implement | waitedReadsWaited | visit code-review returned -> waiting',
-          `launch implement-improve | barFromStatuses | ${bar('{"done":7,"running":1,"waiting":5,"blocked":0}', '{"done":8,"running":1,"waiting":4,"blocked":0}')}`,
-          'launch implement-improve | waitedReadsWaited | visit code-review returned -> waiting',
-          `launch plan | barFromStatuses | ${bar(running, idle)}`,
-          'launch plan | plannerTurnKeepsStored | board code-review preparing -> waiting',
-          'launch plan | plannerTurnKeepsStored | board code-review-behavior preparing -> done',
-          'launch plan | plannerTurnKeepsStored | board code-review-code preparing -> done',
-          'launch plan | plannerTurnKeepsStored | board code-review-requirements preparing -> returned',
-          'launch plan | plannerTurnKeepsStored | panel heading preparing -> waiting',
-          'launch plan | waitedReadsWaited | visit code-review returned -> waiting',
-        ].sort(),
-      );
-    },
-  );
+    expect(events.at(-1)?.shown.status).toBe('done');
+    // The comparison while the round is held adds one bar line of its own.
+    const bar = (from: string, to: string) => `bar ${from} -> ${to}`;
+    const held = 'others ended, asker held';
+    const running = '{"done":9,"running":1,"waiting":3,"blocked":0}';
+    const idle = '{"done":9,"running":0,"waiting":4,"blocked":0}';
+    expect(classified(events)).toEqual(
+      [
+        `all ends held | barFromStatuses | ${bar(running, idle)}`,
+        `${held} | barFromStatuses | ${bar(running, idle)}`,
+        `second round held | barFromStatuses | ${bar(running, idle)}`,
+        'second round held | waitedReadsWaited | visit code-review returned -> waiting',
+        'end | waitedReadsWaited | visit code-review returned -> waiting',
+        'launch code-review-report | waitedReadsWaited | visit code-review returned -> waiting',
+        `launch implement | barFromStatuses | ${bar('{"done":6,"running":1,"waiting":6,"blocked":0}', '{"done":8,"running":1,"waiting":4,"blocked":0}')}`,
+        'launch implement | waitedReadsWaited | visit code-review returned -> waiting',
+        `launch implement-improve | barFromStatuses | ${bar('{"done":7,"running":1,"waiting":5,"blocked":0}', '{"done":8,"running":1,"waiting":4,"blocked":0}')}`,
+        'launch implement-improve | waitedReadsWaited | visit code-review returned -> waiting',
+        `launch plan | barFromStatuses | ${bar(running, idle)}`,
+        'launch plan | plannerTurnKeepsStored | board code-review preparing -> waiting',
+        'launch plan | plannerTurnKeepsStored | board code-review-behavior preparing -> done',
+        'launch plan | plannerTurnKeepsStored | board code-review-code preparing -> done',
+        'launch plan | plannerTurnKeepsStored | board code-review-requirements preparing -> returned',
+        'launch plan | plannerTurnKeepsStored | panel heading preparing -> waiting',
+        'launch plan | waitedReadsWaited | visit code-review returned -> waiting',
+      ].sort(),
+    );
+  });
 
   it('a provider limit: the run waits for the limit, and the board and visits agree with the stored rows', async () => {
     const harness = await start({

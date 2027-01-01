@@ -1,29 +1,23 @@
 import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'fs';
-import { dirname } from 'path';
-import { DataSource } from 'typeorm';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { CommandService } from '../pipeline/commands/command.service';
+import { RunRebase } from '../steps/run-rebase';
+import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { createFlowHarness, useGitlabOrigin } from './flow-harness';
+import { BlockAgentRunner } from './result-answer';
+import { git, remember } from './runs.spec-helpers';
 import { markTestStart } from './settle-wait';
 import { storeRun } from './store-run.spec-helpers';
-import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
-import { RunRebase } from '../steps/run-rebase';
-import { settle } from './faults/settle.spec-helpers';
-import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
-import { approvedRun } from './implement-flow.spec-helpers';
-import { migrate } from '../history/migrations/postgres/step-statuses.spec-helpers';
-import { git, remember } from './runs.spec-helpers';
 import {
   answer,
   asks,
+  checkAnswers,
   done,
   firstPlan,
-  checkAnswers,
   met,
-  metAgain,
   passes,
   stepsHaveOwnInstants,
   untilVisitsStored,
@@ -32,32 +26,25 @@ import {
 import {
   classified,
   compareAt,
-  compareHeldRound,
-  readToday,
   holdEnds,
+  readToday,
   ROUND_REVIEWERS,
   type Event,
   type Flow,
 } from './step-status-compare.spec-helpers';
 
 /**
- * TEMPORARY: switch-server deletes this spec. Two runs go through the events of a long flow, and the run page today is
- * compared with the stored reading after each event. The first run has a reviewer that returns and asks, the planner that
- * rules it out, a Stop and a Rebase; the second has a red CI, implement again, a Stop, a Resume and the merge. Every
- * difference is named by a Behavior change sentence (see step-status-compare.spec-helpers.ts) and each test asserts
- * its exact list.
+ * TEMPORARY: switch-server deletes this spec. One run on the real host goes through the events of a long flow: a reviewer
+ * returns and asks, the planner rules the finding out, CI fails, implement runs again, the real rebase marks the later steps
+ * to run again, and then a Stop, a Resume and the merge. The run page today is compared with the stored reading after each
+ * event, and every difference is named by a Behavior change sentence (see step-status-compare.spec-helpers.ts).
+ * The stored shapes of the migration stay in step-status-compare-shapes.e2e.spec.ts; no row here is written by SQL.
  */
-const CI_LOG = 'FAIL src/readme.spec.ts\n  expected 1 to be 2';
+const TEST_FILE = 'app/login/page.test.ts';
 
-/** The run's approved plan, kept beside the return the red pipeline wrote. */
-async function approvedPlan(harness: Flow, key: string): Promise<void> {
-  const run = await harness.app.app.get(RunRepository).findRun(key);
-  const notes = await harness.app.app.get(DocumentRepository).latestBody(key, 'return');
-  await approvedRun(harness, key, run?.currentStep ?? 'implement');
-  if (run && notes) await harness.app.app.get(DocumentRepository).putDocument(run, 'return', notes);
-}
+const holds = answer('holds', 'The finding holds.');
 
-/** An implement launch that the spec holds, so that a person's Stop reaches a run that is working. */
+/** An implement launch that the spec holds, so that the run can be changed while its step is working. */
 function holdImplement(blocks: BlockAgentRunner, launch: number): { arrived: Promise<void>; release: () => void } {
   let count = 0;
   let reached: () => void = () => undefined;
@@ -75,286 +62,297 @@ function holdImplement(blocks: BlockAgentRunner, launch: number): { arrived: Pro
   return { arrived, release: open };
 }
 
-const holds = answer('holds', 'The finding holds.');
+/** One run on the real host: its harness, the scripts of its agents, and the events compared so far. */
+interface Long {
+  /** Runs once, right after the next rebase marked its steps and they were compared: a person's act at that moment. */
+  afterMarked?: () => Promise<void>;
+  key: string;
+  harness: Flow;
+  blocks: BlockAgentRunner;
+  runs: RunRepository;
+  refused: string[];
+  events: Event[];
+  ref: () => string;
+}
 
-describe('stored step statuses against what the run page shows today, through a long flow', () => {
-  let flow: Flow | undefined;
+/** The default branch gets a test file after the feature branch was made. */
+function landOnDefault(long: Long, file: string): void {
+  const clone = join(long.harness.app.root, 'demo');
+  git(clone, ['switch', 'main']);
+  mkdirSync(join(clone, dirname(file)), { recursive: true });
+  writeFileSync(join(clone, file), 'export {};\n');
+  git(clone, ['add', file]);
+  git(clone, ['commit', '-m', `test: ${file}`]);
+  git(clone, ['push', 'origin', 'main']);
+  git(clone, ['switch', 'holder']);
+}
 
-  let refused: string[] = [];
+/** Compares the run at an event and keeps the event. */
+async function at(long: Long, name: string): Promise<Event> {
+  const event = await compareAt(long.harness, long.key, name);
+  long.events.push(event);
+  return event;
+}
 
-  afterEach(async () => {
-    expect(refused).toEqual([]);
-    jest.restoreAllMocks();
-    await flow?.close();
-    flow = undefined;
+/**
+ * The run as the long flow begins it: on the real host with the real implement, review and rebase, a branch with a commit
+ * of its own and CI red on it. The rebase is wrapped as flow-default-test.e2e.spec.ts wraps it, so the real one runs, and
+ * the steps it marks to run again are compared right after they are marked.
+ */
+async function openRun(key: string, events: Event[]): Promise<Long> {
+  const feature = `feature/${key}-ship-the-field`;
+  const blocks = new BlockAgentRunner({
+    plan: [firstPlan, answer('ruled-out', 'The finding is wrong.'), holds, holds, holds],
+    implement: [done, done, done],
+    'code-review-requirements': [asks('The field is missing.', 'Is the field part of this change?'), met, met],
+    'code-review-code': [passes, passes, passes],
+    'code-review-behavior': [passes, passes, passes],
+  });
+  const refused = checkAnswers(blocks);
+  const harness = await createFlowHarness(key, {
+    blocks,
+    realImplement: 'all',
+    realReview: true,
+    realHost: true,
+    implementCommits: true,
+  });
+  harness.fastWaits();
+  stepsHaveOwnInstants(harness, blocks);
+  await useGitlabOrigin(harness.app, harness.tree);
+  const runs = harness.app.app.get(RunRepository);
+  const run = await remember(runs, harness.app.app.get(DocumentRepository), key, 'requirements', 'waiting');
+  run.codeHost = 'gitlab';
+  await storeRun(runs, run);
+  // The scripted commit step pushes nothing and leaves no pipeline ref, so the ref of the pushed head stands for it.
+  const ref = (): string => `project: group/demo\nref: ${feature}\nsha: ${git(harness.tree, ['rev-parse', 'HEAD'])}\n`;
+  await putStamped(harness.app.app, run, 'pipeline_ref', ref(), ['demo']);
+  writeFileSync(join(harness.tree, 'src', 'field.ts'), 'export const field = 1;\n');
+  git(harness.tree, ['add', 'src/field.ts']);
+  git(harness.tree, ['commit', '-m', 'feat: the field']);
+  git(harness.tree, ['push', 'origin', feature]);
+  harness.host.ci.failBranch(feature, `FAIL ${TEST_FILE}\n  Cannot find module '../page'\n`);
+  const long: Long = { key, harness, blocks, runs, refused, events, ref };
+
+  const rebase = harness.app.app.get(RunRebase);
+  const original = rebase.rebase.bind(rebase);
+  jest.spyOn(rebase, 'rebase').mockImplementation(async (...args) => {
+    const next = await original(...args);
+    git(harness.tree, ['push', '--force', 'origin', feature]);
+    const current = (await runs.findRun(key))!;
+    await putStamped(harness.app.app, current, 'pipeline_ref', ref(), ['demo']);
+    await putStamped(harness.app.app, current, 'review_report', '- the field ships\n', ['demo']);
+    harness.host.ci.pass(git(harness.tree, ['rev-parse', 'HEAD']));
+    return next;
+  });
+  const markAgain = runs.markAgain.bind(runs);
+  jest.spyOn(runs, 'markAgain').mockImplementation(async (...args) => {
+    await markAgain(...args);
+    harness.app.clock.advance(60_000);
+    const marked = await at(long, 'marked again');
+    // The steps the rebase runs again read again on both sides.
+    expect(marked.shown.board.get('commit')).toBe('again');
+    expect((await readToday(harness, key)).board.get('commit')).toBe('again');
+    const act = long.afterMarked;
+    long.afterMarked = undefined;
+    await act?.();
+  });
+  return long;
+}
+
+/**
+ * A reviewer returns and asks, the planner rules the finding out, CI fails, implement runs again and is stopped and
+ * resumed while the default branch moves, and the real rebase takes the run on until it waits on the merge.
+ */
+async function driveToMerge(long: Long): Promise<void> {
+  const { harness, blocks, key } = long;
+  const gate = holdEnds(blocks, ROUND_REVIEWERS, harness);
+  // The implement that the red CI sends the run back to is held, so the default branch can move while it works.
+  const held = holdImplement(blocks, 2);
+  // Installed before the launch watch, so the watch compares the launch before it is held.
+  watchLaunches(harness, blocks, key, long.events, ROUND_REVIEWERS);
+  const drive = harness.app.pipeline.runThrough(key, { auto: true });
+  await gate.untilParked(ROUND_REVIEWERS);
+  await at(long, 'all ends held');
+  await gate.end('code-review-requirements');
+  await untilVisitsStored(harness, key, ['code-review-requirements']);
+  await at(long, 'asker ended, others held');
+  await gate.endAll();
+  await gate.untilVisitsStoredInOrder(ROUND_REVIEWERS);
+  await held.arrived;
+  await at(long, 'CI failed, implement again');
+  // A person stops the run while implement works; the step ends and the run stays stopped until it is resumed.
+  await harness.app.app.get(CommandService).submit('stop', key, {});
+  held.release();
+  await drive;
+  await harness.settle();
+  expect((await long.runs.findRun(key))?.status).toBe('stopped');
+  await at(long, 'stopped');
+  const resuming = harness.person('resume');
+  await gate.untilParked(ROUND_REVIEWERS);
+  await at(long, 'second round held');
+  // The default branch moves while the round is held, so the red CI after it is met by the rebase.
+  landOnDefault(long, TEST_FILE);
+  // A person stops the run right after the rebase marked its steps, while they still read again.
+  long.afterMarked = async () => {
+    const [marked] = long.events.slice(-1);
+    expect([...marked.shown.board.values()]).toContain('again');
+    await harness.app.app.get(CommandService).submit('stop', key, {});
+  };
+  gate.disarm();
+  await resuming;
+  await harness.settle();
+  expect((await long.runs.findRun(key))?.status).toBe('stopped');
+  await at(long, 'stopped after the rebase');
+  await harness.person('resume');
+  await at(long, 'resumed after the rebase');
+  for (let pass = 0; pass < 5; pass += 1) {
+    await harness.tick();
+    await harness.app.settled();
+  }
+  await at(long, 'waiting on the merge');
+}
+
+describe('stored step statuses against what the run page shows today, through one long run', () => {
+  const events: Event[] = [];
+  let long: Long;
+
+  beforeAll(async () => {
+    // The waits of each hook count from its own start, not from an earlier hook or the load of the module.
+    markTestStart();
+    long = await openRun('PROJ-881', events);
   });
 
-  const at = async (harness: Flow, key: string, events: Event[], name: string): Promise<Event> => {
-    const event = await compareAt(harness, key, name);
-    events.push(event);
-    return event;
-  };
+  beforeAll(async () => {
+    markTestStart();
+    await driveToMerge(long);
+  });
 
-  it('a reviewer that returns and asks, the planner rules it out, a Stop and a Rebase: each event reads as the page shows it', async () => {
-    const key = 'PROJ-881';
-    const blocks = new BlockAgentRunner({
-      plan: [firstPlan, answer('ruled-out', 'The finding is wrong.')],
-      implement: [done, done],
-      'code-review-requirements': [asks('The field is missing.', 'Is the field part of this change?'), metAgain],
-      'code-review-code': [passes, passes],
-      'code-review-behavior': [passes, passes],
-    });
-    refused = checkAnswers(blocks);
-    const harness = await createFlowHarness(key, {
-      blocks,
-      realImplement: 'all',
-      realReview: true,
-      implementCommits: true,
-    });
-    flow = harness;
-    harness.fastWaits();
-    stepsHaveOwnInstants(harness, blocks);
-    const documents = harness.app.app.get(DocumentRepository);
-    const run = await remember(harness.app.app.get(RunRepository), documents, key, 'plan', 'waiting');
-    await documents.putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the field"}]\n');
-    mkdirSync(join(harness.app.root, 'worktrees', key, 'demo'), { recursive: true });
-    const events: Event[] = [];
-    const held = holdImplement(blocks, 1);
-    const gate = holdEnds(blocks, ROUND_REVIEWERS);
-    watchLaunches(harness, blocks, key, events, ROUND_REVIEWERS);
+  beforeAll(async () => {
+    // The merge ends the run.
+    markTestStart();
+    const { harness } = long;
+    // The merge fetches from the bare origin on disk, as the project-base flow points its clone.
+    git(join(harness.app.root, 'demo'), ['remote', 'set-url', 'origin', join(harness.app.root, 'demo.git')]);
+    await harness.host.mergeMergeRequest('group/demo', 1);
+    await harness.tick();
+    await harness.settle();
+    await at(long, 'merged');
+  });
 
-    const drive = harness.app.pipeline.runThrough(key, { auto: true });
-    await held.arrived;
-    await harness.app.app.get(CommandService).submit('stop', key, {});
-    held.release();
-    await drive;
-    await settle(harness.app);
-    await at(harness, key, events, 'stopped');
-    // The Rebase takes the stopped run on through the review round, where every reviewer is held and the asker ends first.
-    const rebased = harness.app.app.get(CommandService).submit('rebase', key, {});
-    await gate.untilParked(ROUND_REVIEWERS);
-    await at(harness, key, events, 'round held');
-    gate.release('code-review-requirements');
-    await untilVisitsStored(harness, key, ['code-review-requirements']);
-    await at(harness, key, events, 'asker ended, others held');
-    gate.disarm();
-    await rebased;
-    await settle(harness.app);
-    await at(harness, key, events, 'end');
-
+  it('each event reads as the page shows it, and the run ends merged', async () => {
+    expect(long.refused).toEqual([]);
     expect(events.at(-1)?.shown.status).toBe('done');
-    const bar = 'bar {"done":9,"running":1,"waiting":3,"blocked":0} -> {"done":9,"running":0,"waiting":4,"blocked":0}';
+    // The ask, the rule-out, the red CI, implement again and the rebase each ran: the run went through them, not around them.
+    expect(long.blocks.steps.filter((step) => step === 'implement')).toHaveLength(3);
+    expect(long.blocks.steps.filter((step) => step === 'plan')).toHaveLength(2);
+    const bar = (from: string, to: string): string => `${from} -> ${to}`;
     expect(classified(events)).toEqual([
-      `asker ended, others held | barFromStatuses | ${bar}`,
-      'end | ruledOutReadsDone | board code-review-requirements returned -> done',
-      'end | ruledOutReadsDone | visit code-review-requirements returned -> done',
-      'end | waitedReadsWaited | visit code-review returned -> waiting',
+      `CI failed, implement again | barFromStatuses | bar ${bar('{"done":6,"running":1,"waiting":6,"blocked":0}', '{"done":11,"running":1,"waiting":1,"blocked":0}')}`,
+      'CI failed, implement again | ruledOutReadsDone | board code-review-requirements returned -> done',
+      'CI failed, implement again | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'CI failed, implement again | waitedReadsWaited | visit code-review returned -> waiting',
+      `all ends held | barFromStatuses | bar ${bar('{"done":9,"running":1,"waiting":3,"blocked":0}', '{"done":9,"running":0,"waiting":4,"blocked":0}')}`,
+      `asker ended, others held | barFromStatuses | bar ${bar('{"done":9,"running":1,"waiting":3,"blocked":0}', '{"done":9,"running":0,"waiting":4,"blocked":0}')}`,
+      `launch code-review-report | barFromStatuses | bar ${bar('{"done":9,"running":1,"waiting":3,"blocked":0}', '{"done":11,"running":1,"waiting":1,"blocked":0}')}`,
       'launch code-review-report | ruledOutReadsDone | visit code-review-requirements returned -> done',
       'launch code-review-report | waitedReadsWaited | visit code-review returned -> waiting',
-      `launch plan | barFromStatuses | ${bar}`,
+      `launch implement | barFromStatuses | bar ${bar('{"done":6,"running":1,"waiting":6,"blocked":0}', '{"done":11,"running":1,"waiting":1,"blocked":0}')}`,
+      'launch implement | ruledOutReadsDone | board code-review-requirements returned -> done',
+      'launch implement | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'launch implement | waitedReadsWaited | visit code-review returned -> waiting',
+      `launch implement-improve | barFromStatuses | bar ${bar('{"done":7,"running":1,"waiting":5,"blocked":0}', '{"done":11,"running":1,"waiting":1,"blocked":0}')}`,
+      'launch implement-improve | ruledOutReadsDone | board code-review-requirements returned -> done',
+      'launch implement-improve | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'launch implement-improve | waitedReadsWaited | visit code-review returned -> waiting',
+      `launch plan | barFromStatuses | bar ${bar('{"done":9,"running":1,"waiting":3,"blocked":0}', '{"done":9,"running":0,"waiting":4,"blocked":0}')}`,
       'launch plan | plannerTurnKeepsStored | board code-review preparing -> waiting',
       'launch plan | plannerTurnKeepsStored | board code-review-behavior preparing -> done',
       'launch plan | plannerTurnKeepsStored | board code-review-code preparing -> done',
       'launch plan | plannerTurnKeepsStored | board code-review-requirements preparing -> returned',
       'launch plan | plannerTurnKeepsStored | panel heading preparing -> waiting',
       'launch plan | waitedReadsWaited | visit code-review returned -> waiting',
-      `round held | barFromStatuses | ${bar}`,
+      `marked again | barFromStatuses | bar ${bar('{"done":8,"running":1,"waiting":4,"blocked":0}', '{"done":9,"running":0,"waiting":4,"blocked":0}')}`,
+      'marked again | heldRunKeepsStored | board checks running -> waiting',
+      'marked again | heldRunKeepsStored | panel heading running -> waiting',
+      'marked again | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'marked again | waitedReadsWaited | visit code-review returned -> waiting',
+      'marked again | waitedReadsWaited | visit pipeline returned -> waiting',
+      'merged | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'merged | waitedReadsWaited | visit code-review returned -> waiting',
+      'merged | waitedReadsWaited | visit pipeline returned -> waiting',
+      'resumed after the rebase | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'resumed after the rebase | waitedReadsWaited | visit code-review returned -> waiting',
+      'resumed after the rebase | waitedReadsWaited | visit pipeline returned -> waiting',
+      `second round held | barFromStatuses | bar ${bar('{"done":9,"running":1,"waiting":3,"blocked":0}', '{"done":11,"running":0,"waiting":2,"blocked":0}')}`,
+      'second round held | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'second round held | waitedReadsWaited | visit code-review returned -> waiting',
+      `stopped after the rebase | barFromStatuses | bar {"done":8,"running":0,"waiting":5,"blocked":0} -> {"done":9,"running":0,"waiting":4,"blocked":0}`,
+      'stopped after the rebase | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'stopped after the rebase | waitedReadsWaited | visit code-review returned -> waiting',
+      'stopped after the rebase | waitedReadsWaited | visit pipeline returned -> waiting',
+      `stopped | barFromStatuses | bar {"done":6,"running":0,"waiting":7,"blocked":0} -> {"done":11,"running":0,"waiting":2,"blocked":0}`,
+      'stopped | ruledOutReadsDone | board code-review-requirements returned -> done',
+      'stopped | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'stopped | waitedReadsWaited | visit code-review returned -> waiting',
+      'waiting on the merge | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'waiting on the merge | waitedReadsWaited | visit code-review returned -> waiting',
+      'waiting on the merge | waitedReadsWaited | visit pipeline returned -> waiting',
     ]);
+    jest.restoreAllMocks();
+  });
+});
+
+describe('stored step statuses against what the run page shows today, when a run moves back after a rebase', () => {
+  let long: Long;
+
+  beforeAll(async () => {
+    markTestStart();
+    long = await openRun('PROJ-882', []);
+    await driveToMerge(long);
+    long.events = [];
   });
 
-  /** A run begun at the pipeline on the fake host, its rows those the status migration writes for a run that passed the steps before. */
-  async function pipelineRun(
-    key: string,
-    scripts: Record<string, ScriptedAnswer[]>,
-  ): Promise<{ harness: Flow; blocks: BlockAgentRunner }> {
-    const blocks = new BlockAgentRunner(scripts);
-    refused = checkAnswers(blocks);
-    const harness = await createFlowHarness(key, {
-      blocks,
-      realImplement: 'all',
-      realReview: true,
-      realHost: true,
-      implementCommits: true,
-    });
-    flow = harness;
-    harness.fastWaits();
-    stepsHaveOwnInstants(harness, blocks);
-    const run = await harness.begin('pipeline');
-    // The review that the begun run stands after was a visit of the run: its finished row is what the migration reads.
-    await harness.app.app
-      .get(DataSource)
-      .query(`DELETE FROM step_stats WHERE run_id = $1 AND step = 'code-review' AND finished_at IS NULL`, [run.id]);
-    await harness.app.app.get(DataSource).query(
-      `INSERT INTO step_stats (run_id, step, attempt, started_at, finished_at, duration_ms, status)
-       VALUES ($1, 'code-review', 1, $2, $2, 0, 'done')`,
-      [run.id, new Date(harness.app.clock.now() - 3_600_000).toISOString()],
-    );
-    return { harness, blocks };
-  }
-
-  it('a red CI sends the run back to implement, a Stop and a Resume: each event reads as the page shows it', async () => {
-    const key = 'PROJ-882';
-    const { harness, blocks } = await pipelineRun(key, {
-      implement: [done, done],
-      'code-review-requirements': [met],
-      'code-review-code': [passes],
-      'code-review-behavior': [passes],
-      plan: [holds, holds, holds],
-    });
-    harness.host.ci.fail(git(harness.tree, ['rev-parse', 'HEAD']), CI_LOG);
-    await harness.app.pipeline.step('pipeline', key);
-    // The plan the implement steps start from; the red pipeline's notes stay the run's return.
-    await approvedPlan(harness, key);
-    await migrate(harness.app.app.get(DataSource));
-    const events: Event[] = [];
-    await at(harness, key, events, 'CI failed');
-
-    const held = holdImplement(blocks, 1);
-    const gate = holdEnds(blocks, ROUND_REVIEWERS);
-    watchLaunches(harness, blocks, key, events, ROUND_REVIEWERS);
-    const returning = harness.person('resume');
-    await held.arrived;
-    await at(harness, key, events, 'implement again');
-    await harness.app.app.get(CommandService).submit('stop', key, {});
-    held.release();
-    await returning;
-    await settle(harness.app);
-    await at(harness, key, events, 'stopped');
-    const resuming = harness.person('resume');
-    await gate.untilParked(ROUND_REVIEWERS);
-    await at(harness, key, events, 'round held');
-    gate.disarm();
-    await resuming;
-    await settle(harness.app);
-    await at(harness, key, events, 'resumed');
-
-    const bar = (from: [number, number, number], to: [number, number, number]): string =>
-      `bar {"done":${from[0]},"running":${from[1]},"waiting":${from[2]},"blocked":0} -> {"done":${to[0]},"running":${to[1]},"waiting":${to[2]},"blocked":0}`;
-    expect(classified(events)).toEqual([
-      `CI failed | barFromStatuses | ${bar([6, 0, 7], [7, 0, 6])}`,
-      `implement again | barFromStatuses | ${bar([6, 1, 6], [7, 1, 5])}`,
-      `launch implement | barFromStatuses | ${bar([6, 1, 6], [7, 1, 5])}`,
-      `launch implement-improve | barFromStatuses | ${bar([7, 1, 5], [8, 1, 4])}`,
-      `round held | barFromStatuses | ${bar([9, 1, 3], [9, 0, 4])}`,
-      `stopped | barFromStatuses | ${bar([6, 0, 7], [7, 0, 6])}`,
-    ]);
-  });
-
-  it('a pipeline that passes waits on the merge, and the merge ends the run: each event reads as the page shows it', async () => {
-    const key = 'PROJ-883';
-    const { harness } = await pipelineRun(key, {});
-    harness.host.ci.pass(git(harness.tree, ['rev-parse', 'HEAD']));
-    await migrate(harness.app.app.get(DataSource));
-    const events: Event[] = [];
-    await harness.app.pipeline.step('pipeline', key);
-    await at(harness, key, events, 'waiting on the merge');
-    // The merge fetches from the bare origin on disk, as the project-base flow points its clone.
-    git(join(harness.app.root, 'demo'), ['remote', 'set-url', 'origin', join(harness.app.root, 'demo.git')]);
-    await harness.host.mergeMergeRequest('group/demo', 1);
-    await harness.tick();
+  beforeAll(async () => {
+    // The default branch moves again and a person rebases the run: it starts at checks, whose visit is older than the
+    // rebase. The pipeline's start is held, so checks has not run when the person replays implement.
+    markTestStart();
+    const { harness, key } = long;
+    jest.spyOn(harness.app.pipeline, 'startDetached').mockResolvedValue({ kind: 'started' });
+    landOnDefault(long, 'app/home/page.test.ts');
+    await harness.app.app.get(CommandService).submit('rebase', key, {});
     await harness.settle();
-    await at(harness, key, events, 'merged');
-
-    expect(events.at(-1)?.shown.status).toBe('done');
-    expect(classified(events)).toEqual([]);
+    await at(long, 'rebased, checks not run');
+    await harness.app.app.get(CommandService).submit('replay', key, { step: 'implement', prompt: 'Change it again.' });
+    await harness.settle();
+    await harness.app.settled();
+    await at(long, 'replayed to implement');
   });
 
-  // The flow takes the time of a real implement and a real review, so its stages are hooks, each with a time of its own.
-  describe('one real run: the review, the wait on the merge, a red CI and a rebase that marks steps to run again', () => {
-    const key = 'PROJ-884';
-    const feature = `feature/${key}-ship-the-field`;
-    const testFile = 'app/login/page.test.ts';
-    const events: Event[] = [];
-    let blocks: BlockAgentRunner;
-    let harness: Flow;
-    let runs: RunRepository;
-    let ref: () => string;
-
-    beforeAll(async () => {
-      // The waits of this hook count from here, not from an earlier test or the load of the module.
-      markTestStart();
-      blocks = new BlockAgentRunner({ plan: [firstPlan, holds, holds, holds] });
-      refused = checkAnswers(blocks);
-      harness = await createFlowHarness(key, { blocks, realImplement: 'all', realReview: true, realHost: true });
-      flow = harness;
-      harness.fastWaits();
-      stepsHaveOwnInstants(harness, blocks);
-      await useGitlabOrigin(harness.app, harness.tree);
-      runs = harness.app.app.get(RunRepository);
-      const run = await remember(runs, harness.app.app.get(DocumentRepository), key, 'requirements', 'waiting');
-      run.codeHost = 'gitlab';
-      await storeRun(runs, run);
-      // The scripted commit step pushes nothing and leaves no pipeline ref, so the ref of the pushed head stands for it.
-      ref = () => `project: group/demo\nref: ${feature}\nsha: ${git(harness.tree, ['rev-parse', 'HEAD'])}\n`;
-      await putStamped(harness.app.app, run, 'pipeline_ref', ref(), ['demo']);
-
-      // The base moves and CI goes red: the rebase marks the steps that run again, and is held until they are compared.
-      const rebase = harness.app.app.get(RunRebase);
-      const original = rebase.rebase.bind(rebase);
-      jest.spyOn(rebase, 'rebase').mockImplementation(async (...args) => {
-        const next = await original(...args);
-        git(harness.tree, ['push', '--force', 'origin', feature]);
-        const current = (await runs.findRun(key))!;
-        await putStamped(harness.app.app, current, 'pipeline_ref', ref(), ['demo']);
-        await putStamped(harness.app.app, current, 'review_report', '- the field ships\n', ['demo']);
-        return next;
-      });
-      const markAgain = runs.markAgain.bind(runs);
-      jest.spyOn(runs, 'markAgain').mockImplementation(async (...args) => {
-        await markAgain(...args);
-        harness.app.clock.advance(60_000);
-        const marked = await at(harness, key, events, 'marked again');
-        // The steps the rebase runs again read again on both sides; commit really ran, so it is one of them.
-        expect(marked.shown.board.get('commit')).toBe('again');
-        const today = await readToday(harness, key);
-        expect(today.board.get('commit')).toBe('again');
-      });
-      writeFileSync(join(harness.tree, 'src', 'field.ts'), 'export const field = 1;\n');
-      git(harness.tree, ['add', 'src/field.ts']);
-      git(harness.tree, ['commit', '-m', 'feat: the field']);
-      git(harness.tree, ['push', 'origin', feature]);
-      const clone = join(harness.app.root, 'demo');
-      git(clone, ['switch', 'main']);
-      mkdirSync(join(clone, dirname(testFile)), { recursive: true });
-      writeFileSync(join(clone, testFile), 'export {};\n');
-      git(clone, ['add', testFile]);
-      git(clone, ['commit', '-m', 'test: login page']);
-      git(clone, ['push', 'origin', 'main']);
-      git(clone, ['switch', 'holder']);
-      harness.host.ci.failBranch(feature, `FAIL ${testFile}\n  Cannot find module '../page'\n`);
-    });
-
-    beforeAll(async () => {
-      // The waits of this hook count from here, not from an earlier test or the load of the module.
-      markTestStart();
-      const gate = holdEnds(blocks, ROUND_REVIEWERS);
-      watchLaunches(harness, blocks, key, events, ROUND_REVIEWERS);
-      await compareHeldRound(harness, key, gate, harness.app.pipeline.runThrough(key), events, 'round held');
-      for (let pass = 0; pass < 5; pass += 1) {
-        await harness.tick();
-        await harness.app.settled();
-      }
-      await at(harness, key, events, 'waiting on the merge');
-    });
-
-    it('each event reads as the page shows it', async () => {
-      await at(harness, key, events, 'after the rebase');
-      // While the marking call is held the pipeline claims the run, so today's page reads it running and the stored rows read
-      // waiting: the heldRunKeepsStored sentence names it.
-      expect(classified(events)).toEqual([
-        'after the rebase | waitedReadsWaited | visit pipeline returned -> waiting',
-        'launch implement | barFromStatuses | bar {"done":6,"running":1,"waiting":6,"blocked":0} -> {"done":11,"running":1,"waiting":1,"blocked":0}',
-        'launch implement | waitedReadsWaited | visit pipeline returned -> waiting',
-        'launch plan | waitedReadsWaited | visit pipeline returned -> waiting',
-        'marked again | barFromStatuses | bar {"done":8,"running":1,"waiting":4,"blocked":0} -> {"done":9,"running":0,"waiting":4,"blocked":0}',
-        'marked again | heldRunKeepsStored | board checks running -> waiting',
-        'marked again | heldRunKeepsStored | panel heading running -> waiting',
-        'marked again | waitedReadsWaited | outcome pipeline sent work back → implement -> waited',
-        'marked again | waitedReadsWaited | visit pipeline returned -> waiting',
-        'round held | barFromStatuses | bar {"done":9,"running":1,"waiting":3,"blocked":0} -> {"done":9,"running":0,"waiting":4,"blocked":0}',
-        'waiting on the merge | waitedReadsWaited | visit pipeline returned -> waiting',
-      ]);
-      jest.restoreAllMocks();
-    });
+  it('reads checks again in the stored rows as the run page does, before checks has run', async () => {
+    expect(long.refused).toEqual([]);
+    const rebased = long.events.find((event) => event.at === 'rebased, checks not run')!;
+    const replayed = long.events.at(-1)!;
+    expect(rebased.shown.currentStep).toBe('checks');
+    expect(replayed.shown.currentStep).toBe('implement');
+    expect(replayed.shown.board.get('checks')).toBe('again');
+    expect((await readToday(long.harness, long.key)).board.get('checks')).toBe('again');
+    // The bar counts from the stored statuses; the old visit of the reviewer and the waited visits read as the sentences name them.
+    const bar = (from: string, to: string): string =>
+      `bar {"done":${from},"running":0,"waiting":${13 - Number(from)},"blocked":0} -> {"done":${to},"running":0,"waiting":${13 - Number(to)},"blocked":0}`;
+    expect(classified(long.events)).toEqual([
+      `marked again | barFromStatuses | ${bar('8', '9')}`,
+      'marked again | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'marked again | waitedReadsWaited | visit code-review returned -> waiting',
+      'marked again | waitedReadsWaited | visit pipeline returned -> waiting',
+      `rebased, checks not run | barFromStatuses | ${bar('8', '9')}`,
+      'rebased, checks not run | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'rebased, checks not run | waitedReadsWaited | visit code-review returned -> waiting',
+      'rebased, checks not run | waitedReadsWaited | visit pipeline returned -> waiting',
+      `replayed to implement | barFromStatuses | ${bar('6', '8')}`,
+      'replayed to implement | ruledOutReadsDone | visit code-review-requirements returned -> done',
+      'replayed to implement | waitedReadsWaited | visit code-review returned -> waiting',
+      'replayed to implement | waitedReadsWaited | visit pipeline returned -> waiting',
+    ]);
+    jest.restoreAllMocks();
   });
 });
