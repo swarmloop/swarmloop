@@ -144,8 +144,10 @@ export async function countOneStep(options: StepOptions = { auto: true }) {
       { requirements: FIVE_INPUTS },
     );
     const counted = await countQueries(app.app, () => app.app.get(PipelineService).runThrough(KEY, options));
+    // The SQL of the run-wide stats read, recorded from the repository itself: the run id is a bound parameter.
+    const stats = await countQueries(app.app, () => app.app.get(VisitRepository).listStats(1));
     const events = await app.app.get(DataSource).query('SELECT seq, kind FROM step_events ORDER BY seq');
-    return { ...counted, events: events as { seq: number; kind: string }[] };
+    return { ...counted, statsRead: stats.sources[0], events: events as { seq: number; kind: string }[] };
   } finally {
     await app.close();
   }
