@@ -254,6 +254,23 @@ describe('PlaceKeeper', () => {
     });
   });
 
+  it('gives a piece of work the limit less the places held outside it: its own run and parts are inside, at least 1', async () => {
+    await withKeeper(4, async (keeper, db) => {
+      const epic = await holding(db, 'epic');
+      await holding(db, 'part');
+      await db.app.get(DataSource).getRepository(RunEntity).update({ key: 'part' }, { parentRunId: epic.id });
+      await holding(db, 'other');
+      await keeper.handOut(new Set(['epic', 'part', 'other']));
+
+      expect(keeper.usable(new Set([epic.id]))).toBe(3);
+
+      for (const key of ['a', 'b', 'c']) await holding(db, key);
+      await keeper.handOut(new Set(['a', 'b', 'c']));
+
+      expect(keeper.usable(new Set([epic.id]))).toBe(1);
+    });
+  });
+
   it('follows the runs that start and end with an empty line: the hand-out of a run change reads the count', async () => {
     await withKeeper(4, async (keeper, db) => {
       await holding(db, 'a');
@@ -293,7 +310,7 @@ describe('PlaceKeeper', () => {
       await keeper.handOut(new Set(['task']));
 
       expect(keeper.held()).toBe(1);
-      expect(await runs.heldPlaces()).toBe(1);
+      expect((await runs.heldPlaces()).length).toBe(1);
     });
   });
 

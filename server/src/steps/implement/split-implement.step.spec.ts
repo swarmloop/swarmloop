@@ -206,12 +206,12 @@ describe('split implement', () => {
       `${KEY}-a`,
     );
     await runs.begin('other', 'implement');
-    expect(await runs.heldPlaces()).toBe(1);
+    expect((await runs.heldPlaces()).length).toBe(1);
 
     await pass(app);
 
     expect(built.launched).toEqual([`${KEY}-a`]);
-    expect(await runs.heldPlaces()).toBe(1);
+    expect((await runs.heldPlaces()).length).toBe(1);
     expect((await tasksOf(app))[0]?.note).toBe('waits for a free place: 1 of RUNS_PARALLEL');
 
     await app.app.get(DataSource).getRepository(RunEntity).update({ key: 'other' }, { state: 'done' });
@@ -220,7 +220,7 @@ describe('split implement', () => {
     await app.settled();
 
     expect(built.launched).toEqual([`${KEY}-a`, `${KEY}-a`]);
-    expect(await runs.heldPlaces()).toBe(1);
+    expect((await runs.heldPlaces()).length).toBe(1);
   });
 
   it('is quiet and writes nothing with no kept or free place', async () => {

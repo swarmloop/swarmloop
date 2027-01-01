@@ -4,6 +4,7 @@ import { AppConfig } from '../../config/env/env';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { RunRepository } from '../../history/runs/run.repository';
+import type { PlaceHolder } from '../../history/runs/run-state-sql';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { betweenPasses } from '../../steps/shared/epics/epic-between-passes';
 import type { PlaceGrant } from '../../steps/shared/epics/epic-places';
@@ -36,7 +37,8 @@ export class PlaceKeeper implements OnModuleDestroy {
   private readonly kept = new Map<string, number>();
   private readonly listeners = new Set<(kept: KeptPlaces) => void>();
   private lastServed: string | null = null;
-  private heldNow = 0;
+  /** The runs that held a place at the last hand-out. */
+  private holders: PlaceHolder[] = [];
   private freeNow: number | null = null;
   private handOuts = 0;
   private wake: (() => void) | null = null;
@@ -96,7 +98,20 @@ export class PlaceKeeper implements OnModuleDestroy {
    * the limit: a source that started its run and has not released the place yet already shows in the held count.
    */
   held(): number {
-    return Math.max(this.heldNow, Math.min(this.heldNow + this.keptTotal(), this.limit()));
+    const held = this.holders.length;
+    return Math.max(held, Math.min(held + this.keptTotal(), this.limit()));
+  }
+
+  /**
+   * The places a piece of work may use: the limit less the places held by runs outside `ownRunIds`, at least 1. A holder
+   * is inside when its id or the id of the run it is a part of is in `ownRunIds`, so an epic's own run and its parts
+   * are inside, and so are a milestone's task runs and their parts. As of the last hand-out.
+   */
+  usable(ownRunIds: ReadonlySet<number>): number {
+    const outside = this.holders.filter(
+      ({ id, parentRunId }) => !ownRunIds.has(id) && (parentRunId === null || !ownRunIds.has(parentRunId)),
+    );
+    return Math.max(1, this.limit() - outside.length);
   }
 
   /**
@@ -149,14 +164,14 @@ export class PlaceKeeper implements OnModuleDestroy {
 
   /**
    * One hand-out. A line that is empty with nothing kept and no run change sends no query and writes nothing. The hand-out
-   * of a run change reads the count of held places even with an empty line, so that `held()` follows the runs that started and ended.
+   * of a run change reads the held places even with an empty line, so that `held()` and `usable()` follow the runs that started and ended.
    * An epic whose pass is not due is skipped: no place is kept for a pass that a wake would not start.
    */
   private async serve(changed: ReadonlySet<string>, callers: ReadonlySet<string>): Promise<void> {
     const asleep = await this.settleEpics(callers);
     if (this.line.size === 0 && this.kept.size === 0 && changed.size === 0) return;
-    const held = await this.runs.heldPlaces(this.drivenKeys());
-    const free = Math.max(0, this.limit() - held - this.keptTotal());
+    const holders = await this.runs.heldPlaces(this.drivenKeys());
+    const free = Math.max(0, this.limit() - holders.length - this.keptTotal());
     const { chosen, last } = handOverTurns(this.turns(asleep), this.lastServed, free);
     let given = 0;
     for (const [source, entries] of chosen) {
@@ -164,7 +179,7 @@ export class PlaceKeeper implements OnModuleDestroy {
       given += entries.length;
     }
     this.lastServed = last;
-    this.heldNow = held;
+    this.holders = holders;
     this.freeNow = free - given;
     this.handOuts += 1;
     const sources = [...chosen.keys()].filter((source) => !callers.has(source));

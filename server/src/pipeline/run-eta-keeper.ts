@@ -170,13 +170,14 @@ export class RunEtaKeeper implements OnModuleDestroy {
 
   /**
    * The estimate of an epic: the longest chain of its tasks' stored estimates, plus its own next steps; its own once no task is left.
-   * The tasks share the place keeper's run limit among the runs that hold a place now, at least 1, read from the place keeper's memory.
+   * The tasks share the places the epic may use: the place keeper's limit less the places held by runs outside the epic
+   * (its own run and its parts are inside), at least 1.
    */
   private async epicEstimate(run: EtaRun, own: RunEta, table: EtaTable, now: string): Promise<RunEta> {
     const plan = parseSubtasks(await this.documents.latestBody(run.key, SUBTASKS_KIND));
     const tasks = epicTaskInputs(plan, await this.store.tasksOf(run.id), Date.parse(now));
-    const parallel = Math.max(1, this.places.limit() / Math.max(1, this.places.held()));
-    return epicEta(run.currentStep, own, tasks, table, parallel, now) ?? own;
+    const parallel = this.places.usable(new Set([run.id]));
+    return epicEta(run.currentStep, own, tasks, table, parallel, now, 'part') ?? own;
   }
 
   /** Stores the estimate of a run. A subtask whose estimate changed moves its epic's, so the epic is worked out again. */

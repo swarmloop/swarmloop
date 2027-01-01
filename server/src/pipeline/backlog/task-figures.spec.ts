@@ -11,6 +11,7 @@ import type { CallStart } from '../../history/agent-calls/agent-call';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
+import type { PlaceHolder } from '../../history/runs/run-state-sql';
 import { PlaceKeeper } from '../places/place-keeper';
 import { noFigures, type TaskFigures } from './task-figures';
 import { taskFiguresOn } from './queries.spec-helpers';
@@ -38,8 +39,9 @@ async function withFigures(
     meter: DatabaseMeter;
     places: PlaceKeeper;
   }) => Promise<void>,
+  env: Parameters<typeof repositoryDatabase>[0] = {},
 ): Promise<void> {
-  const db = await repositoryDatabase();
+  const db = await repositoryDatabase(env);
   try {
     const runs = db.app.get(RunRepository);
     const calls = db.app.get(AgentCallRepository);
@@ -371,40 +373,54 @@ describe('TaskFigures', () => {
       expect(left.get(8)).toBeNull();
     }));
 
-  it('a milestone counts as many tasks at once as hold a place now, at least 1', () =>
-    withFigures(async ({ figures, runs, keep, places }) => {
-      await open(runs, 'going-1');
-      await open(runs, 'going-2');
-      await keep('going-1', 30 * 60_000);
-      await keep('going-2', 30 * 60_000);
-      const found = new Map([
-        ['going-1', (await runs.findRun('going-1'))!],
-        ['going-2', (await runs.findRun('going-2'))!],
-      ]);
-      const tasks = [
-        { slug: 'one', status: 'running' as const, depends: [], runKey: 'going-1' },
-        { slug: 'two', status: 'running' as const, depends: [], runKey: 'going-2' },
-      ];
-      const summary = tasks.map(({ slug, status, depends }, index) => ({
-        milestoneId: 7,
-        slug,
-        status,
-        depends,
-        run: [...found.values()][index],
-      }));
-      const held = jest.spyOn(places, 'held');
-      const left = async () => [
-        (await figures.of(found)).milestoneEta(tasks)?.leftMs,
-        (await figures.timeLeftOf([{ id: 7 }], summary)).get(7)?.leftMs,
-      ];
+  it('a milestone takes the places its own runs do not hold: the limit less the places held outside it, at least 1', () =>
+    withFigures(
+      async ({ figures, runs, keep, places }) => {
+        await open(runs, 'going-1');
+        await open(runs, 'going-2');
+        await keep('going-1', 30 * 60_000);
+        await keep('going-2', 30 * 60_000);
+        const found = new Map([
+          ['going-1', (await runs.findRun('going-1'))!],
+          ['going-2', (await runs.findRun('going-2'))!],
+        ]);
+        const tasks = [
+          { slug: 'one', status: 'running' as const, depends: [], runKey: 'going-1' },
+          { slug: 'two', status: 'running' as const, depends: [], runKey: 'going-2' },
+        ];
+        const summary = tasks.map(({ slug, status, depends }, index) => ({
+          milestoneId: 7,
+          slug,
+          status,
+          depends,
+          run: [...found.values()][index],
+        }));
+        const [one, two] = [...found.values()];
+        const own = [one, two].map(({ id }) => ({ id, parentRunId: null }));
+        const partsOfOne = [901, 902].map((id) => ({ id, parentRunId: one.id }));
+        const outside = { id: 999, parentRunId: null };
+        /** Sets the runs that hold a place, as the place keeper reads them at its hand-out. */
+        const holding = async (holders: PlaceHolder[]) => {
+          jest.spyOn(runs, 'heldPlaces').mockResolvedValue(holders);
+          await places.handOut(new Set(['holders']));
+        };
+        const left = async () => [
+          (await figures.of(found)).milestoneEta(tasks)?.leftMs,
+          (await figures.timeLeftOf([{ id: 7 }], summary)).get(7)?.leftMs,
+        ];
 
-      held.mockReturnValue(2);
-      expect(await left()).toEqual([30 * 60_000, 30 * 60_000]);
-      held.mockReturnValue(1);
-      expect(await left()).toEqual([60 * 60_000, 60 * 60_000]);
-      held.mockReturnValue(0);
-      expect(await left()).toEqual([60 * 60_000, 60 * 60_000]);
-    }));
+        // Two task runs and their parts hold the two places; the milestone's own work leaves both usable.
+        await holding([...own, ...partsOfOne]);
+        expect(await left()).toEqual([30 * 60_000, 30 * 60_000]);
+        // A run outside the milestone takes one of them.
+        await holding([...own, ...partsOfOne, outside]);
+        expect(await left()).toEqual([60 * 60_000, 60 * 60_000]);
+        // Two outside runs take both: at least one place remains.
+        await holding([...own, ...partsOfOne, outside, { id: 1000, parentRunId: null }]);
+        expect(await left()).toEqual([60 * 60_000, 60 * 60_000]);
+      },
+      { RUNS_PARALLEL: 2 },
+    ));
 
   it('shows a task whose run has not started as zeros', () => {
     expect(noFigures()).toEqual({

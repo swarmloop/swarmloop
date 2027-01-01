@@ -240,7 +240,7 @@ export function placesKit(flow: () => PlacesFlow) {
    */
   const openOrIdle = (gated: GatedAgents): Promise<void> => Promise.race([gated.untilOpen(), flow().app.settled()]);
 
-  const held = () => runs().heldPlaces();
+  const held = async () => (await runs().heldPlaces()).length;
   const commands = () => flow().app.app.get(CommandService);
 
   /** One pass of the backlog; `settle` waits for every command it started and every run that works, so a spec with an agent held open leaves it out. */

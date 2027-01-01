@@ -9,7 +9,6 @@ export interface Wait {
 
 /** What the estimator learns from one run: its times, its step entries and its waits. */
 export interface FinishedRunInput {
-  createdAt: string;
   lastFinishedAt: string | null;
   mergedAt: string | null;
   parentRunId: string | null;
@@ -21,15 +20,21 @@ export interface FinishedRunInput {
 
 /**
  * For one kind of run: the sorted working times of the earlier runs from their first entry into each step to their end,
- * the median working time of one visit per step, and the median of a whole run.
+ * and the median working time of one visit per step.
  */
 export interface KindNumbers {
   steps: Record<string, number[]>;
   visits: Record<string, number>;
-  whole: number | null;
 }
 
-export type EtaTable = Record<RunKind, KindNumbers>;
+/** The work that has not started and is measured by a median: a part of an epic, or a task of a milestone. */
+export type UnstartedKind = 'part' | 'task';
+
+/**
+ * The step numbers of one table: each kind of run's numbers, and the median working time of a whole run that has not
+ * started, of the subtasks (`part`) and of the plain and epic runs taken together (`task`); null while there is no history.
+ */
+export type EtaTable = Record<RunKind, KindNumbers> & { unstarted: Record<UnstartedKind, number | null> };
 
 /** A run that has not ended, as the estimate reads it. */
 export interface LiveRun {

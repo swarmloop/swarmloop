@@ -1,7 +1,7 @@
 import { HELD_BY_PLANNER, TAKES_LONGER, WAITS_FOR_YOU, etaAt } from '../contract/views/eta';
 import type { RunEta } from '../contract/views/eta';
 import { STEPS } from '../contract/steps/steps';
-import type { EtaTable, TaskInput } from './eta.types';
+import type { EtaTable, TaskInput, UnstartedKind } from './eta.types';
 import { etaAfter, leftAfter } from './run-eta';
 import { SEED_RUN_MS, seedFor } from './seed';
 
@@ -20,8 +20,11 @@ interface TaskLefts {
   waiting: Waiting | null;
 }
 
-/** Each remaining task's time left, an overrunning task counted at 0; `waiting` names what a task waits for instead. */
-function taskLefts(tasks: readonly TaskInput[], table: EtaTable, now: string): TaskLefts {
+/**
+ * Each remaining task's time left, an overrunning task counted at 0; `waiting` names what a task waits for instead.
+ * A task with no stored estimate has the median of its kind of work, `kind`, as its time left.
+ */
+function taskLefts(tasks: readonly TaskInput[], table: EtaTable, now: string, kind: UnstartedKind): TaskLefts {
   const lefts = new Map<string, number>();
   const overrunning = new Set<string>();
   let waiting: Waiting | null = null;
@@ -41,7 +44,7 @@ function taskLefts(tasks: readonly TaskInput[], table: EtaTable, now: string): T
         lefts.set(task.id, eta.leftMs ?? 0);
       }
     } else {
-      lefts.set(task.id, table.subtask.whole ?? SEED_RUN_MS);
+      lefts.set(task.id, table.unstarted[kind] ?? SEED_RUN_MS);
     }
   }
   return { lefts, overrunning, waiting };
@@ -98,7 +101,8 @@ function nextStepNumber(parentStep: string, table: EtaTable): number {
  * and their load over `parallel`, plus the parent's next step. While a task remains, `own` is not read: the parent's own
  * estimate is what it shows only when no task is left. A task that waits for a person gives `WAITS_FOR_YOU`; one its planner
  * holds gives `HELD_BY_PLANNER`, unless a person is waited for too. A longest chain that holds a task that has run longer
- * than every earlier run gives `TAKES_LONGER`.
+ * than every earlier run gives `TAKES_LONGER`. `kind` says what the tasks are, so that a task with no estimate has the median
+ * of its kind: a part of an epic (`part`) or a task of a milestone (`task`).
  */
 export function epicEta(
   parentStep: string,
@@ -107,12 +111,13 @@ export function epicEta(
   table: EtaTable,
   parallel: number,
   now: string,
+  kind: UnstartedKind,
 ): RunEta | undefined {
   const remaining = tasks.filter((task) => task.status !== 'merged' && task.status !== 'skipped');
   if (remaining.length === 0) {
     return own;
   }
-  const known = taskLefts(remaining, table, now);
+  const known = taskLefts(remaining, table, now, kind);
   if (known.waiting === 'person') {
     return WAITS_FOR_YOU;
   }

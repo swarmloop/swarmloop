@@ -45,7 +45,7 @@ describe('RunLifecycle.startDetached of a queued backlog start', () => {
     const task = (await runs().findRun(TASK))!;
     expect(isPlannedRun(task)).toBe(true);
     expect(storedState((await runs().findRun(PART))!).reason?.code).toBe(REASON.queued);
-    expect(await runs().heldPlaces()).toBe(1);
+    expect((await runs().heldPlaces()).length).toBe(1);
     expect(app.app.get(PlaceKeeper).held()).toBe(1);
   }
 
@@ -69,7 +69,7 @@ describe('RunLifecycle.startDetached of a queued backlog start', () => {
 
     expect(storedState((await runs().findRun(PART))!)).toMatchObject({ state: 'waiting', reason: null });
     expect(storedState((await runs().findRun(TASK))!).reason?.code).toBe(REASON.queued);
-    expect(await runs().heldPlaces()).toBe(1);
+    expect((await runs().heldPlaces()).length).toBe(1);
     expect(app.app.get(PlaceKeeper).held()).toBe(1);
     expect(wake.woken()).toBe(false);
   });

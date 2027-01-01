@@ -99,21 +99,21 @@ describe('EtaSummary', () => {
     await summary.table();
 
     hear(2, 30);
-    expect((await summary.table()).plain.whole).toBe(20 * MIN);
+    expect((await summary.table()).unstarted.task).toBe(20 * MIN);
 
     hear(2, 50);
-    expect((await summary.table()).plain.whole).toBe(30 * MIN);
+    expect((await summary.table()).unstarted.task).toBe(30 * MIN);
   });
 
   it('takes a run out of the window when it no longer counts', async () => {
     const { summary, hear } = setup([plainRun(1, 10)]);
     await summary.table();
     hear(2, 50);
-    expect((await summary.table()).plain.whole).toBe(30 * MIN);
+    expect((await summary.table()).unstarted.task).toBe(30 * MIN);
 
     hear(2, 50, JSON.stringify({ closed: { repo: 'app', by: null, at: '2026-01-02T00:00:00.000Z' } }));
 
-    expect((await summary.table()).plain.whole).toBe(10 * MIN);
+    expect((await summary.table()).unstarted.task).toBe(10 * MIN);
   });
 
   it('learns from the newest runs of a kind: a newer run outweighs the older ones', async () => {
@@ -133,11 +133,11 @@ describe('EtaSummary', () => {
     const { summary, hear, hearNotDone } = setup([plainRun(1, 10)]);
     await summary.table();
     hear(2, 50);
-    expect((await summary.table()).plain.whole).toBe(30 * MIN);
+    expect((await summary.table()).unstarted.task).toBe(30 * MIN);
 
     hearNotDone(2, 50);
 
-    expect((await summary.table()).plain.whole).toBe(10 * MIN);
+    expect((await summary.table()).unstarted.task).toBe(10 * MIN);
   });
 
   it('applies what it heard before its first read after that read', async () => {
@@ -145,7 +145,7 @@ describe('EtaSummary', () => {
     hear(2, 30);
     setHistory([plainRun(1, 10)]);
 
-    expect((await summary.table()).plain.whole).toBe(20 * MIN);
+    expect((await summary.table()).unstarted.task).toBe(20 * MIN);
   });
 
   it('tells a listener when a run enters or leaves a window after the first read, and not when nothing changed', async () => {
@@ -182,7 +182,7 @@ describe('EtaSummary', () => {
     await summary.table();
     summary.onModuleDestroy();
     hear(2, 30);
-    expect((await summary.table()).plain.whole).toBe(10 * MIN);
+    expect((await summary.table()).unstarted.task).toBe(10 * MIN);
   });
 
   it('its close waits for a table that RunEtaKeeper asks for after the close began', async () => {
@@ -201,7 +201,7 @@ describe('EtaSummary', () => {
       asked.open();
     }
     await closing;
-    expect((await answer).plain.whole).toBe(10 * MIN);
+    expect((await answer).unstarted.task).toBe(10 * MIN);
   });
 
   it('refuses a table asked for after its close has returned', async () => {

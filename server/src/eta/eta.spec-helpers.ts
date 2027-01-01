@@ -6,9 +6,10 @@ export const NOW = '2026-11-19T12:00:00.000Z';
 export const at = (minutes: number): string => new Date(Date.parse(NOW) + minutes * MIN).toISOString();
 
 export const emptyTable = (): EtaTable => ({
-  plain: { steps: {}, visits: {}, whole: null },
-  epic: { steps: {}, visits: {}, whole: null },
-  subtask: { steps: {}, visits: {}, whole: null },
+  plain: { steps: {}, visits: {} },
+  epic: { steps: {}, visits: {} },
+  subtask: { steps: {}, visits: {} },
+  unstarted: { part: null, task: null },
 });
 
 export function liveRun(extra: Partial<LiveRun> = {}): LiveRun {
@@ -27,7 +28,6 @@ export function liveRun(extra: Partial<LiveRun> = {}): LiveRun {
 /** A finished run that entered `implement` at minute 10 and ended at `endMin` (minutes from NOW). */
 export function finishedRun(endMin: number, extra: Partial<FinishedRunInput> = {}): FinishedRunInput {
   return {
-    createdAt: at(endMin - 60),
     lastFinishedAt: at(endMin),
     mergedAt: null,
     parentRunId: null,

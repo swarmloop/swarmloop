@@ -49,7 +49,7 @@ describe('places: one RUNS_PARALLEL bounds every run on the server', () => {
     expect(await kit.held()).toBe(4);
   });
 
-  it('the estimate of a milestone whose two independent tasks work on an otherwise idle server counts two tasks at once', async () => {
+  it("a milestone's own task runs do not count against its places: two independent tasks that work at once take as long as one", async () => {
     flow = await bootPlaces(4);
     await kit.seedPlainBacklog();
     await kit.addTask('t1', 1);

@@ -13,7 +13,7 @@ import { claimedColumns, inStatusChange } from '../run-state';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
 import { keepRequirementsOf, leaveRuns, releaseRun, type ReleaseChange } from './run-release';
 import { claimedRow, waitingRow } from './run-new-rows';
-import { heldPlaces, unclaimedStarts } from './run-state-sql';
+import { heldPlaces, type PlaceHolder, unclaimedStarts } from './run-state-sql';
 import { writeRunChange, type RunChangeDeps } from './conditional-write';
 import { RunOpenItems } from './run-open-items';
 import { RunRecords } from './run-records';
@@ -168,10 +168,10 @@ export class RunRepository extends RunReads {
   }
 
   /**
-   * The runs on the whole server that hold a place, in one query. `driven` are the keys of the runs a drive of this
-   * server holds: such a run keeps its place between its steps (`heldPlaces`).
+   * The runs on the whole server that hold a place, each with the id of the run it is a part of, in one query. `driven`
+   * are the keys of the runs a drive of this server holds: such a run keeps its place between its steps (`heldPlaces`).
    */
-  heldPlaces(driven: readonly string[] = []): Promise<number> {
+  heldPlaces(driven: readonly string[] = []): Promise<PlaceHolder[]> {
     return heldPlaces(this.dataSource.manager, driven);
   }
 
