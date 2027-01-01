@@ -22,7 +22,13 @@ const READINESS: ReadinessView = {
   ).map((id) => ({ id, status: 'ok', line: `${id} is ready`, short: 'ok', action: 'Nothing to do.' })),
 };
 
-const ME: MeView = { user: 'fixture', provider: 'fixture', avatarUrl: null, version: 'ae0a069', sourceUrl: null };
+const ME: MeView = {
+  user: 'fixture',
+  provider: 'fixture',
+  avatarUrl: null,
+  version: 'ae0a069',
+  sourceUrl: 'https://source.example/swarmloop',
+};
 
 async function buildFixtures() {
   const [overview, picture, runs, { listedRuns }, stats] = await Promise.all([

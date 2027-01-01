@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { settledPage } from '@contract/settled/page';
 import { test } from '../test/renderer.spec-helpers';
 import { gotoAtSize } from '../test/worker-start.spec-helpers';
@@ -68,5 +68,74 @@ test('the overview heading is the milestone title, over its progress card, and n
 test('the overview heading sits beside its progress card at 1440x900 and nothing is clipped', async ({ page }) => {
   await openOverview(page, '/', { width: 1440, height: 900 });
   await expectOverviewFits(page, { width: 1440, beside: true });
+  await settledPage(page);
+});
+
+/** The top edge of a box, in pixels from the top of the window. */
+async function topOf(locator: Locator): Promise<number> {
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  return box!.y;
+}
+
+/**
+ * The browser check shares one store between its tests, so a test that sets or clears the star answer
+ * would change another test's answer. Each strip test keeps its own answer in session storage instead.
+ */
+async function ownStorage(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { value: window.sessionStorage });
+  });
+}
+
+/** The star strip spans the window at its top; the header, the heading and, on a desktop, the left panel start below it. */
+async function expectStripOnTop(page: Page, desktop: boolean): Promise<void> {
+  const strip = page.getByRole('region', { name: 'Star on GitHub' });
+  await expect(strip).toBeVisible();
+  const box = await strip.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBe(0);
+  expect(box!.y).toBe(0);
+  // The page keeps its scrollbar, so the window the strip fills is the width without it.
+  expect(box!.width).toBe(await page.evaluate(() => document.documentElement.clientWidth));
+  const bottom = box!.height;
+  expect(await topOf(page.getByRole('banner'))).toBeGreaterThanOrEqual(bottom);
+  expect(
+    await topOf(page.getByRole('region', { name: 'Milestone heading', includeHidden: true })),
+  ).toBeGreaterThanOrEqual(bottom);
+  if (desktop) {
+    expect(await topOf(page.getByText('Active runs', { exact: false }).first())).toBeGreaterThanOrEqual(bottom);
+  }
+}
+
+test('the star strip spans the window above the header at 1440x900, and Not now puts the header back at the top', async ({
+  page,
+}) => {
+  await ownStorage(page);
+  await openOverview(page, '/', { width: 1440, height: 900 });
+  await expectStripOnTop(page, true);
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await expect(page.getByRole('region', { name: 'Star on GitHub' })).toBeHidden();
+  expect(await topOf(page.getByRole('banner'))).toBe(0);
+  await settledPage(page);
+});
+
+test('the star strip fits one line at phone width, its link and Not now are 40 px tall, and the link opens a new tab', async ({
+  page,
+}) => {
+  await ownStorage(page);
+  await openOverview(page, '/', { width: 390, height: 844 });
+  await expectStripOnTop(page, false);
+  const strip = page.getByRole('region', { name: 'Star on GitHub' });
+  expect(await strip.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const link = strip.getByRole('link', { name: 'Star on GitHub' });
+  const notNow = page.getByRole('button', { name: 'Not now' });
+  await settledPage(page);
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+  expect((await notNow.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+  const popup = page.waitForEvent('popup');
+  await link.click();
+  await (await popup).close();
+  await expect(strip).toBeHidden();
   await settledPage(page);
 });

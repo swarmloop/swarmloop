@@ -29,6 +29,9 @@ Its screens:
   A batch that is published while no socket is connected, or while no Overview or figures watch answers from the copy, is not laid over it, and every first answer then reads it whole.
   The page counts the times on with its own clock from the times it was sent: the elapsed time, the time left and the time since the last merge.
   A reconnect and a change of the time zone read `GET /overview` again.
+  A strip above the header asks for a star on GitHub when the session gives a source address and the shown backlog has a last merge.
+  After a close it stays away for a full day, and then shows again only when the backlog's last merge is later than that close.
+  The link or the seventh close ends it for good, kept in the browser, and the open page holds the answer when the browser keeps nothing.
   The figures watch of the backlogs works out again only the backlogs a change names from the held copy (a backlog change reaches a watch as a backlog change, and a run change names the backlog of its top-level run), takes their change times from one read of the backlogs, lays them over the view it holds by backlog name, and sums All backlogs again from the held scopes.
   A page or route read builds fresh, and a live update over a second logs one line with each phase's time;
 - **Runs:** the run column shows one list of the selected backlog's active runs, a run that needs you first (a planner passed it on with its reason, or it waits on spending or a picture OK that the person approves) and then the newest start first, with no group headings, and the status icon tells the state; its `+ New` opens New run, and the Planned and Done counts of that backlog open the Runs page.

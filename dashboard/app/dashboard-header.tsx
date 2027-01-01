@@ -12,6 +12,7 @@ import { NewBacklogDialog } from '../features/backlogs';
 import { PlannerButton } from '../features/planner';
 import { ReadinessStatus } from '../features/readiness';
 import { BacklogPicker, backlogHref, MainNav, useSelectedBacklog } from '../features/shell';
+import { TOP_STRIP_OFFSET } from '../lib/appearance/top-strip';
 
 interface DashboardHeaderProps {
   connected: boolean;
@@ -30,6 +31,7 @@ export function DashboardHeader({ connected, onMenu, phone, showMenu, menuLabel 
     <AppBar
       position="fixed"
       sx={{
+        top: TOP_STRIP_OFFSET,
         bgcolor: 'background.default',
         borderBottom: 1,
         borderColor: 'divider',

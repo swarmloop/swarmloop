@@ -266,4 +266,11 @@ describe('Overview page', () => {
     expect(await screen.findByRole('link', { name: 'All statistics' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
+
+  it('shows the star strip for the shown backlog once the session gives a source address', async () => {
+    vi.mocked(getSession).mockResolvedValue({ user: 'ada', sourceUrl: 'https://source.example/swarmloop' });
+    open('?in=swarmloop');
+    expect(await screen.findByRole('region', { name: 'Star on GitHub' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'One look' })).toBeInTheDocument();
+  });
 });
