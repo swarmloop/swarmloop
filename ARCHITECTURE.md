@@ -96,6 +96,7 @@ The tables of allowed returns and jumps are the only place a route is decided.
    Then it records the start.
 3. **One door for every state change.**
    A run's state changes only through `history/run-state.ts`, in the same write as the change that causes it.
+   A step's status lives only in `step_stats.status`, and changes only through `history/step-status.ts`, in the same write as the change that causes it.
 4. **Gates by generation.**
    A review, a check pass or a CI result counts only for the generation and the files it judged.
    Replay and Rebase raise the generation, so stale judgements stop counting by themselves.

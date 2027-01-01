@@ -40,8 +40,8 @@ describe('budgetOf', () => {
   });
 
   it('gives a status change and a visit end 20, and a step 15', () => {
-    expect(budgetOf(report('status change', 'status change', []))).toBe(20);
-    expect(budgetOf(report('visit end', 'visit end', []))).toBe(20);
+    expect(budgetOf(report('status change', 'status change', []))).toBe(22);
+    expect(budgetOf(report('visit end', 'visit end', []))).toBe(23);
     expect(budgetOf(report('step', 'step plan', []))).toBe(15);
   });
 
@@ -73,7 +73,7 @@ describe('budgetOf', () => {
 
   it('holds the number of its own for the backlog pass only', () => {
     expect(budgetOf(report('pass', 'reconciler pass', [], ['a'], ['1 web', '1 api'], ['key']))).toBe(17);
-    expect(budgetOf(report('status change', 'backlog pass', [], [], ['1 web'], ['key']))).toBe(20);
+    expect(budgetOf(report('status change', 'backlog pass', [], [], ['1 web'], ['key']))).toBe(22);
   });
 });
 

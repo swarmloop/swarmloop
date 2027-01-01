@@ -456,7 +456,7 @@
       "mode": "ask",
       "model": "opus-5.5-extra-high",
       "resumed": false,
-      "status": "waiting",
+      "status": "returned",
       "step": "code-review",
       "tokensIn": 10,
       "tokensOut": 4,

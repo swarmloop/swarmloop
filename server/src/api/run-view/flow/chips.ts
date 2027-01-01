@@ -5,7 +5,7 @@ import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { reviewAdmitted, reviewLaunch, type ReviewReads } from './review-launch';
 import { storedReview, storedReviewers } from '../../../agent-result/stored-review';
 import { LIMIT_VISIT } from '../../../history/visits/visit.repository';
-import { isWaiting } from '../../../history/stats/finished';
+import { visitWord } from '../../../history/step-status';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { stepStatus, latest } from '../status';
 import type { FlowView } from '../../../contract/api';
@@ -249,11 +249,7 @@ function storedReviewerStatus(stat: StepStatEntity, documents: DocumentEntity[],
   if (decision) {
     return decisionStatus(decision, 'done');
   }
-  if (stat.status === 'failed' || stat.status === 'blocked') {
-    return 'failed';
-  }
-  // A reviewer that a provider limit stopped waits for the limit to end. It did not fail.
-  return isWaiting(stat.status) || stat.status === LIMIT_VISIT.status ? 'waiting' : 'done';
+  return visitWord(stat.status);
 }
 
 function reportAttempts(stats: StepStatEntity[], documents: DocumentEntity[]): number {

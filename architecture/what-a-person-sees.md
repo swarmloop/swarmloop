@@ -90,7 +90,7 @@ Its screens:
   A spend of a run is a change of that run in the same batch as any other change, so it reaches the lists as a changed row and the run's room as a part of its `metrics`; no message of its own carries it.
   A batch is the changes of a 100 ms window that starts at the first change.
   One batch runs at a time: a batch starts after the one before it has ended, the Stats refresh included, and the changes that come meanwhile are the next batch.
-  A change names what it wrote: a run change its columns, a document change its kind and its row id, a visit change its step and its row id, a check or review-round change its step and its round, and a step event its seq.
+  A change names what it wrote: a run change its columns, a document change its kind and its row id, a visit change its step and its row id, a check change its step and its round, a status change its step, and a step event its seq.
   A watch's `next` gets the changes of the batch that it heeds, so a definition reads only the part they name.
   A watch's own owner names the items it rebuilt or wrote (a readiness item's id, a remote host) in one change of kind `items`, which reaches a watch only through a refresh and never the hub.
   Readiness sends a part only when a rebuild changed an item for that login: the changed items as a list part by id, with the caller's own model-credential item when that moved, and the time the result last changed.

@@ -174,8 +174,12 @@ const BOARD: Record<string, { status: string; attempts: number }> = {
   'code-review': { status: 'returned', attempts: 4 },
 };
 
+/** The run of the waited-visit state: run-working's own flow, with implement's attempt 5 stored as waiting. */
+export const WAITED_VISIT_RUN_KEY = 'run-waited-visit';
+
 /** The run of the Overview's working row, with every step of the flow: those before implement are done. */
 export function runFlow(key: string = RUN_KEY): FlowView {
+  if (key === WAITED_VISIT_RUN_KEY) return { ...runFlow(RUN_KEY), key };
   const stateRun = STATE_RUNS[key];
   if (stateRun) return stateRunFlow(key, stateRun);
   const summary = workingRun(key);

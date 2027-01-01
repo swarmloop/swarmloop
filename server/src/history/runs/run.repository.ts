@@ -8,9 +8,10 @@ import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
 import { KeyedQueue } from '../../core/runtime/concurrency/keyed-queue';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
-import { adoptRow } from './run-read';
+import { adoptRow, runOf } from './run-read';
 import { claimedColumns, inStatusChange } from '../run-state';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
+import { followRun, tellStatuses } from '../step-status';
 import { keepRequirementsOf, leaveRuns, releaseRun, type ReleaseChange } from './run-release';
 import { claimedRow, waitingRow } from './run-new-rows';
 import { heldPlaces, unclaimedStarts } from './run-state-sql';
@@ -231,17 +232,19 @@ export class RunRepository extends RunReads {
             .update()
             .set(columns)
             .where('key = :key AND revision = :revision', { key, revision: existing.revision })
+            .returning('*')
             .execute();
-          if (result.affected) {
-            await touchBacklog(manager, existing.backlogId, now);
-            if (before) await addOutcomeChange(manager, existing.id, before);
-          }
-          return result;
+          if (!result.affected) return { affected: 0, steps: [] };
+          await touchBacklog(manager, existing.backlogId, now);
+          if (before) await addOutcomeChange(manager, existing.id, before);
+          const row = runOf(manager, (result.raw as Record<string, unknown>[])[0]);
+          return { affected: result.affected, steps: await followRun(manager, before, row) };
         }),
       );
       if (claimed.affected) {
         // Only the winner touches the live spend; a loser must not disturb the run it lost to.
         this.live?.clearSpend(key);
+        tellStatuses(this.live, key, claimed.steps);
         const claimedRun = await this.runs.findOneByOrFail({ key });
         this.notify(key, Object.keys(columns), claimedRun);
         return claimedRun;
@@ -256,6 +259,7 @@ export class RunRepository extends RunReads {
       clock: this.clock,
       openItems: this.openItems,
       notify: (key, columns, row) => this.notify(key, columns, row),
+      tell: (key, steps) => tellStatuses(this.live, key, steps),
     };
   }
 
@@ -270,6 +274,7 @@ export class RunRepository extends RunReads {
       clock: this.clock,
       openItems: this.openItems,
       notify: (key: string, columns: readonly string[], row: RunEntity) => this.notify(key, columns, row),
+      tell: (key: string, steps: readonly string[]) => tellStatuses(this.live, key, steps),
     };
     return releaseRun(deps, run, change);
   }
@@ -301,13 +306,15 @@ export class RunRepository extends RunReads {
 
   /** Stores a run copy that is not stored yet, makes it the stored row and tells the dashboard. A run row is created only here and in `CommandRepository.accept`, which creates the row of a command for a run that does not exist yet, inside its own transaction. */
   async insertRun(run: RunEntity): Promise<RunEntity> {
-    await transaction(this.dataSource, async (manager) => {
+    const steps = await transaction(this.dataSource, async (manager) => {
       await manager.getRepository(RunEntity).save(run);
       await moveSettledCount(manager, null, run);
       await touchBacklog(manager, run.backlogId, run.updatedAt);
+      return followRun(manager, null, run);
     });
     adoptRow(run, await this.runs.findOneByOrFail({ id: run.id }));
     this.live?.changed({ kind: 'run', key: run.key, columns: Object.keys(run) });
+    tellStatuses(this.live, run.key, steps);
     return run;
   }
 

@@ -75,6 +75,11 @@ export const STATES: PageState[] = [
     url: '/runs/run-stop-needs-resume?tab=status',
     ready: (page: Page) => page.getByRole('button', { name: 'Resume' }).first(),
   },
+  {
+    name: 'waited-visit',
+    url: '/runs/run-waited-visit/implement/5',
+    ready: (page: Page) => page.getByRole('tablist', { name: 'Step panel' }),
+  },
   { name: 'Subtasks', url: '/runs/run-epic', ready: (page: Page) => page.getByRole('region', { name: 'Tasks' }) },
 ];
 

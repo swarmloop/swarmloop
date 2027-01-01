@@ -57,7 +57,7 @@ async function storeRunColumns(manager: EntityManager, page: Page, folded: Folde
   }
   await write(
     manager,
-    `UPDATE runs SET shell_edits = COALESCE((SELECT SUM(s.shell_edits) FROM step_stats s WHERE s.run_id = runs.id), 0)
+    `UPDATE runs SET shell_edits = COALESCE((SELECT SUM(s.shell_edits) FROM step_stats s WHERE s.run_id = runs.id AND s.finished_at IS NOT NULL), 0)
      WHERE id IN (:...ids)`,
     { ids: page.runs.map((run) => run.id) },
   );

@@ -310,11 +310,17 @@ export async function refreshPriciestEpics(manager: EntityManager, removedRunId:
 }
 
 /**
- * The outcome columns of the run as they are before a write of its status, with its row locked until the end of the
- * transaction. The caller gives them to `addOutcomeChange` once the write has changed the row.
+ * The outcome columns of the run as they are before a write of its status, and the current step and active attempt a
+ * step's status follows, with its row locked until the end of the transaction. The caller gives the outcome columns to
+ * `addOutcomeChange` once the write has changed the row.
  */
-export function lockOutcome(manager: EntityManager, runId: number): Promise<OutcomeColumns | null> {
-  return manager
-    .getRepository(RunEntity)
-    .findOne({ where: { id: runId }, select: [...OUTCOME_COLUMNS], lock: { mode: 'pessimistic_write' } });
+export function lockOutcome(
+  manager: EntityManager,
+  runId: number,
+): Promise<(OutcomeColumns & Pick<RunEntity, 'currentStep' | 'activeAttempt'>) | null> {
+  return manager.getRepository(RunEntity).findOne({
+    where: { id: runId },
+    select: [...OUTCOME_COLUMNS, 'currentStep', 'activeAttempt'],
+    lock: { mode: 'pessimistic_write' },
+  });
 }

@@ -15,6 +15,7 @@ import {
   RUN_KEY_MAX_LENGTH,
   settle,
   subtaskKey,
+  returnedStatus,
   visitStatus,
 } from './pipeline-result';
 import { PHASES } from '../../contract/steps/steps';
@@ -257,5 +258,15 @@ describe('subtaskKey', () => {
     const key = subtaskKey('epic-conflict-implement-mwu2hcx3', 'main-move-and-stored-block');
     expect(key).toBe('epic-conflict-implement-mwu2hcx3-main-move-and-stored-block');
     expect(() => assertKey(key)).not.toThrow();
+  });
+});
+
+describe('returnedStatus', () => {
+  it('stores a waiting visit that sent work back as returned, and keeps every other word', () => {
+    expect(returnedStatus('waiting', 'waiting', 'implement')).toBe('returned');
+    expect(returnedStatus('waiting', 'waiting')).toBe('waiting');
+    expect(returnedStatus('done', 'ok', 'implement')).toBe('done');
+    expect(returnedStatus('failed', 'failed', 'implement')).toBe('failed');
+    expect(returnedStatus('killed', 'stopped', 'implement')).toBe('killed');
   });
 });

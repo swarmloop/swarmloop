@@ -6,6 +6,7 @@ import type { DocumentRepository } from '../documents/document.repository';
 import type { KeptNeedsRepository } from '../stats/kept-needs.repository';
 import { summarizeSamples } from './visit';
 import type { VisitDraft } from './visit';
+import { storeFinishedVisit } from '../step-status';
 import { holdAttemptCalls, keepVisitFigures, writeVisitSums } from '../kept-figures/visit-sums';
 import type { HeldRun } from '../kept-figures/visit-sums';
 import { StepStatEntity, ResourceSampleEntity, DocumentEntity } from '../entities';
@@ -62,36 +63,34 @@ export async function insertVisit(
   held?: HeldRun,
 ): Promise<StoredVisit> {
   const stats = summarizeSamples(visit.samples);
-  const stat = await stepStats.save(
-    stepStats.create({
-      runId: run.id,
-      step: visit.step,
-      attempt: await nextAttempt(stepStats, run.id, visit.step),
-      runtime: visit.runtime ?? null,
-      model: visit.model,
-      effort: visit.effort ?? null,
-      effortNote: visit.effortNote ?? null,
-      mode: visit.mode,
-      startedAt: visit.startedAt,
-      stepStartedAt: run.stepStartedAt,
-      finishedAt: visit.finishedAt,
-      durationMs: visit.durationMs,
-      status: visit.status,
-      exitCode: visit.exitCode,
-      killReason: visit.killReason,
-      reasonCode: visit.code ?? null,
-      cpuAvg: stats.cpuAvg,
-      cpuPeak: stats.cpuPeak,
-      memAvg: stats.memAvg,
-      memPeak: stats.memPeak,
-      resumed: visit.resumed ? 1 : 0,
-      preparedMs: visit.preparedMs ?? null,
-      shellEdits: visit.shellEdits ?? 0,
-      checkedCommits: visit.checkedCommits ? JSON.stringify(visit.checkedCommits) : null,
-      attemptId,
-      kept: 1,
-    }),
-  );
+  const stat = await storeFinishedVisit(stepStats, {
+    runId: run.id,
+    step: visit.step,
+    attempt: await nextAttempt(stepStats, run.id, visit.step),
+    runtime: visit.runtime ?? null,
+    model: visit.model,
+    effort: visit.effort ?? null,
+    effortNote: visit.effortNote ?? null,
+    mode: visit.mode,
+    startedAt: visit.startedAt,
+    stepStartedAt: run.stepStartedAt,
+    finishedAt: visit.finishedAt,
+    durationMs: visit.durationMs,
+    status: visit.status,
+    exitCode: visit.exitCode,
+    killReason: visit.killReason,
+    reasonCode: visit.code ?? null,
+    cpuAvg: stats.cpuAvg,
+    cpuPeak: stats.cpuPeak,
+    memAvg: stats.memAvg,
+    memPeak: stats.memPeak,
+    resumed: visit.resumed ? 1 : 0,
+    preparedMs: visit.preparedMs ?? null,
+    shellEdits: visit.shellEdits ?? 0,
+    checkedCommits: visit.checkedCommits ? JSON.stringify(visit.checkedCommits) : null,
+    attemptId,
+    kept: 1,
+  });
   if (visit.samples.length > 0) {
     await samples.insert(
       visit.samples.map((sample) => ({

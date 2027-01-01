@@ -12,6 +12,8 @@ export class HeardRows {
 
   /** Notes a change: the row it carries, or that the run changed in a way no row shows. */
   hear(change: LiveChange): void {
+    // A status change writes no run row, so the row held for its run is still the one the list shows.
+    if (change.kind === 'status') return;
     const row = storedRowOf(change);
     if (row) this.rows.set(change.key, listedRunOf(row));
     else this.unheard.add(change.key);

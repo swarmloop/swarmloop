@@ -185,7 +185,7 @@ describe('LiveHub', () => {
       { kind: 'document', key: 'run-1', document: 'plan' },
       { kind: 'visit', key: 'run-1', step: 'implement' },
       { kind: 'loop', key: 'run-1' },
-      { kind: 'review-round', key: 'run-1', step: 'code-review' },
+      { kind: 'status', key: 'run-1', step: 'code-review' },
       { kind: 'check', key: 'run-1', step: 'checks' },
       { kind: 'agent', key: 'run-1', step: 'implement' },
       { kind: 'removed', key: 'run-1' },
