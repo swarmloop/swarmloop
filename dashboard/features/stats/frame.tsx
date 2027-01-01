@@ -17,18 +17,18 @@ const TAB_SX = {
 
 const LABELS = { overview: 'Overview', checks: 'Checks and CI' } as const;
 
-/** The Stats heading and its two tabs, a path each (`/stats` and `/stats/checks`); the open tab's page is its child. */
+/** The Statistics heading and its two tabs, a path each (`/stats` and `/stats/checks`); the open tab's page is its child. */
 export function StatsFrame({ children }: { children: ReactNode }): ReactElement {
   const { pathname, go } = useViewUrl();
   const tab = statsTabOf(pathname);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, maxWidth: 1480 }}>
       <Typography variant="h5" component="h1">
-        Stats
+        Statistics
       </Typography>
       <Tabs
         value={tab}
-        aria-label="Stats tabs"
+        aria-label="Statistics tabs"
         sx={{ borderBottom: 1, borderColor: 'divider' }}
         onChange={(_, next: 'overview' | 'checks') => go({ path: next === 'checks' ? statsChecksPath() : statsPath() })}
       >

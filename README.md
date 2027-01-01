@@ -106,7 +106,7 @@ A pull request reaches you, or merges by itself in a backlog, only after your ch
 
 - **One PostgreSQL history** keeps every prompt, document, model request and response, return, token, dollar, CPU and memory peak of every run.
 - **A live dashboard** shows a milestone at a glance, each run's steps with its returns drawn between them, and every agent's output as it streams, sent as small deltas over one socket.
-- **Stats** split spend, time and returns by task, epic, milestone and planner.
+- **Statistics** split spend, time and returns by task, epic, milestone and planner.
 
 ### Locked down
 
@@ -151,7 +151,7 @@ Measured on the server that builds swarmloop, over the 30 days to 19 December.
 
 <img src="docs/images/numbers.svg" width="100%" alt="In 30 days: 683 tasks finished and 0 failed; 700 messages from people, about one per finished task; 1,121 times sent back to the agent before a person looked; an epic with its parts costs $41.95 and takes 8.8 hours at the median">
 
-[Metrics](docs/metrics.md) says what each figure counts, and the dashboard's Stats page shows them for your own server.
+[Metrics](docs/metrics.md) says what each figure counts, and the dashboard's Statistics page shows them for your own server.
 
 ## Documentation
 

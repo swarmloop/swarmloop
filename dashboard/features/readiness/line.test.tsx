@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReadinessItem } from '@contract/views/readiness';
@@ -5,22 +6,28 @@ import { getReadiness } from '../../lib/endpoints/endpoints';
 import { LiveBridgeProvider } from '../shell';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { ReadinessLine } from './line';
-import { ReadinessProvider } from './use-readiness';
+import { ReadinessProvider, useReadiness } from './use-readiness';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ getReadiness: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 const CHANGED_AT = '2026-01-01T00:00:00.000Z';
 
-function renderLine(): void {
-  render(
+/** Says when the report was applied, so a test asserts what the line drew after that and not while it loads. */
+function Loaded(): ReactElement | null {
+  return useReadiness().loading ? null : <span>report applied</span>;
+}
+
+function renderLine(): HTMLElement {
+  return render(
     <LiveBridgeProvider>
       <ReadinessProvider>
         <ReadinessLine />
+        <Loaded />
       </ReadinessProvider>
     </LiveBridgeProvider>,
     { wrapper: QueryWrapper },
-  );
+  ).container;
 }
 
 function item(status: ReadinessItem['status'], line: string): ReadinessItem {
@@ -28,18 +35,16 @@ function item(status: ReadinessItem['status'], line: string): ReadinessItem {
 }
 
 describe('ReadinessLine', () => {
-  it('shows a placeholder while the report loads', () => {
+  it('draws nothing while the report loads', () => {
     vi.mocked(getReadiness).mockReturnValue(new Promise(() => undefined));
-    renderLine();
-    expect(screen.getByLabelText('Loading readiness')).toBeInTheDocument();
-    expect(screen.queryByText('Everything is ready')).not.toBeInTheDocument();
+    expect(renderLine()).toBeEmptyDOMElement();
   });
 
-  it('reads Everything is ready when every item is ok', async () => {
+  it('draws nothing once the report is applied and every item is ok', async () => {
     vi.mocked(getReadiness).mockResolvedValue({ items: [item('ok', 'docker answers')], changedAt: CHANGED_AT });
-    renderLine();
-    expect(await screen.findByText('Everything is ready')).toBeInTheDocument();
-    expect(screen.queryByText('Docker')).not.toBeInTheDocument();
+    const container = renderLine();
+    await screen.findByText('report applied');
+    expect(container.children).toHaveLength(1);
   });
 
   it('shows the panel when a check fails', async () => {

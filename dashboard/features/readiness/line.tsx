@@ -1,19 +1,14 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import Skeleton from '@mui/material/Skeleton';
-import Typography from '@mui/material/Typography';
 import { ReadinessPanel } from './panel';
 import { useReadiness } from './use-readiness';
 
-/** One line when everything is ready; the whole panel when a check warns or fails or the report cannot be read. */
-export function ReadinessLine(): ReactElement {
+/** Nothing while the report loads or every item is fine; the whole panel when an item warns or fails or the report cannot be read. */
+export function ReadinessLine(): ReactElement | null {
   const { items, error, loading, refreshFailed } = useReadiness();
-  if (loading) {
-    return <Skeleton width={160} aria-label="Loading readiness" />;
-  }
-  if (error === null && !refreshFailed && items.every((item) => item.status === 'ok')) {
-    return <Typography color="text.secondary">Everything is ready</Typography>;
+  if (loading || (error === null && !refreshFailed && items.every((item) => item.status === 'ok'))) {
+    return null;
   }
   return <ReadinessPanel />;
 }

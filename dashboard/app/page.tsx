@@ -7,7 +7,6 @@ import Typography from '@mui/material/Typography';
 import Link from 'next/link';
 import type { OverviewBlock, OverviewMilestonePick } from '@contract/api';
 import {
-  Links,
   MoneyTiles,
   ScopeCounts,
   SentBack,
@@ -20,6 +19,7 @@ import {
 import { MilestoneHeading } from '../components/ui/milestone/heading';
 import { MilestoneProgress } from '../components/ui/milestone/progress';
 import { MilestoneActions } from '../features/backlogs';
+import { ReadinessLine } from '../features/readiness';
 import { useLiveBridge } from '../features/shell';
 import { Placeholders, useOverview } from '../features/stats';
 import { HOSTS } from './login/hosts';
@@ -92,6 +92,7 @@ export default function HomePage(): ReactElement {
       <StarStrip scope={scope} />
       <Box sx={PAGE_SX}>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+          <ReadinessLine />
           {ready ? null : <Placeholders count={4} height={96} testId="overview-placeholder" grid={false} />}
           {ready && view && scope && block ? (
             <>
@@ -115,7 +116,6 @@ export default function HomePage(): ReactElement {
             </>
           ) : null}
           {loaded && all === 0 ? <EmptyState /> : null}
-          {ready ? <Links backlog={scope?.backlog ?? null} /> : null}
         </Box>
       </Box>
     </>

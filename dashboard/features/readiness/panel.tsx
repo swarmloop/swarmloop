@@ -8,10 +8,10 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
-import Skeleton from '@mui/material/Skeleton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { ReadinessItem } from '@contract/views/readiness';
+import { TOP_STRIP_OFFSET } from '../../lib/appearance/top-strip';
 import { usePhone } from '../../lib/appearance/use-phone';
 import { useNow } from '../../lib/format/use-now';
 import { useReadiness } from './use-readiness';
@@ -65,44 +65,25 @@ const gridSx = (phone: boolean) =>
     gap: 1,
   }) as const;
 
-function PanelLoading(): ReactElement {
-  const phone = usePhone();
-  return (
-    <Paper variant="outlined" component="section" id="readiness" aria-label="Readiness" sx={{ p: { xs: 2, md: 2.5 } }}>
-      <Typography sx={{ fontWeight: 600, mb: 1.5 }}>Checking readiness</Typography>
-      <Box component="ul" sx={gridSx(phone)}>
-        {/* The stall item comes only after stalls, so a report always holds the other ids. */}
-        {(Object.keys(NAMES) as ReadinessItem['id'][])
-          .filter((id) => id !== 'stalls')
-          .map((id) => (
-            <Box component="li" key={id} data-testid="readiness-placeholder">
-              <Skeleton variant="rounded" height={56} />
-            </Box>
-          ))}
-      </Box>
-    </Paper>
-  );
-}
+/** The header's warning leads here: the panel stops below the fixed header and the strip above it. */
+const SCROLL_SX = { scrollMarginTop: `calc(${TOP_STRIP_OFFSET} + 80px)` };
 
 /** What a run needs, at a glance: one tile per check. An item that is not ok also says what to do. */
 export function ReadinessPanel(): ReactElement {
-  const { items, error, loading, refreshFailed, changedAt } = useReadiness();
+  const { items, error, refreshFailed, changedAt } = useReadiness();
   const now = useNow();
   const phone = usePhone();
   if (error) {
     return (
-      <Alert id="readiness" severity="warning">
+      <Alert id="readiness" severity="warning" sx={SCROLL_SX}>
         Readiness is not available: {error}
       </Alert>
     );
   }
-  if (loading) {
-    return <PanelLoading />;
-  }
   const problems = items.filter((item) => item.status !== 'ok');
   const failing = problems.some((item) => item.status === 'fail');
   return (
-    <Paper variant="outlined" component="section" id="readiness" aria-label="Readiness" sx={{ p: 1.5 }}>
+    <Paper variant="outlined" component="section" id="readiness" aria-label="Readiness" sx={{ p: 1.5, ...SCROLL_SX }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
         <Box
           component="span"
