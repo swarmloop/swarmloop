@@ -53,7 +53,7 @@ export interface OutsideStart {
   plannerLevel?: number;
   input: StartInputParts;
   /** Called with the start's id before the launch, so a caller that stores the visit can link it with `linkVisit`. */
-  admitted?: (startId: string) => void;
+  admitted?: (startId: string) => void | Promise<void>;
   /** The round this start belongs to was admitted whole by `admitRound`: the spend limit is not asked again. */
   round?: boolean;
 }

@@ -1,6 +1,8 @@
-import type { DeepPartial, EntityManager, Repository } from 'typeorm';
+import { Injectable, Optional } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, type DeepPartial, type EntityManager, type Repository } from 'typeorm';
 import { STEPS } from '../contract/steps/steps';
-import type { LiveHub } from '../live/live.hub';
+import { LiveHub } from '../live/live.hub';
 import { LIMIT_VISIT } from './kept-figures/figure-writes';
 import type { RunEntity, StepStatEntity } from './entities';
 import { isWaiting } from './stats/finished';
@@ -66,6 +68,12 @@ export async function storeFinishedVisit(
   return stepStats.save(stepStats.create(row));
 }
 
+/** The condition that the run runs at a step: its parameter is pushed into `values`, and the clause names it. */
+function runAt(step: string, values: unknown[]): string {
+  values.push(step);
+  return `SELECT 1 FROM runs WHERE id = $1 AND status = 'running' AND current_step = $${values.length}`;
+}
+
 /**
  * Sets the unfinished rows of a run to these words in one multi-row upsert. A step that is named twice keeps its last
  * word, since one statement cannot touch a row twice. Returns the steps whose row changed.
@@ -74,6 +82,7 @@ async function upsertOpen(
   manager: EntityManager,
   runId: number,
   words: ReadonlyMap<string, string>,
+  gateStep: string | null = null,
 ): Promise<string[]> {
   if (words.size === 0) return [];
   const values: unknown[] = [runId];
@@ -82,8 +91,13 @@ async function upsertOpen(
     const at = values.length - 1;
     return `($1::integer, $${at}::text, $${at + 1}::text)`;
   });
+  // Gated words are written only while the run runs at the gate step, in the same statement.
+  const source =
+    gateStep === null
+      ? `VALUES ${tuples.join(', ')}`
+      : `SELECT v.* FROM (VALUES ${tuples.join(', ')}) AS v(run_id, step, status) WHERE EXISTS (${runAt(gateStep, values)})`;
   const rows: { step: string }[] = await manager.query(
-    `INSERT INTO step_stats (run_id, step, status) VALUES ${tuples.join(', ')}
+    `INSERT INTO step_stats (run_id, step, status) ${source}
      ON CONFLICT (run_id, step) WHERE finished_at IS NULL
      DO UPDATE SET status = EXCLUDED.status WHERE step_stats.status <> EXCLUDED.status
      RETURNING step`,
@@ -103,18 +117,8 @@ export async function setOpenStatus(
   step: string,
   status: string,
 ): Promise<boolean> {
-  const gated = LIVE_WORDS.includes(status);
-  const values = gated ? [runId, step, status, runStepOf(step)] : [runId, step, status];
-  const condition = gated
-    ? "WHERE EXISTS (SELECT 1 FROM runs WHERE id = $1 AND status = 'running' AND current_step = $4)"
-    : '';
-  const rows: unknown[] = await manager.query(
-    `INSERT INTO step_stats (run_id, step, status) SELECT $1::integer, $2::text, $3::text ${condition}
-     ON CONFLICT (run_id, step) WHERE finished_at IS NULL
-     DO UPDATE SET status = EXCLUDED.status WHERE step_stats.status <> EXCLUDED.status
-     RETURNING step`,
-    values,
-  );
+  const gate = LIVE_WORDS.includes(status) ? runStepOf(step) : null;
+  const rows = await upsertOpen(manager, runId, new Map([[step, status]]), gate);
   return rows.length > 0;
 }
 
@@ -135,20 +139,20 @@ export async function removeOpen(manager: EntityManager, runId: number, steps?: 
 }
 
 /**
- * Sets a reviewer's newest row to done, once the planner rules its finding out. The only write to a finished row. Returns
- * the run and step of the row when it changed.
+ * Sets the newest finished visit of each listed reviewer step of a run to done, once the planner rules its finding out:
+ * the only write to a finished row. One statement by the run index. Returns the steps whose visit changed. The newest
+ * visit is read here, since a visit of this round is not in any stats read before the round.
  */
-export async function setReviewerDone(
-  manager: EntityManager,
-  rowId: number,
-): Promise<{ runId: number; step: string } | null> {
-  // An UPDATE answers with its rows and their count, as the driver gives an UPDATE or a DELETE.
-  const [rows] = await manager.query<[{ run_id: number; step: string }[], number]>(
-    "UPDATE step_stats SET status = 'done' WHERE id = $1 AND status <> 'done' RETURNING run_id, step",
-    [rowId],
+async function ruleOutReviewers(manager: EntityManager, runId: number, steps: readonly string[]): Promise<string[]> {
+  if (steps.length === 0) return [];
+  const [rows] = await manager.query<[{ step: string }[], number]>(
+    `UPDATE step_stats SET status = 'done' WHERE id IN (
+       SELECT DISTINCT ON (step) id FROM step_stats
+       WHERE run_id = $1 AND step = ANY($2::text[]) AND finished_at IS NOT NULL ORDER BY step, id DESC
+     ) AND status <> 'done' RETURNING step`,
+    [runId, steps],
   );
-  const [row] = rows;
-  return row ? { runId: Number(row.run_id), step: row.step } : null;
+  return rows.map(({ step }) => step);
 }
 
 /** The newest status of each step of several runs, by run id, in one query by the run index. */
@@ -352,5 +356,73 @@ export async function followRun(
 export function tellStatuses(live: LiveHub | undefined, key: string, steps: readonly string[]): void {
   for (const step of new Set(steps)) {
     live?.changed({ kind: 'status', key, step });
+  }
+}
+
+/** The row a reviewer's or the report's status lives on: the report has none of its own, so it is the code-review row. */
+function reviewRowOf(step: string): string | null {
+  if (!step.startsWith('code-review-')) return null;
+  return step === 'code-review-report' ? 'code-review' : step;
+}
+
+/**
+ * The door the code review writes its statuses through (ARCHITECTURE.md rule 3). Each method is one statement or one
+ * transaction, and tells the steps whose row changed once it has committed. A step that is not a reviewer or the report
+ * writes nothing here.
+ */
+@Injectable()
+export class StepStatuses {
+  constructor(
+    @InjectDataSource() private readonly data: DataSource,
+    @Optional() private readonly live?: LiveHub,
+  ) {}
+
+  /** A reviewer's or the report's start is admitted: its row reads preparing. */
+  admit(run: Pick<RunEntity, 'id' | 'key'>, step: string): Promise<void> {
+    return this.setReviewRow(run, step, 'preparing');
+  }
+
+  /** A reviewer's or the report's agent launches: its row reads running. */
+  launched(run: Pick<RunEntity, 'id' | 'key'>, step: string): Promise<void> {
+    return this.setReviewRow(run, step, 'running');
+  }
+
+  /**
+   * A round opens: the code-review row waits while reviewers work, and each kept reviewer step reads the word of its
+   * decision (done, or returned) where its newest row differs. Only while the run runs at code-review, so a Stop that
+   * lands first changes nothing.
+   */
+  async openRound(
+    run: Pick<RunEntity, 'id' | 'key'>,
+    round: { working: boolean; reviewers: readonly { step: string; status: string }[] },
+  ): Promise<void> {
+    const changed = await this.data.transaction(async (manager) => {
+      const words = new Map<string, string>();
+      if (round.working) words.set('code-review', 'waiting');
+      const newest = round.reviewers.length > 0 ? (await latestStatuses(manager, [run.id])).get(run.id) : undefined;
+      for (const { step, status } of round.reviewers) if (newest?.get(step) !== status) words.set(step, status);
+      return upsertOpen(manager, run.id, words, 'code-review');
+    });
+    tellStatuses(this.live, run.key, changed);
+  }
+
+  /** Settles the reviewers' rows that have no result: a cut, stopped or failed reviewer. The code-review row keeps its own. */
+  async settleReviewers(run: Pick<RunEntity, 'id' | 'key'>): Promise<void> {
+    const changed = await this.data.transaction((manager) => settleOpen(manager, run.id, 'code-review'));
+    tellStatuses(this.live, run.key, changed);
+  }
+
+  /** The planner ruled these reviewers' findings out: their newest visits read done. */
+  async ruledOut(run: Pick<RunEntity, 'id' | 'key'>, steps: readonly string[]): Promise<void> {
+    if (steps.length === 0) return;
+    const changed = await this.data.transaction((manager) => ruleOutReviewers(manager, run.id, steps));
+    tellStatuses(this.live, run.key, changed);
+  }
+
+  private async setReviewRow(run: Pick<RunEntity, 'id' | 'key'>, step: string, status: string): Promise<void> {
+    const row = reviewRowOf(step);
+    if (row === null) return;
+    const changed = await setOpenStatus(this.data.manager, run.id, row, status);
+    tellStatuses(this.live, run.key, changed ? [row] : []);
   }
 }
