@@ -1,4 +1,5 @@
 import type { DocumentEntity, StepStatEntity } from '../../../history/entities';
+import { isWaiting } from '../../../history/stats/finished';
 import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import { countedVisits, isLoopStep, loopMark } from '../../../core/errors/pipeline-result';
 import { isReturned, liveState, storedState, type LiveFacts } from '../../../history/run-state';
@@ -227,7 +228,7 @@ function spendHold(run: RunRow, documents: DocumentEntity[], stats: StepStatEnti
   }
   const note = latest(documents, 'spend')?.trim() || null;
   const last = [...stats].reverse().find((item) => item.step === run.currentStep)?.status ?? null;
-  return last === 'waiting' || last === 'failed' || last === 'running' ? null : note;
+  return isWaiting(last) || last === 'failed' || last === 'running' ? null : note;
 }
 
 /** The log of the step the run is on: its residual or error, with the kill reason of the step in front. */

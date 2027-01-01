@@ -1,5 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import { LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
+import { FINISHED_ROW } from '../stats/finished';
+
 import { addActiveVisit, EMPTY_ACTIVE_PARTS, toDurationParts } from '../runs/reads/active-duration';
 import { isReturn } from '../visits/loop-detail';
 import {
@@ -69,7 +71,9 @@ async function takeBackQuarter(
  * sum. A limited launch is taken back as a visit and a limit but no agent visit, as the writer added it.
  */
 async function takeBackVisits(manager: EntityManager, run: RunEntity, split: QuarterSplit): Promise<number> {
-  const stats = await manager.getRepository(StepStatEntity).find({ where: { runId: run.id }, order: { id: 'ASC' } });
+  const stats = await manager
+    .getRepository(StepStatEntity)
+    .find({ where: { runId: run.id, ...FINISHED_ROW }, order: { id: 'ASC' } });
   const reportMs = new Map(stats.map((stat) => [stat.id, stat.reportMs]));
   let parts = EMPTY_ACTIVE_PARTS;
   let total = 0;

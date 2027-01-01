@@ -4,7 +4,7 @@ import { DocumentRepository } from '../documents/document.repository';
 import { KeptNeedsRepository } from '../stats/kept-needs.repository';
 import { EventRepository } from '../documents/event.repository';
 import { RunEntity } from '../entities';
-import { repositoryDatabase, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
+import { repositoryDatabase, repositoryOpenRow, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
 import { RunRemoval } from '../runs/run-removal';
 import { insertVisit, tablesOf } from '../visits/visit-insert';
 import { addOutcomeChange, lockOutcome } from './run-outcome';
@@ -133,6 +133,9 @@ describe('takeBackRun', () => {
     const [before, after] = [await repositoryDatabase(), await repositoryDatabase()];
     try {
       const family = await seed(before, true);
+      for (const run of [family.keptSub, family.goneSub, family.goneTop]) {
+        if (run) await repositoryOpenRow(before.app, run.id, 'implement', 'running');
+      }
       const removal = before.app.get(RunRemoval);
       for (const run of [family.goneSub, family.goneChild, family.goneTop]) await removal.remove(run as RunEntity);
       await seed(after, false);

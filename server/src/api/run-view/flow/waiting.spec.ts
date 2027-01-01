@@ -122,3 +122,14 @@ describe('a stop a planner passed on', () => {
     expect(reason(passed('Pick the other branch'), [], [])).toBe('Pick the other branch');
   });
 });
+
+describe('a stored spend note after a returned visit', () => {
+  const run = { key: 'r', currentStep: 'research', status: 'waiting' } as RunEntity;
+  const note = [{ kind: 'spend', body: 'r is over the spend limit. research was not started\n' }] as DocumentEntity[];
+
+  it('gives way to the normal sentence as it does after a waiting visit', () => {
+    const returned = [{ id: 1, step: 'research', status: 'returned' }] as StepStatEntity[];
+    const waited = [{ id: 1, step: 'research', status: 'waiting' }] as StepStatEntity[];
+    expect(sentence(run, [], note, returned, 3)).toBe(sentence(run, [], note, waited, 3));
+  });
+});

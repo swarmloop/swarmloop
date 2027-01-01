@@ -4,6 +4,7 @@ import type { DataSource } from 'typeorm';
 import { redact } from '../config/env/redact';
 import { AgentCallTextRepository, type CallTexts } from '../history/agent-calls/agent-call-text.repository';
 import type { DocumentRepository } from '../history/documents/document.repository';
+import { FINISHED_ROW } from '../history/stats/finished';
 import {
   AgentExchangeEntity,
   DocumentEntity,
@@ -73,7 +74,8 @@ export async function traceRun(dataSource: DataSource, key: string, reads: Recor
   const byRun = { where: { runId }, order: { id: 'ASC' as const } };
   const documents = await dataSource.getRepository(DocumentEntity).find(byRun);
   const visits = [];
-  for (const stat of await dataSource.getRepository(StepStatEntity).find(byRun)) {
+  const visitsOnly = { where: { runId, ...FINISHED_ROW }, order: { id: 'ASC' as const } };
+  for (const stat of await dataSource.getRepository(StepStatEntity).find(visitsOnly)) {
     const byStat = { where: { stepStatId: stat.id }, order: { id: 'ASC' as const } };
     visits.push({
       step: stat.step,

@@ -14,6 +14,8 @@ import { closeMigratedDatabase, seedMigratedDatabase } from '../testing/migrated
 import type { VisitDraft } from './visits/visit';
 import { AgentCallRepository } from './agent-calls/agent-call.repository';
 import type { CallStart } from './agent-calls/agent-call';
+import { DataSource } from 'typeorm';
+import { StepStatEntity } from './stats/step-stat.entity';
 
 export async function repositoryDatabase(env: Partial<SwarmloopEnv> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-repository-'));
@@ -131,4 +133,18 @@ export function repositoryVisit(): VisitDraft {
     document: { kind: 'review_report', fileName: 'report.md', body: 'first report' },
     resumed: false,
   };
+}
+
+/** A step's open row: a status with no visit yet, as a visit's first event writes it. Returns its id. */
+export async function repositoryOpenRow(
+  app: { get(token: typeof DataSource): DataSource },
+  runId: number,
+  step: string,
+  status: string,
+): Promise<number> {
+  const row = await app
+    .get(DataSource)
+    .getRepository(StepStatEntity)
+    .save({ runId, step, status } as StepStatEntity);
+  return row.id;
 }

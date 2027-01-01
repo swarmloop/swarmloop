@@ -26,6 +26,13 @@ describe('report path', () => {
     expect(path).toEqual(['implement', 'checks ❌', 'review ↩', 'review ✅', 'CI 🟢']);
   });
 
+  it('marks a return of a returned visit as a return of a waiting one', () => {
+    const sent = (status: string) =>
+      reportPath([visit(1, 'implement', 'done'), visit(2, 'checks', status), visit(3, 'implement', 'done')], []);
+    expect(sent('returned')).toEqual(sent('waiting'));
+    expect(sent('returned')[1]?.returned).toBe(true);
+  });
+
   describe('the reason of a checks return', () => {
     const failure = (command: string, services?: boolean) => ({
       repo: 'web',

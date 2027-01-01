@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { rows, write } from '../../database/raw-query';
+import { finishedSql } from '../../stats/finished';
 import { activeMsOfRuns } from '../../runs/reads/run-durations';
 import { NON_RETURN_COUNTERS } from '../../visits/loop-detail';
 
@@ -12,7 +13,8 @@ export async function recountRuns(manager: EntityManager, runIds: number[] | 'al
   const runs = await rows<{ id: number }>(manager, `SELECT id FROM runs WHERE ${scope('id')}`, { ids });
   const calls = (expression: string) =>
     `COALESCE((SELECT SUM(${expression}) FROM agent_exchanges e WHERE e.run_key = runs.key), 0)`;
-  const peak = (column: string) => `COALESCE((SELECT MAX(s.${column}) FROM step_stats s WHERE s.run_id = runs.id), 0)`;
+  const peak = (column: string) =>
+    `COALESCE((SELECT MAX(s.${column}) FROM step_stats s WHERE s.run_id = runs.id AND ${finishedSql('s')}), 0)`;
   await write(
     manager,
     `UPDATE runs SET
@@ -35,6 +37,8 @@ export async function recountRuns(manager: EntityManager, runIds: number[] | 'al
     `UPDATE agent_exchanges SET kept = 1 WHERE run_key IN (SELECT key FROM runs WHERE ${scope('id')})`,
     { ids },
   );
-  await write(manager, `UPDATE step_stats SET kept = 1 WHERE ${scope('run_id')}`, { ids });
+  await write(manager, `UPDATE step_stats SET kept = 1 WHERE ${scope('run_id')} AND ${finishedSql('step_stats')}`, {
+    ids,
+  });
   await write(manager, `UPDATE loop_events SET kept = 1 WHERE ${scope('run_id')}`, { ids });
 }

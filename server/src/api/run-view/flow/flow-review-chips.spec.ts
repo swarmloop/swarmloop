@@ -349,3 +349,17 @@ describe('reviewer chip from the stored visit', () => {
     expect(await chipOf(null)).toBe('running');
   });
 });
+
+describe('reviewer chip of a visit that sent work back', () => {
+  const chip = async (status: string) => {
+    const run = { key: 'K-1', status: 'waiting', currentStep: 'code-review', activeAttempt: null } as RunEntity;
+    const stats = [{ id: 1, step: 'code-review-code', status, killReason: null, attempt: 1 }] as StepStatEntity[];
+    const steps = (await phases(run, stats, [], NO_REVIEWS)).flatMap((phase) => phase.steps);
+    return steps.find((item) => item.name === 'code-review-code')?.status;
+  };
+
+  it('shows a returned reviewer as a waiting one', async () => {
+    expect(await chip('returned')).toBe('waiting');
+    expect(await chip('returned')).toBe(await chip('waiting'));
+  });
+});
