@@ -109,8 +109,8 @@ async function seedOpenRuns(app: Awaited<ReturnType<typeof seededBoot>>): Promis
   const plain = await runOf(app, SEEDED.plain);
   writeRunState(plain, { status: 'running', currentStep: 'implement' });
   await storeRun(app.get(RunRepository), plain);
-  // After the runs were created, so that an epic's wall clock is not cut to zero.
-  const start = Date.parse('2027-01-01T00:00:00Z');
+  // The start follows the parent's stored creation, so that an epic's wall clock is not cut to zero on any day.
+  const start = Date.parse((await runOf(app, SEEDED.parent)).createdAt) + 60 * 60_000;
   jest.spyOn(Date, 'now').mockReturnValue(start);
   await app.get(RunEtaStore).keep(plain, etaAfter(20 * 60_000, new Date(start).toISOString()));
   return start;
