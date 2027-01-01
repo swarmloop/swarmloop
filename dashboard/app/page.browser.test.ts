@@ -256,29 +256,39 @@ const PICTURED_READINESS = {
 
 const BLOCKED = { kind: 'blocked', why: 'a setup problem' };
 
-/** Answers the Overview as the server does while a readiness item fails: every scope is blocked, in the read and in the live event. */
+/**
+ * Answers the Overview as the server does while a readiness item fails: every scope is blocked, in the read and in the live event.
+ * Both are changed without the test process asking the app's server, which it cannot always reach by the page's host name.
+ */
 async function blockOverview(page: Page): Promise<void> {
-  await page.route('**/swarmloop-api/overview*', async (route) => {
-    const answer = (await (await route.fetch()).json()) as { scopes: { state: unknown }[] };
-    for (const scope of answer.scopes) scope.state = BLOCKED;
-    await route.fulfill({ json: answer });
-  });
-  await page.routeWebSocket(/socket\.io/, (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((message) => server.send(message));
-    server.onMessage((message) => {
-      if (typeof message !== 'string' || !message.startsWith('42["overview"')) {
-        socket.send(message);
-        return;
-      }
-      const [name, event] = JSON.parse(message.slice(2)) as [
-        string,
-        { part?: { view?: { scopes: { state: unknown }[] } } },
-      ];
-      for (const scope of event.part?.view?.scopes ?? []) scope.state = BLOCKED;
-      socket.send(`42${JSON.stringify([name, event])}`);
+  // The read is changed in the page, after the app's server answered: the test process cannot reach that server by the page's host name.
+  await page.addInitScript((blocked) => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await original(input, init);
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (!url.includes('/swarmloop-api/overview')) return response;
+      const answer = (await response.json()) as { scopes: { state: unknown }[] };
+      for (const scope of answer.scopes) scope.state = blocked;
+      return new Response(JSON.stringify(answer), { status: response.status, headers: response.headers });
+    };
+  }, BLOCKED);
+  // The live event arrives as a socket message: the page reads its data through this getter, so the scopes are blocked there.
+  await page.addInitScript((blocked) => {
+    const data = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data')!;
+    Object.defineProperty(MessageEvent.prototype, 'data', {
+      get(this: MessageEvent) {
+        const value = data.get!.call(this) as unknown;
+        if (typeof value !== 'string' || !value.startsWith('42["overview"')) return value;
+        const [name, event] = JSON.parse(value.slice(2)) as [
+          string,
+          { part?: { view?: { scopes: { state: unknown }[] } } },
+        ];
+        for (const scope of event.part?.view?.scopes ?? []) scope.state = blocked;
+        return `42${JSON.stringify([name, event])}`;
+      },
     });
-  });
+  }, BLOCKED);
 }
 
 const LOOK_SIZES = [
