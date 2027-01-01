@@ -95,6 +95,7 @@ The backlog figures read the counts by status and the totals per milestone in on
 A live change reads the settled tasks again only for the milestones, and the backlogs for their tasks of no milestone, that the runs it moved count in, and the shape of an active milestone only when a run of it moved.
 The milestone and the backlog of a run are found by its key and by the held task rows, so no live change counts every run.
 The elapsed time, the time left and the time since the last merge are worked out from kept times, and the page counts them on with its clock.
+  In a paused backlog the server sends the estimate's own span as the time left, and the page keeps it as sent while the elapsed time counts on.
 
 **A milestone's cost.**
 A milestone's cost is its runs' spend, the subtasks of each run included, plus the backlog planner's turns stored with it.

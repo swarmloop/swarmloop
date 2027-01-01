@@ -64,7 +64,7 @@ function block(statuses: SubtaskStatus[], repositories: number): OverviewBlock {
   return blockOf({
     counts: countStatuses(statuses),
     sum: emptySum(),
-    time: timeOf({ settled: [], rows: [], status: 'active', now: NOW, eta: null }),
+    time: timeOf({ settled: [], rows: [], status: 'active', now: NOW, eta: null, paused: false }),
     cost: milestoneCost(undefined),
     repositories,
   });
@@ -134,6 +134,21 @@ describe('scopesOf', () => {
     const [shop, , all] = scopes();
     expect(shop.all.tasks).toMatchObject({ merged: 3, total: 6, percent: 50, repositories: 2 });
     expect(all.all.tasks).toMatchObject({ merged: 3, total: 6, repositories: 3 });
+  });
+
+  it('says a backlog is paused from its own record, and never All backlogs', () => {
+    const [shop, blog, all] = scopesOf({
+      facts: { ...FACTS, backlogs: FACTS.backlogs.map((one) => ({ ...one, paused: one.name === 'blog' })) },
+      view: { runs: RUNS },
+      blocks: BLOCKS,
+      rows: ROWS,
+      settled: [],
+      now: NOW,
+      sentBackOf: () => 0,
+    });
+    expect([shop.paused, blog.paused, all.paused]).toEqual([false, true, false]);
+    expect(blog.working.runs).toEqual([]);
+    expect(shop.working.runs.map(({ key }) => key)).toEqual(['a']);
   });
 
   it('keeps each scope to its own runs, repositories and main', () => {

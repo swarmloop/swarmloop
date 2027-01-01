@@ -22,7 +22,7 @@ function Overview() {
     <>
       <h1>{milestone?.title ?? scope.backlog}</h1>
       <ScopeCounts tasks={block.tasks} />
-      <TimeBlock time={block.time} />
+      <TimeBlock time={block.time} paused={false} />
       <MoneyTiles money={block.money} />
       <SentBack sentBack={block.sentBack} />
       <WorkingNow runs={scope.working.runs} backlog={scope.backlog} />

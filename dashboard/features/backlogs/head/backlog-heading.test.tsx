@@ -65,7 +65,7 @@ describe('BacklogHeading', () => {
 
   it('sets a repository read only from its Access menu and passes the answer on', async () => {
     const answer = itemsPart({
-      own: { repositories: ['api', 'web'], readOnly: ['web'], mergeMode: 'green', paused: false },
+      own: { repositories: ['api', 'web'], readOnly: ['web'], mergeMode: 'green' },
     });
     vi.mocked(setRepositoryAccess).mockResolvedValue(answer);
     const onItems = vi.fn();

@@ -170,7 +170,6 @@ export class BacklogLiveParts {
               repositories: backlog.repositories,
               readOnly: backlog.readOnly,
               mergeMode: backlog.mergeMode,
-              paused: backlog.paused,
             },
           }
         : {}),

@@ -9,14 +9,15 @@ import { FigureCard } from '../../../components/ui/cards/figure-card';
 import { FigureText } from '../../../components/ui/cards/figure-text';
 import { Segments } from '../../../components/ui/progress/segments';
 
-function stateWords(time: OverviewTime): ReactNode {
+function stateWords(time: OverviewTime, paused: boolean): ReactNode {
+  const state = paused ? 'paused' : 'running';
   if (time.finished) return 'done';
-  if (time.noEstimate !== null) return `running · ${time.noEstimate}`;
-  if (time.leftMs === null) return 'running';
-  return `running · about ${aboutSpan(time.leftMs)} left`;
+  if (time.noEstimate !== null) return `${state} · ${time.noEstimate}`;
+  if (time.leftMs === null) return state;
+  return `${state} · about ${aboutSpan(time.leftMs)} left`;
 }
 
-function TimeBar({ time }: { time: OverviewTime }): ReactElement {
+function TimeBar({ time, paused }: { time: OverviewTime; paused: boolean }): ReactElement {
   const color = time.finished ? 'var(--chart-done)' : 'var(--chart-active)';
   return (
     <>
@@ -57,7 +58,7 @@ function TimeBar({ time }: { time: OverviewTime }): ReactElement {
           {time.percentOfTime === null ? '' : `${time.percentOfTime}% of the time`}
         </Typography>
         <Typography variant="caption">
-          {time.endAt && time.noEstimate === null
+          {time.endAt && time.noEstimate === null && (time.finished || !paused)
             ? `done ${time.finished ? '' : 'about '}${weekdayTime(time.endAt)}`
             : ''}
         </Typography>
@@ -66,9 +67,12 @@ function TimeBar({ time }: { time: OverviewTime }): ReactElement {
   );
 }
 
-/** How long the milestone has run, a bar from its start to its expected end, and the end time. */
-export function TimeBlock({ time: sent }: { time: OverviewTime }): ReactElement {
-  const time = useCountedTime(sent);
+/**
+ * How long the milestone has run, a bar from its start to its expected end, and the end time. In a paused backlog it says
+ * paused, keeps the time left as sent and names no end time.
+ */
+export function TimeBlock({ time: sent, paused }: { time: OverviewTime; paused: boolean }): ReactElement {
+  const time = useCountedTime(sent, paused);
   return (
     <FigureCard component="section" aria-label="Time" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <CardLabel component="h2">Time</CardLabel>
@@ -76,8 +80,8 @@ export function TimeBlock({ time: sent }: { time: OverviewTime }): ReactElement 
         <Typography color="text.secondary">Not started yet</Typography>
       ) : (
         <>
-          <FigureText figure={spanWords(time.elapsedMs)} words={stateWords(time)} mono={false} />
-          <TimeBar time={time} />
+          <FigureText figure={spanWords(time.elapsedMs)} words={stateWords(time, paused)} mono={false} />
+          <TimeBar time={time} paused={paused} />
         </>
       )}
     </FigureCard>

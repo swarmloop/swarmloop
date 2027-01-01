@@ -60,19 +60,32 @@ function BacklogProgress({
   backlog,
   pick,
   block,
+  paused,
 }: {
   backlog: string;
   pick: OverviewMilestonePick | null;
   block: OverviewBlock;
+  paused: boolean;
 }): ReactElement | null {
   const { view, owner, login, onItems } = useOverviewBacklog(backlog, pick?.number ?? null);
   if (view === null) return null;
   return (
     <MilestoneProgress
       block={block}
+      status={pick?.status}
       mergeMode={view.mergeMode}
-      paused={view.paused}
-      actions={<MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onItems={onItems} />}
+      paused={paused}
+      actions={
+        <MilestoneActions
+          view={view}
+          paused={paused}
+          block={block}
+          pick={pick}
+          owner={owner}
+          login={login}
+          onItems={onItems}
+        />
+      }
     />
   );
 }
@@ -99,13 +112,13 @@ export default function HomePage(): ReactElement {
               <Box className="overview-heading">
                 <MilestoneHeading scope={scope} pick={milestone} onSelect={setMilestone} />
                 {scope.backlog === null ? null : (
-                  <BacklogProgress backlog={scope.backlog} pick={milestone} block={block} />
+                  <BacklogProgress backlog={scope.backlog} pick={milestone} block={block} paused={scope.paused} />
                 )}
                 <Box sx={{ gridColumn: '1 / -1' }}>
                   <ScopeCounts tasks={block.tasks} />
                 </Box>
               </Box>
-              <TimeBlock time={block.time} />
+              <TimeBlock time={block.time} paused={scope.paused} />
               <MoneyTiles money={block.money} />
               <SentBack sentBack={block.sentBack} />
               <WorkingNow

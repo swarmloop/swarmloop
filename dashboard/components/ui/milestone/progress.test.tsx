@@ -43,10 +43,24 @@ describe('MilestoneProgress', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('says Paused when the backlog is paused, whatever its tasks do', () => {
-    progress({ paused: true, block: finished });
+  it('says Paused when the backlog is paused and the milestone has started', () => {
+    progress({ paused: true });
     expect(screen.getByRole('heading', { name: 'Paused' })).toBeInTheDocument();
     expect(screen.getByLabelText('Paused')).toBeInTheDocument();
+  });
+
+  it('says Done or Not started in a paused backlog for a finished or a not started milestone', () => {
+    const { unmount } = progress({ paused: true, block: finished });
+    expect(screen.getByRole('heading', { name: 'Done' })).toBeInTheDocument();
+    unmount();
+    progress({ paused: true, block: notStarted });
+    expect(screen.getByRole('heading', { name: 'Not started' })).toBeInTheDocument();
+  });
+
+  it('keeps the time left as sent in a paused backlog while the page clock moves on', () => {
+    progress({ paused: true });
+    act(() => void vi.advanceTimersByTime(10 * 60_000));
+    expect(screen.getByText('120 h 0 min').parentElement).toHaveTextContent('about 120 h 0 min left');
   });
 
   it('says Done for a finished milestone and Not started for one that has not begun', () => {

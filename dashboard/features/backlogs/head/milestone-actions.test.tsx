@@ -33,13 +33,13 @@ function actions(
   const { pick = active, paused = false, login = 'ada', owner = true, done = false, block = active.block } = over;
   const at = pick?.number ?? 1;
   const shown = backlogView({
-    paused,
     milestones: [milestone({ number: at, status: pick?.status === 'proposed' ? 'proposed' : 'active' })],
     tasks: done ? [task({ milestone: at, status: 'merged' })] : [task({ milestone: at })],
   });
   return render(
     <MilestoneActions
       view={shown}
+      paused={paused}
       block={block}
       pick={pick}
       login={login}
@@ -76,6 +76,12 @@ describe('MilestoneActions', () => {
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(unpauseBacklog).toHaveBeenCalledWith('swarmloop');
+  });
+
+  it('offers no Start of a proposed milestone while the backlog is paused', () => {
+    actions({ pick: proposed, paused: true });
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
   });
 
   it('offers no Pause when the card says Done or Not started, though the milestone is active', () => {

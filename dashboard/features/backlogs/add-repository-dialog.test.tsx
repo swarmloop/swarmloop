@@ -76,7 +76,7 @@ describe('AddRepositoryDialog', () => {
 
   it('adds the pick at Add, with the box off, then closes', async () => {
     const answer = itemsPart({
-      own: { repositories: ['shop', 'app'], readOnly: [], mergeMode: 'green', paused: false },
+      own: { repositories: ['shop', 'app'], readOnly: [], mergeMode: 'green' },
     });
     vi.mocked(addBacklogRepository).mockResolvedValue(answer);
     const onItems = vi.fn();

@@ -2,10 +2,11 @@ import type { ReactElement, ReactNode } from 'react';
 import type { OverviewScope } from '@contract/api';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
-import { alpha } from '@mui/material/styles';
+import { alpha, type Theme } from '@mui/material/styles';
 import { mainWords, stateWords } from '../progress/scope-words';
 import { spanWords } from '../../../lib/format/format';
 import { useNow } from '../../../lib/format/use-now';
+import { toneColor } from '../status/tone-color';
 
 const CHIP_SX = {
   height: 'auto',
@@ -37,26 +38,44 @@ function mergeWords(lastMergeAt: string | null, now: number): ReactNode {
   );
 }
 
+/** The state chip's dot, background and words: blocked and waits come first, then Paused, else moving. */
+function stateChip(scope: OverviewScope): {
+  dot: string;
+  background: string | ((theme: Theme) => string);
+  words: string;
+} {
+  if (scope.paused && scope.state.kind === 'moving') {
+    const dot = toneColor('neutral');
+    return { dot, background: `color-mix(in srgb, ${dot} 16%, transparent)`, words: 'Paused' };
+  }
+  const color = { moving: 'success', waits: 'warning', blocked: 'error' }[scope.state.kind] as
+    'success' | 'warning' | 'error';
+  return {
+    dot: `${color}.main`,
+    background: (theme: Theme) => alpha(theme.palette[color].main, 0.16),
+    words: stateWords(scope.state),
+  };
+}
+
 /** Three chips: the state in words, the time since the last merge, and the repositories' main. */
 export function StateChips({ scope }: { scope: OverviewScope }): ReactElement {
   const now = useNow();
-  const color = { moving: 'success', waits: 'warning', blocked: 'error' }[scope.state.kind] as
-    'success' | 'warning' | 'error';
+  const state = stateChip(scope);
   const mainColor = scope.main.red.length > 0 ? 'error.main' : 'success.main';
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
       <Chip
         label={
           <>
-            <Dot color={`${color}.main`} />
-            {stateWords(scope.state)}
+            <Dot color={state.dot} />
+            {state.words}
           </>
         }
         sx={{
           ...CHIP_SX,
           color: 'text.primary',
           fontWeight: 500,
-          bgcolor: (theme) => alpha(theme.palette[color].main, 0.16),
+          bgcolor: state.background,
         }}
       />
       <Chip label={mergeWords(scope.lastMergeAt, now)} variant="outlined" sx={CHIP_SX} />

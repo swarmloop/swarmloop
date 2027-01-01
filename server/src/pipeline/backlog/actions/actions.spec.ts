@@ -57,7 +57,7 @@ describe('BacklogActions', () => {
   it('makes a backlog owned by the actor and shows it in the view and the list', () =>
     withActions(async (harness) => {
       const part = await harness.actions.createBacklog('ada', { ...NEW, repositories: ['web', 'server'] });
-      expect(part.own).toMatchObject({ repositories: ['web', 'server'], paused: false });
+      expect(part.own).toMatchObject({ repositories: ['web', 'server'] });
       expect(await harness.queries.view('shop')).toMatchObject({ name: 'shop', owner: 'ada' });
       expect((await harness.queries.list()).map((backlog) => backlog.name)).toEqual(['shop']);
       await expect(harness.queries.view('none')).rejects.toThrow(NotFoundException);
@@ -432,8 +432,10 @@ describe('BacklogActions', () => {
   it('pauses and unpauses and records a decision with text, who and time', () =>
     withActions(async (harness) => {
       await harness.actions.createBacklog('ada', NEW);
-      expect((await harness.actions.pause('bob', 'shop')).own?.paused).toBe(true);
-      expect((await harness.actions.unpause('bob', 'shop')).own?.paused).toBe(false);
+      await harness.actions.pause('bob', 'shop');
+      expect((await harness.backlogs.findBacklog('shop'))?.paused).toBe(true);
+      await harness.actions.unpause('bob', 'shop');
+      expect((await harness.backlogs.findBacklog('shop'))?.paused).toBe(false);
       const part = await harness.actions.recordDecision('bob', 'shop', { text: ' Use SQLite ' });
       expect(part.lastDecisionId).toBe(1);
       expect(await harness.backlogs.decisions(1)).toMatchObject([{ text: 'Use SQLite', who: 'bob' }]);

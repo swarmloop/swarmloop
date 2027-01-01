@@ -383,6 +383,43 @@ describe('BacklogFiguresService', () => {
       }
     }));
 
+  it('sends the backlog scope with its new `paused` after a pause and after a resume, each from one change', () =>
+    withApp(async (app) => {
+      await seedBacklogs(app);
+      const rows = app.get(RunListRows);
+      const watches = noWatches();
+      const { batch } = serviceOn(app, watches);
+      const shown = shownTo(watches);
+      const pausedOf = () => shown.view?.backlogs.map(({ scope }) => [scope.backlog, scope.paused]);
+      const setPaused = async (paused: boolean) => {
+        const repository = app.get(BacklogRepository);
+        await repository.saveBacklog({ ...(await repository.findBacklog('shop'))!, paused });
+        await batch([], [backlogWritten('shop')]);
+      };
+      try {
+        await watches.watch('socket-1', 'figures', { tz: 0 });
+        expect(pausedOf()).toEqual([
+          ['shop', false],
+          ['idle', false],
+          ['blog', false],
+        ]);
+        await setPaused(true);
+        expect(pausedOf()).toEqual([
+          ['shop', true],
+          ['idle', false],
+          ['blog', false],
+        ]);
+        await setPaused(false);
+        expect(pausedOf()).toEqual([
+          ['shop', false],
+          ['idle', false],
+          ['blog', false],
+        ]);
+      } finally {
+        rows.onModuleDestroy();
+      }
+    }));
+
   it('leaves a deleted epic and its parts out of the held rows, and shows what a fresh read shows', () =>
     withApp(async (app) => {
       await seedBacklogs(app);

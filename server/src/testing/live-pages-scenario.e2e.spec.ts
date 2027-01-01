@@ -136,7 +136,7 @@ describe('every page open at once follows what is written', () => {
     for (const page of everyPage()) {
       const { items } = backlogEvents(page);
       expect(items).toHaveLength(1);
-      expect(items[0].own?.paused).toBe(true);
+      expect(items[0].own).toBeDefined();
       expect(items[0].tasks.changed).toEqual([]);
     }
 

@@ -20,11 +20,18 @@ function finishedTime(startedAt: string, endAt: string | null): OverviewTime {
   return { startedAt, endAt, finished: true, elapsedMs, leftMs: null, percentOfTime: 100, noEstimate: null };
 }
 
-/** A time still running: from its start to `endAt`, the expected end; no end without an estimate, with its reason. */
-function runningTime(startedAt: string, endAt: string | null, now: number, noEstimate: string | null): OverviewTime {
+/**
+ * A time still running: from its start to `endAt`, the expected end, with `leftMs` still to go; no end without an
+ * estimate, with its reason.
+ */
+function runningTime(
+  startedAt: string,
+  now: number,
+  end: { endAt: string; leftMs: number } | { endAt: null; noEstimate: string | null },
+): OverviewTime {
   const elapsedMs = Math.max(0, now - Date.parse(startedAt));
-  if (endAt === null) return { ...NOT_STARTED, startedAt, elapsedMs, noEstimate };
-  const leftMs = Math.max(0, Date.parse(endAt) - now);
+  if (end.endAt === null) return { ...NOT_STARTED, startedAt, elapsedMs, noEstimate: end.noEstimate };
+  const { endAt, leftMs } = end;
   const total = elapsedMs + leftMs;
   const percentOfTime = total === 0 ? 100 : Math.round((elapsedMs / total) * 100);
   return { startedAt, endAt, finished: false, elapsedMs, leftMs, percentOfTime, noEstimate: null };
@@ -43,7 +50,8 @@ function noEstimateWhy(rows: StatsTaskRow[], eta: RunEta | null): string {
 /**
  * The time of one milestone from its task rows and the groups of its settled tasks that are not read as rows: not started
  * before a task run that is not planned exists; finished with its final figures once accepted; else running to the
- * expected end, `eta` being the one milestone estimate.
+ * expected end, `eta` being the one milestone estimate. In a paused backlog the time left is the estimate's own span, so it
+ * stands still while the expected end moves on.
  */
 export function timeOf({
   rows,
@@ -51,12 +59,14 @@ export function timeOf({
   status,
   now,
   eta,
+  paused,
 }: {
   rows: StatsTaskRow[];
   settled: readonly SettledTasks[];
   status: MilestoneStatus;
   now: number;
   eta: RunEta | null;
+  paused: boolean;
 }): OverviewTime {
   const started = [
     ...rows.filter(({ planned }) => planned === 0).map(({ createdAt }) => createdAt),
@@ -73,11 +83,16 @@ export function timeOf({
     ];
     return finishedTime(startedAt, ends.length === 0 ? null : ends.reduce((last, at) => (at > last ? at : last)));
   }
-  const endAt = eta?.doneAt ?? null;
-  return runningTime(startedAt, endAt, now, endAt === null ? noEstimateWhy(rows, eta) : null);
+  if (!eta || eta.doneAt === null)
+    return runningTime(startedAt, now, { endAt: null, noEstimate: noEstimateWhy(rows, eta) });
+  const leftMs = paused ? eta.leftMs : Math.max(0, Date.parse(eta.doneAt) - now);
+  return runningTime(startedAt, now, { endAt: eta.doneAt, leftMs });
 }
 
-/** The time of several milestones: from the earliest start to the latest end, finished only when all are. */
+/**
+ * The time of several milestones: from the earliest start to the latest end, finished only when all are. Its time left is
+ * the largest of theirs, which is the latest end minus now, and stands still when they do.
+ */
 export function sumTimes(times: OverviewTime[], now: number): OverviewTime {
   const startedAts = times.flatMap(({ startedAt }) => (startedAt === null ? [] : [startedAt]));
   if (startedAts.length === 0) return NOT_STARTED;
@@ -86,6 +101,8 @@ export function sumTimes(times: OverviewTime[], now: number): OverviewTime {
   const latest = ends.length === 0 ? null : ends.reduce((last, at) => (at > last ? at : last));
   if (times.every(({ finished }) => finished)) return finishedTime(startedAt, latest);
   const open = times.filter(({ startedAt: at, endAt, finished }) => at !== null && !finished && endAt === null);
-  if (open.length > 0) return runningTime(startedAt, null, now, open[0].noEstimate);
-  return runningTime(startedAt, latest, now, null);
+  if (open.length > 0) return runningTime(startedAt, now, { endAt: null, noEstimate: open[0].noEstimate });
+  if (latest === null) return runningTime(startedAt, now, { endAt: null, noEstimate: null });
+  const leftMs = Math.max(0, ...times.flatMap((time) => (time.leftMs === null ? [] : [time.leftMs])));
+  return runningTime(startedAt, now, { endAt: latest, leftMs });
 }

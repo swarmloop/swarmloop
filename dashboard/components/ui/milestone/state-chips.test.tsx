@@ -33,4 +33,20 @@ describe('StateChips', () => {
     const { container } = render(<StateChips scope={{ ...inshop, lastMergeAt: null, sinceMergeMs: null }} />);
     expect(chipsOf(container)[1]).toBe('no merge yet');
   });
+
+  describe('a paused backlog', () => {
+    const paused = { ...inshop, paused: true };
+
+    it('says Paused while nothing is blocked or waits for a person', () => {
+      const { container } = render(<StateChips scope={{ ...paused, state: { kind: 'moving' } }} />);
+      expect(chipsOf(container)[0]).toBe('Paused');
+    });
+
+    it('still says a run waits for a person, and what blocks', () => {
+      const waits = render(<StateChips scope={{ ...paused, state: { kind: 'waits', count: 1 } }} />);
+      expect(chipsOf(waits.container)[0]).toBe('1 waits for you');
+      const blocked = render(<StateChips scope={{ ...paused, state: { kind: 'blocked', why: 'main is red' } }} />);
+      expect(chipsOf(blocked.container)[0]).toContain('main is red');
+    });
+  });
 });

@@ -276,7 +276,6 @@ describe('BacklogQueries itemsPart', () => {
         repositories: view.repositories,
         readOnly: view.readOnly,
         mergeMode: view.mergeMode,
-        paused: view.paused,
       });
       expect(part.tasks.changed).toEqual(view.tasks);
       expect(part.requirements).toEqual(view.requirements);

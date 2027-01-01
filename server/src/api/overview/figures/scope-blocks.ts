@@ -21,13 +21,14 @@ export interface BlockParts {
 
 /**
  * What the blocks are read for: the milestones, the one milestone estimate of an active milestone (`etaOf`), a
- * milestone's kept cost (`costOf`) and the repository count of a backlog by its name (`repositoriesOf`).
+ * milestone's kept cost (`costOf`), the repository count of a backlog by its name (`repositoriesOf`) and whether it is paused (`pausedOf`).
  */
 export interface BlockReads {
   milestones: readonly { id: number; status: MilestoneStatus; backlogName: string }[];
   etaOf: (milestoneId: number) => RunEta | null;
   costOf: (milestoneId: number) => MilestoneCost;
   repositoriesOf: (backlog: string) => number;
+  pausedOf: (backlog: string) => boolean;
 }
 
 /** The block of each of `reads.milestones` by id, for `now`: a milestone with no task rows gets a zero one. */
@@ -39,7 +40,14 @@ export function blocksByMilestone(parts: BlockParts, now: number, reads: BlockRe
     reads.milestones.map(({ id, status, backlogName }) => {
       const rows = rowsOf.get(id) ?? [];
       const settled = parts.settled.filter(({ milestoneId }) => milestoneId === id);
-      const time = timeOf({ rows, settled, status, now, eta: status === 'active' ? reads.etaOf(id) : null });
+      const time = timeOf({
+        rows,
+        settled,
+        status,
+        now,
+        eta: status === 'active' ? reads.etaOf(id) : null,
+        paused: reads.pausedOf(backlogName),
+      });
       return [
         id,
         blockOf({
@@ -55,6 +63,12 @@ export function blocksByMilestone(parts: BlockParts, now: number, reads: BlockRe
       ];
     }),
   );
+}
+
+/** Whether a backlog is paused, by its name, as the facts' backlog records say. */
+export function pausedOf({ backlogs }: BacklogFactsRead): (backlog: string) => boolean {
+  const paused = new Set(backlogs.filter((backlog) => backlog.paused).map(({ name }) => name));
+  return (name) => paused.has(name);
 }
 
 /** The scopes of the answer: the milestones' blocks from the kept sums, the one estimate from the facts. */
@@ -75,6 +89,7 @@ export function answerScopes(
     etaOf: (id) => facts.etas.get(id) ?? null,
     costOf: (id) => costs.get(id) ?? milestoneCost(undefined),
     repositoriesOf: (name) => repositories.get(name) ?? 0,
+    pausedOf: pausedOf(facts),
   });
   return scopesOf({ facts, view, blocks, rows: parts.tasks, settled: parts.settled, now, sentBackOf });
 }

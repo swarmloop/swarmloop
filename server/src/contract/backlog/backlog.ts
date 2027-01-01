@@ -186,7 +186,6 @@ export interface BacklogView {
   /** The read-only repositories of the backlog: names of `repositories`. */
   readOnly: string[];
   mergeMode: MergeMode;
-  paused: boolean;
   milestones: BacklogMilestoneView[];
   requirements: BacklogRequirementView[];
   /** The tasks of the shown milestone; none when the read took no milestone word. */

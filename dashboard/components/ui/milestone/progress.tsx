@@ -1,7 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import type { OverviewBlock } from '@contract/api';
-import type { BacklogView } from '@contract/backlog/backlog';
-import type { StateWord } from '@contract/states/state-words';
+import type { BacklogView, MilestoneStatus } from '@contract/backlog/backlog';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { useCountedTime } from '../../../lib/format/counted-time';
@@ -10,11 +9,13 @@ import { FigureCard } from '../cards/figure-card';
 import { Segments } from '../progress/segments';
 import { RunStateIcon } from '../status/state-icon';
 import { MERGE_MODE_WORDS } from './merge-mode-words';
-import { type MilestoneStatusWords, milestoneStatusWords } from './status';
+import { milestoneStatus } from './status';
 
 interface MilestoneProgressProps {
   /** The figures of the picked milestone, or of All milestones. */
   block: OverviewBlock;
+  /** The status of the picked milestone; none for All milestones. */
+  status?: MilestoneStatus;
   mergeMode: BacklogView['mergeMode'];
   paused: boolean;
   /** The buttons at the right of the status line. */
@@ -22,13 +23,6 @@ interface MilestoneProgressProps {
   /** Drawn at the right of the merge mode line. */
   aside?: ReactNode;
 }
-
-const STATUS_ICONS: Record<MilestoneStatusWords, StateWord> = {
-  'In progress': { word: 'In progress', tip: '', tone: 'working', icon: 'working' },
-  Paused: { word: 'Paused', tip: '', tone: 'neutral', icon: 'paused' },
-  Done: { word: 'Done', tip: '', tone: 'done', icon: 'merged' },
-  'Not started': { word: 'Not started', tip: '', tone: 'neutral', icon: 'not-started' },
-};
 
 const mono = { fontFamily: 'var(--font-mono)' };
 
@@ -51,8 +45,8 @@ function Figure({ children }: { children: ReactNode }): ReactElement {
   );
 }
 
-function TimeLeft({ time: sent }: { time: OverviewBlock['time'] }): ReactElement {
-  const time = useCountedTime(sent);
+function TimeLeft({ time: sent, paused }: { time: OverviewBlock['time']; paused: boolean }): ReactElement {
+  const time = useCountedTime(sent, paused);
   if (time.leftMs === null) {
     return (
       <Typography variant="body2" color="text.secondary">
@@ -72,16 +66,23 @@ function TimeLeft({ time: sent }: { time: OverviewBlock['time'] }): ReactElement
 }
 
 /** The milestone's progress in one card: its status line with the page's actions, a ring of merged, running and the rest, the counts, money and time left beside it, and the merge mode below. */
-export function MilestoneProgress({ block, mergeMode, paused, actions, aside }: MilestoneProgressProps): ReactElement {
+export function MilestoneProgress({
+  block,
+  status: picked,
+  mergeMode,
+  paused,
+  actions,
+  aside,
+}: MilestoneProgressProps): ReactElement {
   const { tasks, time, money: spent } = block;
-  const status = milestoneStatusWords(paused, block);
+  const status = milestoneStatus(paused, block, picked);
   return (
     <FigureCard component="section" aria-label="Milestone progress" sx={{ p: 2, display: 'grid', gap: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, minHeight: 32 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mr: 'auto' }}>
-          <RunStateIcon view={STATUS_ICONS[status]} size={16} />
+          <RunStateIcon view={status} size={16} />
           <Typography variant="subtitle2" component="h2">
-            {status}
+            {status.word}
           </Typography>
         </Box>
         {actions}
@@ -120,7 +121,7 @@ export function MilestoneProgress({ block, mergeMode, paused, actions, aside }: 
             </Box>
             {' so far'}
           </Typography>
-          <TimeLeft time={time} />
+          <TimeLeft time={time} paused={paused} />
         </Box>
       </Box>
       <Box

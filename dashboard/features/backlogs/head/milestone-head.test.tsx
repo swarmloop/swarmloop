@@ -59,6 +59,35 @@ const card = () => screen.getByRole('region', { name: 'Milestone progress' });
 beforeEach(() => vi.mocked(deleteBacklog).mockReset());
 
 describe('MilestoneHead', () => {
+  it('reads a pause and a resume from the scope of one change: the card word and the Pause and Resume buttons', () => {
+    const { rerender } = head({});
+    const again = (paused: boolean) =>
+      rerender(
+        <MilestoneHead
+          view={view}
+          scope={{ ...scope, paused }}
+          chat={backlogChatView()}
+          pick={active}
+          owner
+          login="ada"
+          onItems={vi.fn()}
+          items={null}
+          itemsPicked={false}
+          onSelect={vi.fn()}
+        />,
+      );
+    expect(within(card()).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+
+    again(true);
+    expect(within(card()).getByRole('heading', { name: 'Paused' })).toBeInTheDocument();
+    expect(within(card()).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    expect(within(card()).queryByRole('button', { name: 'Pause' })).toBeNull();
+
+    again(false);
+    expect(within(card()).getByRole('heading', { name: 'In progress' })).toBeInTheDocument();
+    expect(within(card()).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+  });
+
   const picks: [string, OverviewMilestonePick | null][] = [
     ['an active milestone', active],
     ['a proposed milestone', { ...proposed, status: 'proposed' }],
