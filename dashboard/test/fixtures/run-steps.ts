@@ -44,9 +44,40 @@ function resourceSamples(): StepView['visits'][number]['samples'] {
   }));
 }
 
-/** The attempts of implement: five that returned and the sixth that runs a command now. */
+/** The cores line of the waited fifth attempt: one sample every minute, in percent of a core. */
+function waitedSamples(): StepView['visits'][number]['samples'] {
+  const start = Date.UTC(2026, 0, 1, 10, 0);
+  return [120, 290, 140, 400, 190, 240, 120, 390, 170, 370, 130].map((cpu, index) => ({
+    at: new Date(start + index * 60_000).toISOString(),
+    cpu,
+    memory: 0,
+    source: 'setup',
+  }));
+}
+
+/** The fifth attempt of implement: a finished visit that waited for the planner and kept the question it asked. */
+function waitedVisit(): StepView['visits'][number] {
+  return visitView({
+    id: 5,
+    attempt: 5,
+    status: 'waiting',
+    attemptId: 'attempt-5',
+    model: MODEL,
+    durationMs: 12 * 60_000,
+    tokensIn: 1_100_000,
+    tokensOut: 180,
+    usd: 0.21,
+    cpuAvg: 120,
+    cpuPeak: 400,
+    memAvg: 1.6 * 1024 ** 3,
+    memPeak: 2.1 * 1024 ** 3,
+    samples: waitedSamples(),
+  });
+}
+
+/** The attempts of implement: four that returned, the fifth that waited for the planner and the sixth that runs a command now. */
 function implementVisits(): StepView['visits'] {
-  const earlier = [1, 2, 3, 4, 5].map((attempt) =>
+  const earlier = [1, 2, 3, 4].map((attempt) =>
     visitView({ id: attempt, attempt, status: 'done', model: MODEL, durationMs: 20 * 60_000, usd: 1.2 }),
   );
   const running = visitView({
@@ -68,7 +99,7 @@ function implementVisits(): StepView['visits'] {
     },
     samples: resourceSamples(),
   });
-  return [...earlier, running];
+  return [...earlier, waitedVisit(), running];
 }
 
 /** The skip record of `script tests` in the fourth attempt of checks. */
@@ -129,14 +160,6 @@ export function runStep(name: string): StepView | undefined {
     ...visits,
     ...checks,
   });
-}
-
-/** The view of run-working's step for the waited-visit run: implement's attempt 5 is a finished attempt stored as waiting. */
-export function waitedVisitStep(name: string): StepView | undefined {
-  const view = runStep(name);
-  if (view === undefined || name !== 'implement') return view;
-  const visits = view.visits.map((visit) => (visit.attempt === 5 ? { ...visit, status: 'waiting' as const } : visit));
-  return { ...view, visits };
 }
 
 /** The view of the step a waiting run holds: its last of `attempts` attempts waits, so the step reads as waiting. */

@@ -247,10 +247,10 @@ const SENT_BACK = [
 const SENT_BACK_TAIL = [
   'implement-improve done [done]',
   'checks done [done]',
-  'code-review-requirements done [returned]',
+  'code-review-requirements done [done]',
   'code-review-code done [done]',
   'code-review-behavior done [done]',
-  'code-review done [returned, done]',
+  'code-review done [waited, done]',
   'commit done [done]',
   'merge-request done [done]',
   'pipeline returned [returned]',
@@ -259,12 +259,12 @@ const SENT_BACK_TAIL = [
 /** The steps once the second round and the checks ran again: each earlier visit stays, the later steps read again. */
 const SECOND_ROUND_DONE = ['implement done [done, killed, done]', 'implement-improve done [done, done]'];
 const REVIEW_DONE = [
-  'code-review-requirements done [returned, done]',
+  'code-review-requirements done [done, done]',
   'code-review-code done [done, done]',
   'code-review-behavior done [done, done]',
-  'code-review done [returned, done, done]',
+  'code-review done [waited, done, done]',
 ];
-const AGAIN = ['commit again [done, done]', 'merge-request again [done, done]', 'pipeline again [returned, returned]'];
+const AGAIN = ['commit again [done, done]', 'merge-request again [done, done]', 'pipeline again [returned, waited]'];
 const MERGED = [
   ...SENT_BACK,
   ...SECOND_ROUND_DONE,
@@ -272,17 +272,15 @@ const MERGED = [
   ...REVIEW_DONE,
   'commit done [done, done, done]',
   'merge-request done [done, done, done]',
-  'pipeline done [returned, returned, done]',
+  'pipeline done [returned, waited, done]',
   'done done',
 ];
 
 // The panel shows the visit's own word, the board the step's: the few places they differ are listed here, each with why.
 //  - the report waits while the round's reviewers work (the board keeps the waiting report), and its live visit reads running;
-//  - a reviewer whose finding the planner ruled out reads done on the board, and the panel still shows the reviewer's own return;
 //  - a step a Stop ended reads stopped on the board and its killed visit killed;
 //  - the checks step of a held rebase reads running on the board with no live visit, as the run is stored waiting.
 const REPORT_WAITS = 'code-review: board waiting, panel running';
-const RULED_OUT = 'code-review-requirements: board done, panel returned';
 
 /** The page at each event of the run, in order: the run, its steps with their board word and visit words, and where they differ. */
 const SEEN = [
@@ -314,13 +312,13 @@ const SEEN = [
     at: 'CI failed, implement again',
     run: 'running at implement',
     steps: [...SENT_BACK, 'implement running [done, live]', ...SENT_BACK_TAIL],
-    differ: [RULED_OUT],
+    differ: [],
   },
   {
     at: 'stopped',
     run: 'stopped at implement',
     steps: [...SENT_BACK, 'implement stopped [done, killed]', ...SENT_BACK_TAIL],
-    differ: ['implement: board stopped, panel killed', RULED_OUT],
+    differ: ['implement: board stopped, panel killed'],
   },
   {
     at: 'second round held',
@@ -329,10 +327,10 @@ const SEEN = [
       ...SENT_BACK,
       ...SECOND_ROUND_DONE,
       'checks done [done, done]',
-      'code-review-requirements running [returned, live]',
+      'code-review-requirements running [done, live]',
       'code-review-code running [done, live]',
       'code-review-behavior running [done, live]',
-      'code-review waiting [returned, done, live]',
+      'code-review waiting [waited, done, live]',
       'commit done [done]',
       'merge-request done [done]',
       'pipeline returned [returned]',

@@ -11,11 +11,12 @@ import { statusColor } from '../../../../../lib/appearance/theme';
 import { stepState } from '@contract/states/step-state';
 import { toneColor } from '../../../../../components/ui/status/tone-color';
 import { stepLabel } from '../../../status/phases';
+import { WAITED } from '../../../status/step-view';
 import { ResumeMenu } from './resume-menu';
 
-/** A waiting step is neutral: what it waits for is on the status card, and a person is asked there. */
+/** A waiting step and a visit that waited are neutral: what the step waits for is on the status card. */
 const stateColor = (state: string): string => {
-  if (state === 'waiting') return 'text.secondary';
+  if (state === 'waiting' || state === WAITED) return 'text.secondary';
   return state === 'returned' ? toneColor(stepState(state, null).tone) : statusColor(state);
 };
 
@@ -32,8 +33,16 @@ function StateDot(): ReactElement {
 /** The mark before the state word: the return arrow, no mark for a waiting step, else the dot. */
 function chipIcon(state: string): ReactElement | undefined {
   if (state === 'returned') return <Undo />;
-  return state === 'waiting' ? undefined : <StateDot />;
+  return state === 'waiting' || state === WAITED ? undefined : <StateDot />;
 }
+
+const replayLabel = (label: string, waited: boolean): string => {
+  if (waited) return 'Replay';
+  return label === 'failed' ? 'Retry' : 'Run again';
+};
+
+/** The waited Replay is drawn in the text colour, at regular weight and a little larger than the other replay buttons. */
+const WAITED_REPLAY = { color: 'text.primary', fontWeight: 400, fontSize: 14, px: 2, py: 0.75 };
 
 /** The step name with its state chip, the failed word of the run, and the Retry / Run again and Resume buttons. */
 export function StepActions({
@@ -43,6 +52,7 @@ export function StepActions({
   replay,
   both,
   label,
+  waited = false,
   onReplay,
   onResume,
   resumeLabel,
@@ -57,6 +67,8 @@ export function StepActions({
   replay: boolean;
   both: boolean;
   label: string;
+  /** The shown visit is a finished one that waited. */
+  waited?: boolean;
   onReplay?: () => void;
   onResume?: () => void;
   resumeLabel: string;
@@ -88,11 +100,11 @@ export function StepActions({
         <Tooltip describeChild title="Starts this step again from the beginning">
           <Button
             size="small"
-            variant={both || runStatus === 'waiting' ? 'outlined' : 'contained'}
-            sx={{ '&.MuiButton-outlined': { borderColor: 'divider' } }}
+            variant={both || runStatus === 'waiting' || waited ? 'outlined' : 'contained'}
+            sx={{ '&.MuiButton-outlined': { borderColor: 'divider' }, ...(waited ? WAITED_REPLAY : {}) }}
             onClick={onReplay}
           >
-            {label === 'failed' ? 'Retry' : 'Run again'}
+            {replayLabel(label, waited)}
           </Button>
         </Tooltip>
       ) : null}

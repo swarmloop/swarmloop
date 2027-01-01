@@ -54,7 +54,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
    The step's time limit, idle silence (`IDLE_TIMEOUT_MS`), the per-step token ceiling and the loop detector each end it with a reason.
    What the server decides from an agent's output it reads from these stored events and the call rows, never from an output file.
    A reviewer's and the report's launch records its events under its own step (`code-review-<name>`, `code-review-report`) in the attempt of the code review.
-   A reviewer or the report is preparing when its call row exists in the attempt with no `agent.launched` event, and running after its launch until its visit is stored.
+   A reviewer or the report reads preparing from when the round writes its row until its launch, and running after its launch until its visit is stored.
+   The code review row reads preparing from the run's entry into the step until its report launches.
    A reviewer's visit is stored once that reviewer and the reviewers before it in the round have ended, and it is finished once its visit is stored.
    Its verdict is its stored review result, never what its agent said.
    The settler's final result is `agent.block` of kind `result`, and its charge comes from the attempt's call rows.

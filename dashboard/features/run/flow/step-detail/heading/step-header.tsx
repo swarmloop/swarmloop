@@ -25,6 +25,7 @@ export function StepHeader({
   attempts,
   visit,
   label,
+  waited = false,
   shownDuration,
   shownAttempt,
   commands,
@@ -44,6 +45,8 @@ export function StepHeader({
   attempts: number;
   visit: StepView['visits'][number] | undefined;
   label: string;
+  /** The shown visit is a finished one that waited: it offers Replay. */
+  waited?: boolean;
   shownDuration: number;
   shownAttempt: number;
   /** The checks step: how many of the commands that run passed, how many were skipped, and which one took longest. */
@@ -67,6 +70,7 @@ export function StepHeader({
           replay={replay}
           both={both}
           label={label}
+          waited={waited}
           onReplay={onReplay}
           onResume={onResume}
           resumeLabel={resumeLabel}
