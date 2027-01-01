@@ -1,5 +1,8 @@
 import type { AttachmentRef } from './attachments';
 
+/** The width below which the dashboard uses its phone layout; a narrower picture or window is a phone. */
+export const PHONE_BELOW_PX = 900;
+
 /** What a picture of a run is: a reference the person attached, a drawing the plan drew, or a screenshot of a page. */
 export type RunImageKind = 'reference' | 'drawing' | 'screenshot';
 
