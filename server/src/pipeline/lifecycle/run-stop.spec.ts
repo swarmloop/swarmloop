@@ -121,6 +121,8 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
     // Each read is a copy, as a read of the database is: a copy taken before the step closed keeps its attempt.
     findRun: jest.fn(async () => ({ ...state })),
     held: async () => false,
+    hold: async () => undefined,
+    letGo: async () => undefined,
     change: jest.fn(async (_key: string, apply: (run: RunEntity) => void) => {
       apply(state);
       return state;

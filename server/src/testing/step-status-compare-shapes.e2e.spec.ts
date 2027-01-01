@@ -4,6 +4,7 @@ import {
   insertKilledVisit,
   insertRun,
   migrate,
+  migrateVerdicts,
   migrateWaited,
   seedPassed,
   seedRetiredDecision,
@@ -39,6 +40,7 @@ describe('migrated step statuses of each seeded shape, against what the run page
     await insertKilledVisit(data, oldWaited, 'code-review-code', 'process died');
     await migrate(data);
     await migrateWaited(data);
+    await migrateVerdicts(data);
 
     const events: Event[] = [];
     for (const key of [
@@ -59,14 +61,13 @@ describe('migrated step statuses of each seeded shape, against what the run page
     const bar = (from: string, to: string) => `bar ${from} -> ${to}`;
     const running = '{"done":9,"running":1,"waiting":3,"blocked":0}';
     const idle = '{"done":9,"running":0,"waiting":4,"blocked":0}';
-    const passed = '{"done":10,"running":1,"waiting":2,"blocked":0}';
     const stored = '{"done":8,"running":1,"waiting":4,"blocked":0}';
     const storedIdle = '{"done":8,"running":0,"waiting":5,"blocked":0}';
     expect(classified(events)).toEqual([
       `old-waited | barFromStatuses | ${bar(running, idle)}`,
       `passed-failed | barFromStatuses | ${bar('{"done":6,"running":1,"waiting":6,"blocked":0}', '{"done":6,"running":0,"waiting":6,"blocked":1}')}`,
-      `passed-running | barFromStatuses | ${bar(passed, running)}`,
       'passed-running | loopWaitNotReturned | board checks returned -> done',
+      'passed-running | reviewSkippedWithoutVerdict | board code-review returned -> idle',
       'passed-running | waitedReadsWaited | visit checks returned -> waiting',
       `passed-stopped | barFromStatuses | ${bar(stored, storedIdle)}`,
       `passed-waiting | barFromStatuses | ${bar(stored, storedIdle)}`,
@@ -81,7 +82,7 @@ describe('migrated step statuses of each seeded shape, against what the run page
       'returns | waitedReadsWaited | visit commit done -> waiting',
       'reviewer-docs | codeReviewOnlySentBack | visit code-review returned -> done',
       'reviewer-docs | reportReturnOnlySentBack | board code-review returned -> done',
-      `ruled-out | barFromStatuses | ${bar(passed, running)}`,
+      'ruled-out | reviewSkippedWithoutVerdict | board code-review returned -> idle',
     ]);
   });
 });

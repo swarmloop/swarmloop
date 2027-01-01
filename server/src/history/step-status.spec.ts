@@ -666,6 +666,7 @@ describe('step status writer', () => {
           const before = { status: 'running', currentStep: 'code-review', activeAttempt: null };
           await followRun(manager, before, {
             id: saved.id,
+            key: saved.key,
             status,
             currentStep: 'code-review',
             activeAttempt: null,

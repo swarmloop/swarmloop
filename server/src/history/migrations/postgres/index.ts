@@ -36,6 +36,7 @@ import { UnwatchedMergeWaits1803600000000 } from './1803600000000-unwatched-merg
 import { OpenStepRows1803700000000 } from './1803700000000-open-step-rows';
 import { StepStatuses1803800000000 } from './1803800000000-step-statuses';
 import { WaitedReviewers1803900000000 } from './1803900000000-waited-reviewers';
+import { ReviewWithoutVerdict1804000000000 } from './1804000000000-review-without-verdict';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -79,5 +80,6 @@ export function postgresMigrations(): MigrationClass[] {
     OpenStepRows1803700000000,
     StepStatuses1803800000000,
     WaitedReviewers1803900000000,
+    ReviewWithoutVerdict1804000000000,
   ];
 }

@@ -235,10 +235,8 @@ interface Reading {
  *  - keptReturnOpenRound: "While a retried round is open, a kept return is stored as returned (the kept-return decision)."
  *  - preparingUntilLaunched: "A reviewer reads preparing until it launches, also while another reviewer of its round already runs."
  *    Only a scenario names it, for the moment it holds a reviewer's start: the reading has no rule for it.
- *  - heldRunKeepsStored: "While the server holds a run that is stored as waiting, its current step keeps its stored word instead of reading running."
- *    A Start or a Resume holds the run before the workspace checks, any wait for a base move and any planner turn, all ahead
- *    of the first running write, and the automatic rebase keeps it stored waiting through its whole git work. These holds can
- *    last longer than a moment; the task held-step-status writes the row of the current step when the server takes the run.
+ *  - reviewSkippedWithoutVerdict: "When a run passes code review without a verdict, the writer writes skipped at that moment."
+ *    The temporary stored reading still turns a skipped code review of a run past it into idle; the reading gets no rule.
  *  - plannerTurnKeepsStored: "While the planner answers a review question, the reviewers keep their stored words instead of reading preparing."
  */
 type Allowed =
@@ -251,7 +249,7 @@ type Allowed =
   | 'barFromStatuses'
   | 'keptReturnOpenRound'
   | 'plannerTurnKeepsStored'
-  | 'heldRunKeepsStored'
+  | 'reviewSkippedWithoutVerdict'
   | 'preparingUntilLaunched';
 
 /** The shown status of a visit in the panel, as the dashboard restates it (features/run/status/step-view.ts shownStatus). */
@@ -422,17 +420,14 @@ function namedBy(found: Difference, today: Reading, stored: Reading): Allowed | 
   if (boardOf !== null && boardOf !== 'code-review' && now === 'waiting' && ['done', 'returned'].includes(old)) {
     return waitedRow(stored.finished?.get(boardOf)?.at(-1)) ? 'waitedReadsWaited' : null;
   }
-  // A run the server holds and the run row stores as waiting: its current step and the panel heading keep the stored word.
-  const heldWaiting = today.status === 'running' && stored.status === 'waiting';
-  if (heldWaiting && old === 'running' && now === 'waiting') {
-    if (where === 'panel heading' || boardOf === stored.currentStep) return 'heldRunKeepsStored';
-  }
   // While the planner answers a review question, the reviewers keep their stored words instead of reading preparing. The
   // fact outside the word: the run is held running at code-review, and the code-review row waits for the answer.
   const plannerTurn = today.status === 'running' && stored.status === 'waiting' && stored.currentStep === 'code-review';
   if ((boardOf?.startsWith('code-review') || where === 'panel heading') && old === 'preparing' && plannerTurn) {
     return 'plannerTurnKeepsStored';
   }
+  // A code review the run passed with no verdict is stored skipped, where the old reading showed what its visit said.
+  if (boardOf === 'code-review' && old === 'returned' && now === 'idle') return 'reviewSkippedWithoutVerdict';
   // The bar counts from the stored statuses. No predicate: each bar line is listed exactly by the scenario that shows it.
   if (where === 'bar') return 'barFromStatuses';
   return null;

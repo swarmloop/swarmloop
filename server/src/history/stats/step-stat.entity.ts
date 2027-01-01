@@ -4,6 +4,7 @@ import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 @Index('IDX_step_stats_run_id', ['runId'])
 @Index('IDX_step_stats_attempt_id', ['attemptId'], { unique: true, where: '"attempt_id" IS NOT NULL' })
 @Index('IDX_step_stats_open', ['runId', 'step'], { unique: true, where: '"finished_at" IS NULL' })
+@Index('IDX_step_stats_running', ['runId'], { where: `"finished_at" IS NULL AND "status" = 'running'` })
 export class StepStatEntity {
   @PrimaryGeneratedColumn()
   id!: number;

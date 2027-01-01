@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { DataSource } from 'typeorm';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON, type StateReason } from '../../contract/states/run-state';
 import type { StepName } from '../../contract/steps/steps';
@@ -202,4 +203,110 @@ describe('RunLifecycle.startDetached of a queued backlog start', () => {
       { code: REASON.returned, message: 'The parser drops a row.' },
       { exitCode: 0, message: 'done' },
     ));
+});
+
+describe('RunLifecycle holds the current step row while it holds the run', () => {
+  let app: TestApp;
+
+  beforeEach(async () => {
+    app = await createTestApp();
+    await storeQueuedBacklogRun(app, TASK);
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await app.close();
+  });
+
+  const runs = () => app.app.get(RunRepository);
+
+  /** The word of the run's unfinished row at its current step, or null when it has none. */
+  async function currentRow(key: string): Promise<string | null> {
+    const run = (await runs().findRun(key))!;
+    const rows: { status: string }[] = await app.app
+      .get(DataSource)
+      .query('SELECT status FROM step_stats WHERE run_id = $1 AND step = $2 AND finished_at IS NULL', [
+        run.id,
+        run.currentStep,
+      ]);
+    return rows[0]?.status ?? null;
+  }
+
+  /** A drive that stays until `leave` is called, with its result. */
+  function heldDrive(result: { exitCode: number; message: string }): { leave: () => void } {
+    let leave!: () => void;
+    const held = new Promise<{ exitCode: number; message: string }>((done) => {
+      leave = () => done(result);
+    });
+    jest.spyOn(RunDriver.prototype, 'drive').mockReturnValueOnce(held);
+    return { leave };
+  }
+
+  it('reads running from the take of a start that is held before its first claim, and the stored status after the drive leaves', async () => {
+    const drive = heldDrive({ exitCode: 0, message: 'done' });
+
+    await app.app.get(PipelineService).startDetached(TASK);
+    try {
+      expect((await runs().findRun(TASK))!.status).toBe('waiting');
+      expect(await currentRow(TASK)).toBe('running');
+    } finally {
+      drive.leave();
+    }
+    await app.settled();
+
+    expect(await currentRow(TASK)).toBe('waiting');
+  });
+
+  it('reads the stored status after a drive that fails', async () => {
+    jest.spyOn(RunDriver.prototype, 'drive').mockRejectedValueOnce(new Error('the drive died'));
+
+    await app.app.get(PipelineService).startDetached(TASK);
+    await app.settled();
+
+    expect(await currentRow(TASK)).toBe((await runs().findRun(TASK))!.status);
+  });
+
+  it('reads the stored status after a start that is refused', async () => {
+    await app.app.get(PipelineService).startDetached(TASK, {}, 'nowhere' as StepName);
+    await app.settled();
+
+    expect(await currentRow(TASK)).not.toBe('running');
+  });
+
+  it('reads the stored status of a run a Stop left waiting, though its drive held it', async () => {
+    const drive = heldDrive({ exitCode: 0, message: 'done' });
+    await app.app.get(PipelineService).startDetached(TASK);
+    await runs().change(TASK, (row) => writeRunState(row, { status: 'stopped', currentStep: row.currentStep }));
+    expect(await currentRow(TASK)).toBe('running');
+    drive.leave();
+    await app.settled();
+
+    expect(await currentRow(TASK)).toBe('stopped');
+  });
+
+  it('sets a running row left on a run that is not running to the stored status at start, and leaves a code review row', async () => {
+    const dataSource = app.app.get(DataSource);
+    const waiting = (await runs().findRun(TASK))!;
+    await storeQueuedBacklogRun(app, 'PROJ-13');
+    const stopped = await runs().change('PROJ-13', (row) =>
+      writeRunState(row, { status: 'stopped', currentStep: 'checks' }),
+    );
+    await storeQueuedBacklogRun(app, 'PROJ-14');
+    const review = await runs().change('PROJ-14', (row) =>
+      writeRunState(row, { status: 'waiting', currentStep: 'code-review' }),
+    );
+    for (const run of [waiting, stopped, review]) {
+      await dataSource.query(
+        `INSERT INTO step_stats (run_id, step, status) VALUES ($1, $2, 'running')
+         ON CONFLICT (run_id, step) WHERE finished_at IS NULL DO UPDATE SET status = 'running'`,
+        [run.id, run.currentStep],
+      );
+    }
+
+    await app.pipeline.onApplicationBootstrap();
+
+    expect(await currentRow(TASK)).toBe('waiting');
+    expect(await currentRow('PROJ-13')).toBe('stopped');
+    expect(await currentRow('PROJ-14')).toBe('running');
+  });
 });
