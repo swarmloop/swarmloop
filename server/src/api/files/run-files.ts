@@ -14,9 +14,15 @@ import { fileKind } from './content-types';
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-/** The files of an owner with the route of each, for a view of a chat message or a task. */
+/**
+ * The files of an owner with the route of each, for a view of a chat message or a task.
+ * A file that already has a route (a picture under /files/) keeps it; any other file gets the attachments route.
+ */
 export function withFilePaths(owner: string, refs: readonly AttachmentRef[]): AttachmentRef[] {
-  return refs.map((ref) => ({ ...ref, path: fileRoute(owner, 'attachments', ref.name) }));
+  return refs.map((ref) => ({
+    ...ref,
+    path: ref.path?.startsWith('/files/') ? ref.path : fileRoute(owner, 'attachments', ref.name),
+  }));
 }
 
 /** The width and height in a PNG's header; 0 and 0 for a file that is not a PNG, or too short to say. */
