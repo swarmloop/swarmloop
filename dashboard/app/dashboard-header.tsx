@@ -60,7 +60,10 @@ export function DashboardHeader({ connected, onMenu, phone, showMenu, menuLabel 
             }}
           >
             <Box component="img" src="/logo.svg" alt="" width={36} height={36} sx={{ display: 'block' }} />
-            <Typography variant="h5" sx={{ fontFamily: 'var(--font-sans)' }}>
+            <Typography
+              variant="h5"
+              sx={{ fontFamily: 'var(--font-sans)', display: { xs: 'block', md: 'none', lg: 'block' } }}
+            >
               swarmloop
             </Typography>
           </Box>
@@ -79,8 +82,8 @@ export function DashboardHeader({ connected, onMenu, phone, showMenu, menuLabel 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mr: phone ? 1 : 2 }}>
           <Box
             component="span"
-            role={phone ? 'img' : undefined}
-            aria-label={phone ? (connected ? 'live' : 'offline') : undefined}
+            role="img"
+            aria-label={connected ? 'live' : 'offline'}
             sx={{
               width: 7,
               height: 7,
@@ -90,7 +93,7 @@ export function DashboardHeader({ connected, onMenu, phone, showMenu, menuLabel 
             }}
           />
           {phone ? null : (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', lg: 'block' } }}>
               {connected ? 'live' : 'offline'}
             </Typography>
           )}

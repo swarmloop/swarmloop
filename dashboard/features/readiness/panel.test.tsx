@@ -240,13 +240,6 @@ describe('ReadinessPanel refresh', () => {
     vi.useRealTimers();
   });
 
-  it('shows placeholder tiles while the first report loads', () => {
-    vi.mocked(getReadiness).mockReturnValue(new Promise(() => undefined));
-    renderPanel();
-    expect(screen.getAllByTestId('readiness-placeholder')).toHaveLength(9);
-    expect(screen.getByRole('region', { name: 'Readiness' })).toHaveAttribute('id', 'readiness');
-  });
-
   it('says how long the result has been unchanged', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:30.000Z'));
@@ -304,12 +297,5 @@ describe.each([
     const tile = await screen.findByLabelText('Docker: ready, docker answers');
     expect(getComputedStyle(tile.parentElement as HTMLElement).gridTemplateColumns).toBe(columns);
     expect(screen.getByText('running')).toHaveClass('MuiTypography-noWrap');
-  });
-
-  it('lays the loading tiles out the same way', async () => {
-    vi.mocked(getReadiness).mockReturnValue(new Promise(() => undefined));
-    renderPanel();
-    const [placeholder] = await screen.findAllByTestId('readiness-placeholder');
-    expect(getComputedStyle(placeholder.parentElement as HTMLElement).gridTemplateColumns).toBe(columns);
   });
 });

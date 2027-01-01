@@ -62,6 +62,21 @@ describe('HomePage', () => {
   });
 });
 
+describe('HomePage readiness', () => {
+  it('shows the panel at the top, with the empty state, while an item fails', async () => {
+    vi.mocked(getReadiness).mockResolvedValue({
+      items: [{ id: 'docker', status: 'fail', line: 'docker is not running', short: 'down', action: 'start Docker' }],
+      changedAt: null,
+    });
+    renderPage();
+    act(() => receive('runs', runsMessage([])));
+    const panel = await screen.findByRole('region', { name: 'Readiness' });
+    const empty = await screen.findByText(/No runs yet/);
+    expect(panel).toHaveAttribute('id', 'readiness');
+    expect(panel.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe('HomePage run line', () => {
   beforeEach(() => {
     vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });

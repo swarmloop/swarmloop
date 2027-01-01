@@ -36,7 +36,7 @@ export function BacklogPicker({ onNewBacklog }: { onNewBacklog: () => void }): R
         onClick={(event) => setAnchor(event.currentTarget)}
         sx={{
           minHeight: phone ? 40 : undefined,
-          minWidth: 0,
+          minWidth: phone ? 0 : 120,
           maxWidth: phone ? 180 : 320,
           justifyContent: 'space-between',
           borderColor: open ? 'primary.main' : 'divider',

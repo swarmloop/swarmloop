@@ -27,8 +27,8 @@ Each visit stores only its own cost and tokens, so a resumed chat does not count
 A backlog planner works in turns, and a turn belongs to no run.
 Its spend and tokens still count:
 
-- In the **Stats** page, in the split of spend by step (**Where the money goes**, by **Step**), as the row **backlog planner**, and in the split by **Model** and by **Effort**.
-- In the totals of the Stats page and of the Overview.
+- In the **Statistics** page, in the split of spend by step (**Where the money goes**, by **Step**), as the row **backlog planner**, and in the split by **Model** and by **Effort**.
+- In the totals of the Statistics page and of the Overview.
 - In the Overview's **Money** of a milestone, as its planner share beside its total.
 
 The readers a planner hands its reading to count in the cost of the run or turn that asked.
@@ -37,10 +37,10 @@ The readers a planner hands its reading to count in the cost of the run or turn 
 
 Every figure of the Overview is counted by one rule, in one place.
 Every figure is read from numbers kept when their data arrives, by the writer of that data, and a read counts none again.
-A visit's spend falls in the time it finished, a merge in the time the run was done, and a return in the time it was recorded, as Stats counts it.
+A visit's spend falls in the time it finished, a merge in the time the run was done, and a return in the time it was recorded, as Statistics counts it.
 The backlog planner's turns are added to the same totals.
 A return counts for its milestone and for its run, and for its epic, whenever the run was created.
-So the money of a milestone and the spend on the Stats page are parts of one sum, and a figure never counts the same work twice.
+So the money of a milestone and the spend on the Statistics page are parts of one sum, and a figure never counts the same work twice.
 
 **Time** shows the milestone's elapsed time and its time left.
 **Working now** lists every running task and every task waiting on its merge, newest first.
@@ -51,8 +51,8 @@ A return is work sent back to implement, with the reason. swarmloop counts each 
 
 - On the **Overview**, **Sent back before main** lists the sources, the largest first: each check by its name, and each reviewer as "requirements reviewer", "code reviewer" or "behavior reviewer", and CI.
   One return can name several sources, so the bars can add up to more than the returns.
-- On the **Stats** page, **Sent back** lists the returns of the period by who sent them (**Who**) or by check and CI job (**Checks** and **CI**), and a return can name several sources.
-- The tasks and epics cards of the **Stats** page show **Came back** and **Returns, median**.
+- On the **Statistics** page, **Sent back** lists the returns of the period by who sent them (**Who**) or by check and CI job (**Checks** and **CI**), and a return can name several sources.
+- The tasks and epics cards of the **Statistics** page show **Came back** and **Returns, median**.
 - The limits on returns are [MAX_RETURNS](configuration.md) for the checks and the reviewers and [MAX_PIPELINE_RETURNS](configuration.md) for CI.
   A loop that passes them stops in a wait for the planner, not in a failure.
   See [Returns and loops](../architecture/returns-and-loops.md).
@@ -112,7 +112,7 @@ It starts without a file whose read fails.
 
 ## Checks and CI tab
 
-The Checks and CI tab of Stats shows the backlog chosen in the header, for the last 24 hours and the last 7 days.
+The Checks and CI tab of Statistics shows the backlog chosen in the header, for the last 24 hours and the last 7 days.
 It reads kept figures only, and it is sent again only when a run finishes.
 The card Time in checks and CI gives the median minutes a finished run spent in checks and in CI, waits and repeats included.
 Each median comes with the count of runs that finished in its period.
@@ -136,7 +136,7 @@ The server says in its log when it was slow, so a slow dashboard can be traced t
 A warning is written when:
 
 - a live update takes longer than one second: `live update of <runs> took <n> ms`, followed by the time each phase took and the runs it had to read;
-- the answer to **Stats** takes longer than one second: `GET /stats took <n> ms`, with its phases;
+- the answer to **Statistics** takes longer than one second: `GET /stats took <n> ms`, with its phases;
 - the list of backlogs takes longer than one second: `GET /backlogs took <n> ms`, with its phases.
 
 Every API request that takes longer than one second from arrival to answer is also counted per route.

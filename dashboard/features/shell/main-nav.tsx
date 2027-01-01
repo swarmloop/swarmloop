@@ -11,6 +11,11 @@ import { backlogHref, useSelectedBacklog } from './use-selected-backlog';
 
 const Items = [
   {
+    label: 'Overview',
+    href: (name: string | null): Route => backlogHref('/', name),
+    current: /^\/$/,
+  },
+  {
     label: 'Runs',
     href: (name: string | null): Route => backlogHref('/runs', name),
     current: /^\/runs(\/|$)/,
@@ -20,6 +25,11 @@ const Items = [
     href: (name: string | null): Route => (name === null ? '/backlogs' : backlogPath(name)),
     current: /^\/backlogs(\/|$)/,
   },
+  {
+    label: 'Statistics',
+    href: (name: string | null): Route => backlogHref('/stats', name),
+    current: /^\/stats(\/|$)/,
+  },
 ] as const;
 
 /** Links between the main parts of the dashboard; the one for the current page is marked. */
@@ -28,7 +38,14 @@ export function MainNav(): ReactElement {
   const pathname = usePathname();
   const { name } = useSelectedBacklog();
   return (
-    <Box component="nav" aria-label="Main" sx={{ display: 'flex', gap: 0.5, ml: 3 }}>
+    <Box
+      component="nav"
+      aria-label="Main"
+      sx={{
+        display: 'flex',
+        ...(phone ? { flexWrap: 'wrap', gap: 0.5 } : { flexWrap: 'nowrap', gap: 0.5, ml: { md: 1.5, lg: 3 } }),
+      }}
+    >
       {Items.map((item) => {
         const active = item.current.test(pathname);
         return (
@@ -39,7 +56,8 @@ export function MainNav(): ReactElement {
             aria-current={active ? 'page' : undefined}
             sx={{
               ...(phone ? { display: 'inline-flex', alignItems: 'center', minHeight: 40 } : {}),
-              px: 1.5,
+              px: phone ? 1.5 : { md: 1, lg: 1.5 },
+              whiteSpace: 'nowrap',
               py: 0.75,
               borderRadius: 1,
               textDecoration: 'none',

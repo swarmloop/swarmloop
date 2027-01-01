@@ -62,7 +62,7 @@ export function ReadinessStatus(): ReactElement | null {
         }}
       >
         <shown.Icon fontSize="small" sx={{ color: shown.color }} />
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="text.secondary" noWrap>
           {shown.text}
         </Typography>
       </Box>

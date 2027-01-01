@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { settledPage } from '@contract/settled/page';
 import { test } from '../test/renderer.spec-helpers';
+import { saveLook } from '../test/state-looks.spec-helpers';
 import { gotoAtSize } from '../test/worker-start.spec-helpers';
 
 /** The page's blocks that clip their own content: a box wider inside than out, or a text cut by its box. */
@@ -139,3 +140,179 @@ test('the star strip fits one line at phone width, its link and Not now are 40 p
   await expect(strip).toBeHidden();
   await settledPage(page);
 });
+
+const FAILING_READINESS = {
+  changedAt: '2026-01-01T00:00:00.000Z',
+  items: [{ id: 'docker', status: 'fail', line: 'docker is not running', short: 'down', action: 'Start Docker.' }],
+};
+
+/** The box of an element once the page has settled, so a measure never reads a layout in motion. */
+async function settledBox(
+  page: Page,
+  locator: Locator,
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  await settledPage(page);
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  return box!;
+}
+
+/** Answers the readiness read with one failing item, so the header warns and the Overview shows the panel. */
+async function failReadiness(page: Page): Promise<void> {
+  await page.route('**/swarmloop-api/readiness', (route) => route.fulfill({ json: FAILING_READINESS }));
+}
+
+test('at 900 px with a long backlog name and a setup warning the header stays on one line and shows the backlog', async ({
+  page,
+}) => {
+  await failReadiness(page);
+  await openOverview(page, '/?in=inshop-crm-legacy-rewrite', { width: 900, height: 900 });
+  const toolbar = page.getByRole('banner').locator('.MuiToolbar-root');
+  const height = (await settledBox(page, toolbar)).height;
+  expect(height).toBeLessThanOrEqual(72);
+  const boxes = [];
+  for (const child of await toolbar.locator('> *').all()) {
+    const box = await settledBox(page, child);
+    if (box.width > 0) boxes.push(box);
+  }
+  boxes.sort((a, b) => a.x - b.x);
+  for (let index = 1; index < boxes.length; index += 1) {
+    expect(boxes[index].x).toBeGreaterThanOrEqual(boxes[index - 1].x + boxes[index - 1].width - 1);
+  }
+  const picker = page.getByRole('banner').getByRole('button', { name: /inshop/ });
+  await expect(picker).toBeVisible();
+  expect((await settledBox(page, picker)).width).toBeGreaterThanOrEqual(120);
+  await settledPage(page);
+});
+
+test('the phone header keeps the word swarmloop beside the logo', async ({ page }) => {
+  await openOverview(page, '/', { width: 390, height: 844 });
+  await settledPage(page);
+  await expect(page.getByRole('banner').getByText('swarmloop', { exact: true })).toBeVisible();
+});
+
+test('a phone drawer holds all four menu entries in view, each at least 40 px tall', async ({ page }) => {
+  await openOverview(page, '/', { width: 390, height: 844 });
+  await page
+    .getByRole('button', { name: /^Open the list/ })
+    .first()
+    .click();
+  for (const name of ['Overview', 'Runs', 'Backlogs', 'Statistics']) {
+    const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
+    await expect(link).toBeInViewport();
+    expect((await settledBox(page, link)).height).toBeGreaterThanOrEqual(40);
+  }
+});
+
+test('the header warning opens the Overview with the readiness panel below the header', async ({ page }) => {
+  await failReadiness(page);
+  await openOverview(page, '/', { width: 1440, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await page.getByRole('banner').locator('a[href="/#readiness"]').click();
+  const panel = page.getByRole('region', { name: 'Readiness' });
+  await expect(panel).toBeInViewport();
+  const header = await settledBox(page, page.getByRole('banner'));
+  expect((await settledBox(page, panel)).y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+  await settledPage(page);
+});
+
+const ITEM_IDS = [
+  'docker',
+  'arch',
+  'images',
+  'disk',
+  'paths',
+  'ports',
+  'model-credential',
+  'code-host-token',
+  'backlog-pass',
+];
+const READY_SHORT: Record<string, string> = {
+  arch: 'amd64',
+  images: 'built',
+  ports: 'free',
+  'model-credential': 'set',
+};
+const WRONG: Record<string, Record<string, string>> = {
+  disk: { status: 'warn', line: 'only 4 GB is free', short: '4 GB free', action: 'Free disk space.' },
+  'code-host-token': {
+    status: 'fail',
+    line: 'no token for the code host is set',
+    short: 'missing',
+    action: 'Add one in Connections.',
+    link: '/connections',
+  },
+};
+
+/** The nine items of the approved setup-problem picture: a Disk warning, a Git token problem and the rest fine. */
+const PICTURED_READINESS = {
+  changedAt: '2026-01-01T00:00:00.000Z',
+  items: ITEM_IDS.map((id) => ({
+    id,
+    line: `${id} is ready`,
+    ...(WRONG[id] ?? { status: 'ok', short: READY_SHORT[id] ?? 'ready', action: 'Nothing to do.' }),
+  })),
+};
+
+const BLOCKED = { kind: 'blocked', why: 'a setup problem' };
+
+/** Answers the Overview as the server does while a readiness item fails: every scope is blocked, in the read and in the live event. */
+async function blockOverview(page: Page): Promise<void> {
+  await page.route('**/swarmloop-api/overview*', async (route) => {
+    const answer = (await (await route.fetch()).json()) as { scopes: { state: unknown }[] };
+    for (const scope of answer.scopes) scope.state = BLOCKED;
+    await route.fulfill({ json: answer });
+  });
+  await page.routeWebSocket(/socket\.io/, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => server.send(message));
+    server.onMessage((message) => {
+      if (typeof message !== 'string' || !message.startsWith('42["overview"')) {
+        socket.send(message);
+        return;
+      }
+      const [name, event] = JSON.parse(message.slice(2)) as [
+        string,
+        { part?: { view?: { scopes: { state: unknown }[] } } },
+      ];
+      for (const scope of event.part?.view?.scopes ?? []) scope.state = BLOCKED;
+      socket.send(`42${JSON.stringify([name, event])}`);
+    });
+  });
+}
+
+const LOOK_SIZES = [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const;
+
+for (const size of LOOK_SIZES) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the Overview with a failing setup item, saved as a look at ${size.width}x${size.height} in ${scheme}`, async ({
+      page,
+    }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.route('**/swarmloop-api/readiness', (route) => route.fulfill({ json: PICTURED_READINESS }));
+      await blockOverview(page);
+      await openOverview(page, '/?in=inshop-crm-legacy-rewrite', size);
+      await expect(page.getByRole('region', { name: 'Readiness' })).toBeVisible();
+      await expect(page.getByText('Blocked · a setup problem')).toBeVisible();
+      await saveLook(page, testInfo, { page: 'overview', state: 'setup-problem', scheme, ...size });
+    });
+
+    test(`the Overview with the runs panel open, saved as a look at ${size.width}x${size.height} in ${scheme}`, async ({
+      page,
+    }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await openOverview(page, '/?in=inshop-crm-legacy-rewrite', size);
+      if (size.width < 900) {
+        await page
+          .getByRole('button', { name: /^Open the list/ })
+          .first()
+          .click();
+        await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+      }
+      await saveLook(page, testInfo, { page: 'overview', state: 'drawer', scheme, ...size });
+    });
+  }
+}

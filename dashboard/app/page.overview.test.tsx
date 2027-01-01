@@ -188,13 +188,10 @@ describe('Overview page', () => {
     expect(screen.queryByText('running · takes longer than usual')).not.toBeInTheDocument();
   });
 
-  it('links to the backlog, the planner chat, all statistics and the active runs', async () => {
+  it('links see all to the active runs and has no links at its foot', async () => {
     open('?in=swarmloop');
     await screen.findByRole('heading', { level: 1, name: 'One look' });
-    const links = within(screen.getByRole('navigation', { name: 'Links' }));
-    expect(links.getByRole('link', { name: 'Backlog' })).toHaveAttribute('href', '/backlogs/swarmloop');
-    expect(links.getByRole('link', { name: 'Planner chat' })).toHaveAttribute('href', '/?in=swarmloop&planner=');
-    expect(links.getByRole('link', { name: 'All statistics' })).toHaveAttribute('href', '/stats');
+    expect(screen.queryByRole('navigation', { name: 'Links' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Working now 4' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute(
       'href',
@@ -259,11 +256,11 @@ describe('Overview page', () => {
     expect(await screen.findByRole('heading', { name: 'Working now 1' })).toBeInTheDocument();
   });
 
-  it('shows only the links when the answer holds no scope', async () => {
+  it('shows only the empty state when the answer holds no scope', async () => {
     vi.mocked(getOverview).mockResolvedValue({ ...answer(), scopes: [] });
     open('');
     act(() => receive('runs', runsMessage([])));
-    expect(await screen.findByRole('link', { name: 'All statistics' })).toBeInTheDocument();
+    expect(await screen.findByText(/No runs yet/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
 

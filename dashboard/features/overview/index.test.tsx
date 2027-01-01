@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { overviewScopes } from '../../test/fixtures/overview-scopes';
-import { Links, MoneyTiles, ScopeCounts, SeeAllLink, SentBack, TimeBlock, useScope, WorkingNow } from './index';
+import { MoneyTiles, ScopeCounts, SeeAllLink, SentBack, TimeBlock, useScope, WorkingNow } from './index';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
@@ -41,25 +41,11 @@ describe('the Overview parts together', () => {
 });
 
 describe('the Overview links', () => {
-  it('point to the backlog, the planner chat and all statistics, and see all to the active runs', () => {
-    render(
-      <>
-        <Links backlog="swarmloop" />
-        <SeeAllLink backlog="swarmloop" />
-      </>,
-    );
-    expect(screen.getByRole('link', { name: 'Backlog' })).toHaveAttribute('href', '/backlogs/swarmloop');
-    expect(screen.getByRole('link', { name: 'Planner chat' })).toHaveAttribute('href', '/?backlog=swarmloop&planner=');
-    expect(screen.getByRole('link', { name: 'All statistics' })).toHaveAttribute('href', '/stats');
+  it('sends see all to the active runs of the backlog', () => {
+    render(<SeeAllLink backlog="swarmloop" />);
     expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute(
       'href',
       '/runs?show=active&backlog=swarmloop',
     );
-  });
-
-  it('send All backlogs to the backlog list and the planner without a name', () => {
-    render(<Links backlog={null} />);
-    expect(screen.getByRole('link', { name: 'Backlog' })).toHaveAttribute('href', '/backlogs');
-    expect(screen.getByRole('link', { name: 'Planner chat' })).toHaveAttribute('href', '/?backlog=swarmloop&planner=');
   });
 });

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-The start page of the dashboard lists what a run needs, one item each; the setup warning in the top bar leads to the same list.
+The start page of the dashboard lists what a run needs, one item each, while an item warns or fails or the report cannot be read; the setup warning in the top bar leads to the same list.
 An item reads **ready**, **warning** or **problem**, and says what was found and what to do. **New run** stays off while an item is a problem.
 The checks only read: they pull no image, write to no remote and call no model.
 The list is refreshed in the background about once a minute.
@@ -133,5 +133,5 @@ The item shows only when there was a stall, as a warning: `The server stalled <n
 
 **On warn.**
 Give Docker more CPUs or memory in Docker itself, or set a lower `AGENTS_PARALLEL` or `CHECKS_PARALLEL` to bound them.
-The item opens the Stats page with **Server stalls** chosen, where the stalls are counted by day or hour.
+The item opens the Statistics page with **Server stalls** chosen, where the stalls are counted by day or hour.
 Slow requests and live updates are also named in the server's log; see "Slow lines" in [Metrics](metrics.md#slow-lines).

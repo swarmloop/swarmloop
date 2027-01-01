@@ -19,7 +19,7 @@ describe('StatsFrame', () => {
   it('shows the heading, both tabs and the page, with Overview open on /stats', () => {
     frame();
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Stats' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Statistics' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Overview', selected: true })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Checks and CI', selected: false })).toBeInTheDocument();
     expect(screen.getByRole('tabpanel', { name: 'Overview' })).toHaveTextContent('the page');

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StatsRangeWord, StatsRowsQuery } from '@contract/views/stats';
@@ -169,18 +169,13 @@ describe('StatsOverview', () => {
 });
 
 describe('the foot of the Stats page', () => {
-  it('shows the readiness line after the statistics, and the links to the other pages without Stats', async () => {
+  it('has no links to other pages and no readiness line', async () => {
     renderPage();
     answerWatch();
-    const statistics = await screen.findByRole('region', { name: 'Statistics' });
-    const ready = await screen.findByText('Everything is ready');
+    await screen.findByRole('region', { name: 'Statistics' });
 
-    expect(statistics.compareDocumentPosition(ready) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const footer = within(screen.getByRole('contentinfo'));
-    const links = ['Runs', 'Backlogs', 'Settings', 'Connections'].map((name) =>
-      footer.getByRole('link', { name }).getAttribute('href'),
-    );
-    expect(links).toEqual(['/runs', '/backlogs', '/settings', '/connections']);
-    expect(footer.queryByRole('link', { name: 'Stats' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Everything is ready')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Readiness' })).not.toBeInTheDocument();
   });
 });

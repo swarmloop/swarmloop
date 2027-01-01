@@ -95,13 +95,10 @@ describe('Overview layout', () => {
     expect(css).toMatch(/@container \(min-width: 900px\)\{[^}]*grid-template-columns:repeat\(3, minmax\(0, 1fr\)\)/);
   });
 
-  it('puts the links last as a footer aligned right under a divider line', async () => {
+  it('has no links at its foot', async () => {
     renderPage();
-    const page = await pageRoot();
-    const footer = screen.getByRole('navigation', { name: 'Links' });
-    expect(page.firstElementChild?.lastElementChild).toBe(footer);
-    expect(getComputedStyle(footer).justifyContent).toBe('flex-end');
-    expect(getComputedStyle(footer).borderTopWidth).toBe('1px');
+    await pageRoot();
+    expect(screen.queryByRole('navigation', { name: 'Links' })).not.toBeInTheDocument();
   });
 
   it('has no fixed height, and a long title wraps', async () => {

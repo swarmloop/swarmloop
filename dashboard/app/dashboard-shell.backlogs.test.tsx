@@ -74,7 +74,7 @@ describe('Shell on the Backlogs tab at desktop width', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Runs', 'Backlogs']);
+    ).toEqual(['Overview', 'Runs', 'Backlogs', 'Statistics']);
     expect(within(nav).getByRole('link', { name: 'Backlogs' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Runs' })).not.toHaveAttribute('aria-current');
     const heading = await screen.findByRole('heading', { name: /^Milestones/ });
