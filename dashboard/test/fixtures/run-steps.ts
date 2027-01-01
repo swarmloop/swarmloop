@@ -131,6 +131,14 @@ export function runStep(name: string): StepView | undefined {
   });
 }
 
+/** The view of run-working's step for the waited-visit run: implement's attempt 5 is a finished attempt stored as waiting. */
+export function waitedVisitStep(name: string): StepView | undefined {
+  const view = runStep(name);
+  if (view === undefined || name !== 'implement') return view;
+  const visits = view.visits.map((visit) => (visit.attempt === 5 ? { ...visit, status: 'waiting' as const } : visit));
+  return { ...view, visits };
+}
+
 /** The view of the step a waiting run holds: its last of `attempts` attempts waits, so the step reads as waiting. */
 export function waitingStep(name: string, attempts = 1): StepView {
   const visits = Array.from({ length: attempts }, (_, index) =>

@@ -109,7 +109,8 @@ export async function readPage(manager: EntityManager, ids: number[]): Promise<P
        step.kill_reason AS "killReason", step.usd AS usd, step.tokens_in AS "tokensIn", step.tokens_out AS "tokensOut",
        step.duration_ms AS "durationMs", step.step_started_at AS "stepStartedAt", step.started_at AS "startedAt",
        step.finished_at AS "finishedAt", step.report_ms AS "reportMs"
-     FROM step_stats step JOIN runs run ON run.id = step.run_id WHERE step.run_id IN (:...ids) ORDER BY step.id`,
+     FROM step_stats step JOIN runs run ON run.id = step.run_id
+     WHERE step.run_id IN (:...ids) AND step.finished_at IS NOT NULL ORDER BY step.id`,
     { ids },
   );
   const pings = await rows<PagePing>(

@@ -13,8 +13,12 @@ import type { OperationKind, OperationReport, StatementRecord } from '../../core
 const READ_BUDGET = 8;
 /** The most the run page and the Overview send, and the live answers that show the same. */
 const PAGE_BUDGET = 15;
-/** The most a change of a run's status sends, with everything it causes. A visit end is judged the same way. */
-const STATUS_CHANGE_BUDGET = 20;
+/**
+ * The most a change of a run's status sends, with everything it causes. A visit end is judged the same way. It is 22 since
+ * the step status writer: a move reads the run's newest rows once, sends one multi-row upsert and at most one delete of the
+ * rows a move leaves, and no query it sends is sent again. Those are the two queries the stop measured above the old 20.
+ */
+const STATUS_CHANGE_BUDGET = 22;
 /** The most a background pass sends before it changes anything, and what each run or repository it changes adds. */
 const PASS_BUDGET = 15;
 const PASS_PER_CHANGE = 2;

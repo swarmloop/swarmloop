@@ -3,6 +3,7 @@ import { storeRun } from './store-run.spec-helpers';
 import { gitWorktree } from './git-worktree.spec-helpers';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { join } from 'path';
+import { IsNull } from 'typeorm';
 import type { Repository } from 'typeorm';
 import { backgroundWork } from '../core/runtime/background-work';
 import { setBarrierHook } from '../core/runtime/barrier';
@@ -12,7 +13,8 @@ import { StepEventEntity, StepStatEntity } from '../history/entities';
 import type { RunEntity } from '../history/entities';
 import { RunHosts } from '../integrations/code-host/run-hosts';
 import { CheckCommandRepository } from '../history/commands/check-command.repository';
-import type { StepName } from '../contract/steps/steps';
+import { STEPS, type StepName } from '../contract/steps/steps';
+import { FINISHED_ROW } from '../history/stats/finished';
 import { StepEventLog } from '../history/documents/step-event.log';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { CommandRepository } from '../history/commands/command.repository';
@@ -43,9 +45,28 @@ function crashAt(name: BarrierName, owner: string): Promise<void> {
   });
 }
 
+/** The visits of the run: the finished rows. Unfinished rows hold the statuses of the steps and are read by `openRows`. */
 async function visits(app: TestApp): Promise<StepStatEntity[]> {
-  return app.app.get<Repository<StepStatEntity>>(getRepositoryToken(StepStatEntity)).find();
+  return app.app
+    .get<Repository<StepStatEntity>>(getRepositoryToken(StepStatEntity))
+    .find({ where: FINISHED_ROW, order: { id: 'ASC' } });
 }
+
+/** The unfinished rows of the run, as step and status, oldest first. */
+async function openRows(app: TestApp): Promise<{ step: string; status: string }[]> {
+  const rows = await app.app
+    .get<Repository<StepStatEntity>>(getRepositoryToken(StepStatEntity))
+    .find({ where: { finishedAt: IsNull() }, order: { id: 'ASC' } });
+  return rows.map(({ step, status }) => ({ step, status }));
+}
+
+/** The unfinished rows a run leaves while its step reads `status`: the steps before that step read done, and it reads the word. */
+function rowsUpTo(step: StepName, status: string): { step: string; status: string }[] {
+  return [...STEPS.slice(0, STEPS.indexOf(step)).map((each) => ({ step: each, status: 'done' })), { step, status }];
+}
+
+/** The unfinished rows an orphaned implement leaves once it is killed: the steps before it read done, and implement waits. */
+const ORPHAN_OPEN_ROWS = rowsUpTo('implement', 'waiting');
 
 async function eventCount(app: TestApp): Promise<number> {
   return app.app.get<Repository<StepEventEntity>>(getRepositoryToken(StepEventEntity)).count();
@@ -170,6 +191,7 @@ describe('crash matrix', () => {
     await app.pipeline.startDetached(KEY, {}, 'research');
     await crashed;
     expect(await visits(app)).toHaveLength(0);
+    expect(await openRows(app)).toEqual(rowsUpTo('research', 'running'));
 
     app = await app.restart();
 
@@ -178,6 +200,7 @@ describe('crash matrix', () => {
     expect(stored.attemptId).toBeTruthy();
     const run = await app.app.get(RunRepository).findRun(KEY);
     expect(run).toMatchObject({ status: 'waiting', activeAttempt: null });
+    expect(await openRows(app)).toEqual(rowsUpTo('research', 'waiting'));
     expect(await relaunchKeys(app)).toEqual([`relaunch-${stored.attemptId}`]);
   });
 
@@ -188,6 +211,7 @@ describe('crash matrix', () => {
     await crashed;
     const before = await visits(app);
     expect(before).toHaveLength(1);
+    const openBefore = await openRows(app);
     // The keeper stores the estimate of the run's last state on its own turn: it ends before the run is read.
     await app.settled();
     const run = await app.app.get(RunRepository).findRun(KEY);
@@ -195,6 +219,7 @@ describe('crash matrix', () => {
     app = await app.restart();
 
     expect(await visits(app)).toEqual(before);
+    expect(await openRows(app)).toEqual(openBefore);
     expect(await app.app.get(RunRepository).findRun(KEY)).toEqual(run);
   });
 
@@ -213,6 +238,7 @@ describe('crash matrix', () => {
     expect(await visits(app)).toMatchObject([
       { status: 'failed', killReason: 'process died', attemptId: run.activeAttempt },
     ]);
+    expect(await openRows(app)).toEqual(ORPHAN_OPEN_ROWS);
     expect(await relaunchKeys(app)).toEqual([`relaunch-${run.activeAttempt}`]);
   });
 
@@ -231,6 +257,7 @@ describe('crash matrix', () => {
     expect(await visits(app)).toMatchObject([
       { step: 'checks', status: 'failed', killReason: 'process died', attemptId: run.activeAttempt },
     ]);
+    expect(await openRows(app)).toEqual(rowsUpTo('checks', 'waiting'));
     expect(await relaunchKeys(app)).toEqual([`relaunch-${run.activeAttempt}`]);
   });
 
@@ -249,6 +276,7 @@ describe('crash matrix', () => {
     expect(await visits(app)).toMatchObject([
       { status: 'failed', killReason: 'process died', attemptId: run.activeAttempt },
     ]);
+    expect(await openRows(app)).toEqual(ORPHAN_OPEN_ROWS);
     expect(await relaunchKeys(app)).toEqual([`relaunch-${run.activeAttempt}`]);
   });
 
@@ -282,6 +310,7 @@ describe('crash matrix', () => {
     await app.app.get(Reconciler).reconcile(run);
 
     const [visit] = await visits(app);
+    expect(await openRows(app)).toEqual(rowsUpTo('checks', 'waiting'));
     expect((await rows.list(run.id)).map((row) => [row.status, row.exitCode, row.endedAt])).toEqual([
       ['interrupted', null, visit.finishedAt],
       ['interrupted', null, visit.finishedAt],
@@ -300,6 +329,7 @@ describe('crash matrix', () => {
     expect(await visits(app)).toMatchObject([
       { status: 'failed', killReason: 'process died', attemptId: run.activeAttempt },
     ]);
+    expect(await openRows(app)).toEqual(ORPHAN_OPEN_ROWS);
     expect((await app.app.get(RunRepository).findRun(KEY))?.status).toBe('waiting');
   });
 
@@ -313,6 +343,7 @@ describe('crash matrix', () => {
 
     expect(killAttempt).toHaveBeenCalledWith(run.activeAttempt);
     expect(await visits(app)).toMatchObject([{ status: 'failed', attemptId: run.activeAttempt }]);
+    expect(await openRows(app)).toEqual(ORPHAN_OPEN_ROWS);
   });
 
   it('docker silent: read-only probes with backoff, then waiting with DOCKER_UNAVAILABLE, its attempt kept and no visit', async () => {
@@ -337,6 +368,7 @@ describe('crash matrix', () => {
     expect(stored).toMatchObject({ status: 'waiting', activeAttempt: run.activeAttempt });
     expect(JSON.parse(stored?.stateReason ?? '{}')).toMatchObject({ code: 'DOCKER_UNAVAILABLE' });
     expect(await visits(app)).toHaveLength(0);
+    expect(await openRows(app)).toEqual(ORPHAN_OPEN_ROWS);
   });
 
   it('reconciling twice without new facts changes nothing', async () => {
@@ -347,6 +379,7 @@ describe('crash matrix', () => {
     const runs = app.app.get(RunRepository);
     const settled = await runs.findRun(KEY);
     const stored = await visits(app);
+    const open = await openRows(app);
     const events = await eventCount(app);
 
     await reconciler.reconcile(run);
@@ -354,6 +387,8 @@ describe('crash matrix', () => {
 
     expect(await runs.findRun(KEY)).toEqual(settled);
     expect(await visits(app)).toEqual(stored);
+    expect(await openRows(app)).toEqual(open);
+    expect(open).toEqual(ORPHAN_OPEN_ROWS);
     expect(await eventCount(app)).toBe(events);
   });
 
@@ -372,6 +407,7 @@ describe('crash matrix', () => {
 
     expect(await runs.findRun(KEY)).toEqual(marked);
     expect(await visits(app)).toEqual([]);
+    expect(await openRows(app)).toEqual(rowsUpTo('implement', 'running'));
   });
 
   it('a run owned by this process with its step in flight is left alone', async () => {
@@ -485,6 +521,7 @@ describe('crash matrix', () => {
       state: 'failed',
       result: expect.stringContaining('server restarted'),
     });
+    expect(await openRows(app)).toEqual(ORPHAN_OPEN_ROWS);
     expect(await relaunchKeys(app)).toEqual([`relaunch-${dead.activeAttempt}`]);
   });
 
@@ -533,6 +570,7 @@ describe('crash matrix', () => {
     await Promise.all([reconciler.reconcileRuns(), reconciler.reconcileRuns()]);
 
     const [dead] = await visits(app);
+    expect(await openRows(app)).toEqual(ORPHAN_OPEN_ROWS);
     expect((await relaunchKeys(app)).filter((key) => key === `relaunch-${dead.attemptId}`)).toHaveLength(1);
   });
 

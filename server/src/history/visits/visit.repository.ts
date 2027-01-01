@@ -201,9 +201,9 @@ export class VisitRepository {
     return ended;
   }
 
-  /** Stores a visit row as it is, through the one writer of a step's status. */
+  /** Stores a visit row as it is, through the one writer of a step's status, and gives the row the id it was stored with. */
   async saveStat(stat: StepStatEntity): Promise<void> {
-    await storeFinishedVisit(this.stepStats, stat);
+    Object.assign(stat, await storeFinishedVisit(this.stepStats, stat));
   }
 
   /** The content each project was checked at by the newest checks visit; null when there is none or it did not pass. */
