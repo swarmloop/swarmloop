@@ -55,7 +55,7 @@ async function latestRows(
   return byRun;
 }
 
-/** The newest status of each step of each run: the words of `latestRows`. */
+/** The newest status of each step of each run: the words of `latestRows`. The runs list reads the runs it shows with it, in one query. */
 export async function latestStatuses(
   manager: EntityManager,
   runIds: readonly number[],

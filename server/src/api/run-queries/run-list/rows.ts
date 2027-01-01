@@ -61,6 +61,7 @@ export class RunListRows implements OnModuleDestroy {
     @Optional() private readonly live?: LiveHub,
   ) {
     this.assembly = new RowAssembly({
+      runs,
       documents,
       commands,
       backlogs,
@@ -262,7 +263,7 @@ export class RunListRows implements OnModuleDestroy {
     phases: PhaseTimes,
   ): Promise<void> {
     const keys = [...taken.keys()];
-    const { heard, unread } = this.heard.take(keys);
+    const { heard, unread } = this.heard.take(keys, (key) => this.assembly.kept.get(key)?.run);
     const read = unread.length > 0 ? await phases.time('re-read', () => this.runs.listedRuns({ key: In(unread) })) : [];
     const found = [...heard, ...read].sort(runsNewestFirst);
     const foundKeys = new Set(found.map((run) => run.key));

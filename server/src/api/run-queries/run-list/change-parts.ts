@@ -1,10 +1,19 @@
 import type { LiveChange } from '../../../live/change';
 
 /** A part of a run list row that is read apart from the run's own row. */
-export type RowPart = 'row' | 'state' | 'duration' | 'figures' | 'plan' | 'requirements' | 'label';
+export type RowPart = 'row' | 'state' | 'duration' | 'figures' | 'plan' | 'requirements' | 'label' | 'steps';
 
 /** Every part: what a run the list does not keep yet is read with. */
-export const ALL_PARTS: readonly RowPart[] = ['row', 'state', 'duration', 'figures', 'plan', 'requirements', 'label'];
+export const ALL_PARTS: readonly RowPart[] = [
+  'row',
+  'state',
+  'duration',
+  'figures',
+  'plan',
+  'requirements',
+  'label',
+  'steps',
+];
 
 /** The run columns each part is worked out from. */
 const COLUMN_PARTS: ReadonlyArray<[RowPart, readonly string[]]> = [
@@ -53,15 +62,16 @@ export function partsOf(change: LiveChange): RowPart[] {
       if (change.document === 'subtasks') return ['plan'];
       return change.document === 'requirements' ? ['requirements'] : [];
     case 'visit':
-      return ['duration'];
+      return ['duration', 'steps'];
     case 'label':
       return ['label'];
     case 'agent':
       return ['figures'];
     case 'removed':
       return ['row'];
-    case 'loop':
     case 'status':
+      return ['steps'];
+    case 'loop':
     case 'check':
       return [];
   }

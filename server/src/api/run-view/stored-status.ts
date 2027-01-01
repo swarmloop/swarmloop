@@ -1,15 +1,15 @@
 import type { DocumentEntity, StepStatEntity } from '../../history/entities';
 import type { LatestRow } from '../../history/step-status';
 import { PHASES } from './run-view.types';
-import { STEPS, REVIEW_STEPS, pipelineStepOf } from '../../contract/steps/steps';
+import { REVIEW_STEPS, pipelineStepOf } from '../../contract/steps/steps';
 import { storedReview, storedReviewers } from '../../agent-result/stored-review';
 import { decisionStatus } from './flow/chips';
 import { lastOutcome } from './flow/last-outcome';
 import { isLoopStep } from '../../core/errors/pipeline-result';
 
 /**
- * The reading of the run page from the stored step statuses (ARCHITECTURE.md rule 3). The words of the board and the bar
- * come from the newest row of each step. The visit lists are built from the finished visit rows in visits/, with the words
+ * The reading of the run page from the stored step statuses (ARCHITECTURE.md rule 3). The words of the board come from
+ * the newest row of each step. The visit lists are built from the finished visit rows in visits/, with the words
  * of this file. The reviewers shown and a reviewer's decision come from the round's stored documents, and the live visit
  * from the newest row's open flag and the run's own status and current step. The caller reads the rows once, with
  * `StepStatuses.latest` of history/step-status.ts.
@@ -42,11 +42,10 @@ interface RunPosition {
   currentStep: string;
 }
 
-/** The reading of one run: its board, the last outcome of each step reading again, and the bar. */
+/** The reading of one run: its board and the last outcome of each step reading again. */
 interface StoredReading {
   board: Map<string, string>;
   outcomes: Map<string, string>;
-  bar: { done: number; running: number; waiting: number; blocked: number };
 }
 
 /** The word of each step: its newest row's word, which a waited step's row already holds (history/step-status.ts). */
@@ -135,26 +134,6 @@ function lastOutcomeOf(
   return lastOutcome(word, before, () => sentBack(name)).lastOutcome ?? null;
 }
 
-/** The runs-list bar's word of one step: done and skipped count as done, preparing and running as running, failed as blocked. */
-function barKind(word: string): 'done' | 'running' | 'blocked' | 'waiting' {
-  if (word === 'done' || word === 'skipped') return 'done';
-  if (word === 'preparing' || word === 'running') return 'running';
-  if (word === 'failed') return 'blocked';
-  return 'waiting';
-}
-
-/**
- * The runs-list bar: over the run's steps without done, with code-review counted once. Every step with no row is waiting.
- */
-function barOf(words: ReadonlyMap<string, string>): StoredReading['bar'] {
-  const bar = { done: 0, running: 0, waiting: 0, blocked: 0 };
-  for (const step of STEPS) {
-    if (step === 'done') continue;
-    bar[barKind(words.get(step) ?? IDLE)] += 1;
-  }
-  return bar;
-}
-
 /** The sentence the run recorded for a step that went back, from flow/flow.ts sentBackSentence. */
 type SentBack = (step: string) => string | undefined;
 
@@ -172,5 +151,5 @@ export function storedReading(
     const outcome = lastOutcomeOf(name, word, stats, sentBack);
     if (outcome !== null) outcomes.set(name, outcome);
   }
-  return { board, outcomes, bar: barOf(words) };
+  return { board, outcomes };
 }

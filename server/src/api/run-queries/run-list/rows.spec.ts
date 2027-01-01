@@ -10,6 +10,7 @@ import { join } from 'path';
 import { Clock } from '../../../core/clock';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { seedCall } from '../../../history/agent-calls/agent-call.spec-helpers';
+import { repositoryOpenRow } from '../../../history/repository.spec-helpers';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -579,6 +580,31 @@ describe('RunListRows', () => {
       expect(row(SEEDED.parent)).toHaveProperty('taskCounts');
     }));
 
+  it('counts the bar of a row from the stored step rows, and a status change alone updates it in one read', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 10);
+      const plain = await runOf(app, SEEDED.plain);
+      const rows = app.get(RunListRows);
+      const steps = (view: { runs: RunSummary[] }) => rowOf(view, SEEDED.plain)?.steps;
+      const before = (await rows.read()).view;
+      expect(steps(before)).toEqual({ done: 0, running: 0, waiting: 13, blocked: 0 });
+
+      await repositoryOpenRow(app, plain.id, 'requirements', 'done');
+      await repositoryOpenRow(app, plain.id, 'code-review-code', 'done');
+      await repositoryOpenRow(app, plain.id, 'code-review', 'running');
+      await repositoryOpenRow(app, plain.id, 'implement', 'failed');
+      const status: LiveChange = { kind: 'status', key: SEEDED.plain, step: 'code-review' };
+      app.get(LiveHub).changed(status);
+      const meter = await settledMeter(app);
+      const update = await meter.measure(() => rows.update([status], new PhaseTimes(app.get(Clock))));
+      const expected = { done: 1, running: 1, waiting: 10, blocked: 1 };
+      expect(update.result.rows.map((row) => [row.key, row.steps])).toEqual([[SEEDED.plain, expected]]);
+      expect(update.sources.filter((source) => source.includes('step_stats'))).toHaveLength(1);
+      // The status change wrote no run column, so the run row the list keeps is not read again.
+      expect(update.sources.filter((source) => source.includes('"runs"'))).toEqual([]);
+      expect(steps(await freshView(app))).toEqual(expected);
+    }));
+
   it('reads the cost and time of every run from its row, a done run with an old stored final_figures too', () =>
     withApp(async (app) => {
       await seedRuns(app, 10);
@@ -609,7 +635,10 @@ describe('RunListRows', () => {
       expect(first.result).toEqual({ usd: 1, durationMs: 60_000 });
       const reads = first.sources.join(' ');
       expect(reads).not.toContain('agent_exchanges');
-      expect(reads).not.toContain('step_stats');
+      // The only read of step rows is the newest status of each step: cost and time are not summed from them.
+      expect(first.sources.filter((source) => source.includes('step_stats'))).toEqual(
+        first.sources.filter((source) => source.includes('DISTINCT ON (run_id, step)')),
+      );
       expect(await figuresOf(SEEDED.done)).toEqual({ usd: 2, durationMs: 5_000 });
 
       await setRow(SEEDED.plain, 1.5, 90_000);

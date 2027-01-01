@@ -1,6 +1,9 @@
 import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
+import { STEPS } from '../contract/steps/steps';
+import type { StepProgress } from '../contract/views/run-progress';
+import { RunListRows } from '../api/run-queries/run-list/rows';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { CommandService } from '../pipeline/commands/command.service';
@@ -69,6 +72,8 @@ interface Long {
   events: string[];
   /** The page read at each event, in order. */
   seen: Shown[];
+  /** The bar of the runs list read at each event, in order. */
+  listed: (StepProgress | undefined)[];
   ref: () => string;
 }
 
@@ -88,6 +93,21 @@ function landOnDefault(long: Long, file: string): void {
 async function at(long: Long, name: string): Promise<void> {
   long.events.push(name);
   long.seen.push(await readRun(long.harness, long.key));
+  const rows = (await long.harness.app.app.get(RunListRows).read()).view.runs;
+  long.listed.push(rows.find((row) => row.key === long.key)?.steps);
+}
+
+/** The bar the board's words make for the flow's 13 steps: done and skipped are done, preparing and running run, failed is blocked, the rest wait. */
+function barOfBoard(board: Shown['board']): StepProgress {
+  const bar: StepProgress = { done: 0, running: 0, waiting: 0, blocked: 0 };
+  for (const step of STEPS.filter((name) => name !== 'done')) {
+    const word = board[step];
+    if (word === 'done' || word === 'skipped') bar.done += 1;
+    else if (word === 'preparing' || word === 'running') bar.running += 1;
+    else if (word === 'failed') bar.blocked += 1;
+    else bar.waiting += 1;
+  }
+  return bar;
 }
 
 /**
@@ -126,7 +146,9 @@ async function openRun(key: string): Promise<Long> {
   git(harness.tree, ['commit', '-m', 'feat: the field']);
   git(harness.tree, ['push', 'origin', feature]);
   harness.host.ci.failBranch(feature, `FAIL ${TEST_FILE}\n  Cannot find module '../page'\n`);
-  const long: Long = { key, harness, blocks, runs, refused, events: [], seen: [], ref };
+  const long: Long = { key, harness, blocks, runs, refused, events: [], seen: [], listed: [], ref };
+  // The list is read once before the first event, so that every later read of it depends on the live changes alone.
+  await harness.app.app.get(RunListRows).read();
 
   const rebase = harness.app.app.get(RunRebase);
   const original = rebase.rebase.bind(rebase);
@@ -402,6 +424,8 @@ describe('step statuses through one long run on the real host', () => {
     expect(
       long.seen.map((shown, index) => ({ at: long.events[index], ...render(shown), differ: disagreements(shown) })),
     ).toEqual(SEEN);
+    // The list's bar agrees with the board after each event.
+    expect(long.listed).toEqual(long.seen.map((shown) => barOfBoard(shown.board)));
     expect(long.events).toEqual([
       'all ends held',
       'asker ended, others held',

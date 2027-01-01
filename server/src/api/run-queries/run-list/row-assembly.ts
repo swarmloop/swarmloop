@@ -11,7 +11,6 @@ import { mergeWaits } from '../../run-view/flow/merge-wait';
 import type { OwnState } from '../../run-view/own-state';
 import { viewTitle } from '../../run-view/run-title';
 import { listExtras } from '../../run-view/status';
-import { stepProgress } from '../run-list-figures';
 import { ALL_PARTS, type RowPart } from './change-parts';
 import { holdsPlan, readParts, type AssemblyDeps, type KeptRun } from './row-parts';
 
@@ -150,9 +149,7 @@ export class RowAssembly {
         ...waits.get(run.key),
         ...states[run.key],
         ...(run.endedAt ? { endedAt: run.endedAt } : {}),
-        ...(children.length === 0
-          ? { steps: stepProgress({ status: run.status, currentStep: run.currentStep, state: states[run.key].state }) }
-          : {}),
+        ...(children.length === 0 ? { steps: entry.steps } : {}),
         ...epicTotal(run, children, this.deps.clock.now()),
         ...(eta ? { eta } : {}),
       };
