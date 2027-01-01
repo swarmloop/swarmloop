@@ -29,26 +29,49 @@ describe('RunRepository.heldPlaces', () => {
     const db = await repositoryDatabase();
     try {
       const runs = db.app.get(RunRepository);
-      expect(await runs.heldPlaces()).toBe(0);
+      expect((await runs.heldPlaces()).length).toBe(0);
 
       await runs.begin('alone', 'implement');
-      expect(await runs.heldPlaces()).toBe(1);
+      expect((await runs.heldPlaces()).length).toBe(1);
 
       const epic = await made(db, 'epic');
       await runs.begin('part', 'implement');
       await db.app.get(DataSource).getRepository(RunEntity).update({ key: 'part' }, { parentRunId: epic.id });
-      expect(await runs.heldPlaces()).toBe(2);
+      expect((await runs.heldPlaces()).length).toBe(2);
 
       await runs.begin('epic-agent', 'implement', 'agent');
-      expect(await runs.heldPlaces()).toBe(3);
+      expect((await runs.heldPlaces()).length).toBe(3);
 
       await made(db, 'queued', waitingOn(REASON.queued));
-      expect(await runs.heldPlaces()).toBe(4);
+      expect((await runs.heldPlaces()).length).toBe(4);
 
       await runs.begin('start-waits', 'implement');
       const wait = startWaitColumns({ code: REASON.agentPlace, message: 'Waiting for a free agent place' });
       await db.app.get(DataSource).getRepository(RunEntity).update({ key: 'start-waits' }, wait);
-      expect(await runs.heldPlaces()).toBe(5);
+      expect((await runs.heldPlaces()).length).toBe(5);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives each run that holds a place its id, and the id of the run it is a part of', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const epic = await made(db, 'epic');
+      const part = await runs.begin('part', 'implement');
+      await db.app.get(DataSource).getRepository(RunEntity).update({ key: 'part' }, { parentRunId: epic.id });
+      const plain = await runs.begin('alone', 'implement');
+
+      const holders = await runs.heldPlaces();
+
+      expect(holders).toHaveLength(2);
+      expect(holders).toEqual(
+        expect.arrayContaining([
+          { id: part.id, parentRunId: epic.id },
+          { id: plain.id, parentRunId: null },
+        ]),
+      );
     } finally {
       await db.close();
     }
@@ -65,10 +88,10 @@ describe('RunRepository.heldPlaces', () => {
         create: { targetPath: null, startedBy: 'alice' },
         admit: () => undefined,
       });
-      expect(await runs.heldPlaces()).toBe(1);
+      expect((await runs.heldPlaces()).length).toBe(1);
 
       await runs.begin('by-hand', 'requirements');
-      expect(await runs.heldPlaces()).toBe(1);
+      expect((await runs.heldPlaces()).length).toBe(1);
     } finally {
       await db.close();
     }
@@ -86,7 +109,7 @@ describe('RunRepository.heldPlaces', () => {
       await made(db, 'ready', waitingOn(REASON.readyToMerge));
       await made(db, 'planned', waitingOn(REASON.notStarted));
 
-      expect(await runs.heldPlaces()).toBe(0);
+      expect((await runs.heldPlaces()).length).toBe(0);
     } finally {
       await db.close();
     }
@@ -116,9 +139,9 @@ describe('RunRepository.heldPlaces for the runs a drive holds', () => {
       await made(db, 'failed', { state: 'failed' });
       await made(db, 'queued', waitingOn(REASON.queued));
 
-      expect(await runs.heldPlaces(['no-reason', 'returned', 'failed', 'queued'])).toBe(4);
+      expect((await runs.heldPlaces(['no-reason', 'returned', 'failed', 'queued'])).length).toBe(4);
       // A key given twice counts its run once; the queued run holds its place by its turn, driven or not.
-      expect(await runs.heldPlaces(['no-reason', 'no-reason'])).toBe(2);
+      expect((await runs.heldPlaces(['no-reason', 'no-reason'])).length).toBe(2);
     } finally {
       await db.close();
     }
@@ -132,8 +155,8 @@ describe('RunRepository.heldPlaces for the runs a drive holds', () => {
       await made(db, 'returned', waitingOn(REASON.returned));
       await made(db, 'failed', { state: 'failed' });
 
-      expect(await runs.heldPlaces()).toBe(0);
-      expect(await runs.heldPlaces(['some-other-run'])).toBe(0);
+      expect((await runs.heldPlaces()).length).toBe(0);
+      expect((await runs.heldPlaces(['some-other-run'])).length).toBe(0);
     } finally {
       await db.close();
     }
@@ -154,17 +177,19 @@ describe('RunRepository.heldPlaces for the runs a drive holds', () => {
       await made(db, 'done', { state: 'done' });
 
       expect(
-        await runs.heldPlaces([
-          'asks-planner',
-          'subtask-wait',
-          'host-unavailable',
-          'waits-for-main',
-          'pipeline-no-reason',
-          'pipeline-failed',
-          'split-pass',
-          'stopped',
-          'done',
-        ]),
+        (
+          await runs.heldPlaces([
+            'asks-planner',
+            'subtask-wait',
+            'host-unavailable',
+            'waits-for-main',
+            'pipeline-no-reason',
+            'pipeline-failed',
+            'split-pass',
+            'stopped',
+            'done',
+          ])
+        ).length,
       ).toBe(0);
     } finally {
       await db.close();

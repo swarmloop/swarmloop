@@ -69,5 +69,5 @@ export function milestoneEta(
     const eta = runKey === null ? undefined : etas.get(runKey);
     return { id: slug, status, depends, ...(eta ? { eta } : {}) };
   });
-  return epicEta(STEPS[STEPS.length - 1], etaAfter(0, now), inputs, table, parallel, now) ?? null;
+  return epicEta(STEPS[STEPS.length - 1], etaAfter(0, now), inputs, table, parallel, now, 'task') ?? null;
 }

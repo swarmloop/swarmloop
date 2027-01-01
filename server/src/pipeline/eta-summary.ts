@@ -20,7 +20,6 @@ type Windows = Record<FinishedRun['kind'], FinishedRun[]>;
 
 function inputsOf(runs: FinishedRun[]): FinishedRunInput[] {
   return runs.map((run) => ({
-    createdAt: run.createdAt,
     lastFinishedAt: run.steps.reduce<string | null>(
       (latest, step) => (latest && latest > step.lastFinishedAt ? latest : step.lastFinishedAt),
       null,

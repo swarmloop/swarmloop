@@ -7,7 +7,7 @@ import { SEED_RUN_MS, seedFor } from './seed';
 
 const tableOf = (implement: number[]): EtaTable => ({
   ...emptyTable(),
-  plain: { steps: { implement }, visits: {}, whole: null },
+  plain: { steps: { implement }, visits: {} },
 });
 const table = () => tableOf([30 * MIN]);
 
@@ -84,7 +84,7 @@ describe('runEta', () => {
 
   describe('of an open relaunch', () => {
     const visits = { checks: 6 * MIN, commit: 1 * MIN, pipeline: 12 * MIN };
-    const known = { ...emptyTable(), plain: { steps: { checks: [70 * MIN] }, visits, whole: null } };
+    const known = { ...emptyTable(), plain: { steps: { checks: [70 * MIN] }, visits } };
     const run = liveRun({
       currentStep: 'checks',
       stepStartedAt: at(-2),

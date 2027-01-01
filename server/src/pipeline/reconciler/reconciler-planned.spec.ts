@@ -118,7 +118,7 @@ describe('a backlog start or a part start queued when the server restarts', () =
 
   /** The server restarts, and the new process reconciles; the task and its place are read in it. */
   async function afterRestart(): Promise<TestApp> {
-    expect(await app.app.get(RunRepository).heldPlaces()).toBe(2);
+    expect((await app.app.get(RunRepository).heldPlaces()).length).toBe(2);
     app = await app.restart();
     await app.settled();
     return app;
@@ -129,7 +129,7 @@ describe('a backlog start or a part start queued when the server restarts', () =
     const task = (await runs.findRun(TASK))!;
     expect(isPlanned(storedState(task).state, storedState(task).reason)).toBe(true);
     expect(storedState((await runs.findRun(PART))!)).toMatchObject({ state: 'waiting', reason: null });
-    expect(await runs.heldPlaces()).toBe(0);
+    expect((await runs.heldPlaces()).length).toBe(0);
     expect(restarted.app.get(PlaceKeeper).held()).toBe(0);
   }
 
@@ -167,7 +167,7 @@ describe('a backlog start or a part start queued when the server restarts', () =
       state: 'waiting',
       reason: null,
     });
-    expect(await restarted.app.get(RunRepository).heldPlaces()).toBe(0);
+    expect((await restarted.app.get(RunRepository).heldPlaces()).length).toBe(0);
     expect(restarted.app.get(PlaceKeeper).held()).toBe(0);
   });
 

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { BacklogSubtaskView, BacklogTaskView } from '../../contract/backlog/backlog';
 import type { RunEta } from '../../contract/views/eta';
+import type { EtaTable } from '../../eta/eta.types';
 import { Clock } from '../../core/clock';
 import { countStatuses } from '../../contract/steps/status-counts';
 import { isEpic } from '../../contract/steps/subtask';
@@ -96,7 +97,7 @@ export class TaskFigures {
     }
     return {
       byRun,
-      milestoneEta: (tasks) => milestoneEta(tasks, estimates, table, Math.max(1, this.places.held()), at),
+      milestoneEta: (tasks) => this.milestoneTimeLeft(tasks, runs, estimates, table, at),
     };
   }
 
@@ -113,12 +114,31 @@ export class TaskFigures {
     const now = this.clock.iso();
     return new Map(
       active.map((milestone) => {
-        const own = tasks
-          .filter((task) => task.milestoneId === milestone.id)
-          .map(({ slug, status, depends, run }) => ({ slug, status, depends, runKey: run?.key ?? null }));
-        return [milestone.id, milestoneEta(own, estimates, table, Math.max(1, this.places.held()), now)] as const;
+        const own = tasks.filter((task) => task.milestoneId === milestone.id);
+        const runsOf = new Map(own.flatMap((task) => (task.run ? [[task.run.key, task.run] as const] : [])));
+        const milestoneTasks = own.map(({ slug, status, depends, run }) => ({
+          slug,
+          status,
+          depends,
+          runKey: run?.key ?? null,
+        }));
+        return [milestone.id, this.milestoneTimeLeft(milestoneTasks, runsOf, estimates, table, now)] as const;
       }),
     );
+  }
+
+  /**
+   * A milestone's time left over its tasks, with the places its own runs leave usable: the one figure both the backlog
+   * view and the Overview show. `runs` holds the runs of the tasks by run key.
+   */
+  private milestoneTimeLeft(
+    tasks: readonly MilestoneTask[],
+    runs: ReadonlyMap<string, Pick<RunEntity, 'id'>>,
+    estimates: ReadonlyMap<string, RunEta>,
+    table: EtaTable,
+    now: string,
+  ): RunEta | null {
+    return milestoneEta(tasks, estimates, table, this.places.usable(idsOf(tasks, runs)), now);
   }
 
   /** The subtask lines of one epic, as the board lists them under the task. */
@@ -138,6 +158,16 @@ export class TaskFigures {
       elapsedMs,
     };
   }
+}
+
+/** The ids of the runs of the given tasks, found by their run keys in `runs`: the places a milestone's own work holds. */
+function idsOf(tasks: readonly MilestoneTask[], runs: ReadonlyMap<string, Pick<RunEntity, 'id'>>): Set<number> {
+  const ids = new Set<number>();
+  for (const { runKey } of tasks) {
+    const run = runKey === null ? undefined : runs.get(runKey);
+    if (run) ids.add(run.id);
+  }
+  return ids;
 }
 
 /** The figures of a task with no run yet. */

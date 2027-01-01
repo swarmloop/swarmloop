@@ -112,14 +112,20 @@ function drivenHoldsSql(alias: string): string {
   return `(${drivenWaitSql(alias)} AND ${placeStepSql(alias)})`;
 }
 
+/** A run that holds a place: its id, and the id of the run it is a part of (null for a run of its own). */
+export interface PlaceHolder {
+  id: number;
+  parentRunId: number | null;
+}
+
 /**
- * The runs on the whole server that hold a place, each counted once, in one query: the runs that hold one by their
+ * The runs on the whole server that hold a place, each once, in one query: the runs that hold one by their
  * step or their turn (`stepHoldsSql`), the runs whose start a person sent and no claim took yet, and, when `driven` is
- * given, the driven runs between their steps (`drivenHoldsSql`). The branches are counted as a union of their ids, so
- * each reads by its own index and not by one scan of the run table. Only the driven branch has parameters, so its
- * numbering starts at one.
+ * given, the driven runs between their steps (`drivenHoldsSql`). The branches are a union of their ids, so each reads
+ * by its own index and not by one scan of the run table; the union is joined to the run table by its primary key to
+ * read each run's parent. Only the driven branch has parameters, so its numbering starts at one.
  */
-export async function heldPlaces(manager: EntityManager, driven: readonly string[] = []): Promise<number> {
+export async function heldPlaces(manager: EntityManager, driven: readonly string[] = []): Promise<PlaceHolder[]> {
   const stepped = manager
     .createQueryBuilder(RunEntity, 'run')
     .select('run.id', 'id')
@@ -137,11 +143,11 @@ export async function heldPlaces(manager: EntityManager, driven: readonly string
     branches.push(drivenSql);
     parameters.push(...drivenParameters);
   }
-  const rows: { held: string | number }[] = await manager.query(
-    `SELECT COUNT(*) AS held FROM (${branches.join(' UNION ')}) AS held_runs`,
+  const rows: { id: number; parentRunId: number | null }[] = await manager.query(
+    `SELECT run.id AS id, run.parent_run_id AS "parentRunId" FROM (${branches.join(' UNION ')}) AS held_runs JOIN runs AS run ON run.id = held_runs.id`,
     parameters,
   );
-  return Number(rows[0]?.held ?? 0);
+  return rows.map((row) => ({ id: Number(row.id), parentRunId: row.parentRunId === null ? null : Number(row.parentRunId) }));
 }
 
 /**

@@ -17,6 +17,11 @@ function endOf(run: FinishedRunInput, kind: RunKind): string | null {
   return run.mergedAt ?? (kind === 'subtask' ? null : run.lastFinishedAt);
 }
 
+/** The newest runs first, by their end. */
+function newestFirst(runs: readonly Ended[]): Ended[] {
+  return [...runs].sort((a, b) => Date.parse(b.end) - Date.parse(a.end));
+}
+
 function firstEntries(run: FinishedRunInput): Map<string, string> {
   const first = new Map<string, string>();
   for (const { step, startedAt } of run.entries) {
@@ -28,11 +33,28 @@ function firstEntries(run: FinishedRunInput): Map<string, string> {
   return first;
 }
 
+/** The working time of a whole run: from its first entry into any step to its end; null for a run with no entry. */
+function wholeMs({ run, end }: Ended): number | null {
+  const starts = [...firstEntries(run).values()];
+  if (starts.length === 0) return null;
+  const start = starts.reduce((earliest, at) => (Date.parse(at) < Date.parse(earliest) ? at : earliest));
+  return workingMs(start, end, run.waits);
+}
+
+/** The median working time of a whole run over the newest runs of the list that have an entry. */
+function wholeMedian(runs: readonly Ended[]): number | null {
+  const times = newestFirst(runs).flatMap((ended) => {
+    const ms = wholeMs(ended);
+    return ms === null ? [] : [ms];
+  });
+  return median(times.slice(0, SAMPLE_RUNS));
+}
+
 /** The median working time of one visit of each step, from the visits of the newest runs that entered it. */
-function visitNumbers(newestFirst: readonly Ended[]): Record<string, number> {
+function visitNumbers(runs: readonly Ended[]): Record<string, number> {
   const samples = new Map<string, number[]>();
   const taken = new Map<string, number>();
-  for (const { run } of newestFirst) {
+  for (const { run } of runs) {
     for (const step of new Set(run.entries.map((entry) => entry.step))) {
       const count = taken.get(step) ?? 0;
       if (count >= SAMPLE_RUNS) continue;
@@ -47,10 +69,10 @@ function visitNumbers(newestFirst: readonly Ended[]): Record<string, number> {
 }
 
 function numbersFor(runs: Ended[]): KindNumbers {
-  const newestFirst = [...runs].sort((a, b) => Date.parse(b.end) - Date.parse(a.end));
+  const newest = newestFirst(runs);
   const samples = new Map<string, number[]>();
   const taken = new Map<string, number>();
-  for (const { run, end } of newestFirst) {
+  for (const { run, end } of newest) {
     for (const [step, startedAt] of firstEntries(run)) {
       const count = taken.get(step) ?? 0;
       if (count < SAMPLE_RUNS) {
@@ -63,10 +85,7 @@ function numbersFor(runs: Ended[]): KindNumbers {
   for (const [step, values] of samples) {
     steps[step] = [...values].sort((a, b) => a - b);
   }
-  const whole = median(
-    newestFirst.slice(0, SAMPLE_RUNS).map(({ run, end }) => workingMs(run.createdAt, end, run.waits)),
-  );
-  return { steps, visits: visitNumbers(newestFirst), whole };
+  return { steps, visits: visitNumbers(newest) };
 }
 
 /** The sorted samples per step and kind of run, from the newest finished runs of that kind that entered the step. */
@@ -79,5 +98,15 @@ export function stepNumbers(runs: readonly FinishedRunInput[]): EtaTable {
       grouped[kind].push({ run, end });
     }
   }
-  return Object.fromEntries(KINDS.map((kind) => [kind, numbersFor(grouped[kind])])) as EtaTable;
+  const kinds = Object.fromEntries(KINDS.map((kind) => [kind, numbersFor(grouped[kind])])) as Record<
+    RunKind,
+    KindNumbers
+  >;
+  return {
+    ...kinds,
+    unstarted: {
+      part: wholeMedian(grouped.subtask),
+      task: wholeMedian([...grouped.plain, ...grouped.epic]),
+    },
+  };
 }

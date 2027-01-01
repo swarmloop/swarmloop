@@ -13,6 +13,7 @@ import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { stateColumns } from '../history/run-state';
 import { RunEntity } from '../history/runs/run.entity';
 import { RunRepository } from '../history/runs/run.repository';
+import type { PlaceHolder } from '../history/runs/run-state-sql';
 import type { EtaHistoryRepository, FinishedRun } from '../history/stats/eta-history.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { LiveHub } from '../live/live.hub';
@@ -20,8 +21,9 @@ import { measureStatements } from '../testing/query-count.spec-helpers';
 import { StepStatEntity } from '../history/stats/step-stat.entity';
 import { RunWaitEntity } from '../history/waits/run-wait.entity';
 import { EtaSummary } from './eta-summary';
-import type { PlaceKeeper } from './places/place-keeper';
+import { PlaceKeeper } from './places/place-keeper';
 import { RunEtaKeeper } from './run-eta-keeper';
+import type { AppConfig } from '../config/env/env';
 
 const MIN = 60_000;
 const START = Date.UTC(2026, 0, 1);
@@ -60,8 +62,8 @@ const estimate = (db: { clock: { now(): number } }, ms: number): RunEta => ({
   doneAt: new Date(db.clock.now() + ms).toISOString(),
 });
 
-/** `held` is the count of places the place keeper reports; the estimates read it from memory. */
-async function setup(samples: number[] = [10, 20, 30], held = 1) {
+/** `limit` is the place keeper's RUNS_PARALLEL; the runs that hold places are set by `holdPlaces`, and none hold one at first. */
+async function setup(samples: number[] = [10, 20, 30], limit = 4) {
   const db = await repositoryDatabase();
   const source = db.app.get(DataSource);
   const listeners: ((run: SeenRun, figures: FinalFigures | null) => void)[] = [];
@@ -73,6 +75,16 @@ async function setup(samples: number[] = [10, 20, 30], held = 1) {
   } as unknown as FinalFiguresStore;
   const history = { finishedRuns: async () => samples.map((minutes, index) => finished(index + 100, minutes)) };
   const summary = new EtaSummary(history as unknown as EtaHistoryRepository, figures);
+  let holders: PlaceHolder[] = [];
+  const places = new PlaceKeeper(
+    { heldPlaces: async () => holders } as unknown as RunRepository,
+    { env: { RUNS_PARALLEL: limit } } as unknown as AppConfig,
+  );
+  /** Sets the runs that hold a place, as the place keeper reads them at its next hand-out. */
+  const holdPlaces = async (list: PlaceHolder[]) => {
+    holders = list;
+    await places.handOut(new Set(['holders']));
+  };
   const keeper = new RunEtaKeeper(
     figures,
     summary,
@@ -81,7 +93,7 @@ async function setup(samples: number[] = [10, 20, 30], held = 1) {
     db.app.get(VisitRepository),
     db.clock,
     db.app.get(DocumentRepository),
-    { held: () => held, limit: () => 4 } as unknown as PlaceKeeper,
+    places,
   );
   const runs = db.app.get(RunRepository);
   const run = await runs.openWaiting('run-1', '/target');
@@ -166,6 +178,8 @@ async function setup(samples: number[] = [10, 20, 30], held = 1) {
     source,
     run,
     keeper,
+    places,
+    holdPlaces,
     notices,
     move,
     moveRun,
@@ -494,29 +508,41 @@ describe('RunEtaKeeper', () => {
       }
     });
 
-    it("an epic's estimate shares RUNS_PARALLEL among the places held now, at least 1", async () => {
-      // The place keeper's limit is 4 here; two independent tasks carry the same stored estimate.
-      const estimateWith = async (held: number) => {
-        const { db, keeper, run, working, planEpic, startTask, stored } = await setup(undefined, held);
-        try {
-          await planEpic(run, [task('a'), task('b')]);
-          await working();
-          await startTask(run, 'a');
-          await startTask(run, 'b');
-          const kept = await stored();
-          await keeper.onModuleDestroy();
-          return { kept, expected: (ms: number) => estimate(db, ms) };
-        } finally {
-          await db.close();
-        }
-      };
+    it("an epic's estimate is spread over the places its run may use: the limit less the places held outside it", async () => {
+      const { db, keeper, places, run, holdPlaces, working, planEpic, startTask, stored } = await setup(undefined, 5);
+      try {
+        // Four of the epic's parts run and hold a place; one other run holds one too. The limit is 5, so 4 places are usable.
+        const parts = [901, 902, 903, 904].map((id) => ({ id, parentRunId: run.id }));
+        await holdPlaces([...parts, { id: 900, parentRunId: null }]);
+        await planEpic(
+          run,
+          ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((id) => task(id)),
+        );
+        await working();
+        for (const id of ['a', 'b', 'c', 'd']) await startTask(run, id);
+        // Four running parts keep their stored estimate and five waiting ones take the seed of a whole subtask.
+        expect(await stored()).toEqual(estimate(db, (4 * seedLeft + 5 * SEED_RUN_MS) / 4 + next));
+        await places.onModuleDestroy();
+        await keeper.onModuleDestroy();
+      } finally {
+        await db.close();
+      }
+    });
 
-      const alone = await estimateWith(1);
-      expect(alone.kept).toEqual(alone.expected(seedLeft + next));
-      const full = await estimateWith(4);
-      expect(full.kept).toEqual(full.expected(2 * seedLeft + next));
-      const none = await estimateWith(0);
-      expect(none.kept).toEqual(none.expected(seedLeft + next));
+    it("an epic's estimate takes at least one place, when the runs outside it fill the limit", async () => {
+      const { db, keeper, places, run, holdPlaces, working, planEpic, startTask, stored } = await setup(undefined, 5);
+      try {
+        await holdPlaces(Array.from({ length: 5 }, (_, i) => ({ id: 800 + i, parentRunId: null })));
+        await planEpic(run, [task('a'), task('b')]);
+        await working();
+        await startTask(run, 'a');
+        await startTask(run, 'b');
+        expect(await stored()).toEqual(estimate(db, 2 * seedLeft + next));
+        await places.onModuleDestroy();
+        await keeper.onModuleDestroy();
+      } finally {
+        await db.close();
+      }
     });
 
     it("works out only its own epic again when a subtask's estimate changes: a second epic's row and notices stay as they are", async () => {

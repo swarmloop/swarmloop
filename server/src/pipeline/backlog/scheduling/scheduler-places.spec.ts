@@ -78,7 +78,7 @@ describe('BacklogScheduler places', () => {
       await h.tick();
       expect(h.started()).toEqual(['a', 'c']);
       for (const { key } of h.starts) await h.moveRun(key, { status: 'running', currentStep: 'implement' });
-      expect(await h.runs.heldPlaces()).toBe(2);
+      expect((await h.runs.heldPlaces()).length).toBe(2);
       expect(await h.task(id, 'b')).toMatchObject({ runKey: null, note: 'waiting for a' });
     }, 2));
 
@@ -202,7 +202,7 @@ describe('BacklogScheduler places', () => {
         expect(h.started()).toEqual(['b']);
         expect(await h.task(first.id, 'a')).toMatchObject({ runKey: null, note: '' });
         await h.moveRun(h.starts[0].key, { status: 'running', currentStep: 'implement' });
-        expect(await h.runs.heldPlaces()).toBe(1);
+        expect((await h.runs.heldPlaces()).length).toBe(1);
 
         stop();
         await h.setPaused('one', false);

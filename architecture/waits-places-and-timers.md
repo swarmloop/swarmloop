@@ -69,11 +69,12 @@ Rule 10.
   So an epic that is first takes every free place it has ready parts for, and the next task gets what is left.
   Between backlogs the places go in turn, from the turn served last (`handPlaces`), and an epic outside a backlog is a turn of its own.
   A hand-out gives that limit less the places held (`heldPlaces`, one query) less the places kept, and it keeps a place for each entry it serves.
+  That one query returns each run that holds a place with the id of the run it is a part of, so the keeper knows whose each held place is, and the estimates read the same holders from memory.
   A source that takes again keeps the places already kept for it, for the first of its entries, and the hand-out gives only the free places beyond them, so a place kept for a woken pass is the pass's own when it takes and no other turn can take it back.
   A hand-out reads the rows of the epics that stand in the line or hold kept places in one query: it drops those that are gone, stopped, failed or done, and keeps no place for an epic whose pass is not due (its pass runs, or it waits on a person), because a wake would not start its pass.
   Such an epic keeps its entries, and the hand-out that follows the end of its pass gives it a place again.
   A hand-out with an empty line, no kept place and no run change sends no query and writes nothing.
-  The hand-out of a run change reads the count of held places once even when the line is empty, so that the count the estimates read follows the runs that start and end.
+  The hand-out of a run change reads the held places once even when the line is empty, so that the holders the estimates read follow the runs that start and end.
   A kept place counts in that number only while it fits the limit, because a source that started its run and has not released the place yet already shows in the count.
   A hand-out follows the event that freed a place: a run change of its state, its current step or its wait reason (a step ended, a run went to CI, stopped or began to wait, a queued start went back to its planned wait), folded into the one hand-out that is queued, and never a timer.
   It runs as the registered pass `place hand-out`.

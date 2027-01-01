@@ -134,7 +134,7 @@
                   "tasksUsd": 0,
                   "usd": 0
                 },
-                "etaMs": 4800000,
+                "etaMs": 9600000,
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
@@ -354,7 +354,7 @@
                   "tasksUsd": 0,
                   "usd": 0
                 },
-                "etaMs": 4800000,
+                "etaMs": 9600000,
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
@@ -529,7 +529,7 @@
                   "tasksUsd": 0,
                   "usd": 0
                 },
-                "etaMs": 4800000,
+                "etaMs": 9600000,
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
@@ -704,7 +704,7 @@
                   "tasksUsd": 0,
                   "usd": 0
                 },
-                "etaMs": 4800000,
+                "etaMs": 9600000,
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
@@ -879,7 +879,7 @@
                   "tasksUsd": 0,
                   "usd": 0
                 },
-                "etaMs": 4800000,
+                "etaMs": 9600000,
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
@@ -1054,7 +1054,7 @@
                   "tasksUsd": 0,
                   "usd": 0
                 },
-                "etaMs": 4800000,
+                "etaMs": 9600000,
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
@@ -1251,7 +1251,7 @@
                   "tasksUsd": 0,
                   "usd": 0
                 },
-                "etaMs": 4800000,
+                "etaMs": 9600000,
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,

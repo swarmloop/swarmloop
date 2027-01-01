@@ -59,7 +59,7 @@ describe('milestoneCosts', () => {
 describe('milestoneEta', () => {
   const MIN = 60_000;
   const NOW = '2026-01-01T00:00:00.000Z';
-  const table = { ...emptyTable(), subtask: { steps: {}, visits: {}, whole: 10 * MIN } };
+  const table = { ...emptyTable(), unstarted: { part: 10 * MIN, task: 20 * MIN } };
   const task = (slug: string, depends: string[] = [], runKey: string | null = null): MilestoneTask => ({
     slug,
     status: 'running',
@@ -69,10 +69,10 @@ describe('milestoneEta', () => {
   const eta = (tasks: MilestoneTask[], etas: Record<string, RunEta> = {}) =>
     milestoneEta(tasks, new Map(Object.entries(etas)), table, 3, NOW);
 
-  it('gives the longest chain of the open tasks, a task not started taking the whole-run number', () => {
+  it('gives the longest chain of the open tasks, a task not started taking the median of top-level runs', () => {
     const tasks = [task('a', [], 'run-a'), task('b', ['a'])];
 
-    expect(eta(tasks, { 'run-a': etaAfter(5 * MIN, NOW) })?.leftMs).toBe(15 * MIN);
+    expect(eta(tasks, { 'run-a': etaAfter(5 * MIN, NOW) })?.leftMs).toBe(25 * MIN);
   });
 
   it('gives none when no task is open', () => {
@@ -83,7 +83,7 @@ describe('milestoneEta', () => {
     const slow = { 'run-a': TAKES_LONGER };
 
     expect(eta([task('a', [], 'run-a'), task('b', ['a'])], slow)).toEqual(TAKES_LONGER);
-    expect(eta([task('a', [], 'run-a'), task('b'), task('c', ['b'])], slow)?.leftMs).toBe(20 * MIN);
+    expect(eta([task('a', [], 'run-a'), task('b'), task('c', ['b'])], slow)?.leftMs).toBe(40 * MIN);
   });
 
   it('waits for a person when a run does, before it takes longer than usual', () => {

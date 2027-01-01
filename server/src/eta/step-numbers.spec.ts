@@ -4,8 +4,9 @@ import { stepNumbers } from './step-numbers';
 describe('stepNumbers', () => {
   it('gives an empty table for no history', () => {
     const table = stepNumbers([]);
-    expect(table.plain).toEqual({ steps: {}, visits: {}, whole: null });
-    expect(table.subtask).toEqual({ steps: {}, visits: {}, whole: null });
+    expect(table.plain).toEqual({ steps: {}, visits: {} });
+    expect(table.subtask).toEqual({ steps: {}, visits: {} });
+    expect(table.unstarted).toEqual({ part: null, task: null });
   });
 
   it('uses only the newest 50 runs that entered the step', () => {
@@ -15,7 +16,7 @@ describe('stepNumbers', () => {
     const fresh = Array.from({ length: 50 }, (_, i) => finishedRun(1000 + i));
     const table = stepNumbers([...old, ...fresh]);
     expect(table.plain.steps.implement).toEqual(Array(50).fill(30 * MIN));
-    expect(table.plain.whole).toBe(60 * MIN);
+    expect(table.unstarted.task).toBe(30 * MIN);
   });
 
   it('keeps the samples of a step sorted, the shortest first', () => {
@@ -32,7 +33,7 @@ describe('stepNumbers', () => {
     ];
     const table = stepNumbers([finishedRun(0, { waits })]);
     expect(table.plain.steps.implement).toEqual([20 * MIN]);
-    expect(table.plain.whole).toBe(50 * MIN);
+    expect(table.unstarted.task).toBe(20 * MIN);
   });
 
   it('samples a step entered twice from its first entry', () => {
@@ -73,5 +74,30 @@ describe('stepNumbers', () => {
 
   it('skips runs without an end', () => {
     expect(stepNumbers([finishedRun(0, { lastFinishedAt: null })]).plain.steps).toEqual({});
+  });
+
+  it('measures a whole run from its first entry, so a part created hours before it adds only its own time', () => {
+    const part = { ...finishedRun(0, { parentRunId: 'p', mergedAt: at(0) }), createdAt: at(-300) };
+    expect(stepNumbers([part]).unstarted.part).toBe(30 * MIN);
+  });
+
+  it('keeps the whole medians of parts apart and takes one for plain and epic runs together', () => {
+    const plain = finishedRun(0, { entries: [{ step: 'implement', startedAt: at(-40), finishedAt: at(0) }] });
+    const epic = finishedRun(-10, {
+      epicAt: at(-100),
+      entries: [{ step: 'implement-improve', startedAt: at(-30), finishedAt: at(-10) }],
+    });
+    const part = finishedRun(0, {
+      parentRunId: 'p',
+      mergedAt: at(0),
+      entries: [{ step: 'implement', startedAt: at(-5), finishedAt: at(0) }],
+    });
+    expect(stepNumbers([plain, epic, part]).unstarted).toEqual({ part: 5 * MIN, task: 30 * MIN });
+  });
+
+  it('leaves a run with no entry out of the whole medians', () => {
+    const empty = finishedRun(0, { entries: [] });
+    const entered = finishedRun(0, { entries: [{ step: 'implement', startedAt: at(-20), finishedAt: at(0) }] });
+    expect(stepNumbers([empty, entered]).unstarted.task).toBe(20 * MIN);
   });
 });
