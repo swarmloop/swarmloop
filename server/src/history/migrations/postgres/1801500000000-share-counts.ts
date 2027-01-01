@@ -2,6 +2,7 @@ import type { EntityManager, MigrationInterface, QueryRunner } from 'typeorm';
 import { rows, write } from '../../database/raw-query';
 import { PLANNER_STEP } from '../../../contract/steps/steps';
 import { quarterOf } from '../../kept-figures/figure-writes';
+import { finishedSql } from '../../stats/finished';
 
 /** How many turns one page of the fill holds. It bounds memory only: the migration's transaction holds the writes. */
 const PAGE = 200;
@@ -23,7 +24,8 @@ async function fillRunRuntimes(manager: EntityManager): Promise<void> {
     manager,
     `UPDATE runs SET runtimes = COALESCE((
        SELECT jsonb_agg(used.runtime ORDER BY used.runtime) FROM (
-         SELECT COALESCE(NULLIF(step.runtime, ''), runs.runtime) AS runtime FROM step_stats step WHERE step.run_id = runs.id
+         SELECT COALESCE(NULLIF(step.runtime, ''), runs.runtime) AS runtime FROM step_stats step
+           WHERE step.run_id = runs.id AND ${finishedSql('step')}
          UNION
          SELECT COALESCE(NULLIF(call.runtime, ''), runs.runtime) FROM agent_exchanges call
            WHERE call.kind = 'ping' AND call.run_key = runs.key

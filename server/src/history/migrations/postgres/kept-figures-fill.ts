@@ -13,6 +13,7 @@ import {
 import { readPage, type Page, type PageRun } from './kept-figures-page';
 import { addPersonMoment, addRunQuarters } from './kept-figures-quarters';
 import { FigureSums } from './kept-figures-sums';
+import { finishedSql } from '../../stats/finished';
 
 /** How many runs, or turns, one page of the fill holds. It bounds memory only: the migration's transaction holds the writes. */
 const PAGE = 200;
@@ -57,7 +58,7 @@ async function storeRunColumns(manager: EntityManager, page: Page, folded: Folde
   }
   await write(
     manager,
-    `UPDATE runs SET shell_edits = COALESCE((SELECT SUM(s.shell_edits) FROM step_stats s WHERE s.run_id = runs.id), 0)
+    `UPDATE runs SET shell_edits = COALESCE((SELECT SUM(s.shell_edits) FROM step_stats s WHERE s.run_id = runs.id AND ${finishedSql('s')}), 0)
      WHERE id IN (:...ids)`,
     { ids: page.runs.map((run) => run.id) },
   );
