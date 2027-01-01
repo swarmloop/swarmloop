@@ -159,11 +159,13 @@ async function openRun(key: string, events: Event[]): Promise<Long> {
   return long;
 }
 
+type Gate = ReturnType<typeof holdEnds>;
+
 /**
  * A reviewer returns and asks, the planner rules the finding out, CI fails, implement runs again and is stopped and
  * resumed while the default branch moves, and the real rebase takes the run on until it waits on the merge.
  */
-async function driveToMerge(long: Long): Promise<void> {
+async function driveToStop(long: Long): Promise<Gate> {
   const { harness, blocks, key } = long;
   const gate = holdEnds(blocks, ROUND_REVIEWERS, harness);
   // The implement that the red CI sends the run back to is held, so the default branch can move while it works.
@@ -187,6 +189,12 @@ async function driveToMerge(long: Long): Promise<void> {
   await harness.settle();
   expect((await long.runs.findRun(key))?.status).toBe('stopped');
   await at(long, 'stopped');
+  return gate;
+}
+
+/** The person resumes the run and the second round is held while the default branch moves, then the rebase is stopped. */
+async function driveThroughRebase(long: Long, gate: Gate): Promise<void> {
+  const { harness, key } = long;
   const resuming = harness.person('resume');
   await gate.untilParked(ROUND_REVIEWERS);
   await at(long, 'second round held');
@@ -203,6 +211,11 @@ async function driveToMerge(long: Long): Promise<void> {
   await harness.settle();
   expect((await long.runs.findRun(key))?.status).toBe('stopped');
   await at(long, 'stopped after the rebase');
+}
+
+/** A second resume takes the run on until it waits on the merge. */
+async function driveFromRebase(long: Long): Promise<void> {
+  const { harness } = long;
   await harness.person('resume');
   await at(long, 'resumed after the rebase');
   for (let pass = 0; pass < 5; pass += 1) {
@@ -222,9 +235,21 @@ describe('stored step statuses against what the run page shows today, through on
     long = await openRun('PROJ-881', events);
   });
 
+  let gate: Gate;
+
   beforeAll(async () => {
     markTestStart();
-    await driveToMerge(long);
+    gate = await driveToStop(long);
+  });
+
+  beforeAll(async () => {
+    markTestStart();
+    await driveThroughRebase(long, gate);
+  });
+
+  beforeAll(async () => {
+    markTestStart();
+    await driveFromRebase(long);
   });
 
   beforeAll(async () => {
@@ -306,10 +331,26 @@ describe('stored step statuses against what the run page shows today, through on
 describe('stored step statuses against what the run page shows today, when a run moves back after a rebase', () => {
   let long: Long;
 
+  let gate: Gate;
+
   beforeAll(async () => {
     markTestStart();
     long = await openRun('PROJ-882', []);
-    await driveToMerge(long);
+  });
+
+  beforeAll(async () => {
+    markTestStart();
+    gate = await driveToStop(long);
+  });
+
+  beforeAll(async () => {
+    markTestStart();
+    await driveThroughRebase(long, gate);
+  });
+
+  beforeAll(async () => {
+    markTestStart();
+    await driveFromRebase(long);
     long.events = [];
   });
 
