@@ -11,6 +11,7 @@ import {
   MoneyTiles,
   ScopeCounts,
   SentBack,
+  StarStrip,
   TimeBlock,
   useOverviewBacklog,
   useScope,
@@ -85,34 +86,38 @@ export default function HomePage(): ReactElement {
   const block = milestone?.block ?? scope?.all ?? null;
   const ready = view !== undefined;
 
+  // The strip sits outside the page's box: that box is a size container, and the strip is fixed to the window.
   return (
-    <Box sx={PAGE_SX}>
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-        {ready ? null : <Placeholders count={4} height={96} testId="overview-placeholder" grid={false} />}
-        {ready && view && scope && block ? (
-          <>
-            <Box className="overview-heading">
-              <MilestoneHeading scope={scope} pick={milestone} onSelect={setMilestone} />
-              {scope.backlog === null ? null : (
-                <BacklogProgress backlog={scope.backlog} pick={milestone} block={block} />
-              )}
-              <Box sx={{ gridColumn: '1 / -1' }}>
-                <ScopeCounts tasks={block.tasks} />
+    <>
+      <StarStrip scope={scope} />
+      <Box sx={PAGE_SX}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+          {ready ? null : <Placeholders count={4} height={96} testId="overview-placeholder" grid={false} />}
+          {ready && view && scope && block ? (
+            <>
+              <Box className="overview-heading">
+                <MilestoneHeading scope={scope} pick={milestone} onSelect={setMilestone} />
+                {scope.backlog === null ? null : (
+                  <BacklogProgress backlog={scope.backlog} pick={milestone} block={block} />
+                )}
+                <Box sx={{ gridColumn: '1 / -1' }}>
+                  <ScopeCounts tasks={block.tasks} />
+                </Box>
               </Box>
-            </Box>
-            <TimeBlock time={block.time} />
-            <MoneyTiles money={block.money} />
-            <SentBack sentBack={block.sentBack} />
-            <WorkingNow
-              runs={scope.working.runs.map((run) => ({ ...run, backlog: scope.backlog ?? undefined }))}
-              backlog={scope.backlog}
-              count={scope.working.count}
-            />
-          </>
-        ) : null}
-        {loaded && all === 0 ? <EmptyState /> : null}
-        {ready ? <Links backlog={scope?.backlog ?? null} /> : null}
+              <TimeBlock time={block.time} />
+              <MoneyTiles money={block.money} />
+              <SentBack sentBack={block.sentBack} />
+              <WorkingNow
+                runs={scope.working.runs.map((run) => ({ ...run, backlog: scope.backlog ?? undefined }))}
+                backlog={scope.backlog}
+                count={scope.working.count}
+              />
+            </>
+          ) : null}
+          {loaded && all === 0 ? <EmptyState /> : null}
+          {ready ? <Links backlog={scope?.backlog ?? null} /> : null}
+        </Box>
       </Box>
-    </Box>
+    </>
   );
 }

@@ -10,6 +10,7 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import type { RunSummary } from '@contract/api';
 import { MilestonePanel } from '../features/backlogs';
+import { TOP_STRIP_OFFSET } from '../lib/appearance/top-strip';
 import { usePhone } from '../lib/appearance/use-phone';
 import { ReadinessProvider, ReadinessStatus, useReadiness } from '../features/readiness';
 import { PlannerPanel } from '../features/planner';
@@ -142,6 +143,8 @@ function DashboardFrame({
           paper: {
             sx: {
               width: DrawerWidth,
+              top: TOP_STRIP_OFFSET,
+              height: `calc(100% - ${TOP_STRIP_OFFSET})`,
               boxSizing: 'border-box',
               bgcolor: 'surface.panel',
               borderRight: 1,
@@ -200,6 +203,7 @@ function DashboardFrame({
         component="main"
         sx={{
           ml: phone ? 0 : `${DrawerWidth}px`,
+          pt: TOP_STRIP_OFFSET,
           minHeight,
           minWidth: 0,
         }}
