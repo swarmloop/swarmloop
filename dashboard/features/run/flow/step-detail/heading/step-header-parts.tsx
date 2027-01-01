@@ -150,7 +150,15 @@ export function VisitSelector({
 }): ReactElement {
   const { go } = useViewUrl();
   return (
-    <Box sx={{ flex: '1 1 auto', minWidth: 0, display: 'flex', justifyContent: 'flex-end' }}>
+    <Box
+      sx={{
+        flex: '1 1 auto',
+        // Below md the selector takes a row of its own, below the step name, so no attempt is squeezed away.
+        minWidth: { xs: '100%', md: 0 },
+        display: 'flex',
+        justifyContent: { xs: 'flex-start', md: 'flex-end' },
+      }}
+    >
       <AttemptSelector
         items={view.visits.map((item, index) => {
           const status = shownStatus(item.status, index === view.visits.length - 1, runStatus, item.killReason);

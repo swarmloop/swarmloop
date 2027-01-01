@@ -11,6 +11,7 @@ import { isPlannedRun } from '../backlog/task-rows';
 import { rows as readRows } from '../database/raw-query';
 import { likeAnyCase } from '../database/sql-dialect';
 import { transaction } from '../database/transaction';
+import { followRun } from '../step-status';
 import type { StoredAgents } from '../../contract/api';
 import { storedState, ownerColumns } from '../run-state';
 import { LEGACY_MACHINE } from '../../contract/people/people';
@@ -93,6 +94,7 @@ export class CommandRepository {
       const created = !run;
       if (!run) {
         run = await runTable.save(waitingRun(this.runs, input.key, input.create));
+        await followRun(manager, null, run);
       }
       const now = this.clock.iso();
       if (input.type === 'stop' || input.type === 'remove') await this.supersede(run.id, commandTable, now);

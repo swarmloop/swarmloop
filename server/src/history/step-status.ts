@@ -29,7 +29,6 @@ import {
 } from './step-moves';
 
 export type { StatusFacts };
-export { visitWord };
 
 /** The newest row of a step: its word, and whether it is still open (its visit has not finished). */
 export interface LatestRow {
@@ -220,7 +219,7 @@ export async function setAgain(manager: EntityManager, runId: number, steps: rea
 export async function removeOpen(manager: EntityManager, runId: number, steps?: readonly string[]): Promise<string[]> {
   const only = steps ? 'AND step = ANY($2::text[])' : '';
   // A DELETE answers with its rows and their count, as the driver gives an UPDATE or a DELETE.
-  const [rows] = await manager.query<[{ step: string }[], number]>(
+  const [rows] = await manager.query<[{ id: number; step: string }[], number]>(
     `DELETE FROM step_stats WHERE run_id = $1 AND finished_at IS NULL ${only} RETURNING step`,
     steps ? [runId, steps] : [runId],
   );
@@ -229,19 +228,23 @@ export async function removeOpen(manager: EntityManager, runId: number, steps?: 
 
 /**
  * Sets the newest finished visit of each listed reviewer step of a run to done, once the planner rules its finding out:
- * the only write to a finished row. One statement by the run index. Returns the steps whose visit changed. The newest
+ * the only write to a finished row. One statement by the run index. Returns the rows that changed, each with its step and id. The newest
  * visit is read here, since a visit of this round is not in any stats read before the round.
  */
-async function ruleOutReviewers(manager: EntityManager, runId: number, steps: readonly string[]): Promise<string[]> {
+async function ruleOutReviewers(
+  manager: EntityManager,
+  runId: number,
+  steps: readonly string[],
+): Promise<{ id: number; step: string }[]> {
   if (steps.length === 0) return [];
-  const [rows] = await manager.query<[{ step: string }[], number]>(
+  const [rows] = await manager.query<[{ id: number; step: string }[], number]>(
     `UPDATE step_stats SET status = 'done' WHERE id IN (
        SELECT DISTINCT ON (step) id FROM step_stats
        WHERE run_id = $1 AND step = ANY($2::text[]) AND finished_at IS NOT NULL ORDER BY step, id DESC
-     ) AND status <> 'done' RETURNING step`,
+     ) AND status <> 'done' RETURNING id, step`,
     [runId, steps],
   );
-  return rows.map(({ step }) => step);
+  return rows;
 }
 
 /** The newest finished visit of each step and the unfinished rows of a run, in one read by the run index. */
@@ -452,11 +455,16 @@ export class StepStatuses {
     tellStatuses(this.live, run.key, changed);
   }
 
-  /** The planner ruled these reviewers' findings out: their newest visits read done. */
+  /** The planner ruled these reviewers' findings out: their newest visits read done, and a page that holds a visit reads it again. */
   async ruledOut(run: Pick<RunEntity, 'id' | 'key'>, steps: readonly string[]): Promise<void> {
     if (steps.length === 0) return;
     const changed = await this.data.transaction((manager) => ruleOutReviewers(manager, run.id, steps));
-    tellStatuses(this.live, run.key, changed);
+    tellStatuses(
+      this.live,
+      run.key,
+      changed.map(({ step }) => step),
+    );
+    for (const { id, step } of changed) this.live?.changed({ kind: 'visit', key: run.key, step, id });
   }
 
   private async setReviewRow(run: Pick<RunEntity, 'id' | 'key'>, step: string, status: string): Promise<void> {

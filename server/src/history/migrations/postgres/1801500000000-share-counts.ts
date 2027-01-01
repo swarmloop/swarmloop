@@ -23,8 +23,7 @@ async function fillRunRuntimes(manager: EntityManager): Promise<void> {
     manager,
     `UPDATE runs SET runtimes = COALESCE((
        SELECT jsonb_agg(used.runtime ORDER BY used.runtime) FROM (
-         SELECT COALESCE(NULLIF(step.runtime, ''), runs.runtime) AS runtime FROM step_stats step
-           WHERE step.run_id = runs.id AND step.finished_at IS NOT NULL
+         SELECT COALESCE(NULLIF(step.runtime, ''), runs.runtime) AS runtime FROM step_stats step WHERE step.run_id = runs.id
          UNION
          SELECT COALESCE(NULLIF(call.runtime, ''), runs.runtime) FROM agent_exchanges call
            WHERE call.kind = 'ping' AND call.run_key = runs.key

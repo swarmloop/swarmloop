@@ -9,13 +9,30 @@ async function storedRun(data: DataSource, key: string, status: string, currentS
   return data.getRepository(RunEntity).save(run(key, { status, currentStep }) as RunEntity);
 }
 
+/** What a drive registry does: it holds the key, then the repository writes the row, and the reverse on let-go. */
+function drivesOf(runs: RunRepository): Pick<RunRepository, 'hold' | 'letGo' | 'markAgain'> {
+  const keys = new Set<string>();
+  runs.drivenBy(() => [...keys]);
+  return {
+    markAgain: (run, steps) => runs.markAgain(run, steps),
+    hold: async (key) => {
+      keys.add(key);
+      await runs.hold(key);
+    },
+    letGo: async (key) => {
+      await runs.letGo(key);
+      keys.delete(key);
+    },
+  };
+}
+
 describe('step status writer of a run the server holds', () => {
   it.each(['waiting', 'stopped', 'failed'])(
     'reads running from the take of a run stored %s, and the stored status after the let-go',
     async (status) => {
       const { db, data } = await database();
       try {
-        const runs = db.app.get(RunRepository);
+        const runs = drivesOf(db.app.get(RunRepository));
         const saved = await storedRun(data, `held-${status}`, status);
 
         await runs.hold(saved.key);
@@ -33,7 +50,7 @@ describe('step status writer of a run the server holds', () => {
   it('writes nothing for a done run, for code review or for a reviewer', async () => {
     const { db, data } = await database();
     try {
-      const runs = db.app.get(RunRepository);
+      const runs = drivesOf(db.app.get(RunRepository));
       const review = await storedRun(data, 'held-review', 'waiting', 'code-review');
       const done = await storedRun(data, 'held-done', 'done', 'done');
       const reviewer = await storedRun(data, 'held-reviewer', 'waiting', 'implement');
@@ -54,7 +71,7 @@ describe('step status writer of a run the server holds', () => {
   it('keeps the current step running through a write that sets it waiting, a visit that waited and a rebase mark', async () => {
     const { db, data } = await database();
     try {
-      const runs = db.app.get(RunRepository);
+      const runs = drivesOf(db.app.get(RunRepository));
       const saved = await storedRun(data, 'held-writes', 'waiting');
       await storeFinishedVisit(data.getRepository(StepStatEntity), visitRow(saved.id, 'checks', 'done'));
       await runs.hold(saved.key);
@@ -87,7 +104,7 @@ describe('step status writer of a run the server holds', () => {
   it('gives the new step running and leaves no live row on the old one when a held run moves', async () => {
     const { db, data } = await database();
     try {
-      const runs = db.app.get(RunRepository);
+      const runs = drivesOf(db.app.get(RunRepository));
       const saved = await storedRun(data, 'held-moves', 'waiting', 'implement');
       await runs.hold(saved.key);
       const move = async (from: string, to: string): Promise<void> => {
@@ -117,7 +134,7 @@ describe('step status writer of a run the server holds', () => {
   it('sets a running row of a run that is not running to its status after a restart, for no held run', async () => {
     const { db, data } = await database();
     try {
-      const runs = db.app.get(RunRepository);
+      const runs = drivesOf(db.app.get(RunRepository));
       const stopped = await storedRun(data, 'stale-stopped', 'stopped');
       const held = await storedRun(data, 'stale-held', 'waiting');
       await runs.hold(held.key);

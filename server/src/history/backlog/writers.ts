@@ -8,6 +8,7 @@ import { conditionalUpdate } from '../runs/conditional-write';
 import { dependencyLinks } from '../runs/dependencies/dependency-links';
 import { insertedOnce } from '../database/transaction';
 import { writeRunState } from '../run-state';
+import { followRun } from '../step-status';
 import { BacklogEntity, BacklogEventEntity, MilestoneEntity, RequirementEntity } from './backlog.entities';
 import { moveSettledCount } from '../kept-figures/units/settled-counts';
 import { rows } from '../database/raw-query';
@@ -208,6 +209,7 @@ async function saveTaskRun(
     });
     writeRunState(run, { status: 'waiting', currentStep: 'requirements', reason: plannedReason(record.note), at });
     run = await manager.save(RunEntity, run);
+    await followRun(manager, null, run);
     await moveSettledCount(manager, null, run);
     await touchBacklog(manager, run.backlogId, run.updatedAt);
     await manager.insert(FlowEntity, {

@@ -18,9 +18,9 @@ import {
   StepStatuses,
   storeFinishedVisit,
   tellStatuses,
-  visitWord,
   type StatusFacts,
 } from './step-status';
+import { visitWord } from './step-moves';
 import { database, openOf, rowsOf, run, visitRow } from './step-status.spec-helpers';
 
 describe('step status writer', () => {
@@ -342,9 +342,19 @@ describe('step status writer', () => {
         expect(await removeOpen(manager, saved.id, ['plan'])).toEqual(['plan']);
         expect(await removeOpen(manager, saved.id)).toEqual(['research']);
       });
-      await new StepStatuses(data).ruledOut(saved, ['code-review-code']);
+      const live = new LiveHub();
+      const changed: LiveChange[] = [];
+      live.onChanged((change) => changed.push(change));
+      await new StepStatuses(data, live).ruledOut(saved, ['code-review-code']);
       const latest = await latestStatuses(data.manager, [saved.id]);
       expect(latest.get(saved.id)?.get('code-review-code')).toBe('done');
+      const visit = (
+        await data.getRepository(StepStatEntity).findOneByOrFail({ runId: saved.id, step: 'code-review-code' })
+      ).id;
+      expect(changed).toEqual([
+        { kind: 'status', key: saved.key, step: 'code-review-code' },
+        { kind: 'visit', key: saved.key, step: 'code-review-code', id: visit },
+      ]);
     } finally {
       await db.close();
     }

@@ -2,7 +2,13 @@ import type { RelaunchView } from '../contract/commands/relaunch';
 import { PHASE_STEPS } from '../contract/steps/steps';
 import type { DocumentEntity, FlowEntity, RunEntity, StepStatEntity } from '../history/entities';
 import type { FlowRepository } from '../history/documents/flow.repository';
-import { finishedAfter, phasesOf, rebaseStepsOf, type RebaseRow } from '../history/documents/rebase-steps';
+import {
+  awaitsRelaunch,
+  finishedAfter,
+  phasesOf,
+  rebaseStepsOf,
+  type RebaseRow,
+} from '../history/documents/rebase-steps';
 import type { VisitRepository } from '../history/visits/visit.repository';
 import { ARTIFACTS } from '../steps/contract/artifacts';
 import { handoffSection } from '../steps/shared/visits/handoff';
@@ -68,15 +74,18 @@ export function relaunchViews(
   );
 }
 
-/** The latest relaunch that is still open. */
-export function openRelaunch(relaunches: readonly RelaunchView[] | undefined): RelaunchView | undefined {
-  return [...(relaunches ?? [])].reverse().find((relaunch) => relaunch.open);
-}
-
-/** The steps the run's open relaunch still has to run on the new head; undefined when no relaunch is open. */
+/** The steps the run's latest relaunch still has to run on the new head, by the one rule; undefined when none is left. */
 function stepsToRun(rows: readonly RebaseRow[], stats: readonly StepRan[]): string[] | undefined {
-  const open = openRelaunch(viewsOf({ parentRunId: null, status: 'waiting' }, rows, stats, []));
-  return open?.steps.filter((step) => !ranSince(step, open.at, stats));
+  const row = rows.at(-1);
+  if (row === undefined) return undefined;
+  const relaunch = rebaseStepsOf(row);
+  const newest = new Map<string, StepRan>();
+  for (const stat of stats) {
+    const seen = newest.get(stat.step);
+    if (seen === undefined || stat.finishedAt > seen.finishedAt) newest.set(stat.step, stat);
+  }
+  const left = relaunch.steps.filter((step) => awaitsRelaunch(step, newest.get(step), relaunch));
+  return left.length > 0 ? left : undefined;
 }
 
 /**

@@ -61,7 +61,13 @@ export function StepHeader({
     <>
       <Box
         {...{ [STEP_HEADING_MARK]: '' }}
-        sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, minWidth: 0 }}
+        sx={{
+          display: 'flex',
+          flexWrap: { xs: 'wrap', md: 'nowrap' },
+          justifyContent: 'space-between',
+          gap: 2,
+          minWidth: 0,
+        }}
       >
         <StepActions
           step={step}

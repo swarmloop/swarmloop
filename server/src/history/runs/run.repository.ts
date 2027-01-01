@@ -11,7 +11,7 @@ import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow, runOf } from './run-read';
 import { claimedColumns, inStatusChange } from '../run-state';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
-import { markHeld, unmarkHeld } from '../held-runs';
+import { heldBy, whileLettingGo } from '../held-runs';
 import {
   followRun,
   keepHeldRunning,
@@ -217,14 +217,18 @@ export class RunRepository extends RunReads {
 
   /** The server takes the run: the row of its current step reads running, in one statement by the run's key. */
   async hold(key: string): Promise<void> {
-    markHeld(this.dataSource, key);
     tellStatuses(this.live, key, await writeHeldRow(this.dataSource.manager, key, true));
   }
 
   /** The server lets the run go: the row of its current step reads the run's stored status again. */
   async letGo(key: string): Promise<void> {
-    unmarkHeld(this.dataSource, key);
-    tellStatuses(this.live, key, await writeHeldRow(this.dataSource.manager, key, false));
+    const changed = await whileLettingGo(this.dataSource, key, () => writeHeldRow(this.dataSource.manager, key, false));
+    tellStatuses(this.live, key, changed);
+  }
+
+  /** Registers the keys of the runs this server drives: each counts as held until its let-go. */
+  drivenBy(source: () => readonly string[]): void {
+    heldBy(this.dataSource, source);
   }
 
   /** At start no run is held: a running row left on a run that is not running reads the run's status. */

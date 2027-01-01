@@ -44,13 +44,14 @@ function resourceSamples(): StepView['visits'][number]['samples'] {
   }));
 }
 
-/** The cores line of the waited fifth attempt: one sample every minute, in percent of a core. */
+/** The samples of the waited fifth attempt: one every minute, cores in percent of a core and memory in bytes, peaking at the 2.1 GB its heading states. */
 function waitedSamples(): StepView['visits'][number]['samples'] {
   const start = Date.UTC(2026, 0, 1, 10, 0);
+  const memory = [1.2, 1.8, 1.4, 2.1, 1.6, 1.7, 1.3, 2.0, 1.5, 1.9, 1.4];
   return [120, 290, 140, 400, 190, 240, 120, 390, 170, 370, 130].map((cpu, index) => ({
     at: new Date(start + index * 60_000).toISOString(),
     cpu,
-    memory: 0,
+    memory: memory[index] * 1024 ** 3,
     source: 'setup',
   }));
 }
