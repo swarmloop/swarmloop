@@ -22,9 +22,9 @@ function report(
 }
 
 describe('budgetOf', () => {
-  it('gives a GET request 8, and the run page and the Overview 15', () => {
+  it('gives a GET request 8, the run page 16, and the Overview 15', () => {
     expect(budgetOf(report('request', 'GET /settings', []))).toBe(8);
-    expect(budgetOf(report('request', 'GET /runs/:key', []))).toBe(15);
+    expect(budgetOf(report('request', 'GET /runs/:key', []))).toBe(16);
     expect(budgetOf(report('request', 'GET /overview', []))).toBe(15);
   });
 

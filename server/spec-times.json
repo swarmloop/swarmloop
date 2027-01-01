@@ -994,7 +994,6 @@
   "src/steps/shared/reports/run-report.spec.ts": 1.186,
   "src/steps/shared/requirement-reads/requirement-additions.spec.ts": 0.032,
   "src/steps/shared/requirement-reads/requirement-coverage.spec.ts": 0.071,
-  "src/steps/shared/review-rounds/open-review-rounds.spec.ts": 0.38,
   "src/steps/shared/screens/approved-looks.spec.ts": 0.812,
   "src/steps/shared/screens/checked-pages.spec.ts": 0.445,
   "src/steps/shared/screens/look-files.spec.ts": 0.104,

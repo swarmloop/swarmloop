@@ -149,7 +149,8 @@ async function layRunChanges(
   let next = kept;
   if (changes.some((change) => ['run', 'status', 'removed'].includes(change.kind))) {
     const run = await requireRun(sources.runs, kept.run.key);
-    next = { ...kept, run, meta: await sources.meta(run, kept.name) };
+    const row = (await sources.statuses.latest(run.id)).get(kept.name);
+    next = { ...kept, run, row, meta: await sources.meta(run, kept.name) };
     moved.running = true;
     moved.all ||= isReviewStep(kept.name);
     moved.report = true;
@@ -196,7 +197,7 @@ async function rebuild(
   );
   const visits = built.map((one) => waited.get(one.visit) ?? one.visit);
   const running = moved.running
-    ? await runningStepVisit(sources.visitDeps, next.run, next.name, next.stats)
+    ? await runningStepVisit(sources.visitDeps, next.run, next.name, next.row, next.stats)
     : next.running;
   return { ...next, visits, running };
 }

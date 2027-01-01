@@ -57,6 +57,9 @@ Its screens:
   A pick goes through the shell's one `openRun`, so it starts the page hold as in the run column; the title stays a link for a new tab;
 - **Run page:** a header with one card of figures (time, cost, left, returns, started), and the flow board by phase (above the board, a line for each return to implement, tagged with the step that sent work back and how many times, with why on hover, and a line for each automatic rebase, which says the target branch moved and the run was rebased and points at the step the run went to: checks or commit after a clean move, implement after a conflict), and one panel for the chosen step with its tabs Status, Output, Planner and Brief & plan, each read on its first open and kept current by its watch;
   under the flow board a small decorative strip shows a robot and a bug acting out the step the run is at, only while the run reads Working, waits for a usage limit or reads Merged, and the `Robot` row of the account menu turns it off, kept in the browser;
+  the board's word of each step, the panel's status, the step's visit list and the report's card read the stored statuses of the run's step rows, one read of them by the run's index, and never launch events, call rows or memory;
+  a row is written by its one writer when the step's status changes, so the board never works a word out of its own;
+  a step's visit list keeps each visit's own word, so a step the run left after a failed or waited visit reads done on the board while its visit keeps failed or waiting;
   an epic has a first tab, Subtasks, which shows the page's own tasks and reads nothing more;
   the page read carries no conversation and, of the brief, only whether the run is planned: the Planner tab reads the conversation and the Brief & plan tab reads the brief, the plan and, for an epic, the decisions;
   there is no history of visits, documents and logs: each part of it is in the step it belongs to;

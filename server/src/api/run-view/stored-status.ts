@@ -8,11 +8,11 @@ import { lastOutcome } from './flow/last-outcome';
 import { isLoopStep } from '../../core/errors/pipeline-result';
 
 /**
- * The reading of the run page from the stored step statuses (ARCHITECTURE.md rule 3). The words of the board, the panel
- * and the bar come from the newest row of each step, from `latestRows` of history/step-status.ts. The visit lists come
- * from the finished visit rows. The reviewers shown and a reviewer's decision come from the round's stored documents,
- * and the live visit from the newest row's open flag and the run's own status and current step. The caller makes the
- * one status query, `latestRows`, for all the run ids it shows.
+ * The reading of the run page from the stored step statuses (ARCHITECTURE.md rule 3). The words of the board and the bar
+ * come from the newest row of each step. The visit lists are built from the finished visit rows in visits/, with the words
+ * of this file. The reviewers shown and a reviewer's decision come from the round's stored documents, and the live visit
+ * from the newest row's open flag and the run's own status and current step. The caller reads the rows once, with
+ * `StepStatuses.latest` of history/step-status.ts.
  */
 
 /** The word of a step with no row: it has not started. */
@@ -21,8 +21,12 @@ const IDLE = 'idle';
 /** The words of a reviewer row that say it is under way: it takes a place in the open round's reviewers. */
 const OPEN_REVIEWER_WORDS: readonly string[] = ['preparing', 'running'];
 
-/** The words a step's row reads while its launched visit is live in the run's current step; a preparing row has no visit yet. */
+/**
+ * The words a step's row reads while its visit is live in the run's current step. The code-review step's visit is under
+ * way from the run's entry into it, while its row reads preparing until its report launches.
+ */
 const LIVE_STEP_WORDS: readonly string[] = ['running', 'waiting'];
+const LIVE_REVIEW_STEP_WORDS: readonly string[] = ['preparing', 'running', 'waiting'];
 
 /** The run's own steps in board order, without the reviewers, which come from the round. */
 const OWN_BOARD_STEPS: readonly string[] = PHASES.filter((phase) => phase.phase !== 'code-review').flatMap(
@@ -38,10 +42,9 @@ interface RunPosition {
   currentStep: string;
 }
 
-/** The reading of one run: its board, each step's visit words, the last outcome of each step reading again, and the bar. */
+/** The reading of one run: its board, the last outcome of each step reading again, and the bar. */
 interface StoredReading {
   board: Map<string, string>;
-  visits: Map<string, string[]>;
   outcomes: Map<string, string>;
   bar: { done: number; running: number; waiting: number; blocked: number };
 }
@@ -71,46 +74,23 @@ function boardWords(words: ReadonlyMap<string, string>, reviewers: readonly stri
   return board;
 }
 
-/**
- * Whether the report card has started: the run runs at code review, or a report or a reviewer decision is stored. The
- * code-review row is the word of the whole step, not proof that a report exists.
- */
-function reportStarted(documents: readonly DocumentEntity[], run: RunPosition): boolean {
-  const atReview = run.status === 'running' && run.currentStep === 'code-review';
-  const decided =
-    documents.some((document) => document.kind === 'review_report') ||
-    storedReviewers([...documents]).some((reviewer) => Boolean(storedReview(reviewer, [...documents])?.decision));
-  return atReview || decided;
-}
-
-/**
- * The report card's word: a report that has not started reads idle, as the run page reads it, unless the run is past code
- * review and the word is failed or returned. Any other word is the stored code-review status.
- */
-function reportWord(word: string | undefined, documents: readonly DocumentEntity[], run: RunPosition): string {
-  const stored = word ?? IDLE;
-  if (reportStarted(documents, run)) return stored;
-  const steps: readonly string[] = STEPS;
-  const past = steps.indexOf(run.currentStep) > steps.indexOf('code-review');
-  return past && (stored === 'failed' || stored === 'returned') ? stored : IDLE;
-}
-
-/** The word of the panel's heading: the board word of its step. */
-export function panelHeading(board: ReadonlyMap<string, string>, step: string): string {
-  return board.get(step) ?? IDLE;
-}
-
 /** The word a finished visit shows: a process that died is interrupted, and any other its stored status. */
-function visitWord(stat: Pick<StepStatEntity, 'status' | 'killReason'>): string {
+export function storedVisitWord(stat: Pick<StepStatEntity, 'status' | 'killReason'>): string {
   return stat.killReason === PROCESS_DIED ? 'interrupted' : stat.status;
+}
+
+/** The words of a row whose visit is live: a reviewer's only when it runs, the code-review step's also while it prepares. */
+function liveWordsOf(name: string): readonly string[] {
+  if (name === 'code-review') return LIVE_REVIEW_STEP_WORDS;
+  return name.startsWith('code-review-') ? ['running'] : LIVE_STEP_WORDS;
 }
 
 /**
  * Whether a step's visit is live: the run runs at that step and the newest row of the step is open and under way. A
  * reviewer's row that waits for its host or its round has no live visit: only a running reviewer has one.
  */
-function visitLive(name: string, row: LatestRow | undefined, run: RunPosition): boolean {
-  const liveWords = name.startsWith('code-review-') ? ['running'] : LIVE_STEP_WORDS;
+export function visitLive(name: string, row: LatestRow | undefined, run: RunPosition): boolean {
+  const liveWords = liveWordsOf(name);
   return (
     run.status === 'running' &&
     pipelineStepOf(name) === run.currentStep &&
@@ -121,43 +101,17 @@ function visitLive(name: string, row: LatestRow | undefined, run: RunPosition): 
 }
 
 /**
- * The words of a reviewer's visit list when the reviewer has no row of its own: each code-review visit that holds its
- * document reads the word of that reviewer's stored decision, or the visit's own status when no decision is stored.
+ * The word of a code-review visit that holds a reviewer's document, for a reviewer with no row of its own: the word of that
+ * reviewer's stored decision, or the visit's own status when no decision is stored.
  */
-function reviewerVisitWords(
-  stats: readonly StepStatEntity[],
-  documents: readonly DocumentEntity[],
+export function reviewerVisitWord(
   reviewer: string,
-): string[] {
-  const holding = stats.filter((stat) => stat.step === 'code-review');
-  return holding
-    .filter((stat) =>
-      documents.some((document) => document.stepStatId === stat.id && document.kind === `review_${reviewer}`),
-    )
-    .map((stat) => {
-      const visitDocuments = documents.filter((document) => document.stepStatId === stat.id);
-      const decision = storedReview(reviewer, visitDocuments)?.decision ?? null;
-      return decisionStatus(decision, stat.status);
-    });
-}
-
-/**
- * The visit list of one step as the panel shows it: its finished rows, then its live visit as running. A reviewer with no
- * row of its own lists the code-review visits that hold its document, and has no live visit of its own.
- */
-function visitsOf(
-  name: string,
-  stats: readonly StepStatEntity[],
+  stat: StepStatEntity,
   documents: readonly DocumentEntity[],
-  row: LatestRow | undefined,
-  run: RunPosition,
-): string[] {
-  const own = stats.filter((stat) => stat.step === name);
-  const words =
-    name.startsWith('code-review-') && own.length === 0
-      ? reviewerVisitWords(stats, documents, name.slice('code-review-'.length))
-      : own.map(visitWord);
-  return visitLive(name, row, run) ? [...words, 'running'] : words;
+): string {
+  const visitDocuments = documents.filter((document) => document.stepStatId === stat.id);
+  const decision = storedReview(reviewer, visitDocuments)?.decision ?? null;
+  return decisionStatus(decision, stat.status);
 }
 
 /**
@@ -172,7 +126,7 @@ function lastOutcomeOf(
 ): string | null {
   const own = stats.filter((stat) => stat.step === name);
   if (word !== 'again' || own.length === 0) return null;
-  const before = visitWord(own[own.length - 1]);
+  const before = storedVisitWord(own[own.length - 1]);
   // A visit that stopped without an outcome (it waited, or its process died) did not start over: the run's recorded
   // send-back sentence when it has one, else it says it waited.
   // Only a loop step, which can send work back, says a sentence; any other waited step says waited.
@@ -209,19 +163,14 @@ export function storedReading(
   latest: ReadonlyMap<string, LatestRow>,
   stats: readonly StepStatEntity[],
   documents: readonly DocumentEntity[],
-  run: RunPosition,
   sentBack: SentBack = () => undefined,
 ): StoredReading {
   const words = wordsOf(latest);
-  const boardOfWords = new Map(words);
-  boardOfWords.set('code-review', reportWord(words.get('code-review'), documents, run));
-  const board = boardWords(boardOfWords, shownReviewerSteps(latest, documents));
-  const visits = new Map<string, string[]>();
+  const board = boardWords(words, shownReviewerSteps(latest, documents));
   const outcomes = new Map<string, string>();
   for (const [name, word] of board) {
-    visits.set(name, visitsOf(name, stats, documents, latest.get(name), run));
     const outcome = lastOutcomeOf(name, word, stats, sentBack);
     if (outcome !== null) outcomes.set(name, outcome);
   }
-  return { board, visits, outcomes, bar: barOf(words) };
+  return { board, outcomes, bar: barOf(words) };
 }

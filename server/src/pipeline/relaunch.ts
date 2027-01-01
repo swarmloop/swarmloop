@@ -2,13 +2,7 @@ import type { RelaunchView } from '../contract/commands/relaunch';
 import { PHASE_STEPS } from '../contract/steps/steps';
 import type { DocumentEntity, FlowEntity, RunEntity, StepStatEntity } from '../history/entities';
 import type { FlowRepository } from '../history/documents/flow.repository';
-import {
-  awaitsRelaunch,
-  finishedAfter,
-  phasesOf,
-  rebaseStepsOf,
-  type RebaseRow,
-} from '../history/documents/rebase-steps';
+import { finishedAfter, phasesOf, rebaseStepsOf, type RebaseRow } from '../history/documents/rebase-steps';
 import type { VisitRepository } from '../history/visits/visit.repository';
 import { ARTIFACTS } from '../steps/contract/artifacts';
 import { handoffSection } from '../steps/shared/visits/handoff';
@@ -22,8 +16,6 @@ type HandoffVersion = Pick<DocumentEntity, 'body' | 'createdAt'>;
 /** True once the step has a visit that finished after `at`. */
 const ranSince = (step: string, at: string, stats: readonly StepRan[]): boolean =>
   stats.some((stat) => stat.step === step && finishedAfter(stat, at));
-
-export { awaitsRelaunch };
 
 /** The reason in words: the subtask's own note from the handoff, else where the run was rebased onto. */
 function reasonOf(isSubtask: boolean, note: string): string {

@@ -161,10 +161,10 @@ describe('readReportFacts', () => {
     const stats = [
       visit(1, 'implement', 'done'),
       visit(2, 'implement-improve', 'done'),
-      visit(3, 'checks', 'waiting'),
+      visit(3, 'checks', 'returned'),
       visit(4, 'implement', 'done'),
       visit(5, 'checks', 'done'),
-      visit(6, 'code-review', 'waiting'),
+      visit(6, 'code-review', 'returned'),
       visit(7, 'implement', 'done'),
       visit(8, 'code-review', 'waiting'),
     ];
@@ -185,7 +185,7 @@ describe('readReportFacts', () => {
   });
 
   it('reports a run that went on after every return as all fixed', async () => {
-    const stats = [visit(1, 'checks', 'waiting'), visit(2, 'implement', 'done'), visit(3, 'checks', 'done')];
+    const stats = [visit(1, 'checks', 'returned'), visit(2, 'implement', 'done'), visit(3, 'checks', 'done')];
     expect((await readReportFacts(depsOf({ stats }), RUN)).returns).toEqual({ count: 1, fixed: true });
   });
 

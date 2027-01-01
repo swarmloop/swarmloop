@@ -291,7 +291,7 @@ describe('the run routes as requests', () => {
   it.each([
     ['a plain run', `/runs/${WAITING_RUN}`, 'GET /runs/:key', 15],
     ['a backlog task', `/runs/${RUNNING_RUN}`, 'GET /runs/:key', 15],
-    ['an epic', `/runs/${EPIC}`, 'GET /runs/:key', 15],
+    ['an epic', `/runs/${EPIC}`, 'GET /runs/:key', 16],
     ['a finished run', `/runs/${DONE_RUN}`, 'GET /runs/:key', 15],
     ['the brief', `/runs/${RUNNING_RUN}/brief`, 'GET /runs/:key/brief', 8],
     ['the conversation', `/runs/${RUNNING_RUN}/conversation`, 'GET /runs/:key/conversation', 8],
@@ -314,7 +314,7 @@ describe('the run routes as requests', () => {
       'GET /runs/:key/steps/:step',
     );
     expect(result.body.visits?.filter((visit) => visit.slowestPrepared)).toHaveLength(3);
-    expect(statements).toBeLessThanOrEqual(8);
+    expect(statements).toBeLessThanOrEqual(9);
     expect(findings).toEqual([]);
   });
 
@@ -323,7 +323,7 @@ describe('the run routes as requests', () => {
     const many = await counted(`/runs/${DONE_RUN}/steps/checks`, 'GET /runs/:key/steps/:step');
     expect(many.result.body.visits?.filter((visit) => visit.slowestPrepared)).toHaveLength(MANY_VISITS);
     expect(many.statements).toBe(three.statements);
-    expect(many.statements).toBeLessThanOrEqual(8);
+    expect(many.statements).toBeLessThanOrEqual(9);
     expect(many.findings).toEqual([]);
   });
 
@@ -333,7 +333,7 @@ describe('the run routes as requests', () => {
       'GET /runs/:key/steps/:step',
     );
     expect(result.body.visits?.map((visit) => visit.attemptId)).toEqual(['reviewing-0', 'reviewing-1', 'reviewing-2']);
-    expect(statements).toBeLessThanOrEqual(8);
+    expect(statements).toBeLessThanOrEqual(9);
     expect(findings).toEqual([]);
   });
 });

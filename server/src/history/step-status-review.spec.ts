@@ -6,7 +6,7 @@ import { database, rowsOf, run, visitRow } from './step-status.spec-helpers';
 import { RunRepository } from './runs/run.repository';
 import { repositoryVisit } from './repository.spec-helpers';
 import { VisitRepository } from './visits/visit.repository';
-import { latestStatuses, setOpenStatus, StepStatuses, storeFinishedVisit } from './step-status';
+import { followRun, latestStatuses, setOpenStatus, StepStatuses, storeFinishedVisit } from './step-status';
 
 describe('step status door of the code review', () => {
   /** The rows of a run's steps that the live side was told of, in the order they changed. */
@@ -34,6 +34,23 @@ describe('step status door of the code review', () => {
         { step: 'code-review-code', status: 'running', finished: false },
         { step: 'code-review', status: 'running', finished: false },
       ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the code-review row preparing when the run enters it, and running only once the report launches', async () => {
+    const { db, data } = await database();
+    try {
+      const saved = await data
+        .getRepository(RunEntity)
+        .save(run('run-enter', { currentStep: 'code-review' }) as RunEntity);
+      await data.transaction((manager) =>
+        followRun(manager, { status: 'running', currentStep: 'implement', activeAttempt: null }, saved),
+      );
+      expect((await latestStatuses(data.manager, [saved.id])).get(saved.id)?.get('code-review')).toBe('preparing');
+      await new StepStatuses(data).launched(saved, 'code-review-report');
+      expect((await latestStatuses(data.manager, [saved.id])).get(saved.id)?.get('code-review')).toBe('running');
     } finally {
       await db.close();
     }

@@ -726,4 +726,23 @@ describe('step status writer', () => {
     expect(visitWord('returned')).toBe('waiting');
     expect(visitWord('done')).toBe('done');
   });
+
+  it('reads the newest row of each step of a run: an open row over an older finished visit, open', async () => {
+    const { db, data } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-latest') as RunEntity);
+      await data.transaction(async (manager) => {
+        await storeFinishedVisit(manager.getRepository(StepStatEntity), visitRow(saved.id, 'implement', 'done'));
+        await setOpenStatus(manager, saved.id, 'implement', 'running');
+        await storeFinishedVisit(manager.getRepository(StepStatEntity), visitRow(saved.id, 'checks', 'failed'));
+      });
+      const latest = await new StepStatuses(data).latest(saved.id);
+      expect([...latest]).toEqual([
+        ['checks', { status: 'failed', open: false }],
+        ['implement', { status: 'running', open: true }],
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
 });

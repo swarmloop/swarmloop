@@ -114,7 +114,6 @@ export async function writeReport(
   const empty: Usage = { tokensIn: 0, tokensOut: 0, usd: 0, samples: [] };
   let startId: string | undefined;
   try {
-    deps.onReportStart?.();
     const { by, level, round: admittedRound } = deps.start;
     const input = { visitOf: 'code-review' as const, prompt: deps.start.prompt, texts: [brief] };
     const result = await deps.door.outside(

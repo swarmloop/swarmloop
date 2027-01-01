@@ -25,7 +25,6 @@ import { lateInput } from '../agent-step';
 import { AgentDoor } from '../shared/agent-start/agent-door';
 import { StarterBriefing } from '../shared/starters/starter-briefing';
 import { RunReport } from '../shared/reports/run-report';
-import { OpenReviewRounds } from '../shared/review-rounds/open-review-rounds';
 import { CheckoutService } from '../shared/git-work/checkout.service';
 import { RepositoryAccess } from '../shared/git-work/repository-access';
 import { MergeMarks } from '../shared/publishing/merge-marks';
@@ -102,7 +101,6 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     private readonly runReport: RunReport,
     private readonly access: RepositoryAccess,
     @Optional() private readonly planChat?: PlanChatStore,
-    @Optional() private readonly openRounds?: OpenReviewRounds,
     @Optional() epicRound?: EpicRound,
     @Optional() private readonly statuses?: StepStatuses,
   ) {
@@ -170,19 +168,14 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
   /** The review ends its own visit, so `work` hands the closed result back through `VisitLeftOpen`. */
   protected async work(input: StepInput<typeof INPUTS>, ctx: StepContext): Promise<StepResult> {
     const env = this.config.env;
-    const { key } = ctx.opened.run;
-    try {
-      if (ctx.options.path) {
-        assertInsideWork(ctx.options.path, workRoots(this.config));
-        ctx.opened.run.targetPath = realpathSync(ctx.options.path);
-      }
-      await this.sandbox.assertReady(agentFor(env, ctx.opened.run, 'code-review').runtime);
-      const result = input.implementationResult;
-      const notes = result ? renderImplementation(result.implementation) : await ctx.reread(ARTIFACTS.implementation);
-      throw new VisitLeftOpen(await this.review(notes, ctx, env));
-    } finally {
-      this.openRounds?.close(key);
+    if (ctx.options.path) {
+      assertInsideWork(ctx.options.path, workRoots(this.config));
+      ctx.opened.run.targetPath = realpathSync(ctx.options.path);
     }
+    await this.sandbox.assertReady(agentFor(env, ctx.opened.run, 'code-review').runtime);
+    const result = input.implementationResult;
+    const notes = result ? renderImplementation(result.implementation) : await ctx.reread(ARTIFACTS.implementation);
+    throw new VisitLeftOpen(await this.review(notes, ctx, env));
   }
 
   /** What the reviewers of this round read besides the diff: the handoff, plan, impact, mechanisms and, for a split parent, its epic. */
@@ -224,7 +217,6 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       runReport: this.runReport,
       chat: this.planChat,
       briefing: this.briefing,
-      onReportStart: () => this.openRounds?.reportStarted(key),
       statuses: this.statuses,
     };
     const prepared = await ctx.activity('Preparing', () => prepareReview(this.prepareDeps(), notes, ctx));
@@ -234,11 +226,6 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       return answered.closed;
     }
     const { kept, pending, recovered, entries, counted } = answered;
-    this.openRounds?.open(key, {
-      reviewers: pending.map((item) => item.name),
-      reportDue: reportDue(kept, pending),
-      reportStarted: false,
-    });
     const settled = await settleAsked(
       ctx,
       this.documents,

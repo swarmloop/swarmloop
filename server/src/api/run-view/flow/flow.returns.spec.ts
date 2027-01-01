@@ -1,11 +1,9 @@
-import type { RunEntity, StepStatEntity } from '../../../history/entities';
+import type { RunEntity } from '../../../history/entities';
 import type { LoopEventEntity } from '../../../history/entities';
 import type { CheckCommandView } from '../../../contract/api';
 import { SERVICES_STOPPED_WORDS } from '../../../contract/reasons/services-stopped';
 import { REBASE_COUNTER } from '../../../history/visits/loop-detail';
 import { returns } from './flow';
-import { stepStatus } from '../status';
-import type { RunRow } from '../../../history/runs/reads/listed-runs';
 
 describe('return lines', () => {
   it('lists returns from checks, code-review and pipeline in board order', () => {
@@ -131,15 +129,5 @@ describe('automatic rebase lines', () => {
     expect(edges).toMatchObject([
       { counter: 'rebase', from: 'pipeline', to: 'pipeline', words: 'The target branch moved and the run was rebased' },
     ]);
-  });
-});
-
-describe('status of a step whose visit waited or sent work back', () => {
-  const run = { status: 'running', currentStep: 'implement', activeAttempt: null } as RunRow;
-  const visit = (status: string) => ({ id: 1, step: 'checks', attempt: 1, status, killReason: null }) as StepStatEntity;
-
-  it('reads a loop step as returned, whether its visit waited or sent work back', () => {
-    expect(stepStatus('checks', run, visit('returned'))).toBe('returned');
-    expect(stepStatus('checks', run, visit('waiting'))).toBe('returned');
   });
 });

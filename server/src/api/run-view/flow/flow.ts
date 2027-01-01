@@ -1,7 +1,6 @@
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import type { CheckCommandView, FlowView } from '../../../contract/api';
-import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { SERVICES_STOPPED_WORDS } from '../../../contract/reasons/services-stopped';
 import { rebaseWords, returnWords } from './return-words';
 import {
@@ -12,18 +11,14 @@ import {
   pipelineStepOf,
   requireReviewer,
 } from '../../../contract/steps/steps';
-import { storedReviewers } from '../../../agent-result/stored-review';
 import { readLoopDetail, REBASE_COUNTER } from '../../../history/visits/loop-detail';
 import type { LoopEventEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { newestFrom } from '../../../contract/reasons/newest-return';
 import { shortLine } from '../../../contract/reasons/short-text';
-import { chipStatus, chipAttempts, reportChip, reviewPreparing, reviewerRound, type LaunchCounts } from './chips';
-import type { FlowReads } from './review-launch';
-import { knownAttempts } from '../../../history/visits/visit.repository';
-import type { OpenReviewRound } from '../../../steps/shared/review-rounds/open-review-rounds';
-import { awaitsRelaunch } from '../../../pipeline/relaunch';
-import { lastOutcome } from './last-outcome';
+import { chipAttempts, reportCard, type LaunchCounts } from './chips';
+import type { LatestRow } from '../../../history/step-status';
+import { storedReading } from '../stored-status';
 export { latest } from '../status';
 import { PHASES } from '../run-view.types';
 
@@ -58,34 +53,10 @@ export function metrics(
 }
 
 /**
- * A reviewer chip, or the report, of a code review the open relaunch runs again reads `again` when it has run before and
- * idle when it has not, until the review starts.
- */
-function reviewChip(
-  status: string,
-  parentStat: StepStatEntity | undefined,
-  relaunch: RelaunchView | undefined,
-): string {
-  const started = status === 'running' || status === 'preparing';
-  if (started || !awaitsRelaunch('code-review', parentStat, relaunch)) return status;
-  return status === 'idle' ? 'idle' : 'again';
-}
-
-function reportOf(
-  chip: Awaited<ReturnType<typeof reportChip>>,
-  latestStats: Map<string, StepStatEntity>,
-  relaunch: RelaunchView | undefined,
-  sentBack: () => string | undefined,
-): Awaited<ReturnType<typeof reportChip>> {
-  const status = reviewChip(chip.status, latestStats.get('code-review'), relaunch);
-  return { ...chip, status, ...lastOutcome(status, chip.status, sentBack) };
-}
-
-/**
  * How a step that went back is said, with where it went: its own note, else its newest line in words. The card of the
  * run page and the stored reading both say it through this one function.
  */
-export function sentBackSentence(
+function sentBackSentence(
   run: RunRow,
   stats: StepStatEntity[],
   documents: DocumentEntity[],
@@ -105,15 +76,18 @@ export function sentBackSentence(
   };
 }
 
+/**
+ * The phases of the flow with the words of the stored reading (stored-status.ts storedReading): each step's word and its
+ * last outcome, and its attempts, notes and return note from the stored rows and documents. The code-review phase shows
+ * the reviewers the reading shows, then the report.
+ */
 export async function phases(
   run: RunRow,
   stats: StepStatEntity[],
   documents: DocumentEntity[],
-  reads: FlowReads,
+  latest: ReadonlyMap<string, LatestRow>,
   loops: LoopEventEntity[] = [],
-  open?: OpenReviewRound,
   rows: CheckCommandView[] = [],
-  relaunch?: RelaunchView,
   serverSteps: ReadonlySet<string> = new Set(),
   launches?: LaunchCounts,
 ): Promise<FlowView['phases']> {
@@ -121,53 +95,45 @@ export async function phases(
   for (const stat of stats) {
     latestStats.set(stat.step, stat);
   }
-  const preparing = await reviewPreparing(reads, run);
-  const sentBackOf = sentBackSentence(run, stats, documents, loops, rows);
-  const sentBack = (name: string) => (): string | undefined => sentBackOf(name);
-  // A run shows the reviewers it was reviewed by: the retired five for an old run, the three for any other and for
-  // an old run whose new round is open.
-  const reviewers = storedReviewers(documents, open?.reviewers).map((reviewer) => `code-review-${reviewer}`);
-  const launched = await reads.events.launchedSteps(run.id, reviewers, knownAttempts(run.activeAttempt, stats));
+  const reading = storedReading(latest, stats, documents, sentBackSentence(run, stats, documents, loops, rows));
+  const reviewers = [...reading.board.keys()].filter(isReviewStep);
+  const steps = (names: readonly string[]) =>
+    Promise.all(
+      names.map(async (name) => {
+        const parent = pipelineStepOf(name);
+        const status = reading.board.get(name) ?? 'idle';
+        const outcome = reading.outcomes.get(name);
+        return {
+          name,
+          status,
+          current: isReviewStep(name) ? status === 'running' || status === 'preparing' : parent === run.currentStep,
+          attempts: await chipAttempts(name, run, stats, documents, latest.get(name), serverSteps, launches),
+          ...(status === 'skipped' && name === 'implement-improve' ? { note: IMPROVE_SKIPPED_NOTE } : {}),
+          ...(status === 'returned' ? returnNote(name, latestStats.get(parent), documents, loops, rows) : {}),
+          ...(outcome === undefined ? {} : { lastOutcome: outcome }),
+        };
+      }),
+    );
   return Promise.all(
     PHASES.map(async (phase) => {
-      const names = phase.phase === 'code-review' ? reviewers : phase.steps;
-      const steps = await Promise.all(
-        names.map(async (name) => {
-          const parent = pipelineStepOf(name);
-          const own = isReviewStep(name) ? latestStats.get(name) : undefined;
-          const stat = own ?? latestStats.get(parent);
-          const round = isReviewStep(name)
-            ? await reviewerRound(name, run, stats, documents, reads, preparing, open)
-            : null;
-          const seen = isReviewStep(name) && !own && !round ? { started: launched.has(name) } : undefined;
-          const chip = chipStatus(name, run, stat, documents, round, seen, relaunch);
-          const status = isReviewStep(name) ? reviewChip(chip, latestStats.get(parent), relaunch) : chip;
-          const before = status === 'again' ? chipStatus(name, run, stat, documents, round, seen) : status;
-          return {
-            name,
-            status,
-            current: isReviewStep(name) ? status === 'running' || status === 'preparing' : parent === run.currentStep,
-            attempts: await chipAttempts(name, run, stats, documents, round, serverSteps, launches),
-            ...(status === 'skipped' && name === 'implement-improve' ? { note: IMPROVE_SKIPPED_NOTE } : {}),
-            ...(status === 'returned' ? returnNote(name, latestStats.get(parent), documents, loops, rows) : {}),
-            ...lastOutcome(status, before, sentBack(name)),
-          };
-        }),
-      );
       if (phase.phase !== 'code-review') {
-        return { phase: phase.phase, steps };
+        return { phase: phase.phase, steps: await steps(phase.steps) };
       }
-      const working = steps.filter((step) => step.current).map((step) => requireReviewer(step.name));
+      const reviewerSteps = await steps(reviewers);
+      const working = reviewerSteps.filter((step) => step.current).map((step) => requireReviewer(step.name));
+      const card = reportCard(
+        reading.board.get('code-review') ?? 'idle',
+        stats,
+        documents,
+        latest.get('code-review'),
+        working,
+      );
+      const outcome = reading.outcomes.get('code-review');
       return {
         phase: phase.phase,
         steps: [
-          ...steps,
-          reportOf(
-            await reportChip(run, stats, documents, reads, preparing, open, working),
-            latestStats,
-            relaunch,
-            sentBack('code-review'),
-          ),
+          ...reviewerSteps,
+          { name: 'code-review', ...card, ...(outcome === undefined ? {} : { lastOutcome: outcome }) },
         ],
       };
     }),

@@ -17,6 +17,7 @@ import { EventRepository } from '../history/documents/event.repository';
 import { StepEventLog } from '../history/documents/step-event.log';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
+import { setOpenStatus } from '../history/step-status';
 import type { VisitDraft } from '../history/visits/visit';
 import { VisitRepository } from '../history/visits/visit.repository';
 import {
@@ -223,6 +224,7 @@ export async function addRecordedHistory(app: TestApp): Promise<Record<string, n
     [SUBTASK, 'implement', 'done', report('implement_report', 'Subtask a is done.')],
   ];
   const callsOf: Record<string, number[]> = {};
+  const working: [number, string][] = [];
   for (const [key, step, status, documents] of seeds) {
     const run = (await runs.findRun(key))!;
     const first = await call(app, key, step, 'first launch', 0.3);
@@ -230,7 +232,13 @@ export async function addRecordedHistory(app: TestApp): Promise<Record<string, n
     callsOf[key] = [first, second];
     await visits.finishVisit(run, visit(step, status, [first, second], documents));
     await stepEvents(app, key, step);
+    if (run.status === 'running') working.push([run.id, step]);
   }
+  // A run that still works at its step holds the open row the writer gives it there, beside the visit it finished before.
+  // The rows come last, so the ids of the seeded visits stay as recorded.
+  await app.app.get(DataSource).transaction(async (manager) => {
+    for (const [runId, step] of working) await setOpenStatus(manager, runId, step, 'running');
+  });
   return callsOf;
 }
 

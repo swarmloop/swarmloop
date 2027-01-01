@@ -29,7 +29,7 @@ export function rebaseStepsOf(row: RebaseRow): { steps: string[]; at: string } {
 export const finishedAfter = (stat: Pick<StepStatEntity, 'finishedAt'>, at: string): boolean => stat.finishedAt > at;
 
 /** True for a step of the open relaunch that has not run since, given its latest visit. */
-export function awaitsRelaunch(
+function awaitsRelaunch(
   step: string,
   stat: Pick<StepStatEntity, 'finishedAt'> | undefined,
   relaunch: Pick<RelaunchView, 'steps' | 'at'> | undefined,
