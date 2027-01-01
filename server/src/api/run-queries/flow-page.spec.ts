@@ -1,9 +1,13 @@
 import 'reflect-metadata';
-import { mkdtemp, rm } from 'fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { DataSource } from 'typeorm';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { AppConfig } from '../../config/env/env';
 import { flowPartOf } from '../../contract/views/live-parts';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { AttachmentStore } from '../../history/files/attachment-store';
+import { imagesDir } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { save, visit } from '../../testing/runs.spec-helpers';
@@ -31,6 +35,63 @@ describe('the run page files', () => {
       const part = flowPartOf(page, changed);
       expect(part).toMatchObject({ key: 'proj-1', changed: { files: changed.files } });
       expect(Object.keys((part as { changed: object }).changed)).toEqual(['files']);
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves the pictures an ask of the plan chat showed out of its images, and keeps every other file', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-flow-page-asked-'));
+    const app = await seededBoot(root);
+    try {
+      const run = await save(app.get(RunRepository), 'proj-5', 'plan', 'waiting');
+      const folder = imagesDir(app.get(AppConfig), 'proj-5');
+      const names = [
+        'plan/1/drawing-home-1440x900-light.png',
+        'plan/1/drawing-about-1440x900-light.png',
+        'plan/baseline/home-1440x900-light.png',
+        'implement/1/home-1440x900-light.png',
+        'checks/1/home-1440x900-light.png',
+      ];
+      for (const name of names) {
+        await mkdir(join(folder, name, '..'), { recursive: true });
+        await writeFile(join(folder, name), 'x');
+      }
+      const store = app.get(AttachmentStore);
+      await store.claim('proj-5', [(await store.stage('note.png', Buffer.from('x'))).id]);
+      const route = (name: string) => `/files/proj-5/images/${name}`;
+      const ask = (key: string, kind: string, name: string) => ({
+        key,
+        role: 'planner',
+        text: 'Is this right?',
+        at: '2027-01-01T00:00:00.000Z',
+        state: 'pending',
+        kind,
+        from: 'plan',
+        attachments: [{ id: name, name, size: 1, path: route(name) }],
+      });
+      const queries = app.get(RunQueriesService);
+      const meter = meterDatabase(app.get(DataSource));
+      await queries.flow('proj-5');
+      const without = await meter.measure(() => queries.flow('proj-5'));
+      await app.get(DocumentRepository).putDocument(
+        run,
+        'plan_chat',
+        JSON.stringify({
+          entries: [ask('q1', 'question', names[0]), ask('escalate-q2', 'escalation', names[2])],
+          revisions: [],
+        }),
+      );
+      const asked = await meter.measure(() => queries.flow('proj-5'));
+
+      expect(asked.result.files?.images.map(({ path }) => path).sort()).toEqual(
+        [names[1], names[3], names[4]].map(route).concat('/files/proj-5/attachments/note.png').sort(),
+      );
+      expect(asked.result.files?.attachments.map(({ name }) => name)).toEqual(['note.png']);
+      expect(without.result.files?.images).toHaveLength(6);
+      expect((await app.get(RunFiles).view('proj-5')).images).toHaveLength(6);
+      expect(asked.statements).toBe(without.statements);
     } finally {
       await app.close();
       await rm(root, { recursive: true, force: true });

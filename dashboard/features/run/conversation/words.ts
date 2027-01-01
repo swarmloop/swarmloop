@@ -2,6 +2,7 @@ import type { FlowView } from '@contract/api';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
 import { blockedOnPerson, heldByPlanner } from '@contract/states/waits';
 import type { PlanChatEntry } from '@contract/backlog/plan-chat';
+import type { AttachmentRef } from '@contract/documents/attachments';
 import { localTime } from '../../../lib/format/format';
 
 /** Talk between agents, as one sentence for a person: who asked whom what, and what came back. */
@@ -14,12 +15,15 @@ export interface AgentTalk {
   who: string;
   /** Plain words, for example `the planner` or `the parent's planner`. */
   to: string;
-  asked: string;
+  /** What was asked; none for an answer that no question of the chat came before. */
+  asked?: string;
   answered?: string;
   /** True when the planner could not settle it and passed it on to the person. */
   escalated?: boolean;
   /** The key of the plan chat entry that passed the question on to the person; the card of that question stores it. */
   escalation?: string;
+  /** The files the question came with, of its entry or of its escalation. */
+  attachments?: AttachmentRef[];
 }
 
 /** What the feed shows in order: the person's messages, the planner's replies and talk between agents. */
@@ -55,6 +59,9 @@ const oneLine = (text: string): string =>
 
 /** `Implement asked the planner which pagination to keep; the planner answered: cursor, as in the brief.` */
 export function talkSentence(talk: AgentTalk): string {
+  if (talk.asked === undefined) {
+    return `${talk.who} got an answer from ${talk.to}: ${oneLine(talk.answered ?? '')}.`;
+  }
   const asked = `${talk.who} asked ${talk.to}: ${oneLine(talk.asked)}`;
   const passed = talk.escalated ? '; the planner passed it on to you' : '';
   const answer = talk.answered ? `; the answer was: ${oneLine(talk.answered)}` : '';
