@@ -63,6 +63,8 @@ export interface QuestionParts {
   attachments?: AttachmentRef[];
   /** Who approves what the question shows; missing for a question that needs no approval. */
   approval?: 'person' | 'planner';
+  /** The event an ask of pictures is for, so an ask that repeats its words and pictures is a new question; missing for any other question. */
+  ask?: string;
 }
 
 export interface FlowItem {

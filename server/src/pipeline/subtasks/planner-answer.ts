@@ -127,7 +127,7 @@ export class SubtaskPlannerAnswer {
     taskId: string,
     text: string,
     lines: PlannerLine[],
-    shown: Pick<QuestionParts, 'attachments' | 'approval'> = {},
+    shown: Pick<QuestionParts, 'attachments' | 'approval' | 'ask'> = {},
   ): Promise<string | null> {
     const open = openQuestions(
       (await this.documents.latestBody(parent.key, ARTIFACTS.subtaskQuestions.kind)) ?? '',
@@ -327,6 +327,7 @@ export class SubtaskPlannerAnswer {
     plan?: StarterPlan,
     start?: LookStart,
     attachments?: AttachmentRef[],
+    ask?: string,
   ): Promise<StarterAnswerResult | Escalated | null> {
     const turn = { id: `subtask-${task.id}`, at: opened.startedAt, text: questions };
     const state: StarterState | null = plan
@@ -349,7 +350,8 @@ export class SubtaskPlannerAnswer {
               ]
             : decisionErrors(given, false);
         },
-        [questions],
+        // An ask that names its event is another input than the same words asked for another event.
+        [questions, ...(ask ? [ask] : [])],
         start,
         false,
         'answer-part',

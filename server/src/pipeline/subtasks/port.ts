@@ -113,8 +113,8 @@ export class SubtaskPort extends SubtaskOps {
     );
     this.chain = new PlannerChain(
       {
-        askAbout: (opened, task, question, contract, asker, attachments) =>
-          this.askAbout(opened, task, question, contract, asker, attachments),
+        askAbout: (opened, task, question, contract, asker, attachments, ask) =>
+          this.askAbout(opened, task, question, contract, asker, attachments, ask),
         handUp: (parent, taskId, text, lines, shown) => this.asks.handUp(parent, taskId, text, lines, shown),
       },
       planning,
@@ -214,8 +214,9 @@ export class SubtaskPort extends SubtaskOps {
     contract: string,
     asker?: RunEntity,
     attachments?: AttachmentRef[],
+    ask?: string,
   ): Promise<string | Escalated | null> {
-    return this.asks.askAbout(opened, task, questions, contract, asker, attachments);
+    return this.asks.askAbout(opened, task, questions, contract, asker, attachments, ask);
   }
 
   override askUp(run: RunEntity, question: ChainQuestion, startLevel: number): Promise<ChainAsked> {

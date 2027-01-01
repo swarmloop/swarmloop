@@ -9,6 +9,7 @@ import type { ModelStepContext } from '../../agent-step';
 import { approvedLooks, type ApprovedLook } from '../../shared/screens/approved-looks';
 import type { PlanVisit } from '../visit-state';
 import { DRAWINGS_ENVIRONMENT, PART_RUN, looksDepsIn } from './drawings.spec-helpers';
+import { waitingForAnswers } from '../waiting';
 import { drawingOf, drawingRender, pictureApproval } from './visit-pictures';
 
 const PICTURE = '/work/brief/attachments/look.png';
@@ -97,14 +98,41 @@ describe('drawingOf', () => {
 
 describe('pictureApproval', () => {
   const HOME = { page: 'home', html: '<p>home</p>' };
+  const SETTINGS = { page: 'settings', html: '<p>settings</p>' };
   const render = '/files/EPIC-1-a/images/plan/1/drawing-home-1440x900-light.png';
+  const settingsRender = '/files/EPIC-1-a/images/plan/1/drawing-settings-1440x900-light.png';
+  const redrawnPath = '/files/EPIC-1-a/images/plan/2/drawing-home-1440x900-light.png';
+  const redrawnRender = {
+    step: 'plan',
+    round: '2',
+    kind: 'drawing',
+    screen: 'home',
+    width: 1440,
+    height: 900,
+    scheme: 'light',
+    path: redrawnPath,
+  } as const;
 
   /** A visit whose stored plan holds the drawing of `home`, drawn in round 1, and whose chat is `log`. */
-  function asking(options: { approval?: 'person' | 'planner' | 'agent'; log?: PlanChatLog; drawn?: boolean } = {}) {
+  function asking(
+    options: {
+      approval?: 'person' | 'planner' | 'agent';
+      log?: PlanChatLog;
+      drawn?: boolean;
+      askPictures?: string;
+      redrawn?: boolean;
+    } = {},
+  ) {
     const looks = looksDepsIn({}, {});
     const folder = join(imagesDir(looks.config, PART_RUN.key), 'plan', '1');
     mkdirSync(folder, { recursive: true });
     if (options.drawn !== false) writeFileSync(join(folder, 'drawing-home-1440x900-light.png'), 'png');
+    if (options.redrawn) {
+      writeFileSync(join(folder, 'drawing-settings-1440x900-light.png'), 'png');
+      const again = join(imagesDir(looks.config, PART_RUN.key), 'plan', '2');
+      mkdirSync(again, { recursive: true });
+      writeFileSync(join(again, 'drawing-home-1440x900-light.png'), 'png');
+    }
     const questions: ChainQuestion[] = [];
     const subtasks = {
       askUp: async (_run: unknown, question: ChainQuestion): Promise<ChainAsked> => {
@@ -112,16 +140,20 @@ describe('pictureApproval', () => {
         return { asked: 'starter', level: 1, answer: options.approval === 'planner' ? 'OK' : null };
       },
     };
-    const read = jest.fn(async () => ({ stored: [HOME], epicPages: [] as string[] }));
+    const stored = options.redrawn ? [HOME, SETTINGS] : [HOME];
+    const read = jest.fn(async () => ({ stored, epicPages: [] as string[] }));
     const visit = {
       environment: {
         ...DRAWINGS_ENVIRONMENT,
         design: { ...DRAWINGS_ENVIRONMENT.design!, approval: options.approval ?? 'person' },
       },
-      pages: { stored: ['home'], known: ['home'], offered: false, looks: [] },
+      pages: { stored: ['home', 'settings'], known: ['home', 'settings'], offered: false, looks: [] },
       drawingRecord: read,
     } as unknown as PlanVisit;
-    const launch = { result: { drawings: [] }, drawn: () => [] } as unknown as PlanLaunch;
+    const launch = {
+      result: { drawings: [], ...(options.askPictures ? { askPictures: options.askPictures } : {}) },
+      drawn: () => (options.redrawn ? [{ drawing: HOME, images: [redrawnRender] }] : []),
+    } as unknown as PlanLaunch;
     const reads = { questions: '', chat: async () => options.log ?? { entries: [], revisions: [] } } as PlanReads;
     const ctx = { opened: { run: { ...PART_RUN, key: PART_RUN.key }, startedAt: 'at' }, write: jest.fn() };
     const ask = () =>
@@ -164,6 +196,72 @@ describe('pictureApproval', () => {
     const { ask, questions } = asking({ log });
     expect(await ask()).toBeNull();
     expect(questions).toEqual([]);
+  });
+
+  it('asks again with the drawings of the last ask and the explanation, naming the visit', async () => {
+    const shown: PlanChatLog = {
+      entries: [
+        {
+          key: 'up-1',
+          role: 'planner',
+          kind: 'question',
+          from: 'plan',
+          text: 'Approve?',
+          at: 'at',
+          state: 'taken',
+          attachments: [{ id: 'a', name: 'a', size: 1, path: render }],
+        },
+      ],
+      revisions: [],
+    };
+    const { ask, questions } = asking({ log: shown, askPictures: 'Here they are again.' });
+
+    const result = await ask();
+
+    expect(result?.route).toEqual({ to: 'wait', reason: 'questions are open' });
+    expect(questions).toHaveLength(1);
+    expect(questions[0].attachments?.map((file) => file.path)).toEqual([render]);
+    expect(questions[0].text).toMatch(/\n\nHere they are again\.$/);
+    expect(questions[0]).toMatchObject({ approval: 'person', ask: 'at' });
+  });
+
+  it('asks again with only the drawings this visit redrew, not the rest of the last ask', async () => {
+    const shown: PlanChatLog = {
+      entries: [
+        {
+          key: 'up-1',
+          role: 'planner',
+          kind: 'question',
+          from: 'plan',
+          text: 'Approve?',
+          at: 'at',
+          state: 'taken',
+          attachments: [
+            { id: 'a', name: 'a', size: 1, path: render },
+            { id: 'b', name: 'b', size: 1, path: settingsRender },
+          ],
+        },
+      ],
+      revisions: [],
+    };
+    const { ask, questions } = asking({ log: shown, askPictures: 'I made it wider.', redrawn: true });
+
+    await ask();
+
+    expect(questions).toHaveLength(1);
+    expect(questions[0].attachments?.map((file) => file.path)).toEqual([redrawnPath]);
+    expect(questions[0].ask).toBe('at');
+  });
+
+  it('carries no picture and no ask in a question of the plan that is not about pictures', () => {
+    const waiting = waitingForAnswers(
+      { opened: { startedAt: 'at' } } as never,
+      { subtask: false } as PlanVisit,
+      { questions: ['Which page size?'] } as never,
+    );
+    expect(waiting?.route).toEqual({ to: 'wait', reason: 'questions are open' });
+    expect(JSON.stringify(waiting?.outputs)).not.toContain('attachments');
+    expect(JSON.stringify(waiting?.outputs)).not.toContain('"ask"');
   });
 
   it('asks nothing for a drawing with no render', async () => {

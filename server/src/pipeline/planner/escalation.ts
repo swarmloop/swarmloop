@@ -95,6 +95,7 @@ export async function escalateToPerson(
   escalation: PlanChatEntry,
   approval?: 'person' | 'planner',
   earlier?: string | null,
+  event?: string,
 ): Promise<PersonAsk> {
   const ask = {
     question: escalationLine(escalation),
@@ -106,6 +107,7 @@ export async function escalateToPerson(
         entry: escalation.key,
         ...(escalation.attachments ? { attachments: escalation.attachments } : {}),
         ...(approval ? { approval } : {}),
+        ...(event ? { ask: event } : {}),
       },
       earlier ? [{ who: 'planner', text: earlier }] : [],
     ),

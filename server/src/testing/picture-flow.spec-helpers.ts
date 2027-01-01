@@ -79,6 +79,11 @@ export function planOf(...drawings: Drawing[]): ScriptedAnswer {
   };
 }
 
+/** A plan result that asks for the OK of the pictures again, with its explanation for the person. */
+export function asksAgain(explanation: string): ScriptedAnswer {
+  return { block: { summary: ['asked the pictures again'], change: PLAN_CHANGE, askPictures: explanation } };
+}
+
 /** One turn of the backlog planner; a spec pushes its actions once the key of the run is known. */
 export function turnOf(say: string): { block: { say: string; actions: unknown[] } } {
   return { block: { say, actions: [] } };

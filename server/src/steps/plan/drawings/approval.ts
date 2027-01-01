@@ -31,6 +31,8 @@ interface ApprovalAsk {
   imagesRoot: string;
   /** The run's pictures as listed on disk, which hold the page as it is now. */
   images: RunImageView[];
+  /** What the agent says to the person when it asks again, and the event that ask is for: set together. */
+  again?: { explanation: string; ask: string };
 }
 
 /** What a picture is called to a person: `New look` or `Now`, its page and state, the size kind and the scheme. */
@@ -86,9 +88,13 @@ export async function askApproval(ask: ApprovalAsk, drawn: DrawnPicture[]): Prom
     ask.run,
     {
       from: 'plan',
-      text: approvalQuestion(drawn.map(({ drawing }) => drawing)),
+      text: [
+        approvalQuestion(drawn.map(({ drawing }) => drawing)),
+        ...(ask.again ? [ask.again.explanation.trim()] : []),
+      ].join('\n\n'),
       attachments,
       approval: ask.approval,
+      ...(ask.again ? { ask: ask.again.ask } : {}),
     },
     0,
   );

@@ -50,6 +50,7 @@ interface ChainAncestors {
     contract: string,
     asker?: RunEntity,
     attachments?: AttachmentRef[],
+    ask?: string,
   ): Promise<string | Escalated | null>;
   /**
    * Puts a question of a task of `parent` among the questions of `parent` for whoever started the run, with the line of
@@ -60,15 +61,14 @@ interface ChainAncestors {
     taskId: string,
     text: string,
     lines: PlannerLine[],
-    shown: Pick<QuestionParts, 'attachments' | 'approval'>,
+    shown: Pick<QuestionParts, 'attachments' | 'approval' | 'ask'>,
   ): Promise<string | null>;
 }
 
 /** What names an ask: its text and the images it shows, so the same words over a redrawn image are a new ask. */
 function askKey(question: ChainQuestion): string {
-  return [normalizedText(question.text), ...(question.attachments ?? []).map((file) => file.path ?? file.name)].join(
-    '\n',
-  );
+  const shown = imagesOf(question);
+  return shown ? `${normalizedText(question.text)}\n${shown}` : normalizedText(question.text);
 }
 
 /** The key of the entry a question has in the plan chat: the same question is the same entry. */
@@ -245,6 +245,7 @@ export class PlannerChain {
       { chat: this.chat, conversation: this.conversation, clock: this.clock, documents: this.documents },
       run,
       known,
+      question.ask,
     );
     if (outcome.kind === 'escalated' && question.approval === 'planner') {
       // The top planner has the last word on what it approves: its words are the answer, and nobody else is asked.
@@ -279,6 +280,7 @@ export class PlannerChain {
       contract,
       level === 1 ? run : undefined,
       question.attachments,
+      question.ask,
     );
     if (!decision) return { kind: 'none' };
     if (isEscalated(decision)) return { kind: 'escalated', words: decision.escalate };
@@ -319,6 +321,7 @@ export class PlannerChain {
         const given = await this.ancestors.handUp(parent, run.taskId ?? run.key, question.text, lines, {
           ...(question.attachments ? { attachments: question.attachments } : {}),
           ...(question.approval ? { approval: question.approval } : {}),
+          ...(question.ask ? { ask: question.ask } : {}),
         });
         if (given !== null) return given;
       }
@@ -334,7 +337,7 @@ export class PlannerChain {
         ...(question.attachments ? { attachments: question.attachments } : {}),
       };
       await this.chat.appendEntry(run.key, escalation);
-      const put = await escalateToPerson(this.documents, run, escalation, question.approval, earlier);
+      const put = await escalateToPerson(this.documents, run, escalation, question.approval, earlier, question.ask);
       if (put.kind === 'answered') {
         await this.chat.markTaken(run.key, [escalation.key]);
         return put.answer;

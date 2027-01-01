@@ -33,7 +33,7 @@ export interface AnsweredQuestion {
 }
 
 /** Who asked and the plan chat entry the question came from. */
-type QuestionSource = Pick<QuestionParts, 'asker' | 'entry' | 'attachments' | 'approval'>;
+type QuestionSource = Pick<QuestionParts, 'asker' | 'entry' | 'attachments' | 'approval' | 'ask'>;
 
 const NO_ANSWER = 'Implement did not answer this point';
 
@@ -107,9 +107,13 @@ function collapsed(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-/** The routes of the images a question shows, joined: what tells the same words over other images apart. */
-export function imagesOf(parts: Pick<QuestionParts, 'attachments'>): string {
-  return (parts.attachments ?? []).map((file) => file.path ?? file.name).join('\n');
+/**
+ * What tells one ask apart from another of the same words: the routes of the images it shows, joined, and the event it
+ * is for when it names one. A question with no `ask` has exactly the routes.
+ */
+export function imagesOf(parts: Pick<QuestionParts, 'attachments' | 'ask'>): string {
+  const routes = (parts.attachments ?? []).map((file) => file.path ?? file.name);
+  return (parts.ask ? [...routes, parts.ask] : routes).join('\n');
 }
 
 /** The answer already given to this asker's question, matched on the decide text without its whitespace; else null. */

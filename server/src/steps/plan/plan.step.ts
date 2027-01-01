@@ -40,7 +40,7 @@ import type { LooksDeps } from './drawings/approved-image';
 import { readOnce } from '../../core/runtime/concurrency/read-once';
 import type { PlanReads, PlanVisit } from './visit-state';
 import { launchPlan, type PlanLaunchDeps } from './visit-launch';
-import { drawingOf, pictureApproval } from './drawings/visit-pictures';
+import { approverOf, drawingOf, pictureApproval } from './drawings/visit-pictures';
 import { planDone, type PlanDoneDeps } from './done-result';
 import { readDrawingRecord } from './drawings/approved-drawings';
 import type { PlanChatLog } from '../../contract/backlog/plan-chat';
@@ -212,6 +212,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       split: limits.maySplit,
       subtask,
       screens: Boolean(environment),
+      approves: approverOf(environment) !== null,
       pageChanges: pages.offered,
     });
     return {

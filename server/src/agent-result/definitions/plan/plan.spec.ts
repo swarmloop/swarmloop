@@ -83,6 +83,26 @@ describe('plan result', () => {
     expect(readResult(plan, block({ summary: [], contract: ['rule'], tasks: [TASK] })).ok).toBe(true);
   });
 
+  it('reads askPictures in place of a plan, questions and tasks, and only for a project with screens and an approver', () => {
+    const asks = { summary: [], change: CHANGE, askPictures: 'Here they are again.' };
+    const shape = { split: false, subtask: false };
+    const offered = planFor({ ...shape, screens: true, approves: true });
+    expect(readResult(offered, block(asks)).ok).toBe(true);
+    const together = readResult(offered, block({ ...asks, questions: ['which?'] }));
+    expect(together.ok === false && together.errors).toEqual([
+      'result: askPictures is sent in place of plan, questions and tasks',
+    ]);
+    expect(readResult(offered, block({ ...PLAN, askPictures: 'again' })).ok).toBe(false);
+    for (const hidden of [shape, { ...shape, screens: true }, { ...shape, approves: true }]) {
+      expect(resultPrompt(planFor(hidden))).not.toContain('askPictures');
+      expect(readResult(planFor(hidden), block(asks)).ok).toBe(false);
+    }
+    expect(resultPrompt(planFor({ split: true, subtask: true, screens: true, approves: true }))).toContain(
+      'askPictures',
+    );
+    expect(completePlan(PLAN)).not.toHaveProperty('askPictures');
+  });
+
   it('reads a plan and no questions when questions is an empty list', () => {
     expect(readResult(plan, block({ ...PLAN, questions: [] })).ok).toBe(true);
   });

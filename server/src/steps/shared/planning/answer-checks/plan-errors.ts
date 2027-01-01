@@ -39,6 +39,13 @@ export function answerReadOnlyErrors(
   return readOnlyErrors([], [...(answer.addTask ?? []), ...(answer.changeTask ?? [])], readOnly);
 }
 
+/** The line for a filled `askPictures` when nothing can be asked: no drawing was redrawn in the visit and the last ask showed none that can still be approved. */
+export function askPicturesErrors(value: Pick<PlanResult, 'askPictures'>, nothingToAsk: boolean): string[] {
+  return value.askPictures?.trim() && nothingToAsk
+    ? ['askPictures: there is no picture to ask about; draw the pictures that change, or send the plan']
+    : [];
+}
+
 /**
  * The shape and split errors, the mechanism check of the names the run's Mechanisms section lists, the `also` check of its
  * places, and the read-only check of the files the answer names.

@@ -12,7 +12,7 @@ import { requirementsSection } from '../shared/planning/coverage-correction';
 import type { Requirement } from '../../contract/documents/requirement-list';
 import { completePlan, type PlanDrawing, type PlanResult } from '../../agent-result/definitions/plan/plan';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { planErrors } from '../shared/planning/answer-checks/plan-errors';
+import { askPicturesErrors, planErrors } from '../shared/planning/answer-checks/plan-errors';
 import type { ExchangeFacts } from '../shared/starters/exchange-facts';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { looksErrors, type LooksDeps } from './drawings/approved-image';
@@ -20,7 +20,9 @@ import { drawingErrors, drawPictures, latestDrawings, type DrawingRender, type D
 import { seeRenders } from './drawings/see-renders';
 import { checkedPageLines, drawingPromptLines } from './drawings/prompt-lines';
 import { pageErrors } from '../shared/screens/page-write';
-import { drawingRender, type DrawingDeps } from './drawings/visit-pictures';
+import { approvableOf, drawingRender, type DrawingDeps } from './drawings/visit-pictures';
+import { lastAskedDrawings } from './drawings/asked-pictures';
+import { listRunImages } from '../../history/files/run-image-list';
 import { planContinue, planFollowUp } from './plan.prompts';
 import { withAddedRepos } from '../follow-up';
 import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
@@ -109,6 +111,13 @@ export async function launchPlan(
   // The pictures the last accepted check drew, and the latest picture of each page and state across the checks.
   let current: DrawnPicture[] = [];
   let kept: DrawnPicture[] = [];
+  // An ask again needs a picture this visit drew, or one the last ask showed that can still be approved.
+  const nothingToAsk = async (read: PlanResult): Promise<boolean> => {
+    if (kept.length > 0) return false;
+    const images = await listRunImages(deps.config, ctx.opened.run.key);
+    const approvable = await approvableOf(visit, images, read);
+    return lastAskedDrawings(approvable, images, await reads.chat()).length === 0;
+  };
   const check = async (value: unknown): Promise<string[]> => {
     const read = completePlan(value as Partial<PlanResult>);
     const errors = [
@@ -130,7 +139,7 @@ export async function launchPlan(
     if (drew.errors.length > 0) return drew.errors;
     current = drew.drawn;
     kept = latestPictures([...kept, ...drew.drawn]);
-    return [];
+    return askPicturesErrors(read, read.askPictures?.trim() ? await nothingToAsk(read) : false);
   };
   const options = { mounts: visit.mounts, continuePrompt: planContinue(), result: visit.asked, check };
   const first = await ctx.launch({

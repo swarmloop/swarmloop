@@ -1,7 +1,7 @@
 import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import type { RunImageView } from '../../../contract/documents/run-files';
 import type { DrawnPicture } from './draw';
-import { drawingsToAsk } from './asked-pictures';
+import { drawingsToAsk, lastAskedDrawings } from './asked-pictures';
 
 const render = (screen: string, round: string): RunImageView => ({
   step: 'plan',
@@ -54,5 +54,25 @@ describe('drawingsToAsk', () => {
     const redrawn = picture('home', '2');
     expect(drawingsToAsk([], [redrawn], askedLog([before]))).toEqual([redrawn]);
     expect(drawingsToAsk([redrawn], [redrawn], askedLog())).toEqual([redrawn]);
+  });
+});
+
+describe('lastAskedDrawings', () => {
+  it('gives the drawings of the last ask with their newest renders, and none without an ask', () => {
+    const early = picture('home', '1');
+    const last = picture('settings', '1');
+    const redrawn = picture('settings', '2');
+    const approvable = [early, redrawn];
+    const images = [...early.images, ...last.images];
+    expect(lastAskedDrawings(approvable, images, askedLog([early], [last]))).toEqual([redrawn]);
+    expect(lastAskedDrawings(approvable, images, askedLog())).toEqual([]);
+  });
+
+  it('leaves out a drawing that can no longer be approved, and reads a Now screenshot as no drawing', () => {
+    const shown = picture('home', '1');
+    const now: RunImageView = { ...render('home', 'baseline'), kind: 'screenshot' };
+    const log = askedLog([{ drawing: shown.drawing, images: [...shown.images, now] }]);
+    expect(lastAskedDrawings([], [...shown.images, now], log)).toEqual([]);
+    expect(lastAskedDrawings([shown], [...shown.images, now], log)).toEqual([shown]);
   });
 });

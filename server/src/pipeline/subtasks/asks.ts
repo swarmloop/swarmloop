@@ -145,8 +145,18 @@ export class SubtaskAsks {
     contract: string,
     asker?: RunEntity,
     attachments?: AttachmentRef[],
+    ask?: string,
   ): Promise<string | Escalated | null> {
-    const given = await this.planner.askAbout(opened, task, questions, contract, undefined, undefined, attachments);
+    const given = await this.planner.askAbout(
+      opened,
+      task,
+      questions,
+      contract,
+      undefined,
+      undefined,
+      attachments,
+      ask,
+    );
     if (given === null || isEscalated(given)) return given;
     if (asker && given.waitFor?.length) await this.planner.writeNeeds(asker, given.waitFor);
     return given.decision.trim();
@@ -157,7 +167,7 @@ export class SubtaskAsks {
     taskId: string,
     text: string,
     lines: PlannerLine[],
-    shown?: Pick<QuestionParts, 'attachments' | 'approval'>,
+    shown?: Pick<QuestionParts, 'attachments' | 'approval' | 'ask'>,
   ): Promise<string | null> {
     return this.planner.handUp(parent, taskId, text, lines, shown);
   }

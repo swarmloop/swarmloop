@@ -73,6 +73,21 @@ describe('asking for the OK of the drawn pictures', () => {
     expect(question.attachments?.every((file) => file.size > 0)).toBe(true);
   });
 
+  it('asks again with the explanation under the question, the same approver and the event the ask is for', async () => {
+    const { asked, ops } = ways();
+    const pictures = await drawn({ page: 'overview', html });
+    const again = { explanation: ' Here is the look again. ', ask: '2026-01-01T00:00:00.000Z' };
+    await askApproval({ ...(await lending(ops, 'planner')), again }, pictures);
+    await askApproval(await lending(ops, 'planner'), pictures);
+    expect(asked[0].question).toMatchObject({
+      text: `${approvalQuestion([pictures[0].drawing])}\n\nHere is the look again.`,
+      approval: 'planner',
+      ask: again.ask,
+    });
+    expect(asked[1].question).not.toHaveProperty('ask');
+    expect(asked[1].question.text).toBe(approvalQuestion([pictures[0].drawing]));
+  });
+
   it('follows each new picture of a whole page with the page as it is now, in the same size and scheme', async () => {
     const { asked, ops } = ways();
     const screens = DRAWINGS_ENVIRONMENT.screens!;
