@@ -43,7 +43,7 @@
       ]
     },
     {
-      "run": "npm run test:browser --prefix dashboard -- --workers=3",
+      "run": "npm run test:browser --prefix dashboard -- --workers=2",
       "name": "dashboard browser",
       "cores": 2,
       "paths": ["dashboard/", "server/src/contract"],
