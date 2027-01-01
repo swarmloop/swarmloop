@@ -22,6 +22,7 @@ import { isUniqueViolation } from '../database/driver-errors';
 import { insertVisit, nextAttempt, tablesOf } from './visit-insert';
 import type { StoredVisit } from './visit-insert';
 import { StepStatEntity, ResourceSampleEntity, AgentExchangeEntity, DocumentEntity, RunEntity } from '../entities';
+import { FINISHED_ROW, finishedSql, WAITING_STATUSES } from '../stats/finished';
 
 export { LIMIT_VISIT } from './visit-insert';
 
@@ -175,7 +176,11 @@ export class VisitRepository {
       const [record] = moved.raw as Record<string, unknown>[];
       // The run did not move: the attempt is a repeat when its visit is stored, and stale when it is not.
       if (!record)
-        return { stat: attemptId ? await manager.getRepository(StepStatEntity).findOneBy({ attemptId }) : null };
+        return {
+          stat: attemptId
+            ? await manager.getRepository(StepStatEntity).findOneBy({ attemptId, ...FINISHED_ROW })
+            : null,
+        };
       const written = runOf(manager, record);
       await touchBacklog(manager, run.backlogId, visit.finishedAt);
       if (command) {
@@ -204,7 +209,7 @@ export class VisitRepository {
       return { stat: stored.stat, stored: held ? { ...stored, run: held } : stored };
     }).catch(async (error: unknown) => {
       if (attemptId && isUniqueViolation(error)) {
-        return { stat: await this.stepStats.findOneBy({ attemptId }) };
+        return { stat: await this.stepStats.findOneBy({ attemptId, ...FINISHED_ROW }) };
       }
       throw error;
     });
@@ -257,7 +262,10 @@ export class VisitRepository {
 
   /** The content each project was checked at by the newest checks visit; null when there is none or it did not pass. */
   async latestChecked(runId: number): Promise<Record<string, string> | null> {
-    const stat = await this.stepStats.findOne({ where: { runId, step: 'checks' }, order: { id: 'DESC' } });
+    const stat = await this.stepStats.findOne({
+      where: { runId, step: 'checks', ...FINISHED_ROW },
+      order: { id: 'DESC' },
+    });
     return stat?.checkedCommits ? (JSON.parse(stat.checkedCommits) as Record<string, string>) : null;
   }
 
@@ -267,7 +275,7 @@ export class VisitRepository {
   }
 
   async listStats(runId: number): Promise<StepStatEntity[]> {
-    return this.stepStats.find({ where: { runId }, order: { id: 'ASC' } });
+    return this.stepStats.find({ where: { runId, ...FINISHED_ROW }, order: { id: 'ASC' } });
   }
 
   /** The visit rows of each of the runs, oldest first, by run id, in one query. A run with none has an empty list. */
@@ -276,26 +284,28 @@ export class VisitRepository {
     if (runIds.length === 0) {
       return byRun;
     }
-    const found = await this.stepStats.find({ where: { runId: In(runIds) }, order: { id: 'ASC' } });
+    const found = await this.stepStats.find({ where: { runId: In(runIds), ...FINISHED_ROW }, order: { id: 'ASC' } });
     for (const stat of found) byRun.get(stat.runId)?.push(stat);
     return byRun;
   }
 
   /** The visit rows of the run with these ids, oldest first. An id of another run is not read. */
   async statsByIds(runId: number, ids: number[]): Promise<StepStatEntity[]> {
-    return ids.length === 0 ? [] : this.stepStats.find({ where: { runId, id: In(ids) }, order: { id: 'ASC' } });
+    return ids.length === 0
+      ? []
+      : this.stepStats.find({ where: { runId, id: In(ids), ...FINISHED_ROW }, order: { id: 'ASC' } });
   }
 
   /** The newest visit row of the run, of any step; null when it has none. */
   async lastStat(runId: number): Promise<StepStatEntity | null> {
-    return this.stepStats.findOne({ where: { runId }, order: { id: 'DESC' } });
+    return this.stepStats.findOne({ where: { runId, ...FINISHED_ROW }, order: { id: 'DESC' } });
   }
 
   /** When each step of each of the runs finished a visit, by run id, in one read whatever the number of runs. */
   async finishesOf(runIds: number[]): Promise<Map<number, Pick<StepStatEntity, 'step' | 'finishedAt'>[]>> {
     const found = runIds.length
       ? await this.stepStats.find({
-          where: { runId: In(runIds) },
+          where: { runId: In(runIds), ...FINISHED_ROW },
           select: { runId: true, step: true, finishedAt: true },
         })
       : [];
@@ -319,18 +329,21 @@ export class VisitRepository {
       .createQueryBuilder('stat')
       .select('MAX(stat.id)', 'id')
       .where('stat.runId IN (:...runIds)', { runIds })
+      .andWhere(finishedSql('stat'))
       .groupBy('stat.runId')
       .getRawMany();
     const found = await this.stepStats.find({
-      where: { id: In(newest.map(({ id }) => Number(id))) },
+      where: { id: In(newest.map(({ id }) => Number(id))), ...FINISHED_ROW },
       select: { id: true, runId: true, killReason: true, reasonCode: true, attemptId: true, finishedAt: true },
     });
     return new Map(found.map((stat) => [stat.runId, stat]));
   }
 
-  /** Whether an agent ran in a finished (done or waiting) visit of this step: a visit with a stored exchange. */
+  /** Whether an agent ran in a finished (done or waiting, returned included) visit of this step: a visit with a stored exchange. */
   async hasAgentVisit(runId: number, step: string): Promise<boolean> {
-    const stats = await this.stepStats.find({ where: { runId, step, status: In(['done', 'waiting']) } });
+    const stats = await this.stepStats.find({
+      where: { runId, step, status: In(['done', ...WAITING_STATUSES]), ...FINISHED_ROW },
+    });
     return this.hasExchange(stats);
   }
 
@@ -341,8 +354,9 @@ export class VisitRepository {
       .where('stat.runId = :runId AND stat.step = :step AND stat.status IN (:...status)', {
         runId,
         step,
-        status: ['done', 'waiting'],
+        status: ['done', ...WAITING_STATUSES],
       })
+      .andWhere(finishedSql('stat'))
       .andWhere('stat.id NOT IN (SELECT stat_id FROM visit_starts WHERE outside = 1 AND stat_id IS NOT NULL)')
       .getMany();
     return this.hasExchange(stats);

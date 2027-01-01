@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { rows, write } from '../database/raw-query';
+import { finishedSql } from '../stats/finished';
 import { addActiveVisit, EMPTY_ACTIVE_PARTS, toDurationParts } from '../runs/reads/active-duration';
 import type { RunEntity, StepStatEntity } from '../entities';
 import { addToParent, addToQuarter, addToTotals, agentWorkOf, limitKey, scopeOfRow } from './figure-writes';
@@ -21,11 +22,11 @@ export async function holdAttemptCalls(manager: EntityManager, scope: VisitScope
     manager,
     `UPDATE agent_exchanges SET step_stat_id = (
        SELECT s.id FROM step_stats s
-       WHERE s.attempt_id = agent_exchanges.attempt_id AND ${where}
+       WHERE s.attempt_id = agent_exchanges.attempt_id AND ${where} AND ${finishedSql('s')}
        ORDER BY s.id LIMIT 1
      )
      WHERE step_stat_id = 0 AND kind <> 'ping' AND attempt_id IS NOT NULL AND EXISTS (
-       SELECT 1 FROM step_stats s WHERE s.attempt_id = agent_exchanges.attempt_id AND ${where}
+       SELECT 1 FROM step_stats s WHERE s.attempt_id = agent_exchanges.attempt_id AND ${where} AND ${finishedSql('s')}
      )`,
     params,
   );

@@ -1,4 +1,4 @@
-import { refusalLine, refusalWho } from './same-input';
+import { refusalLine, refusalWho, sameInput } from './same-input';
 
 describe('refusalWho', () => {
   it('names the planner of this run at level 0, whatever is above it', () => {
@@ -26,5 +26,20 @@ describe('refusalWho', () => {
     expect(refusalLine(4, refusalWho(1, 0, false))).toBe(
       'Not started again: same input as visit 4; asked the person who started the run',
     );
+  });
+});
+
+describe('sameInput', () => {
+  const facts = (status: string) => ({
+    step: 'checks',
+    digest: 'input',
+    stats: [{ id: 1, step: 'checks', attempt: 1, attemptId: 'a1', status, killReason: null }],
+    starts: [{ step: 'checks', attemptId: 'a1', inputDigest: 'input' }],
+    reasonCode: null,
+  });
+
+  it('reads a visit that sent work back as a finished one, as it reads a waiting one', () => {
+    expect(sameInput(facts('returned'))).toEqual({ kind: 'same', visit: 1, statId: 1 });
+    expect(sameInput(facts('returned'))).toEqual(sameInput(facts('waiting')));
   });
 });

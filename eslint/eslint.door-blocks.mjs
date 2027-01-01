@@ -146,5 +146,15 @@ export const doorRuleBlocks = [
     ignores: ['**/*.test.{ts,tsx}', 'dashboard/test/**', 'dashboard/components/ui/status/state-icon.tsx'],
     message: 'The one table from a state to its icon is in components/ui/status/state-icon.tsx.',
   }),
+  door('step-stats-read', {
+    ignores: [
+      ...SPECS,
+      'server/src/history/step-status.ts', // the one reader of every row, the status of a step
+      'server/src/history/runs/run-removal.ts', // removes every row of a run, open ones included
+      'server/src/history/migrations/**', // a migration corrects the stored rows as they are
+    ],
+    message:
+      'Read step rows through history/stats/finished.ts: take FINISHED_ROW or finishedSql, so an open row is never read as a visit.',
+  }),
   door('input-schema', { message: 'Check this input through input(schema), the one input door.' }),
 ];

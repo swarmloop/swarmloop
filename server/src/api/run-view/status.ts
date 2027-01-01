@@ -2,6 +2,7 @@ import type { StepStatEntity } from '../../history/entities';
 import type { RunRow } from '../../history/runs/reads/listed-runs';
 import { isLoopStep } from '../../core/errors/pipeline-result';
 import { readOutcome } from '../../history/run-state';
+import { isWaiting } from '../../history/stats/finished';
 import type { RelaunchView } from '../../contract/commands/relaunch';
 import { awaitsRelaunch } from '../../pipeline/relaunch';
 import type { MergeOutcome } from '../../contract/states/run-state';
@@ -26,7 +27,7 @@ export function stepStatus(
   if (stat?.status === 'skipped') {
     return 'skipped';
   }
-  if (isLoopStep(name) && stat?.status === 'waiting') {
+  if (isLoopStep(name) && isWaiting(stat?.status)) {
     return 'returned';
   }
   const current = STEPS.indexOf(run.currentStep as StepName);

@@ -284,6 +284,7 @@ describe('the raw keys', () => {
   it('key a visit end by its status and kill reason', () => {
     expect(limitKey('failed', 'idle')).toBe('failed|idle');
     expect(limitKey('done', null)).toBe('done|');
+    expect(limitKey('returned', 'idle')).toBe(limitKey('waiting', 'idle'));
   });
 
   it('count a checks return by its counter, its reason and each failed command', () => {

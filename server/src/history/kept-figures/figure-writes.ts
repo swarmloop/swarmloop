@@ -1,6 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { rows, write } from '../database/raw-query';
+import { isWaiting } from '../stats/finished';
 import type { RunEntity } from '../entities';
 import { readLoopDetail } from '../visits/loop-detail';
 import { noteQuarter } from './quarter-commits';
@@ -320,7 +321,7 @@ export function agentWorkOf(stat: {
 
 /** The key of a visit's end in a quarter's `limits`: its status and kill reason. */
 export function limitKey(status: string, killReason: string | null): string {
-  return `${status}|${killReason ?? ''}`;
+  return `${isWaiting(status) ? 'waiting' : status}|${killReason ?? ''}`;
 }
 
 /**
