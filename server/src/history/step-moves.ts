@@ -170,6 +170,8 @@ export function currentWord(after: StatusFacts, storedVisit?: Pick<StepStatEntit
   // The done step has a row only once the run is done, and then it reads done.
   if (after.currentStep === 'done') return after.status === 'done' ? 'done' : null;
   if (storedVisit && storedVisit.step === after.currentStep && storedVisit.status === after.status) return null;
+  // The code review prepares its round before its report launches: the row reads running only once the report does.
+  if (after.currentStep === 'code-review' && after.status === 'running') return 'preparing';
   return after.status;
 }
 

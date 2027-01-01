@@ -31,6 +31,41 @@ import {
 export type { StatusFacts };
 export { visitWord };
 
+/** The newest row of a step: its word, and whether it is still open (its visit has not finished). */
+export interface LatestRow {
+  status: string;
+  open: boolean;
+}
+
+/** The newest row of each step of each run, in one read by the run index. */
+async function latestRows(
+  manager: EntityManager,
+  runIds: readonly number[],
+): Promise<Map<number, Map<string, LatestRow>>> {
+  const byRun = new Map(runIds.map((runId) => [runId, new Map<string, LatestRow>()]));
+  if (runIds.length === 0) return byRun;
+  const rows: { run_id: number; step: string; status: string; open: boolean }[] = await manager.query(
+    `SELECT DISTINCT ON (run_id, step) run_id, step, status, finished_at IS NULL AS open FROM step_stats
+     WHERE run_id = ANY($1::integer[]) ORDER BY run_id, step, id DESC`,
+    [runIds],
+  );
+  for (const row of rows) {
+    byRun.get(Number(row.run_id))?.set(row.step, { status: row.status, open: row.open });
+  }
+  return byRun;
+}
+
+/** The newest status of each step of each run: the words of `latestRows`. */
+export async function latestStatuses(
+  manager: EntityManager,
+  runIds: readonly number[],
+): Promise<Map<number, Map<string, string>>> {
+  const rows = await latestRows(manager, runIds);
+  return new Map(
+    [...rows].map(([runId, steps]) => [runId, new Map([...steps].map(([step, row]) => [step, row.status]))]),
+  );
+}
+
 /**
  * The one writer of a step's status (ARCHITECTURE.md rule 3). A step's status lives in `step_stats.status`: a row with a
  * finish time is a visit, a row without one only holds a status until its visit ends. Every function here is called in the
@@ -209,41 +244,6 @@ async function ruleOutReviewers(manager: EntityManager, runId: number, steps: re
   return rows.map(({ step }) => step);
 }
 
-/** The newest row of a step: its word, and whether it is still open (its visit has not finished). */
-export interface LatestRow {
-  status: string;
-  open: boolean;
-}
-
-/** The newest row of each step of each run, in one read by the run index. */
-export async function latestRows(
-  manager: EntityManager,
-  runIds: readonly number[],
-): Promise<Map<number, Map<string, LatestRow>>> {
-  const byRun = new Map(runIds.map((runId) => [runId, new Map<string, LatestRow>()]));
-  if (runIds.length === 0) return byRun;
-  const rows: { run_id: number; step: string; status: string; open: boolean }[] = await manager.query(
-    `SELECT DISTINCT ON (run_id, step) run_id, step, status, finished_at IS NULL AS open FROM step_stats
-     WHERE run_id = ANY($1::integer[]) ORDER BY run_id, step, id DESC`,
-    [runIds],
-  );
-  for (const row of rows) {
-    byRun.get(Number(row.run_id))?.set(row.step, { status: row.status, open: row.open });
-  }
-  return byRun;
-}
-
-/** The newest status of each step of each run: the words of `latestRows`. */
-export async function latestStatuses(
-  manager: EntityManager,
-  runIds: readonly number[],
-): Promise<Map<number, Map<string, string>>> {
-  const rows = await latestRows(manager, runIds);
-  return new Map(
-    [...rows].map(([runId, steps]) => [runId, new Map([...steps].map(([step, row]) => [step, row.status]))]),
-  );
-}
-
 /** The newest finished visit of each step and the unfinished rows of a run, in one read by the run index. */
 async function readRows(manager: EntityManager, runId: number): Promise<StepRow[]> {
   return manager.query(
@@ -410,6 +410,11 @@ export class StepStatuses {
     @InjectDataSource() private readonly data: DataSource,
     @Optional() private readonly live?: LiveHub,
   ) {}
+
+  /** The newest row of each step of a run: one status read by the run index, whatever the number of steps. */
+  async latest(runId: number): Promise<Map<string, LatestRow>> {
+    return (await latestRows(this.data.manager, [runId])).get(runId) ?? new Map<string, LatestRow>();
+  }
 
   /** A reviewer's or the report's start is admitted: its row reads preparing. */
   admit(run: Pick<RunEntity, 'id' | 'key'>, step: string): Promise<void> {

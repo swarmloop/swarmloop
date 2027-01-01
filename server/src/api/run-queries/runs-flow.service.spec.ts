@@ -20,7 +20,7 @@ import { FLOW_PARTS } from './flow-parts';
 import { RunQueriesService } from './run-queries.service';
 
 import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
-import { countLaunches, seededBoot, storeLaunch, storeReviewerVisit } from '../runs-boot.spec-helpers';
+import { countLaunches, seededBoot, storeLaunch, storeReviewerVisit, storeRow } from '../runs-boot.spec-helpers';
 
 /** An agent whose process ended: its decision is what its visit stores, which a test stores apart. */
 const ended = { launched: true, ended: true };
@@ -59,7 +59,7 @@ describe('runs api', () => {
       const visits = app.get(VisitRepository);
       const run = await save(runs, 'proj-6', 'commit', 'waiting');
       await documents.putDocument(run, 'questions', '- which limit\n');
-      await visits.finishVisit(run, { ...visit('requirements', 'waiting'), model: AGENT_MODEL });
+      await visits.finishVisit(run, { ...visit('requirements', 'done'), model: AGENT_MODEL });
       const flow = await app.get(RunQueriesService).flow('proj-6');
       expect(flow.items).toEqual([]);
       expect(flow.phases.flatMap((phase) => phase.steps).find((step) => step.name === 'requirements')?.status).toBe(
@@ -108,7 +108,7 @@ describe('runs api', () => {
       const runs = app.get(RunRepository);
       const visits = app.get(VisitRepository);
       const run = await save(runs, 'proj-pipe-red', 'implement', 'waiting');
-      await visits.finishVisit(run, visit('pipeline', 'waiting'));
+      await visits.finishVisit(run, visit('pipeline', 'returned'));
       const flow = await app.get(RunQueriesService).flow('proj-pipe-red');
       expect(flow.phases.flatMap((phase) => phase.steps).find((step) => step.name === 'pipeline')?.status).toBe(
         'returned',
@@ -126,7 +126,7 @@ describe('runs api', () => {
       const visits = app.get(VisitRepository);
       const run = await save(runs, 'proj-review-red', 'implement', 'waiting');
       await visits.finishVisit(run, {
-        ...visit('code-review', 'waiting'),
+        ...visit('code-review', 'returned'),
         documents: [{ kind: 'review_quality', fileName: '', body: 'notes\ndecision: return\n' }],
       });
       const flow = await app.get(RunQueriesService).flow('proj-review-red');
@@ -145,7 +145,7 @@ describe('runs api', () => {
       const runs = app.get(RunRepository);
       const visits = app.get(VisitRepository);
       const returned = await save(runs, 'proj-checks-red', 'implement', 'waiting');
-      await visits.finishVisit(returned, visit('checks', 'waiting'));
+      await visits.finishVisit(returned, visit('checks', 'returned'));
       const failed = await save(runs, 'proj-checks-failed', 'checks', 'failed');
       await visits.finishVisit(failed, visit('checks', 'failed'));
       const checks = async (key: string) =>
@@ -167,6 +167,7 @@ describe('runs api', () => {
       await app.get(VisitRepository).finishVisit(run, { ...visit('implement', 'waiting'), model: AGENT_MODEL });
       await mkdir(join(root, 'data'), { recursive: true });
       await countLaunches(app, 'proj-rerun', 'implement', 1);
+      await storeRow(app, run, 'implement', 'running');
       const runs = app.get(RunQueriesService);
       const detail = await runs.step('proj-rerun', 'implement');
       const chip = (await runs.flow('proj-rerun')).phases
@@ -203,6 +204,7 @@ describe('runs api', () => {
       const visits = app.get(VisitRepository);
       const run = await save(runs, 'proj-pipe-run', 'pipeline', 'running');
       await visits.finishVisit(run, visit('pipeline', 'waiting'));
+      await storeRow(app, run, 'pipeline', 'running');
       const flow = await app.get(RunQueriesService).flow('proj-pipe-run');
       expect(flow.phases.flatMap((phase) => phase.steps).find((step) => step.name === 'pipeline')?.status).toBe(
         'running',
@@ -253,7 +255,7 @@ describe('runs api', () => {
       const run = await save(runRepository, 'proj-28', 'commit', 'waiting');
       const now = new Date().toISOString();
       await visits.finishVisit(run, {
-        ...visit('code-review-quality', 'waiting'),
+        ...visit('code-review-quality', 'returned'),
         documents: [{ kind: 'review_quality', fileName: '', body: 'old\ndecision: return\n' }],
       });
       await visits.finishVisit(run, {
@@ -300,7 +302,7 @@ describe('runs api', () => {
       const run = await save(runRepository, 'proj-30', 'code-review', 'waiting');
       const now = new Date().toISOString();
       await visits.finishVisit(run, {
-        ...visit('code-review', 'waiting'),
+        ...visit('code-review', 'returned'),
         samples: [{ sampledAt: now, cpuPercent: 40, rssBytes: 2048, source: 'agent' }],
         documents: [{ kind: 'review_requirements', fileName: '', body: 'old\ndecision: return\n' }],
       });
@@ -321,6 +323,7 @@ describe('runs api', () => {
       expect(detail.visits.at(-1)?.status).toBe('done');
       expect(detail.visits.at(-1)?.decision).toBe('decision: ok');
       expect(detail.visits.at(-1)?.samples).toEqual([{ at: now, cpu: 40, memory: 2048, source: 'agent' }]);
+      await storeRow(app, run, 'code-review-requirements', 'done');
       const chips = (await runs.flow('proj-30')).phases.find((phase) => phase.phase === 'code-review')?.steps ?? [];
       expect(chips.find((step) => step.name === 'code-review-requirements')?.status).toBe('done');
     } finally {
@@ -355,6 +358,8 @@ describe('runs api', () => {
       await storeLaunch(app, run, 'code-review-code', { ...ended, said: ['look'] });
       await storeReviewerVisit(app, 'proj-20', 'code-review-code', 'ok');
       await storeLaunch(app, run, 'code-review-behavior', { launched: true, said: ['still'] });
+      await storeRow(app, run, 'code-review-requirements', 'preparing');
+      await storeRow(app, run, 'code-review', 'waiting');
       const runs = app.get(RunQueriesService);
       const flow = await runs.flow('proj-20');
       const chips = flow.phases.find((phase) => phase.phase === 'code-review')?.steps ?? [];
@@ -364,10 +369,10 @@ describe('runs api', () => {
         'code-review-behavior',
         'code-review',
       ]);
-      expect(chips.find((step) => step.name === 'code-review-requirements')?.status).toBe('running');
+      expect(chips.find((step) => step.name === 'code-review-requirements')?.status).toBe('preparing');
       expect(chips.find((step) => step.name === 'code-review-code')?.status).toBe('done');
       expect(chips.find((step) => step.name === 'code-review-behavior')?.status).toBe('running');
-      expect(chips.find((step) => step.name === 'code-review')?.status).toBe('running');
+      expect(chips.find((step) => step.name === 'code-review')?.status).toBe('waiting');
       const code = await runs.step('proj-20', 'code-review-code');
       expect(code.visits.at(-1)?.status).toBe('done');
       // A running step's answer carries no transcript: the paged transcript reads what the reviewer said.
@@ -448,17 +453,19 @@ describe('runs api', () => {
     }
   });
 
-  it('shows a reviewer that has not launched as running with no visit while another has launched', async () => {
+  it('shows a reviewer that has not launched as preparing with no visit while another has launched', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-starting-'));
     const app = await seededBoot(root);
     try {
       const run = await save(app.get(RunRepository), 'proj-32', 'code-review', 'running');
+      await storeRow(app, run, 'code-review', 'waiting');
+      await storeRow(app, run, 'code-review-requirements', 'preparing');
       await storeLaunch(app, run, 'code-review-behavior', { launched: true, said: ['still'] });
       const runs = app.get(RunQueriesService);
       const chips = (await runs.flow('proj-32')).phases.find((phase) => phase.phase === 'code-review')?.steps ?? [];
-      expect(chips.find((step) => step.name === 'code-review-requirements')?.status).toBe('running');
+      expect(chips.find((step) => step.name === 'code-review-requirements')?.status).toBe('preparing');
       expect(chips.find((step) => step.name === 'code-review-requirements')?.attempts).toBe(0);
-      expect(chips.find((step) => step.name === 'code-review')?.status).toBe('running');
+      expect(chips.find((step) => step.name === 'code-review')?.status).toBe('waiting');
       expect(chips.find((step) => step.name === 'code-review-behavior')?.status).toBe('running');
       const requirements = await runs.step('proj-32', 'code-review-requirements');
       expect(requirements.visits).toEqual([]);
@@ -475,16 +482,19 @@ describe('runs api', () => {
       const visits = app.get(VisitRepository);
       const ok = await save(runRepository, 'proj-33', 'code-review', 'running');
       await storeLaunch(app, ok, 'code-review-report', { launched: true });
+      await storeRow(app, ok, 'code-review', 'running');
       await visits.finishVisit(ok, {
         ...visit('code-review', 'done'),
         documents: [{ kind: 'review_quality', fileName: '', body: 'notes\ndecision: ok\n' }],
       });
+      await storeRow(app, ok, 'code-review', 'running');
       const returned = await save(runRepository, 'proj-34', 'code-review', 'running');
       await storeLaunch(app, returned, 'code-review-report', { launched: true });
       await visits.finishVisit(returned, {
-        ...visit('code-review', 'waiting'),
+        ...visit('code-review', 'returned'),
         documents: [{ kind: 'review_quality', fileName: '', body: 'notes\ndecision: return\n' }],
       });
+      await storeRow(app, returned, 'code-review', 'running');
       const runs = app.get(RunQueriesService);
       const chip = async (key: string) =>
         (await runs.flow(key)).phases
@@ -573,7 +583,7 @@ describe('runs api', () => {
       const run = await save(runs, 'proj-27', 'commit', 'failed');
       const angles = ['requirements', 'quality', 'regressions', 'security', 'performance'];
       await visits.finishVisit(run, {
-        ...visit('code-review', 'waiting'),
+        ...visit('code-review', 'returned'),
         documents: [
           ...angles.map((name) => ({
             kind: `review_${name}`,
@@ -595,6 +605,9 @@ describe('runs api', () => {
         [1, 'returned', 'decision: return'],
         [2, 'done', 'decision: ok'],
       ]);
+      for (const name of angles) {
+        await storeRow(app, run, `code-review-${name}`, 'done');
+      }
       const chips =
         (await app.get(RunQueriesService).flow('proj-27')).phases.find((phase) => phase.phase === 'code-review')
           ?.steps ?? [];
@@ -676,6 +689,7 @@ describe('runs api', () => {
       });
       await commands.save({ ...failed, status: 'failed', exitCode: 1 });
       await commands.add({ runId: run.id, attemptId: 'att-2', repo: 'api', command: 'npm test', commandIndex: 0 });
+      await storeRow(app, run, 'checks', 'running');
       const detail = await app.get(RunQueriesService).step('proj-chk-rerun', 'checks');
       expect(detail.visits.map((item) => [item.attemptId, item.status])).toEqual([
         ['att-1', 'waiting'],

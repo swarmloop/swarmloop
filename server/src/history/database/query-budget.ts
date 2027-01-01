@@ -101,6 +101,20 @@ export const OWN_BUDGETS: readonly {
   },
   {
     kind: 'request',
+    name: 'GET /runs/:key/steps/:step',
+    reason:
+      'A step page reads the newest status row of its step once, by the run index (latestRows), which decides its live visit (visitLive). No query it sent before reads that row: the visit rows and documents hold finished visits only. Measured at 9 on a review round of three reviewers with long waits and on the checks step of a run with twelve long waits.',
+    limit: () => 9,
+  },
+  {
+    kind: 'request',
+    name: 'GET /runs/:key',
+    reason:
+      'The run page reads the newest status row of each step once, by the run index (latestRows), for its board, its panel and its reviewer chips, in place of the launch-event and call reads those chips made before. No query it sent before reads that row. Measured at 16 on an epic, whose page holds its subtasks; the other run pages measure at 15 or fewer.',
+    limit: () => 16,
+  },
+  {
+    kind: 'request',
     name: 'GET /stats',
     reason:
       'The heaviest answer: a compared period with check returns and a run without a stored title. It reads the first times and the stalls of the window (rows by bucket, which the period statement does not return), the current period, the quarter rows of its days and, once after a start, the earliest quarter, the period before, the stored names of the check commands and the checkouts that resolve their repositories (a check is named by them), the first ten rows and the stored requirements of the listed and dearest run. Each is one statement with its own values; no query repeats another and none is sent for each item.',

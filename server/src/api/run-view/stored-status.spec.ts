@@ -1,7 +1,5 @@
 import type { DocumentEntity, StepStatEntity } from '../../history/entities';
-import { storedReading } from './stored-status';
-
-const RUN = { status: 'running', currentStep: 'implement' };
+import { storedReading, visitLive } from './stored-status';
 
 function visit(status: string, killReason: string | null): StepStatEntity {
   return { step: 'pipeline', status, killReason } as StepStatEntity;
@@ -13,7 +11,7 @@ function outcomeOf(
   step = 'pipeline',
 ): string | undefined {
   const latest = new Map([[step, { status: 'again', open: false }]]);
-  return storedReading(latest, [{ ...stat, step }], [] as DocumentEntity[], RUN, sentBack).outcomes.get(step);
+  return storedReading(latest, [{ ...stat, step }], [] as DocumentEntity[], sentBack).outcomes.get(step);
 }
 
 describe('storedReading last outcome', () => {
@@ -42,5 +40,46 @@ describe('storedReading last outcome', () => {
 
   it('says the recorded sentence for a returned visit', () => {
     expect(outcomeOf(visit('returned', null), () => 'sent back by CI → implement')).toBe('sent back by CI → implement');
+  });
+});
+
+describe('storedReading report card', () => {
+  const reportWord = (word: string | null): string | undefined => {
+    const latest = new Map(word === null ? [] : [['code-review', { status: word, open: false }]]);
+    return storedReading(latest, [], []).board.get('code-review');
+  };
+
+  it('reads the stored word of the code-review step, whatever the run did before any verdict', () => {
+    expect(reportWord('failed')).toBe('failed');
+    expect(reportWord('waiting')).toBe('waiting');
+    expect(reportWord('interrupted')).toBe('interrupted');
+  });
+
+  it('reads skipped for a review the run passed without, and idle before the run reached it', () => {
+    expect(reportWord('skipped')).toBe('skipped');
+    expect(reportWord(null)).toBe('idle');
+  });
+});
+
+describe('visitLive', () => {
+  const running = { status: 'running', currentStep: 'code-review' };
+  const at = (status: string, open = true) => ({ status, open });
+
+  it('keeps the code-review step live while its report prepares, as while it runs or waits', () => {
+    for (const word of ['preparing', 'running', 'waiting']) {
+      expect(visitLive('code-review', at(word), running)).toBe(true);
+    }
+    expect(visitLive('code-review', at('done', false), running)).toBe(false);
+  });
+
+  it('gives a reviewer a live visit only while it runs', () => {
+    expect(visitLive('code-review-code', at('preparing'), running)).toBe(false);
+    expect(visitLive('code-review-code', at('waiting'), running)).toBe(false);
+    expect(visitLive('code-review-code', at('running'), running)).toBe(true);
+  });
+
+  it('gives no live visit to a run that is not running or is at another step', () => {
+    expect(visitLive('code-review', at('running'), { status: 'waiting', currentStep: 'code-review' })).toBe(false);
+    expect(visitLive('code-review', at('running'), { status: 'running', currentStep: 'checks' })).toBe(false);
   });
 });

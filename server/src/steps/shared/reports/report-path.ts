@@ -74,7 +74,7 @@ export function reportPath(stats: StepStatEntity[], documents: StoredDocument[])
     const next = shown[index + 1];
     const returned =
       label !== LABELS.implement &&
-      isWaiting(stat.status) &&
+      stat.status === 'returned' &&
       next !== undefined &&
       labelOf(next.step) === LABELS.implement;
     const later = shown.slice(index + 1).some((item) => item.step === stat.step && item.status === 'done');

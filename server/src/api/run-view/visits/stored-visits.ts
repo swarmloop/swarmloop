@@ -4,7 +4,8 @@ import type { AppConfig } from '../../../config/env/env';
 import type { ExchangeLog } from '../../../history/agent-calls/agent-call';
 import type { DocumentEntity, ResourceSampleEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import { visitLogSize } from '../../run-queries/log';
-import { decisionLine, decisionStatus, visitVerdict } from '../flow/chips';
+import { decisionLine, visitVerdict } from '../flow/chips';
+import { storedVisitWord } from '../stored-status';
 import { belongsToVisit, documentView, interruptionOf, visitLogMessages, visitLogReader } from './documents';
 import { effortOf, exchangesOf, samplesOf } from './visit-parts';
 
@@ -45,7 +46,7 @@ export async function storedVisits({
         id: stat.id,
         key: visitKey(stat.id),
         attempt: stat.attempt,
-        status: decisionStatus(verdict, stat.status),
+        status: storedVisitWord(stat),
         model: stat.model,
         ...effortOf(stat),
         mode: stat.mode,

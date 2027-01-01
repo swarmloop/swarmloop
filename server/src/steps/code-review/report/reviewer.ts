@@ -99,8 +99,6 @@ export interface ReviewDeps {
   chat?: PlanChatStore;
   /** What a subtask's chats are told of their starter; one instance, so its record writes go one after another. */
   briefing?: StarterBriefing;
-  /** Called when the report's own agent is about to start. */
-  onReportStart?: () => void;
   /** Writes the status of each reviewer and of the report as they are admitted and launched. */
   statuses?: StepStatuses;
 }

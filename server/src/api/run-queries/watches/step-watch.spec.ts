@@ -1,5 +1,6 @@
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
+import type { LatestRow } from '../../../history/step-status';
 import type { StepView } from '../../../contract/api';
 import type { Clock } from '../../../core/clock';
 import type { CheckCommandEntity, DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
@@ -147,6 +148,12 @@ function setup(over: { step?: string; running?: boolean } = {}) {
           asked.push('last visit row');
           return db.stats.at(-1) ?? null;
         },
+      },
+    },
+    statuses: {
+      latest: async () => {
+        asked.push('statuses');
+        return new Map<string, LatestRow>([[step, { status: 'running', open: true }]]);
       },
     },
     config: new AppConfig(testEnv()),
@@ -297,7 +304,7 @@ describe('the step watch', () => {
       asked.length = 0;
       db.cursor = 8;
       await watches.onBatch([{ kind: 'run', key: QUERY.key, columns: ['title'] }], []);
-      expect(asked).toEqual(['run', 'meta', 'last visit row', 'running visit']);
+      expect(asked).toEqual(['run', 'statuses', 'meta', 'last visit row', 'running visit']);
       expect(changedKeys(sent[1].part)).toEqual(['eventsCursor']);
     });
 
@@ -343,7 +350,7 @@ describe('the step watch', () => {
       expect(asked).toEqual(['ids 3', 'visits of the reviewer']);
       asked.length = 0;
       await watches.onBatch([{ kind: 'run', key: QUERY.key, columns: ['title'] }], []);
-      expect(asked).toEqual(['run', 'meta', 'visits of the reviewer']);
+      expect(asked).toEqual(['run', 'statuses', 'meta', 'visits of the reviewer']);
     });
 
     it('reads nothing for a document of a kind the reviewer does not show', async () => {
@@ -370,21 +377,24 @@ describe('the step watch', () => {
       document(id, ARTIFACTS.return.kind, stepStatId, '## requirements\nThe finding holds.\n');
     it('shows the visit as returned on the first read, not as done', async () => {
       const { watches, sent, db, query } = setup({ step: 'code-review' });
+      // The visit that sent work back is stored returned (the writer's word), with its return document.
+      db.stats[1] = { ...db.stats[1], status: 'returned' };
       db.documents.push(reviewDocument(3, 12), returnDocument(4, 12));
       await watches.watch('s', 'step', query);
       const view = (sent[0].part as { view: StepView }).view;
       expect(view.visits[1]).toMatchObject({ status: 'returned', decision: 'decision: return' });
     });
 
-    it('shows the visit as returned when its return is written after the first read', async () => {
+    it('shows the visit as returned when the visit that sent the work back ends after the first read', async () => {
       const { watches, sent, asked, db, query } = setup({ step: 'code-review' });
       db.documents.push(reviewDocument(3, 12));
       await watches.watch('s', 'step', query);
       expect((sent[0].part as { view: StepView }).view.visits[1]).toMatchObject({ status: 'done' });
       asked.length = 0;
       db.documents.push(returnDocument(4, 12));
-      await watches.onBatch([documentChange(ARTIFACTS.return.kind, 4)], []);
-      expect(asked).toEqual(['ids 4', 'report']);
+      db.stats[1] = { ...db.stats[1], status: 'returned' };
+      await watches.onBatch([visit('code-review', 12), documentChange(ARTIFACTS.return.kind, 4)], []);
+      expect(asked).toEqual(['stats 12', 'exchanges 12', 'samples 12', 'ids 4', 'report']);
       expect(visitsOf(sent[1].part)[1]).toMatchObject({ status: 'returned', decision: 'decision: return' });
     });
   });
