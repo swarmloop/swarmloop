@@ -81,6 +81,30 @@ function reportOf(
   return { ...chip, status, ...lastOutcome(status, chip.status, sentBack) };
 }
 
+/**
+ * How a step that went back is said, with where it went: its own note, else its newest line in words. The card of the
+ * run page and the stored reading both say it through this one function.
+ */
+export function sentBackSentence(
+  run: RunRow,
+  stats: StepStatEntity[],
+  documents: DocumentEntity[],
+  loops: LoopEventEntity[],
+  rows: CheckCommandView[],
+): (name: string) => string | undefined {
+  const latestStats = new Map<string, StepStatEntity>();
+  for (const stat of stats) {
+    latestStats.set(stat.step, stat);
+  }
+  const edges = returns(run, loops, rows, stats);
+  return (name) => {
+    const note = returnNote(name, latestStats.get(pipelineStepOf(name)), documents, loops, rows).returnNote;
+    if (note) return `${note} → implement`;
+    const edge = newestFrom(edges, pipelineStepOf(name));
+    return edge?.words ? `${edge.words}${edge.counter === REBASE_COUNTER ? '' : ' → implement'}` : undefined;
+  };
+}
+
 export async function phases(
   run: RunRow,
   stats: StepStatEntity[],
@@ -98,14 +122,8 @@ export async function phases(
     latestStats.set(stat.step, stat);
   }
   const preparing = await reviewPreparing(reads, run);
-  const edges = returns(run, loops, rows, stats);
-  // How a step that went back is said, with where it went: its own note, else its newest line in words.
-  const sentBack = (name: string) => (): string | undefined => {
-    const note = returnNote(name, latestStats.get(pipelineStepOf(name)), documents, loops, rows).returnNote;
-    if (note) return `${note} → implement`;
-    const edge = newestFrom(edges, pipelineStepOf(name));
-    return edge?.words ? `${edge.words}${edge.counter === REBASE_COUNTER ? '' : ' → implement'}` : undefined;
-  };
+  const sentBackOf = sentBackSentence(run, stats, documents, loops, rows);
+  const sentBack = (name: string) => (): string | undefined => sentBackOf(name);
   // A run shows the reviewers it was reviewed by: the retired five for an old run, the three for any other and for
   // an old run whose new round is open.
   const reviewers = storedReviewers(documents, open?.reviewers).map((reviewer) => `code-review-${reviewer}`);

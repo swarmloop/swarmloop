@@ -1,6 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type DeepPartial, type EntityManager, type Repository } from 'typeorm';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { STEPS } from '../contract/steps/steps';
 import { LiveHub } from '../live/live.hub';
 import { LIMIT_VISIT } from './kept-figures/figure-writes';
@@ -27,6 +28,9 @@ interface StepRow {
   finished: boolean;
 }
 
+/** The kill reasons of a visit that waits and does not fail: its host did not answer, or a provider limit stopped it. */
+const WAIT_KILLS: readonly string[] = [ERROR_CODES.HOST_UNAVAILABLE, LIMIT_VISIT.killReason];
+
 /** The words of a step that is under way: its row is taken only while the run runs at it. */
 const LIVE_WORDS: readonly string[] = ['preparing', 'running'];
 
@@ -52,9 +56,16 @@ function settledWord(visitStatus: string): string {
   return visitStatus === 'returned' ? 'returned' : visitWord(visitStatus);
 }
 
+/** Whether a finished visit waited: its host did not answer, or a provider limit stopped it. Such a visit is interrupted. */
+function isWaitedVisit(row: Pick<StepRow, 'status'> & { killReason: string | null }): boolean {
+  return row.status === 'interrupted' && WAIT_KILLS.includes(row.killReason ?? '');
+}
+
 /**
  * Stores a finished visit: the unfinished row of its step is dropped and the finished row saved in the same transaction
- * the caller holds, so the finished row takes the id the visit ends with.
+ * the caller holds, so the finished row takes the id the visit ends with. A visit that waited also gets its unfinished row
+ * with the word `visitWord` gives it, so the row holds the word and no reader works it out from the kill reason. The next
+ * round that opens turns a reviewer's row into preparing.
  */
 export async function storeFinishedVisit(
   stepStats: Repository<StepStatEntity>,
@@ -65,7 +76,11 @@ export async function storeFinishedVisit(
     .delete()
     .where('run_id = :runId AND step = :step AND finished_at IS NULL', { runId: row.runId, step: row.step })
     .execute();
-  return stepStats.save(stepStats.create(row));
+  const saved = await stepStats.save(stepStats.create(row));
+  if (row.step !== undefined && isWaitedVisit({ status: row.status ?? '', killReason: row.killReason ?? null })) {
+    await stepStats.save(stepStats.create({ runId: row.runId, step: row.step, status: visitWord(row.status ?? '') }));
+  }
+  return saved;
 }
 
 /** The condition that the run runs at a step: its parameter is pushed into `values`, and the clause names it. */
@@ -155,20 +170,39 @@ async function ruleOutReviewers(manager: EntityManager, runId: number, steps: re
   return rows.map(({ step }) => step);
 }
 
-/** The newest status of each step of several runs, by run id, in one query by the run index. */
+/** The newest row of a step: its word, and whether it is still open (its visit has not finished). */
+export interface LatestRow {
+  status: string;
+  open: boolean;
+}
+
+/** The newest row of each step of each run, in one read by the run index. */
+export async function latestRows(
+  manager: EntityManager,
+  runIds: readonly number[],
+): Promise<Map<number, Map<string, LatestRow>>> {
+  const byRun = new Map(runIds.map((runId) => [runId, new Map<string, LatestRow>()]));
+  if (runIds.length === 0) return byRun;
+  const rows: { run_id: number; step: string; status: string; open: boolean }[] = await manager.query(
+    `SELECT DISTINCT ON (run_id, step) run_id, step, status, finished_at IS NULL AS open FROM step_stats
+     WHERE run_id = ANY($1::integer[]) ORDER BY run_id, step, id DESC`,
+    [runIds],
+  );
+  for (const row of rows) {
+    byRun.get(Number(row.run_id))?.set(row.step, { status: row.status, open: row.open });
+  }
+  return byRun;
+}
+
+/** The newest status of each step of each run: the words of `latestRows`. */
 export async function latestStatuses(
   manager: EntityManager,
   runIds: readonly number[],
 ): Promise<Map<number, Map<string, string>>> {
-  const byRun = new Map(runIds.map((runId) => [runId, new Map<string, string>()]));
-  if (runIds.length === 0) return byRun;
-  const rows: { run_id: number; step: string; status: string }[] = await manager.query(
-    `SELECT DISTINCT ON (run_id, step) run_id, step, status FROM step_stats
-     WHERE run_id = ANY($1::integer[]) ORDER BY run_id, step, id DESC`,
-    [runIds],
+  const rows = await latestRows(manager, runIds);
+  return new Map(
+    [...rows].map(([runId, steps]) => [runId, new Map([...steps].map(([step, row]) => [step, row.status]))]),
   );
-  for (const row of rows) byRun.get(Number(row.run_id))?.set(row.step, row.status);
-  return byRun;
 }
 
 /** The newest finished visit of each step and the unfinished rows of a run, in one read by the run index. */
@@ -177,7 +211,8 @@ async function readRows(manager: EntityManager, runId: number): Promise<StepRow[
     `(SELECT DISTINCT ON (step) step, status, TRUE AS finished FROM step_stats
       WHERE run_id = $1 AND finished_at IS NOT NULL ORDER BY step, id DESC)
      UNION ALL
-     (SELECT step, status, FALSE AS finished FROM step_stats WHERE run_id = $1 AND finished_at IS NULL)`,
+     (SELECT step, status, FALSE AS finished FROM step_stats
+      WHERE run_id = $1 AND finished_at IS NULL)`,
     [runId],
   );
 }
@@ -199,15 +234,16 @@ function settledWords(
   rows: readonly StepRow[],
   except: string | null,
 ): { words: Map<string, string>; removed: string[] } {
-  const visits = new Map<string, string>();
-  for (const row of rows.filter((item) => item.finished)) visits.set(row.step, row.status);
+  const visits = new Map<string, StepRow>();
+  for (const row of rows.filter((item) => item.finished)) visits.set(row.step, row);
   const words = new Map<string, string>();
   const removed: string[] = [];
   for (const row of rows) {
     if (row.finished || row.step === except || !LIVE_WORDS.includes(row.status)) continue;
     const visit = visits.get(row.step);
-    if (visit !== undefined) words.set(row.step, settledWord(visit));
-    else if (row.status === 'running') words.set(row.step, 'failed');
+    if (visit !== undefined) {
+      words.set(row.step, settledWord(visit.status));
+    } else if (row.status === 'running') words.set(row.step, 'failed');
     else removed.push(row.step);
   }
   return { words, removed };
@@ -248,6 +284,11 @@ function movesStatus(before: StatusFacts | null, after: StatusFacts): boolean {
   );
 }
 
+/** Whether a run's status or current step differs between two reads; its active attempt may change without it. */
+function movesRun(before: StatusFacts | null, after: StatusFacts): boolean {
+  return before === null || before.status !== after.status || before.currentStep !== after.currentStep;
+}
+
 /** The steps a run passed over when it moved forward: from the step it left up to the one it moved to, or from the start. */
 function passedSteps(before: StatusFacts | null, after: StatusFacts): string[] {
   const from = before === null ? 0 : STEPS.indexOf(before.currentStep as (typeof STEPS)[number]);
@@ -255,12 +296,20 @@ function passedSteps(before: StatusFacts | null, after: StatusFacts): string[] {
   return from >= 0 && to > from ? STEPS.slice(from, to) : [];
 }
 
+/** Whether a step comes before the run's current step in the flow's order. */
+function isPassed(step: string, current: string): boolean {
+  const position = STEPS.indexOf(current as (typeof STEPS)[number]);
+  const at = STEPS.indexOf(step as (typeof STEPS)[number]);
+  return at >= 0 && at < position;
+}
+
 /** The words a left step keeps: a passed word, and again for a step the run will run again. */
 const KEPT_WORDS: readonly string[] = [...PASSED_WORDS, 'again'];
 
 /**
- * The run's own steps a move left that read done today: each whose newest row is not kept, whatever the direction of the
- * move. Reviewer rows are left out, since their words belong to the reviewer events.
+ * The run's own steps the run is past that read done today: each whose newest row is not kept, on every write, so a visit
+ * that ends after the run moved on (a failed plan visit stored while the run is at implement) does not leave its row
+ * reading failed. Reviewer rows are left out, since their words belong to the reviewer events.
  */
 function leftVisits(rows: readonly StepRow[], current: string): string[] {
   const own = STEPS as readonly string[];
@@ -318,9 +367,26 @@ function againOf(rows: readonly StepRow[]): string[] {
 }
 
 /**
+ * A visit of a passed step that ends while the run stays where it is: only that step's row settles to done, so the current
+ * step and its reviewers keep the words their own events wrote.
+ */
+async function followPassedVisit(
+  manager: EntityManager,
+  after: RunFacts,
+  storedVisit?: Pick<StepStatEntity, 'step' | 'status'>,
+): Promise<string[]> {
+  if (storedVisit === undefined || !isPassed(storedVisit.step, after.currentStep)) return [];
+  const rows = await readRows(manager, after.id);
+  const words = new Map<string, string>();
+  if (leftVisits(rows, after.currentStep).includes(storedVisit.step)) words.set(storedVisit.step, 'done');
+  return applySettled(manager, after.id, words, []);
+}
+
+/**
  * Follows a run's write in the transaction that made it: the current step's row takes the run's word, the steps it passed
  * over and that did not pass read done, and the preparing and running rows it left settle. A run that is done removes the
- * rows that read again, since no step of it runs again. A write that changes no status, step or attempt writes nothing.
+ * rows that read again, since no step of it runs again. A write that changes no status, step or attempt writes only the row of
+ * a passed step whose visit ended (see followPassedVisit).
  * Each step appears once in the upsert, and the current step's word wins over a settled one. Returns the steps whose row
  * changed.
  */
@@ -330,7 +396,10 @@ export async function followRun(
   after: RunFacts,
   storedVisit?: Pick<StepStatEntity, 'step' | 'status'>,
 ): Promise<string[]> {
-  if (!movesStatus(before, after)) return [];
+  const passed = storedVisit !== undefined && isPassed(storedVisit.step, after.currentStep);
+  if (!movesStatus(before, after) || (passed && !movesRun(before, after))) {
+    return followPassedVisit(manager, after, storedVisit);
+  }
   const moved = before === null || before.currentStep !== after.currentStep;
   const leaving = moved || after.status !== 'running';
   const rows = leaving ? await readRows(manager, after.id) : [];
@@ -346,7 +415,7 @@ export async function followRun(
   for (const step of passedSteps(before, after)) {
     if (!KEPT_WORDS.includes(newest.get(step) ?? '')) words.set(step, 'done');
   }
-  if (moved) for (const step of leftVisits(rows, after.currentStep)) words.set(step, 'done');
+  for (const step of leftVisits(rows, after.currentStep)) words.set(step, 'done');
   const current = currentWord(after, storedVisit);
   if (current !== null) words.set(after.currentStep, current);
   return applySettled(manager, after.id, words, removed);
@@ -388,17 +457,18 @@ export class StepStatuses {
   }
 
   /**
-   * A round opens: the code-review row waits while reviewers work, and each kept reviewer step reads the word of its
-   * decision (done, or returned) where its newest row differs. Only while the run runs at code-review, so a Stop that
-   * lands first changes nothing.
+   * A round opens: each working reviewer step reads preparing, the code-review row waits while reviewers work or the
+   * report is due, and each kept reviewer step reads the word of its decision (done, or returned) where its newest row
+   * differs. Only while the run runs at code-review, so a Stop that lands first changes nothing.
    */
   async openRound(
     run: Pick<RunEntity, 'id' | 'key'>,
-    round: { working: boolean; reviewers: readonly { step: string; status: string }[] },
+    round: { working: readonly string[]; reportDue: boolean; reviewers: readonly { step: string; status: string }[] },
   ): Promise<void> {
     const changed = await this.data.transaction(async (manager) => {
       const words = new Map<string, string>();
-      if (round.working) words.set('code-review', 'waiting');
+      for (const step of round.working) words.set(step, 'preparing');
+      if (round.working.length > 0 || round.reportDue) words.set('code-review', 'waiting');
       const newest = round.reviewers.length > 0 ? (await latestStatuses(manager, [run.id])).get(run.id) : undefined;
       for (const { step, status } of round.reviewers) if (newest?.get(step) !== status) words.set(step, status);
       return upsertOpen(manager, run.id, words, 'code-review');

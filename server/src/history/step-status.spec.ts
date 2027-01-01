@@ -1,9 +1,10 @@
-import { DataSource } from 'typeorm';
 import type { LiveChange } from '../live/change';
+import { onOperationEnd, type OperationReport } from '../core/runtime/operation';
 import { LiveHub } from '../live/live.hub';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { STEPS } from '../contract/steps/steps';
 import { RunEntity, StepStatEntity } from './entities';
-import { repositoryDatabase, repositoryVisit } from './repository.spec-helpers';
+import { repositoryVisit } from './repository.spec-helpers';
 import { RunRepository } from './runs/run.repository';
 import { writeRunState } from './run-state';
 import { VisitRepository } from './visits/visit.repository';
@@ -20,47 +21,7 @@ import {
   visitWord,
   type StatusFacts,
 } from './step-status';
-
-const AT = '2026-01-01T00:00:00.000Z';
-
-function run(key: string, extra: Partial<RunEntity> = {}): Partial<RunEntity> {
-  return {
-    key,
-    status: 'running',
-    currentStep: 'implement',
-    runtime: 'claude',
-    codeHost: '',
-    createdAt: AT,
-    updatedAt: AT,
-    stepStartedAt: AT,
-    ...extra,
-  };
-}
-
-/** A finished visit row of a step, as the visit end stores it. */
-function visitRow(runId: number, step: string, status: string): Partial<StepStatEntity> {
-  return { runId, step, attempt: 1, startedAt: AT, finishedAt: AT, durationMs: 1, status };
-}
-
-async function database() {
-  const db = await repositoryDatabase();
-  const data = db.app.get(DataSource);
-  return { db, data };
-}
-
-/** The stored rows of a run as step, status and whether each is a visit, oldest first. */
-async function rowsOf(data: DataSource, runId: number) {
-  return data.query<{ step: string; status: string; finished: boolean }[]>(
-    'SELECT step, status, finished_at IS NOT NULL AS finished FROM step_stats WHERE run_id = $1 ORDER BY id',
-    [runId],
-  );
-}
-
-/** The unfinished rows of a run, each step's word. */
-async function openOf(data: DataSource, runId: number): Promise<Record<string, string>> {
-  const rows = (await rowsOf(data, runId)).filter((row) => !row.finished);
-  return Object.fromEntries(rows.map((row) => [row.step, row.status]));
-}
+import { database, openOf, rowsOf, run, visitRow } from './step-status.spec-helpers';
 
 describe('step status writer', () => {
   it('writes an unfinished row once: a repeat changes nothing and a preparing or running word waits for the run', async () => {
@@ -197,6 +158,87 @@ describe('step status writer', () => {
         { step: 'checks', status: 'done', finished: false },
         { step: 'implement', status: 'running', finished: false },
       ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('marks a step the run is past done when its visit ends after the run moved on, and keeps the finished visit', async () => {
+    const { db, data } = await database();
+    try {
+      const saved = await data
+        .getRepository(RunEntity)
+        .save(run('run-late-visit', { currentStep: 'implement' }) as RunEntity);
+      await data.transaction(async (manager) => {
+        await setOpenStatus(manager, saved.id, 'implement', 'running');
+        await storeFinishedVisit(manager.getRepository(StepStatEntity), visitRow(saved.id, 'plan', 'failed'));
+        await followRun(
+          manager,
+          { status: 'running', currentStep: 'implement', activeAttempt: null },
+          { ...saved, status: 'running', currentStep: 'implement' },
+          { step: 'plan', status: 'failed' },
+        );
+      });
+      const rows = await rowsOf(data, saved.id);
+      expect(rows.filter((row) => !row.finished)).toEqual([
+        { step: 'implement', status: 'running', finished: false },
+        { step: 'plan', status: 'done', finished: false },
+      ]);
+      expect(rows.filter((row) => row.finished && row.step === 'plan')).toEqual([
+        { step: 'plan', status: 'failed', finished: true },
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('marks a passed step done when its visit ends and releases the attempt, the run staying at its step', async () => {
+    const { db, data } = await database();
+    try {
+      const saved = await data
+        .getRepository(RunEntity)
+        .save(run('run-release-late', { currentStep: 'implement' }) as RunEntity);
+      await data.transaction(async (manager) => {
+        await setOpenStatus(manager, saved.id, 'implement', 'running');
+        await storeFinishedVisit(manager.getRepository(StepStatEntity), visitRow(saved.id, 'plan', 'failed'));
+        await followRun(
+          manager,
+          { status: 'running', currentStep: 'implement', activeAttempt: 'attempt-1' },
+          { ...saved, status: 'running', currentStep: 'implement', activeAttempt: null },
+          { step: 'plan', status: 'failed' },
+        );
+      });
+      expect(await openOf(data, saved.id)).toEqual({ implement: 'running', plan: 'done' });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps the current step and its working reviewers as their own events wrote them when a passed step visit ends', async () => {
+    const { db, data } = await database();
+    try {
+      const saved = await data
+        .getRepository(RunEntity)
+        .save(run('run-late-current', { currentStep: 'code-review' }) as RunEntity);
+      await new StepStatuses(data).openRound(saved, {
+        working: ['code-review-code'],
+        reportDue: false,
+        reviewers: [],
+      });
+      await data.transaction(async (manager) => {
+        await storeFinishedVisit(manager.getRepository(StepStatEntity), visitRow(saved.id, 'plan', 'failed'));
+        await followRun(
+          manager,
+          { status: 'running', currentStep: 'code-review', activeAttempt: null },
+          { ...saved, status: 'running', currentStep: 'code-review' },
+          { step: 'plan', status: 'failed' },
+        );
+      });
+      expect(await openOf(data, saved.id)).toEqual({
+        plan: 'done',
+        'code-review': 'waiting',
+        'code-review-code': 'preparing',
+      });
     } finally {
       await db.close();
     }
@@ -606,6 +648,69 @@ describe('step status writer', () => {
     }
   });
 
+  it.each(['stopped', 'failed'])(
+    'leaves a reviewer whose host did not answer waiting when its run is %s, with no preparing or running row left',
+    async (status) => {
+      const { db, data } = await database();
+      try {
+        const saved = await data
+          .getRepository(RunEntity)
+          .save(run('run-outage', { currentStep: 'code-review' }) as RunEntity);
+        await data.transaction(async (manager) => {
+          await setOpenStatus(manager, saved.id, 'code-review-code', 'running');
+          const visit = {
+            ...visitRow(saved.id, 'code-review-code', 'interrupted'),
+            killReason: ERROR_CODES.HOST_UNAVAILABLE,
+          };
+          await storeFinishedVisit(manager.getRepository(StepStatEntity), visit);
+          const before = { status: 'running', currentStep: 'code-review', activeAttempt: null };
+          await followRun(manager, before, {
+            id: saved.id,
+            status,
+            currentStep: 'code-review',
+            activeAttempt: null,
+          });
+        });
+        const reviewer = (await rowsOf(data, saved.id)).filter((row) => row.step === 'code-review-code');
+        expect(reviewer).toEqual([
+          { step: 'code-review-code', status: 'interrupted', finished: true },
+          { step: 'code-review-code', status: 'waiting', finished: false },
+        ]);
+      } finally {
+        await db.close();
+      }
+    },
+  );
+
+  it('adds one insert to the visit end of a reviewer cut by a host outage, and no other statement', async () => {
+    const { db } = await database();
+    try {
+      const visits = db.app.get(VisitRepository);
+      const runs = db.app.get(RunRepository);
+      const endOf = async (key: string, visit: ReturnType<typeof repositoryVisit>): Promise<string[]> => {
+        const started = await runs.begin(key, 'code-review');
+        const reports: OperationReport[] = [];
+        const stop = onOperationEnd((report) => reports.push(report));
+        await visits.finalize(started.activeAttempt, started, visit).finally(stop);
+        const end = reports.find((report) => report.kind === 'visit end')!;
+        return end.statements.map(({ text }) => text).filter((text) => !/^\s*(START TRANSACTION|COMMIT)/i.test(text));
+      };
+      const base = { ...repositoryVisit(), step: 'code-review-code' };
+      const done = await endOf('R-done', base);
+      const waited = await endOf('R-waited', {
+        ...base,
+        status: 'interrupted',
+        killReason: ERROR_CODES.HOST_UNAVAILABLE,
+      });
+      // The waited visit's own row is the only added write, one insert made inside the visit's transaction.
+      expect(waited).toHaveLength(done.length + 1);
+      const insertsOf = (texts: string[]) => texts.filter((text) => /^INSERT INTO "?step_stats"?/i.test(text.trim()));
+      expect(insertsOf(waited)).toHaveLength(insertsOf(done).length + 1);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('tells each changed step once, and a visit word keeps the waiting words of a limit', () => {
     const live = new LiveHub();
     const changed: LiveChange[] = [];
@@ -619,180 +724,5 @@ describe('step status writer', () => {
     expect(visitWord('waiting')).toBe('waiting');
     expect(visitWord('returned')).toBe('waiting');
     expect(visitWord('done')).toBe('done');
-  });
-});
-
-describe('step status door of the code review', () => {
-  /** The rows of a run's steps that the live side was told of, in the order they changed. */
-  function told(): { live: LiveHub; changed: LiveChange[] } {
-    const live = new LiveHub();
-    const changed: LiveChange[] = [];
-    live.onChanged((change) => changed.push(change));
-    return { live, changed };
-  }
-
-  it('writes a reviewer row preparing then running, the report on the code-review row, and nothing for another step', async () => {
-    const { db, data } = await database();
-    try {
-      const saved = await data
-        .getRepository(RunEntity)
-        .save(run('run-admit', { currentStep: 'code-review' }) as RunEntity);
-      const statuses = new StepStatuses(data);
-      await statuses.admit(saved, 'code-review-code');
-      await statuses.launched(saved, 'code-review-code');
-      await statuses.admit(saved, 'code-review-report');
-      await statuses.launched(saved, 'code-review-report');
-      await statuses.admit(saved, 'implement');
-      await statuses.launched(saved, 'implement');
-      expect(await rowsOf(data, saved.id)).toEqual([
-        { step: 'code-review-code', status: 'running', finished: false },
-        { step: 'code-review', status: 'running', finished: false },
-      ]);
-    } finally {
-      await db.close();
-    }
-  });
-
-  it('tells a changed row once, and a repeated admission tells nobody', async () => {
-    const { db, data } = await database();
-    try {
-      const saved = await data
-        .getRepository(RunEntity)
-        .save(run('run-tell', { currentStep: 'code-review' }) as RunEntity);
-      const { live, changed } = told();
-      const statuses = new StepStatuses(data, live);
-      await statuses.admit(saved, 'code-review-code');
-      await statuses.admit(saved, 'code-review-code');
-      expect(changed).toEqual([{ kind: 'status', key: 'run-tell', step: 'code-review-code' }]);
-    } finally {
-      await db.close();
-    }
-  });
-
-  it('writes nothing for a reviewer once the run is stopped, and settles the reviewers with no result', async () => {
-    const { db, data } = await database();
-    try {
-      const saved = await data
-        .getRepository(RunEntity)
-        .save(run('run-cut', { currentStep: 'code-review' }) as RunEntity);
-      const statuses = new StepStatuses(data);
-      await statuses.admit(saved, 'code-review-code');
-      await data.getRepository(RunEntity).update(saved.id, { status: 'stopped' });
-      await statuses.settleReviewers(saved);
-      await statuses.launched(saved, 'code-review-code');
-      // The cut reviewer had no visit: its row is removed, and no visit is stored for it.
-      expect(await rowsOf(data, saved.id)).toEqual([]);
-    } finally {
-      await db.close();
-    }
-  });
-
-  it('keeps a stopped reviewer with an earlier visit at its word, and a running one with no visit failed', async () => {
-    const { db, data } = await database();
-    try {
-      const saved = await data
-        .getRepository(RunEntity)
-        .save(run('run-earlier', { currentStep: 'code-review' }) as RunEntity);
-      await data.transaction(async (manager) => {
-        await storeFinishedVisit(manager.getRepository(StepStatEntity), visitRow(saved.id, 'code-review-code', 'done'));
-        await setOpenStatus(manager, saved.id, 'code-review-code', 'running');
-        await setOpenStatus(manager, saved.id, 'code-review-behavior', 'running');
-      });
-      await data.getRepository(RunEntity).update(saved.id, { status: 'stopped' });
-      await new StepStatuses(data).settleReviewers(saved);
-      const latest = (await latestStatuses(data.manager, [saved.id])).get(saved.id);
-      expect(latest).toEqual(
-        new Map([
-          ['code-review-code', 'done'],
-          ['code-review-behavior', 'failed'],
-        ]),
-      );
-      expect((await rowsOf(data, saved.id)).some((row) => ['preparing', 'running'].includes(row.status))).toBe(false);
-    } finally {
-      await db.close();
-    }
-  });
-
-  it('writes a kept return as returned at the round open, whatever its cut row read', async () => {
-    const { db, data } = await database();
-    try {
-      const saved = await data
-        .getRepository(RunEntity)
-        .save(run('run-kept-return', { currentStep: 'code-review' }) as RunEntity);
-      const statuses = new StepStatuses(data);
-      await statuses.admit(saved, 'code-review-code');
-      await statuses.launched(saved, 'code-review-code');
-      await statuses.settleReviewers(saved);
-      expect((await latestStatuses(data.manager, [saved.id])).get(saved.id)?.get('code-review-code')).toBe('failed');
-      await statuses.openRound(saved, {
-        working: false,
-        reviewers: [{ step: 'code-review-code', status: 'returned' }],
-      });
-      expect((await latestStatuses(data.manager, [saved.id])).get(saved.id)?.get('code-review-code')).toBe('returned');
-    } finally {
-      await db.close();
-    }
-  });
-
-  it('writes the round open: the code-review row waiting and each ok reviewer done, and nothing after a Stop', async () => {
-    const { db, data } = await database();
-    try {
-      const saved = await data
-        .getRepository(RunEntity)
-        .save(run('run-round', { currentStep: 'code-review' }) as RunEntity);
-      const statuses = new StepStatuses(data);
-      await storeFinishedVisit(
-        data.getRepository(StepStatEntity),
-        visitRow(saved.id, 'code-review-requirements', 'done'),
-      );
-      await statuses.openRound(saved, {
-        working: true,
-        reviewers: [{ step: 'code-review-requirements', status: 'done' }],
-      });
-      expect((await latestStatuses(data.manager, [saved.id])).get(saved.id)).toEqual(
-        new Map([
-          ['code-review-requirements', 'done'],
-          ['code-review', 'waiting'],
-        ]),
-      );
-      await data.getRepository(RunEntity).update(saved.id, { status: 'stopped' });
-      await statuses.openRound(saved, {
-        working: true,
-        reviewers: [{ step: 'code-review-behavior', status: 'done' }],
-      });
-      expect((await latestStatuses(data.manager, [saved.id])).get(saved.id)?.has('code-review-behavior')).toBe(false);
-    } finally {
-      await db.close();
-    }
-  });
-  it('settles the reviewers of a dead process recovered by finalize, and a late launch changes nothing', async () => {
-    const { db, data } = await database();
-    try {
-      const runs = db.app.get(RunRepository);
-      const visits = db.app.get(VisitRepository);
-      const started = await runs.begin('R-dead', 'code-review');
-      const attempt = started.activeAttempt as string;
-      const statuses = new StepStatuses(data);
-      await statuses.admit(started, 'code-review-requirements');
-      await statuses.admit(started, 'code-review-code');
-      await statuses.launched(started, 'code-review-code');
-      await statuses.admit(started, 'code-review-behavior');
-      await statuses.launched(started, 'code-review-behavior');
-      started.status = 'failed';
-      await visits.finalize(attempt, started, { ...repositoryVisit(), step: 'code-review', status: 'failed' });
-      await statuses.launched(started, 'code-review-requirements');
-      const rows = await rowsOf(data, started.id);
-      // The reviewers have no finished row: none of them has a visit. The admitted one with no launch is removed; the
-      // launched ones have no visit and read failed.
-      expect(rows.filter((row) => row.finished).map((row) => row.step)).toEqual(['code-review']);
-      expect(rows.filter((row) => !row.finished && row.step.startsWith('code-review-'))).toEqual([
-        { step: 'code-review-code', status: 'failed', finished: false },
-        { step: 'code-review-behavior', status: 'failed', finished: false },
-      ]);
-      expect(rows.some((row) => ['preparing', 'running'].includes(row.status))).toBe(false);
-      expect((await runs.findRun('R-dead'))?.status).toBe('failed');
-    } finally {
-      await db.close();
-    }
   });
 });

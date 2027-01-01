@@ -97,6 +97,28 @@ describe('open round of the code-review visit', () => {
     expect(atLaunch.find((item) => item.step === 'code-review-report')?.rows.get('code-review')).toBe('preparing');
   });
 
+  it('passes the working reviewer steps and the due report to the round open', async () => {
+    await start('OPEN-11');
+    const statuses = app.get(StepStatuses);
+    const open = statuses.openRound.bind(statuses);
+    const opened: { key: string; working: readonly string[]; reportDue: boolean }[] = [];
+    const spy = jest.spyOn(statuses, 'openRound').mockImplementation(async (run, round) => {
+      opened.push({ key: run.key, working: round.working, reportDue: round.reportDue });
+      return open(run, round);
+    });
+    try {
+      await app.get(PipelineService).step('code-review', 'OPEN-11');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(opened).toHaveLength(1);
+    expect(opened[0].key).toBe('OPEN-11');
+    expect([...opened[0].working].sort()).toEqual(
+      ['code-review-behavior', 'code-review-code', 'code-review-requirements'].sort(),
+    );
+    expect(opened[0].reportDue).toBe(true);
+  });
+
   it('writes a kept return as returned and a kept ok reviewer as done at the round open, whatever the cut row read', async () => {
     await start('OPEN-10');
     const runs = app.get(RunRepository);

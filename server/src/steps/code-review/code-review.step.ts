@@ -260,7 +260,8 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       }
     }
     await this.statuses?.openRound(opened.run, {
-      working: pending.length > 0,
+      working: pending.map((item) => `code-review-${item.name}`),
+      reportDue: reportDue(kept, pending),
       reviewers: kept.map((item) => ({
         step: `code-review-${item.kind.slice(REVIEWS.prefix.length)}`,
         status: item.decision === 'return' ? 'returned' : 'done',
