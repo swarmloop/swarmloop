@@ -77,14 +77,16 @@ export class RunLifecycle implements OnApplicationBootstrap {
 
   async onApplicationBootstrap(): Promise<void> {
     this.keeper.drivenBy(() => this.drives.keys());
+    await this.runs.settleStaleRunning();
     await this.reconciler.start((key) => this.drives.claimed(key));
   }
 
   async startDetached(key: string, options: StepOptions = {}, only?: StepName): Promise<RunOutcome> {
     if (this.drives.claimed(key) || this.running.blocked(key)) return refusedOutcome(busyResult(key));
-    this.claimKey(key);
+    const taken = this.claimKey(key);
     let started = false;
     try {
+      await taken;
       // A refusal leaves the run to the one that owns it: nothing is handed back.
       const refused = await this.refusal(key);
       if (refused) return refused;
@@ -145,7 +147,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
       );
       return { kind: 'started' };
     } finally {
-      if (!started) this.drives.release(key);
+      if (!started) await this.drives.release(key);
     }
   }
 
@@ -253,18 +255,20 @@ export class RunLifecycle implements OnApplicationBootstrap {
    */
   async claimDrive<T>(key: string, refused: T, work: () => Promise<T>): Promise<T> {
     if (this.drives.claimed(key) || this.running.blocked(key)) return refused;
-    this.claimKey(key);
+    const taken = this.claimKey(key);
     try {
+      await taken;
       return await work();
     } finally {
-      this.drives.release(key);
+      await this.drives.release(key);
     }
   }
 
   /** The claim and the halt's clear are one step: a Stop that arrives during the claim halts the drive that follows. */
-  private claimKey(key: string): void {
-    this.drives.claim(key);
+  private claimKey(key: string): Promise<void> {
+    const taken = this.drives.claim(key);
     this.runStop.clear(key);
+    return taken;
   }
 
   claimed(key: string): boolean {

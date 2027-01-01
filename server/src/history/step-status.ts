@@ -1,27 +1,35 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type DeepPartial, type EntityManager, type Repository } from 'typeorm';
-import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { LiveHub } from '../live/live.hub';
-import { LIMIT_VISIT } from './kept-figures/figure-writes';
+import { heldKeys, isHeld } from './held-runs';
+import { hasReviewVerdict } from './documents/review-verdict';
 import type { RunEntity, StepStatEntity } from './entities';
-import { isWaiting } from './stats/finished';
 import { stepsAwaitingRebase } from './documents/rebase-steps';
 import {
   aheadRows,
+  againOf,
+  currentWord,
+  heldWord,
   isKeptWord,
   isPassed,
+  isWaitedVisit,
   leftVisits,
+  LIVE_WORDS,
   movedBack,
   movesRun,
   movesStatus,
   newestOf,
   passedSteps,
+  runStepOf,
+  settledWords,
+  visitWord,
   type StatusFacts,
   type StepRow,
 } from './step-moves';
 
 export type { StatusFacts };
+export { visitWord };
 
 /**
  * The one writer of a step's status (ARCHITECTURE.md rule 3). A step's status lives in `step_stats.status`: a row with a
@@ -31,37 +39,7 @@ export type { StatusFacts };
  */
 
 /** A run's facts with its id, as a follow writes them. */
-type RunFacts = StatusFacts & Pick<RunEntity, 'id'>;
-
-/** The kill reasons of a visit that waits and does not fail: its host did not answer, or a provider limit stopped it. */
-const WAIT_KILLS: readonly string[] = [ERROR_CODES.HOST_UNAVAILABLE, LIMIT_VISIT.killReason];
-
-/** The words of a step that is under way: its row is taken only while the run runs at it. */
-const LIVE_WORDS: readonly string[] = ['preparing', 'running'];
-
-/** The run step a step's row belongs to: a reviewer's row belongs to code-review. */
-function runStepOf(step: string): string {
-  return step.startsWith('code-review-') ? 'code-review' : step;
-}
-
-/**
- * The word a finished visit's status reads on the board, with the decision of a reviewer left out: a failed visit is
- * failed, a visit that waits (waiting, returned or a provider limit) is waiting, and any other is done.
- */
-export function visitWord(status: string): string {
-  if (status === 'failed' || status === 'blocked') return 'failed';
-  return isWaiting(status) || status === LIMIT_VISIT.status ? 'waiting' : 'done';
-}
-
-/** The word a settled row takes from the newest visit of its step: returned stays returned, any other is the visit's word. */
-function settledWord(visitStatus: string): string {
-  return visitStatus === 'returned' ? 'returned' : visitWord(visitStatus);
-}
-
-/** Whether a finished visit waited: its host did not answer, or a provider limit stopped it. Such a visit is interrupted. */
-function isWaitedVisit(row: Pick<StepRow, 'status'> & { killReason: string | null }): boolean {
-  return row.status === 'interrupted' && WAIT_KILLS.includes(row.killReason ?? '');
-}
+type RunFacts = StatusFacts & Pick<RunEntity, 'id' | 'key'>;
 
 /**
  * Stores a finished visit: the unfinished row of its step is dropped and the finished row saved in the same transaction
@@ -82,7 +60,66 @@ export async function storeFinishedVisit(
   if (row.step !== undefined && isWaitedVisit({ status: row.status ?? '', killReason: row.killReason ?? null })) {
     await stepStats.save(stepStats.create({ runId: row.runId, step: row.step, status: visitWord(row.status ?? '') }));
   }
+  if (row.runId !== undefined && row.step !== undefined) await keepRunning(stepStats.manager, row.runId, row.step);
   return saved;
+}
+
+/**
+ * Writes the unfinished row of a run's current step in one statement: the word is `running` while the server holds the run
+ * and the run's stored status once it lets go. Nothing is written for a done run, for code review or for a reviewer.
+ * `match` picks the run and its parameters come first in `params`. Returns the steps whose row changed.
+ */
+async function upsertCurrent(
+  manager: EntityManager,
+  match: string,
+  params: unknown[],
+  word: string,
+): Promise<string[]> {
+  const rows: { step: string }[] = await manager.query(
+    `INSERT INTO step_stats (run_id, step, status)
+     SELECT r.id, r.current_step, ${word} FROM runs r
+     WHERE ${match} AND r.status <> 'done' AND r.current_step NOT IN ('done', 'code-review')
+     ON CONFLICT (run_id, step) WHERE finished_at IS NULL
+     DO UPDATE SET status = EXCLUDED.status WHERE step_stats.status <> EXCLUDED.status
+     RETURNING step`,
+    params,
+  );
+  return rows.map(({ step }) => step);
+}
+
+/** The server takes a run (`held`) or lets it go: its current step reads running, or the run's stored status. */
+export function writeHeldRow(manager: EntityManager, key: string, held: boolean): Promise<string[]> {
+  return upsertCurrent(manager, 'r.key = $1', [key, held], `CASE WHEN $2::boolean THEN 'running' ELSE r.status END`);
+}
+
+/** A write of a held run that would leave its current step's row with another word puts running back; others change nothing. */
+export async function keepHeldRunning(manager: EntityManager, key: string): Promise<string[]> {
+  return isHeld(manager, key) ? writeHeldRow(manager, key, true) : [];
+}
+
+/** A visit of the run's current step ended while the server holds the run: the step's row reads running again. */
+async function keepRunning(manager: EntityManager, runId: number, step: string): Promise<void> {
+  const keys = heldKeys(manager);
+  if (keys.length === 0 || step.startsWith('code-review')) return;
+  await upsertCurrent(
+    manager,
+    'r.id = $1 AND r.current_step = $2 AND r.key = ANY($3::text[])',
+    [runId, step, keys],
+    `'running'`,
+  );
+}
+
+/**
+ * After a restart no run is held: the open running row of a run's current step that is no longer running reads the
+ * run's status. One statement by IDX_step_stats_running; a run held by a drive of this server keeps its row.
+ */
+export async function settleStaleRunning(manager: EntityManager): Promise<void> {
+  await manager.query(
+    `UPDATE step_stats s SET status = r.status FROM runs r
+     WHERE s.run_id = r.id AND s.finished_at IS NULL AND s.status = 'running' AND s.step = r.current_step
+       AND r.status NOT IN ('running', 'done') AND r.current_step <> 'code-review' AND r.key <> ALL($1::text[])`,
+    [heldKeys(manager)],
+  );
 }
 
 /** The condition that the run runs at a step: its parameter is pushed into `values`, and the clause names it. */
@@ -219,30 +256,6 @@ async function readRows(manager: EntityManager, runId: number): Promise<StepRow[
   );
 }
 
-/**
- * The words the run's preparing and running rows settle to, by the newest visit of each step. A row with a visit takes
- * that visit's word; a running row with none failed; a preparing row with none is removed. `except` is the step the run
- * still runs, which keeps its row.
- */
-function settledWords(
-  rows: readonly StepRow[],
-  except: string | null,
-): { words: Map<string, string>; removed: string[] } {
-  const visits = new Map<string, StepRow>();
-  for (const row of rows.filter((item) => item.finished)) visits.set(row.step, row);
-  const words = new Map<string, string>();
-  const removed: string[] = [];
-  for (const row of rows) {
-    if (row.finished || row.step === except || !LIVE_WORDS.includes(row.status)) continue;
-    const visit = visits.get(row.step);
-    if (visit !== undefined) {
-      words.set(row.step, settledWord(visit.status));
-    } else if (row.status === 'running') words.set(row.step, 'failed');
-    else removed.push(row.step);
-  }
-  return { words, removed };
-}
-
 /** Applies settled words: one upsert, then at most one delete of the rows that have nothing to settle to. */
 async function applySettled(
   manager: EntityManager,
@@ -266,19 +279,6 @@ export async function settleOpen(
 ): Promise<string[]> {
   const { words, removed } = settledWords(await readRows(manager, runId), except);
   return applySettled(manager, runId, words, removed);
-}
-
-/** The word the current step's row takes from the run, unless a stored visit of that step already says it. */
-function currentWord(after: StatusFacts, storedVisit?: Pick<StepStatEntity, 'step' | 'status'>): string | null {
-  // The done step has a row only once the run is done, and then it reads done.
-  if (after.currentStep === 'done') return after.status === 'done' ? 'done' : null;
-  if (storedVisit && storedVisit.step === after.currentStep && storedVisit.status === after.status) return null;
-  return after.status;
-}
-
-/** The steps whose unfinished row reads again: a step that will run again, which a run that ends never runs. */
-function againOf(rows: readonly StepRow[]): string[] {
-  return rows.filter((row) => !row.finished && row.status === 'again').map((row) => row.step);
 }
 
 /**
@@ -312,8 +312,34 @@ async function followPassedVisit(
   if (storedVisit === undefined || !isPassed(storedVisit.step, after.currentStep)) return [];
   const rows = await readRows(manager, after.id);
   const words = new Map<string, string>();
-  if (leftVisits(rows, after.currentStep).includes(storedVisit.step)) words.set(storedVisit.step, 'done');
+  if (leftVisits(rows, after.currentStep).includes(storedVisit.step)) {
+    const earned = storedVisit.step !== 'code-review' || (await hasReviewVerdict(manager, after.id));
+    words.set(storedVisit.step, earned ? 'done' : 'skipped');
+  }
   return applySettled(manager, after.id, words, []);
+}
+
+/** Reads once, when first asked. */
+function once<T>(read: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | undefined;
+  return () => (pending ??= read());
+}
+
+/**
+ * Code review is never written done without a stored verdict: a passed code review reads skipped, and a code review the
+ * run has not reached keeps the row it has. The verdict is read only when code review is about to read done.
+ */
+async function withoutUnearnedDone(
+  words: Map<string, string>,
+  after: StatusFacts,
+  verdict: () => Promise<boolean>,
+): Promise<void> {
+  if (words.get('code-review') !== 'done' || (await verdict())) return;
+  // A run that is done at code review has passed it.
+  const passed =
+    isPassed('code-review', after.currentStep) || (after.status === 'done' && after.currentStep === 'code-review');
+  if (passed) words.set('code-review', 'skipped');
+  else words.delete('code-review');
 }
 
 /**
@@ -341,7 +367,11 @@ export async function followRun(
     ? settledWords(rows, after.status === 'running' ? after.currentStep : null)
     : { words: new Map<string, string>(), removed: [] as string[] };
   const words = settled.words;
-  const ahead = movedBack(before, after) ? aheadRows(rows, after.currentStep) : [];
+  const verdict = once(() => hasReviewVerdict(manager, after.id));
+  const back = movedBack(before, after) ? aheadRows(rows, after.currentStep) : [];
+  // A code review with no verdict keeps the row it has when the run moves back before it.
+  const ahead =
+    back.includes('code-review') && !(await verdict()) ? back.filter((step) => step !== 'code-review') : back;
   for (const step of ahead) words.delete(step);
   const removed = [...settled.removed.filter((step) => !ahead.includes(step)), ...ahead];
   if (after.status === 'done') removed.push(...againOf(rows));
@@ -350,8 +380,9 @@ export async function followRun(
   const lefts = leftVisits(rows, after.currentStep);
   const again = await awaitingRebase(manager, after.id, rows, [...overtaken, ...lefts]);
   for (const step of [...overtaken, ...lefts]) words.set(step, again.includes(step) ? 'again' : 'done');
-  const current = currentWord(after, storedVisit);
+  const current = heldWord(after, isHeld(manager, after.key)) ?? currentWord(after, storedVisit);
   if (current !== null) words.set(after.currentStep, current);
+  await withoutUnearnedDone(words, after, verdict);
   return applySettled(manager, after.id, words, removed);
 }
 

@@ -245,6 +245,9 @@ describe('stored step statuses against what the run page shows today, through on
     // The ask, the rule-out, the red CI, implement again and the rebase each ran: the run went through them, not around them.
     expect(long.blocks.steps.filter((step) => step === 'implement')).toHaveLength(3);
     expect(long.blocks.steps.filter((step) => step === 'plan')).toHaveLength(2);
+    // The real rebase holds the run while it is stored waiting: the stored row of the current step reads running.
+    const rebasing = events.find((event) => event.at === 'marked again')!.shown;
+    expect(rebasing.board.get(rebasing.currentStep)).toBe('running');
     const bar = (from: string, to: string): string => `${from} -> ${to}`;
     expect(classified(events)).toEqual([
       `CI failed, implement again | barFromStatuses | bar ${bar('{"done":6,"running":1,"waiting":6,"blocked":0}', '{"done":11,"running":1,"waiting":1,"blocked":0}')}`,
@@ -271,9 +274,7 @@ describe('stored step statuses against what the run page shows today, through on
       'launch plan | plannerTurnKeepsStored | board code-review-requirements preparing -> returned',
       'launch plan | plannerTurnKeepsStored | panel heading preparing -> waiting',
       'launch plan | waitedReadsWaited | visit code-review returned -> waiting',
-      `marked again | barFromStatuses | bar ${bar('{"done":8,"running":1,"waiting":4,"blocked":0}', '{"done":9,"running":0,"waiting":4,"blocked":0}')}`,
-      'marked again | heldRunKeepsStored | board checks running -> waiting',
-      'marked again | heldRunKeepsStored | panel heading running -> waiting',
+      `marked again | barFromStatuses | bar ${bar('{"done":8,"running":1,"waiting":4,"blocked":0}', '{"done":9,"running":1,"waiting":3,"blocked":0}')}`,
       'marked again | ruledOutReadsDone | visit code-review-requirements returned -> done',
       'marked again | waitedReadsWaited | visit code-review returned -> waiting',
       'marked again | waitedReadsWaited | visit pipeline returned -> waiting',

@@ -1,6 +1,7 @@
 import type { DataSource } from 'typeorm';
 import { StepStatuses1803800000000 } from './1803800000000-step-statuses';
 import { WaitedReviewers1803900000000 } from './1803900000000-waited-reviewers';
+import { ReviewWithoutVerdict1804000000000 } from './1804000000000-review-without-verdict';
 
 /** A time of the run, in minutes past ten: the same format every row is written in, so the times compare as text. */
 function at(minute: number): string {
@@ -217,4 +218,48 @@ export async function insertKilledVisit(
      VALUES ($1, $2, 1, $3, $3, 0, 'interrupted', $4)`,
     [run, step, at(1), killReason],
   );
+}
+
+export async function migrateVerdicts(data: DataSource): Promise<void> {
+  const runner = data.createQueryRunner();
+  try {
+    await new ReviewWithoutVerdict1804000000000().up(runner);
+  } finally {
+    await runner.release();
+  }
+}
+
+/** A run stored with an open code review row of its own: a passed-over done, as the merged migration writes it. */
+async function runWithOpenReview(
+  data: DataSource,
+  key: string,
+  status: string,
+  currentStep: string,
+  word = 'done',
+): Promise<number> {
+  const run = await insertRun(data, key, status, currentStep);
+  await data.query(`INSERT INTO step_stats (run_id, step, status) VALUES ($1, 'code-review', $2)`, [run, word]);
+  return run;
+}
+
+/** Runs past and before code review, with and without a verdict, and the words a run past it may already hold. */
+export async function seedVerdicts(data: DataSource): Promise<Record<string, number>> {
+  const passed = await runWithOpenReview(data, 'verdict-passed', 'running', 'commit');
+  const noRow = await insertRun(data, 'verdict-no-row', 'waiting', 'merge-request');
+  const finishedOnly = await insertRun(data, 'verdict-finished-only', 'waiting', 'pipeline');
+  await insertVisit(data, finishedOnly, 'code-review', 'done', 1);
+  const done = await runWithOpenReview(data, 'verdict-done', 'done', 'done');
+  const again = await runWithOpenReview(data, 'verdict-again', 'running', 'commit', 'again');
+  const before = await runWithOpenReview(data, 'verdict-before', 'running', 'checks');
+  const beforeWaiting = await runWithOpenReview(data, 'verdict-before-waiting', 'running', 'checks', 'waiting');
+  const withReport = await runWithOpenReview(data, 'verdict-report', 'running', 'commit');
+  const reportVisit = await insertVisit(data, withReport, 'code-review', 'done', 2);
+  await insertDocument(data, withReport, reportVisit, 'review_report', '- the field ships\n');
+  const withDecision = await runWithOpenReview(data, 'verdict-decision', 'running', 'commit');
+  const decisionVisit = await insertVisit(data, withDecision, 'code-review-code', 'done', 2);
+  await insertDocument(data, withDecision, decisionVisit, 'review_code_result', '{"decision":"ok","review":"fine"}');
+  const beforeReport = await runWithOpenReview(data, 'verdict-before-report', 'running', 'checks');
+  const beforeVisit = await insertVisit(data, beforeReport, 'code-review', 'done', 2);
+  await insertDocument(data, beforeReport, beforeVisit, 'review_report', '- the field ships\n');
+  return { passed, noRow, finishedOnly, done, again, before, beforeWaiting, withReport, withDecision, beforeReport };
 }

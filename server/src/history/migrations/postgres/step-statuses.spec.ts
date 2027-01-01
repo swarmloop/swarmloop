@@ -6,7 +6,9 @@ import {
   insertKilledVisit,
   insertVisit,
   migrate,
+  migrateVerdicts,
   migrateWaited,
+  seedVerdicts,
   seedRuledOut,
   seedReturns,
   seedReviewerDocs,
@@ -171,6 +173,61 @@ describe('WaitedReviewers1803900000000', () => {
       await insertKilledVisit(data, run, 'code-review-code', 'process died');
       await migrateWaited(data);
       expect(await openStatus(data, run, 'code-review-code')).toBe('waiting');
+    } finally {
+      await data.destroy();
+      await own.close();
+    }
+  });
+});
+
+describe('ReviewWithoutVerdict1804000000000', () => {
+  it('reads skipped for a run past code review with no verdict, and keeps done with a verdict and again', async () => {
+    const own = await migratedDatabase();
+    const data = await new DataSource({ ...own.options }).initialize();
+    try {
+      const runs = await seedVerdicts(data);
+      await migrateVerdicts(data);
+      const word = (run: number) => openStatus(data, run, 'code-review');
+      expect(await word(runs.passed)).toBe('skipped');
+      expect(await word(runs.noRow)).toBe('skipped');
+      expect(await word(runs.finishedOnly)).toBe('skipped');
+      expect(await word(runs.done)).toBe('skipped');
+      expect(await word(runs.again)).toBe('again');
+      expect(await word(runs.withReport)).toBe('done');
+      expect(await word(runs.withDecision)).toBe('done');
+    } finally {
+      await data.destroy();
+      await own.close();
+    }
+  });
+
+  it('leaves no done for code review on a run that stands before it with no verdict', async () => {
+    const own = await migratedDatabase();
+    const data = await new DataSource({ ...own.options }).initialize();
+    try {
+      const runs = await seedVerdicts(data);
+      await migrateVerdicts(data);
+      expect(await openStatus(data, runs.before, 'code-review')).toBeNull();
+      expect(await openStatus(data, runs.beforeWaiting, 'code-review')).toBe('waiting');
+      expect(await openStatus(data, runs.beforeReport, 'code-review')).toBe('done');
+    } finally {
+      await data.destroy();
+      await own.close();
+    }
+  });
+
+  it('run twice gives the same rows and changes no finished row', async () => {
+    const own = await migratedDatabase();
+    const data = await new DataSource({ ...own.options }).initialize();
+    try {
+      await seedVerdicts(data);
+      const finished = async () => data.query(`SELECT * FROM step_stats WHERE finished_at IS NOT NULL ORDER BY id`);
+      const visits = await finished();
+      await migrateVerdicts(data);
+      const once = await allRows(data);
+      await migrateVerdicts(data);
+      expect(await allRows(data)).toEqual(once);
+      expect(await finished()).toEqual(visits);
     } finally {
       await data.destroy();
       await own.close();

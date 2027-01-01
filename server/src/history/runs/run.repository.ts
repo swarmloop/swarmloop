@@ -11,7 +11,17 @@ import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow, runOf } from './run-read';
 import { claimedColumns, inStatusChange } from '../run-state';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
-import { followRun, latestStatuses, removeOpen, setAgain, tellStatuses } from '../step-status';
+import { markHeld, unmarkHeld } from '../held-runs';
+import {
+  followRun,
+  keepHeldRunning,
+  latestStatuses,
+  removeOpen,
+  setAgain,
+  settleStaleRunning,
+  tellStatuses,
+  writeHeldRow,
+} from '../step-status';
 import { FINISHED_ROW } from '../stats/finished';
 import { pipelineStepOf } from '../../contract/steps/steps';
 import { keepRequirementsOf, leaveRuns, releaseRun, type ReleaseChange } from './run-release';
@@ -205,6 +215,23 @@ export class RunRepository extends RunReads {
     return this.isLeaving;
   }
 
+  /** The server takes the run: the row of its current step reads running, in one statement by the run's key. */
+  async hold(key: string): Promise<void> {
+    markHeld(this.dataSource, key);
+    tellStatuses(this.live, key, await writeHeldRow(this.dataSource.manager, key, true));
+  }
+
+  /** The server lets the run go: the row of its current step reads the run's stored status again. */
+  async letGo(key: string): Promise<void> {
+    unmarkHeld(this.dataSource, key);
+    tellStatuses(this.live, key, await writeHeldRow(this.dataSource.manager, key, false));
+  }
+
+  /** At start no run is held: a running row left on a run that is not running reads the run's status. */
+  settleStaleRunning(): Promise<void> {
+    return settleStaleRunning(this.dataSource.manager);
+  }
+
   /** Takes the run for a step with one conditional write. The loser of a race gets `already running`. */
   async claim(key: string, step: string, runner: RunEntity['runner'] = 'agent'): Promise<RunEntity> {
     if (this.isLeaving) throw runBusy(key);
@@ -368,7 +395,8 @@ export class RunRepository extends RunReads {
       const visited = await manager
         .getRepository(StepStatEntity)
         .find({ select: { step: true }, where: { runId: run.id, step: In(steps), ...FINISHED_ROW } });
-      return setAgain(manager, run.id, visited.map(({ step }) => step));
+      const marked = await setAgain(manager, run.id, visited.map(({ step }) => step));
+      return [...marked, ...(await keepHeldRunning(manager, run.key))];
     });
     tellStatuses(this.live, run.key, changed);
   }

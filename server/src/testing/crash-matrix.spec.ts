@@ -219,7 +219,11 @@ describe('crash matrix', () => {
     app = await app.restart();
 
     expect(await visits(app)).toEqual(before);
-    expect(await openRows(app)).toEqual(openBefore);
+    // The crash left the held row of the current step running; the restart sets it to the status the run stores.
+    expect(openBefore.find((row) => row.step === 'research')?.status).toBe('running');
+    expect(await openRows(app)).toEqual(
+      openBefore.map((row) => (row.step === 'research' ? { ...row, status: run!.status } : row)),
+    );
     expect(await app.app.get(RunRepository).findRun(KEY)).toEqual(run);
   });
 

@@ -36,6 +36,8 @@ function world(options: { claimed?: boolean; docker?: 'gone' | 'unknown'; gate?:
   const runs = {
     // Each read is a copy, as a read of the database is: a copy taken before the step closed keeps its attempt.
     findRun: async () => ({ ...run }),
+    hold: async () => undefined,
+    letGo: async () => undefined,
     notify: () => notices.push(running.leaving(KEY)),
     // As the database does: a release writes only against the attempt the stored run still holds; otherwise it adopts
     // the stored row and writes nothing.
@@ -111,7 +113,7 @@ describe('RunDrives and RunHolds', () => {
     });
     await flush();
     expect(left).toBe(false);
-    drives.release(KEY);
+    await drives.release(KEY);
     await flush();
     expect(left).toBe(true);
     expect(runStop.halted(KEY)).toBe(false);
@@ -175,7 +177,7 @@ describe('StopInterrupt', () => {
       jest.useRealTimers();
     }
     expect(runStop.halted(KEY)).toBe(true);
-    drives.release(KEY);
+    await drives.release(KEY);
     expect(runStop.halted(KEY)).toBe(false);
   });
 
@@ -187,7 +189,7 @@ describe('StopInterrupt', () => {
       await flush();
       const stopped = stopping.stop(KEY, 'ana');
       expect(await waiting).toEqual({ kind: 'stopped' });
-      drives.release(KEY);
+      await drives.release(KEY);
       await advance(20_000);
       await stopped;
     } finally {
@@ -208,7 +210,7 @@ describe('StopInterrupt', () => {
       });
       await advance(5_000);
       expect(answered).toBe(false);
-      drives.release(KEY);
+      await drives.release(KEY);
       const interrupted = await interrupting;
       expect(releases).toEqual([{ status: 'stopped', code: expect.any(String), by: 'ana' }]);
       expect(interrupted.kind).toBe('left');
@@ -292,7 +294,7 @@ describe('RunningInterrupt', () => {
     });
     await advance(60_000);
     expect(settled).toBe(false);
-    drives.release(KEY);
+    await drives.release(KEY);
     const result = await pending;
     expect(result.kind).toBe('left');
   });
@@ -348,7 +350,7 @@ describe('RunningInterrupt', () => {
       const stopped = stopping.stop(KEY, 'ana');
       expect(await waiting).toEqual({ kind: 'stopped' });
       expect(notices[notices.length - 1]).toBeNull();
-      drives.release(KEY);
+      await drives.release(KEY);
       await advance(20_000);
       await stopped;
     } finally {
@@ -385,6 +387,6 @@ describe('RunningInterrupt', () => {
     running.close();
     await expect(waiting).rejects.toBeInstanceOf(ServerClosing);
     await expect(running.interrupt(KEY, { command: 'replay' })).rejects.toBeInstanceOf(ServerClosing);
-    drives.release(KEY);
+    await drives.release(KEY);
   });
 });
