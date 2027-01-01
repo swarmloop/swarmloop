@@ -56,6 +56,12 @@ async function rowsOf(data: DataSource, runId: number) {
   );
 }
 
+/** The unfinished rows of a run, each step's word. */
+async function openOf(data: DataSource, runId: number): Promise<Record<string, string>> {
+  const rows = (await rowsOf(data, runId)).filter((row) => !row.finished);
+  return Object.fromEntries(rows.map((row) => [row.step, row.status]));
+}
+
 describe('step status writer', () => {
   it('writes an unfinished row once: a repeat changes nothing and a preparing or running word waits for the run', async () => {
     const { db, data } = await database();
@@ -396,6 +402,65 @@ describe('step status writer', () => {
       expect(passed?.get('prepare')).toBe('again');
       expect(passed?.get('requirements')).toBe('done');
       expect(passed?.get('research')).toBe('running');
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('removes the again rows when the run ends, and keeps its done and skipped rows and every visit', async () => {
+    const { db, data } = await database();
+    try {
+      const saved = await data
+        .getRepository(RunEntity)
+        .save(run('run-ends', { currentStep: 'requirements' }) as RunEntity);
+      await storeFinishedVisit(data.getRepository(StepStatEntity), visitRow(saved.id, 'prepare', 'done'));
+      await data.transaction(async (manager) => {
+        await setAgain(manager, saved.id, ['prepare']);
+        await followRun(
+          manager,
+          { status: 'running', currentStep: 'requirements', activeAttempt: null },
+          { ...saved, currentStep: 'research', status: 'running' },
+        );
+        await setOpenStatus(manager, saved.id, 'implement', 'skipped');
+      });
+      expect(await openOf(data, saved.id)).toEqual({
+        requirements: 'done',
+        prepare: 'again',
+        research: 'running',
+        implement: 'skipped',
+      });
+      await data.transaction(async (manager) => {
+        await followRun(
+          manager,
+          { status: 'running', currentStep: 'research', activeAttempt: null },
+          { ...saved, currentStep: 'research', status: 'done' },
+        );
+      });
+      expect(await openOf(data, saved.id)).toEqual({ requirements: 'done', research: 'done', implement: 'skipped' });
+      expect((await rowsOf(data, saved.id)).filter((row) => row.finished)).toEqual([
+        { step: 'prepare', status: 'done', finished: true },
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps the again rows of a run that fails', async () => {
+    const { db, data } = await database();
+    try {
+      const saved = await data
+        .getRepository(RunEntity)
+        .save(run('run-failed', { currentStep: 'research' }) as RunEntity);
+      await storeFinishedVisit(data.getRepository(StepStatEntity), visitRow(saved.id, 'plan', 'done'));
+      await data.transaction(async (manager) => {
+        await setAgain(manager, saved.id, ['plan']);
+        await followRun(
+          manager,
+          { status: 'running', currentStep: 'research', activeAttempt: null },
+          { ...saved, currentStep: 'research', status: 'failed' },
+        );
+      });
+      expect(await openOf(data, saved.id)).toEqual({ plan: 'again', research: 'failed' });
     } finally {
       await db.close();
     }

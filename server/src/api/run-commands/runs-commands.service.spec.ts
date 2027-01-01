@@ -2,6 +2,8 @@ import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { setAgain } from '../../history/step-status';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -263,8 +265,17 @@ describe('runs api', () => {
         phases: ['planning', 'code-review'],
         projects: ['demo'],
       });
+      const data = app.get(DataSource);
+      const started = await runRepository.findRun('proj-12');
+      // One step before the replayed one, which the replay leaves out, and one inside it, which it keeps.
+      await data.transaction((manager) => setAgain(manager, started?.id ?? 0, ['checks', 'commit']));
       await runs.replay('proj-12', 'code-review', 'Skip the pipeline', ['planning', 'code-review', 'ci']);
       const run = await runRepository.findRun('proj-12');
+      const again = await data.query<{ step: string }[]>(
+        "SELECT step FROM step_stats WHERE run_id = $1 AND status = 'again' ORDER BY step",
+        [run?.id ?? 0],
+      );
+      expect(again).toEqual([{ step: 'commit' }]);
       const rows = await flows.listFlows(run?.id ?? 0);
       expect(rows.map((row) => ({ phases: JSON.parse(row.phases) as string[], fromStep: row.fromStep }))).toEqual([
         { phases: ['planning', 'code-review'], fromStep: null },

@@ -308,11 +308,17 @@ function currentWord(after: StatusFacts, storedVisit?: Pick<StepStatEntity, 'ste
   return after.status;
 }
 
+/** The steps whose unfinished row reads again: a step that will run again, which a run that ends never runs. */
+function againOf(rows: readonly StepRow[]): string[] {
+  return rows.filter((row) => !row.finished && row.status === 'again').map((row) => row.step);
+}
+
 /**
  * Follows a run's write in the transaction that made it: the current step's row takes the run's word, the steps it passed
- * over and that did not pass read done, and the preparing and running rows it left settle. A write that changes no status,
- * step or attempt writes nothing. Each step appears once in the upsert, and the current step's word wins over a settled
- * one. Returns the steps whose row changed.
+ * over and that did not pass read done, and the preparing and running rows it left settle. A run that is done removes the
+ * rows that read again, since no step of it runs again. A write that changes no status, step or attempt writes nothing.
+ * Each step appears once in the upsert, and the current step's word wins over a settled one. Returns the steps whose row
+ * changed.
  */
 export async function followRun(
   manager: EntityManager,
@@ -331,6 +337,7 @@ export async function followRun(
   const ahead = movedBack(before, after) ? aheadRows(rows, after.currentStep) : [];
   for (const step of ahead) words.delete(step);
   const removed = [...settled.removed.filter((step) => !ahead.includes(step)), ...ahead];
+  if (after.status === 'done') removed.push(...againOf(rows));
   const newest = newestOf(rows);
   for (const step of passedSteps(before, after)) {
     if (!KEPT_WORDS.includes(newest.get(step) ?? '')) words.set(step, 'done');

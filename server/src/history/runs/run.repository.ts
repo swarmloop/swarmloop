@@ -2,7 +2,7 @@ import { agentFor } from '../../config/agents/agents';
 import type { StoredAgents } from '../../contract/api';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
@@ -11,7 +11,9 @@ import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow, runOf } from './run-read';
 import { claimedColumns, inStatusChange } from '../run-state';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
-import { followRun, tellStatuses } from '../step-status';
+import { followRun, latestStatuses, removeOpen, setAgain, tellStatuses } from '../step-status';
+import { FINISHED_ROW } from '../stats/finished';
+import { pipelineStepOf } from '../../contract/steps/steps';
 import { keepRequirementsOf, leaveRuns, releaseRun, type ReleaseChange } from './run-release';
 import { claimedRow, waitingRow } from './run-new-rows';
 import { heldPlaces, unclaimedStarts } from './run-state-sql';
@@ -30,7 +32,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { isUniqueViolation, uniqueConstraintOf } from '../database/driver-errors';
 import { runBusy } from '../commands/run-busy';
 import { BacklogEntity } from '../backlog/backlog.entities';
-import { RunEntity } from '../entities';
+import { RunEntity, StepStatEntity } from '../entities';
 import type { LastPassFailure } from '../../contract/views/run-summary';
 
 /** The unique constraint of `runs.key`: a start that breaks it lost the race for the key. */
@@ -354,6 +356,37 @@ export class RunRepository extends RunReads {
   /** Drop this run's rows and the files swarmloop stored for it. The worktrees, agent state and /tmp folders go through RunFolders. */
   async remove(run: RunEntity): Promise<void> {
     await this.removal.remove(run);
+  }
+
+  /**
+   * Marks the steps a rebase runs again: each of the listed steps that has a visit gets an unfinished row that reads
+   * `again`, and its visit is left as it is. One read of the finished rows and one upsert; a step with no visit gets none.
+   */
+  async markAgain(run: Pick<RunEntity, 'id' | 'key'>, steps: readonly string[]): Promise<void> {
+    if (steps.length === 0) return;
+    const changed = await transaction(this.dataSource, async (manager) => {
+      const visited = await manager
+        .getRepository(StepStatEntity)
+        .find({ select: { step: true }, where: { runId: run.id, step: In(steps), ...FINISHED_ROW } });
+      return setAgain(manager, run.id, visited.map(({ step }) => step));
+    });
+    tellStatuses(this.live, run.key, changed);
+  }
+
+  /**
+   * Removes the `again` rows of the steps a Replay leaves out: the newest row of each step is read once, and one delete
+   * removes the unfinished rows that read `again` and whose run step is not in `kept`. A reviewer's row belongs to its
+   * code review. Nothing is deleted when none is left out.
+   */
+  async dropAgain(run: Pick<RunEntity, 'id' | 'key'>, kept: readonly string[]): Promise<void> {
+    const removed = await transaction(this.dataSource, async (manager) => {
+      const newest = (await latestStatuses(manager, [run.id])).get(run.id) ?? new Map<string, string>();
+      const left = [...newest]
+        .filter(([step, status]) => status === 'again' && !kept.includes(pipelineStepOf(step)))
+        .map(([step]) => step);
+      return left.length > 0 ? removeOpen(manager, run.id, left) : [];
+    });
+    tellStatuses(this.live, run.key, removed);
   }
 
   held(run: RunEntity): boolean {
