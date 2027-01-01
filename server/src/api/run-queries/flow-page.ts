@@ -31,13 +31,10 @@ import type { RunFiles } from '../files/run-files';
 import type { PipelineService } from '../../pipeline/pipeline.service';
 import type { PlannerTurns } from '../../pipeline/planner/turns';
 import type { ContainerGate } from '../../sandbox/containers/container-gate';
-import { renderProjects, storedProjects } from '../../config/agents/checkout-path';
-import { parsePaths } from '../../git/commit-paths';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { epicTotal } from '../../steps/shared/epics/epic-total';
 import { openItems } from '../../steps/shared/questions/open-items';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
-import { deliveryEntriesOf, deliveryViews } from '../run-view/delivery';
 import { latestRevision } from '../run-view/flow/brief';
 import { dependencyChips } from '../run-view/flow/dependencies';
 import { latest, metrics, phases, returns, runName } from '../run-view/flow/flow';
@@ -45,15 +42,13 @@ import { parentOf } from '../run-view/flow/merge-wait';
 import { relaunchViews } from '../../pipeline/relaunch';
 import type { LatestRow, StepStatuses } from '../../history/step-status';
 import { reason, sentence, withSkip } from '../run-view/flow/waiting';
-import { mergeRequestViews } from '../run-view/merge-requests';
 import { heldCommands, shownRun } from '../run-view/own-state';
 import { heldDocuments } from '../run-view/flow/task-runs';
 import { viewTitle } from '../run-view/run-title';
 import { sourceNotes, type TaskNotes } from '../run-view/visits/documents';
-import { launchView } from '../run-view/visits/live';
 import { withPlaceChips } from '../run-view/visits/agent-place';
 import { latestCommandViews } from '../run-view/visits/visit-parts';
-import { FLOW_PARTS, pageDocumentsOf, PART_SOURCES, type FlowPartName } from './flow-parts';
+import { delivery, FLOW_PARTS, files, launches, pageDocumentsOf, PART_SOURCES, type FlowPartName } from './flow-parts';
 import { requireListedRun, runState } from './run';
 import { tasksAndEta, type TaskSources } from './tasks';
 
@@ -245,18 +240,6 @@ function tookOver(run: RunRow): run is RunRow & { ownerSince: string } {
   return run.ownerSince !== null && Date.parse(run.ownerSince) > Date.parse(run.createdAt);
 }
 
-/** The merge requests and the delivery of the run. */
-function delivery({ run, documents }: PageReads): Partial<FlowView> {
-  const entries = deliveryEntriesOf(
-    latest(documents, ARTIFACTS.delivery.kind),
-    latest(documents, ARTIFACTS.repos.kind),
-  );
-  return {
-    mergeRequests: mergeRequestViews(run.mergeOutcome, latest(documents, ARTIFACTS.mergeRequest.kind), entries),
-    delivery: deliveryViews(latest(documents, ARTIFACTS.delivery.kind)),
-  };
-}
-
 /** Of the brief, only whether the run is planned; the brief and plan have their own read. */
 async function brief(reads: PageReads): Promise<Partial<FlowView>> {
   const { state: own } = await reads.state();
@@ -334,23 +317,6 @@ async function flowPhases(reads: PageReads): Promise<Partial<FlowView>> {
     ...(relaunches.length > 0 ? { relaunches } : {}),
     ...(checkCommands.length > 0 ? { checkCommands } : {}),
   };
-}
-
-/** The launches of the run, its projects and the paths its commit stages. */
-async function launches(reads: PageReads): Promise<Partial<FlowView>> {
-  const { run, documents } = reads;
-  return {
-    launches: (await reads.launches()).map(launchView),
-    projects: storedProjects(
-      renderProjects([...storedProjects(run.projects), ...storedProjects(latest(documents, 'pending_repos'))]),
-    ),
-    paths: run.currentStep === 'commit' ? parsePaths(latest(documents, 'commit') ?? '') : [],
-  };
-}
-
-/** The pictures, attachments and check files of the run. */
-async function files({ run, sources }: PageReads): Promise<Partial<FlowView>> {
-  return { files: await sources.runFiles.filesOf(run.key) };
 }
 
 const BUILDERS: Record<FlowPartName, PartBuilder> = {

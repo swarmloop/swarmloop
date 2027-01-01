@@ -58,6 +58,7 @@ describe('the parts of the run page a change touches', () => {
       'launches',
       'files',
     ]);
+    expect(touched({ kind: 'document', key: KEY, document: 'plan_chat' })).toContain('files');
     expect(touched({ kind: 'loop', key: KEY })).toEqual(['phases']);
     expect(touched({ kind: 'status', key: KEY, step: 'code-review' })).toEqual(['phases']);
     expect(touched({ kind: 'check', key: KEY, step: 'checks' })).toEqual(['phases', 'files']);

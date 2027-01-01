@@ -6,6 +6,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { FlowView } from '@contract/api';
 import type { ConversationView, PlanChatEntry } from '@contract/backlog/plan-chat';
+import { AttachedFiles } from '../../../components/images/attached-files';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { Bubble, BubbleProvider } from '../transcript/bubble';
 import { useStepEvents } from '../transcript/use-step-events';
@@ -64,30 +65,35 @@ function StreamingReply({ text }: { text: string }): ReactElement {
 
 function Talk({ talk, cards }: { talk: AgentTalk; cards: ReadonlySet<string> }): ReactElement {
   const target = talk.escalation;
+  const card = target !== undefined && cards.has(target);
+  const shown = card || cards.has(talk.key);
   return (
-    <InfoLine
-      action={
-        target && cards.has(target) ? { text: 'Go to the question', onClick: () => goToQuestion(target) } : undefined
-      }
-      sentence={talkSentence({
-        ...talk,
-        asked: plainText(talk.asked),
-        answered: talk.answered && plainText(talk.answered),
-      })}
-      label="Show the whole talk"
-      detail={
-        <>
-          <Typography variant="caption" component="p" sx={{ whiteSpace: 'pre-wrap' }}>
-            {`Question: ${plainText(talk.asked)}`}
-          </Typography>
-          {talk.answered ? (
-            <Typography variant="caption" component="p" sx={{ whiteSpace: 'pre-wrap' }}>
-              {`Answer: ${plainText(talk.answered)}`}
-            </Typography>
-          ) : null}
-        </>
-      }
-    />
+    <>
+      <InfoLine
+        action={target && card ? { text: 'Go to the question', onClick: () => goToQuestion(target) } : undefined}
+        sentence={talkSentence({
+          ...talk,
+          asked: talk.asked && plainText(talk.asked),
+          answered: talk.answered && plainText(talk.answered),
+        })}
+        label="Show the whole talk"
+        detail={
+          <>
+            {talk.asked ? (
+              <Typography variant="caption" component="p" sx={{ whiteSpace: 'pre-wrap' }}>
+                {`Question: ${plainText(talk.asked)}`}
+              </Typography>
+            ) : null}
+            {talk.answered ? (
+              <Typography variant="caption" component="p" sx={{ whiteSpace: 'pre-wrap' }}>
+                {`Answer: ${plainText(talk.answered)}`}
+              </Typography>
+            ) : null}
+          </>
+        }
+      />
+      {shown ? null : <AttachedFiles files={talk.attachments ?? []} />}
+    </>
   );
 }
 

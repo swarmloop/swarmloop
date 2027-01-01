@@ -72,7 +72,9 @@ Its screens:
   an epic has a first tab, Subtasks, which shows the page's own tasks and reads nothing more;
   the page read carries no conversation and, of the brief, only whether the run is planned: the Planner tab reads the conversation and the Brief & plan tab reads the brief, the plan and, for an epic, the decisions;
   there is no history of visits, documents and logs: each part of it is in the step it belongs to;
-  the reference images, the pictures the plan drew and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
+  the reference images, the pictures the plan drew that no ask showed and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
+  a picture an ask showed is in the conversation and not in those thumbnails, while `/runs/<key>/files` still lists every picture;
+  the conversation shows a planner's answer to a step as talk between agents and never as a reply to the person, also when the chat holds no question entry for it, and each ask's pictures stand once: on its question card, open or answered, else on its line of talk;
   a check's kept files sit under the check: screenshots as thumbnails, videos in a player and traces as downloads, and the pages, data and text of a check with no report as links that open in a tab;
   a kept folder with an `index.html` at its root is a report, and a line `Report` names it first under its check, with `Open report` and `Download archive`;
   `Open report` opens the report page, `/runs/<key>/reports` for the newest report and `/runs/<key>/reports/<attempt>/<repo>/<index>` for one, which reads the run's own live files;
