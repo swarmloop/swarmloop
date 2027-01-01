@@ -6,7 +6,11 @@ import { join } from 'path';
 import { StepStopped } from '../../agent/run/step-stopped';
 import { RunStop } from '../../agent/run/stop';
 import type { AgentRunInput, AgentRunResult } from '../../agent/run/runner';
+import { DataSource } from 'typeorm';
 import { RunRepository } from '../../history/runs/run.repository';
+import { latestStatuses, StepStatuses } from '../../history/step-status';
+import { storeRun } from '../../testing/store-run.spec-helpers';
+import { putStamped } from '../shared/visits/gate.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
 import { OpenReviewRounds, type OpenReviewRound } from '../shared/review-rounds/open-review-rounds';
@@ -19,6 +23,11 @@ describe('open round of the code-review visit', () => {
   /** The open round of the run as each launch saw it, with the step that launched. */
   let seen: { step: string; round: OpenReviewRound | undefined }[];
   const rounds = (): OpenReviewRounds => app.get(OpenReviewRounds);
+  /** The newest status of each step of a run, as its rows read now. */
+  const statusesOf = async (key: string): Promise<Map<string, string>> => {
+    const run = await app.get(RunRepository).findRun(key);
+    return (await latestStatuses(app.get(DataSource).manager, [run?.id ?? 0])).get(run?.id ?? 0) ?? new Map();
+  };
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'swarmloop-open-round-'));
@@ -46,6 +55,71 @@ describe('open round of the code-review visit', () => {
     gitWorktree(join(root, 'worktrees', key, 'billing-api'));
     await seed(app, key);
   }
+
+  it('writes each reviewer row as it launches, the code-review row waiting while reviewers work and running for the report', async () => {
+    await start('OPEN-7');
+    const launched: { step: string; rows: Map<string, string> }[] = [];
+    current = async (input) => {
+      launched.push({ step: input.step, rows: await statusesOf('OPEN-7') });
+      return result(answerFor(input.step), input.step);
+    };
+    await app.get(PipelineService).step('code-review', 'OPEN-7');
+    const reviewers = launched.filter((item) => item.step !== 'code-review-report');
+    expect(reviewers).toHaveLength(3);
+    for (const item of reviewers) {
+      expect(item.rows.get(item.step)).toBe('running');
+      expect(item.rows.get('code-review')).toBe('waiting');
+    }
+    const report = launched.find((item) => item.step === 'code-review-report');
+    expect(report?.rows.get('code-review')).toBe('running');
+    expect([...(await statusesOf('OPEN-7')).values()].some((status) => ['preparing', 'running'].includes(status))).toBe(
+      false,
+    );
+  });
+
+  it('writes each reviewer row preparing from its admission to its launch, and the report on the code-review row', async () => {
+    await start('OPEN-9');
+    const statuses = app.get(StepStatuses);
+    const launch = statuses.launched.bind(statuses);
+    const atLaunch: { step: string; rows: Map<string, string> }[] = [];
+    const spy = jest.spyOn(statuses, 'launched').mockImplementation(async (run, step) => {
+      atLaunch.push({ step, rows: await statusesOf('OPEN-9') });
+      return launch(run, step);
+    });
+    try {
+      await app.get(PipelineService).step('code-review', 'OPEN-9');
+    } finally {
+      spy.mockRestore();
+    }
+    const reviewers = atLaunch.filter((item) => item.step !== 'code-review-report');
+    expect(reviewers).toHaveLength(3);
+    for (const item of reviewers) expect(item.rows.get(item.step)).toBe('preparing');
+    expect(atLaunch.find((item) => item.step === 'code-review-report')?.rows.get('code-review')).toBe('preparing');
+  });
+
+  it('writes a kept return as returned and a kept ok reviewer as done at the round open, whatever the cut row read', async () => {
+    await start('OPEN-10');
+    const runs = app.get(RunRepository);
+    const statuses = app.get(StepStatuses);
+    const run = (await runs.findRun('OPEN-10'))!;
+    // The round was cut while its code reviewer ran: the row settles to failed, and the retry finds the stored decisions.
+    run.status = 'running';
+    run.currentStep = 'code-review';
+    await storeRun(runs, run);
+    await statuses.admit(run, 'code-review-code');
+    await statuses.launched(run, 'code-review-code');
+    await statuses.settleReviewers(run);
+    run.status = 'failed';
+    await storeRun(runs, run);
+    await putStamped(app, run, 'review_code', 'notes\ndecision: return\n', ['billing-api']);
+    await putStamped(app, run, 'review_requirements', 'notes\ndecision: ok\n', ['billing-api']);
+    current = async (input) =>
+      result(answerFor(input.step, input.step === 'code-review-code' ? 'return' : 'ok'), input.step);
+    await app.get(PipelineService).step('code-review', 'OPEN-10');
+    const latest = await statusesOf('OPEN-10');
+    expect(latest.get('code-review-code')).toBe('returned');
+    expect(latest.get('code-review-requirements')).toBe('done');
+  });
 
   it('holds all three reviewers and a due report, and marks the report started when its agent launches', async () => {
     await start('OPEN-2');

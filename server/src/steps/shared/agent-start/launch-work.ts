@@ -7,6 +7,7 @@ import type { StepEventBody } from '../../../contract/steps/step-events';
 import { recordStepEvent } from '../../../core/output/step-event-scope';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { promptSections } from '../prompts/prompt-manifest';
+import type { StepStatuses } from '../../../history/step-status';
 
 /**
  * Why a launch starts a new chat. A stored session that gave no chat belongs to another runtime.
@@ -76,12 +77,13 @@ function recordCap(request: AgentLaunchRequest): void {
 }
 
 /** The events of a launch that starts: its chat, why a new one, the context it gets, and the agent that launches. */
-export function recordStart(
+export async function recordStart(
   request: AgentLaunchRequest,
   launch: Omit<Extract<StepEventBody, { kind: 'agent.launched' }>, 'kind'>,
   sessionStored: boolean,
   removed: boolean,
-): void {
+  statuses?: StepStatuses,
+): Promise<void> {
   recordStepEvent({
     kind: 'session.changed',
     session: launch.chatId === null ? 'new chat' : 'same chat',
@@ -97,4 +99,5 @@ export function recordStart(
     cut: [],
   });
   recordStepEvent({ kind: 'agent.launched', ...launch });
+  await statuses?.launched({ id: request.run.id, key: request.key }, request.step);
 }

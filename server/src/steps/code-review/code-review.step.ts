@@ -44,11 +44,12 @@ import { ReviewSettle } from './round/review-settle';
 import { prepareReview, type PrepareDeps } from './input/review-prepare';
 import { renderImplementation } from '../implement/state/record';
 import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
-import { ARTIFACTS, REVIEW_RESULTS } from '../contract/artifacts';
+import { ARTIFACTS, REVIEW_RESULTS, REVIEWS } from '../contract/artifacts';
 import { CODE_REVIEWERS } from '../../contract/steps/steps';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { EpicRound } from '../shared/epics/epic-round';
 import { refusedRoute, StartRefused } from '../shared/agent-start/start-refused';
+import { StepStatuses } from '../../history/step-status';
 
 const INPUTS = {
   implementationResult: { artifact: ARTIFACTS.implementationResult, need: 'optional' },
@@ -103,10 +104,11 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() private readonly openRounds?: OpenReviewRounds,
     @Optional() epicRound?: EpicRound,
+    @Optional() private readonly statuses?: StepStatuses,
   ) {
     super(kernel);
     this.settling = new ReviewSettle(this.documents, events, planChat, this.flows, epicRound);
-    this.answers = new ReviewPlannerAnswers(this.documents, events, planChat);
+    this.answers = new ReviewPlannerAnswers(this.documents, events, planChat, statuses);
     this.briefing = new StarterBriefing(this.runs, this.documents);
   }
 
@@ -223,6 +225,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       chat: this.planChat,
       briefing: this.briefing,
       onReportStart: () => this.openRounds?.reportStarted(key),
+      statuses: this.statuses,
     };
     const prepared = await ctx.activity('Preparing', () => prepareReview(this.prepareDeps(), notes, ctx));
     const { requirements, thirdParty, mounts, repos, fresh, retry, exchanges, returned, diff, fingerprint } = prepared;
@@ -239,7 +242,9 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     const settled = await settleAsked(
       ctx,
       this.documents,
-      this.planChat ? { chat: this.planChat, events: this.events, entries, counted, fingerprint } : undefined,
+      this.planChat
+        ? { chat: this.planChat, events: this.events, entries, counted, fingerprint, statuses: this.statuses }
+        : undefined,
     );
     if (settled) {
       return settled;
@@ -254,6 +259,13 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
         return closeReview(ctx, refusedRoute(error), `${opened.startedAt} ${error.message}`, [], null);
       }
     }
+    await this.statuses?.openRound(opened.run, {
+      working: pending.length > 0,
+      reviewers: kept.map((item) => ({
+        step: `code-review-${item.kind.slice(REVIEWS.prefix.length)}`,
+        status: item.decision === 'return' ? 'returned' : 'done',
+      })),
+    });
     const admitted: ReviewDeps = { ...deps, start: { ...deps.start, round: true } };
     writeReviewDiff(root(this.config), key, diff.patch);
     const { handoff, pages, list, plan, coveredPlan, impact, mechanisms, contract, starter, keep, subtasks, round } =

@@ -31,6 +31,7 @@ import { REVIEWS } from '../../contract/artifacts';
 import type { RunReport } from '../../shared/reports/run-report';
 import { storedAnswerErrors } from '../../shared/questions/stored-answer-errors';
 import type { StarterBriefing } from '../../shared/starters/starter-briefing';
+import type { StepStatuses } from '../../../history/step-status';
 
 export interface Reviewer {
   name: string;
@@ -100,6 +101,8 @@ export interface ReviewDeps {
   briefing?: StarterBriefing;
   /** Called when the report's own agent is about to start. */
   onReportStart?: () => void;
+  /** Writes the status of each reviewer and of the report as they are admitted and launched. */
+  statuses?: StepStatuses;
 }
 
 export const REVIEWERS: Reviewer[] = [...CODE_REVIEWERS.map((name) => ({ name, kind: REVIEWS.of(name) }))];
@@ -261,8 +264,12 @@ async function launchReview(
   const step = `code-review-${job.reviewer.name}`;
   const { by, level, prompt, round } = deps.start;
   const input = { visitOf: 'code-review' as const, prompt, texts: [job.reviewer.name] };
+  const onAdmit = async (startId: string): Promise<void> => {
+    admitted?.(startId);
+    await deps.statuses?.admit(opened.run, step);
+  };
   return deps.door.outside(
-    { step, by, level, input, admitted, round },
+    { step, by, level, input, admitted: onAdmit, round },
     {
       root: deps.root,
       run: opened.run,

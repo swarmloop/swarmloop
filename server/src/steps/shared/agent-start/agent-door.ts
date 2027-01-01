@@ -186,7 +186,7 @@ export class AgentDoor {
       statId: null,
       createdAt: this.clock.iso(),
     });
-    start.admitted?.(startId);
+    await start.admitted?.(startId);
     return this.launcher.launch(request);
   }
 

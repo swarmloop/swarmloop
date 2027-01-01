@@ -63,6 +63,7 @@ import { FinalFiguresStore } from './figures/final-figures.store';
 import { RunEtaStore } from './kept-figures/run-eta.store';
 import { FinalFiguresBackfill } from './figures/final-figures.backfill';
 import { KeptFiguresCatchUp } from './kept-figures/recount/catch-up';
+import { StepStatuses } from './step-status';
 
 /** The settings of the database connection, as the server's env carries them. */
 type DatabaseEnv = Pick<
@@ -168,6 +169,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     ChecksPeriodReads,
     ChecksBaselineRepository,
     RunOpenItems,
+    StepStatuses,
     { provide: OpenItemRules, useClass: OpenItemFacts },
   ],
   exports: [
@@ -216,6 +218,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     ChecksPeriodReads,
     ChecksBaselineRepository,
     RunOpenItems,
+    StepStatuses,
     TypeOrmModule,
   ],
 })
