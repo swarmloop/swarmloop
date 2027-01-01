@@ -22,9 +22,9 @@ function report(
 }
 
 describe('budgetOf', () => {
-  it('gives a GET request 8, and the run page and the Overview 15', () => {
+  it('gives a GET request 8, the run page 16, and the Overview 15', () => {
     expect(budgetOf(report('request', 'GET /settings', []))).toBe(8);
-    expect(budgetOf(report('request', 'GET /runs/:key', []))).toBe(15);
+    expect(budgetOf(report('request', 'GET /runs/:key', []))).toBe(16);
     expect(budgetOf(report('request', 'GET /overview', []))).toBe(15);
   });
 
@@ -40,8 +40,8 @@ describe('budgetOf', () => {
   });
 
   it('gives a status change and a visit end 20, and a step 15', () => {
-    expect(budgetOf(report('status change', 'status change', []))).toBe(20);
-    expect(budgetOf(report('visit end', 'visit end', []))).toBe(20);
+    expect(budgetOf(report('status change', 'status change', []))).toBe(22);
+    expect(budgetOf(report('visit end', 'visit end', []))).toBe(23);
     expect(budgetOf(report('step', 'step plan', []))).toBe(15);
   });
 
@@ -73,7 +73,7 @@ describe('budgetOf', () => {
 
   it('holds the number of its own for the backlog pass only', () => {
     expect(budgetOf(report('pass', 'reconciler pass', [], ['a'], ['1 web', '1 api'], ['key']))).toBe(17);
-    expect(budgetOf(report('status change', 'backlog pass', [], [], ['1 web'], ['key']))).toBe(20);
+    expect(budgetOf(report('status change', 'backlog pass', [], [], ['1 web'], ['key']))).toBe(22);
   });
 });
 

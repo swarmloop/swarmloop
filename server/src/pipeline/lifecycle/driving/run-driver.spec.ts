@@ -182,14 +182,6 @@ describe('run driver jumps to the step that just finished', () => {
 });
 
 describe('the queries of one step of a run', () => {
-  /** A read of all the visit stats of the run, which is how the driver reads a hop's stats. */
-  const statsReads = (sources: string[]) =>
-    sources.filter((text) =>
-      /FROM "step_stats" "StepStatEntity" WHERE \(\("StepStatEntity"."run_id" = \$1\)\) ORDER BY "StepStatEntity"."id" ASC$/.test(
-        text,
-      ),
-    );
-
   it('sends no repeated query and no query for each of its five inputs, and stays within the 15 of a step', async () => {
     const { result, findings } = await countOneStep();
 
@@ -205,9 +197,9 @@ describe('the queries of one step of a run', () => {
   });
 
   it('reads the visit stats once before the step and once after it, for the loop mark, the next hop and the answer errors', async () => {
-    const { sources } = await countOneStep({});
+    const { sources, statsRead } = await countOneStep({});
 
-    expect(statsReads(sources)).toHaveLength(2);
+    expect(sources.filter((text) => text === statsRead)).toHaveLength(2);
   });
 });
 

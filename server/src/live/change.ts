@@ -14,8 +14,8 @@ export type LiveChange =
   | { kind: 'visit'; key: string; step: string; id?: number }
   /** A loop row of the run was written. */
   | { kind: 'loop'; key: string }
-  /** A review round of a step was opened or settled: the id of the round. */
-  | { kind: 'review-round'; key: string; step: string; round?: string }
+  /** The status of a step's row changed: the step whose row it is. */
+  | { kind: 'status'; key: string; step: string }
   /** A check of a step started, ended or took a new figure: the id of its round. */
   | { kind: 'check'; key: string; step: string; round?: string }
   /** An agent of a step started, ended or took a new figure. */

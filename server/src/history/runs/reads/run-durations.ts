@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { rows as rawRows } from '../../database/raw-query';
+import { finishedSql } from '../../stats/finished';
 import { activeDurationMs, toDurationParts } from './active-duration';
 import type { StepStatEntity } from '../../entities';
 
@@ -30,12 +31,12 @@ function durationsOf({ stats, reportMs }: DurationRows): Map<number, number> {
  * Its one user is the start recount of runs from older builds (run-recount.ts).
  */
 export async function activeMsOfRuns(manager: EntityManager, runIds?: number[]): Promise<Map<number, number>> {
-  const scope = runIds ? 'WHERE run_id IN (:...runIds)' : '';
+  const scope = runIds ? 'AND run_id IN (:...runIds)' : '';
   const rows = await rawRows<DurationRows['stats'][number] & { report_ms: number }>(
     manager,
     `SELECT id, run_id AS "runId", step, duration_ms AS "durationMs", step_started_at AS "stepStartedAt",
             started_at AS "startedAt", finished_at AS "finishedAt", report_ms
-     FROM step_stats ${scope} ORDER BY id ASC`,
+     FROM step_stats WHERE ${finishedSql('step_stats')} ${scope} ORDER BY id ASC`,
     { runIds },
   );
   const reportMs = new Map(rows.map((row) => [row.id, row.report_ms]));

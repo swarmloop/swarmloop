@@ -3,7 +3,6 @@ import type { Clock } from '../../core/clock';
 import type { CheckCommandView, FlowItem, FlowView } from '../../contract/api';
 import type { RunBacklog } from '../../contract/backlog/backlog';
 import { isPlanned } from '../../contract/states/planned';
-import type { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
@@ -11,7 +10,6 @@ import type { CommandRepository } from '../../history/commands/command.repositor
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { EventRepository } from '../../history/documents/event.repository';
 import type { FlowRepository } from '../../history/documents/flow.repository';
-import type { StepEventLog } from '../../history/documents/step-event.log';
 import type {
   CommandEntity,
   DocumentEntity,
@@ -39,13 +37,13 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { epicTotal } from '../../steps/shared/epics/epic-total';
 import { openItems } from '../../steps/shared/questions/open-items';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
-import type { OpenReviewRounds } from '../../steps/shared/review-rounds/open-review-rounds';
 import { deliveryEntriesOf, deliveryViews } from '../run-view/delivery';
 import { latestRevision } from '../run-view/flow/brief';
 import { dependencyChips } from '../run-view/flow/dependencies';
 import { latest, metrics, phases, returns, runName } from '../run-view/flow/flow';
 import { parentOf } from '../run-view/flow/merge-wait';
-import { openRelaunch, relaunchViews } from '../../pipeline/relaunch';
+import { relaunchViews } from '../../pipeline/relaunch';
+import type { LatestRow, StepStatuses } from '../../history/step-status';
 import { reason, sentence, withSkip } from '../run-view/flow/waiting';
 import { mergeRequestViews } from '../run-view/merge-requests';
 import { heldCommands, shownRun } from '../run-view/own-state';
@@ -68,14 +66,12 @@ export interface FlowSources {
   commands: CommandRepository;
   events: EventRepository;
   checkouts: CheckoutRepository;
-  stepEventLog: StepEventLog;
   pipeline: PipelineService;
   config: AppConfig;
   clock: Clock;
   checkCommands: CheckCommandRepository;
   backlogs: BacklogRepository;
   holds: QuestionHolds;
-  calls: AgentCallRepository;
   dependencies: RunDependencyRepository;
   agentSteps: AgentStepRepository;
   gate: ContainerGate;
@@ -85,7 +81,7 @@ export interface FlowSources {
   serverSteps: () => Set<string>;
   live?: LiveHub;
   turns?: PlannerTurns;
-  openRounds?: OpenReviewRounds;
+  statuses: StepStatuses;
 }
 
 /** The parts of a page that were built: the keys they own and the values they gave; a key without a value is absent from the page. */
@@ -129,6 +125,11 @@ export class PageReads {
 
   stats(): Promise<StepStatEntity[]> {
     return this.once('stats', () => this.sources.visits.listStats(this.run.id));
+  }
+
+  /** The newest status row of each step of the run, read once by the run index. */
+  latest(): Promise<Map<string, LatestRow>> {
+    return this.once('latest', () => this.sources.statuses.latest(this.run.id));
   }
 
   launches(): Promise<FlowEntity[]> {
@@ -321,11 +322,9 @@ async function flowPhases(reads: PageReads): Promise<Partial<FlowView>> {
         shown,
         stats,
         documents,
-        { events: sources.stepEventLog, calls: sources.calls },
+        await reads.latest(),
         loops,
-        sources.openRounds?.of(run.key),
         checkCommands,
-        openRelaunch(relaunches),
         sources.serverSteps(),
         async (_key, step) => (await reads.launchCounts()).get(step) ?? 0,
       ),

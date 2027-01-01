@@ -7,9 +7,11 @@ import type { StepEventLog } from '../../history/documents/step-event.log';
 import type { LiveHub } from '../../live/live.hub';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { PipelineService } from '../../pipeline/pipeline.service';
+import type { LatestRow } from '../../history/step-status';
 import { liveVisit } from '../run-view/visits/live';
 import { withSlowestPrepared } from '../run-view/visits/prepared-wait';
 import { storedVisits } from '../run-view/visits/stored-visits';
+import { visitLive } from '../run-view/stored-status';
 
 /** What the visits of one step are built from, read of the service that builds the step. */
 export interface StepVisitDeps {
@@ -76,15 +78,16 @@ export async function storedStepVisits(deps: StepVisitDeps, sources: StoredVisit
   return withSlowestPrepared(deps.events, sources.run.id, visits);
 }
 
-/** The visit that runs now, when the step is the current one of a running run; null otherwise. */
+/** The visit that runs now, when the newest row of the step says it is live (stored-status.ts visitLive); null otherwise. */
 export async function runningStepVisit(
   deps: StepVisitDeps,
   run: RunEntity,
   name: string,
+  row: LatestRow | undefined,
   stats: StepStatEntity[],
   last?: Pick<StepStatEntity, 'finishedAt'> | null,
 ): Promise<VisitView | null> {
-  return run.status === 'running' && run.currentStep === name
+  return visitLive(name, row, run)
     ? runningVisit(deps, run, name, stats.at(-1)?.attempt ?? 0, deps.live?.samplesOf(run.key, name), last)
     : null;
 }

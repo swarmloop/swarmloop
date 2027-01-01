@@ -14,7 +14,7 @@ export function RunDialogs({
   pending,
   setPending,
   replay,
-  runningElsewhere,
+  stopsRunning,
   stopRun,
   startReplay,
 }: {
@@ -24,7 +24,7 @@ export function RunDialogs({
   pending: { prompt: string; phases: PhaseName[]; attachments?: string[] } | null;
   setPending: (pending: { prompt: string; phases: PhaseName[]; attachments?: string[] } | null) => void;
   replay: string | null;
-  runningElsewhere: boolean;
+  stopsRunning: boolean;
   stopRun: () => Promise<void>;
   startReplay: (step: string, prompt: string, phases: PhaseName[], attachments?: string[]) => Promise<void>;
 }): ReactElement {
@@ -41,9 +41,9 @@ export function RunDialogs({
       />
       <ConfirmDialog
         open={pending !== null}
-        title={runningElsewhere ? `Stop ${flow.currentStep}?` : `Replay from ${replay}?`}
-        body={replay ? (runningElsewhere ? stopAndStartBody(flow, replay) : replayBody(flow, replay)) : ''}
-        verb={runningElsewhere ? 'Stop and start' : 'Replay'}
+        title={stopsRunning ? `Stop ${flow.currentStep}?` : `Replay from ${replay}?`}
+        body={replay ? (stopsRunning ? stopAndStartBody(flow, replay) : replayBody(flow, replay)) : ''}
+        verb={stopsRunning ? 'Stop and start' : 'Replay'}
         tone="danger"
         onConfirm={() =>
           replay && pending

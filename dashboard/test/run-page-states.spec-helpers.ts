@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { settledPage } from '@contract/settled/page';
+import { runFlow } from './fixtures/run-fixtures';
 
 export const SIZES = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -12,8 +13,17 @@ interface PageState {
   name: string;
   url: string;
   ready: (page: Page) => Locator;
+  /** What the page is given before it opens, such as an answer other than the fixture's. */
+  prepare?: (page: Page) => Promise<void>;
   /** What a person does after the page has read and was checked, such as opening a menu that hides the rest of the page. */
   open?: (page: Page) => Promise<void>;
+}
+
+/** The Status tab of a finished visit shows no notice of the return that came to implement: the flow's returns keep their counts and lose their words. */
+async function answerWithoutReturnNotice(page: Page): Promise<void> {
+  const flow = runFlow('run-working');
+  const json = { ...flow, returns: flow.returns.map((edge) => ({ ...edge, words: '' })) };
+  await page.route(/\/swarmloop-api\/runs\/run-working(\?.*)?$/, (route) => route.fulfill({ json }));
 }
 
 /** What a state of the run page shows once it has read, and the words that say so. */
@@ -74,6 +84,12 @@ export const STATES: PageState[] = [
     name: 'stop-needs-resume',
     url: '/runs/run-stop-needs-resume?tab=status',
     ready: (page: Page) => page.getByRole('button', { name: 'Resume' }).first(),
+  },
+  {
+    name: 'waited-visit',
+    url: '/runs/run-working/implement/5?tab=status',
+    ready: (page: Page) => page.getByText('Waited for the planner'),
+    prepare: answerWithoutReturnNotice,
   },
   { name: 'Subtasks', url: '/runs/run-epic', ready: (page: Page) => page.getByRole('region', { name: 'Tasks' }) },
 ];

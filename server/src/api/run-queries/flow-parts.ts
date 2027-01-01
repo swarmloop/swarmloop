@@ -42,7 +42,7 @@ export interface PartSources {
   state: boolean;
   visits: boolean;
   loops: boolean;
-  reviewRounds: boolean;
+  statuses: boolean;
   checks: boolean;
   agents: boolean;
   label: boolean;
@@ -74,7 +74,7 @@ export const NO_SOURCES: PartSources = {
   state: false,
   visits: false,
   loops: false,
-  reviewRounds: false,
+  statuses: false,
   checks: false,
   agents: false,
   label: false,
@@ -145,7 +145,7 @@ export const PART_SOURCES: Record<FlowPartName, PartSources> = {
     every: VISIT_KINDS,
     visits: true,
     loops: true,
-    reviewRounds: true,
+    statuses: true,
     checks: true,
     agents: true,
   },
@@ -198,8 +198,8 @@ export function touches(part: PartSources, change: LiveChange): boolean {
       return part.visits;
     case 'loop':
       return part.loops;
-    case 'review-round':
-      return part.reviewRounds;
+    case 'status':
+      return part.statuses;
     case 'check':
       return part.checks;
     case 'agent':

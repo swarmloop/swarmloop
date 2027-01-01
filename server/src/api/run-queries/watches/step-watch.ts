@@ -14,7 +14,7 @@ function moves(change: LiveChange, query: { key: string; step: string }): boolea
   switch (change.kind) {
     case 'visit':
     case 'check':
-    case 'review-round':
+    case 'status':
       return change.step === query.step;
     case 'document':
     case 'removed':

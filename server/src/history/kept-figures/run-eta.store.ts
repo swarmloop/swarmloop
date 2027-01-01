@@ -7,6 +7,8 @@ import type { StoredStateColumns } from '../run-state';
 import { RunEntity } from '../runs/run.entity';
 import { RunRepository } from '../runs/run.repository';
 import { StepStatEntity } from '../stats/step-stat.entity';
+import { FINISHED_ROW } from '../stats/finished';
+
 import { waitsOfRuns } from '../waits/wait-stretches';
 
 /** A timed estimate whose end moved by less than this is no change. */
@@ -140,7 +142,7 @@ export class RunEtaStore {
   private async firstEntry(run: EtaRun): Promise<string | null> {
     const visits = await this.dataSource.getRepository(StepStatEntity).find({
       select: { stepStartedAt: true, startedAt: true },
-      where: { runId: run.id, step: run.currentStep },
+      where: { runId: run.id, step: run.currentStep, ...FINISHED_ROW },
     });
     const entries = visits.map((visit) => visit.stepStartedAt ?? visit.startedAt).sort();
     return entries[0] ?? run.stepStartedAt;

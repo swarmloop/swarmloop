@@ -161,7 +161,6 @@ export function pictureActive(): Partial<RunSummary>[] {
       usd: 28.05,
       durationMs: 4 * HOUR + 12 * MINUTE,
       eta: etaIn(24 * MINUTE),
-      steps: { done: 2, running: 2, waiting: 6, blocked: 0 },
     },
     {
       title: 'Record the legacy API: clients, contacts, contact types, addresses, countries',
@@ -177,7 +176,6 @@ export function pictureActive(): Partial<RunSummary>[] {
       usd: 9.4,
       durationMs: 2 * HOUR + 40 * MINUTE,
       eta: undefined,
-      steps: { done: 6, running: 0, waiting: 0, blocked: 0 },
     },
     {
       title: 'Record the legacy API access matrix: every role against every endpoint',
@@ -185,7 +183,6 @@ export function pictureActive(): Partial<RunSummary>[] {
       usd: 7.2,
       durationMs: 5 * HOUR + 30 * MINUTE,
       eta: etaIn(11 * MINUTE),
-      steps: { done: 4, running: 2, waiting: 4, blocked: 0 },
     },
     {
       title: 'Record the legacy API: authentication, users, groups, roles, modules, languages',

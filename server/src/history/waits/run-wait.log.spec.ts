@@ -118,6 +118,22 @@ describe('RunWaitLog', () => {
     }
   });
 
+  it('ignores a status change, which carries no run row: it reads no run and writes no stretch', async () => {
+    const { db, dataSource, hub, log, move, run, stretches } = await setup();
+    try {
+      await move('waiting', 'NEEDS_ANSWERS');
+      const { counted } = await measureStatements(dataSource, async () => {
+        hub.changed({ kind: 'status', key: run.key, step: 'implement' });
+        await backgroundWork.settled();
+      });
+      expect(counted).toEqual([]);
+      expect(await stretches()).toHaveLength(1);
+      await log.onModuleDestroy();
+    } finally {
+      await db.close();
+    }
+  });
+
   it('closes the stretch of a run that is done', async () => {
     const { db, log, move, stretches } = await setup();
     try {

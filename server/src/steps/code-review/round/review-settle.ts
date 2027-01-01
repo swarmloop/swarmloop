@@ -102,6 +102,8 @@ export class ReviewSettle {
     const { key } = opened.run;
     const tally = tallyRound(kept, recovered, finished);
     const { reportContinued, opinions, stored, errors } = tally;
+    // A reviewer that ended with no result was cut, stopped or refused: its row settles before the visit ends.
+    if (finished.some((item) => !item.result)) await deps.statuses?.settleReviewers(opened.run);
     const stopped = await this.refusedOrLimited(input, stored);
     if (stopped) return stopped;
     if (errors.length > 0) {

@@ -17,6 +17,7 @@ import { opinionSummary } from './result';
 import { closeReview } from '../report/review-report';
 import { returnToImplement } from './review-round';
 import { REVIEWERS, type Reviewer } from '../report/reviewer';
+import type { StepStatuses } from '../../../history/step-status';
 
 /** The step name a reviewer's question is asked under: `code-review-<name>`. */
 const STEP_PREFIX = 'code-review-';
@@ -100,6 +101,7 @@ export class ReviewPlannerAnswers {
     private readonly documents: DocumentRepository,
     private readonly events: EventRepository,
     private readonly chat?: PlanChatStore,
+    private readonly statuses?: StepStatuses,
   ) {}
 
   /**
@@ -133,6 +135,11 @@ export class ReviewPlannerAnswers {
     }
     const taken = asked.flatMap((item) => (item.answer ? [item.answer.key] : []));
     const ruledOut = ruledOutOpinions(asked);
+    // The ruled-out reviewers read done in the write that takes the answer, before any branch below.
+    await this.statuses?.ruledOut(
+      opened.run,
+      [...ruledOut.keys()].map((name) => `${STEP_PREFIX}${name}`),
+    );
     const ruledOutDocuments = [...ruledOut.values()].flatMap(reviewDocuments);
     const issues = REVIEWERS.flatMap((reviewer) => {
       const review = stored.get(reviewer.name);

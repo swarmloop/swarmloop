@@ -3,6 +3,8 @@ import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 @Entity('step_stats')
 @Index('IDX_step_stats_run_id', ['runId'])
 @Index('IDX_step_stats_attempt_id', ['attemptId'], { unique: true, where: '"attempt_id" IS NOT NULL' })
+@Index('IDX_step_stats_open', ['runId', 'step'], { unique: true, where: '"finished_at" IS NULL' })
+@Index('IDX_step_stats_running', ['runId'], { where: `"finished_at" IS NULL AND "status" = 'running'` })
 export class StepStatEntity {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -13,7 +15,8 @@ export class StepStatEntity {
   @Column()
   step!: string;
 
-  @Column({ type: 'integer' })
+  /** Empty on an open row, which holds only a status until its visit ends. */
+  @Column({ type: 'integer', nullable: true })
   attempt!: number;
 
   @Column({ type: 'text', nullable: true })
@@ -33,7 +36,7 @@ export class StepStatEntity {
   @Column({ type: 'text', nullable: true })
   mode!: string | null;
 
-  @Column({ name: 'started_at' })
+  @Column({ name: 'started_at', nullable: true })
   startedAt!: string;
 
   @Column({ name: 'step_started_at', type: 'text', nullable: true })
@@ -42,10 +45,11 @@ export class StepStatEntity {
   @Column({ name: 'attempt_id', type: 'text', nullable: true })
   attemptId!: string | null;
 
-  @Column({ name: 'finished_at' })
+  /** Empty on an open row; a row with a finish time is a visit. */
+  @Column({ name: 'finished_at', nullable: true })
   finishedAt!: string;
 
-  @Column({ name: 'duration_ms', type: 'integer' })
+  @Column({ name: 'duration_ms', type: 'integer', nullable: true })
   durationMs!: number;
 
   @Column()

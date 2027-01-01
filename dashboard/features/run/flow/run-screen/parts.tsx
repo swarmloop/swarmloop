@@ -8,7 +8,7 @@ import Button from '@mui/material/Button';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import type { FlowView } from '@contract/api';
-import { PHASES, pipelineStepOf } from '@contract/steps/steps';
+import { PHASES } from '@contract/steps/steps';
 import { NewRunDialog } from '../../new-run';
 import { replaySelection } from '../../status/phases';
 import type { useRunFlow } from '../../use-run-flow';
@@ -40,17 +40,16 @@ export function ParentLink({ parentKey }: { parentKey: string }): ReactElement {
   );
 }
 
-/** Whether the run works on another step than the one chosen for replay, and which phases the replay dialog preselects. */
+/** Whether a replay stops the step the run works on now (the run is running), and which phases the replay dialog preselects. */
 export function replayFacts(
   flow: FlowView,
   replay: string | null,
-): { runningElsewhere: boolean; choice: ReturnType<typeof replaySelection> | null } {
-  const runningElsewhere =
-    flow.status === 'running' && replay !== null && pipelineStepOf(flow.currentStep) !== pipelineStepOf(replay);
+): { stopsRunning: boolean; choice: ReturnType<typeof replaySelection> | null } {
+  const stopsRunning = flow.status === 'running' && replay !== null;
   const launches = flow.launches ?? [];
   const original = launches.find((launch) => launch.fromStep === null)?.phases ?? [...PHASES];
   const latest = launches.at(-1)?.phases ?? original;
-  return { runningElsewhere, choice: replay ? replaySelection(original, latest, replay) : null };
+  return { stopsRunning, choice: replay ? replaySelection(original, latest, replay) : null };
 }
 
 /** The dialog that starts a replay: the chosen step is its title, and its answer waits for the confirmation. */

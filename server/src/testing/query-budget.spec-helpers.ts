@@ -41,7 +41,7 @@ async function addVisits(app: TestApp, count: number): Promise<void> {
   );
   await source.query(
     `INSERT INTO agent_exchanges (step_stat_id, model, started_at, finished_at, duration_ms, run_key, step, kind, kept)
-     SELECT id, model, started_at, finished_at, duration_ms, $1, step, 'call', 1 FROM step_stats WHERE run_id = $2`,
+     SELECT id, model, started_at, finished_at, duration_ms, $1, step, 'call', 1 FROM step_stats WHERE run_id = $2 AND finished_at IS NOT NULL`,
     [HISTORY_RUN, (await runs.findRun(HISTORY_RUN))!.id],
   );
 }

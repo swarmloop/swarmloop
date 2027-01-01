@@ -23,6 +23,7 @@ const BY_STATUS: Readonly<Record<string, StepState>> = {
   failed: FAILED,
   blocked: FAILED,
   skipped: { word: 'Skipped', tone: 'neutral', icon: 'skipped' },
+  waited: { word: 'Waited', tone: 'neutral', icon: 'idle' },
   again: { word: 'Will run again', tone: 'neutral', icon: 'idle' },
 };
 

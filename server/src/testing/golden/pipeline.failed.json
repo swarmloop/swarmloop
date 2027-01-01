@@ -109,7 +109,7 @@
       "mode": null,
       "model": null,
       "resumed": false,
-      "status": "waiting",
+      "status": "returned",
       "step": "pipeline",
       "tokensIn": 0,
       "tokensOut": 0,

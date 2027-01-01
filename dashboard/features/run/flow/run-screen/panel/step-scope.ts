@@ -78,14 +78,12 @@ export interface StepScope {
 /** What the tabs show of the step view: the shown visit, its facts and its check commands. */
 export function loadedStepOf({
   flow,
-  step,
   view,
   attempt,
   now,
   scope,
 }: {
   flow: FlowView;
-  step: string;
   view: StepView;
   attempt: number;
   now: number;
@@ -98,7 +96,6 @@ export function loadedStepOf({
     attempt,
     boardStatus: scope.boardStatus,
     runStatus: scope.current ? flow.status : undefined,
-    step,
     now,
     revision: flow.updatedAt,
   });

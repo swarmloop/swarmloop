@@ -59,7 +59,8 @@ describe('a reviewer decision', () => {
       unknown,
       { status: string; documents: { kind: string; body: string }[] },
     ];
-    expect(visit.status).toBe('waiting');
+    // A return decision is stored as returned: the visit sent the change back, whether it asked or not.
+    expect(visit.status).toBe('returned');
     expect(visit.documents.map((document) => document.kind)).toEqual(['review_behavior', 'review_behavior_result']);
     expect(visit.documents[0].body).toBe('Authentication is missing.\ndecision: return\nreason: Still so.\n');
     expect(JSON.parse(visit.documents[1].body)).toEqual(given);
@@ -90,5 +91,36 @@ describe('decision facts of a report visit', () => {
       facts: { details: string[] };
     };
     expect(closed.facts.details).toEqual(['code: return', 'behavior: ok', 'requirements: return']);
+  });
+});
+
+describe("a reviewer visit's word", () => {
+  /** The status the visit is stored with, for a reviewer that ended with the given decision and question. */
+  async function statusOf(decision: 'ok' | 'return', asked?: string): Promise<string> {
+    const finishVisit = jest.fn(async () => undefined);
+    const deps = { visits: { finishVisit } } as unknown as ReviewDeps;
+    const given = { decision, review: 'Notes.', summary: [], reason: 'Why.' };
+    const item = {
+      reviewer: { name: 'behavior', kind: 'review_behavior' },
+      runtime: 'cursor',
+      model: 'm',
+      prompt: 'p',
+      result: { startedAt: 's', finishedAt: 'f', durationMs: 1, tokensIn: 0, tokensOut: 0, usd: 0, samples: [] },
+      parsed: opinionOf('review_behavior', given),
+      asked,
+    } as unknown as Finished;
+    await recordAngle(deps, { run: {} } as unknown as OpenedStep, item);
+    const [, visit] = finishVisit.mock.calls[0] as unknown as [unknown, { status: string }];
+    return visit.status;
+  }
+
+  it('is returned for a return decision, asked or not', async () => {
+    expect(await statusOf('return')).toBe('returned');
+    expect(await statusOf('return', 'Which holds?')).toBe('returned');
+  });
+
+  it('is waiting when the reviewer only asked, and done for an ok decision', async () => {
+    expect(await statusOf('ok', 'Which holds?')).toBe('waiting');
+    expect(await statusOf('ok')).toBe('done');
   });
 });

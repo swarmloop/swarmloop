@@ -33,6 +33,15 @@ describe('StepHeader', () => {
     expect(screen.getByText('implement')).toBeInTheDocument();
   });
 
+  it('shows a visit that waited as a chip with no icon and an outlined Replay', () => {
+    header({ label: 'waited', waited: true, onReplay: vi.fn() }, true);
+
+    const chip = screen.getByText('waited').closest('.MuiChip-root')!;
+    expect(chip.querySelector('.MuiChip-icon')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Replay' })).toHaveClass('MuiButton-outlined');
+    expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
+  });
+
   it('keeps Run again on one line and lets the attempts scroll in the room that is left', () => {
     header({ onReplay: vi.fn() }, true);
 

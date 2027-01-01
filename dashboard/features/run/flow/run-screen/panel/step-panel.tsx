@@ -61,8 +61,12 @@ function PanelHeader({ flow, scope, chip, onReplay, onResume }: Frame): ReactEle
   const code = flow.stateReason?.code;
   // Resume is the main button only when nothing but the person moves the run: a wait on a person, or a stop or failure that has no wait of its own.
   const resumeMain = waitOf(code) === null || movesOnlyByPerson(code);
+  // A finished visit that waited offers Replay while the run works on; any other visit only when the run is not running.
   const replayable =
-    step !== 'code-review' && !isReviewStep(step) && flow.status !== 'running' && flow.actions.includes('replay');
+    step !== 'code-review' &&
+    !isReviewStep(step) &&
+    (flow.status !== 'running' || loaded.facts.waited) &&
+    flow.actions.includes('replay');
   return (
     <StepHeader
       step={step}
@@ -79,6 +83,7 @@ function PanelHeader({ flow, scope, chip, onReplay, onResume }: Frame): ReactEle
       attempts={chip?.attempts ?? 0}
       visit={loaded.visit}
       label={loaded.facts.label}
+      waited={loaded.facts.waited}
       shownDuration={loaded.facts.shownDuration}
       shownAttempt={loaded.facts.shownAttempt}
       commands={loaded.summary}
@@ -183,7 +188,6 @@ export function StepPanel(props: PanelProps): ReactElement {
     const loaded = mine?.view
       ? loadedStepOf({
           flow,
-          step: selected,
           view: mine.view,
           attempt: mine.attempt,
           now,

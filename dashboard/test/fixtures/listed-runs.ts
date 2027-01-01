@@ -6,6 +6,18 @@ import { failedRun, mergedRun, workingRun } from './overview-fixtures';
 import { pictureActive, PICTURE_BACKLOG } from './overview-picture';
 
 const MINUTE = 60_000;
+
+/** The bar of a run's 13 flow steps, as the list counts it from their stored statuses. */
+const BAR = {
+  /** Every step done: a merged or done run. */
+  finished: { done: 13, running: 0, waiting: 0, blocked: 0 },
+  /** Six steps done and implement running. */
+  implementing: { done: 6, running: 1, waiting: 6, blocked: 0 },
+  /** Eight steps done and checks running. */
+  checking: { done: 8, running: 1, waiting: 4, blocked: 0 },
+  /** Not started. */
+  planned: { done: 0, running: 0, waiting: 13, blocked: 0 },
+} as const;
 const CRM = 'inshop-crm-legacy-rewrite';
 
 /** The Done rows of the approved Runs page, newest first: what each shows, as the picture draws it. */
@@ -117,6 +129,7 @@ function drawnRun({ title, key, backlog, milestone, minutes, usd, clock }: (type
   return mergedRun(key, {
     title,
     outcome: 'merged',
+    steps: BAR.finished,
     endedAt,
     durationMs: minutes * MINUTE,
     usd,
@@ -129,6 +142,7 @@ function olderRun(index: number): RunSummary {
   const endedAt = new Date(Date.UTC(2025, 11, 30, 18) - index * 2 * 3_600_000).toISOString();
   return mergedRun(`run-older-${String(index + 1).padStart(3, '0')}`, {
     outcome: 'merged',
+    steps: BAR.finished,
     endedAt,
     backlog: { name: 'swarmloop', milestone: 3 },
   });
@@ -141,12 +155,20 @@ function plannedRun(index: number): RunSummary {
     state: 'waiting',
     stateReason: { code: REASON.notStarted, message: 'Waits for the run before it', on: 'backlog' },
     eta: undefined,
+    steps: BAR.planned,
   });
 }
 
 /** One of the four active runs of the picture, in its backlog's first milestone. */
 function pictureRun(index: number): Partial<RunSummary> {
   return { ...pictureActive()[index], backlog: { name: PICTURE_BACKLOG, milestone: 1 } };
+}
+
+/** A working run of the list: the first two are the picture's, the first at checks and the second an epic, the rest at implement. */
+function activeRun(key: string, index: number): RunSummary {
+  if (index === 0) return workingRun(key, { ...pictureRun(3), steps: BAR.checking });
+  if (index === 1) return workingRun(key, pictureRun(4));
+  return workingRun(key, { backlog: { name: 'swarmloop', milestone: 3 }, steps: BAR.implementing });
 }
 
 let built: RunSummary[] | undefined;
@@ -161,18 +183,16 @@ export function listedRuns(): RunSummary[] {
 function builtListedRuns(): RunSummary[] {
   return [
     ...DRAWN.map(drawnRun),
-    workingRun('run-working', pictureRun(0)),
+    workingRun('run-working', { ...pictureRun(0), steps: BAR.implementing }),
     failedRun('run-question', {
       stateReason: { code: REASON.checkFailed, message: 'Checks failed three times' },
       eta: WAITS_FOR_YOU,
       ...pictureRun(1),
     }),
-    mergedRun('run-merged'),
-    ...LISTED_RUN_KEYS.map((key, index) => listedRun(key, index)),
-    workingRun('run-merge-wait', pictureRun(2)),
-    ...ACTIVE_RUN_KEYS.map((key, index) =>
-      workingRun(key, index < 2 ? pictureRun(index + 3) : { backlog: { name: 'swarmloop', milestone: 3 } }),
-    ),
+    mergedRun('run-merged', { steps: BAR.finished }),
+    ...LISTED_RUN_KEYS.map((key, index) => ({ ...listedRun(key, index), steps: BAR.finished })),
+    workingRun('run-merge-wait', { ...pictureRun(2), steps: BAR.finished }),
+    ...ACTIVE_RUN_KEYS.map((key, index) => activeRun(key, index)),
     ...Array.from({ length: OLDER_COUNT }, (_, index) => olderRun(index)),
     ...Array.from({ length: PLANNED_COUNT }, (_, index) => plannedRun(index)),
   ];

@@ -289,13 +289,6 @@ export class AgentCallRepository {
     });
   }
 
-  /** Every row an attempt wrote for a step, helpers included, whether or not a visit holds it, in order. */
-  rowsOfAttemptStep(attemptId: string, step: string): Promise<AgentCallRow[]> {
-    return this.dataSource
-      .getRepository(AgentExchangeEntity)
-      .find({ where: { attemptId, step }, order: { id: 'ASC' } });
-  }
-
   /** The rows linked to a stored visit, in order. */
   rowsOfVisit(statId: number): Promise<AgentCallRow[]> {
     return this.dataSource

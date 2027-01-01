@@ -8,6 +8,7 @@ import { RunEntity } from '../entities';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
 import { adoptRow, changedColumns, runOf } from './run-read';
 import type { RunOpenItems } from './run-open-items';
+import { followRun } from '../step-status';
 
 /** What a release changes: the state, and the step start time and the merge's requirements when it sets them. */
 export type ReleaseChange = RunStateChange & {
@@ -22,12 +23,13 @@ interface ReleaseDeps {
   clock: Clock;
   openItems: RunOpenItems;
   notify: (key: string, columns: readonly string[], row: RunEntity) => void;
+  tell: (key: string, steps: readonly string[]) => void;
 }
 
 /**
  * Gives the run back after a hold that stored no visit, if it is still the holder's.
  * Another writer that took the run in between keeps it. Either way the row in the database is returned.
- * The outcome figures of the write are added in the same transaction.
+ * The outcome figures of the write are added in the same transaction, and so is the status of the current step.
  */
 export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: ReleaseChange): Promise<RunEntity> {
   const { stepStartedAt, requirements, ...state } = change;
@@ -45,6 +47,7 @@ export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: Rele
     updatedAt: at,
     revision: () => 'revision + 1',
   };
+  let steps: string[] = [];
   const stored = await inStatusChange(run.key, () =>
     transaction(deps.dataSource, async (manager) => {
       const before = await lockOutcome(manager, run.id);
@@ -62,11 +65,14 @@ export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: Rele
         if (before) await addOutcomeChange(manager, run.id, before, row);
       }
       // A part's wait comes from the questions its epic keeps, so the part's own documents do not recompute it.
-      return (partWait ? null : await deps.openItems.hold(manager, { id: run.id }, row)) ?? row;
+      const held = (partWait ? null : await deps.openItems.hold(manager, { id: run.id }, row)) ?? row;
+      if (held) steps = await followRun(manager, before, held);
+      return held;
     }),
   );
   adoptRow(run, stored ?? (await deps.runs.findOneByOrFail({ id: run.id })));
   deps.notify(run.key, Object.keys(columns), run);
+  deps.tell(run.key, steps);
   return run;
 }
 

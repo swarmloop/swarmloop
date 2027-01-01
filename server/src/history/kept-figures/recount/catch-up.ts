@@ -4,6 +4,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import { rows } from '../../database/raw-query';
+import { finishedSql } from '../../stats/finished';
 import { recountRuns } from './run-recount';
 import { recountTurns } from './turn-recount';
 import { holdAttemptCalls, writeVisitSums } from '../visit-sums';
@@ -26,7 +27,7 @@ export class KeptFiguresCatchUp implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     try {
       await this.pages<number>(
-        `SELECT s.id AS id FROM step_stats s WHERE s.kept = 0 AND s.id > :after AND EXISTS (SELECT 1 FROM runs r WHERE r.id = s.run_id)
+        `SELECT s.id AS id FROM step_stats s WHERE s.kept = 0 AND ${finishedSql('s')} AND s.id > :after AND EXISTS (SELECT 1 FROM runs r WHERE r.id = s.run_id)
          ORDER BY s.id LIMIT :limit`,
         async (manager, ids) => {
           await holdAttemptCalls(manager, ids);
@@ -37,7 +38,7 @@ export class KeptFiguresCatchUp implements OnModuleInit {
       await this.pages<number>(
         `SELECT r.id AS id FROM runs r WHERE r.id > :after AND (
            EXISTS (SELECT 1 FROM agent_exchanges e WHERE e.run_key = r.key AND e.kept = 0)
-           OR EXISTS (SELECT 1 FROM step_stats s WHERE s.run_id = r.id AND s.kept = 0)
+           OR EXISTS (SELECT 1 FROM step_stats s WHERE s.run_id = r.id AND s.kept = 0 AND ${finishedSql('s')})
            OR EXISTS (SELECT 1 FROM loop_events l WHERE l.run_id = r.id AND l.kept = 0)
          ) ORDER BY r.id LIMIT :limit`,
         recountRuns,

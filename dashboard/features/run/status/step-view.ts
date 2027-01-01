@@ -118,44 +118,16 @@ export function decisionLine(body: string): string | null {
   );
 }
 
-/** The steps whose visit ends as `waiting` when it sent work back to implement. */
-const SENDS_WORK_BACK = ['checks', 'code-review', 'pipeline'];
+/** The word of a finished visit that waited. */
+export const WAITED = stepState('waited', null).word.toLowerCase();
 
-export function shownStatus(
-  status: string,
-  latest: boolean,
-  runStatus?: string,
-  step?: string,
-  decision?: string | null,
-  killReason?: string | null,
-): string {
+/** The word of a visit: the stored status, `interrupted` for a dead process, and `waited` for a wait that no longer holds the run. */
+export function shownStatus(status: string, latest: boolean, runStatus?: string, killReason?: string | null): string {
   if (killReason === 'process died') {
     return 'interrupted';
   }
-  if (step?.startsWith('code-review') && status !== 'running') {
-    if (decision === 'decision: ok') {
-      return 'done';
-    }
-    if (decision === 'decision: return') {
-      return 'returned';
-    }
-  }
-  if (step?.startsWith('code-review-') && (status === 'waiting' || status === 'failed')) {
-    return status;
-  }
-  // `runStatus` is set only while the step is the run's current step: a latest visit there is a wait, not a return.
-  if (
-    status === 'waiting' &&
-    step !== undefined &&
-    SENDS_WORK_BACK.includes(step) &&
-    !(latest && runStatus === 'waiting')
-  ) {
-    return 'returned';
-  }
-  if (status === 'waiting' && !(latest && runStatus === 'waiting')) {
-    return 'done';
-  }
-  return status;
+  // `runStatus` is set only while the step is the run's current step: a latest visit there is the live wait.
+  return status === 'waiting' && !(latest && runStatus === 'waiting') ? WAITED : status;
 }
 
 /** The status word of a step's window: a relaunched step that has not run again yet (not started, or will run again), else the shown status of its visit. */
@@ -164,14 +136,13 @@ export function windowLabel(
   visit: StepView['visits'][number] | undefined,
   latest: boolean,
   runStatus: string | undefined,
-  step: string,
 ): string {
   if (!visit) {
     return '';
   }
   return boardStatus === 'idle' || boardStatus === 'again'
     ? stepState(boardStatus, null).word
-    : shownStatus(visit.status, latest, runStatus, step, visit.decision, visit.killReason);
+    : shownStatus(visit.status, latest, runStatus, visit.killReason);
 }
 
 /** The tokens and money the server reports a step used; nothing when it reports none. */

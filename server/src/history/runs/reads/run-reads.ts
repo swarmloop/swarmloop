@@ -3,6 +3,7 @@ import type { DataSource, FindOptionsSelect, FindOptionsWhere, Repository } from
 import type { RunBacklog } from '../../../contract/backlog/backlog';
 import type { RunEntity } from '../../entities';
 import { mergedRunSql } from '../../run-state';
+import { latestStatuses } from '../../step-status';
 import { rows } from '../../database/raw-query';
 import { childLines, children } from '../subtasks/children';
 import type { SubtaskLine } from '../subtasks/line';
@@ -134,6 +135,11 @@ export class RunReads {
   /** The runs that match `where`, newest first, with the head of the prompt and not the prompt: what a list shows. */
   async listedRuns(where?: FindOptionsWhere<RunEntity> | FindOptionsWhere<RunEntity>[]): Promise<ListedRun[]> {
     return listedRuns(this.runs, where);
+  }
+
+  /** The newest status of each step of these runs, in one read. */
+  async latestStepStatuses(runIds: readonly number[]): Promise<Map<number, Map<string, string>>> {
+    return latestStatuses(this.dataSource.manager, runIds);
   }
 
   /** The runs with these keys, newest first within each chunk of keys. */

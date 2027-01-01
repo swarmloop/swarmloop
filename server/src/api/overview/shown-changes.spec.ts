@@ -10,7 +10,7 @@ describe('figureKeysOf', () => {
       { kind: 'check', key: 'a', step: 'checks' },
       { kind: 'agent', key: 'a', step: 'implement' },
       { kind: 'document', key: 'a', document: 'plan' },
-      { kind: 'review-round', key: 'a', step: 'code-review' },
+      { kind: 'status', key: 'a', step: 'code-review' },
       { kind: 'label', key: 'a' },
     ];
 

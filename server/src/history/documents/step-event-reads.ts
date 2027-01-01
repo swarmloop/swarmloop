@@ -10,7 +10,7 @@ import { openCommand, slowestCommand } from './command-spans';
 import { StepEventOutputEntity } from './step-event-output.entity';
 
 /** Whether an attempt's agent has not launched, is running, or has ended. */
-export type LaunchState = 'none' | 'launched' | 'ended';
+type LaunchState = 'none' | 'launched' | 'ended';
 
 const AGENT_KINDS = ['agent.message', 'agent.tool', 'agent.block', 'agent.relaunched'];
 const DEFAULT_LIMIT = 100;
@@ -206,20 +206,6 @@ export class StepEventReads {
       return 'none';
     }
     return row.ended !== null && row.ended > row.launched ? 'ended' : 'launched';
-  }
-
-  /** Which of `steps` have an `agent.launched` or `agent.relaunched` event in one of `attemptIds`. One query; an empty list reads nothing. */
-  async launchedSteps(runId: number, steps: readonly string[], attemptIds: readonly string[]): Promise<Set<string>> {
-    if (steps.length === 0 || attemptIds.length === 0) {
-      return new Set();
-    }
-    const found = await rows<{ step: string }>(
-      this.events.manager,
-      `SELECT DISTINCT step FROM step_events WHERE run_id = :runId AND step IN (:...steps)
-       AND attempt_id IN (:...attemptIds) AND kind IN ('agent.launched', 'agent.relaunched')`,
-      { runId, steps, attemptIds },
-    );
-    return new Set(found.map((row) => row.step));
   }
 
   /** The command an attempt runs now: its latest `command.started` with no `command.finished`, and when it started. */

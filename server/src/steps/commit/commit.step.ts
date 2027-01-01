@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { isWaiting } from '../../history/stats/finished';
 import { StepName } from '../../contract/steps/steps';
 import { OpenedStep } from '../../steps/step-run';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -187,7 +188,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
       return false;
     }
     const last = [...opened.stats].reverse().find((item) => item.step === 'commit');
-    return last?.status === 'waiting' || last?.status === 'failed' || last?.killReason === 'process died';
+    return isWaiting(last?.status) || last?.status === 'failed' || last?.killReason === 'process died';
   }
 
   private async assertBranch(trees: Tree[], branch: (repo: string) => string): Promise<void> {

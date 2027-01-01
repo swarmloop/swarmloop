@@ -43,7 +43,7 @@ import { answerFor, reply, reportReply, result, boot, seed, writeEnv } from './c
 import { storedState } from '../../history/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
-import { onOperationEnd, type StatementRecord } from '../../core/runtime/operation';
+import { onOperationEnd, type OperationReport, type StatementRecord } from '../../core/runtime/operation';
 import { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
 import { CODE_REVIEWERS } from '../../contract/steps/steps';
 
@@ -520,7 +520,20 @@ describe('code-review step', () => {
     run.currentStep = 'code-review';
     await storeRun(runs, run);
     agent.mockClear();
-    const second = await app.get(PipelineService).step('code-review', 'PROJ-100', { auto: true });
+    const reports: OperationReport[] = [];
+    const stop = onOperationEnd((report) => reports.push(report));
+    const second = await app.get(PipelineService).step('code-review', 'PROJ-100', { auto: true }).finally(stop);
+    // The visit end of the report sends 17 statements besides the transaction's own: one read of the run's newest rows
+    // (which steps the passed step leaves done) and one insert of the status row it writes, each once.
+    const visitEnd = reports.find((report) => report.kind === 'visit end')!;
+    const counted = visitEnd.statements.filter(({ text }) => !/^\s*(START TRANSACTION|COMMIT)/i.test(text));
+    expect(counted).toHaveLength(17);
+    expect(
+      counted.filter(({ text }) => text.startsWith('(SELECT DISTINCT ON (step) step, status, TRUE AS finished')),
+    ).toHaveLength(1);
+    expect(counted.filter(({ text }) => text.startsWith('INSERT INTO step_stats (run_id, step, status)'))).toHaveLength(
+      1,
+    );
     expect(second.exitCode).toBe(0);
     expect(agent.mock.calls.map((call) => call[0].step)).toEqual(['code-review-report']);
     expect((await runs.findRun('PROJ-100'))?.currentStep).toBe('commit');

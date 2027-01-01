@@ -6,14 +6,18 @@ import type { BacklogRepository } from '../../../history/backlog/backlog.reposit
 import type { CommandRepository } from '../../../history/commands/command.repository';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { ListedRun } from '../../../history/runs/reads/listed-runs';
+import type { RunRepository } from '../../../history/runs/run.repository';
 import type { PipelineService } from '../../../pipeline/pipeline.service';
 import { listPlans } from '../../run-view/list-state';
 import { ownStates, type OwnState } from '../../run-view/own-state';
 import { requirementBodies } from '../../run-view/run-title';
+import { stepProgress } from '../run-list-figures';
+import type { StepProgress } from '../../../contract/views/run-progress';
 import type { RowPart } from './change-parts';
 
 /** What the assembly reads its facts from. */
 export interface AssemblyDeps {
+  runs: Pick<RunRepository, 'latestStepStatuses'>;
   documents: DocumentRepository;
   commands: CommandRepository;
   backlogs: BacklogRepository;
@@ -33,6 +37,8 @@ export interface KeptRun {
   /** What the run cost: its kept spent_usd. */
   usd: number;
   claimed: boolean;
+  /** The bar of its steps, counted from their stored statuses. */
+  steps: StepProgress;
 }
 
 /** Whether a run can hold a plan: a parent, and every run that is not done. */
@@ -75,6 +81,11 @@ export async function readParts(
   }
   if (parts.has('figures')) {
     for (const run of runs) set(run, { usd: run.spentUsd });
+  }
+
+  if (parts.has('steps')) {
+    const statuses = await deps.runs.latestStepStatuses(runs.map((run) => run.id));
+    for (const run of runs) set(run, { steps: stepProgress(statuses.get(run.id) ?? new Map()) });
   }
 
   if (parts.has('state') || parts.has('label')) {

@@ -4,7 +4,7 @@ import type { LogMessage } from '@contract/readable-log/readable-log';
 import type { StepEvent } from '@contract/steps/step-events';
 import { issueLinks, problemSummary, type IssueLinks } from '../../transcript/model/model';
 import { useStepEvents } from '../../transcript/use-step-events';
-import { stepText, visitChecks, windowLabel } from '../../status/step-view';
+import { WAITED, shownStatus, stepText, visitChecks, windowLabel } from '../../status/step-view';
 
 type Visit = StepView['visits'][number];
 
@@ -69,6 +69,8 @@ export function documentsOf({
 interface VisitFacts {
   latest: boolean;
   label: string;
+  /** The chosen visit itself waited and is finished, whatever word the step's window shows. */
+  waited: boolean;
   shownDuration: number;
   shownAttempt: number;
 }
@@ -80,7 +82,6 @@ export function visitFacts({
   attempt,
   boardStatus,
   runStatus,
-  step,
   now,
   revision,
 }: {
@@ -89,14 +90,14 @@ export function visitFacts({
   attempt: number;
   boardStatus?: string;
   runStatus?: string;
-  step: string;
   now: number;
   revision: string;
 }): VisitFacts {
   const latest = attempt === view.visits.length - 1;
   return {
     latest,
-    label: windowLabel(boardStatus, visit, latest, runStatus, step),
+    label: windowLabel(boardStatus, visit, latest, runStatus),
+    waited: visit !== undefined && shownStatus(visit.status, latest, runStatus, visit.killReason) === WAITED,
     // A running visit is counted up to now.
     shownDuration: visit?.status === 'running' ? Math.max(0, now - Date.parse(revision)) : (visit?.durationMs ?? 0),
     shownAttempt: visit?.attempt ?? 0,

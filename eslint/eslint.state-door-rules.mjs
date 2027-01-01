@@ -50,7 +50,8 @@ function holdsState(columns) {
   return [...columns.keys].some((key) => STATE_COLUMNS.has(key));
 }
 
-function stringText(node) {
+// The text of a string literal or a template, with its parts joined by a NUL, so no match runs across a `${}` part.
+export function stringText(node) {
   if (node.type === 'TemplateLiteral') {
     return node.quasis.map((part) => part.value.cooked).join('\u0000');
   }
@@ -109,15 +110,20 @@ function isRunEntity(node, context) {
   return isNamed(node, 'RunEntity', context);
 }
 
-function isRunTable(node, context) {
+// Whether a node is the repository of an entity: a `getRepository(Entity)` call, or a value typed as its repository.
+export function isRepositoryOf(node, entity, context) {
   return candidates(node, context).some((found) => {
     const callee = found.type === 'CallExpression' ? found.callee : null;
     if (callee?.type === 'MemberExpression' && callee.property.name === 'getRepository') {
-      return isRunEntity(found.arguments[0], context);
+      return isNamed(found.arguments[0], entity, context);
     }
     const type = declaredType(found, context);
-    return type?.name === 'Repository' && type.args[0]?.name === 'RunEntity';
+    return type?.name === 'Repository' && type.args[0]?.name === entity;
   });
+}
+
+function isRunTable(node, context) {
+  return isRepositoryOf(node, 'RunEntity', context);
 }
 
 // A query builder that inserts into the run table: `.into(RunEntity)` in its chain, or a chain of the run table itself.

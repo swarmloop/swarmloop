@@ -254,6 +254,18 @@ export function isResume(options: StepOptions): boolean {
   return options.auto !== true && (options.startBy ?? 'person') !== 'machine';
 }
 
+/**
+ * The status a visit stores when its route is a return: a waiting visit that sent work back to another step is `returned`,
+ * and a visit that only waits keeps `waiting`, as does any other outcome.
+ */
+export function returnedStatus(
+  status: string,
+  outcome: 'ok' | 'failed' | 'stopped' | 'waiting',
+  moveTo?: StepName,
+): string {
+  return outcome === 'waiting' && moveTo !== undefined && status === 'waiting' ? 'returned' : status;
+}
+
 /** Keep the output already on disk when the process dies. */
 /** A finished success is done. Waiting is only a real pause for a person. */
 export function visitStatus(

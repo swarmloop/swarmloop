@@ -13,8 +13,12 @@ import type { OperationKind, OperationReport, StatementRecord } from '../../core
 const READ_BUDGET = 8;
 /** The most the run page and the Overview send, and the live answers that show the same. */
 const PAGE_BUDGET = 15;
-/** The most a change of a run's status sends, with everything it causes. A visit end is judged the same way. */
-const STATUS_CHANGE_BUDGET = 20;
+/**
+ * The most a change of a run's status sends, with everything it causes. A visit end is judged the same way. It is 22 since
+ * the step status writer: a move reads the run's newest rows once, sends one multi-row upsert and at most one delete of the
+ * rows a move leaves, and no query it sends is sent again. Those are the two queries the stop measured above the old 20.
+ */
+const STATUS_CHANGE_BUDGET = 22;
 /** The most a background pass sends before it changes anything, and what each run or repository it changes adds. */
 const PASS_BUDGET = 15;
 const PASS_PER_CHANGE = 2;
@@ -88,6 +92,27 @@ export const OWN_BUDGETS: readonly {
   reason: string;
   limit(report: Counted): number;
 }[] = [
+  {
+    kind: 'visit end',
+    name: 'visit end',
+    reason:
+      "A visit end of a top-level run sends its own writes as before, and the status writer adds one delete of the step's open row by IDX_step_stats_open, and the run's status follow: one read of the run's newest rows, one multi-row upsert and at most one delete. None of them repeats a query or runs once for each step. Measured at 23 queries on the top-level fixture.",
+    limit: () => 23,
+  },
+  {
+    kind: 'request',
+    name: 'GET /runs/:key/steps/:step',
+    reason:
+      'A step page reads the newest status row of its step once, by the run index (latestRows), which decides its live visit (visitLive). No query it sent before reads that row: the visit rows and documents hold finished visits only. Measured at 9 on a review round of three reviewers with long waits and on the checks step of a run with twelve long waits.',
+    limit: () => 9,
+  },
+  {
+    kind: 'request',
+    name: 'GET /runs/:key',
+    reason:
+      'The run page reads the newest status row of each step once, by the run index (latestRows), for its board, its panel and its reviewer chips, in place of the launch-event and call reads those chips made before. No query it sent before reads that row. Measured at 16 on an epic, whose page holds its subtasks; the other run pages measure at 15 or fewer.',
+    limit: () => 16,
+  },
   {
     kind: 'request',
     name: 'GET /stats',

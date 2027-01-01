@@ -32,8 +32,11 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly figures: FinalFiguresStore,
     @Optional() private readonly live?: LiveHub,
   ) {
+    // A status change writes no run row, and the run change of the same write already brought its wait.
     this.stop =
-      this.live?.onChanged((change) => this.enqueue(() => this.observe(change.key, storedRowOf(change)))) ?? null;
+      this.live?.onChanged((change) => {
+        if (change.kind !== 'status') this.enqueue(() => this.observe(change.key, storedRowOf(change)));
+      }) ?? null;
   }
 
   /** Looks at every run that has not ended or still has an open stretch, so a wait that began while the server was down is still counted. */

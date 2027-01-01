@@ -14,6 +14,7 @@ import { closeMigratedDatabase, seedMigratedDatabase } from '../testing/migrated
 import type { VisitDraft } from './visits/visit';
 import { AgentCallRepository } from './agent-calls/agent-call.repository';
 import type { CallStart } from './agent-calls/agent-call';
+import { DataSource } from 'typeorm';
 
 export async function repositoryDatabase(env: Partial<SwarmloopEnv> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-repository-'));
@@ -131,4 +132,23 @@ export function repositoryVisit(): VisitDraft {
     document: { kind: 'review_report', fileName: 'report.md', body: 'first report' },
     resumed: false,
   };
+}
+
+/**
+ * A step's open row: a status with no visit yet, as a visit's first event writes it. The run's own write may have
+ * written its current step's row already, so the row is set to the status when it exists. Returns its id.
+ */
+export async function repositoryOpenRow(
+  app: { get(token: typeof DataSource): DataSource },
+  runId: number,
+  step: string,
+  status: string,
+): Promise<number> {
+  const rows: { id: number }[] = await app.get(DataSource).query(
+    `INSERT INTO step_stats (run_id, step, status) VALUES ($1, $2, $3)
+       ON CONFLICT (run_id, step) WHERE finished_at IS NULL DO UPDATE SET status = EXCLUDED.status
+       RETURNING id`,
+    [runId, step, status],
+  );
+  return rows[0].id;
 }

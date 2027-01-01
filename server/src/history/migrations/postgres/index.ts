@@ -33,6 +33,10 @@ import { ReplayCommand1803300000000 } from './1803300000000-replay-command';
 import { ReadOnlyRepositories1803400000000 } from './1803400000000-read-only-repositories';
 import { DecisionLife1803500000000 } from './1803500000000-decision-life';
 import { UnwatchedMergeWaits1803600000000 } from './1803600000000-unwatched-merge-waits';
+import { OpenStepRows1803700000000 } from './1803700000000-open-step-rows';
+import { StepStatuses1803800000000 } from './1803800000000-step-statuses';
+import { WaitedReviewers1803900000000 } from './1803900000000-waited-reviewers';
+import { ReviewWithoutVerdict1804000000000 } from './1804000000000-review-without-verdict';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -73,5 +77,9 @@ export function postgresMigrations(): MigrationClass[] {
     ReadOnlyRepositories1803400000000,
     DecisionLife1803500000000,
     UnwatchedMergeWaits1803600000000,
+    OpenStepRows1803700000000,
+    StepStatuses1803800000000,
+    WaitedReviewers1803900000000,
+    ReviewWithoutVerdict1804000000000,
   ];
 }

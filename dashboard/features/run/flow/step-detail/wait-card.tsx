@@ -9,6 +9,7 @@ import { waitTitle } from '@contract/states/wait-titles';
 import { movesOnlyByPerson } from '@contract/states/waits';
 import type { FlowView } from '@contract/api';
 import { localTime } from '../../../../lib/format/format';
+import { useConversation } from '../../conversation/use-conversation';
 import { tabWords } from '../../../../lib/view-paths';
 import { useViewUrl } from '../../../../lib/view-url';
 
@@ -89,6 +90,33 @@ export function WaitCard({ flow }: { flow: FlowView }): ReactElement | null {
       </Box>
       <Typography sx={{ mt: 1, fontSize: 14 }}>{flow.sentence}</Typography>
       <ReasonDetail reason={reason} />
+    </Box>
+  );
+}
+
+/** The card of a finished visit that waited for the planner: the questions the visit asked, as the run's conversation keeps them. It draws nothing until they are read, when the read fails, or when the visit asked none. */
+export function WaitedCard({
+  runKey,
+  step,
+  attemptId,
+}: {
+  runKey: string;
+  step: string;
+  attemptId: string;
+}): ReactElement | null {
+  const { view } = useConversation(runKey);
+  const asked = (view?.entries ?? []).filter(
+    (entry) => entry.kind === 'question' && entry.key.startsWith(`ask-${step}-`) && entry.key.endsWith(`-${attemptId}`),
+  );
+  if (asked.length === 0) return null;
+  return (
+    <Box sx={{ mt: 2, px: 2, py: 1.5, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+      <Typography sx={{ fontWeight: 600, fontSize: 14 }}>Waited for the planner</Typography>
+      {asked.map((entry, index) => (
+        <Typography key={entry.key} sx={{ mt: index === 0 ? 0 : 1, fontSize: 14, whiteSpace: 'pre-wrap' }}>
+          {entry.text}
+        </Typography>
+      ))}
     </Box>
   );
 }

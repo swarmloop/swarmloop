@@ -9,6 +9,11 @@ import { reviewAnswerKey } from '../../shared/review-rounds/review-answer-key';
 import { renderReview } from '../report/record';
 import { askedParts, type StoredQuestion } from '../../shared/questions/question-parts';
 import { askReviewer, reviewAsks, settleAsked } from './review-ask';
+import { DataSource } from 'typeorm';
+import { StepStatEntity } from '../../../history/entities';
+import { RunRepository } from '../../../history/runs/run.repository';
+import { latestStatuses, StepStatuses, storeFinishedVisit } from '../../../history/step-status';
+import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 
 const ASKED_AT = '2026-11-15T07:11:43.444Z';
 
@@ -64,7 +69,11 @@ describe('settling the questions of a subtask review by the epic planner', () =>
   };
 
   /** The planner's chat entries and the reviewers whose review counts for the tree `tree`, as the round read them. */
-  function setup(entries: object[], reviews: Record<string, ReviewResult>) {
+  function setup(
+    entries: object[],
+    reviews: Record<string, ReviewResult>,
+    door: { run?: { id: number; key: string }; statuses?: StepStatuses } = {},
+  ) {
     const taken: string[] = [];
     const ended: unknown[] = [];
     const stamps: { kind: string; fingerprint: string }[] = [];
@@ -89,9 +98,10 @@ describe('settling the questions of a subtask review by the epic planner', () =>
       entries,
       counted: Object.keys(reviews),
       fingerprint: 'tree',
+      statuses: door.statuses,
     } as never;
     const ctx = {
-      opened: { run: { id: 1, key: 'child', attemptsReview: 0 }, startedAt: 't', started: 0 },
+      opened: { run: door.run ?? { id: 1, key: 'child', attemptsReview: 0 }, startedAt: 't', started: 0 },
       clock: { iso: () => 't', now: () => 0 },
       reread: async () => '{"prompt":"Ship it."}',
       end: async (result: unknown) => void ended.push(result),
@@ -124,6 +134,46 @@ describe('settling the questions of a subtask review by the epic planner', () =>
     ]);
     expect(stamps).toEqual([{ kind: 'review_code', fingerprint: 'tree' }]);
     expect(taken).toEqual([reviewAnswerKey(5)]);
+  });
+
+  it('sets only the asked return done in the rows, and the return of a reviewer that asked nothing stays returned', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const run = await db.app.get(RunRepository).openWaiting('child-ruled', '/target');
+      const stepStats = data.getRepository<StepStatEntity>(StepStatEntity);
+      for (const step of ['code-review-code', 'code-review-behavior']) {
+        await storeFinishedVisit(stepStats, {
+          runId: run.id,
+          step,
+          attempt: 1,
+          startedAt: ASKED_AT,
+          finishedAt: ASKED_AT,
+          durationMs: 1,
+          status: 'returned',
+        });
+      }
+      const other: ReviewResult = {
+        decision: 'return',
+        review: 'The cache leaks.',
+        summary: ['two'],
+        sections: { regressions: 'checked', performance: 'The cache leaks.' },
+      };
+      const { documents, planner, ctx } = setup(
+        [entry('ruled-out')],
+        { code: returned, behavior: other },
+        {
+          run,
+          statuses: new StepStatuses(data),
+        },
+      );
+      await settleAsked(ctx, documents, planner);
+      const latest = (await latestStatuses(data.manager, [run.id])).get(run.id);
+      expect(latest?.get('code-review-code')).toBe('done');
+      expect(latest?.get('code-review-behavior')).toBe('returned');
+    } finally {
+      await db.close();
+    }
   });
 
   it('rules out only the asked return and sends the return of a reviewer that asked nothing to implement', async () => {

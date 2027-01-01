@@ -13,6 +13,7 @@ import type {
   StepStatEntity,
 } from '../../history/entities';
 import type { RunRepository } from '../../history/runs/run.repository';
+import type { LatestRow, StepStatuses } from '../../history/step-status';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { AppConfig } from '../../config/env/env';
 import { returnKinds } from '../../steps/shared/visits/handoff';
@@ -34,6 +35,7 @@ export interface StepDetailSources {
   runReport: RunReport;
   reviewers: ReviewerSteps;
   visitDeps: StepVisitDeps;
+  statuses: Pick<StepStatuses, 'latest'>;
   config: AppConfig;
   clock: Clock;
   meta: (run: RunEntity, name: string) => ReturnType<typeof stepMeta>;
@@ -58,6 +60,8 @@ export interface StepSources {
   visits: VisitView[];
   /** The visit running now. */
   running: VisitView | null;
+  /** The newest status row of the step; none when the step has no row yet. */
+  row: LatestRow | undefined;
   /** The code review's report; none for any other step. */
   report: string | null;
   meta: StepMeta;
@@ -112,6 +116,7 @@ export async function withVisits(
       kept.name,
       kept.documents,
       kept.stats,
+      kept.row,
       runStats && (runStats.at(-1) ?? null),
     );
     const running = built.at(-1)?.id === -1 ? (built.pop() ?? null) : null;
@@ -124,6 +129,7 @@ export async function withVisits(
       sources.visitDeps,
       kept.run,
       kept.name,
+      kept.row,
       kept.stats,
       runStats && (runStats.at(-1) ?? null),
     ),
@@ -152,6 +158,7 @@ export async function readStepSources(sources: StepDetailSources, key: string, n
     : await sources.documents.documentsOfKinds(run.id, [...wanted]);
   const stats = runStats.filter((stat) => isOfStep(name, stat));
   const ids = isReviewStep(name) ? [] : stats.map((stat) => stat.id);
+  const row = (await sources.statuses.latest(run.id)).get(name);
   return withVisits(
     sources,
     {
@@ -164,6 +171,7 @@ export async function readStepSources(sources: StepDetailSources, key: string, n
       commands: name === 'checks' ? await sources.checkCommands.list(run.id) : [],
       visits: [],
       running: null,
+      row,
       report: await reportOf(sources, run, name, all ? { documents: all, stats: runStats } : undefined),
       meta: await sources.meta(run, name),
     },
