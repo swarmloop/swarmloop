@@ -124,6 +124,15 @@ export interface ConversationView {
   questions: ConversationQuestion[];
 }
 
+/** The pictures of each ask of the `plan` step (a question or an escalation with files), oldest first. */
+export function askedPictures(log: PlanChatLog): AttachmentRef[][] {
+  return log.entries.flatMap((entry) =>
+    entry.from === 'plan' && (entry.kind === 'question' || entry.kind === 'escalation') && entry.attachments?.length
+      ? [entry.attachments]
+      : [],
+  );
+}
+
 /** The plan chat stored in `body`. An empty chat when it is missing or does not read. */
 export function readPlanChat(body: string | null): PlanChatLog {
   try {

@@ -1,7 +1,7 @@
 import useMediaQuery from '@mui/material/useMediaQuery';
+import { PHONE_BELOW_PX } from '@contract/documents/run-files';
 
-/** The width below which the dashboard uses its phone layout. */
-export const PHONE_BELOW_PX = 900;
+export { PHONE_BELOW_PX };
 
 /** True below `PHONE_BELOW_PX`; false when the window cannot be measured. */
 export function usePhone(): boolean {
