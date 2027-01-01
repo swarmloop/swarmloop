@@ -18,6 +18,10 @@ Rule 8.
    A picture's OK is such a question.
    A plan's pictures are asked in one question that names each picture by its page and state, and one OK approves them all.
    Only the pictures drawn again are asked again.
+   Each new picture is held with words (`New look`, its page, state, size and scheme), and after a picture of a whole page comes the page as it is now in the same size and scheme, when there is one, as `Now`.
+   A `Now` picture is never a drawing, so it never becomes an approved look.
+   Where the person or a planner approves, a drawing that no ask has shown is asked before the plan is done, and one already asked is not asked again.
+   Every picture ask has one entry with its pictures in the plan chat of the run that asked, and the entry of an epic planner's question about a part carries the part's pictures too.
 6. A question its planner may not be asked again (the door refuses the planner's turn on the same input) goes up as itself, as the planner's own escalation.
    Its answer comes back to the step that asked, never to `plan`.
    The escalation of a run that is not a part carries the planner's earlier answer to the same question as the planner's line next to it, for the person to read.

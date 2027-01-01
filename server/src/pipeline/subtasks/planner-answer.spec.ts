@@ -1,5 +1,5 @@
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import { askedPictures, type PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { renderQuestions } from '../../steps/research/record';
@@ -50,6 +50,37 @@ describe("the parent's answer to a part with a plan", () => {
     await planner.askAbout(opened as never, { id: 'a' } as never, 'Which file?', '- api (owner a): the api\n', plan);
 
     expect(checked).toEqual(['demo/c.ts: the repository demo is read only and the file cannot be changed']);
+  });
+});
+
+describe("the parent's chat when a part asks about pictures", () => {
+  it("carries the pictures of the question on the parent's question entry, which is no ask of the parent", async () => {
+    const entries: PlanChatEntry[] = [];
+    const conversation = {
+      chat: {
+        read: async () => ({ entries, revisions: [] }),
+        appendEntry: async (_key: string, entry: PlanChatEntry) => void entries.push(entry),
+      },
+      clock: new FakeClock(),
+      ordered: <T>(_key: string, _turn: unknown, work: () => Promise<T>) => work(),
+      visit: async () => ({ value: { decision: 'OK.' } }),
+    };
+    const planner = new SubtaskPlannerAnswer(
+      { putDocument: async () => undefined } as never,
+      { submit: jest.fn() } as never,
+      { resume: jest.fn() } as never,
+      conversation as never,
+    );
+    const opened = { run: { key: 'EPIC-1' }, startedAt: '2026-01-01T00:00:00.000Z' };
+    const pictures = [{ id: 'a.png', name: 'a.png', size: 3, path: '/files/EPIC-1-a/images/plan/1/a.png' }];
+
+    await planner.askAbout(opened as never, { id: 'a' } as never, 'Approve?', '', undefined, undefined, pictures);
+
+    const question = entries.find((entry) => entry.kind === 'question');
+    expect(question).toMatchObject({ key: 'ask-a-2026-01-01T00:00:00.000Z', attachments: pictures });
+    expect(question?.from).toBeUndefined();
+    expect(askedPictures({ entries, revisions: [] })).toEqual([]);
+    expect(entries.filter((entry) => entry.attachments?.length)).toHaveLength(1);
   });
 });
 

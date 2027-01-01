@@ -1,0 +1,17 @@
+import { askedPictures, type PlanChatLog } from '../../../contract/backlog/plan-chat';
+import { drawingName } from '../../shared/screens/look-files';
+import type { DrawnPicture } from './draw';
+
+/**
+ * The drawings to put to the OK: what this visit drew, then every other drawing the plan's OK would approve whose
+ * newest renders no ask has shown. The asks are read from the plan chat's log; a drawing with no render is never asked.
+ */
+export function drawingsToAsk(drawn: DrawnPicture[], approvable: DrawnPicture[], log: PlanChatLog): DrawnPicture[] {
+  const shown = new Set(askedPictures(log).flatMap((files) => files.map((file) => file.path)));
+  const named = new Set(drawn.map(({ drawing }) => drawingName(drawing.page, drawing.state)));
+  const unshown = approvable.filter(
+    ({ drawing, images }) =>
+      !named.has(drawingName(drawing.page, drawing.state)) && !images.some((image) => shown.has(image.path)),
+  );
+  return [...drawn, ...unshown];
+}

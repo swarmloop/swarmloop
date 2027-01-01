@@ -1,9 +1,15 @@
+import { mkdirSync, writeFileSync } from 'fs';
+import { join } from 'path';
+import type { PlanChatLog } from '../../../contract/backlog/plan-chat';
+import { imagesDir } from '../../../history/files/run-paths';
+import type { ChainAsked, ChainQuestion } from '../../shared/subtasks/subtask-ops';
+import type { PlanLaunch, PlanReads } from '../visit-state';
 import { FakeScreenCapture } from '../../../testing/fakes/fake-screen-capture';
 import type { ModelStepContext } from '../../agent-step';
 import { approvedLooks, type ApprovedLook } from '../../shared/screens/approved-looks';
 import type { PlanVisit } from '../visit-state';
 import { DRAWINGS_ENVIRONMENT, PART_RUN, looksDepsIn } from './drawings.spec-helpers';
-import { drawingOf, drawingRender } from './visit-pictures';
+import { drawingOf, drawingRender, pictureApproval } from './visit-pictures';
 
 const PICTURE = '/work/brief/attachments/look.png';
 const CTX = { opened: { run: PART_RUN } } as unknown as ModelStepContext;
@@ -86,5 +92,90 @@ describe('drawingOf', () => {
     );
     expect(drawing).toEqual({ pages: [], baseline: { paths: [], failure: null } });
     expect(capture.pageCalls).toEqual([]);
+  });
+});
+
+describe('pictureApproval', () => {
+  const HOME = { page: 'home', html: '<p>home</p>' };
+  const render = '/files/EPIC-1-a/images/plan/1/drawing-home-1440x900-light.png';
+
+  /** A visit whose stored plan holds the drawing of `home`, drawn in round 1, and whose chat is `log`. */
+  function asking(options: { approval?: 'person' | 'planner' | 'agent'; log?: PlanChatLog; drawn?: boolean } = {}) {
+    const looks = looksDepsIn({}, {});
+    const folder = join(imagesDir(looks.config, PART_RUN.key), 'plan', '1');
+    mkdirSync(folder, { recursive: true });
+    if (options.drawn !== false) writeFileSync(join(folder, 'drawing-home-1440x900-light.png'), 'png');
+    const questions: ChainQuestion[] = [];
+    const subtasks = {
+      askUp: async (_run: unknown, question: ChainQuestion): Promise<ChainAsked> => {
+        questions.push(question);
+        return { asked: 'starter', level: 1, answer: options.approval === 'planner' ? 'OK' : null };
+      },
+    };
+    const read = jest.fn(async () => ({ stored: [HOME], epicPages: [] as string[] }));
+    const visit = {
+      environment: {
+        ...DRAWINGS_ENVIRONMENT,
+        design: { ...DRAWINGS_ENVIRONMENT.design!, approval: options.approval ?? 'person' },
+      },
+      pages: { stored: ['home'], known: ['home'], offered: false, looks: [] },
+      drawingRecord: read,
+    } as unknown as PlanVisit;
+    const launch = { result: { drawings: [] }, drawn: () => [] } as unknown as PlanLaunch;
+    const reads = { questions: '', chat: async () => options.log ?? { entries: [], revisions: [] } } as PlanReads;
+    const ctx = { opened: { run: { ...PART_RUN, key: PART_RUN.key }, startedAt: 'at' }, write: jest.fn() };
+    const ask = () =>
+      pictureApproval({ subtasks: subtasks as never, config: looks.config }, ctx as never, visit, launch, reads);
+    return { ask, questions, read };
+  }
+
+  it('asks a stored drawing no ask has shown, and leaves the plan waiting for the OK', async () => {
+    const { ask, questions } = asking();
+
+    const result = await ask();
+
+    expect(result?.route).toEqual({ to: 'wait', reason: 'questions are open' });
+    expect(result?.outputs.map((output) => output.artifact.kind)).toEqual(['plan_result']);
+    expect(questions).toHaveLength(1);
+    expect(questions[0].attachments?.map((file) => file.path)).toEqual([render]);
+  });
+
+  it('jumps back to the plan when the planner answers the ask at once', async () => {
+    const { ask } = asking({ approval: 'planner' });
+    expect((await ask())?.route).toEqual({ to: 'jump', step: 'plan' });
+  });
+
+  it('asks nothing for a drawing an earlier ask showed, so the plan can be done', async () => {
+    const log: PlanChatLog = {
+      entries: [
+        {
+          key: 'up-1',
+          role: 'planner',
+          kind: 'question',
+          from: 'plan',
+          text: 'Approve?',
+          at: 'at',
+          state: 'taken',
+          attachments: [{ id: 'a', name: 'a', size: 1, path: render }],
+        },
+      ],
+      revisions: [],
+    };
+    const { ask, questions } = asking({ log });
+    expect(await ask()).toBeNull();
+    expect(questions).toEqual([]);
+  });
+
+  it('asks nothing for a drawing with no render', async () => {
+    const { ask, questions } = asking({ drawn: false });
+    expect(await ask()).toBeNull();
+    expect(questions).toEqual([]);
+  });
+
+  it('asks nothing and reads nothing when the agent approves', async () => {
+    const { ask, questions, read } = asking({ approval: 'agent' });
+    expect(await ask()).toBeNull();
+    expect(questions).toEqual([]);
+    expect(read).not.toHaveBeenCalled();
   });
 });

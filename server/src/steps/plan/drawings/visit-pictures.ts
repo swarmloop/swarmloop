@@ -8,7 +8,11 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import { imagesDir } from '../../../history/files/run-paths';
 import type { ResearchResult } from '../../../agent-result/definitions/plan/research';
 import type { PlanLaunch, PlanReads, PlanVisit } from '../visit-state';
+import { pagesAfter } from '../../shared/screens/page-write';
+import { listRunImages } from '../../../history/files/run-image-list';
 import { askApproval } from './approval';
+import { approvableDrawings } from './approved-drawings';
+import { drawingsToAsk } from './asked-pictures';
 import { captureBaseline } from './baseline';
 import type { DrawingRender } from './draw';
 import { pagesToDraw } from './prompt-lines';
@@ -58,7 +62,7 @@ export async function drawingOf(
 }
 
 /**
- * The OK of the pictures the plan drew, asked through the one question path. A question that waits for the person
+ * The OK of the pictures the plan drew and of every drawing no ask has shown, asked through the one question path. A question that waits for the person
  * leaves the run waiting on it. The planner's own answer is recorded as the person's would be, and the visit repeats,
  * so the agent keeps a picture on an OK and redraws it on asked changes. The drawn result is stored with the ask, so
  * the run's record holds the renders and a later visit reads the drawings from it.
@@ -72,13 +76,21 @@ export async function pictureApproval(
 ): Promise<StepResult | null> {
   const approval = visit.environment?.design?.approval;
   const { run, startedAt } = ctx.opened;
-  const drawn = launch.drawn();
-  if (!deps.subtasks || drawn.length === 0 || (approval !== 'person' && approval !== 'planner')) return null;
+  if (!deps.subtasks || (approval !== 'person' && approval !== 'planner')) return null;
+  const images = await listRunImages(deps.config, run.key);
+  const approvable = approvableDrawings(
+    await visit.drawingRecord(),
+    images,
+    launch.result.approvedLooks,
+    launch.result.drawings,
+    pagesAfter(visit.pages, launch.result),
+  );
+  const drawn = drawingsToAsk(launch.drawn(), approvable, await reads.chat());
+  if (drawn.length === 0) return null;
   // Every question left from an earlier visit is answered by now, so a new ask is the only open one.
   if (reads.questions.trim()) await ctx.write(ARTIFACTS.questions, '');
-  const ask = { run, approval, ops: deps.subtasks, imagesRoot: imagesDir(deps.config, run.key) };
+  const ask = { run, approval, ops: deps.subtasks, imagesRoot: imagesDir(deps.config, run.key), images };
   const asked = await askApproval(ask, drawn);
-  if (asked.kind === 'none') return null;
   const outputs: StepResult['outputs'] = [{ artifact: ARTIFACTS.planResult, value: launch.result }];
   if (asked.kind === 'waiting') {
     return {

@@ -1,3 +1,4 @@
+import type { AttachmentRef } from '../../contract/documents/attachments';
 import { BaseTips } from '../../steps/shared/prompts/base-tips';
 import { RebasedPublisher } from '../../steps/shared/publishing/rebased-publisher';
 import { Injectable, Logger, Optional } from '@nestjs/common';
@@ -112,7 +113,8 @@ export class SubtaskPort extends SubtaskOps {
     );
     this.chain = new PlannerChain(
       {
-        askAbout: (opened, task, question, contract, asker) => this.askAbout(opened, task, question, contract, asker),
+        askAbout: (opened, task, question, contract, asker, attachments) =>
+          this.askAbout(opened, task, question, contract, asker, attachments),
         handUp: (parent, taskId, text, lines, shown) => this.asks.handUp(parent, taskId, text, lines, shown),
       },
       planning,
@@ -211,8 +213,9 @@ export class SubtaskPort extends SubtaskOps {
     questions: string,
     contract: string,
     asker?: RunEntity,
+    attachments?: AttachmentRef[],
   ): Promise<string | Escalated | null> {
-    return this.asks.askAbout(opened, task, questions, contract, asker);
+    return this.asks.askAbout(opened, task, questions, contract, asker, attachments);
   }
 
   override askUp(run: RunEntity, question: ChainQuestion, startLevel: number): Promise<ChainAsked> {

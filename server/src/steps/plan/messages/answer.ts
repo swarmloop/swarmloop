@@ -2,8 +2,8 @@ import { resumableChat } from '../../../agent/run/session';
 import { isSubtask } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
-import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
-import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import type { PlanChatEntry, PlanChatLog } from '../../../contract/backlog/plan-chat';
+import { pendingMessages, type PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import type { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
@@ -194,11 +194,15 @@ async function handUp(
  * The messages a person sent are answered in the plan's own chat, with the reply the planner gives. Null when none is
  * waiting, or when there is no plan or no plan chat yet: the message then waits for the first plan, and plan-improve sends the run back.
  */
-export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepContext): Promise<StepResult | null> {
+export async function answerMessages(
+  deps: MessageDeps | null,
+  ctx: ModelStepContext,
+  readChat: () => Promise<PlanChatLog>,
+): Promise<StepResult | null> {
   const { run } = ctx.opened;
   if (!deps) return null;
-  const { planChat, conversation } = deps;
-  const pending = await planChat.pending(run.key);
+  const { conversation } = deps;
+  const pending = pendingMessages(await readChat());
   const chat =
     pending.length > 0 ? await resumableChat(deps.agentSteps, deps.root, run.key, 'plan', deps.runtimeOf(run)) : null;
   // The chat can exist before the first plan (research shares it): a message waits until there is a plan to change.
