@@ -7,6 +7,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { CommandService } from '../pipeline/commands/command.service';
 import { createFlowHarness, useGitlabOrigin } from './flow-harness';
+import { markTestStart } from './settle-wait';
 import { storeRun } from './store-run.spec-helpers';
 import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { RunRebase } from '../steps/run-rebase';
@@ -258,85 +259,102 @@ describe('stored step statuses against what the run page shows today, through a 
     expect(classified(events)).toEqual([]);
   });
 
-  it('one real run: the review, the wait on the merge, a red CI and a rebase that marks steps to run again: each event reads as the page shows it', async () => {
+  // The flow takes the time of a real implement and a real review, so its stages are hooks, each with a time of its own.
+  describe('one real run: the review, the wait on the merge, a red CI and a rebase that marks steps to run again', () => {
     const key = 'PROJ-884';
     const feature = `feature/${key}-ship-the-field`;
     const testFile = 'app/login/page.test.ts';
     const events: Event[] = [];
-    const blocks = new BlockAgentRunner({ plan: [firstPlan, holds, holds, holds] });
-    refused = checkAnswers(blocks);
-    const harness = await createFlowHarness(key, { blocks, realImplement: 'all', realReview: true, realHost: true });
-    flow = harness;
-    harness.fastWaits();
-    stepsHaveOwnInstants(harness, blocks);
-    await useGitlabOrigin(harness.app, harness.tree);
-    const runs = harness.app.app.get(RunRepository);
-    const run = await remember(runs, harness.app.app.get(DocumentRepository), key, 'requirements', 'waiting');
-    run.codeHost = 'gitlab';
-    await storeRun(runs, run);
-    // The scripted commit step pushes nothing and leaves no pipeline ref, so the ref of the pushed head stands for it.
-    const ref = () => `project: group/demo\nref: ${feature}\nsha: ${git(harness.tree, ['rev-parse', 'HEAD'])}\n`;
-    await putStamped(harness.app.app, run, 'pipeline_ref', ref(), ['demo']);
+    let blocks: BlockAgentRunner;
+    let harness: Flow;
+    let runs: RunRepository;
+    let ref: () => string;
 
-    // The base moves and CI goes red: the rebase marks the steps that run again, and is held until they are compared.
-    const rebase = harness.app.app.get(RunRebase);
-    const original = rebase.rebase.bind(rebase);
-    jest.spyOn(rebase, 'rebase').mockImplementation(async (...args) => {
-      const next = await original(...args);
-      git(harness.tree, ['push', '--force', 'origin', feature]);
-      const current = (await runs.findRun(key))!;
-      await putStamped(harness.app.app, current, 'pipeline_ref', ref(), ['demo']);
-      await putStamped(harness.app.app, current, 'review_report', '- the field ships\n', ['demo']);
-      return next;
-    });
-    const markAgain = runs.markAgain.bind(runs);
-    jest.spyOn(runs, 'markAgain').mockImplementation(async (...args) => {
-      await markAgain(...args);
-      harness.app.clock.advance(60_000);
-      const marked = await at(harness, key, events, 'marked again');
-      // The steps the rebase runs again read again on both sides; commit really ran, so it is one of them.
-      expect(marked.shown.board.get('commit')).toBe('again');
-      const today = await readToday(harness, key);
-      expect(today.board.get('commit')).toBe('again');
-    });
-    writeFileSync(join(harness.tree, 'src', 'field.ts'), 'export const field = 1;\n');
-    git(harness.tree, ['add', 'src/field.ts']);
-    git(harness.tree, ['commit', '-m', 'feat: the field']);
-    git(harness.tree, ['push', 'origin', feature]);
-    const clone = join(harness.app.root, 'demo');
-    git(clone, ['switch', 'main']);
-    mkdirSync(join(clone, dirname(testFile)), { recursive: true });
-    writeFileSync(join(clone, testFile), 'export {};\n');
-    git(clone, ['add', testFile]);
-    git(clone, ['commit', '-m', 'test: login page']);
-    git(clone, ['push', 'origin', 'main']);
-    git(clone, ['switch', 'holder']);
-    harness.host.ci.failBranch(feature, `FAIL ${testFile}\n  Cannot find module '../page'\n`);
-    const gate = holdEnds(blocks, ROUND_REVIEWERS);
-    watchLaunches(harness, blocks, key, events, ROUND_REVIEWERS);
-    await compareHeldRound(harness, key, gate, harness.app.pipeline.runThrough(key), events, 'round held');
-    for (let pass = 0; pass < 5; pass += 1) {
-      await harness.tick();
-      await harness.app.settled();
-    }
-    await at(harness, key, events, 'waiting on the merge');
+    beforeAll(async () => {
+      // The waits of this hook count from here, not from an earlier test or the load of the module.
+      markTestStart();
+      blocks = new BlockAgentRunner({ plan: [firstPlan, holds, holds, holds] });
+      refused = checkAnswers(blocks);
+      harness = await createFlowHarness(key, { blocks, realImplement: 'all', realReview: true, realHost: true });
+      flow = harness;
+      harness.fastWaits();
+      stepsHaveOwnInstants(harness, blocks);
+      await useGitlabOrigin(harness.app, harness.tree);
+      runs = harness.app.app.get(RunRepository);
+      const run = await remember(runs, harness.app.app.get(DocumentRepository), key, 'requirements', 'waiting');
+      run.codeHost = 'gitlab';
+      await storeRun(runs, run);
+      // The scripted commit step pushes nothing and leaves no pipeline ref, so the ref of the pushed head stands for it.
+      ref = () => `project: group/demo\nref: ${feature}\nsha: ${git(harness.tree, ['rev-parse', 'HEAD'])}\n`;
+      await putStamped(harness.app.app, run, 'pipeline_ref', ref(), ['demo']);
 
-    await at(harness, key, events, 'after the rebase');
-    // While the marking call is held the pipeline claims the run, so today's page reads it running and the stored rows read
-    // waiting: the heldRunKeepsStored sentence names it.
-    expect(classified(events)).toEqual([
-      'after the rebase | waitedReadsWaited | visit pipeline returned -> waiting',
-      'launch implement | barFromStatuses | bar {"done":6,"running":1,"waiting":6,"blocked":0} -> {"done":11,"running":1,"waiting":1,"blocked":0}',
-      'launch implement | waitedReadsWaited | visit pipeline returned -> waiting',
-      'launch plan | waitedReadsWaited | visit pipeline returned -> waiting',
-      'marked again | barFromStatuses | bar {"done":8,"running":1,"waiting":4,"blocked":0} -> {"done":9,"running":0,"waiting":4,"blocked":0}',
-      'marked again | heldRunKeepsStored | board checks running -> waiting',
-      'marked again | heldRunKeepsStored | panel heading running -> waiting',
-      'marked again | waitedReadsWaited | outcome pipeline sent work back → implement -> waited',
-      'marked again | waitedReadsWaited | visit pipeline returned -> waiting',
-      'round held | barFromStatuses | bar {"done":9,"running":1,"waiting":3,"blocked":0} -> {"done":9,"running":0,"waiting":4,"blocked":0}',
-      'waiting on the merge | waitedReadsWaited | visit pipeline returned -> waiting',
-    ]);
-    jest.restoreAllMocks();
+      // The base moves and CI goes red: the rebase marks the steps that run again, and is held until they are compared.
+      const rebase = harness.app.app.get(RunRebase);
+      const original = rebase.rebase.bind(rebase);
+      jest.spyOn(rebase, 'rebase').mockImplementation(async (...args) => {
+        const next = await original(...args);
+        git(harness.tree, ['push', '--force', 'origin', feature]);
+        const current = (await runs.findRun(key))!;
+        await putStamped(harness.app.app, current, 'pipeline_ref', ref(), ['demo']);
+        await putStamped(harness.app.app, current, 'review_report', '- the field ships\n', ['demo']);
+        return next;
+      });
+      const markAgain = runs.markAgain.bind(runs);
+      jest.spyOn(runs, 'markAgain').mockImplementation(async (...args) => {
+        await markAgain(...args);
+        harness.app.clock.advance(60_000);
+        const marked = await at(harness, key, events, 'marked again');
+        // The steps the rebase runs again read again on both sides; commit really ran, so it is one of them.
+        expect(marked.shown.board.get('commit')).toBe('again');
+        const today = await readToday(harness, key);
+        expect(today.board.get('commit')).toBe('again');
+      });
+      writeFileSync(join(harness.tree, 'src', 'field.ts'), 'export const field = 1;\n');
+      git(harness.tree, ['add', 'src/field.ts']);
+      git(harness.tree, ['commit', '-m', 'feat: the field']);
+      git(harness.tree, ['push', 'origin', feature]);
+      const clone = join(harness.app.root, 'demo');
+      git(clone, ['switch', 'main']);
+      mkdirSync(join(clone, dirname(testFile)), { recursive: true });
+      writeFileSync(join(clone, testFile), 'export {};\n');
+      git(clone, ['add', testFile]);
+      git(clone, ['commit', '-m', 'test: login page']);
+      git(clone, ['push', 'origin', 'main']);
+      git(clone, ['switch', 'holder']);
+      harness.host.ci.failBranch(feature, `FAIL ${testFile}\n  Cannot find module '../page'\n`);
+    });
+
+    beforeAll(async () => {
+      // The waits of this hook count from here, not from an earlier test or the load of the module.
+      markTestStart();
+      const gate = holdEnds(blocks, ROUND_REVIEWERS);
+      watchLaunches(harness, blocks, key, events, ROUND_REVIEWERS);
+      await compareHeldRound(harness, key, gate, harness.app.pipeline.runThrough(key), events, 'round held');
+      for (let pass = 0; pass < 5; pass += 1) {
+        await harness.tick();
+        await harness.app.settled();
+      }
+      await at(harness, key, events, 'waiting on the merge');
+    });
+
+    it('each event reads as the page shows it', async () => {
+      await at(harness, key, events, 'after the rebase');
+      // While the marking call is held the pipeline claims the run, so today's page reads it running and the stored rows read
+      // waiting: the heldRunKeepsStored sentence names it.
+      expect(classified(events)).toEqual([
+        'after the rebase | waitedReadsWaited | visit pipeline returned -> waiting',
+        'launch implement | barFromStatuses | bar {"done":6,"running":1,"waiting":6,"blocked":0} -> {"done":11,"running":1,"waiting":1,"blocked":0}',
+        'launch implement | waitedReadsWaited | visit pipeline returned -> waiting',
+        'launch plan | waitedReadsWaited | visit pipeline returned -> waiting',
+        'marked again | barFromStatuses | bar {"done":8,"running":1,"waiting":4,"blocked":0} -> {"done":9,"running":0,"waiting":4,"blocked":0}',
+        'marked again | heldRunKeepsStored | board checks running -> waiting',
+        'marked again | heldRunKeepsStored | panel heading running -> waiting',
+        'marked again | waitedReadsWaited | outcome pipeline sent work back → implement -> waited',
+        'marked again | waitedReadsWaited | visit pipeline returned -> waiting',
+        'round held | barFromStatuses | bar {"done":9,"running":1,"waiting":3,"blocked":0} -> {"done":9,"running":0,"waiting":4,"blocked":0}',
+        'waiting on the merge | waitedReadsWaited | visit pipeline returned -> waiting',
+      ]);
+      jest.restoreAllMocks();
+    });
   });
 });
