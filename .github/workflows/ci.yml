@@ -7,7 +7,7 @@ on:
 
 jobs:
   # Decides once which jobs a pull request needs. A pull request into the default branch and a push run everything.
-  # A pull request into another branch runs dashboard-test and docker only for their files, and the server specs
+  # A pull request into another branch runs dashboard-test, dashboard-browser and docker only for their files, and the server specs
   # related to its changed .ts files under server/, or the whole suite when it changes a file those specs may read.
   # A job this skips reads `skipped`, which swarmloop counts as green.
   changes:
@@ -351,6 +351,27 @@ jobs:
           cache-dependency-path: |
             dashboard/package-lock.json
             package-lock.json
+      - run: npm ci
+        working-directory: dashboard
+      - run: bash scripts/ci-tools.sh dashboard-test
+      - run: node scripts/check-installed.mjs dashboard
+      - run: npm test
+        working-directory: dashboard
+
+  # Runs the browser tests on the renderer built from this commit, in parallel with dashboard-test.
+  dashboard-browser:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            dashboard/package-lock.json
+            package-lock.json
       - name: Start the renderer built from this commit
         run: |
           docker build -t swarmloop-renderer docker/renderer
@@ -364,8 +385,6 @@ jobs:
         working-directory: dashboard
       - run: bash scripts/ci-tools.sh dashboard-test
       - run: node scripts/check-installed.mjs dashboard
-      - run: npm test
-        working-directory: dashboard
       - run: npx next build
         working-directory: dashboard
         env:

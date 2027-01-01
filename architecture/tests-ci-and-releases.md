@@ -33,7 +33,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Golden traces** record the exact behaviour of the main flows and change only when a task names that behaviour change.
 - **CI** is one workflow with the same commands as the checks.
   A pull request into the default branch and a push to it run every job and every server and dashboard test in full, with the seeds.
-  A pull request into another branch runs `dashboard-test` and `docker` only when it changes their files, and `server-test` and `server-test-seeds` only for the specs related to its changed `.ts` files under `server/`.
+  A pull request into another branch runs `dashboard-test`, `dashboard-browser` and `docker` only when it changes their files, and `server-test` and `server-test-seeds` only for the specs related to its changed `.ts` files under `server/`.
   It runs the whole server suite when it changes a file that is not a `.ts` file under `server/`, under `dashboard/` or in the `docs` list, and no server spec when it changes no such file.
   A job skipped this way reads green.
   Each pass of the server suite, `server-test` and each seed of `server-test-seeds`, runs as three jobs side by side, each with one third of jest's `--shard`, so the three parts run the whole suite between them under the same seed.
@@ -45,7 +45,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A failed CI job runs once more when a job whose name differs only in a bracketed part passed, and the parts of a pass run different tests, so the part stays outside the brackets.
   A failed part stops no other job, and each part keeps its own jest cache.
   The checks step runs only the dashboard's Playwright tests, through swarmloop's own browser check ([checks and the project environment](checks-and-the-project-environment.md)).
-- **The dashboard's own browser test** (`*.browser.test.ts`, run by `npm run test:browser`) runs in the `dashboard-test` job, against the renderer, built from `docker/renderer` and started in that job, attached over CDP.
+- **The dashboard's own browser test** (`*.browser.test.ts`, run by `npm run test:browser`) runs in the `dashboard-browser` job, against the renderer, built from `docker/renderer` and started in that job, attached over CDP.
   Vitest excludes it.
   A run's checks also run it, on the renderer of the run, as swarmloop's own browser check.
 - **A release** tags a version, builds the images, runs a smoke test and publishes.

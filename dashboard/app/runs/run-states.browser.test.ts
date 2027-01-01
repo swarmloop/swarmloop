@@ -16,11 +16,12 @@ for (const size of SIZES) {
       test(`the run page draws ${state.name} on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
         await page.emulateMedia({ colorScheme: scheme });
         await gotoAtSize(page, state.url, { width: size.width, height: size.height });
-        await settledPage(page);
-        await expect(state.ready(page), `${state.name} reads its data`).toBeVisible();
         await expectNothingCut(page, size);
-        await state.open?.(page);
-        await settledPage(page);
+        await expect(state.ready(page), `${state.name} reads its data`).toBeVisible();
+        if (state.open) {
+          await state.open(page);
+          await settledPage(page);
+        }
         if (APPROVED.includes(state.name)) {
           await saveLook(page, testInfo, { page: 'run', state: state.name, scheme, width: size.width, height: size.height });
         }

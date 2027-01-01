@@ -46,6 +46,33 @@ describe('pipeline service replays', () => {
     }
   });
 
+  it('keeps the checked pages of a run as they are through a Replay from plan', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-pages-'));
+    const app = await boot(root);
+    try {
+      const pipeline = app.get(PipelineService);
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      const seeded = await runs.begin('PROJ-69', 'prepare');
+      seeded.status = 'waiting';
+      seeded.currentStep = 'implement';
+      await storeRun(runs, seeded);
+      await documents.putDocument(seeded, ARTIFACTS.checkPages.kind, '["overview"]\n');
+      const start = jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ kind: 'started' });
+
+      await pipeline.replay('PROJ-69', 'plan', 'Keep the plan as it is.');
+
+      expect(JSON.parse((await documents.latestBody('PROJ-69', ARTIFACTS.checkPages.kind)) ?? 'null')).toEqual([
+        'overview',
+      ]);
+      expect((await runs.findRun('PROJ-69'))?.currentStep).toBe('plan');
+      expect(start).toHaveBeenCalledWith('PROJ-69', expect.anything());
+      await settle();
+    } finally {
+      await app.close();
+    }
+  });
+
   it('stores one instruction and closes the open question once for a Replay that runs twice with one command id', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-twice-'));
     const app = await boot(root);

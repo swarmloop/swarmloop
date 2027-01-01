@@ -8,7 +8,6 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { attachmentsDir, imagesDir } from '../history/files/run-paths';
 import { RunRepository } from '../history/runs/run.repository';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../steps/shared/screens/screen-capture';
-import { CommandService } from '../pipeline/commands/command.service';
 import type { CheckAnswer } from '../agent-result/definitions/plan/research';
 import { checkDocker } from './check-docker.spec-helpers';
 import { FakeScreenCapture } from './fakes/fake-screen-capture';
@@ -256,7 +255,7 @@ describe('a change to a named screen is captured for the implementer and in the 
     expect(reason.message).toContain('next try at');
   });
 
-  it('takes a page off when implement asks its planner, and the next checks do not open it, also after a replay from plan', async () => {
+  it('takes a page off when implement asks its planner, and the next checks do not open it', async () => {
     const takeOff = {
       reply: 'The brief no longer checks the run page.',
       pageChanges: [{ page: 'run', action: 'remove', reason: 'the brief no longer checks it' }],
@@ -295,12 +294,5 @@ describe('a change to a named screen is captured for the implementer and in the 
       ['overview'],
     ]);
     expect(await stepOf()).toBe('done');
-
-    const plans = () => blocks.prompts.filter((launch) => launch.step === 'plan').length;
-    const before = plans();
-    await flow.app.app.get(CommandService).submit('replay', KEY, { step: 'plan', prompt: 'Keep the plan as it is.' });
-    await flow.app.settled();
-    expect(plans()).toBeGreaterThan(before);
-    expect(await checked()).toEqual(['overview']);
   });
 });
