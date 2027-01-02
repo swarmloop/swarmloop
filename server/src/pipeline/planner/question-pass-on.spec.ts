@@ -3,7 +3,8 @@ import { HttpException } from '@nestjs/common';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
-import { REASON } from '../../contract/states/run-state';
+import { NEEDS_ANSWERS, REASON } from '../../contract/states/run-state';
+import { askerOf } from '../../steps/shared/questions/question-parts';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { holdServices, seedBacklogTask } from '../../steps/shared/questions/question-holds.spec-helpers';
 import { storedState } from '../../history/run-state';
@@ -55,6 +56,46 @@ describe('QuestionPassOn of a part', () => {
       expect(await passOn.pass('going-1-a', undefined, 'Yours.')).toEqual([]);
       await expect(passOn.passOrRefuse('going-1-a', 'Which queue?', 'Yours.')).rejects.toBeInstanceOf(HttpException);
       expect(await documents.latestBody('going-1-a', 'passed_on')).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('QuestionPassOn records the pass on the parts', () => {
+  it("marks the part's record of the passed copy as the person's and leaves an unlisted entry alone", async () => {
+    const { db, run, documents, passOn, runs } = await setup();
+    try {
+      const part = await runs.openSubtask('going-1-a', run.id, 'a');
+      const entry = (line: string) => ({ line, questions: ['Which queue?'], holder: 'backlog' });
+      await documents.putDocument(part, 'question_record', JSON.stringify([entry(QUESTION), entry('Other copy')]));
+
+      const asker = askerOf(part, part.currentStep);
+      await documents.putDocument(
+        run,
+        'question_parts',
+        ARTIFACTS.questionParts.format([
+          { question: QUESTION, parts: { decide: QUESTION, sides: [], full: '', askedAt: 't', asker } },
+        ]),
+      );
+      await runs.release(part, {
+        status: 'waiting',
+        reason: { code: REASON.asksPlanner, message: 'waiting for the backlog planner' },
+      });
+
+      expect(await passOn.pass('going-1', QUESTION, 'Yours.')).toEqual([QUESTION]);
+
+      const wait = storedState((await runs.findRun('going-1-a'))!).reason;
+      expect(wait?.code).toBe(NEEDS_ANSWERS);
+
+      const record = JSON.parse((await documents.latestBody('going-1-a', 'question_record')) ?? '[]') as {
+        line: string;
+        holder: string;
+      }[];
+      expect(record.map((item) => [item.line, item.holder])).toEqual([
+        [QUESTION, 'person'],
+        ['Other copy', 'backlog'],
+      ]);
     } finally {
       await db.close();
     }

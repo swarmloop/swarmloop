@@ -33,6 +33,7 @@ describe('OpenItemFacts', () => {
     expect(rules.facts({ run: research, documents: asked, pasteUrls: [], ofBacklog: true })).toEqual({
       needsAnswers: false,
       asksPlanner: true,
+      planners: ['backlog'],
     });
   });
 

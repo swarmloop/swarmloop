@@ -122,7 +122,7 @@ describe('a question of a backlog run goes to the person only when the backlog p
     await asking(runKey, 'plan');
 
     expect((await stored(runKey)).reason?.code).toBe('ASKS_PLANNER');
-    expect(await items(runKey)).toMatchObject([{ id: QUESTION, holder: 'planner' }]);
+    expect(await items(runKey)).toMatchObject([{ id: QUESTION, holder: 'backlog' }]);
     expect((await items(runKey))[0].passedOn).toBeUndefined();
     const [before] = (await get(BacklogQueries).view(BACKLOG, 'all')).tasks;
     expect(needsPerson(before.run!.state, before.run!.stateReason)).toBe(false);
@@ -226,7 +226,7 @@ describe('a question of a backlog run goes to the person only when the backlog p
     const chat = await get(BacklogChatService).chat(BACKLOG);
     expect(chat.lastTurn?.status).toBe('waiting');
     expect((await stored(runKey)).reason?.code).toBe('ASKS_PLANNER');
-    expect(await items(runKey)).toMatchObject([{ id: QUESTION, holder: 'planner' }]);
+    expect(await items(runKey)).toMatchObject([{ id: QUESTION, holder: 'backlog' }]);
 
     await get(RunAnswersService).answers(
       runKey,

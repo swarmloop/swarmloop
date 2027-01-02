@@ -23,20 +23,24 @@ export function goToQuestion(entry: string): void {
 /**
  * An open question, or an open paste request, as the planner's message marked `Question for you` in the accent color.
  * It has no answer field: the person answers by writing in the message box. One that has its answer reads `Answered`
- * and shows the answer under the question. A question the backlog's planner still holds reads `Asked the planner`; one
- * it passed on keeps `Question for you` with the planner's line as a side in the card.
+ * and shows the answer under the question. A question a planner still holds names it: `Asked the epic's planner` or
+ * `Asked the backlog's planner`. One the person holds, a passed-on one too, reads `Question for you`, with the planner's line as a side in the card.
  */
 export function QuestionEntry({ item }: { item: FlowItem }): ReactElement {
   const presentation = answerPresentation(item);
   const answered = item.answer.trim() !== '';
-  const held = !answered && item.holder === 'planner';
+  const title = answered
+    ? 'Answered'
+    : item.holder
+      ? `Asked the ${item.holder === 'epic' ? "epic's" : "backlog's"} planner`
+      : 'Question for you';
   return (
     <BubbleProvider value={{ actor: PLANNER, time: '', grouped: false, problem: null, eventId: '' }}>
       <Bubble
         side="left"
         type="agent"
         anchor={item.parts?.entry ? questionAnchor(item.parts.entry) : undefined}
-        title={answered ? 'Answered' : held ? 'Asked the planner' : 'Question for you'}
+        title={title}
       >
         <Box sx={{ textAlign: 'left' }}>
           {answered ? (

@@ -1,6 +1,7 @@
 import { ERROR_CODES } from '../reasons/error-codes';
 import {
   ASKS_PLANNER_WORDS,
+  NEEDS_ANSWERS,
   REASON,
   type RunOutcome,
   type RunState,
@@ -181,6 +182,8 @@ export function runWaitNote(
       return `${task.id} ${reason.message.replace(/(^|; )waiting for /g, '$1waits for ')}`;
     case REASON.asksPlanner:
       return plannerWaitNote(task.id, reason.message);
+    case NEEDS_ANSWERS:
+      return `${task.id} waits for a person`;
     case ERROR_CODES.RUNTIME_LIMIT:
       return `${task.id} waits for the agent limit${next(reason.limit?.resumesAt)}`;
     case ERROR_CODES.HOST_UNAVAILABLE:
@@ -190,7 +193,33 @@ export function runWaitNote(
   }
 }
 
+/** A planner that can hold a question of a run: the epic's or the backlog's. */
+export type Planner = 'epic' | 'backlog';
+
+/** The words of a wait on these planners, stored as the wait's message. */
+export function plannerWords(planners: readonly Planner[]): string {
+  const backlog = planners.includes('backlog');
+  if (!backlog) return "waiting for the epic's planner";
+  return planners.includes('epic')
+    ? "waiting for the epic's planner and the backlog planner"
+    : 'waiting for the backlog planner';
+}
+
+/** The planners a stored wait message names. Any message that does not name the backlog's planner, the ask forms included, names the epic's. */
+export function plannersInWords(message: string): Planner[] {
+  const status = message.split(':', 1)[0];
+  const backlog = status.includes('backlog planner');
+  return [
+    ...(!backlog || status.includes("epic's planner") ? (['epic'] as const) : []),
+    ...(backlog ? (['backlog'] as const) : []),
+  ];
+}
+
 function plannerWaitNote(id: string, message: string): string {
+  const planners = plannersInWords(message);
+  if (message.startsWith('waiting for ') && planners.includes('backlog')) {
+    return `${id} asks ${planners.includes('epic') ? 'the planner of the parent and ' : ''}the backlog's planner`;
+  }
   const status = message.split(':', 1)[0];
   const own = status.endsWith(ASKS_PLANNER_WORDS);
   const destination = own ? 'its own planner' : 'the planner of the parent';

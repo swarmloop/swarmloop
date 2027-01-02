@@ -152,7 +152,7 @@ describe('a planner escalates in its reply to a message on the plan step path', 
 
     expect((await stored()).reason?.code).toBe('ASKS_PLANNER');
     const [held] = await items();
-    expect(held).toMatchObject({ kind: 'question', holder: 'planner' });
+    expect(held).toMatchObject({ kind: 'question', holder: 'backlog' });
     expect(held.parts?.decide).toBe(DECIDE);
     const waitedAt = (await get(RunRepository).findRun(KEY))!.currentStep;
 

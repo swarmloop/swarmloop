@@ -3,7 +3,7 @@ import { SERVER_INSTANCE } from '../core/runtime/server-instance';
 import { leavingWords } from '../contract/reasons/reason-words';
 import { NEEDS_ANSWERS, REASON } from '../contract/states/run-state';
 import type { MergeOutcome, RunOutcome, RunState, StateReason } from '../contract/states/run-state';
-import type { TaskRunState } from '../contract/steps/subtask';
+import { plannerWords, type Planner, type TaskRunState } from '../contract/steps/subtask';
 import { stoppedWords } from '../contract/states/state-words';
 import { waitOf } from '../contract/states/waits';
 import type { StoredAgents } from '../contract/api';
@@ -32,6 +32,8 @@ export interface StateFacts {
   asksPlanner?: boolean;
   /** The open items the planner holds are the epic planner's: the run is a part. */
   epicPlanner?: boolean;
+  /** The planners that hold the open items, named in the wait's words; the epic's for a part, else the backlog's, when missing. */
+  planners?: Planner[];
   /** What the agent starts of a running run wait for before their first output: a free place or the server's pause. */
   startWait?: StateReason;
 }
@@ -129,7 +131,7 @@ function unfinishedState(run: StateRow, stored: StateReason | null, facts: State
   if (stored && keepsOwnWait(stored.code)) return { state: 'waiting', reason: stored };
   if (facts.needsAnswers) return { state: 'waiting', reason: reasonOf(NEEDS_ANSWERS, 'waiting for a person') };
   if (facts.asksPlanner) {
-    const words = facts.epicPlanner ? "waiting for the epic's planner" : 'waiting for the backlog planner';
+    const words = plannerWords(facts.planners ?? [facts.epicPlanner ? 'epic' : 'backlog']);
     return { state: 'waiting', reason: reasonOf(REASON.asksPlanner, words) };
   }
   if (isReturned(run)) return { state: 'waiting', reason: reasonOf(REASON.returned, 'returned to implement') };
@@ -252,7 +254,7 @@ export const OPEN_ITEM_COLUMNS: readonly (keyof RunEntity)[] = ['state', 'stateR
  */
 export function writeOpenItemState(
   run: StateRow & Pick<RunEntity, 'state' | 'stateReason'>,
-  facts: Pick<StateFacts, 'needsAnswers' | 'asksPlanner' | 'epicPlanner'>,
+  facts: Pick<StateFacts, 'needsAnswers' | 'asksPlanner' | 'epicPlanner' | 'planners'>,
 ): void {
   if (keepsWrittenState(run)) return;
   const derived = deriveState(run, facts);

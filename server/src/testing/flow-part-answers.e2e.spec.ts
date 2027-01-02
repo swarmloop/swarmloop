@@ -121,7 +121,7 @@ describe('a part is told in the launch what it left out of its plan and what its
     await expectNoPersonWait();
     const items = (await flow.app.app.get(RunQueriesService).flow(part())).items;
     expect(items.length).toBeGreaterThan(0);
-    expect(items.map((item) => item.holder)).toEqual(items.map(() => 'planner'));
+    expect(items.map((item) => item.holder)).toEqual(items.map(() => 'epic'));
 
     await handUpQuestion();
     await planVisit();

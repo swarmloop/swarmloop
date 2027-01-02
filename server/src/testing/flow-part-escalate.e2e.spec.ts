@@ -166,7 +166,7 @@ describe('the planner of an epic escalates the question of a part', () => {
     expect((await state()).reason?.code).toBe('SUBTASKS_RUNNING');
     expect(storedState((await get(RunRepository).findRun(child))!).reason?.code).toBe('ASKS_PLANNER');
     const [held] = await items();
-    expect(held).toMatchObject({ holder: 'planner' });
+    expect(held).toMatchObject({ holder: 'backlog' });
     expect(held.id).toContain(`Subtask a asks: - ${QUESTION}`);
     expect(held.id).toContain(WORDS);
     const chat = await chatOf();
