@@ -74,8 +74,8 @@ export interface FlowItem {
   answer: string;
   /** Set on a question that carries its parts next to its text. */
   parts?: QuestionParts;
-  /** Set on a question of a backlog's run that the backlog's planner has and has not passed on. */
-  holder?: 'planner';
+  /** The planner that holds the question now: the epic's or the backlog's. Missing when the person holds it. */
+  holder?: 'epic' | 'backlog';
   /** The planner's line when it passed the question on to the person. */
   passedOn?: string;
 }

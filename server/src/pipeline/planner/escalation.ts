@@ -2,7 +2,7 @@ import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/reasons/reason-words';
 import { NEEDS_ANSWERS } from '../../contract/states/run-state';
-import { isSubtask } from '../../contract/steps/subtask';
+import { isSubtask, plannersInWords } from '../../contract/steps/subtask';
 import { storedState } from '../../history/run-state';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
@@ -10,7 +10,7 @@ import type { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { renderQuestions } from '../../steps/research/record';
 import { answered, openQuestions, withoutPlannerAnswer } from '../../steps/shared/questions/answers';
-import type { HoldFacts, QuestionHolds } from '../../steps/shared/questions/question-holds';
+import { plannerAbove, type HoldFacts, type QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { askPerson, type PersonAsk } from '../../steps/shared/questions/person-questions';
 import {
   askedParts,
@@ -158,20 +158,24 @@ function releaseFacts(found: HoldFacts | null, subtask: boolean): Partial<HoldFa
       needsAnswers: found.needsAnswers,
       asksPlanner: found.asksPlanner,
       ...(found.epicPlanner ? { epicPlanner: true } : {}),
+      ...(found.planners ? { planners: found.planners } : {}),
     };
   }
   return subtask ? { needsAnswers: false, asksPlanner: true, epicPlanner: true } : { needsAnswers: true };
 }
 
 /**
- * Writes the wait of a part whose question waits in its epic, only when it differs from the wait the part has. A wait
- * for a host or a stop of the part stays. It is called when a question of the part changes, never on a pass or a read.
+ * Writes the wait of a part whose question waits in its epic, only when its code or the planners it names differ from
+ * the wait the part has; the release keeps the time the wait began while the code stays. A wait for a host or a stop of
+ * the part stays. It is called when a question of the part changes, never on a pass or a read.
  */
 async function releasePartAsked(runs: RunRepository, part: RunEntity, asked: HoldFacts): Promise<void> {
-  const held = storedState(part).reason?.code;
+  const stored = storedState(part).reason;
+  const held = stored?.code;
   const code = asked.needsAnswers ? NEEDS_ANSWERS : REASON.asksPlanner;
   const own = !held || held === ERROR_CODES.SUBTASK_WAITING || held === REASON.asksPlanner || held === NEEDS_ANSWERS;
-  if (held === code || !own) return;
+  const named = plannersInWords(stored?.message ?? '').join();
+  if (!own || (held === code && (code === NEEDS_ANSWERS || named === (asked.planners ?? ['epic']).join()))) return;
   await runs.release(part, { status: 'waiting', facts: { ...asked, epicPlanner: true } });
 }
 
@@ -226,6 +230,9 @@ export async function releaseNewAsks(
 ): Promise<void> {
   const person = !(ofBacklog ?? (await holds.ofBacklog(epic)));
   for (const part of parts) {
-    if (part.status === 'waiting') await releasePartAsked(runs, part, { needsAnswers: person, asksPlanner: !person });
+    const planners = person ? {} : { planners: [plannerAbove(epic)] };
+    if (part.status === 'waiting') {
+      await releasePartAsked(runs, part, { needsAnswers: person, asksPlanner: !person, ...planners });
+    }
   }
 }

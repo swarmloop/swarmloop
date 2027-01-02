@@ -10,5 +10,7 @@ export abstract class OpenItemRules {
     asksPlanner: boolean;
     /** Set for a part, whose held items are its epic planner's. */
     epicPlanner?: boolean;
+    /** The planners that hold the items, named in the wait's words. */
+    planners?: ('epic' | 'backlog')[];
   };
 }

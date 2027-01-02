@@ -84,6 +84,15 @@ describe('a run its planner holds', () => {
   });
 });
 
+describe('a part whose picture went up', () => {
+  it('names the holder of the record entry that lists no question, as the part holds no question of its own', () => {
+    const part = { ...run('waiting', 'implement', REASON.asksPlanner), parentRunId: 1 } as RunEntity;
+    const record = [{ line: 'Picture?', questions: [], holder: 'backlog' }];
+    const documents = [{ kind: 'question_record', body: JSON.stringify(record) }] as DocumentEntity[];
+    expect(sentence(part, [], documents, [], 3)).toBe("The backlog's planner has this part's question.");
+  });
+});
+
 describe('a part that is blocked', () => {
   it('reads as a blocked part that its planner holds, with the next step the actions give', () => {
     expect(say(run('waiting', 'implement', 'SUBTASK_BLOCKED'))).toBe(

@@ -54,7 +54,8 @@ type RecordEdit = (entries: QuestionRecordEntry[], part: RunEntity) => QuestionR
 
 const RECORD = ARTIFACTS.questionRecord;
 
-function readRecord(body: string | undefined): QuestionRecordEntry[] {
+/** The entries of a part's record; an unreadable body is none. */
+export function readRecord(body: string | undefined): QuestionRecordEntry[] {
   try {
     const parsed: unknown = JSON.parse(body ?? '[]');
     return Array.isArray(parsed)

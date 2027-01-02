@@ -174,7 +174,7 @@ describe('a return to a split parent whose tasks are merged', () => {
     const run = await flow.app.app.get(RunRepository).findRun(KEY);
     expect([run?.currentStep, storedState(run!).reason?.code]).toEqual(['code-review', 'ASKS_PLANNER']);
     const items = (await flow.app.app.get(RunQueriesService).flow(KEY)).items;
-    expect(items).toMatchObject([{ kind: 'question', holder: 'planner' }]);
+    expect(items).toMatchObject([{ kind: 'question', holder: 'backlog' }]);
     expect(launches('implement')).toHaveLength(1);
     expect(launches('code-review-code')).toHaveLength(2);
     await assertInvariants(flow.app);

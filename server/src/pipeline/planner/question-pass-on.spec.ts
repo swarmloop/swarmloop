@@ -61,6 +61,30 @@ describe('QuestionPassOn of a part', () => {
   });
 });
 
+describe('QuestionPassOn records the pass on the parts', () => {
+  it("marks the part's record of the passed copy as the person's and leaves an unlisted entry alone", async () => {
+    const { db, run, documents, passOn, runs } = await setup();
+    try {
+      const part = await runs.openSubtask('going-1-a', run.id, 'a');
+      const entry = (line: string) => ({ line, questions: ['Which queue?'], holder: 'backlog' });
+      await documents.putDocument(part, 'question_record', JSON.stringify([entry(QUESTION), entry('Other copy')]));
+
+      expect(await passOn.pass('going-1', QUESTION, 'Yours.')).toEqual([QUESTION]);
+
+      const record = JSON.parse((await documents.latestBody('going-1-a', 'question_record')) ?? '[]') as {
+        line: string;
+        holder: string;
+      }[];
+      expect(record.map((item) => [item.line, item.holder])).toEqual([
+        [QUESTION, 'person'],
+        ['Other copy', 'backlog'],
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
 describe('QuestionPassOn', () => {
   it('passes the question to the person with the planner line, so the run waits for them', async () => {
     const { db, run, documents, passOn, read } = await setup();

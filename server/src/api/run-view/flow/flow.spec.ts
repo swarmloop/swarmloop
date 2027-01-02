@@ -534,16 +534,37 @@ describe('sentence of a run whose open questions the backlog planner holds', () 
   const item = { kind: 'question', id: 'q', label: 'q', answer: '' } as const;
 
   it('says the planner has them and the person can still answer', () => {
-    expect(sentence(run, [{ ...item, holder: 'planner' }], [], [], 3)).toBe(
+    expect(sentence(run, [{ ...item, holder: 'backlog' }], [], [], 3)).toBe(
       "The backlog's planner has the open questions. You can still answer them here.",
     );
   });
 
-  it("names the epic's planner for a part's questions", () => {
-    const part = { ...run, parentRunId: 1 } as RunEntity;
-    expect(sentence(part, [{ ...item, holder: 'planner' }], [], [], 3)).toBe(
+  it("names the epic's planner for a question it holds, also on a run that is no part", () => {
+    expect(sentence(run, [{ ...item, holder: 'epic' }], [], [], 3)).toBe(
       "The epic's planner has the open questions. You can still answer them here.",
     );
+  });
+
+  it("names the backlog's planner for a part's question that went up", () => {
+    const part = { ...run, parentRunId: 1 } as RunEntity;
+    expect(sentence(part, [{ ...item, holder: 'backlog' }], [], [], 3)).toBe(
+      "The backlog's planner has the open questions. You can still answer them here.",
+    );
+  });
+
+  it('names each planner that holds a question when they differ', () => {
+    expect(
+      sentence(
+        run,
+        [
+          { ...item, holder: 'epic' },
+          { ...item, id: 'b', holder: 'backlog' },
+        ],
+        [],
+        [],
+        3,
+      ),
+    ).toBe("The epic's planner and the backlog's planner have the open questions. You can still answer them here.");
   });
 
   it('asks for answers once one open question is for the person', () => {
@@ -551,7 +572,7 @@ describe('sentence of a run whose open questions the backlog planner holds', () 
       sentence(
         run,
         [
-          { ...item, holder: 'planner' },
+          { ...item, holder: 'backlog' },
           { ...item, id: 'p', passedOn: 'Yours.' },
         ],
         [],
