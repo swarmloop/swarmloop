@@ -41,6 +41,7 @@ import { readOnce } from '../../core/runtime/concurrency/read-once';
 import type { PlanReads, PlanVisit } from './visit-state';
 import { launchPlan, withDrawings, type PlanLaunchDeps } from './visit-launch';
 import { approverOf, drawingOf, pictureApproval } from './drawings/visit-pictures';
+import { latestDrawings } from './drawings/draw';
 import { planDone, type PlanDoneDeps } from './done-result';
 import { readDrawingRecord } from './drawings/approved-drawings';
 import type { PlanChatLog } from '../../contract/backlog/plan-chat';
@@ -129,9 +130,12 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const corrected = coverage && coverage.value !== launch.result ? coverage.value : null;
     if (corrected) {
       // A correction may draw or ask again: its result goes through the same ask before the plan is done.
-      const again = { ...launch, result: withDrawings(corrected, launch.result.drawings) };
+      // The drawings of the first pass and those the correction drew are kept once, the latest of each page and state.
+      const drawings = latestDrawings([...(launch.result.drawings ?? []), ...launch.drawn().map((one) => one.drawing)]);
+      const again = { ...launch, result: withDrawings(corrected, drawings) };
       const asked = await pictureApproval(deps, ctx, visit, again, reads);
       if (asked) return asked;
+      return planDone(this.doneDeps(), input, ctx, visit, coverage, again.result, outcome?.assumed ?? []);
     }
     return planDone(this.doneDeps(), input, ctx, visit, coverage, launch.result, outcome?.assumed ?? []);
   }

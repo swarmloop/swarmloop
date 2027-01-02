@@ -201,4 +201,14 @@ describe('ImageViewer', () => {
     expect(screen.queryByRole('list', { name: 'Pictures of the series' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
   });
+
+  it('keeps the open picture when the series gains a picture before it', () => {
+    const earlier: ShownImage = { path: '/files/r/images/plan/1/0.png', label: 'New look: Menu, computer, light' };
+    const { rerender } = render(<ImageViewer images={series} index={1} onClose={vi.fn()} />);
+
+    rerender(<ImageViewer images={[earlier, ...series]} index={1} onClose={vi.fn()} />);
+
+    expect(screen.getByRole('dialog', { name: 'Now: Home, computer, light' })).toBeInTheDocument();
+    expect(screen.getByText('3 of 4')).toBeInTheDocument();
+  });
 });

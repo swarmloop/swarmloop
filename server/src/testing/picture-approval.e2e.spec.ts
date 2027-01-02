@@ -401,6 +401,54 @@ describe('a new page waits for the OK of its picture through the one question pa
     expect((await world.run(runs.a)).currentStep).toBe('plan');
   });
 
+  it('keeps a drawing a coverage correction makes beside the one already shown, and an OK approves both', async () => {
+    const uncovered = { block: { ...(planOf() as { block: object }).block, covers: [[]] } };
+    const [pass, pass2] = [turnOf('Passing it on.'), turnOf('Passing it on.')];
+    const [relay, relay2] = [turnOf('Relaying.'), turnOf('Relaying.')];
+    world = await bootPictureFlow(KEY, 'person', {
+      // The second visit redraws nothing and leaves a requirement uncovered; its correction draws a state of home.
+      plan: [planOf(HOME), planOf(), uncovered, planOf({ state: 'menu-open', html: MENU.html }), planOf()],
+      planner: [pass, relay, pass2, relay2],
+    });
+    const runs = await world.start(['a']);
+    await world.plan(runs.a);
+    const { item } = await held(runs.a);
+    pass.block.actions.push({ action: 'passQuestion', run: runs.a, question: item.id, reason: 'Look.' });
+    await world.plannerPass();
+    relay.block.actions.push({
+      action: 'answerRun',
+      run: runs.a,
+      answers: [{ body: 'OK, and add the open menu.' }],
+      source: 'person',
+      personMessage: await world.say('OK, and add the open menu.'),
+      reason: 'The owner answered.',
+    });
+    await world.plannerPass();
+    world.flow.app.clock.advance(60_000);
+    await world.again(runs.a);
+
+    expect((await held(runs.a)).parts?.attachments?.map((file) => file.label)).toEqual([
+      'New look: home, menu-open, phone, light',
+    ]);
+    const open = await held(runs.a);
+    pass2.block.actions.push({ action: 'passQuestion', run: runs.a, question: open.item.id, reason: 'Look.' });
+    await world.plannerPass();
+    relay2.block.actions.push({
+      action: 'answerRun',
+      run: runs.a,
+      answers: [{ body: 'OK.' }],
+      source: 'person',
+      personMessage: await world.say('OK.'),
+      reason: 'The owner approved it.',
+    });
+    await world.plannerPass();
+    await world.again(runs.a);
+
+    expect((await world.storedPlan(runs.a)).approvedLooks?.map((look) => look.state)).toEqual(
+      expect.arrayContaining([undefined, 'menu-open']),
+    );
+  });
+
   it('lets the backlog planner approve a picture of its own approval, and never asks the person', async () => {
     const approve = turnOf('Approved.');
     world = await bootPictureFlow(KEY, 'planner', { plan: [planOf(HOME), planOf()], planner: [approve] });

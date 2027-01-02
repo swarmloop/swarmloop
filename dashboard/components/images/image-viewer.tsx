@@ -58,7 +58,10 @@ export function ImageViewer({
   index: number;
   onClose: () => void;
 }): ReactElement | null {
-  const [index, setIndex] = useState(opened);
+  // The open picture is kept by its path, so a series that changes while it is open never swaps it for another.
+  const [openPath, setOpenPath] = useState(images[opened]?.path);
+  const found = images.findIndex((one) => one.path === openPath);
+  const index = found >= 0 ? found : Math.min(opened, images.length - 1);
   const [whole, setWhole] = useState(false);
   const [more, setMore] = useState(false);
   const [opener] = useState(() => document.activeElement);
@@ -113,7 +116,7 @@ export function ImageViewer({
       return;
     }
     place.current = image.pair !== undefined && image.pair === target.pair ? (area.current?.scrollTop ?? 0) : 0;
-    setIndex(next);
+    setOpenPath(target.path);
   };
   const swipe = useSwipe((direction) => go(index + direction));
   const onKeyDown = (event: KeyboardEvent): void => {
