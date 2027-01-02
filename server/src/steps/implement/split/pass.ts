@@ -65,6 +65,11 @@ function changedOutput(
   return JSON.stringify(value) === JSON.stringify(stored) ? [] : [{ artifact, value }];
 }
 
+/** The output of the starter's taken list when the pass changed it. */
+function takenOutput(taken: string[] | null): StepResult['outputs'] {
+  return taken === null ? [] : [{ artifact: ARTIFACTS.starterTaken, value: JSON.stringify(taken) }];
+}
+
 /** What a pass says of a conflict of the own edits that waits in the worktree while a task is open. */
 function ownConflictNote(own: OwnEdits): string | null {
   return own.conflict ? `${own.conflict}; the implement agent resolves it once every task is settled` : null;
@@ -118,8 +123,7 @@ export class SplitPass {
     );
     const before = JSON.stringify(stored);
     const read = (await ctx.reread(ARTIFACTS.contract)) ?? '';
-    const asked = (await ctx.reread(ARTIFACTS.subtaskQuestions)) ?? '';
-    const answers = (await ctx.reread(ARTIFACTS.answers)) ?? '';
+    const { asked, answers } = await this.copyBodies(ctx, stored);
     const delivered = await this.questions.deliver(run, read, asked, answers, startedAt, stored);
     const held = this.questions.pending(delivered.body, answers);
     const answered = await this.deps.inbox.take(ctx, stored, delivered.contract, held, lines);
@@ -166,8 +170,7 @@ export class SplitPass {
     });
     // Only the epic's own questions stop its pass: a part's question holds the part that asked.
     const ownOpen = withoutPartQuestions(copies.lines, copies.parts, askerOf(run, run.currentStep));
-    const taken =
-      gapped.taken === null ? [] : [{ artifact: ARTIFACTS.starterTaken, value: JSON.stringify(gapped.taken) }];
+    const taken = takenOutput(gapped.taken);
     const kept = followKeep(stored, tasks, looked.keep, planRead.keep);
     await this.deps.subtasks.recordRevisions(run, kept.changes, startedAt);
     const outputs: StepResult['outputs'] = [
@@ -348,5 +351,14 @@ export class SplitPass {
       explained.push({ ...task, note });
     }
     return explained;
+  }
+
+  /** The epic's questions and answers: the quiet check's reads stand unless a skipped task's close may have changed the copies. */
+  private async copyBodies(ctx: StepContext, stored: Subtask[]): Promise<{ asked: string; answers: string }> {
+    const reused = stored.some((task) => task.status === 'skipped') ? {} : (ctx.options.copyDocs ?? {});
+    return {
+      asked: reused.asked ?? (await ctx.reread(ARTIFACTS.subtaskQuestions)) ?? '',
+      answers: reused.answers ?? (await ctx.reread(ARTIFACTS.answers)) ?? '',
+    };
   }
 }

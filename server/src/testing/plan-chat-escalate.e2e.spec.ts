@@ -231,7 +231,8 @@ describe('a subtask asks the planner of its parent', () => {
 
   /** A split parent with a plan chat and two subtasks that ran once; the parent's planner gives `reply`, or fails when it is empty. */
   async function splitWorld(reply: string) {
-    app = (await world()).app;
+    const built = await world();
+    app = built.app;
     const documents = app.app.get(DocumentRepository);
     const parent = await seedParent(app, [task('a'), task('b')]);
     await documents.putDocument(parent, 'contract', '- names are camelCase\n');
@@ -265,7 +266,7 @@ describe('a subtask asks the planner of its parent', () => {
         });
       });
     await pass(app);
-    return { documents, prompts, parent, ordered };
+    return { documents, prompts, parent, ordered, launched: built.launched };
   }
 
   /** The subtask `a` waits at implement with what its own planner escalated, pending in its own chat. */
@@ -323,16 +324,24 @@ describe('a subtask asks the planner of its parent', () => {
   });
 
   it('asks the person of the parent when the planner gives no answer, and hands the answer to the subtask', async () => {
-    const { documents, parent } = await splitWorld('');
+    const { documents, parent, prompts, launched } = await splitWorld('');
     const key = await asks();
 
     await pass(app);
 
+    // The epic's planner was asked first and gave no answer; the question is now the person's, with no planner named.
+    expect(prompts).toHaveLength(1);
     const [line] = (await app.app.get(RunQueriesService).flow(PARENT)).items;
     expect(line.label).toMatch(/^Subtask a asks: - Which field\?/);
+    expect(line.holder).toBeUndefined();
     expect((await app.app.get(PlanChatStore).read(key)).entries.map((entry) => entry.state)).toEqual(['pending']);
 
+    // A further pass does not ask the epic's planner again.
+    await pass(app);
+    expect(prompts).toHaveLength(1);
+
     await documents.putDocument(parent, 'answers', `question: ${line.id}\nanswer: Use a column.\n`);
+    const before = launched.length;
     await pass(app);
 
     expect((await app.app.get(PlanChatStore).read(key)).entries).toMatchObject([
@@ -340,5 +349,12 @@ describe('a subtask asks the planner of its parent', () => {
       { kind: 'answer', from: 'implement', text: 'The person answered: Use a column.', state: 'pending' },
     ]);
     expect(await documents.latestBody(PARENT, 'contract')).toMatch(/- subtask a at \S+: Use a column\./);
+    // Nothing is left open: no item, no copy, and the part's answer is pending for its own start.
+    expect((await app.app.get(RunQueriesService).flow(PARENT)).items).toEqual([]);
+    expect(await documents.latestBody(PARENT, 'subtask_questions')).toBeFalsy();
+    expect(prompts).toHaveLength(1);
+    expect(await app.app.get(PlanChatStore).pendingEscalations(key)).toEqual([]);
+    // The answer started the part, so it waits for no one.
+    expect(launched.slice(before)).toEqual([key]);
   });
 });

@@ -16,6 +16,8 @@ import { SplitMerge } from './split/merge';
 import { implementRunner } from './split/or-fix';
 import { SplitNeeds } from './split/needs';
 import { SplitPass } from './split/pass';
+import { copyAnswered } from './split/questions';
+import type { CopyDocs } from '../../core/errors/pipeline-result';
 import { StarterInbox } from './asking/starter-inbox';
 import { earliestRetry } from './split/subtask-retry';
 import { BaseStep } from '../base-step';
@@ -107,7 +109,8 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
     const parent = await this.runs.findRun(key);
     // The one read of the epic's subtask lines for this start: the fingerprint and the pass both take them from here.
     const lines = parent ? await this.runs.childLines(parent) : null;
-    if (parent && lines && (await this.quiet(parent))) {
+    const read: CopyDocs = {};
+    if (parent && lines && (await this.quiet(parent, read))) {
       await this.runs.recordSubtaskFingerprint(parent, fingerprintOf(lines));
       return { exitCode: 0, message: `${key} has nothing new` };
     }
@@ -116,7 +119,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
     const seen = lines ? fingerprintOf(lines) : null;
     const result = await super.execute(
       key,
-      { ...options, runner: 'split', subtaskLines: lines ?? undefined },
+      { ...options, runner: 'split', subtaskLines: lines ?? undefined, copyDocs: read },
       snapshot,
     );
     if (parent && seen !== null) await this.runs.recordSubtaskFingerprint(parent, seen);
@@ -124,13 +127,14 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
   }
 
   /** True when a pass would merge, start, answer, finish and write nothing: the parent waits and every open task is as it was. */
-  private async quiet(parent: RunEntity): Promise<boolean> {
+  private async quiet(parent: RunEntity, read: CopyDocs): Promise<boolean> {
     const code = storedState(parent).reason?.code ?? '';
     if (parent.status !== 'waiting' || !SUBTASK_WAIT_CODES.some((wait) => wait === code)) return false;
     const tasks = withStatuses((await this.reader.reread(parent.key, ARTIFACTS.subtasks)) ?? []);
     if (tasks.every(settled) || (await this.needs.pending(parent, tasks))) return false;
     if (await this.inbox.pending(parent, tasks)) return false;
     if (await this.look.pending(parent, tasks)) return false;
+    if (await this.answerWaits(parent, read)) return false;
     const children: RunEntity[] = [];
     for (const task of tasks.filter((item) => !settled(item))) {
       const child = await this.subtasks.find(parent, task.id);
@@ -140,6 +144,14 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
     }
     if (earliestRetry(children) !== (storedState(parent).reason?.retryAt ?? null)) return false;
     return this.nothingToStart(parent, tasks);
+  }
+
+  /** True when an open copy of a part's question has a stored answer a pass hands down; what it read is kept for the pass. */
+  private async answerWaits(parent: RunEntity, read: CopyDocs): Promise<boolean> {
+    read.asked = (await this.reader.reread(parent.key, ARTIFACTS.subtaskQuestions)) ?? '';
+    if (!read.asked.trim()) return false;
+    read.answers = (await this.reader.reread(parent.key, ARTIFACTS.answers)) ?? '';
+    return copyAnswered(read.asked, read.answers);
   }
 
   /**
