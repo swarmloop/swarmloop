@@ -42,6 +42,7 @@ const JSON_BODIES: Record<string, string> = {
   review_report_result: '{"whatChanged":"fixed the parser","codeReview":"every check is ok"}\n',
   passed_on: '[{"question":"Q","line":"Only you can choose.","at":"t"}]\n',
   question_parts: '[{"question":"Q","parts":{"decide":"Is it?","sides":[],"full":"","askedAt":"t"}}]\n',
+  question_record: '[{"line":"Subtask a asks: Q","questions":["Q"],"holder":"person"}]\n',
   answered_questions: '[{"asker":"a","decide":"Which?","answer":"This","at":"t"}]\n',
   planner_changes: '[{"key":"m1","at":"t","source":"A person asked","answer":{"decision":"x"}}]\n',
   part_start: '{"type":"answer","key":"k","by":"planner","level":null}\n',
