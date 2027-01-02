@@ -32,4 +32,31 @@ describe('asksForStarter', () => {
     ];
     expect(asksForStarter({ entries })).toEqual([]);
   });
+
+  it('keeps an ask open that the answer entry of an escalation does not list, since that entry closes only what it lists', () => {
+    const entries = [
+      entry('escalate-1', '2026-11-19T10:01:00Z', { kind: 'escalation', from: 'implement', state: 'taken' }),
+      entry('escalate-2', '2026-11-19T10:02:00Z', { kind: 'escalation', from: 'implement' }),
+      entry('answer-escalate-1', '2026-11-19T10:03:00Z', {
+        kind: 'answer',
+        from: 'implement',
+        closes: ['escalate-1'],
+      }),
+    ];
+    expect(asksForStarter({ entries }).map((item) => item.key)).toEqual(['escalate-2']);
+  });
+
+  it('closes every ask the answer lists before any is marked taken, and keeps one it does not list', () => {
+    const entries = [
+      entry('escalate-1', '2026-11-19T10:01:00Z', { kind: 'escalation', from: 'implement' }),
+      entry('escalate-2', '2026-11-19T10:02:00Z', { kind: 'escalation', from: 'implement' }),
+      entry('escalate-3', '2026-11-19T10:02:30Z', { kind: 'escalation', from: 'implement' }),
+      entry('answer-escalate-1', '2026-11-19T10:03:00Z', {
+        kind: 'answer',
+        from: 'implement',
+        closes: ['escalate-1', 'escalate-2'],
+      }),
+    ];
+    expect(asksForStarter({ entries }).map((item) => item.key)).toEqual(['escalate-3']);
+  });
 });

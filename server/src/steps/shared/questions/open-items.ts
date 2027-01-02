@@ -9,6 +9,7 @@ import { research } from '../../../agent-result/definitions/plan/research';
 import { storedResult } from '../../../agent-result/stored-result';
 import type { ResearchResult } from '../../../agent-result/definitions/plan/research';
 import { plan, type PlanResult } from '../../../agent-result/definitions/plan/plan';
+import { QUESTION_RECORD_KIND } from '../../../history/runs/run-open-items';
 import { latest } from '../../../history/documents/latest-document';
 
 /** The open questions of one kind of document, each with the answer the person already gave. */
@@ -56,6 +57,7 @@ export const OPEN_ITEM_KINDS = [
   'review_questions',
   'pending',
   'passed_on',
+  QUESTION_RECORD_KIND,
   research.kind,
   plan.kind,
 ];

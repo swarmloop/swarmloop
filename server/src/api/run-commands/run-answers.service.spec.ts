@@ -177,3 +177,103 @@ describe('RunAnswersService heads an answer with who decided it', () => {
     }
   });
 });
+
+/** An epic with a part that waits in research on these questions, and a pipeline that starts nothing. */
+async function part(questions: string[]) {
+  const root = await mkdtemp(join(tmpdir(), 'swarmloop-run-answers-part-'));
+  const pipeline = { startDetached: jest.fn().mockResolvedValue({ kind: 'started' }), claimed: () => false };
+  const app = await seededBoot(root, pipeline);
+  const runs = app.get(RunRepository);
+  const documents = app.get(DocumentRepository);
+  const epic = await runs.openWaiting('EPIC-1', '/target');
+  const child = await runs.openSubtask('EPIC-1-a', epic.id, 'a', epic.startedBy, epic.agents);
+  await runs.change(child.key, (row) => {
+    row.currentStep = 'research';
+    row.status = 'waiting';
+  });
+  await documents.putDocument(child, 'questions', `${questions.map((line) => `- ${line}`).join('\n')}\n`);
+  return { app, pipeline, documents, epic, child, answering: app.get(RunAnswersService) };
+}
+
+const body = (id: string) => ({ answers: [{ kind: 'question', id, body: 'three' }] });
+
+describe("RunAnswersService on a planner's answer to the questions of a part", () => {
+  it('refuses an answer whose questions are all closed, and writes and starts nothing', async () => {
+    const { app, pipeline, documents, answering } = await part(['which limit']);
+    try {
+      await answering.answers('EPIC-1-a', body('which limit'), 'person');
+      pipeline.startDetached.mockClear();
+
+      await expect(answering.answers('EPIC-1-a', body('which limit'), 'planner')).rejects.toThrow(
+        'the questions this answer is for are already closed',
+      );
+
+      expect(answered((await documents.latestBody('EPIC-1-a', 'answers')) ?? '').get('which limit')).toBe(
+        'The person answered: three',
+      );
+      expect(pipeline.startDetached).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('counts only for the questions that are still open when some are', async () => {
+    const { app, documents, answering } = await part(['which limit', 'which name']);
+    try {
+      await answering.answers('EPIC-1-a', body('which limit'), 'person');
+
+      await answering.answers(
+        'EPIC-1-a',
+        {
+          answers: [
+            { kind: 'question', id: 'which limit', body: 'four' },
+            { kind: 'question', id: 'which name', body: 'four' },
+          ],
+        },
+        'planner',
+      );
+
+      const stored = answered((await documents.latestBody('EPIC-1-a', 'answers')) ?? '');
+      expect(stored.get('which limit')).toBe('The person answered: three');
+      expect(stored.get('which name')).toBe('The planner decided: four');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a planner message when the part has no open question, and takes a person message as today', async () => {
+    const { app, answering, pipeline } = await part(['which limit']);
+    try {
+      await answering.answers('EPIC-1-a', body('which limit'), 'person');
+      pipeline.startDetached.mockClear();
+
+      await expect(answering.fromMessage('EPIC-1-a', 'four', 'planner')).rejects.toThrow('already closed');
+      expect(pipeline.startDetached).not.toHaveBeenCalled();
+      await expect(answering.fromMessage('EPIC-1-a', 'four', 'person')).resolves.toBeDefined();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("closes the epic's copy when the last question it stands for is answered at the part, while the epic waits on its own", async () => {
+    const { app, documents, epic, child, answering } = await part(['which limit', 'which name']);
+    try {
+      const line = 'Subtask a asks: which limit and name (asked 2026-01-01T00:00:00.000Z)';
+      await documents.putDocument(epic, 'subtask_questions', `- ${line}\n- own question?\n`);
+      await documents.putDocument(
+        child,
+        'question_record',
+        JSON.stringify([{ line, questions: ['which limit', 'which name'], holder: 'person' }]),
+      );
+      const copies = async () => (await documents.latestBody('EPIC-1', 'subtask_questions')) ?? '';
+
+      await answering.answers('EPIC-1-a', body('which limit'), 'person');
+      expect(await copies()).toContain(line);
+
+      await answering.answers('EPIC-1-a', body('which name'), 'planner');
+      expect(await copies()).toBe('- own question?\n');
+    } finally {
+      await app.close();
+    }
+  });
+});

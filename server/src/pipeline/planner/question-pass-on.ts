@@ -6,6 +6,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { storedState, stateColumns } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
+import { markPassed } from '../../steps/shared/questions/epic-copies';
 import { QuestionHolds, readPassedOn } from '../../steps/shared/questions/question-holds';
 import { releaseAsked, releaseAsking } from './escalation';
 
@@ -37,9 +38,16 @@ export class QuestionPassOn {
       ARTIFACTS.passedOn.kind,
       ARTIFACTS.passedOn.format([...passed, ...held.map((item) => ({ question: item.id, line, at }))]),
     );
+    const parts = await this.runs.childRuns(run);
+    // The parts whose copy was passed on record it and wait for the person now.
+    await markPassed(
+      this.documents,
+      run,
+      held.map((item) => item.id),
+      parts,
+    );
     await releaseAsked(this.runs, this.holds, run.key);
-    // The parts whose question was passed on wait for the person now.
-    await releaseAsking(this.runs, this.holds, run, await this.runs.childRuns(run));
+    await releaseAsking(this.runs, this.holds, run, parts);
     return held.map((item) => item.id);
   }
 

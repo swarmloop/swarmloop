@@ -1,6 +1,16 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
+import { mkdirSync } from 'fs';
+import { join } from 'path';
 import { DataSource } from 'typeorm';
+import { RunQueriesService } from '../api/run-queries/run-queries.service';
+import { agentFor } from '../config/agents/agents';
+import { AppConfig } from '../config/env/env';
+import { AgentStepRepository } from '../history/visits/agent-step.repository';
+import { agentStateDir } from '../sandbox/launch/launch';
+import { FAKE_MODEL_KEY } from './env.spec-helpers';
+import { seedSession } from './memory-agent-steps';
+import { BlockAgentRunner } from './result-answer';
 import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { REASON, STOP_NOTE } from '../contract/states/run-state';
@@ -131,5 +141,95 @@ describe('a person’s Stop and Resume of an epic', () => {
     expect(await documents().latestBody(KEY, 'epic_stopped_tasks')).toBe(`${KEY}-c`);
     expect(storedState(await child('c')).reason?.code).toBe(REASON.stopped);
     await assertInvariants(flow.app);
+  });
+});
+
+describe('a person’s Stop and Resume of an epic whose part asks its planner', () => {
+  let flow: Awaited<ReturnType<typeof createFlowHarness>>;
+
+  beforeEach(async () => {
+    flow = await createFlowHarness(KEY, {
+      env: { CHECKOUTS_ROOT: '.', ...FAKE_MODEL_KEY },
+      blocks: new BlockAgentRunner({ plan: [{ block: { decision: 'Ids are numbers.' } }] }),
+    });
+    flow.fastWaits();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const get = <T>(token: new (...args: never[]) => T): T => flow.app.app.get(token);
+  const runs = () => get(RunRepository);
+  const documents = () => get(DocumentRepository);
+
+  it('stops the part that asks, resumes it once, and leaves its question to the epic’s planner', async () => {
+    const parent = await save(runs(), KEY, 'implement', 'waiting');
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
+    parent.projects = 'demo\n';
+    await storeRun(runs(), parent);
+    await documents().putDocument(parent, 'requirements', requirements);
+    await documents().putDocument(parent, 'repos', 'demo\n');
+    await documents().putDocument(parent, 'contract', '- api (owner a): the api\n');
+    await documents().putDocument(parent, 'subtasks', `${JSON.stringify([task('a')])}\n`);
+    const { root } = flow.app;
+    mkdirSync(join(root, 'data'), { recursive: true });
+    mkdirSync(agentStateDir(root, KEY, 'plan'), { recursive: true });
+    const runtime = agentFor(get(AppConfig).env, parent, 'plan').runtime;
+    await seedSession(get(AgentStepRepository), KEY, 'plan', { chatId: 'chat-1', runtime });
+    await flow.app.pipeline.step('implement', KEY);
+    await flow.app.settled();
+
+    // Part a waits in research with a question for its epic's planner, which has not answered yet.
+    const part = (await runs().findRun(`${KEY}-a`))!;
+    await documents().putDocument(part, 'repos', 'demo\n');
+    await documents().putDocument(part, 'questions', '- Which type are the ids?\n');
+    writeRunState(part, {
+      status: 'waiting',
+      currentStep: 'research',
+      facts: { asksPlanner: true, epicPlanner: true },
+    });
+    await storeRun(runs(), part);
+
+    expect((await get(RunQueriesService).flow(`${KEY}-a`)).sentence).toContain("epic's planner");
+    await get(RunCommandsService).stop(KEY);
+    await flow.tick();
+
+    expect(await documents().latestBody(KEY, 'epic_stopped_tasks')).toBe(`${KEY}-a`);
+    expect(storedState((await runs().findRun(`${KEY}-a`))!).reason?.code).toBe(REASON.stopped);
+    expect((await get(RunQueriesService).flow(KEY)).items).toEqual([]);
+
+    const record = await documents().latestDocument(KEY, 'epic_stopped_tasks');
+    await get(RunCommandsService).resume(KEY);
+    await flow.app.settled();
+    await flow.tick();
+
+    // The Resume of the epic sends one resume to the part, and the record of stopped parts is empty again.
+    expect(await documents().latestBody(KEY, 'epic_stopped_tasks')).toBe('');
+    const resumed = await get(DataSource)
+      .getRepository(CommandEntity)
+      .find({ where: { type: 'resume' } });
+    expect(resumed.map((command) => command.idempotencyKey).filter((key) => key?.startsWith('epic-resume-'))).toEqual([
+      `epic-resume-${KEY}-a-${record?.id}`,
+    ]);
+
+    // The question is still the epic's planner's: nobody else is asked.
+    expect((await get(RunQueriesService).flow(KEY)).items).toEqual([]);
+
+    // The harness leaves the resume command unexecuted, so the resumed part's wait is set as its step leaves it:
+    // part a waits in research for the epic's planner again.
+    const resumedPart = (await runs().findRun(`${KEY}-a`))!;
+    writeRunState(resumedPart, { status: 'waiting', currentStep: 'research' });
+    await storeRun(runs(), resumedPart);
+    const before = flow.launched.length;
+    await flow.app.pipeline.step('implement', KEY);
+    await flow.app.settled();
+
+    // The epic's planner answered it: the answer reached the part, the part started, and nothing is open.
+    expect(await documents().latestBody(`${KEY}-a`, 'answers')).toContain('Ids are numbers.');
+    expect(flow.launched.slice(before)).toEqual([`${KEY}-a`]);
+    expect((await get(RunQueriesService).flow(KEY)).items).toEqual([]);
+    expect(await documents().latestBody(KEY, 'subtask_questions')).toBeFalsy();
+    expect(JSON.parse((await documents().latestBody(`${KEY}-a`, 'question_record')) ?? '[]')).toEqual([]);
   });
 });

@@ -164,7 +164,7 @@ export class BacklogEvents {
     }
   }
 
-  /** One event per question of the run, or of a run below it, that waits for the planner; the key names the run, its visit and the question. */
+  /** One event per question of the run that the backlog's planner holds (a part's question is its epic's planner's, so a run below gives none); the key names the run, its visit and the question. */
   private async observeHeld(
     backlogId: number,
     slug: string,

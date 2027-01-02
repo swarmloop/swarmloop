@@ -33,7 +33,7 @@ function world(options: {
   asking?: string[];
   needs?: string[];
   held?: string[];
-  answers?: (task: Subtask) => StarterAnswerResult | Escalated | null;
+  answers?: (task: Subtask) => StarterAnswerResult | Escalated | null | 'closed';
   taken?: string[];
   changes?: PlannerChange[];
 }) {
@@ -55,12 +55,13 @@ function world(options: {
   const revisions: PlanChange[][] = [];
   const subtasks = {
     find: async (_run: RunEntity, id: string) => ({ key: `epic-${id}`, currentStep: 'implement' }),
-    asking: async (child: RunEntity) => (options.asking ?? []).includes(child.key),
+    pending: async (child: RunEntity) => ((options.asking ?? []).includes(child.key) ? {} : null),
     needsOf: async (child: RunEntity) => ((options.needs ?? []).includes(child.key) ? [{ id: 'x', what: 'y' }] : []),
     held: async (child: RunEntity) => (options.held ?? []).includes(child.key),
     answer: async (_opened: unknown, child: RunEntity, given: Subtask) => {
       asked.push(child.key);
-      return options.answers?.(given) ?? null;
+      const turn = options.answers?.(given) ?? null;
+      return turn === 'closed' ? turn : { given: turn, open: ['which field?'], ids: ['which field?'] };
     },
     recordRevisions: async (_run: RunEntity, changes: PlanChange[]) => void revisions.push(changes),
   };
@@ -184,6 +185,21 @@ describe('StarterInbox asks', () => {
     expect(pass.asks).toHaveLength(1);
     expect(pass.asks[0].question).toContain('Subtask a asks:');
     expect(pass.tasks).toEqual(tasks());
+  });
+
+  it('asks the next waiting part when the turn of the first finds its questions closed, and applies nothing of that turn', async () => {
+    const { inbox, asked, revisions } = world({
+      asking: ['epic-a', 'epic-b'],
+      answers: (given) => (given.id === 'a' ? 'closed' : { escalate: 'Which one?' }),
+    });
+
+    const pass = await inbox.take(ctx, tasks(), '- api (owner a): the api\n', []);
+
+    expect(asked).toEqual(['epic-a', 'epic-b']);
+    expect(pass.asks).toHaveLength(1);
+    expect(pass.asks[0].question).toContain('Subtask b asks:');
+    expect(pass.contract).toBe('- api (owner a): the api\n');
+    expect(revisions).toEqual([]);
   });
 
   it('holds an escalation with the words of the planner, applies no decision and asks the task no more while it is open', async () => {

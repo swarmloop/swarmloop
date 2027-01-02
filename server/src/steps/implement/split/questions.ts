@@ -1,4 +1,6 @@
 import type { RunEntity } from '../../../history/entities';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import { askedUp } from '../../shared/questions/epic-copies';
 import type { QuestionParts } from '../../../contract/api';
 import type { Subtask } from '../../../contract/steps/subtask';
 import { renderQuestions } from '../../research/record';
@@ -52,9 +54,25 @@ export function askedQuestion(
   };
 }
 
+/** The task and the stored answer of an open copy line; null while the line has no answer or names no task. */
+function handedDown(line: string, stored: Map<string, string>): { id: string; answer: string } | null {
+  const answer = (stored.get(line) ?? '').trim();
+  const id = questionTask(line);
+  return answer && id ? { id, answer } : null;
+}
+
+/** True when an open copy of a part's question has a stored answer that a pass hands down to its part. */
+export function copyAnswered(body: string, answersBody: string): boolean {
+  const stored = answered(answersBody);
+  return openQuestions(body, []).some((line) => handedDown(line, stored) !== null);
+}
+
 /** What the parent run does with the questions it holds for whoever started it: it sends each answer down to its subtask. */
 export class SplitQuestions {
-  constructor(private readonly subtasks: SubtaskOps) {}
+  constructor(
+    private readonly subtasks: SubtaskOps,
+    private readonly documents: DocumentRepository,
+  ) {}
 
   /** The ids of the tasks whose question has no answer yet. */
   pending(body: string, answersBody: string): string[] {
@@ -86,26 +104,51 @@ export class SplitQuestions {
     const open: string[] = [];
     let current = contract;
     for (const line of withoutSkipped(openQuestions(body, []), tasks)) {
-      const answer = (stored.get(line) ?? '').trim();
-      const id = questionTask(line);
-      if (!answer || !id) {
+      const given = handedDown(line, stored);
+      if (!given) {
         open.push(line);
         continue;
       }
-      current = await this.handDown(parent, id, answer, at, current);
+      current = await this.handDown(parent, given.id, given.answer, at, current, { line });
     }
     return { contract: current, body: renderQuestions(open) };
   }
 
   /**
-   * Sends an answer to the task it is for: a task that waits in research gets the Answer command, a task that waits with
-   * needs gets a line in its handoff, and a part that is held keeps it, stored on it. Gives the contract with the answer
-   * as a decision with the time `at`.
+   * Sends an answer to the task it is for, and gives the contract with the answer as a decision with the time `at`. The
+   * answer counts for the questions of the part that its copy stands for and that are still open, and for no other:
+   * those the part recorded for `line`, or the `ids` of an ask the record did not hold when it was put. A copy with none
+   * listed (a picture, a need, a refused start with no pending ask) starts the part again through the rerun, unless it is done. A copy the
+   * part has no record of is read as before: a part that asks gets the answer, a part that waits with needs gets a line
+   * in its handoff, and a part that is held keeps it, stored on it.
    */
-  async handDown(parent: RunEntity, taskId: string, answer: string, at: string, contract: string): Promise<string> {
+  async handDown(
+    parent: RunEntity,
+    taskId: string,
+    answer: string,
+    at: string,
+    contract: string,
+    copy: { line?: string; ids?: string[] } = {},
+  ): Promise<string> {
     const child = await this.subtasks.find(parent, taskId);
-    if (child && (await this.subtasks.asking(child))) await this.subtasks.deliverAnswer(child, answer);
-    else if (child && (await this.subtasks.needsOf(child)).length > 0) await this.subtasks.rerun(child, [answer]);
+    if (child)
+      await this.toPart(
+        child,
+        answer,
+        copy.ids ?? (copy.line ? await askedUp(this.documents, child, copy.line) : undefined),
+      );
     return withDecision(contract, taskId, answer, at);
+  }
+
+  private async toPart(child: RunEntity, answer: string, ids: string[] | undefined): Promise<void> {
+    if (ids === undefined) {
+      if (await this.subtasks.asking(child)) await this.subtasks.deliverAnswer(child, answer);
+      else if ((await this.subtasks.needsOf(child)).length > 0) await this.subtasks.rerun(child, [answer]);
+    } else if (ids.length === 0) {
+      // A part that is busy keeps the start held until its drive ends; a part that is done has nothing to start again.
+      if (child.status !== 'done') await this.subtasks.rerun(child, [answer]);
+    } else {
+      await this.subtasks.deliverAnswer(child, answer, ids);
+    }
   }
 }

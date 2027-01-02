@@ -109,7 +109,7 @@ describe('BacklogEvents', () => {
       expect(await events(h, id, 'run-asks-planner')).toEqual([]);
     }));
 
-  it('writes one run-asks-planner per held question of waiting runs and parts, and the same statements for one run as for three, with none to look a told key up', () =>
+  it('writes one run-asks-planner per held question of waiting runs and none for a part, and the same statements for one run as for three, with none to look a told key up', () =>
     withHarness(async (h) => {
       h.setMain('web');
       const id = (await h.seedBacklog('one')).id as number;
@@ -137,7 +137,7 @@ describe('BacklogEvents', () => {
       const three = await meter.measure(() => h.tick());
 
       const asked = await events(h, id, 'run-asks-planner');
-      expect(asked.map((event) => event.facts.questionId).sort()).toEqual(['Which a?', 'Which b?', 'Which c?']);
+      expect(asked.map((event) => event.facts.questionId).sort()).toEqual(['Which a?', 'Which b?']);
       expect(three.statements).toBe(one.statements);
       expect(three.sources.filter((source) => source.includes('"backlog_events"') && source.includes('COUNT'))).toEqual(
         [],
@@ -535,7 +535,13 @@ describe('BacklogEvents', () => {
       const epic = (await runs.findRun('a-1'))!;
       const child = await runs.openSubtask('a-1-b', epic.id, 'b');
       const conversation = { chat: h.db.app.get(PlanChatStore), clock: h.db.clock } as unknown as PlanConversation;
-      const planner = new SubtaskPlannerAnswer(documents, undefined as never, undefined as never, conversation);
+      const planner = new SubtaskPlannerAnswer(
+        documents,
+        undefined as never,
+        undefined as never,
+        conversation,
+        undefined as never,
+      );
       const chain = new PlannerChain(
         {
           askAbout: () => Promise.resolve(null),
@@ -671,7 +677,7 @@ describe('BacklogEvents', () => {
       );
     }));
 
-  it("writes run-asks-planner and holds the stop of a part two levels below the task's run once", () =>
+  it("writes no run-asks-planner for a question of a part two levels below the task's run and holds its stop once", () =>
     withHarness(async (h) => {
       h.setMain('web');
       const id = (await h.seedBacklog('one')).id as number;
@@ -691,9 +697,7 @@ describe('BacklogEvents', () => {
       await h.tick();
       await h.tick();
 
-      expect(await events(h, id, 'run-asks-planner')).toMatchObject([
-        { facts: { slug: 'a', runKey: 'pp-2', questionId: 'Which store?' } },
-      ]);
+      expect(await events(h, id, 'run-asks-planner')).toEqual([]);
       expect(await events(h, id, 'run-needs-person')).toEqual([]);
       const { entries } = await h.db.app.get(PlanChatStore).read('p-1');
       expect(entries).toMatchObject([{ kind: 'stop', from: 'review', link: 'pp-1' }]);

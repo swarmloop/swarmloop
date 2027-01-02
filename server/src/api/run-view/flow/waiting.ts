@@ -15,6 +15,9 @@ import type { RunDependencyChip } from '../../../contract/views/run-brief';
 import { parkedConflictIn } from '../../../pipeline/commands/parked-conflict';
 import { latest } from '../status';
 import { resultLine } from '../../../contract/reasons/event-text';
+import { readRecord } from '../../../steps/shared/questions/epic-copies';
+import { holdingPlanners } from '../../../steps/shared/questions/question-holds';
+import type { Planner } from '../../../contract/steps/subtask';
 import { failedSentence, waitSentence } from './wait-sentences';
 
 /** The honest state of the run and what the server allows in it. */
@@ -148,6 +151,32 @@ function statusSentence(run: RunRow): string | null {
   return null;
 }
 
+const PLANNER_NAMES: Record<Planner, string> = { epic: "The epic's planner", backlog: "The backlog's planner" };
+
+/** The planners that hold the questions, in words: `The epic's planner and the backlog's planner`. */
+function plannerNames(planners: Planner[]): string {
+  return planners
+    .map((planner, at) => (at === 0 ? PLANNER_NAMES[planner] : PLANNER_NAMES[planner].replace('The', 'the')))
+    .join(' and ');
+}
+
+function recordOf(documents: DocumentEntity[]) {
+  return readRecord(latest(documents, 'question_record') ?? undefined);
+}
+
+/** What a run says while questions are open or a picture entry stands: who holds them, or that the person must answer. Null when neither. */
+function plannerHoldSentence(run: RunRow, open: FlowItem[], documents: DocumentEntity[]): string | null {
+  const questions = open.filter((item) => item.kind === 'question');
+  if (questions.length > 0) {
+    if (!questions.every((item) => item.holder)) return 'Answer the open questions before the run continues.';
+    const named = plannerNames(holdingPlanners(questions, recordOf(documents)));
+    return `${named} ${named.includes(' and ') ? 'have' : 'has'} the open questions. You can still answer them here.`;
+  }
+  const asked = run.status === 'waiting' && storedState(run).reason?.code === REASON.asksPlanner;
+  const pictures = asked ? holdingPlanners([], recordOf(documents)) : [];
+  return pictures.length > 0 ? `${plannerNames(pictures)} has this part's question.` : null;
+}
+
 export function sentence(
   run: RunRow,
   open: FlowItem[],
@@ -177,12 +206,9 @@ export function sentence(
   if (open.some((item) => item.kind === 'paste')) {
     return 'A link still needs a pasted body before the run can continue.';
   }
-  if (open.some((item) => item.kind === 'question')) {
-    if (open.every((item) => item.kind !== 'question' || item.holder === 'planner')) {
-      const holder = isSubtask(run) ? "epic's" : "backlog's";
-      return `The ${holder} planner has the open questions. You can still answer them here.`;
-    }
-    return 'Answer the open questions before the run continues.';
+  const holders = plannerHoldSentence(run, open, documents);
+  if (holders) {
+    return holders;
   }
   const waits = waitingSentence(run, documents, dependsOn);
   if (waits) {

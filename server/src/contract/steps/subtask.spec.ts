@@ -7,6 +7,8 @@ import {
   shownTaskState,
   splitLine,
   runWaitNote,
+  plannerWords,
+  plannersInWords,
   statusLine,
   placeWaitNote,
   waitNote,
@@ -203,6 +205,28 @@ describe('runWaitNote', () => {
     expect(runWaitNote(task, waiting('ASKS_PLANNER', 'implement is waiting for the planner'))).toBe(
       'git-retry asks its own planner',
     );
+  });
+
+  it('names the planner the stored words say holds the question', () => {
+    expect(runWaitNote(task, waiting('ASKS_PLANNER', "waiting for the epic's planner"))).toBe(
+      "git-retry asks the planner of the parent: waiting for the epic's planner",
+    );
+    expect(runWaitNote(task, waiting('ASKS_PLANNER', 'waiting for the backlog planner'))).toBe(
+      "git-retry asks the backlog's planner",
+    );
+    expect(runWaitNote(task, waiting('ASKS_PLANNER', plannerWords(['epic', 'backlog'])))).toBe(
+      "git-retry asks the planner of the parent and the backlog's planner",
+    );
+  });
+
+  it('says a task whose question a person holds waits for a person', () => {
+    expect(runWaitNote(task, waiting('NEEDS_ANSWERS', 'waiting for a person'))).toBe('git-retry waits for a person');
+  });
+
+  it('reads back the planners its own words name, and the epic for any other words', () => {
+    expect(plannersInWords(plannerWords(['backlog']))).toEqual(['backlog']);
+    expect(plannersInWords(plannerWords(['epic', 'backlog']))).toEqual(['epic', 'backlog']);
+    expect(plannersInWords('plan asks the planner of the parent: the backlog planner may know')).toEqual(['epic']);
   });
 
   it('gives an agent limit and a host outage their next try', () => {

@@ -3,10 +3,13 @@ import { SUBTASK_ASKING_STEPS } from '../../implement/asking/question';
 
 /**
  * The questions of a subtask's implement and implement-improve that its planner escalated and nobody answered yet,
- * oldest first. An escalation is closed once an answer entry for the step that asked is newer than it.
+ * oldest first. An answer entry that lists the escalations it closes (`closes`) closes those, also before they are
+ * marked taken, and no newer one; any other answer entry of the asking step closes the escalations older than itself.
  */
 export function asksForStarter(log: Pick<PlanChatLog, 'entries'>): PlanChatEntry[] {
   const answers = log.entries.filter((entry) => entry.kind === 'answer');
+  const closedBy = (answer: PlanChatEntry, ask: PlanChatEntry) =>
+    answer.closes ? answer.closes.includes(ask.key) : answer.from === ask.from && answer.at >= ask.at;
   return log.entries
     .filter(
       (entry) =>
@@ -14,7 +17,7 @@ export function asksForStarter(log: Pick<PlanChatLog, 'entries'>): PlanChatEntry
         entry.state === 'pending' &&
         entry.from !== undefined &&
         SUBTASK_ASKING_STEPS.includes(entry.from) &&
-        !answers.some((answer) => answer.from === entry.from && answer.at >= entry.at),
+        !answers.some((answer) => closedBy(answer, entry)),
     )
     .sort((a, b) => a.at.localeCompare(b.at));
 }

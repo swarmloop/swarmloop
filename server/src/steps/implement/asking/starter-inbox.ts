@@ -1,11 +1,12 @@
 import type { RunEntity } from '../../../history/entities';
 import { settled, type Subtask } from '../../../contract/steps/subtask';
-import type { StarterAnswerResult } from '../../../agent-result/definitions/starter/answer';
 import type { OutOfScope, StarterDecision } from '../../../agent-result/definitions/starter/fields';
 import { withDecision } from '../../shared/visits/handoff';
+import { renderQuestions } from '../../research/record';
 import type { StoredQuestion } from '../../shared/questions/question-parts';
+import type { PendingAsks } from '../../shared/questions/part-asks';
 import { implementStart } from '../../shared/prompts/look-start';
-import { isEscalated, type Escalated, type SubtaskOps } from '../../shared/subtasks/subtask-ops';
+import { isEscalated, type PlannerTurn, type SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import type { StepContext } from '../../step-core';
 import type { InputReader } from '../../contract/input-reader';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -34,13 +35,15 @@ export interface InboxPass extends EpicPlan {
   /** The ended task ids: the parts that ended as the pass read them, and the ids the answers of this pass dropped. */
   spent: readonly string[];
   asks: StoredQuestion[];
+  /** The ids of the part's own asks each ask stands for, by the ask's line; an ask with no entry lists none. */
+  ids: ReadonlyMap<string, string[]>;
   /** The reports and changes taken so far, or null when this pass took none. */
   taken: string[] | null;
   stored: EpicPlan;
 }
 
 /** What the answers of the planner act on: the contract, the task list and the plan documents. */
-type InboxState = Omit<InboxPass, 'asks' | 'taken' | 'stored'>;
+type InboxState = Omit<InboxPass, 'asks' | 'ids' | 'taken' | 'stored'>;
 
 /** What one pass over the subtasks reads from them. */
 interface StarterInboxDeps {
@@ -158,31 +161,34 @@ export class StarterInbox {
   ): Promise<Omit<InboxPass, 'taken' | 'stored'>> {
     const { run, startedAt } = ctx.opened;
     const { tasks } = state;
-    const idle = { ...state, asks: [] };
+    const idle = { ...state, asks: [], ids: new Map<string, string[]>() };
     for (const task of tasks.filter((item) => !settled(item) && !waiting.includes(item.id))) {
       const child = await this.deps.subtasks.find(run, task.id);
       if (!child || (await this.deps.subtasks.needsOf(child)).length > 0) continue;
-      if (!(await this.deps.subtasks.asking(child))) continue;
-      const answer = await this.asked(ctx, child, task, state);
-      if (answer === 'held') return idle;
+      const pending = await this.deps.subtasks.pending(child);
+      if (!pending) continue;
+      const turn = await this.asked(ctx, child, task, state, pending);
+      if (turn === 'held') return idle;
+      // The questions were closed while the planner worked: nothing changed, and the next waiting part is asked.
+      if (turn === 'closed') continue;
+      const answer = turn.given;
       if (answer === null || isEscalated(answer)) {
-        return { ...idle, asks: [await this.held(child, task, startedAt, answer?.escalate)] };
+        const ask = askedQuestion(
+          task.id,
+          renderQuestions(turn.open),
+          startedAt,
+          answer === null ? [] : [{ who: 'epic planner', text: answer.escalate }],
+        );
+        return { ...idle, asks: [ask], ids: new Map([[ask.question, turn.ids]]) };
       }
       const given: StarterState = { ...state, asker: task.id, docs: await this.deps.docs.ofRun(run.key) };
       const applied = applyStarterAnswer(given, answer, startedAt);
       if (applied.errors.length > 0) await this.refusedAnswer(run.key, task.id, applied.errors, startedAt);
       await this.deps.subtasks.recordRevisions(run, applied.changes, startedAt);
       const { contract, requirements, keep, spent } = applied;
-      return { ...state, contract, tasks: applied.tasks, requirements, keep, spent, asks: [] };
+      return { ...state, contract, tasks: applied.tasks, requirements, keep, spent, asks: [], ids: idle.ids };
     }
     return idle;
-  }
-
-  /** The question the subtask holds for the person who started the run, with the planner's words when it escalated. */
-  private async held(child: RunEntity, task: Subtask, at: string, words?: string): Promise<StoredQuestion> {
-    const asked = child.currentStep === 'code-review' ? ARTIFACTS.reviewQuestions : ARTIFACTS.questions;
-    const questions = (await this.deps.reader.reread(child.key, asked)) ?? '';
-    return askedQuestion(task.id, questions, at, words === undefined ? [] : [{ who: 'epic planner', text: words }]);
   }
 
   /** One line of the epic's chat for an answer whose actions were refused: the same line a refused stored change leaves. */
@@ -198,7 +204,7 @@ export class StarterInbox {
   }
 
   /**
-   * The planner's answer for a subtask, or its escalation, or null when it gave none. A subtask that holds a start the
+   * The planner's turn for a subtask: its answer or escalation, or none, with the questions still open, or `closed`. A subtask that holds a start the
    * door refused is not asked again: `held` says the epic sends that start first.
    */
   private async asked(
@@ -206,10 +212,11 @@ export class StarterInbox {
     child: RunEntity,
     task: Subtask,
     state: InboxState,
-  ): Promise<StarterAnswerResult | Escalated | 'held' | null> {
+    pending: PendingAsks,
+  ): Promise<PlannerTurn | 'held'> {
     const { subtasks } = this.deps;
     if (await subtasks.held(child)) return 'held';
     const { contract, ...plan } = state;
-    return subtasks.answer(ctx.opened, child, task, contract, plan, implementStart(ctx.options));
+    return subtasks.answer(ctx.opened, child, task, contract, plan, implementStart(ctx.options), pending);
   }
 }

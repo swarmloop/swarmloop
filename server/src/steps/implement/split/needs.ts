@@ -114,7 +114,7 @@ export class SplitNeeds {
   }
 
   /**
-   * A decision written as a need goes up the planners' chain as a question, from the planner of the parent. A usable
+   * A decision written as a need goes up the planners' chain as a question, from the planner of the parent; the chain puts it among the parent's questions. A usable
    * answer reruns the task as the start of the planner that gave it, unless the answer told the task to wait for other
    * tasks and so replaced its needs: then the decision is kept and the next pass acts on the new needs. With none the
    * question is the person's, and the task waits for the answer, which reaches it through the parent's questions.
@@ -129,7 +129,9 @@ export class SplitNeeds {
     const text = needs.map((need) => `${task.id} needs ${need.id}: ${need.what}`).join('\n');
     const { level, answer, lines } = await this.subtasks.askUp(child, { from: 'implement', text }, 1);
     if (answer === null) {
-      return { ...pass, asks: [...pass.asks, askedQuestion(task.id, text, opened.startedAt, lines)] };
+      // The chain put the question and holds the part when it went to the starter on this call.
+      if (lines) return pass;
+      return { ...pass, asks: [...pass.asks, askedQuestion(task.id, text, opened.startedAt)] };
     }
     const contract = withDecision(pass.contract, task.id, answer);
     if (renderNeeds(await this.subtasks.needsOf(child)) !== renderNeeds(needs)) return { ...pass, contract };

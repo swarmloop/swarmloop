@@ -154,6 +154,31 @@ describe('PlannerRules', () => {
       );
     }));
 
+  it("refuses the planner's own answer to a part, before and after its question went up, and takes the person's relay", () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.task(backlogId, null, 'going', { runKey: 'going-1', status: 'running' });
+      await harness.run('going-1', { status: 'waiting' });
+      const parent = (await harness.runs.findRun('going-1')) as NonNullable<
+        Awaited<ReturnType<typeof harness.runs.findRun>>
+      >;
+      const part = await harness.runs.openSubtask('going-1-a', parent.id, 'a');
+      await harness.app.get(DocumentRepository).putDocument(part, 'questions', '- Which queue?\n');
+      await harness.chat.addPersonMessage(backlogId, 'use the queue', 'message:now', []);
+      await harness.chat.takeInto(backlogId, 'turn-1');
+      const id = (await harness.chat.itemsOfTurn('turn-1')).messages[0]?.id;
+      const answers = [{ body: 'memory' }];
+      const own = { action: 'answerRun', run: 'going-1-a', answers, source: 'planner' } as const;
+
+      expect(await refusal(harness, own)).toContain("its epic's planner holds it");
+      await harness.app
+        .get(DocumentRepository)
+        .putDocument(parent, 'subtask_questions', JSON.stringify([{ question: 'Which queue?', line: 'Up.' }]));
+      expect(await refusal(harness, own)).toContain('planChat');
+      expect(await refusal(harness, { ...own, source: 'person', personMessage: id })).toBeNull();
+      expect(await refusal(harness, { ...own, run: 'going-1' })).toBeNull();
+    }));
+
   it('refuses a resume and a replay of a run that ended the same way a third time on the same tree, never a rebase, and not on a new head', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();

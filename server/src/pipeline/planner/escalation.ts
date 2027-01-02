@@ -2,15 +2,15 @@ import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/reasons/reason-words';
 import { NEEDS_ANSWERS } from '../../contract/states/run-state';
-import { isSubtask } from '../../contract/steps/subtask';
+import { isSubtask, plannersInWords } from '../../contract/steps/subtask';
 import { storedState } from '../../history/run-state';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { renderQuestions } from '../../steps/research/record';
-import { answered, openQuestions, withoutPlannerAnswer } from '../../steps/shared/questions/answers';
-import type { HoldFacts, QuestionHolds } from '../../steps/shared/questions/question-holds';
+import { openQuestions, withoutPlannerAnswer } from '../../steps/shared/questions/answers';
+import { plannerAbove, type HoldFacts, type QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { askPerson, type PersonAsk } from '../../steps/shared/questions/person-questions';
 import {
   askedParts,
@@ -19,7 +19,10 @@ import {
   readStoredQuestions,
 } from '../../steps/shared/questions/question-parts';
 import { replyEscalation } from '../../steps/shared/planning/reply-escalation';
+import { answeredAmong, escalationLine } from '../../steps/shared/questions/escalation-line';
 import { normalizedText } from '../../steps/shared/visits/visit-input';
+
+export { answeredAmong, escalationLine };
 
 /**
  * The escalation of a question the door refused as the same input: the asker's own question, and apart from it the
@@ -59,20 +62,6 @@ function earlierAnswer(entries: PlanChatEntry[], question: PlanChatEntry): strin
     (entry) => entry.kind === 'answer' && asked.some((item) => entry.key === `answer-${item.key}`),
   );
   return answers.sort((a, b) => a.at.localeCompare(b.at)).at(-1)?.text ?? null;
-}
-
-/** The question for the person that a planner's escalation makes: one line, built the same way to write and to match. */
-export function escalationLine(escalation: PlanChatEntry): string {
-  const step = (escalation.from ?? 'a step').replace(/-/g, ' ');
-  const text = escalation.text.trim().replace(/\s*\n\s*/g, ' ');
-  const images = escalation.attachments?.length ? ` with ${escalation.attachments.length} image(s)` : '';
-  return `${step} asks${images}: ${text} (asked ${escalation.at})`;
-}
-
-/** The ones of the waiting escalations `pending` whose question the answers document `answersBody` gives an answer to. */
-export function answeredAmong(pending: PlanChatEntry[], answersBody: string): PlanChatEntry[] {
-  const given = answered(answersBody);
-  return pending.filter((entry) => (given.get(escalationLine(entry)) ?? '').trim() !== '');
 }
 
 /** True when the escalated question is among the run's open questions. */
@@ -134,12 +123,19 @@ export async function escalateToPerson(
  * keeps it waiting for the epic's planner, also when its own documents show nothing yet. A part whose question waits in
  * its epic waits as that question says (`releasePartAsked`).
  */
-export async function releaseAsked(runs: RunRepository, holds: QuestionHolds | undefined, key: string): Promise<void> {
+export async function releaseAsked(
+  runs: RunRepository,
+  holds: QuestionHolds | undefined,
+  key: string,
+  /** Whether the backlog stands above the epic, when the caller already worked it out. */
+  ofBacklog?: boolean,
+): Promise<void> {
   const fresh = await runs.findRun(key);
   if (fresh?.status !== 'waiting') return;
   const own = holds ? await holds.facts(fresh) : null;
   const epic = holds && isSubtask(fresh) ? await runs.findById(fresh.parentRunId as number) : null;
-  const asked = epic && holds ? (await holds.partFacts(epic)).get(askerOf(fresh, fresh.currentStep)) : undefined;
+  const asked =
+    epic && holds ? (await holds.partFacts(epic, ofBacklog)).get(askerOf(fresh, fresh.currentStep)) : undefined;
   if (asked && !own?.needsAnswers && !own?.asksPlanner) return releasePartAsked(runs, fresh, asked);
   const found = own && asked?.needsAnswers ? { ...own, needsAnswers: true } : own;
   await runs.release(fresh, { status: 'waiting', facts: releaseFacts(found, isSubtask(fresh)) });
@@ -151,20 +147,29 @@ function releaseFacts(found: HoldFacts | null, subtask: boolean): Partial<HoldFa
       needsAnswers: found.needsAnswers,
       asksPlanner: found.asksPlanner,
       ...(found.epicPlanner ? { epicPlanner: true } : {}),
+      ...(found.planners ? { planners: found.planners } : {}),
     };
   }
   return subtask ? { needsAnswers: false, asksPlanner: true, epicPlanner: true } : { needsAnswers: true };
 }
 
 /**
- * Writes the wait of a part whose question waits in its epic, only when it differs from the wait the part has. A wait
- * for a host or a stop of the part stays. It is called when a question of the part changes, never on a pass or a read.
+ * Writes the wait of a part whose question waits in its epic, only when its code or the planners it names differ from
+ * the wait the part has; the release keeps the time the wait began while the code stays. A wait for a host or a stop of
+ * the part stays. It is called when a question of the part changes, never on a pass or a read.
  */
 async function releasePartAsked(runs: RunRepository, part: RunEntity, asked: HoldFacts): Promise<void> {
-  const held = storedState(part).reason?.code;
+  const stored = storedState(part).reason;
+  const held = stored?.code;
   const code = asked.needsAnswers ? NEEDS_ANSWERS : REASON.asksPlanner;
   const own = !held || held === ERROR_CODES.SUBTASK_WAITING || held === REASON.asksPlanner || held === NEEDS_ANSWERS;
-  if (held === code || !own) return;
+  const named = plannersInWords(stored?.message ?? '').join();
+  if (
+    !own ||
+    (!asked.needsAnswers && !asked.asksPlanner) ||
+    (held === code && (code === NEEDS_ANSWERS || named === (asked.planners ?? ['epic']).join()))
+  )
+    return;
   await runs.release(part, { status: 'waiting', facts: { ...asked, epicPlanner: true } });
 }
 
@@ -214,9 +219,14 @@ export async function releaseNewAsks(
   holds: QuestionHolds,
   epic: RunEntity,
   parts: RunEntity[],
+  /** Whether the backlog stands above the epic, when the caller already worked it out. */
+  ofBacklog?: boolean,
 ): Promise<void> {
-  const person = !(await holds.ofBacklog(epic));
+  const person = !(ofBacklog ?? (await holds.ofBacklog(epic)));
   for (const part of parts) {
-    if (part.status === 'waiting') await releasePartAsked(runs, part, { needsAnswers: person, asksPlanner: !person });
+    const planners = person ? {} : { planners: [plannerAbove(epic)] };
+    if (part.status === 'waiting') {
+      await releasePartAsked(runs, part, { needsAnswers: person, asksPlanner: !person, ...planners });
+    }
   }
 }

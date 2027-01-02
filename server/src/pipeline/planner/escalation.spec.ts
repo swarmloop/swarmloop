@@ -5,6 +5,8 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { REASON } from '../../contract/states/run-state';
 import { storedState } from '../../history/run-state';
 import { recordAnswers } from '../../steps/shared/questions/answer-record';
+import { changeCopies, markPassed } from '../../steps/shared/questions/epic-copies';
+import { askerOf } from '../../steps/shared/questions/question-parts';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import {
   closeEscalation,
@@ -13,6 +15,7 @@ import {
   isAsked,
   refusedEscalation,
   releaseAsked,
+  releaseAsking,
 } from './escalation';
 
 describe('an escalated question for the person', () => {
@@ -343,6 +346,108 @@ describe('releasing the run that waits for an escalated question', () => {
       await releaseAsked(runs, nothing, part.key);
 
       expect(storedState((await runs.findRun(part.key))!).reason?.code).toBe(REASON.asksPlanner);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('releasing the parts whose holder moved', () => {
+  async function partAt(words: string) {
+    const db = await repositoryDatabase();
+    const runs = db.app.get(RunRepository);
+    const parent = await runs.openWaiting('PROJ-1', '/target');
+    const part = await runs.openSubtask('PROJ-1-t1', parent.id, 't1');
+    await runs.release(part, {
+      status: 'waiting',
+      reason: { code: REASON.asksPlanner, message: words },
+    });
+    const stored = async () => (await runs.findRun(part.key))!;
+    const holds = (planners: ('epic' | 'backlog')[]) =>
+      ({
+        partFacts: () =>
+          Promise.resolve(
+            new Map([[askerOf(part, part.currentStep), { needsAnswers: false, asksPlanner: true, planners }]]),
+          ),
+      }) as unknown as QuestionHolds;
+    return { db, runs, parent, part, stored, holds };
+  }
+
+  it('rewrites the words when the backlog planner holds the question, keeping the code and the time it began', async () => {
+    const { db, runs, parent, part, stored, holds } = await partAt("waiting for the epic's planner");
+    try {
+      const before = await stored();
+      await releaseAsking(runs, holds(['backlog']), parent, [await stored()]);
+      const after = await stored();
+      expect(storedState(after).reason?.message).toBe('waiting for the backlog planner');
+      expect(storedState(after).reason?.code).toBe(REASON.asksPlanner);
+      expect(storedState(after).reason?.since).toBe(storedState(before).reason?.since);
+      expect(after.revision).toBeGreaterThan(before.revision);
+      expect(part.key).toBe(after.key);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('writes nothing while the same planner holds the question, an ask form included', async () => {
+    const { db, runs, parent, stored, holds } = await partAt('plan asks the planner of the parent: which format?');
+    try {
+      const before = await stored();
+      await releaseAsking(runs, holds(['epic']), parent, [before]);
+      const after = await stored();
+      expect(after.revision).toBe(before.revision);
+      expect(storedState(after).reason?.message).toBe('plan asks the planner of the parent: which format?');
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('leaves a wait for the code host as it was', async () => {
+    const { db, runs, parent, part, stored, holds } = await partAt("waiting for the epic's planner");
+    try {
+      await runs.release(part, { status: 'waiting', reason: { code: 'HOST_UNAVAILABLE', message: 'down' } });
+      const before = await stored();
+      await releaseAsking(runs, holds(['backlog']), parent, [before]);
+      expect((await stored()).revision).toBe(before.revision);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps the wait, its words and its time when the facts ask for nothing, as for a copy answered and not handed down', async () => {
+    const { db, runs, parent, stored } = await partAt('waiting for the backlog planner');
+    try {
+      const before = await stored();
+      const none = {
+        partFacts: () =>
+          Promise.resolve(
+            new Map([[askerOf(before, before.currentStep), { needsAnswers: false, asksPlanner: false }]]),
+          ),
+      } as unknown as QuestionHolds;
+      await releaseAsking(runs, none, parent, [before]);
+      const after = await stored();
+      expect(after.revision).toBe(before.revision);
+      expect(storedState(after).reason).toEqual(storedState(before).reason);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('leaves the planner wait of a part as it was when a record entry is written, passed on and dropped', async () => {
+    const { db, parent, part, stored } = await partAt('waiting for the backlog planner');
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const before = storedState(await stored()).reason;
+      const ask = {
+        question: 'copy',
+        parts: { decide: 'q', sides: [], full: '', askedAt: 't', asker: askerOf(part, part.currentStep) },
+      };
+      await changeCopies(documents, parent, {
+        put: [{ line: 'copy', parts: ask, sent: { part, questions: ['q'], holder: 'backlog' } }],
+      });
+      await markPassed(documents, parent, ['copy'], [part]);
+      await changeCopies(documents, parent, { drop: { lines: ['copy'], parts: [part] } });
+      expect(storedState(await stored()).reason).toEqual(before);
     } finally {
       await db.close();
     }

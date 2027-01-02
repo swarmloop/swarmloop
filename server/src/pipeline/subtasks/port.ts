@@ -24,6 +24,7 @@ import {
   type ChainQuestion,
   type Delivery,
   type Escalated,
+  type PlannerTurn,
   type SubtaskMergeRequest,
 } from '../../steps/shared/subtasks/subtask-ops';
 import { disagrees } from '../../steps/shared/subtasks/subtask-status';
@@ -55,8 +56,8 @@ import { SubtaskRequestCloser } from '../../steps/shared/subtasks/subtask-reques
 import type { LookStart } from '../../steps/shared/prompts/look-start';
 import { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
+import type { PendingAsks } from '../../steps/shared/questions/part-asks';
 import type { PlanChange, StarterPlan } from '../../steps/implement/asking/starter-actions';
-import type { StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
 
 /** What the api layer does for the subtasks of a parent. It registers itself at init, so `pipeline` never imports `api`. */
 interface SubtaskStarter extends SkipControls {
@@ -115,7 +116,7 @@ export class SubtaskPort extends SubtaskOps {
       {
         askAbout: (opened, task, question, contract, asker, attachments, ask) =>
           this.askAbout(opened, task, question, contract, asker, attachments, ask),
-        handUp: (parent, taskId, text, lines, shown) => this.asks.handUp(parent, taskId, text, lines, shown),
+        handUp: (parent, taskId, text, lines, options) => this.asks.handUp(parent, taskId, text, lines, options),
       },
       planning,
       documents,
@@ -170,14 +171,23 @@ export class SubtaskPort extends SubtaskOps {
     });
   }
 
-  override async holdAsked(parent: RunEntity, taskIds: string[], parts: RunEntity[]): Promise<void> {
+  override async holdAsked(
+    parent: RunEntity,
+    taskIds: string[],
+    parts: RunEntity[],
+    ofBacklog?: boolean,
+  ): Promise<void> {
     if (!this.holds || taskIds.length === 0) return;
     const asked = parts.filter((part) => taskIds.includes(part.taskId ?? ''));
-    await releaseNewAsks(this.runs, this.holds, parent, asked);
+    await releaseNewAsks(this.runs, this.holds, parent, asked, ofBacklog);
   }
 
   override asking(run: RunEntity): Promise<boolean> {
     return this.asks.asking(run);
+  }
+
+  override pending(run: RunEntity): Promise<PendingAsks | null> {
+    return this.asks.pending(run);
   }
 
   override answer(
@@ -187,8 +197,9 @@ export class SubtaskPort extends SubtaskOps {
     contract: string,
     plan?: StarterPlan,
     start?: LookStart,
-  ): Promise<StarterAnswerResult | Escalated | null> {
-    return this.asks.answer(opened, child, task, contract, plan, start);
+    pending?: PendingAsks,
+  ): Promise<PlannerTurn> {
+    return this.asks.answer(opened, child, task, contract, plan, start, pending);
   }
 
   override recordRevisions(parent: RunEntity, changes: PlanChange[], at: string): Promise<void> {
@@ -203,8 +214,13 @@ export class SubtaskPort extends SubtaskOps {
     return this.asks.sendHeld(parent, task, child);
   }
 
-  override deliverAnswer(child: RunEntity, text: string): Promise<Delivery> {
-    return this.asks.deliverAnswer(child, text);
+  override deliverAnswer(child: RunEntity, text: string, ids?: string[]): Promise<Delivery> {
+    return this.asks.deliverAnswer(child, text, ids);
+  }
+
+  /** Which of the ids name a question of the part that is still open: the answer command takes a planner's answer for these only. */
+  openAsks(run: RunEntity, ids: string[]): Promise<string[]> {
+    return this.asks.openAsks(run, ids);
   }
 
   override askAbout(

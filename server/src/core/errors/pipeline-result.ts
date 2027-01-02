@@ -225,6 +225,12 @@ export function subtaskKey(parentKey: string, partId: string): string {
 /** Who asks for a start: a person, a planner of some level, or the machine. A start that names nobody is a person's. */
 export type StartBy = 'person' | 'planner' | 'machine';
 
+/** The epic's `subtask_questions` and `answers` bodies, each set once it was read. */
+export interface CopyDocs {
+  asked?: string;
+  answers?: string;
+}
+
 export interface StepOptions {
   prompt?: string;
   promptFile?: string;
@@ -242,6 +248,8 @@ export interface StepOptions {
   runner?: 'agent' | 'split';
   /** The subtask lines of the epic as the split step's start read them: its pass takes the parts from these, not from a second read. */
   subtaskLines?: readonly { key: string; taskId: string | null; status: string }[];
+  /** The epic's open questions and answers as the split step's quiet check read them; its pass reads each again only when it has none or a skip may have changed it. */
+  copyDocs?: CopyDocs;
   /** Called once the step is open and the run is `running`. The driver uses it to wake the parent of a subtask that left `blocked` or `failed`. */
   opened?: () => Promise<void>;
 }

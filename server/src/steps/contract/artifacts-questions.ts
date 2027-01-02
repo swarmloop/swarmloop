@@ -1,5 +1,13 @@
 import type { AnsweredQuestion, PassedOn, StoredQuestion } from '../shared/questions/question-parts';
+import { QUESTION_RECORD_KIND } from '../../history/runs/run-open-items';
 import { artifact, firstLine, jsonArrayCodec, listSummary, type Artifact } from './artifact';
+
+/** What a part records of a copy its epic holds: the copy's line, the ids of the part's asks it stands for and who holds it. */
+export interface QuestionRecordEntry {
+  line: string;
+  questions: string[];
+  holder: 'backlog' | 'person';
+}
 
 /** The kinds of a question's way to a person and back; `ARTIFACTS` spreads them. */
 export const QUESTION_ARTIFACTS = {
@@ -30,6 +38,14 @@ export const QUESTION_ARTIFACTS = {
     external: true,
     codec: jsonArrayCodec<PassedOn>(),
     summarize: (passed) => listSummary(passed.length, 'passed on questions', passed[0]?.line),
+  }),
+  // What a part sent up: one entry for each copy its epic holds, written with the copy by the one writer of the copies.
+  questionRecord: artifact(QUESTION_RECORD_KIND, {
+    writers: [],
+    readers: [],
+    external: true,
+    codec: jsonArrayCodec<QuestionRecordEntry>(),
+    summarize: (record) => listSummary(record.length, 'questions sent up', record[0]?.line),
   }),
   // The questions a person answered on this run, so none is asked again; written by the server, read by the steps that ask.
   answeredQuestions: artifact('answered_questions', {

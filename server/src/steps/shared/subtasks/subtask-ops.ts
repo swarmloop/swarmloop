@@ -7,6 +7,7 @@ import type { StarterAnswerResult } from '../../../agent-result/definitions/star
 import type { LookStart } from '../prompts/look-start';
 import type { PlanChange, StarterPlan } from '../../implement/asking/starter-actions';
 import type { PlannerLine } from '../questions/question-parts';
+import type { PendingAsks } from '../questions/part-asks';
 
 /** Who starts a step again: a person, a planner of some level, or the machine. */
 export interface SubtaskStart {
@@ -45,6 +46,12 @@ export interface Escalated {
 export function isEscalated(answer: unknown): answer is Escalated {
   return typeof answer === 'object' && answer !== null && typeof (answer as Partial<Escalated>).escalate === 'string';
 }
+
+/**
+ * What a planner's turn on a part's questions gave: `closed` when none of them was still open once the turn ended, else
+ * its answer (null when it gave none), the question lines still open and the ids that name those asks.
+ */
+export type PlannerTurn = 'closed' | { given: StarterAnswerResult | Escalated | null; open: string[]; ids: string[] };
 
 /** One merge request of a subtask: the repository it is for, and where the host has it. */
 export interface SubtaskMergeRequest {
@@ -90,7 +97,7 @@ export abstract class SubtaskOps {
   /** Says in the waiting run of a task what it waits for. */
   abstract waitFor(run: RunEntity, message: string): Promise<void>;
   /** Holds the parts of the epic whose question the pass has just asked: each waits for the epic's planner, or for the person outside a backlog. `parts` are the epic's part runs the pass read. */
-  abstract holdAsked(parent: RunEntity, taskIds: string[], parts: RunEntity[]): Promise<void>;
+  abstract holdAsked(parent: RunEntity, taskIds: string[], parts: RunEntity[], ofBacklog?: boolean): Promise<void>;
   /** True when no pipeline ran for the merge request of a subtask run. */
   abstract withoutCi(run: RunEntity): Promise<boolean>;
   /** The `already delivered: <where>` note of a subtask run that ended without a change, or null. */
@@ -138,6 +145,8 @@ export abstract class SubtaskOps {
   abstract conflictFiles(parent: RunEntity, run: RunEntity): Promise<string[]>;
   /** True when the run waits in research for answers to its questions. */
   abstract asking(run: RunEntity): Promise<boolean>;
+  /** What `asking` read of a part that waits on asks nobody answered, or null: `answer` takes it, so the part is read once. */
+  abstract pending(run: RunEntity): Promise<PendingAsks | null>;
   /**
    * Asks the planner of the parent, in the parent's own chat, the open questions of a subtask run. With `plan` the
    * planner may act on the task list, and a refused action goes back to it in the same visit. The run is sent the
@@ -152,7 +161,8 @@ export abstract class SubtaskOps {
     contract: string,
     plan?: StarterPlan,
     start?: LookStart,
-  ): Promise<StarterAnswerResult | Escalated | null>;
+    pending?: PendingAsks,
+  ): Promise<PlannerTurn>;
   /** Writes the changes of an answer as plan revisions with their reasons, in the parent's chat and in the chat of each changed task. */
   abstract recordRevisions(parent: RunEntity, changes: PlanChange[], at: string): Promise<void>;
   /** True when a start of a subtask run was refused as already running, and the start waits to be sent again. */
@@ -163,10 +173,10 @@ export abstract class SubtaskOps {
    */
   abstract sendHeld(parent: RunEntity, task: Subtask, child: RunEntity): Promise<Delivery>;
   /**
-   * Sends a subtask run the answer of the person to its open questions through the Answer command. `held` when the
-   * run is held: the answer is stored on it and `sendHeld` sends it.
+   * Sends a subtask run the answer to its open questions through the Answer command: to those `ids` name that are still
+   * open, or to every open one with no ids. `held` when the run is held: the answer is stored on it and `sendHeld` sends it.
    */
-  abstract deliverAnswer(child: RunEntity, text: string): Promise<Delivery>;
+  abstract deliverAnswer(child: RunEntity, text: string, ids?: string[]): Promise<Delivery>;
   /** The needs a subtask run ended its step with: the sibling tasks it waits for. None when it asked for nothing. */
   abstract needsOf(run: RunEntity): Promise<Need[]>;
   /** The merge request text of a subtask run, or an empty string. */

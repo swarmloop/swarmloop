@@ -206,15 +206,18 @@ describe('ConversationFeed', () => {
     expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
   });
 
-  it('titles a question the backlog planner holds Asked the planner, not Question for you', () => {
+  it.each([
+    ['epic', "Asked the epic's planner"],
+    ['backlog', "Asked the backlog's planner"],
+  ] as const)('titles a question the %s planner holds with its name, not Question for you', (holder, title) => {
     feed(
       flowView({
         status: 'waiting',
-        items: [{ kind: 'question', id: 'q1', label: 'Which database?', answer: '', holder: 'planner' }],
+        items: [{ kind: 'question', id: 'q1', label: 'Which database?', answer: '', holder }],
       }),
     );
 
-    expect(screen.getByText('Asked the planner')).toBeInTheDocument();
+    expect(screen.getByText(title)).toBeInTheDocument();
     expect(screen.queryByText('Question for you')).toBeNull();
     expect(screen.getByText('Which database?')).toBeInTheDocument();
   });

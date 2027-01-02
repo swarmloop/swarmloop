@@ -43,6 +43,9 @@ const answered = {
   finishedAt: '',
 };
 
+/** A part that waits in research for the answer to its questions. */
+const partRow = { status: 'waiting', currentStep: 'research' };
+
 async function asked(
   env: Parameters<typeof testEnv>[0],
   epic: boolean,
@@ -71,7 +74,7 @@ async function asked(
   const finished: VisitDraft[] = [];
   const written: Record<string, string> = {};
   const createPort = () => {
-    const runs = { findRun: async (key: string) => ({ key }) } as never;
+    const runs = { findRun: async (key: string) => ({ key, ...partRow }), change: async () => undefined } as never;
     const documents = {
       latestBody: async (_key: string, kind: string) =>
         stored[kind] ??
@@ -104,9 +107,9 @@ async function asked(
   };
   let port = createPort();
   const opened = { run: parent, startedAt: '2026-01-01T00:00:00.000Z' } as never;
-  await port.answer(opened, { key: 'child' } as RunEntity, { id: 't1' } as never, 'contract');
+  await port.answer(opened, { key: 'child', ...partRow } as RunEntity, { id: 't1' } as never, 'contract');
   const again = (): Promise<unknown> =>
-    port.answer(opened, { key: 'child-2' } as RunEntity, { id: 't2' } as never, 'contract');
+    port.answer(opened, { key: 'child-2', ...partRow } as RunEntity, { id: 't2' } as never, 'contract');
   return {
     input: launch.mock.calls[0][0],
     visit: finished[0],

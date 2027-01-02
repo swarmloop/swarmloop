@@ -7,6 +7,7 @@ import { latest } from '../../history/documents/latest-document';
 import { answered, openQuestions, renderAnswers } from '../../steps/shared/questions/answers';
 import { OPEN_ITEM_KINDS, openItems } from '../../steps/shared/questions/open-items';
 import { escalateToPerson, escalationLine } from './escalation';
+import { changeCopies } from '../../steps/shared/questions/epic-copies';
 import { questionFor } from '../../steps/implement/split/questions';
 import { closeEpicQuestions, closeOpenQuestions, closeSkippedQuestions } from './skipped-questions';
 
@@ -129,6 +130,32 @@ describe('closeEpicQuestions', () => {
         own[0],
         sibling,
       ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("drops the skipped part's line, its parts and its record entry and keeps another part's", async () => {
+    const { db, documents, parent, part, close } = await epic();
+    try {
+      const copy = (task: string) => ({
+        question: line(task, 'which?'),
+        parts: { decide: 'which?', sides: [], full: '', askedAt: ASKED_AT, asker: `subtask:${task}` },
+      });
+      await changeCopies(documents, parent, {
+        put: [
+          { line: copy('b').question, parts: copy('b'), sent: { part, questions: ['which?'], holder: 'person' } },
+          { line: copy('c').question, parts: copy('c') },
+        ],
+      });
+
+      await close();
+
+      expect(openQuestions((await documents.latestBody('epic-1', 'subtask_questions')) ?? '', [])).toEqual([
+        copy('c').question,
+      ]);
+      expect(JSON.parse((await documents.latestBody('epic-1', 'question_parts')) ?? '')).toEqual([copy('c')]);
+      expect(JSON.parse((await documents.latestBody(part.key, 'question_record')) ?? '')).toEqual([]);
     } finally {
       await db.close();
     }

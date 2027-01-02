@@ -1,5 +1,4 @@
 import type { AttachmentRef } from '../../contract/documents/attachments';
-import type { QuestionParts } from '../../contract/api';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { LookStart } from '../../steps/shared/prompts/look-start';
@@ -13,15 +12,20 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { mergeHandoff } from '../../steps/shared/visits/handoff';
 import { storedNeeds, type Need } from '../../steps/shared/subtasks/needs';
 import { storedAsks } from '../lifecycle/stored-research';
-import { untilScopeHalted } from '../../core/runtime/halt-scope';
-import { SubtaskPlannerAnswer } from './planner-answer';
+import { SubtaskPlannerAnswer, type HandUpOptions } from './planner-answer';
 import type { PartDelivery } from '../merges/part-delivery';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { PlanChange, StarterPlan } from '../../steps/implement/asking/starter-actions';
-import type { StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
-import { isEscalated, type Delivery, type Escalated, type SubtaskStart } from '../../steps/shared/subtasks/subtask-ops';
+import {
+  isEscalated,
+  type Delivery,
+  type Escalated,
+  type PlannerTurn,
+  type SubtaskStart,
+} from '../../steps/shared/subtasks/subtask-ops';
 import type { PlannerLine } from '../../steps/shared/questions/question-parts';
+import { takesAnswer, type PendingAsks } from '../../steps/shared/questions/part-asks';
 import { buildRevision } from '../../steps/shared/planning/plan-revision';
 import { storedState, writeRunState } from '../../history/run-state';
 import { REASON } from '../../contract/reasons/reason-words';
@@ -40,12 +44,16 @@ export class SubtaskAsks {
     /** Starts the run of a task that was opened, as the api layer does it. */
     private readonly launchPart: (parent: RunEntity, task: Subtask) => Promise<void>,
   ) {
-    this.planner = new SubtaskPlannerAnswer(documents, commands, gate, conversation);
+    this.planner = new SubtaskPlannerAnswer(documents, commands, gate, conversation, runs);
     this.chat = conversation.chat;
   }
 
   asking(run: RunEntity): Promise<boolean> {
     return this.planner.asking(run);
+  }
+
+  pending(run: RunEntity): Promise<PendingAsks | null> {
+    return this.planner.pending(run);
   }
 
   answer(
@@ -55,8 +63,9 @@ export class SubtaskAsks {
     contract: string,
     plan?: StarterPlan,
     start?: LookStart,
-  ): Promise<StarterAnswerResult | Escalated | null> {
-    return this.planner.answer(opened, child, task, contract, plan, start);
+    pending?: PendingAsks,
+  ): Promise<PlannerTurn> {
+    return this.planner.answer(opened, child, task, contract, plan, start, pending);
   }
 
   /**
@@ -117,21 +126,28 @@ export class SubtaskAsks {
     const senders = {
       start: () => this.launchPart(parent, task),
       resume: () => this.gate.resume(child, { by: record.by, level, event: record.key, wait: true }),
-      answer: () =>
-        untilScopeHalted(
-          this.commands.submit(
-            'answer',
-            child.key,
-            { answers: record.answers ?? [], source: record.by === 'person' ? 'person' : 'planner' },
-            { idempotencyKey: record.key },
-          ),
-        ),
+      answer: async () => {
+        // A part that neither waits on its asks nor works is not started by a held answer: it stays held.
+        if (!takesAnswer(child, { entries: [] })) return 'stopped';
+        await this.planner.submitAnswer(
+          child,
+          record.answers ?? [],
+          record.by === 'person' ? 'person' : 'planner',
+          record.key,
+        );
+        return 'submitted';
+      },
     };
     return this.deliveries.start(child, record, senders[record.type]);
   }
 
-  deliverAnswer(child: RunEntity, text: string): Promise<Delivery> {
-    return this.planner.deliver(child, text);
+  deliverAnswer(child: RunEntity, text: string, ids?: string[]): Promise<Delivery> {
+    return this.planner.deliver(child, text, ids);
+  }
+
+  /** Which of the ids name a question of the part that is still open. */
+  openAsks(run: RunEntity, ids: string[]): Promise<string[]> {
+    return this.planner.openOf(run, ids);
   }
 
   /**
@@ -167,9 +183,9 @@ export class SubtaskAsks {
     taskId: string,
     text: string,
     lines: PlannerLine[],
-    shown?: Pick<QuestionParts, 'attachments' | 'approval' | 'ask'>,
+    options?: HandUpOptions,
   ): Promise<string | null> {
-    return this.planner.handUp(parent, taskId, text, lines, shown);
+    return this.planner.handUp(parent, taskId, text, lines, options);
   }
 
   /** The needs a subtask run waits on, with the questions it asked. */

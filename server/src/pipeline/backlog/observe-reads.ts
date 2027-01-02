@@ -185,7 +185,7 @@ function waitingRuns(look: Look, state: PassState): PassRun[] {
   return waiting;
 }
 
-/** The event of a part that waits for a person, once per stop; a part held by a planner is told by the asks-planner events. */
+/** The event of a part that waits for a person, once per stop; a part held by a planner is not told: its question goes to its epic's planner. */
 export function partEvent(part: PassRun): { key: string } | null {
   const { state, reason } = storedState(part);
   return etaPhase(state, reason) === 'person' ? { key: `needs-person:${part.key}:${stopEventOf(part)}` } : null;
