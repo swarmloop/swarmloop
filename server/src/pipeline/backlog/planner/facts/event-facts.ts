@@ -1,4 +1,4 @@
-import { briefFolderPath, MAIN_FAILED_JOB_FILE } from '../../../../core/files/brief-folders';
+import { briefFolderPath, MAIN_FAILED_JOB_FILE, milestoneMessagesPath } from '../../../../core/files/brief-folders';
 import { Injectable } from '@nestjs/common';
 import { AttachmentStore } from '../../../../history/files/attachment-store';
 import { BacklogRepository } from '../../../../history/backlog/backlog.repository';
@@ -18,7 +18,6 @@ import type { ChecksReport } from '../../checks-report/report-figures';
 import { reportText } from '../../checks-report/report-text';
 import { RunFacts, type LabelledText } from './run-facts';
 import { LOG_LINES, tail } from './log-tail';
-import { milestoneMessagesPath } from '../turns/turn-lines';
 
 /** The lines of a merged run's commit note that the planner reads. */
 const NOTE_LINES = 40;

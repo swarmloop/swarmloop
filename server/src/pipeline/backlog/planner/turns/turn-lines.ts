@@ -9,11 +9,6 @@ export function briefPath(slug: string): string {
   return `/work/brief/tasks/${slug}.md`;
 }
 
-/** Where the person's messages of a milestone are read in the sandbox. */
-export function milestoneMessagesPath(number: number): string {
-  return `/work/brief/milestone-${number}-messages.md`;
-}
-
 /** Whether the task has a brief file: only a task that has not started may still change its brief. */
 export function hasBriefFile(task: Pick<TaskState, 'runKey' | 'status'>): boolean {
   return task.runKey === null && !settled(task);
