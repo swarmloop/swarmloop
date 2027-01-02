@@ -11,6 +11,7 @@ import {
   loopMark,
   nextStep,
   normalizePhases,
+  returnedVisits,
   PART_ID_MAX_LENGTH,
   RUN_KEY_MAX_LENGTH,
   settle,
@@ -268,5 +269,21 @@ describe('returnedStatus', () => {
     expect(returnedStatus('done', 'ok', 'implement')).toBe('done');
     expect(returnedStatus('failed', 'failed', 'implement')).toBe('failed');
     expect(returnedStatus('killed', 'stopped', 'implement')).toBe('killed');
+  });
+});
+
+describe('returnedVisits', () => {
+  const visit = (id: number, step: string, status: string) => ({ id, step, status });
+
+  it('counts the visits of the step after the mark that sent work back, not the ones that went on', () => {
+    const stats = [
+      visit(1, 'commit', 'returned'),
+      visit(2, 'commit', 'done'),
+      visit(3, 'commit', 'returned'),
+      visit(4, 'checks', 'returned'),
+      visit(5, 'commit', 'returned'),
+    ];
+    expect(returnedVisits(stats, 'commit', 0)).toBe(3);
+    expect(returnedVisits(stats, 'commit', 3)).toBe(1);
   });
 });

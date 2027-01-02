@@ -53,7 +53,7 @@ A missing or wrong block gets up to two follow-ups in the same chat, each listin
 A defect found by the checks, a reviewer, the commit step or CI sends the run **back to implement** with the reason.
 A run is never left waiting for a fix that no step will make ([Returns and loops](../architecture/returns-and-loops.md)).
 
-- `MAX_RETURNS` bounds how many times checks, reviewers and commit send a run back; `MAX_PIPELINE_RETURNS` bounds red pipelines, on its own count.
+- `MAX_RETURNS` bounds how many times checks, reviewers, pipeline and commit send a run back, and how many times one step runs again in a row in one drive; `MAX_PIPELINE_RETURNS` bounds red pipelines, on its own count.
   Past a limit the run stops in a wait for its planner, which decides.
 - `MAX_RUN_USD` is a run's one budget. `STEP_USD_MAX`, `STEP_TOKEN_MAX`, `IDLE_TIMEOUT_MS` and the step timeouts bound one step; `LOOP_REPEAT` bounds a command that keeps failing. `MAX_LAUNCHES` bounds the launches of one agent visit.
   A limit is a wait that says which limit it hit and what clears it ([Limits, cost and estimates](../architecture/limits-cost-and-estimates.md)).

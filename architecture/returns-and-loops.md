@@ -8,6 +8,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A checks return stores the tree it judged, whatever failed in it: a command, `looks` or the render of the pages.
   A stop at the loop limit carries the notes of the last return as its log when the step left no other text.
 - The return limits are `MAX_RETURNS` and `MAX_PIPELINE_RETURNS`.
+- `MAX_RETURNS` counts the visits of checks, code-review and pipeline, and the visits of commit that sent work back to implement.
+- `MAX_RETURNS` also counts the turns of one drive that open the same step with no other step between them.
+- A failed visit that runs again is counted by `MAX_LAUNCHES` alone, and a rebase or another step opens a new count.
+- A run is never stopped by how many steps it took, and every such stop is a `LOOP_LIMIT` wait that names its step.
   A loop that goes on past them, or the same input twice, stops in a wait its planner holds, with the history of the returns.
   A part of an epic that waits for an unmerged sibling it named in its needs is not the same input asked again: the start gate holds every start of it but a person's until its epic reruns it once the sibling has merged ([epics](epics.md)).
 - After a return is answered, the next round reviews again: by a fix, or by implement's account explaining why no change is needed.

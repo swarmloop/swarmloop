@@ -53,7 +53,7 @@ A return is work sent back to implement, with the reason. swarmloop counts each 
   One return can name several sources, so the bars can add up to more than the returns.
 - On the **Statistics** page, **Sent back** lists the returns of the period by who sent them (**Who**) or by check and CI job (**Checks** and **CI**), and a return can name several sources.
 - The tasks and epics cards of the **Statistics** page show **Came back** and **Returns, median**.
-- The limits on returns are [MAX_RETURNS](configuration.md) for the checks and the reviewers and [MAX_PIPELINE_RETURNS](configuration.md) for CI.
+- The limits on returns are [MAX_RETURNS](configuration.md) for the checks, the reviewers, the commit step and a step that runs again in a row, and [MAX_PIPELINE_RETURNS](configuration.md) for CI.
   A loop that passes them stops in a wait for the planner, not in a failure.
   See [Returns and loops](../architecture/returns-and-loops.md).
 

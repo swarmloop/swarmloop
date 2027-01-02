@@ -17,7 +17,7 @@ export const JUMPS: Partial<Record<StepName, readonly StepName[]>> = {
   'code-review': ['implement'],
   'merge-request': ['done', 'code-review'],
   pipeline: ['code-review'],
-  plan: ['branch'],
+  plan: ['branch', 'plan'],
   'plan-improve': ['plan', 'plan-improve'],
 };
 
