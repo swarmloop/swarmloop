@@ -13,6 +13,7 @@ import type { RunEntity } from '../../history/entities';
 import { readPlanChat, type PlanChatLog, type PlanChatWait } from '../../contract/backlog/plan-chat';
 import { pendingMessages, pendingQuestionsOf, type PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { RunSettings } from '../../history/accounts/run-settings';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { earliestOf, type RuntimeCooldownRepository } from '../../history/waits/runtime-cooldown.repository';
@@ -76,6 +77,8 @@ export class ReconcilerResumes {
     private readonly replying: (key: string) => boolean,
     /** Settles a run that is `running` as if its process had just died. */
     private readonly reconcile: (run: RunEntity) => Promise<void>,
+    /** The agents the people behind the runs have saved now, which the cooldown keys of a waiting run follow. */
+    private readonly runSettings: RunSettings,
     private readonly connections?: ConnectionsService,
     private readonly credentials?: PersonalCredentials,
     private readonly planChat?: PlanChatStore,
@@ -148,6 +151,7 @@ export class ReconcilerResumes {
       logger: this.logger,
       config: this.config,
       runs: this.runs,
+      runSettings: this.runSettings,
       documents: this.documents,
       visits: this.visits,
       cooldowns: this.cooldowns,

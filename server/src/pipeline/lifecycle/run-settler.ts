@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
-import { agentFor } from '../../config/agents/agents';
 import { resolveRepoRoot } from '../../config/env/repo-root';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import type { InterruptionNote } from '../../contract/states/interruption';
@@ -248,12 +247,11 @@ export class RunSettler {
    */
   private async interrupted(run: RunEntity, decide: () => Promise<RelaunchDecision>): Promise<RelaunchDecision> {
     const now = this.clock.iso();
-    const agent = agentFor(this.config.env, run, run.currentStep);
-    const model = agent?.model ?? null;
     if (run.activeAttempt !== null) {
       await this.launcher.closeLeftOpen({ attemptId: run.activeAttempt });
     }
     const charge = await this.stream.read(run);
+    const { ran } = charge;
     const decision = await decide();
     writeRunState(
       run,
@@ -262,8 +260,8 @@ export class RunSettler {
     const note = this.noteOf(decision, now);
     const visit: VisitDraft = {
       step: run.currentStep,
-      runtime: agent?.runtime ?? null,
-      model,
+      runtime: ran?.runtime ?? null,
+      model: ran?.model ?? null,
       mode: null,
       startedAt: run.stepStartedAt ?? run.updatedAt,
       finishedAt: now,

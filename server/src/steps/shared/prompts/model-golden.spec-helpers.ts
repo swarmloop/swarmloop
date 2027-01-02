@@ -14,6 +14,7 @@ import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { StepEventLog } from '../../../history/documents/step-event.log';
 import { FlowRepository } from '../../../history/documents/flow.repository';
+import { RunSettings } from '../../../history/accounts/run-settings';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import { PipelineModule } from '../../../pipeline/pipeline.module';
@@ -59,6 +60,7 @@ export async function goldenApp(prefix: string, options: GoldenOptions = {}) {
     clock: app.get(Clock),
     config: app.get(AppConfig),
     stepEvents: app.get(StepEventLog),
+    runSettings: app.get(RunSettings),
     sandbox: app.get(SandboxService),
     door: app.get(AgentDoor),
     trace: (key: string, step: string) => traceRun(app.get(DataSource), key, { [step]: documents.kinds }),

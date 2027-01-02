@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import { RunSettings } from '../../history/accounts/run-settings';
 import { RunStop } from '../../agent/run/stop';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepKernel } from '../step-kernel';
@@ -58,6 +59,7 @@ describe('commit step golden traces', () => {
       app.get(Clock),
       app.get(AppConfig),
       app.get(StepEventLog),
+      app.get(RunSettings),
     );
     const step = new CommitStep(
       kernel,

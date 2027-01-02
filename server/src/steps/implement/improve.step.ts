@@ -127,7 +127,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     ];
     const branch = await this.runNames.branchOf(ctx.opened.run, names);
     const heads = await stepHeads(mounts, branch);
-    const { runtime } = this.profile(this.config.env, ctx.opened.run);
+    const { runtime } = this.profile(this.config.env, ctx.current);
     const continued = await resumableChat(this.door.agentSteps, root(this.config), key, 'implement-improve', runtime);
     const subtask = isSubtask(ctx.opened.run);
     const ask = implementImproveAsk(returned, subtask);
@@ -209,7 +209,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       // A visit that carries the planner's answers to its own question decides the rest itself: a new choice is an assumption.
       mayAsk:
         answers.length === 0 &&
-        (await mayAsk(ctx.opened.run, this.planChat, {
+        (await mayAsk(ctx.current, this.planChat, {
           root: root(this.config),
           env: this.config.env,
           steps: this.door.agentSteps,

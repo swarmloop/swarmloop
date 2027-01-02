@@ -1,4 +1,5 @@
 import type { AgentHelper } from '../../../integrations/agent-runtime/agent-runtime';
+import { UserSettingRepository } from '../../../history/accounts/user-setting.repository';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
 import type { BacklogTurnResult } from '../../../agent-result/definitions/backlog-turn';
@@ -68,6 +69,7 @@ export class ScriptedTurnAgent {
     spentUsd: number;
     runtime: string;
     prompt: string;
+    instructions?: string;
     mounts: { readonly?: boolean }[];
     helper?: AgentHelper;
     chatKey?: string;
@@ -90,6 +92,7 @@ export class ScriptedTurnAgent {
     runtime: string;
     step: string;
     prompt: string;
+    instructions?: string;
     mounts: { readonly?: boolean }[];
     helper?: AgentHelper;
     sessionFile?: SessionSlot;
@@ -104,6 +107,7 @@ export class ScriptedTurnAgent {
       spentUsd: input.spentUsd,
       runtime: input.runtime,
       prompt: input.prompt,
+      instructions: input.instructions,
       mounts: input.mounts,
       helper: input.helper,
       chatKey: input.chatKey,
@@ -297,7 +301,7 @@ export async function plannerTurnsHarness(
   const runner = new BacklogTurnRunner(
     h.backlogs,
     chat,
-    { read: async () => null } as never,
+    db.app.get(UserSettingRepository),
     workspace as never,
     prompt as never,
     door,

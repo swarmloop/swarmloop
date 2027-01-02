@@ -5,6 +5,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { StepEvent } from '../../contract/steps/step-events';
 import { RunRepository } from '../../history/runs/run.repository';
+import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { save } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
@@ -74,7 +75,7 @@ describe('run events api', () => {
     }
   });
 
-  it('shows a step the model its run resolves: the stored choice first, the env default without one', async () => {
+  it('shows a step the model its starter has saved now, not an older copy on the run, and the env default without one', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-events-'));
     const app = await seededBoot(root);
     try {
@@ -84,11 +85,28 @@ describe('run events api', () => {
       const envModel = (await queries.step('proj-9', 'implement')).descriptor.agent?.model;
       expect(envModel).toBeTruthy();
       await runs.change('proj-9', (run) => {
-        run.agents = { main: { implement: [{ runtime: 'claude', model: 'stored-model' }] } };
+        run.startedBy = 'ann';
+        run.agents = { main: { implement: [{ runtime: 'claude', model: 'old-model' }] } };
+      });
+      await app.get(UserSettingRepository).save('ann', {
+        agents: {
+          main: {
+            implement: [{ runtime: 'claude', model: 'stored-model' }],
+            review: [{ runtime: 'claude', model: 'saved-review' }],
+          },
+        },
       });
       const stored = await queries.step('proj-9', 'implement');
       expect(stored.descriptor.agent?.model).toBe('stored-model');
       expect(stored.descriptor.agent).toMatchObject({ role: 'implement', tier: 'main' });
+      // The reviewers a step shows are the ones its next round runs on.
+      const review = await queries.step('proj-9', 'code-review');
+      expect(review.descriptor.reviewers?.map((reviewer) => reviewer.model)).toEqual(
+        review.descriptor.reviewers?.map(() => 'saved-review'),
+      );
+      expect((await runs.findRun('proj-9'))?.agents).toEqual({
+        main: { implement: [{ runtime: 'claude', model: 'old-model' }] },
+      });
     } finally {
       await app.close();
       await rm(root, { recursive: true, force: true });

@@ -1,4 +1,6 @@
+import type { SettingsBody } from '../../../contract/api';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { runSettingsOf } from '../../../testing/run-settings.spec-helpers';
 import type { RepositoryDocs } from '../subtasks/repository-docs';
 import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import { tmpdir } from 'os';
@@ -56,6 +58,8 @@ function setup(
     /** The repositories the backlog marks read only. */
     readOnly?: string[];
     env?: Record<string, string>;
+    /** The language its starter saved in Settings. */
+    language?: NonNullable<SettingsBody['language']>;
   } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'swarmloop-plan-conversation-'));
@@ -69,6 +73,7 @@ function setup(
   );
   const run = {
     key: 'run-1',
+    startedBy: 'ann',
     targetPath: options.noTarget ? null : dir,
     epicAt: options.epic ? '2026-01-01T00:00:00.000Z' : null,
     agentCalls: 0,
@@ -123,6 +128,7 @@ function setup(
     { of: async () => new Map(), ofRun: async () => new Map() } as unknown as RepositoryDocs,
     new RepositoryAccess({ readOnlyOfRun: async () => options.readOnly ?? [] } as unknown as BacklogRepository),
     { findById: async () => null } as unknown as RunRepository,
+    runSettingsOf(options.language ? { ann: { language: options.language } } : {}),
   );
   const relaunch = jest.fn();
   const ctx = {
@@ -155,6 +161,15 @@ describe('PlanConversation.visit', () => {
     expect(request.instructionsFor('claude')).toContain('# Plan');
     expect(request.prompt).not.toContain('# Plan');
     expect(finished).toMatchObject([{ step: 'plan', mode: 'plan', status: 'done', exitCode: 0 }]);
+  });
+
+  it('launches the visit in the language its starter saved', async () => {
+    const { conversation, launch, run } = setup({ language: 'uk' });
+    const opened = { run, startedAt: '2026-11-17T10:00:00.000Z' } as never;
+
+    await conversation.visit(opened, (received) => `asked after ${received}`, subtaskAnswer);
+
+    expect(launch.mock.calls[0][0].language).toBe('uk');
   });
 
   it('launches a read-only repository of the backlog as a scratch copy', async () => {

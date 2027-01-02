@@ -36,6 +36,7 @@ async function plan(agent: jest.Mock, questions: string, split = false, readOnly
       golden.clock,
       golden.config,
       golden.stepEvents,
+      golden.runSettings,
     ),
     golden.sandbox,
     golden.door,

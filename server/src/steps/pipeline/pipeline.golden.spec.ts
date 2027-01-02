@@ -1,5 +1,6 @@
 import { EnvironmentService } from '../../environment/environment.service';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { RunSettings } from '../../history/accounts/run-settings';
 import 'reflect-metadata';
 import { StepKernel } from '../step-kernel';
 import { mkdtemp, rm } from 'fs/promises';
@@ -59,6 +60,7 @@ describe('pipeline step golden traces', () => {
         new FakeClock(),
         app.get(AppConfig),
         app.get(StepEventLog),
+        app.get(RunSettings),
       ),
       app.get(EventRepository),
       app.get(CodeHostRegistry),

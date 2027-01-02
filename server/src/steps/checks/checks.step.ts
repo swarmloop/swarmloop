@@ -105,12 +105,13 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     // The design-task test is answered once, by the checks, at the trees they capture: the same answer decides the state looks
     // that keep their browser checks' state files, and the looks the screens check holds.
     let held: ApprovedLook[] = [];
+    const { run: current } = await this.runSettings.of(opened.run);
     const place = {
       run: opened.run,
       key,
       step: this.name,
       mounts: everyMount,
-      runtime: agentFor(this.config.env, opened.run, 'implement').runtime,
+      runtime: agentFor(this.config.env, current, 'implement').runtime,
       samples,
       peaks,
       attempt: await this.visits.nextAttempt(opened.run.id, this.name),

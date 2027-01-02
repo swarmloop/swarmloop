@@ -29,6 +29,7 @@ import { InputReader } from './contract/input-reader';
 import type { AgentProfile, Issue, StepCapabilities, StepDescriptor, StepFailure } from './contract/step-contract';
 import type { Step } from './step';
 import type { StepSnapshot } from './step';
+import type { RunSettings } from '../history/accounts/run-settings';
 import type { StepKernel } from './step-kernel';
 import { gateCounts } from './shared/visits/gate';
 
@@ -108,6 +109,10 @@ export abstract class StepCore implements Step {
 
   protected get clock(): Clock {
     return this.kernel.clock;
+  }
+
+  protected get runSettings(): RunSettings {
+    return this.kernel.runSettings;
   }
 
   protected get config(): AppConfig {
@@ -219,7 +224,7 @@ export abstract class StepCore implements Step {
         outcome: 'failed',
         exitCode: 1,
         line: `${opened.startedAt} ${this.failureText(failure)}`,
-        visit: this.failureVisit(opened),
+        visit: await this.failureVisit(opened),
       });
     }
   }
@@ -239,7 +244,7 @@ export abstract class StepCore implements Step {
   }
 
   /** Merged into the visit of a failed run. A step overrides it to keep the failed visit it has always recorded. */
-  protected failureVisit(_opened: OpenedStep): Partial<VisitDraft> {
+  protected failureVisit(_opened: OpenedStep): Partial<VisitDraft> | Promise<Partial<VisitDraft>> {
     return {};
   }
 

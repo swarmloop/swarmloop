@@ -107,7 +107,8 @@ export async function writeReport(
     skillMessage('code-review/report', requirements, names, sections, mounts),
     resultPromptFor(reviewReport, null),
   ].join('\n\n');
-  const asked = agentFor(env, opened.run, 'code-review-report');
+  const view = await deps.runSettings.of(opened.run);
+  const asked = agentFor(env, view.run, 'code-review-report');
   const prompt = continued
     ? appendImpact(reportFollowUp(brief, implementation, list ? requirementsSection(list) : null), impact)
     : full;
@@ -130,7 +131,8 @@ export async function writeReport(
       },
       {
         root: deps.root,
-        run: opened.run,
+        run: view.run,
+        language: view.language,
         key,
         step: 'code-review-report',
         mode: 'ask',

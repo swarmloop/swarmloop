@@ -424,6 +424,7 @@ describe('agent step without requirements', () => {
             golden.clock,
             golden.config,
             golden.stepEvents,
+            golden.runSettings,
           ),
           golden.sandbox,
           golden.door,
@@ -462,6 +463,7 @@ describe('agent step failure', () => {
           golden.clock,
           golden.config,
           golden.stepEvents,
+          golden.runSettings,
         ),
         golden.sandbox,
         golden.door,
@@ -508,6 +510,7 @@ describe('agent step and its readers', () => {
           golden.clock,
           golden.config,
           golden.stepEvents,
+          golden.runSettings,
         ),
         golden.sandbox,
         golden.door,
@@ -548,6 +551,7 @@ describe('agent step during a passing outage', () => {
         golden.clock,
         golden.config,
         golden.stepEvents,
+        golden.runSettings,
       );
       const retryAt = new Date(golden.clock.now() + golden.config.env.RECONCILE_MS).toISOString();
       await new ResearchStep(kernel, golden.sandbox, golden.door, noReadOnly).execute('PROJ-32');
@@ -646,6 +650,7 @@ describe('agent step whose start the door refused', () => {
         golden.clock,
         golden.config,
         golden.stepEvents,
+        golden.runSettings,
       );
       const door = {
         agentSteps: memoryAgentSteps(),

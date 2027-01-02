@@ -48,6 +48,7 @@ function resumesOf(
     () => () => false,
     () => false,
     async () => undefined,
+    {} as never,
     undefined,
     undefined,
     planChat as never,

@@ -47,7 +47,7 @@ export async function launchFirst(
   // A visit that carries the planner's answers to its own question decides the rest itself: a new choice is an assumption.
   const mayQuestion =
     answers.length === 0 &&
-    (await mayAsk(ctx.opened.run, deps.planChat, {
+    (await mayAsk(ctx.current, deps.planChat, {
       root: root(deps.config),
       env: deps.config.env,
       steps: deps.agentSteps,

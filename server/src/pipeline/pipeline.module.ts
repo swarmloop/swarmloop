@@ -50,7 +50,6 @@ import { ResearchStep } from '../steps/research/research.step';
 import { AgentDoor } from '../steps/shared/agent-start/agent-door';
 import { AgentCallRecorder } from '../steps/shared/agent-start/agent-call-recorder';
 import { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
-import { LaunchLanguage } from '../steps/shared/prompts/launch-language';
 import { CallContexts } from '../steps/shared/agent-start/call-context';
 import { FlakyRecorder } from '../steps/shared/reports/flaky-recorder';
 import { SpendLimit } from '../steps/shared/limits/spend-limit';
@@ -196,7 +195,6 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     CallContexts,
     FlakyRecorder,
     AgentLauncher,
-    LaunchLanguage,
     AgentDoor,
     SpendLimit,
     TurnInput,
@@ -325,7 +323,6 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     HistoryModule,
     EnvironmentService,
     AgentLauncher,
-    LaunchLanguage,
     AgentDoor,
     SpendLimit,
     RunReport,

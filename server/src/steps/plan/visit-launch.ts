@@ -61,7 +61,7 @@ function promptsOf(
     drawing,
     instructionsFor,
   } = visit;
-  const agents = plannerAgentsSection(deps.env, ctx.opened.run, limits.maySplit);
+  const agents = plannerAgentsSection(deps.env, ctx.current, limits.maySplit);
   const render = { split: limits.maySplit, screens: Boolean(environment) };
   const fullFor = (chatReceived: string | null, resumed = false): string =>
     [
@@ -84,7 +84,7 @@ function promptsOf(
           mechanismsText,
         ),
         deps.env,
-        ctx.opened.run,
+        ctx.current,
         limits.maySplit,
       )
     : fullFor(session.received, Boolean(session.chat?.chatId));

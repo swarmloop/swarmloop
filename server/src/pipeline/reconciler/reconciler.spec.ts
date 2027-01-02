@@ -543,6 +543,41 @@ describe('reconciler waits and automatic tries', () => {
       ).toEqual([other]);
     });
 
+    it("records the runtime and model the attempt's own launch ran on, not a helper's or a refused start's", async () => {
+      const world = await boot();
+      const begun = await world.app.get(RunRepository).begin(KEY, 'implement');
+      const calls = world.app.get(AgentCallRepository);
+      const attemptId = begun.activeAttempt!;
+      const row = (fields: Partial<Parameters<AgentCallRepository['open']>[0]>) =>
+        calls.open({
+          kind: 'call',
+          startedAt: '2026-11-26T10:00:00.000Z',
+          runKey: KEY,
+          step: 'implement',
+          attemptId,
+          resumed: false,
+          requestText: 'ask',
+          runtime: 'codex',
+          model: 'ran-model',
+          ...fields,
+        });
+      await row({});
+      await row({ kind: 'helper', runtime: 'claude', model: 'helper-model' });
+      const refused = await row({ runtime: 'claude', model: 'refused-model' });
+      await calls.finish(refused, {
+        endKind: 'refused',
+        finishedAt: '2026-11-26T10:00:01.000Z',
+        durationMs: 0,
+        responseText: '',
+      });
+
+      await world.app.get(Reconciler).reconcile(begun);
+
+      const run = (await world.app.get(RunRepository).findRun(KEY))!;
+      const [visit] = await world.app.get(VisitRepository).listStats(run.id);
+      expect(visit).toMatchObject({ runtime: 'codex', model: 'ran-model' });
+    });
+
     it('stays failed at MAX_LAUNCHES', async () => {
       const world = await boot();
       world.app.get(AppConfig).env.MAX_LAUNCHES = 1;

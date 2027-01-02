@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { mkdtemp } from 'fs/promises';
+import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../config/env/env';
@@ -8,18 +8,37 @@ import { agentFor } from '../../config/agents/agents';
 import type { SettingsBody } from '../../contract/api';
 import { RunRepository } from '../../history/runs/run.repository';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
+import { RunSettings } from '../../history/accounts/run-settings';
 import type { CommandService, SubmitOptions } from '../../pipeline/commands/command.service';
-import { LaunchLanguage } from '../../steps/shared/prompts/launch-language';
 import { agentLanguageRule } from '../../steps/shared/prompts/skill-prompt';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { RunCommandsService } from '../run-commands/run-commands.service';
 import { RunQueriesService } from '../run-queries/run-queries.service';
 import { RunsController } from '../runs.controller';
+import type { AgentRunInput } from '../../agent/run/runner';
+import { CodeReviewStep } from '../../steps/code-review/code-review.step';
+import {
+  answerFor,
+  boot as bootReview,
+  result,
+  seed as seedReview,
+  writeEnv,
+} from '../../steps/code-review/code-review.step.spec-helpers';
+import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
 
 const MINE: SettingsBody = {
   agents: {
     main: { plan: [{ runtime: 'claude', model: 'mine-plan' }] },
     subtask: { implement: [{ runtime: 'codex', model: 'mine-sub' }] },
+  },
+};
+const THEIRS_SUB: SettingsBody = {
+  agents: {
+    main: {
+      plan: [{ runtime: 'codex', model: 'theirs-plan' }],
+      review: [{ runtime: 'codex', model: 'theirs-review' }],
+    },
+    subtask: { implement: [{ runtime: 'claude', model: 'theirs-sub' }] },
   },
 };
 const THEIRS: SettingsBody = { agents: { main: { plan: [{ runtime: 'codex', model: 'theirs-plan' }] } } };
@@ -72,19 +91,41 @@ describe('a run uses the starter settings', () => {
     }
   });
 
-  it('leaves the run agents when the settings change mid-run', async () => {
+  it('takes the changed settings at the next launch and leaves the copy on the run', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-user-settings-launch-'));
+    await writeEnv(root);
+    gitWorktree(join(root, 'worktrees', 'proj-2', 'billing-api'));
+    const agent = jest.fn(async (input: AgentRunInput) => result(answerFor(input.step), input.step));
+    const app = await bootReview(root, agent);
+    try {
+      const runs = app.get(RunRepository);
+      const settings = app.get(UserSettingRepository);
+      await seedReview(app, 'proj-2');
+      const seeded = await runs.findRun('proj-2');
+      if (!seeded) throw new Error('no run proj-2');
+      seeded.startedBy = 'alice';
+      seeded.agents = MINE.agents ?? null;
+      await storeRun(runs, seeded);
+      await settings.save('alice', THEIRS_SUB);
+      await app.get(CodeReviewStep).execute('proj-2');
+      const launched = agent.mock.calls.map((call) => call[0]);
+      expect(launched.length).toBeGreaterThan(0);
+      expect(launched.map((input) => input.model)).toEqual(launched.map(() => 'theirs-review'));
+      expect((await runs.findRun('proj-2'))?.agents).toEqual(MINE.agents);
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('uses the server lists for a launch when the person has no saved choice', async () => {
     const { app, runs, settings, start, env } = await world();
     try {
       await settings.save('alice', MINE);
-      await start('proj-2', 'alice');
-      await settings.save('alice', THEIRS);
-      const run = await runs.findRun('proj-2');
-      expect(agentFor(env, run, 'plan')).toEqual({
-        runtime: 'claude',
-        model: 'mine-plan',
-        effort: 'high',
-        helpers: [{ runtime: 'claude', model: 'claude-haiku-5-5', effort: 'medium' }],
-      });
+      await start('proj-11', 'alice');
+      await settings.save('alice', {});
+      const { run } = await app.get(RunSettings).of((await runs.findRun('proj-11')) as never);
+      expect(agentFor(env, run, 'plan')).toEqual(agentFor(env, null, 'plan'));
     } finally {
       await app.close();
     }
@@ -141,10 +182,13 @@ describe('a run uses the starter settings', () => {
     }
   });
 
-  it('writes in the language of the starter at each launch, for a run, its subtask and a planner turn', async () => {
+  it('reads the language of the starter at each launch, for a run and its subtask', async () => {
     const { app, runs, settings, start } = await world();
     try {
-      const language = new LaunchLanguage(settings, runs);
+      const language = {
+        ruleFor: async ({ run }: { run: Parameters<RunSettings['of']>[0] }) =>
+          agentLanguageRule((await app.get(RunSettings).of(run)).saved?.language),
+      };
       await settings.save('alice', { language: 'uk' });
       await start('proj-8', 'alice');
       await start('proj-9', 'carol');
@@ -161,8 +205,6 @@ describe('a run uses the starter settings', () => {
       expect(await language.ruleFor({ run: child })).toBe(agentLanguageRule('uk'));
       expect(await language.ruleFor({ run: await owner('proj-9') })).toBe(english);
       expect(await language.ruleFor({ run: await owner('proj-10') })).toBe(english);
-      const turn = { id: 1, agentCalls: 0, spentUsd: 0, activeAttempt: null };
-      expect(await language.ruleFor({ login: 'alice', run: turn })).toBe(agentLanguageRule('uk'));
 
       await settings.save('alice', { language: 'de' });
       expect(await language.ruleFor({ run: await owner('proj-8') })).toBe(agentLanguageRule('de'));

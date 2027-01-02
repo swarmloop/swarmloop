@@ -1,4 +1,5 @@
 import { seedSession } from '../../testing/memory-agent-steps';
+import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -664,7 +665,7 @@ describe('plan-improve step with the checked pages', () => {
 });
 
 describe('plan-improve step agents', () => {
-  /** Runs the step once on a run with the stored agents and returns the launch it made. */
+  /** Runs the step once on a run whose starter saved the agents and returns the launch it made. */
   async function launched(key: string, options: { split: boolean; subtask?: boolean; chat?: boolean }) {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-improve-agents-'));
     await writeEnv(root, { SPLIT: options.split ? 'auto' : 'off' });
@@ -682,9 +683,13 @@ describe('plan-improve step agents', () => {
       const runs = app.get(RunRepository);
       const run = (await runs.findRun(key))!;
       const parent = options.subtask ? await runs.openWaiting(`${key}-parent`, '/target') : null;
+      // The starter's saved lists are what the launch uses; the run keeps an older copy, which it ignores.
+      await app.get(UserSettingRepository).save('ann', { agents: AGENTS });
+      if (parent) await storeRun(runs, { ...parent, startedBy: 'ann' });
       await storeRun(runs, {
         ...run,
-        agents: AGENTS,
+        startedBy: 'ann',
+        agents: { main: { plan: [{ runtime: 'cursor', model: 'old-plan' }] } },
         ...(parent ? { parentRunId: parent.id, taskId: 't1' } : {}),
       });
       await app.get(PipelineService).step('plan-improve', key);

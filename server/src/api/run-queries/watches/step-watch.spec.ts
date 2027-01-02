@@ -143,6 +143,12 @@ function setup(over: { step?: string; running?: boolean } = {}) {
       },
       clock: { now: () => Date.parse('2026-01-01T00:01:00.000Z') } as Clock,
       pipeline: { claimed: () => false },
+      calls: {
+        rowsOfAttempt: async () => {
+          asked.push('attempt rows');
+          return [];
+        },
+      },
       visits: {
         lastStat: async () => {
           asked.push('last visit row');
@@ -292,7 +298,7 @@ describe('the step watch', () => {
       asked.length = 0;
       db.open = 'npm test';
       await watches.refresh('step', undefined, [event('implement', 9)]);
-      expect(asked).toEqual(['last visit row', 'running visit']);
+      expect(asked).toEqual(['last visit row', 'attempt rows', 'running visit']);
       expect(changedKeys(sent[1].part)).toEqual(['eventsCursor', 'visits']);
       expect((sent[1].part as { changed: { eventsCursor: number } }).changed.eventsCursor).toBe(9);
       expect(visitsOf(sent[1].part).at(-1)).toMatchObject({ id: -1, now: 'npm test' });
@@ -304,7 +310,7 @@ describe('the step watch', () => {
       asked.length = 0;
       db.cursor = 8;
       await watches.onBatch([{ kind: 'run', key: QUERY.key, columns: ['title'] }], []);
-      expect(asked).toEqual(['run', 'statuses', 'meta', 'last visit row', 'running visit']);
+      expect(asked).toEqual(['run', 'statuses', 'meta', 'last visit row', 'attempt rows', 'running visit']);
       expect(changedKeys(sent[1].part)).toEqual(['eventsCursor']);
     });
 

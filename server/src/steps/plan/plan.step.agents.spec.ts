@@ -4,6 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { AgentRunInput } from '../../agent/run/runner';
 import type { StoredAgents } from '../../contract/api';
+import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -31,6 +32,7 @@ const PART_OWN_LINE =
   'The agents that plan, build and review this work: plan cursor part-plan, implement cursor part-build, review cursor part-review.';
 
 describe('plan step agents', () => {
+  // The lists are the starter's saved ones; every run here also carries an older copy that no launch reads.
   it('names only its own tier for a run that may not split, and plans on the first stored plan agent', async () => {
     const { input } = await runSplit('PROJ-70', planBlock(['x']), { split: false, agents: AGENTS });
     expect(input.prompt).toContain(`\nAgents:\n${MAIN_LINE}\n`);
@@ -64,7 +66,12 @@ describe('plan step agents', () => {
       await writeChat(app, root, 'PROJ-73');
       await seed(app, 'PROJ-73', '');
       const runs = app.get(RunRepository);
-      await storeRun(runs, { ...(await runs.findRun('PROJ-73'))!, agents: AGENTS });
+      await app.get(UserSettingRepository).save('ann', { agents: AGENTS });
+      await storeRun(runs, {
+        ...(await runs.findRun('PROJ-73'))!,
+        startedBy: 'ann',
+        agents: { main: { plan: [{ runtime: 'cursor', model: 'old-plan' }] } },
+      });
       await app.get(PipelineService).step('plan', 'PROJ-73');
       const run = await runs.findRun('PROJ-73');
       await app.get(DocumentRepository).putDocument(run!, 'answers', 'question: which column type?\nanswer: text\n');

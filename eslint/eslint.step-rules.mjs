@@ -47,7 +47,8 @@ export const stepRuleBlocks = [
     files: [
       'server/src/steps/contract/**/*.ts', // the input reader is where a declared input is read
       'server/src/steps/step-core.ts', // the step core stores documents outside the visit and records the handoff
-      'server/src/steps/agent-step.ts', // reads the instructions a person gave the step
+      'server/src/steps/agent-step.ts', // reads the parent's documents
+      'server/src/steps/step-launch.ts', // reads the instructions a person gave the step, for each launch
       'server/src/steps/step.ts', // checks the stored plan and the required kind before a step starts
       'server/src/steps/run-rebase.ts', // a rebase of a stopped run has no visit to write through
       'server/src/steps/shared/planning/current-plan.ts', // reads the newest plan result of the run

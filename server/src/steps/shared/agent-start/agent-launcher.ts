@@ -29,7 +29,6 @@ import { ResultInvalid } from '../questions/answer-errors';
 import { assertNotStopped } from '../../../agent/run/step-stopped';
 import { agentLanguageRule } from '../prompts/skill-prompt';
 import { helperInput } from './agent-environment';
-import { LaunchLanguage } from '../prompts/launch-language';
 import type { EpicFiles } from '../prompts/attachments-section';
 import { launchInstructions, launchPrompts } from '../prompts/launch-text';
 import { plannerCall } from './call-context';
@@ -83,7 +82,6 @@ export class AgentLauncher {
     @Optional() private readonly calls?: AgentCallRecorder,
     @Optional() private readonly startWaits?: StartWaits,
     @Optional() private readonly runs?: RunRepository,
-    @Optional() private readonly launchLanguage?: LaunchLanguage,
     @Optional() private readonly keptNeeds?: KeptNeedsRepository,
     @Optional() private readonly statuses?: StepStatuses,
   ) {}
@@ -243,7 +241,7 @@ export class AgentLauncher {
     let result: AgentRunResult;
     try {
       const epics = await this.epicFiles(request);
-      const language = (await this.launchLanguage?.ruleFor(request)) ?? agentLanguageRule();
+      const language = agentLanguageRule(request.language ?? undefined);
       const need = await this.agentNeed(request);
       const input = this.agentInput(request, {
         sessionFile,

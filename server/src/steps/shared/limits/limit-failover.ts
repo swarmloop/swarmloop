@@ -59,6 +59,8 @@ function limitText(runtime: RuntimeName, resetsAt: string | undefined): string {
 interface WaitingOnRuntimes {
   run: Pick<LaunchOwner, 'startedBy' | 'parentRunId'> & { key: string };
   runtimes: readonly RuntimeName[];
+  /** The login the run's credentials are the person's: given, the run's starter is not looked up. */
+  person?: string | null;
 }
 
 /**
@@ -70,9 +72,17 @@ export async function cooldownKeysOf(
   runs: RunRepository,
   credentials: PersonalCredentials,
 ): Promise<Map<string, CooldownKey[]>> {
-  const starters = await startersOf(
-    runs,
-    waiting.map(({ run }) => ({ startedBy: run.startedBy ?? null, parentRunId: run.parentRunId ?? null })),
+  const unknown = waiting.filter((entry) => entry.person === undefined);
+  const found = new Map(
+    (
+      await startersOf(
+        runs,
+        unknown.map(({ run }) => ({ startedBy: run.startedBy ?? null, parentRunId: run.parentRunId ?? null })),
+      )
+    ).map((login, index) => [unknown[index].run.key, login]),
+  );
+  const starters = waiting.map((entry) =>
+    entry.person === undefined ? (found.get(entry.run.key) ?? null) : entry.person,
   );
   const logins = [...new Set(starters.filter((login): login is string => login !== null))];
   const runtimes = [...new Set(waiting.flatMap((entry) => entry.runtimes))];

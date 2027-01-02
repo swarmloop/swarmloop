@@ -103,8 +103,8 @@ export const OWN_BUDGETS: readonly {
     kind: 'request',
     name: 'GET /runs/:key/steps/:step',
     reason:
-      'A step page reads the newest status row of its step once, by the run index (latestRows), which decides its live visit (visitLive). No query it sent before reads that row: the visit rows and documents hold finished visits only. Measured at 9 on a review round of three reviewers with long waits and on the checks step of a run with twelve long waits.',
-    limit: () => 9,
+      "A step page reads the newest status row of its step once, by the run index (latestRows), which decides its live visit (visitLive). No query it sent before reads that row: the visit rows and documents hold finished visits only. Measured at 9 before this change, on a review round of three reviewers with long waits and on the checks step of a run with twelve long waits, and at 10 now. The added queries are the starter's saved settings and, for a running visit, the attempt's call rows by attempt (the model its launch ran on); a reviewer's running visit reuses rows already loaded. It reads the starter's saved settings once, by their login (RunSettings), because the agent a step shows is the one its next launch runs on; the run row and the visit rows hold the copy written at creation, and the settings of a person are in no query the page sent before. A part adds the read of its parent's starter, by primary key.",
+    limit: () => 10,
   },
   {
     kind: 'request',

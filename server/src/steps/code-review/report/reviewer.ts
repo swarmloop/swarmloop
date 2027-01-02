@@ -9,6 +9,8 @@ import type { SampleDraft } from '../../../history/visits/visit';
 import type { LaunchResult } from '../../shared/visits/result-exchange';
 import { resumableChat } from '../../../agent/run/session';
 import type { OpenedStep } from '../../step-run';
+import type { RunEntity } from '../../../history/entities';
+import type { RunSettings, SettingsView } from '../../../history/accounts/run-settings';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { reportFailure } from '../../shared/visits/step-failure';
@@ -79,6 +81,8 @@ interface ReviewLaunch extends EffortFields {
   mayAsk: boolean;
   /** The findings the run's planner ruled out, which the continue prompts list as decided. */
   decided: { heading: string; body: string }[];
+  /** The person's settings and the run as this round's launches see them. */
+  settings: SettingsView<RunEntity>;
 }
 
 export interface Usage {
@@ -101,6 +105,8 @@ export interface ReviewDeps {
   briefing?: StarterBriefing;
   /** Writes the status of each reviewer and of the report as they are admitted and launched. */
   statuses?: StepStatuses;
+  /** What a launch to come uses for the run: read once for a round's reviewers, again for its report. */
+  runSettings: RunSettings;
 }
 
 export const REVIEWERS: Reviewer[] = [...CODE_REVIEWERS.map((name) => ({ name, kind: REVIEWS.of(name) }))];
@@ -182,6 +188,7 @@ export async function runJob(
       answering: job.exchange !== null,
       answerErrors: await storedAnswerErrors(deps, opened.run.id, step),
       check: job.check,
+      settings: job.settings,
       mayAsk: job.mayAsk,
       decided: job.decided,
     },
@@ -270,7 +277,8 @@ async function launchReview(
     { step, by, level, input, admitted: onAdmit, round },
     {
       root: deps.root,
-      run: opened.run,
+      run: job.settings.run,
+      language: job.settings.language,
       key,
       step,
       mode: 'ask',

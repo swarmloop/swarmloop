@@ -75,7 +75,10 @@ A step whose agent runs on another runtime than its stored chat opens a new chat
 
 - An agent can add how hard it works, `runtime:model:effort`, with `effort` one of `low`, `medium`, `high`, `xhigh` or `max`, the same words for every runtime.
   Without it the agent runs at its runtime's default; a level the runtime or model does not support is refused at start-up or in Settings.
-  Each person can choose agents per role in **Settings** for their own runs; the choice is read when a run starts and kept on the run.
+  Each person can choose agents per role in **Settings** for their own runs.
+  The choice is read at each launch of an agent, so a change holds from the next launch, also in a run that is already going.
+  A part of a split uses the choice of its epic's starter.
+  The run keeps a copy of the choice made when it was created, as history only.
 - Dollars come from the vendor's published price list, which the server stores and refreshes once a day.
 - **Claude**: in **Connections**, sign in with your Claude account or paste an API key.
   For a headless server set `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, to use your Claude subscription) or `ANTHROPIC_API_KEY` (from [Claude Console](https://platform.claude.com/settings/keys)).

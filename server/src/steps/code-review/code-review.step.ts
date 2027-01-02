@@ -1,5 +1,7 @@
 import { isEpic } from '../../contract/steps/subtask';
 import { agentFor } from '../../config/agents/agents';
+import type { RunEntity } from '../../history/entities';
+import type { SettingsView } from '../../history/accounts/run-settings';
 import { Injectable, Optional } from '@nestjs/common';
 import type {
   AgentProfile,
@@ -172,10 +174,11 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       assertInsideWork(ctx.options.path, workRoots(this.config));
       ctx.opened.run.targetPath = realpathSync(ctx.options.path);
     }
-    await this.sandbox.assertReady(agentFor(env, ctx.opened.run, 'code-review').runtime);
+    const view = await this.runSettings.of(ctx.opened.run);
+    await this.sandbox.assertReady(agentFor(env, view.run, 'code-review').runtime);
     const result = input.implementationResult;
     const notes = result ? renderImplementation(result.implementation) : await ctx.reread(ARTIFACTS.implementation);
-    throw new VisitLeftOpen(await this.review(notes, ctx, env));
+    throw new VisitLeftOpen(await this.review(notes, ctx, env, view));
   }
 
   /** What the reviewers of this round read besides the diff: the handoff, plan, impact, mechanisms and, for a split parent, its epic. */
@@ -205,7 +208,12 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     };
   }
 
-  private async review(notes: string | null, ctx: StepContext, env: SwarmloopEnv): Promise<PipelineResult> {
+  private async review(
+    notes: string | null,
+    ctx: StepContext,
+    env: SwarmloopEnv,
+    view: SettingsView<RunEntity>,
+  ): Promise<PipelineResult> {
     const { opened, options } = ctx;
     const { key } = opened.run;
     const deps = {
@@ -218,6 +226,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       chat: this.planChat,
       briefing: this.briefing,
       statuses: this.statuses,
+      runSettings: this.runSettings,
     };
     const prepared = await ctx.activity('Preparing', () => prepareReview(this.prepareDeps(), notes, ctx));
     const { requirements, thirdParty, mounts, repos, fresh, retry, exchanges, returned, diff, fingerprint } = prepared;
@@ -260,6 +269,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       await this.roundReads(ctx);
     const finished = await runRound(admitted, {
       opened,
+      view,
       key,
       env,
       pending,

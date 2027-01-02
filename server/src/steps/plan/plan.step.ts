@@ -198,7 +198,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       [input.requirements, answers, prior, impact, mechanismsText].join('\n'),
       mounts,
     );
-    const session = await this.sessionFor(ctx.opened.run);
+    const session = await this.sessionFor(ctx.current);
     const limits = splitLimits(ctx.opened.run, this.config.env);
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const list = await ctx.reread(ARTIFACTS.requirementList);

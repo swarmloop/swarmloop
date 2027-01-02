@@ -19,6 +19,7 @@ import { passRegister, type RegisteredPass } from '../../core/runtime/pass-regis
 import type { RunEntity, StepStatEntity } from '../../history/entities';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunSettings } from '../../history/accounts/run-settings';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { RuntimeCooldownRepository } from '../../history/waits/runtime-cooldown.repository';
@@ -76,6 +77,7 @@ export class Reconciler implements OnModuleDestroy {
     gate: StartGate,
     private readonly backlogs: BacklogRepository,
     private readonly keeper: PlaceKeeper,
+    runSettings: RunSettings,
     @Optional() connections?: ConnectionsService,
     @Optional() credentials?: PersonalCredentials,
     @Optional() planChat?: PlanChatStore,
@@ -101,6 +103,7 @@ export class Reconciler implements OnModuleDestroy {
       // Found when called, as the message turn is.
       (key) => modules?.get(PlannerTurns, { strict: false }).replying(key) ?? false,
       (run) => this.reconcile(run),
+      runSettings,
       connections,
       credentials,
       planChat,

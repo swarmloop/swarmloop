@@ -12,7 +12,8 @@ import { StartRefused } from '../../../../steps/shared/agent-start/start-refused
 import { plannerChatKey } from '../chat-key';
 import { plannerTurnsHarness } from '../planner-turns.spec-helpers';
 import { turnResult } from '../planner-scenarios.spec-helpers';
-import { readerPrompt } from '../../../../steps/shared/prompts/skill-prompt';
+import { agentLanguageRule, readerPrompt } from '../../../../steps/shared/prompts/skill-prompt';
+import { UserSettingRepository } from '../../../../history/accounts/user-setting.repository';
 
 type Harness = Awaited<ReturnType<typeof plannerTurnsHarness>>;
 
@@ -54,6 +55,22 @@ describe('BacklogTurnRunner', () => {
       expect(h.workspace.opened).toEqual(['turn-a']);
       expect(h.workspace.closed).toEqual(['turn-a']);
     }));
+
+  it('launches the turn in the language its backlog owner saved', async () => {
+    const h = await plannerTurnsHarness();
+    try {
+      h.setMain('web');
+      const backlog = await h.seedBacklog('one');
+      await h.db.app.get(UserSettingRepository).save(backlog.owner, { language: 'uk' });
+      await h.chat.addPersonMessage(backlog.id as number, 'plan it', 'm1', []);
+      await h.openTurn(backlog.id as number, 'turn-a');
+      h.agent.script = [turnResult('Here is the plan.')];
+      await h.runner.run('one', 'turn-a', 'machine');
+      expect(h.agent.launches[0].instructions).toContain(agentLanguageRule('uk'));
+    } finally {
+      await h.close();
+    }
+  });
 
   it("keeps the turn's cost and tokens as its requests arrive, and ties the row to what its events and actions name", () =>
     withTurn(async (h, id) => {

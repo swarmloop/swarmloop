@@ -27,7 +27,7 @@ describe('AttemptStream', () => {
       row({ id: 4, inputTokens: 10, cacheReadTokens: 20, cacheWriteTokens: 5, outputTokens: 3, ownUsd: 0.5 }),
       row({ id: 5, outputTokens: 2, ownUsd: 0.25 }),
     ]).read(run);
-    expect(found).toEqual({ tokensIn: 35, tokensOut: 5, usd: 0.75, callIds: [4, 5] });
+    expect(found).toEqual({ tokensIn: 35, tokensOut: 5, usd: 0.75, callIds: [4, 5], ran: null });
   });
 
   it('counts the rows of every step of the attempt, the report and its helpers included', async () => {
@@ -41,6 +41,18 @@ describe('AttemptStream', () => {
 
   it('holds nothing for a run without an attempt', async () => {
     const found = await streamOf([row({ ownUsd: 9 })]).read({ ...run, activeAttempt: null });
-    expect(found).toEqual({ tokensIn: 0, tokensOut: 0, usd: 0, callIds: [] });
+    expect(found).toEqual({ tokensIn: 0, tokensOut: 0, usd: 0, callIds: [], ran: null });
+  });
+
+  it("names the runtime and model of the launch's newest call, not a helper's or a refused start's", async () => {
+    const call = { kind: 'call', endKind: 'done', runtime: 'claude' };
+    const found = await streamOf([
+      row({ id: 1, ...call, step: 'code-review-code', model: 'first' }),
+      row({ id: 2, ...call, step: 'code-review-report', runtime: 'codex', model: 'last' }),
+      row({ id: 3, kind: 'helper', step: 'code-review-report', runtime: 'claude', model: 'helper' }),
+      row({ id: 4, ...call, step: 'code-review-report', endKind: 'refused', model: 'refused' }),
+      row({ id: 5, ...call, step: 'implement', model: 'other step' }),
+    ]).read(run);
+    expect(found.ran).toEqual({ runtime: 'codex', model: 'last' });
   });
 });

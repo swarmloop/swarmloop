@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import type { SettingsBody } from '../../contract/api';
 import { UserSettingEntity } from './connection-entities';
 import { transaction } from '../database/transaction';
@@ -15,11 +15,24 @@ export class UserSettingRepository {
 
   /** The person's stored settings, or null when they have none. */
   async read(login: string): Promise<SettingsBody | null> {
-    const stored = (await this.rows.findBy({ login })).filter((row) => KNOWN_KEYS.includes(row.key));
-    if (stored.length === 0) {
-      return null;
+    return (await this.readMany([login])).get(login) ?? null;
+  }
+
+  /** The stored settings of many people in one statement. A person with none is absent from the map. */
+  async readMany(logins: readonly string[]): Promise<Map<string, SettingsBody>> {
+    const settings = new Map<string, SettingsBody>();
+    if (logins.length === 0) {
+      return settings;
     }
-    return Object.fromEntries(stored.map((row) => [row.key, JSON.parse(row.value)]));
+    const bodies = new Map<string, Record<string, unknown>>();
+    const stored = (await this.rows.findBy({ login: In([...logins]) })).filter((row) => KNOWN_KEYS.includes(row.key));
+    for (const row of stored) {
+      bodies.set(row.login, { ...bodies.get(row.login), [row.key]: JSON.parse(row.value) as unknown });
+    }
+    for (const [login, body] of bodies) {
+      settings.set(login, body);
+    }
+    return settings;
   }
 
   /** Replaces the person's settings: a key left out of `body` is no longer stored. */

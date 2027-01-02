@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'fs';
+import { runSettingsOf } from '../../testing/run-settings.spec-helpers';
 import { join } from 'path';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
@@ -123,6 +124,7 @@ function setup(options: Options = {}) {
       haltOf: () => null,
     },
     { withServices } as unknown as ProjectServices,
+    runSettingsOf(),
   );
   const screens: ScreensConfig = { ...baseScreens, ...options.screens, ...(options.build ? { build: BUILD } : {}) };
   const environment = { source: 'manifest', cache: [], checks: [], screens };

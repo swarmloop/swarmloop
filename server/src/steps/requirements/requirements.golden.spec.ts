@@ -47,6 +47,7 @@ async function requirements(fetch: Fetch) {
       golden.clock,
       golden.config,
       golden.stepEvents,
+      golden.runSettings,
     ),
     tracker,
     golden.app.get<RequirementsSource>(REQUIREMENTS_SOURCE),

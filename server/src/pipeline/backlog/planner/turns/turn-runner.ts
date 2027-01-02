@@ -139,7 +139,8 @@ export class BacklogTurnRunner {
       const ready = new ReadyMilestones();
       await this.copyFiles(backlog.id as number, turnKey, held.messages);
       await this.writeMilestoneMessages(backlog.id as number, ready.show(held.events));
-      const stored = (await this.settings.read(backlog.owner))?.agents ?? null;
+      const saved = await this.settings.read(backlog.owner);
+      const stored = saved?.agents ?? null;
       const agents = backlogPlanAgents(this.config.env, stored);
       const env = this.config.env;
       const planner = await plannerChatFor(
@@ -156,7 +157,7 @@ export class BacklogTurnRunner {
       const built = await this.prompt.build(backlogName, turnKey, space.mounts, space.repositories, stored);
       await this.files.writeOldDecisions(backlog.id as number, built.oldDecisions);
       if (planner.reason !== null) this.logger.log(`turn ${turnKey}: new planner chat: ${planner.reason}`);
-      const send = await this.sender(backlog, turnKey, by, space, agents, {
+      const send = await this.sender(backlog, turnKey, by, space, agents, saved?.language, {
         chatKey: planner.chatKey,
         fresh: built.fresh,
         instructionsFor: built.instructionsFor,
@@ -229,6 +230,7 @@ export class BacklogTurnRunner {
     by: StartBy,
     space: Awaited<ReturnType<BacklogTurnWorkspace['open']>>,
     agents: Agent[],
+    language: string | undefined,
     planner: TurnChat,
   ): Promise<(send: TurnSend) => Promise<{ value: BacklogTurnResult; agent: Agent }>> {
     const env = this.config.env;
@@ -268,6 +270,7 @@ export class BacklogTurnRunner {
           root: dir,
           run: owner,
           login: backlog.owner,
+          language,
           key: turnKey,
           chatKey: planner.chatKey,
           step: TURN_STEP,

@@ -1,4 +1,5 @@
 import type { AppConfig } from '../../config/env/env';
+import { runSettingsOf } from '../../testing/run-settings.spec-helpers';
 import type { Clock } from '../../core/clock';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
@@ -32,6 +33,7 @@ export function specPlanning(
     new RepositoryDocs(config, documents),
     new RepositoryAccess({ readOnlyOfRun: () => Promise.resolve([]) } as unknown as BacklogRepository),
     runs,
+    runSettingsOf(),
   );
 }
 

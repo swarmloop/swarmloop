@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { StepKernel } from '../step-kernel';
+import { RunSettings } from '../../history/accounts/run-settings';
 import { mkdirSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -64,6 +65,7 @@ describe('prepare step golden traces', () => {
       new FakeClock(),
       app.get(AppConfig),
       app.get(StepEventLog),
+      app.get(RunSettings),
     );
     const access = app.get(RepositoryAccess);
     const step = new PrepareStep(

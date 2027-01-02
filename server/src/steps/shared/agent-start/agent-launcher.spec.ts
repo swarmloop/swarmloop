@@ -22,7 +22,6 @@ import { AgentLauncher } from './agent-launcher';
 import { recordedEvents, spawnedChildren, type Child } from './agent-launcher.spec-helpers';
 import { pricedModels } from '../../../agent/models/stored-models.spec-helpers';
 import { LimitFailover } from '../limits/limit-failover';
-import { LaunchLanguage } from '../prompts/launch-language';
 import { AGENT_FOREGROUND_RULE, agentLanguageRule } from '../prompts/skill-prompt';
 
 /** Prices come from the stored table: a launch makes no network call, and a launch that fetched a price page would fail here. */
@@ -442,27 +441,17 @@ describe('AgentLauncher language rule', () => {
   const ran = { chatId: null, tokensIn: 0, tokensOut: 0, usd: 0, calls: 1, exitCode: 0, resumed: false, samples: [] };
 
   async function launched(
-    language: LaunchLanguage | undefined,
+    language: string | undefined,
     login: string,
     instructionsFor?: (runtime: RuntimeName) => string,
   ) {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-launcher-language-'));
     const run = jest.fn().mockResolvedValue(ran);
-    await new AgentLauncher(
-      { run } as never,
-      new RunStop(),
-      memoryAgentSteps(),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      language,
-    ).launch({
+    await new AgentLauncher({ run } as never, new RunStop(), memoryAgentSteps()).launch({
       root,
       run: { id: 7, agentCalls: 0, spentUsd: 0, activeAttempt: null },
       login,
+      language,
       key: 'turn-1',
       step: 'backlog-plan',
       mode: 'plan',
@@ -479,15 +468,14 @@ describe('AgentLauncher language rule', () => {
     return run.mock.calls[0][0] as { prompt: string; freshPrompt: string; instructions: string };
   }
 
-  it("starts the instructions with the rule of the login's language, then the foreground rule, and leaves the prompts alone", async () => {
-    const settings = { read: async (login: string) => (login === 'ada' ? { language: 'uk' } : null) };
-    const input = await launched(new LaunchLanguage(settings as never, {} as never), 'ada');
+  it("starts the instructions with the rule of the request's language, then the foreground rule, and leaves the prompts alone", async () => {
+    const input = await launched('uk', 'ada');
     expect(input.instructions).toBe(`${agentLanguageRule('uk')}\n${AGENT_FOREGROUND_RULE}`);
     expect(input.prompt).toBe('plan the backlog');
     expect(input.freshPrompt).toBe('plan the backlog again');
   });
 
-  it('starts with the English sentence when there is no language service', async () => {
+  it('starts with the English sentence when the request names no language', async () => {
     const input = await launched(undefined, 'ada');
     expect(input.instructions).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}`);
   });
