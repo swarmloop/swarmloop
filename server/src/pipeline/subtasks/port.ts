@@ -24,6 +24,7 @@ import {
   type ChainQuestion,
   type Delivery,
   type Escalated,
+  type PlannerTurn,
   type SubtaskMergeRequest,
 } from '../../steps/shared/subtasks/subtask-ops';
 import { disagrees } from '../../steps/shared/subtasks/subtask-status';
@@ -56,7 +57,6 @@ import type { LookStart } from '../../steps/shared/prompts/look-start';
 import { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import type { PlanChange, StarterPlan } from '../../steps/implement/asking/starter-actions';
-import type { StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
 
 /** What the api layer does for the subtasks of a parent. It registers itself at init, so `pipeline` never imports `api`. */
 interface SubtaskStarter extends SkipControls {
@@ -192,7 +192,7 @@ export class SubtaskPort extends SubtaskOps {
     contract: string,
     plan?: StarterPlan,
     start?: LookStart,
-  ): Promise<StarterAnswerResult | Escalated | null> {
+  ): Promise<PlannerTurn> {
     return this.asks.answer(opened, child, task, contract, plan, start);
   }
 
@@ -208,8 +208,13 @@ export class SubtaskPort extends SubtaskOps {
     return this.asks.sendHeld(parent, task, child);
   }
 
-  override deliverAnswer(child: RunEntity, text: string): Promise<Delivery> {
-    return this.asks.deliverAnswer(child, text);
+  override deliverAnswer(child: RunEntity, text: string, ids?: string[]): Promise<Delivery> {
+    return this.asks.deliverAnswer(child, text, ids);
+  }
+
+  /** Which of the ids name a question of the part that is still open: the answer command takes a planner's answer for these only. */
+  openAsks(run: RunEntity, ids: string[]): Promise<string[]> {
+    return this.asks.openAsks(run, ids);
   }
 
   override askAbout(

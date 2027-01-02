@@ -7,12 +7,15 @@ import type { StarterAnswerResult } from '../../agent-result/definitions/starter
 import type { StartGate } from '../commands/start-gate';
 import { SubtaskAsks } from './asks';
 import { SubtaskPlannerAnswer } from './planner-answer';
+import { ARTIFACTS } from '../../steps/contract/artifacts';
+import type { PartStart } from '../../steps/contract/artifacts-split';
+import { closedRefusal } from '../../steps/shared/questions/part-asks';
 
 const opened = { run: { key: 'epic' }, startedAt: '2026-01-01T00:00:00.000Z' } as OpenedStep;
 const task = { id: 'a' } as Subtask;
 const asker = { key: 'epic-a' } as RunEntity;
 
-function asks(gate: Partial<StartGate> = {}) {
+function asks(gate: Partial<StartGate> = {}, commands: object = {}) {
   const stored = new Map<string, string>();
   const documents = {
     putDocument: async (run: RunEntity, kind: string, body: string) => void stored.set(`${run.key}/${kind}`, body),
@@ -20,7 +23,7 @@ function asks(gate: Partial<StartGate> = {}) {
   } as unknown as DocumentRepository;
   const conversation = { chat: {}, clock: {} } as unknown as PlanConversation;
   return {
-    asks: new SubtaskAsks(documents, {} as never, gate as StartGate, conversation, {} as never, async () => {}),
+    asks: new SubtaskAsks(documents, commands as never, gate as StartGate, conversation, {} as never, async () => {}),
     stored,
   };
 }
@@ -86,5 +89,36 @@ describe('SubtaskAsks rerun', () => {
 
     expect(stored.get('epic-a/needs')).toBe('needs:\n- b: the writers\n');
     expect(stored.get('epic-a/handoff')).toBe('');
+  });
+});
+
+describe('SubtaskAsks sendHeld', () => {
+  const part = { key: 'epic-a', currentStep: 'research' } as RunEntity;
+  const held: PartStart = {
+    type: 'answer',
+    key: 'subtask-answer-1',
+    by: 'planner',
+    level: null,
+    answers: [{ kind: 'question', id: 'Which?', body: 'x' }],
+  };
+
+  it('drops a held planner answer whose questions closed meanwhile, without an error', async () => {
+    const submit = jest.fn().mockRejectedValue(closedRefusal());
+    const { asks: found, stored } = asks({}, { submit });
+    stored.set(`epic-a/${ARTIFACTS.partStart.kind}`, ARTIFACTS.partStart.format(held));
+
+    await expect(found.sendHeld(opened.run, task, part)).resolves.toBe('sent');
+
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(stored.get(`epic-a/${ARTIFACTS.partStart.kind}`)).toBe('');
+  });
+
+  it('raises any other refusal of the held answer and keeps the record', async () => {
+    const { asks: found, stored } = asks({}, { submit: jest.fn().mockRejectedValue(new Error('boom')) });
+    stored.set(`epic-a/${ARTIFACTS.partStart.kind}`, ARTIFACTS.partStart.format(held));
+
+    await expect(found.sendHeld(opened.run, task, part)).rejects.toThrow('boom');
+
+    expect(stored.get(`epic-a/${ARTIFACTS.partStart.kind}`)).not.toBe('');
   });
 });

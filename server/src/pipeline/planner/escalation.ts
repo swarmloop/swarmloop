@@ -9,7 +9,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { renderQuestions } from '../../steps/research/record';
-import { answered, openQuestions, withoutPlannerAnswer } from '../../steps/shared/questions/answers';
+import { openQuestions, withoutPlannerAnswer } from '../../steps/shared/questions/answers';
 import { plannerAbove, type HoldFacts, type QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { askPerson, type PersonAsk } from '../../steps/shared/questions/person-questions';
 import {
@@ -19,7 +19,10 @@ import {
   readStoredQuestions,
 } from '../../steps/shared/questions/question-parts';
 import { replyEscalation } from '../../steps/shared/planning/reply-escalation';
+import { answeredAmong, escalationLine } from '../../steps/shared/questions/escalation-line';
 import { normalizedText } from '../../steps/shared/visits/visit-input';
+
+export { answeredAmong, escalationLine };
 
 /**
  * The escalation of a question the door refused as the same input: the asker's own question, and apart from it the
@@ -59,20 +62,6 @@ function earlierAnswer(entries: PlanChatEntry[], question: PlanChatEntry): strin
     (entry) => entry.kind === 'answer' && asked.some((item) => entry.key === `answer-${item.key}`),
   );
   return answers.sort((a, b) => a.at.localeCompare(b.at)).at(-1)?.text ?? null;
-}
-
-/** The question for the person that a planner's escalation makes: one line, built the same way to write and to match. */
-export function escalationLine(escalation: PlanChatEntry): string {
-  const step = (escalation.from ?? 'a step').replace(/-/g, ' ');
-  const text = escalation.text.trim().replace(/\s*\n\s*/g, ' ');
-  const images = escalation.attachments?.length ? ` with ${escalation.attachments.length} image(s)` : '';
-  return `${step} asks${images}: ${text} (asked ${escalation.at})`;
-}
-
-/** The ones of the waiting escalations `pending` whose question the answers document `answersBody` gives an answer to. */
-export function answeredAmong(pending: PlanChatEntry[], answersBody: string): PlanChatEntry[] {
-  const given = answered(answersBody);
-  return pending.filter((entry) => (given.get(escalationLine(entry)) ?? '').trim() !== '');
 }
 
 /** True when the escalated question is among the run's open questions. */

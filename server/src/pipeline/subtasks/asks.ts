@@ -12,14 +12,18 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { mergeHandoff } from '../../steps/shared/visits/handoff';
 import { storedNeeds, type Need } from '../../steps/shared/subtasks/needs';
 import { storedAsks } from '../lifecycle/stored-research';
-import { untilScopeHalted } from '../../core/runtime/halt-scope';
 import { SubtaskPlannerAnswer, type HandUpOptions } from './planner-answer';
 import type { PartDelivery } from '../merges/part-delivery';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { PlanChange, StarterPlan } from '../../steps/implement/asking/starter-actions';
-import type { StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
-import { isEscalated, type Delivery, type Escalated, type SubtaskStart } from '../../steps/shared/subtasks/subtask-ops';
+import {
+  isEscalated,
+  type Delivery,
+  type Escalated,
+  type PlannerTurn,
+  type SubtaskStart,
+} from '../../steps/shared/subtasks/subtask-ops';
 import type { PlannerLine } from '../../steps/shared/questions/question-parts';
 import { buildRevision } from '../../steps/shared/planning/plan-revision';
 import { storedState, writeRunState } from '../../history/run-state';
@@ -39,7 +43,7 @@ export class SubtaskAsks {
     /** Starts the run of a task that was opened, as the api layer does it. */
     private readonly launchPart: (parent: RunEntity, task: Subtask) => Promise<void>,
   ) {
-    this.planner = new SubtaskPlannerAnswer(documents, commands, gate, conversation);
+    this.planner = new SubtaskPlannerAnswer(documents, commands, gate, conversation, runs);
     this.chat = conversation.chat;
   }
 
@@ -54,7 +58,7 @@ export class SubtaskAsks {
     contract: string,
     plan?: StarterPlan,
     start?: LookStart,
-  ): Promise<StarterAnswerResult | Escalated | null> {
+  ): Promise<PlannerTurn> {
     return this.planner.answer(opened, child, task, contract, plan, start);
   }
 
@@ -117,20 +121,23 @@ export class SubtaskAsks {
       start: () => this.launchPart(parent, task),
       resume: () => this.gate.resume(child, { by: record.by, level, event: record.key, wait: true }),
       answer: () =>
-        untilScopeHalted(
-          this.commands.submit(
-            'answer',
-            child.key,
-            { answers: record.answers ?? [], source: record.by === 'person' ? 'person' : 'planner' },
-            { idempotencyKey: record.key },
-          ),
+        this.planner.submitAnswer(
+          child,
+          record.answers ?? [],
+          record.by === 'person' ? 'person' : 'planner',
+          record.key,
         ),
     };
     return this.deliveries.start(child, record, senders[record.type]);
   }
 
-  deliverAnswer(child: RunEntity, text: string): Promise<Delivery> {
-    return this.planner.deliver(child, text);
+  deliverAnswer(child: RunEntity, text: string, ids?: string[]): Promise<Delivery> {
+    return this.planner.deliver(child, text, ids);
+  }
+
+  /** Which of the ids name a question of the part that is still open. */
+  openAsks(run: RunEntity, ids: string[]): Promise<string[]> {
+    return this.planner.openOf(run, ids);
   }
 
   /**

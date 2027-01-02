@@ -66,6 +66,8 @@ export async function withAnswerRoutes(test: (parts: AnswerRoutes) => Promise<vo
       app.get(RunQueriesService),
       app.get(RunCommandsService),
       app.get(Clock),
+      app.get(SubtaskPort),
+      app.get(PlanChatStore),
       undefined,
       redMain,
     );

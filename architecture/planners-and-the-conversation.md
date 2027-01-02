@@ -71,11 +71,14 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The epic's pass puts the copy among the epic's questions when its planner passes the question up or gives no usable answer, and the backlog's planner answers or passes on that copy.
   Who is named as holding a question is the epic's planner, the backlog's planner or the person.
   The holder moves up with the copy and down with its answer, and it decides nothing about who is asked.
-  An answer closes only the questions it was given for.
+  An answer closes only the questions it was given for: the part is read again when the answer is ready, and the answer counts for each of its questions that is still open and for no other.
+  A turn of the epic's planner whose questions are all closed meanwhile changes nothing and leaves one line in the epic's chat, and the next waiting part is asked; a newer question of the part gets its own turn.
+  An answer from above counts for the asks the part's record lists for that copy; a copy that lists none starts the part again, and a planner's answer to closed questions through the answer command is refused.
+  A wait for tasks stands on the part before its question closes.
   The copies have one writer, `steps/shared/questions/epic-copies.ts`: the pass, a hand up, a skip and a replay change them only through it, one epic at a time, and it applies only the lines added and dropped.
   The same writer records on the part what went up: the part's `question_record` lists, for each copy, the line, the ids of the part's own asks it stands for, and who holds it.
   Writing the record leaves the part's wait and the time it began as they are.
-  The epic's copy closes when the last question it stands for is closed at the part, however it was answered and also while the epic waits on a question of its own; a copy that lists no question stays until its answer or its skip.
+  The epic's copy closes when the last question it stands for is closed at the part, however it was answered and also while the epic waits on a question of its own; a copy that lists no question stays until its answer or its skip, and a copy answered on the epic is dropped by the pass after it hands the answer down.
   The one wake pass starts a part that holds a stored, unread answer.
 - **A planner that cannot clear a stop passes it on with its reason.**
   Only then does the run read *needs you*.

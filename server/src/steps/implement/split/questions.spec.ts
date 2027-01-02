@@ -12,11 +12,19 @@ const body = renderQuestions([question]);
 const answers = `question: ${question}\nanswer: The id column.\n`;
 
 /** One part `a`, as far as the epic's delivery reads it. */
-function world(options: { asking: boolean; held: boolean[]; delivered: Delivery; needs?: string[] }) {
+function world(options: {
+  asking: boolean;
+  held: boolean[];
+  delivered: Delivery;
+  needs?: string[];
+  /** The record of the part `epic-a`: the ids of its own asks each copy stands for. */
+  record?: { line: string; questions: string[] }[];
+  status?: string;
+}) {
   const held = [...options.held];
   const sent: string[] = [];
   const subtasks = {
-    find: async (_run: RunEntity, id: string) => ({ key: `epic-${id}` }),
+    find: async (_run: RunEntity, id: string) => ({ key: `epic-${id}`, status: options.status ?? 'waiting' }),
     held: async () => held[0] ?? false,
     sendHeld: async () => {
       sent.push('held start');
@@ -28,12 +36,16 @@ function world(options: { asking: boolean; held: boolean[]; delivered: Delivery;
       sent.push(`rerun: ${lines.join('|')}`);
       return options.delivered;
     },
-    deliverAnswer: async (_child: RunEntity, text: string) => {
-      sent.push(`answer: ${text}`);
+    deliverAnswer: async (_child: RunEntity, text: string, ids?: string[]) => {
+      sent.push(`answer: ${text}${ids ? ` for ${ids.join('|')}` : ''}`);
       return options.delivered;
     },
   };
-  return { questions: new SplitQuestions(subtasks as unknown as SubtaskOps), sent };
+  const documents = {
+    latestBody: async () =>
+      options.record ? JSON.stringify(options.record.map((entry) => ({ ...entry, holder: 'person' }))) : null,
+  };
+  return { questions: new SplitQuestions(subtasks as unknown as SubtaskOps, documents as never), sent };
 }
 
 describe('SplitQuestions deliver', () => {
@@ -90,5 +102,58 @@ describe('SplitQuestions handDown', () => {
 
     expect(sent).toEqual(['rerun: Use b.']);
     expect(contract).toContain('Use b.');
+  });
+});
+
+describe('SplitQuestions answer from above counts for the asks of its copy', () => {
+  it('gives the answer to the asks the part recorded for the copy, and to no other', async () => {
+    const { questions, sent } = world({
+      asking: true,
+      held: [],
+      delivered: 'sent',
+      record: [{ line: question, questions: ['which column?'] }],
+    });
+
+    const result = await questions.deliver(parent, '', body, answers, AT, tasks);
+
+    expect(sent).toEqual(['answer: The id column. for which column?']);
+    expect(result.contract).toContain('The id column.');
+  });
+
+  it('reruns a waiting part whose copy lists no ask, a picture or a need, and keeps the decision', async () => {
+    const { questions, sent } = world({
+      asking: false,
+      held: [],
+      delivered: 'sent',
+      record: [{ line: question, questions: [] }],
+    });
+
+    const result = await questions.deliver(parent, '', body, answers, AT, tasks);
+
+    expect(sent).toEqual(['rerun: The id column.']);
+    expect(result.contract).toContain('The id column.');
+  });
+
+  it('starts a part that is done by nothing, and keeps the decision', async () => {
+    const { questions, sent } = world({
+      asking: false,
+      held: [],
+      delivered: 'sent',
+      status: 'done',
+      record: [{ line: question, questions: [] }],
+    });
+
+    const contract = await questions.handDown(parent, 'a', 'Use b.', AT, '', { line: question });
+
+    expect(sent).toEqual([]);
+    expect(contract).toContain('Use b.');
+  });
+
+  it('counts an answer the record did not hold when the ask was put for the questions that ask stood for', async () => {
+    const { questions, sent } = world({ asking: true, held: [], delivered: 'sent' });
+
+    await questions.handDown(parent, 'a', 'Use b.', AT, '', { ids: ['which column?'] });
+
+    expect(sent).toEqual(['answer: Use b. for which column?']);
   });
 });

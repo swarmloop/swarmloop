@@ -9,7 +9,11 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import type { RunEntity } from '../../history/entities';
 import type { Subtask } from '../../contract/steps/subtask';
 import type { DocumentRepository } from '../../history/documents/document.repository';
-import { headedAnswer, openQuestions, readAnswerHead, unanswered } from '../../steps/shared/questions/answers';
+import type { RunRepository } from '../../history/runs/run.repository';
+import type { PlanChatLog } from '../../contract/backlog/plan-chat';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { keepsWrittenState, writeRunState } from '../../history/run-state';
+import { headedAnswer, readAnswerHead } from '../../steps/shared/questions/answers';
 import { renderQuestions } from '../../steps/research/record';
 import { SUBTASK_ASKING_STEPS } from '../../steps/implement/asking/question';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
@@ -26,13 +30,24 @@ import {
 } from '../../steps/implement/asking/starter-actions';
 import { handBackErrors } from '../../steps/shared/visits/hand-back';
 import { answerReadOnlyErrors } from '../../steps/shared/planning/answer-checks/plan-errors';
-import { renderNeeds, type Need } from '../../steps/shared/subtasks/needs';
+import { needsReason, renderNeeds, type Need } from '../../steps/shared/subtasks/needs';
 import { askPerson } from '../../steps/shared/questions/person-questions';
-import { changeCopies, type SentUp } from '../../steps/shared/questions/epic-copies';
-import { recordAnswers } from '../../steps/shared/questions/answer-record';
-import { askerOf, readAnsweredQuestions, type PlannerLine } from '../../steps/shared/questions/question-parts';
+import { changeCopies, settlePart, type SentUp } from '../../steps/shared/questions/epic-copies';
+import {
+  asksInChat,
+  askedBody,
+  closeAsks,
+  handedUp,
+  isNamed,
+  openAsks,
+  refusedAsClosed,
+  waitsOnAsks,
+  type AskTools,
+  type OpenAsk,
+} from '../../steps/shared/questions/part-asks';
+import { readAnsweredQuestions, type PlannerLine } from '../../steps/shared/questions/question-parts';
 import { askedQuestion } from '../../steps/implement/split/questions';
-import { isEscalated, type Delivery, type Escalated } from '../../steps/shared/subtasks/subtask-ops';
+import { isEscalated, type Delivery, type Escalated, type PlannerTurn } from '../../steps/shared/subtasks/subtask-ops';
 import type { OpenedStep } from '../../steps/step-run';
 import type { CommandService } from '../commands/command.service';
 import { reviewAnswerKey } from '../../steps/shared/review-rounds/review-answer-key';
@@ -42,12 +57,23 @@ import { PartDelivery } from '../merges/part-delivery';
 /** What a hand up shows of the question, and what the part sent up with it. */
 export type HandUpOptions = Pick<QuestionParts, 'attachments' | 'approval' | 'ask'> & { sent?: SentUp };
 
-const ASKING_STEPS: string[] = ['research', 'plan', 'code-review', ...SUBTASK_ASKING_STEPS];
+/** The part as it stands when an answer is ready: its row and its chat, read once. */
+interface PartView {
+  row: RunEntity;
+  log: PlanChatLog;
+}
+
+/** What an answer is for: the part, the asks still open that it names, and the ids it names (none: every open ask). */
+interface Target {
+  view: PartView;
+  open: OpenAsk[];
+  ids?: string[];
+}
 
 /**
  * The parent planner's answer to the questions of a subtask: those of its research, plan and code review, which the
  * person's Answer command closes, and what the planner of its implement or implement-improve escalated, which waits
- * in the subtask's own chat for its starter.
+ * in the subtask's own chat for its starter. An answer counts only for the asks it was given for that are still open.
  */
 export class SubtaskPlannerAnswer {
   /** The one way a start reaches a part: a start the door refuses as held is stored on the part. */
@@ -58,37 +84,51 @@ export class SubtaskPlannerAnswer {
     private readonly commands: CommandService,
     private readonly gate: StartGate,
     private readonly conversation: PlanConversation,
+    private readonly runs: RunRepository,
   ) {
     this.deliveries = new PartDelivery(documents);
     this.chat = conversation.chat;
     this.clock = conversation.clock;
+    this.tools = {
+      documents,
+      chat: this.chat,
+      clock: this.clock,
+      stored: (key) => storedAsks(documents, key),
+    };
   }
 
   private readonly chat: PlanChatStore;
   private readonly clock: Clock;
+  private readonly tools: AskTools;
 
   async asking(run: RunEntity): Promise<boolean> {
-    if (await this.handedUp(run)) return true;
-    if (run.status !== 'waiting' || !ASKING_STEPS.includes(run.currentStep)) return false;
-    if (SUBTASK_ASKING_STEPS.includes(run.currentStep)) return asksForStarter(await this.chat.read(run.key)).length > 0;
-    const questions = await this.askedBody(run);
-    const answers = (await this.documents.latestBody(run.key, ARTIFACTS.answers.kind)) ?? '';
-    return unanswered(questions, await storedAsks(this.documents, run.key), answers).length > 0;
+    const log = await this.chat.read(run.key);
+    return waitsOnAsks(run, log) && (await openAsks(this.tools, run, log)).length > 0;
   }
 
-  /**
-   * True when the run has asks nobody answered that it does not wait on: its planner handed them up from a person's
-   * message and the task went on. The decision reaches the contract; nothing is resumed.
-   */
-  private async handedUp(run: RunEntity): Promise<boolean> {
-    const waitingOnThem = run.status === 'waiting' && SUBTASK_ASKING_STEPS.includes(run.currentStep);
-    return !waitingOnThem && asksForStarter(await this.chat.read(run.key)).length > 0;
+  /** The part as it is now: its row and its chat, each read once. */
+  private async view(child: RunEntity): Promise<PartView> {
+    return { row: (await this.runs.findRun(child.key)) ?? child, log: await this.chat.read(child.key) };
+  }
+
+  /** The asks of the part that are still open and that `ids` name; with no ids, every open ask. */
+  private async named(view: PartView, ids?: readonly string[]): Promise<OpenAsk[]> {
+    const open = await openAsks(this.tools, view.row, view.log);
+    return ids ? open.filter((ask) => isNamed(ask, ids)) : open;
+  }
+
+  /** Which of the ids name an ask of the part that is still open now, read from the row the caller holds and the chat. */
+  async openOf(run: RunEntity, ids: string[]): Promise<string[]> {
+    const open = await this.named({ row: run, log: await this.chat.read(run.key) }, ids);
+    return open.flatMap((ask) => ask.ids.filter((id) => ids.includes(id)));
   }
 
   /**
    * Asks the planner what a subtask asked, and sends the child its decision, or makes it wait for the tasks the answer
-   * names. Null, with nothing sent, when the planner gave no usable answer. An escalation is handed up with the
-   * questions the subtask holds, as no usable answer is, and returned: nothing is sent either.
+   * names. Once the turn is over the part is read again: the decision counts for the asks the turn was about that are
+   * still open, and for no other. With none still open nothing is changed and the epic's chat says so. Null, with
+   * nothing sent, when the planner gave no usable answer. An escalation is handed up with the open questions the subtask
+   * holds, as no usable answer is, and returned: nothing is sent either.
    */
   async answer(
     opened: OpenedStep,
@@ -97,22 +137,42 @@ export class SubtaskPlannerAnswer {
     contract: string,
     plan?: StarterPlan,
     start?: LookStart,
-  ): Promise<StarterAnswerResult | Escalated | null> {
-    const { stored: questions, read } = await this.askedBodies(child);
-    const given = await this.askAbout(opened, task, read, contract, plan, start);
+  ): Promise<PlannerTurn> {
+    const log = await this.chat.read(child.key);
+    const asked = await openAsks(this.tools, child, log);
+    const given = await this.askAbout(opened, task, await this.readBody(child, log), contract, plan, start);
+    const view = await this.view(child);
+    const open = (await openAsks(this.tools, view.row, view.log)).filter((ask) =>
+      asked.some((was) => isNamed(was, ask.ids)),
+    );
+    if (open.length === 0) {
+      await this.noteLate(opened, task);
+      return 'closed';
+    }
+    const lines = open.map((ask) => ask.text);
     if (given === null || isEscalated(given)) {
-      // The person who started the run is asked next, from the questions the subtask holds.
-      if (SUBTASK_ASKING_STEPS.includes(child.currentStep) || (await this.handedUp(child))) {
-        await this.documents.putDocument(child, ARTIFACTS.questions.kind, questions);
+      // The person who started the run is asked next, from the questions still open.
+      if (asksInChat(view.row, view.log)) {
+        await this.documents.putDocument(view.row, ARTIFACTS.questions.kind, renderQuestions(lines));
       }
-      return given;
+      return { given, open: lines, ids: open.flatMap((ask) => ask.ids) };
     }
-    if (given.waitFor?.length) {
-      await this.waitOn(child, given);
-      return given;
-    }
-    await this.reply(child, given);
-    return given;
+    const target = { view, open, ids: open.flatMap((ask) => ask.ids) };
+    if (given.waitFor?.length) await this.waitOn(target, given, plan?.tasks ?? []);
+    else await this.reply(target, given);
+    return { given, open: lines, ids: target.ids };
+  }
+
+  /** One line of the epic's chat for a turn that came too late: the questions it was about were closed meanwhile. */
+  private async noteLate(opened: OpenedStep, task: Subtask): Promise<void> {
+    await this.chat.appendEntry(opened.run.key, {
+      key: `late-${task.id}-${opened.startedAt}`,
+      role: 'planner',
+      kind: 'info',
+      state: 'taken',
+      at: this.clock.iso(),
+      text: `Subtask ${task.id}: its questions were already closed when the planner answered, so nothing was changed.`,
+    });
   }
 
   /**
@@ -166,19 +226,35 @@ export class SubtaskPlannerAnswer {
   }
 
   /** Delivers the decision of the answer to the child. A start the door refuses as held is stored on the child. */
-  private async reply(child: RunEntity, given: StarterAnswerResult): Promise<Delivery> {
-    await this.recordFinding(child, given);
-    const decision = given.decision.trim();
-    return this.give(child, decision, 'planner', await this.eventKey('subtask-answer', child, decision));
+  private async reply(target: Target, given: StarterAnswerResult): Promise<Delivery> {
+    await this.recordFinding(target.view.row, given);
+    return this.give(target, given.decision.trim(), 'planner', 'subtask-answer');
   }
 
   /**
-   * The child waits for the tasks of the answer instead of going on: its question is closed and its needs are stored,
-   * so the parent's needs path adds the dependencies and starts it again when they are merged.
+   * The child waits for the tasks of the answer instead of going on: the answer is stored, then its needs and its wait
+   * for them, and only then its questions close. So the part never holds a closed question with no wait for the tasks,
+   * and the parent's needs path adds the dependencies and starts it again when they are merged.
    */
-  private async waitOn(child: RunEntity, given: StarterAnswerResult): Promise<void> {
-    await this.close(child, headedAnswer('planner', given.decision.trim()));
-    await this.writeNeeds(child, given.waitFor ?? []);
+  private async waitOn(target: Target, given: StarterAnswerResult, tasks: StarterPlan['tasks']): Promise<void> {
+    const needs = given.waitFor ?? [];
+    await this.close(target, headedAnswer('planner', given.decision.trim()), () =>
+      this.holdForTasks(target.view, needs, tasks),
+    );
+  }
+
+  /** Stores the needs, and the wait for them when the part waits on the question this answer closes. */
+  private async holdForTasks(view: PartView, needs: Need[], tasks: StarterPlan['tasks']): Promise<void> {
+    const { row, log } = view;
+    await this.writeNeeds(row, needs);
+    if (row.status !== 'waiting' || handedUp(row, log)) return;
+    const reason = { code: ERROR_CODES.SUBTASK_WAITING, message: needsReason(needs, tasks) };
+    await this.runs.change(row.key, (stored) => {
+      // A stop or a wait for a host keeps its own wait.
+      if (stored.status === 'waiting' && !keepsWrittenState(stored)) {
+        writeRunState(stored, { status: 'waiting', reason, at: this.clock.iso() });
+      }
+    });
   }
 
   /** Stores the tasks a child waits for as its needs, which its parent's needs path acts on. */
@@ -188,18 +264,21 @@ export class SubtaskPlannerAnswer {
 
   /**
    * Sends the child an answer the parent holds for its open questions, with the source its head names; one with no head
-   * was written as the person's.
+   * was written as the person's. With `ids` it counts for those of them that are still open; with none open it does
+   * nothing.
    */
-  async deliver(child: RunEntity, text: string): Promise<Delivery> {
+  async deliver(child: RunEntity, text: string, ids?: string[]): Promise<Delivery> {
+    const view = await this.view(child);
+    const open = await this.named(view, ids);
+    if (open.length === 0) return 'sent';
     const head = readAnswerHead(text);
-    const key = await this.eventKey('subtask-person-answer', child, text);
-    return this.give(child, head?.body ?? text, head?.source ?? 'person', key);
+    return this.give({ view, open, ids }, head?.body ?? text, head?.source ?? 'person', 'subtask-person-answer');
   }
 
   /** The key of an answer names the event: the questions the child asked and the text that answers them. */
-  private async eventKey(prefix: string, child: RunEntity, text: string): Promise<string> {
+  private eventKey(prefix: string, child: RunEntity, open: OpenAsk[], text: string): string {
     const digest = createHash('sha256')
-      .update(JSON.stringify([await this.askedBody(child), text]))
+      .update(JSON.stringify([open.map((ask) => ask.text), text]))
       .digest('hex');
     return `${prefix}-${child.key}-${digest}`;
   }
@@ -208,23 +287,25 @@ export class SubtaskPlannerAnswer {
    * Delivers the answer to a subtask run the way its step reads it. Into the subtask's chat it goes headed with who decided
    * it; through the answer command it goes bare, and the command heads it.
    */
-  private async give(child: RunEntity, text: string, source: AnswerSource, idempotencyKey: string): Promise<Delivery> {
-    if (await this.handedUp(child)) {
-      await this.close(child, headedAnswer(source, text));
+  private async give(target: Target, text: string, source: AnswerSource, prefix: string): Promise<Delivery> {
+    const { row, log } = target.view;
+    if (handedUp(row, log)) {
+      await this.close(target, headedAnswer(source, text));
       return 'sent';
     }
-    if (SUBTASK_ASKING_STEPS.includes(child.currentStep)) return this.resume(child, headedAnswer(source, text));
-    return this.send(child, text, source, idempotencyKey);
+    if (SUBTASK_ASKING_STEPS.includes(row.currentStep)) return this.resume(target, headedAnswer(source, text));
+    return this.send(target, text, source, this.eventKey(prefix, row, target.open, text));
   }
 
   /**
-   * Records the answer in the subtask's own chat, where its step reads it, closes what the step asked and starts the step
+   * Records the answer in the subtask's own chat, where its step reads it, closes what it was given for and starts the step
    * again, as the start of the planner of `level` that answered. The start is named by the newest answer the step waits
    * for. A start that the door refuses as held is stored on the child, and one that the gate holds back for a run a
    * person stopped is not sent: the answer stays recorded either way.
    */
-  private async resume(child: RunEntity, text: string, level = 0): Promise<Delivery> {
-    await this.close(child, text);
+  private async resume(target: Target, text: string, level = 0): Promise<Delivery> {
+    const child = target.view.row;
+    await this.close(target, text);
     const answer = (await this.chat.answersFor(child.key, child.currentStep)).at(-1);
     const key = `subtask-${answer?.key ?? child.key}`;
     const record = { type: 'resume', key, by: 'planner', level } as const;
@@ -233,75 +314,47 @@ export class SubtaskPlannerAnswer {
     );
   }
 
-  /** Records the answer in the subtask's own chat and closes what the step asked, without starting the step. */
-  private async close(child: RunEntity, text: string): Promise<void> {
-    const asks = asksForStarter(await this.chat.read(child.key));
-    const [ask] = asks;
-    if (ask) {
-      await this.chat.appendEntry(child.key, {
-        key: `answer-${ask.key}`,
-        role: 'planner',
-        kind: 'answer',
-        from: ask.from,
-        text,
-        at: this.clock.iso(),
-        state: 'pending',
-      });
-      const closed = asks.filter((item) => item.from === ask.from);
-      await this.chat.markTaken(
-        child.key,
-        closed.map((item) => item.key),
-      );
-      await recordAnswers(
-        this.documents,
-        child,
-        closed.map((item) => ({
-          line: item.text,
-          asker: askerOf(child, ask.from ?? child.currentStep),
-          decide: item.text,
-          answer: text,
-          at: this.clock.iso(),
-        })),
-      );
-    }
-    if ((await this.documents.latestBody(child.key, ARTIFACTS.questions.kind))?.trim()) {
-      await this.documents.putDocument(child, ARTIFACTS.questions.kind, '');
-    }
+  /**
+   * Records the answer in the subtask's own chat and closes what it was given for, without starting the step. The
+   * part's copy among the epic's questions closes with its last question. `between` runs once the answer is stored and
+   * before any ask closes.
+   */
+  private async close(target: Target, text: string, between?: () => Promise<void>): Promise<void> {
+    const { row, log } = target.view;
+    await closeAsks(this.tools, row, log, { text, ids: target.ids, between });
+    await settlePart(this.runs, this.documents, this.chat, row);
   }
 
   /** The answer command heads the bare text with `source`; the stored record keeps it bare with the same source. */
-  private async send(child: RunEntity, text: string, source: AnswerSource, key: string): Promise<Delivery> {
-    const answers = openQuestions(await this.askedBody(child), await storedAsks(this.documents, child.key)).map(
-      (id) => ({ kind: 'question', id, body: text }),
-    );
+  private async send(target: Target, text: string, source: AnswerSource, key: string): Promise<Delivery> {
+    const answers = target.open.map((ask) => ({ kind: 'question', id: ask.ids[0], body: text }));
     const record = { type: 'answer', key, by: source, level: null, answers } as const;
-    return this.deliveries.start(child, record, () =>
-      untilScopeHalted(this.commands.submit('answer', child.key, { answers, source }, { idempotencyKey: key })),
+    return this.deliveries.start(target.view.row, record, () =>
+      this.submitAnswer(target.view.row, answers, source, key),
     );
   }
 
-  /** The questions a child waits on, as stored and matched: the question alone. */
-  private async askedBody(run: RunEntity): Promise<string> {
-    return (await this.askedBodies(run)).stored;
+  /** Sends the answer command. A planner's answer the command refuses because its questions closed meanwhile changes nothing. */
+  async submitAnswer(
+    child: RunEntity,
+    answers: { kind: string; id: string; body: string }[],
+    source: AnswerSource,
+    key: string,
+  ): Promise<void> {
+    try {
+      await untilScopeHalted(this.commands.submit('answer', child.key, { answers, source }, { idempotencyKey: key }));
+    } catch (error) {
+      if (!refusedAsClosed(error)) throw error;
+    }
   }
 
   /**
-   * The questions a child waits on: those of its research or plan, the one of its code review, or what its implement
-   * escalated. `stored` is what is stored and matched. `read` is what the planner above reads: an escalation also names
-   * the earlier answer of the child's planner. Both come from one read.
+   * The questions the planner above reads: those of the child's research or plan, the one of its code review, or what
+   * its implement escalated, which also names the earlier answer of the child's planner.
    */
-  private async askedBodies(run: RunEntity): Promise<{ stored: string; read: string }> {
-    if (SUBTASK_ASKING_STEPS.includes(run.currentStep) || (await this.handedUp(run))) {
-      const { entries } = await this.chat.read(run.key);
-      const asks = asksForStarter({ entries });
-      return {
-        stored: renderQuestions(asks.map((ask) => ask.text)),
-        read: renderQuestions(asks.map((ask) => readWithEarlierAnswer(entries, ask))),
-      };
-    }
-    const asked = run.currentStep === 'code-review' ? ARTIFACTS.reviewQuestions : ARTIFACTS.questions;
-    const stored = (await this.documents.latestBody(run.key, asked.kind)) ?? '';
-    return { stored, read: stored };
+  private async readBody(run: RunEntity, log: PlanChatLog): Promise<string> {
+    if (!asksInChat(run, log)) return askedBody(this.documents, run, log);
+    return renderQuestions(asksForStarter(log).map((ask) => readWithEarlierAnswer(log.entries, ask)));
   }
 
   /**

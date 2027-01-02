@@ -18,6 +18,10 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { SubtaskPort } from '../../pipeline/subtasks/port';
+import { SubtaskPlannerAnswer } from '../../pipeline/subtasks/planner-answer';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { renderAnswers } from '../shared/questions/answers';
+import { settlePart } from '../shared/questions/epic-copies';
 import { type TestApp } from '../../testing/test-app';
 
 import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
@@ -290,6 +294,61 @@ describe('subtask questions', () => {
     expect((await documents.latestBody(KEY, 'subtask_questions'))?.trim()).toBe('');
   });
 
+  it('asks the other waiting part when a turn ends on questions that were answered meanwhile, and changes nothing of that turn', async () => {
+    const { documents } = await questionWorld(() => ({ text: 'Use a column.' }));
+    await ask('a', '- which field?\n');
+    await ask('b', '- which table?\n');
+    const a = await child(app, 'a');
+    const turn: SubtaskPlannerAnswer['askAbout'] = Reflect.get(SubtaskPlannerAnswer.prototype, 'askAbout');
+    jest.spyOn(SubtaskPlannerAnswer.prototype, 'askAbout').mockImplementation(async function (
+      this: SubtaskPlannerAnswer,
+      ...args
+    ) {
+      // A person answers the part's question while the planner works on it.
+      if (args[1].id === 'a')
+        await documents.putDocument(a, 'answers', renderAnswers([['which field?', 'The person answered: id']]));
+      return turn.apply(this, args);
+    });
+
+    await pass(app);
+
+    expect(await documents.latestBody(`${KEY}-a`, 'answers')).toBe(
+      'question: which field?\nanswer: The person answered: id\n',
+    );
+    expect(await documents.latestBody(`${KEY}-b`, 'answers')).toBe(
+      'question: which table?\nanswer: The planner decided: Use a column.\n',
+    );
+    const contract = (await documents.latestBody(KEY, 'contract')) ?? '';
+    expect(contract).toContain('- subtask b at');
+    expect(contract).not.toContain('- subtask a at');
+    const chat = await app.app.get(PlanChatStore).read(KEY);
+    expect(chat.entries.filter((entry) => entry.key.startsWith('late-a-'))).toHaveLength(1);
+  });
+
+  it('keeps the copy of three questions until the last is answered at the part, then drops it and asks nobody', async () => {
+    const { documents, prompts } = await questionWorld(() => ({ text: '', value: { escalate: 'Which ones?' } }));
+    await ask('a', '- one?\n- two?\n- three?\n');
+    await pass(app);
+    const copies = async () => openQuestions((await documents.latestBody(KEY, 'subtask_questions')) ?? '', []);
+    expect(await copies()).toHaveLength(1);
+    const a = await child(app, 'a');
+    const settleAfter = async (...lines: string[]) => {
+      await documents.putDocument(a, 'answers', renderAnswers(lines.map((line) => [line, 'The person answered: x'])));
+      await settlePart(app.app.get(RunRepository), documents, app.app.get(PlanChatStore), a);
+    };
+
+    await settleAfter('one?');
+    await settleAfter('one?', 'two?');
+    expect(await copies()).toHaveLength(1);
+    await settleAfter('one?', 'two?', 'three?');
+    expect(await copies()).toEqual([]);
+    const asked = prompts.length;
+    await pass(app);
+
+    expect(prompts).toHaveLength(asked);
+    expect(JSON.parse((await documents.latestBody(`${KEY}-a`, 'question_record')) ?? '[]')).toEqual([]);
+  });
+
   it("records on the part what it sent up: the copy's line, the ids of its questions and who holds it", async () => {
     const { documents } = await questionWorld(() => ({ text: '', exitCode: 1 }));
     await ask('a', '- which field?\n- which table?\n');
@@ -330,7 +389,7 @@ describe('subtask questions', () => {
     );
     jest.spyOn(app.app.get(SubtaskPort), 'answer').mockImplementation(() => {
       other.push(documents.putDocument(parent, 'subtask_questions', '- Subtask b asks: - later?\n'));
-      return Promise.resolve(null);
+      return Promise.resolve({ given: null, open: ['which field?'], ids: ['which field?'] });
     });
     await ask('a', '- which field?\n');
 
