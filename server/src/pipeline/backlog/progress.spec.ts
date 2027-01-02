@@ -34,7 +34,6 @@ describe('backlogProgress', () => {
 
   it('does not ready a milestone that is not active', () => {
     const tasks = [task(1, 'merged')];
-    expect(backlogProgress([{ id: 1, number: 1, status: 'proposed' }], tasks, passing)).toEqual([]);
     expect(backlogProgress([{ id: 1, number: 1, status: 'queued' }], tasks, passing)).toEqual([]);
   });
 

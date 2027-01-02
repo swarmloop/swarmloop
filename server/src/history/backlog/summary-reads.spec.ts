@@ -125,7 +125,6 @@ describe('the change times of a backlog row', () => {
         author: 'person' as const,
         kind: 'message' as const,
         text: 'hello',
-        proposes: null,
         turn: null,
         attachments: [],
         offers: [],
@@ -206,7 +205,7 @@ describe('BacklogSummaryReads.taskRows', () => {
       const active = (await backlogs.saveMilestone(milestone(shop, 1, 'active'))).id as number;
       const queued = (await backlogs.saveMilestone(milestone(shop, 2, 'queued'))).id as number;
       const accepted = (await backlogs.saveMilestone(milestone(shop, 3, 'accepted'))).id as number;
-      await backlogs.saveMilestone(milestone(shop, 4, 'proposed'));
+      await backlogs.saveMilestone(milestone(shop, 4, 'queued'));
       await backlogs.saveTask(task(shop, 'past', { milestoneId: accepted, depends: [], position: 1 }));
       await backlogs.saveTask(task(shop, 'now', { milestoneId: active, depends: ['past'], position: 2 }));
       await backlogs.saveTask(task(shop, 'next', { milestoneId: queued, depends: ['past'], position: 3 }));

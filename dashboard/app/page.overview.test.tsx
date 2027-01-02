@@ -261,26 +261,6 @@ describe('Overview page', () => {
     expect(getBacklog).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Start of a proposed milestone to the owner of the backlog only', async () => {
-    const next = answer();
-    next.scopes[0].milestones[2].status = 'proposed';
-    vi.mocked(getOverview).mockResolvedValue(next);
-    vi.mocked(getBacklog).mockImplementation(async (name) => backlogView({ name, owner: 'grace' }));
-    open('?in=inshop-crm-legacy-rewrite&milestone=2');
-    const card = await screen.findByRole('region', { name: 'Milestone progress' });
-    await waitFor(() => expect(card).toHaveTextContent('Merges on green'));
-    expect(within(card).queryByRole('button', { name: 'Start' })).toBeNull();
-  });
-
-  it('shows Start of a proposed milestone to the signed-in owner', async () => {
-    const next = answer();
-    next.scopes[0].milestones[2].status = 'proposed';
-    vi.mocked(getOverview).mockResolvedValue(next);
-    open('?in=inshop-crm-legacy-rewrite&milestone=2');
-    const card = await screen.findByRole('region', { name: 'Milestone progress' });
-    expect(await within(card).findByRole('button', { name: 'Start' })).toBeInTheDocument();
-  });
-
   it('counts the running tasks the server counts in the Working now label', async () => {
     const next = answer();
     next.scopes[1].working = { ...next.scopes[1].working, count: 1 };

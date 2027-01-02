@@ -11,7 +11,6 @@ import { FeedLog, InfoLine, MessageBubble, ProblemCard } from '../../run';
 import { BacklogMessageBox } from './backlog-message-box';
 import { type ChatRow, chatRows } from './rows';
 import { stateWord, toEntry } from './message-entry';
-import { ProposalEntry } from './proposal-entry';
 import { StartButtons } from './start-buttons';
 import { ThinkingRow } from './thinking-row';
 
@@ -71,19 +70,6 @@ export function BacklogChat({
           <MessageBubble key={row.key} entry={toEntry(row.message)} meta={stateWord(row.message)}>
             {owner && row.offers.length > 0 ? <StartButtons view={view} offers={row.offers} onItems={onItems} /> : null}
           </MessageBubble>
-        );
-      case 'proposal':
-        return (
-          <ProposalEntry
-            key={row.key}
-            view={view}
-            tasks={chat.tasks}
-            message={row.message}
-            number={row.milestone.number}
-            offers={row.offers}
-            owner={owner}
-            onItems={onItems}
-          />
         );
       case 'problem':
         return (

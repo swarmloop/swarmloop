@@ -195,7 +195,7 @@ describe('deleting a backlog takes its runs, planner and rows away, and frees it
     await actions.addTasks(OWNER, BACKLOG, [planned('d'), planned('e'), planned('f')]);
     // The second backlog of the same repository, with one task started: its run has a folder the delete must not touch.
     await actions.createBacklog(OWNER, { name: OTHER, repositories: ['demo'], mergeMode: 'green' });
-    await actions.proposeMilestone(OWNER, OTHER, { title: 'Ship the blog', goal: 'Readers can read.' });
+    await actions.addMilestone(OWNER, OTHER, { title: 'Ship the blog', goal: 'Readers can read.' });
     await actions.addTasks(OWNER, OTHER, [
       {
         id: 'a',
@@ -207,7 +207,6 @@ describe('deleting a backlog takes its runs, planner and rows away, and frees it
         milestone: 1,
       },
     ]);
-    await actions.runMilestone(OWNER, OTHER, 1);
     await world.flow.backlog().scheduler.tick();
     const other = (await backlogs().findBacklog(OTHER))!.id as number;
     const otherRun = (await backlogs().tasks(other))[0].runKey as string;

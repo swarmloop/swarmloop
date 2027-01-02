@@ -20,6 +20,8 @@ function backlogSentence(facts: Facts): string | undefined {
   switch (facts.action) {
     case 'create backlog':
       return 'created this backlog';
+    case 'add milestone':
+      return `added milestone ${facts.milestone}`;
     case 'propose milestone':
       return `proposed milestone ${facts.milestone}`;
     case 'accept milestone':

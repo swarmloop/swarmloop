@@ -17,8 +17,6 @@ const EVENT_WINDOW = 1000;
 
 /** What only the owner does: the planner is refused, and the reason says whose it is. */
 const OWNER_ONLY: Record<string, string> = {
-  runMilestone: 'only the owner runs a milestone: the person presses its Run button under the proposal',
-  runBacklog: 'only the owner runs the backlog: the person presses Run backlog under the proposal',
   runTask: 'only the owner runs a task',
   runTaskNow: 'only the owner runs a task now',
   addRepository: 'only the owner adds a repository to the backlog: ask the person in the chat to add it',
@@ -130,12 +128,12 @@ export class PlannerRules {
       case 'deleteMilestone':
         return this.verdict(action, await this.deleteRefusal(reads, backlog, tasks, action.milestone));
       case 'offerRun':
-        return this.verdict(action, await this.offerRefusal(reads, backlog, tasks, action));
+        return this.verdict(action, this.offerRefusal(tasks, action));
       case 'setRepositoryAccess':
         return this.verdict(action, this.scopeRefusal(backlog, [action.repository]));
       case 'recordDecision':
         return this.verdict(action, await this.recordRefusal(action, turn));
-      case 'proposeMilestone':
+      case 'addMilestone':
       case 'acceptMilestone':
       case 'endDecision':
       case 'addItem':
@@ -146,7 +144,7 @@ export class PlannerRules {
     }
   }
 
-  /** A milestone goes only when it is proposed or queued, none of its tasks has started and no task outside it depends on one of them. */
+  /** A milestone goes only when it is queued or active, none of its tasks has started and no task outside it depends on one of them. */
   private async deleteRefusal(
     reads: BacklogWriters,
     backlog: BacklogRecord,
@@ -157,21 +155,8 @@ export class PlannerRules {
     return found === undefined ? `no milestone M${number}` : milestoneDeleteRefusal(found, tasks);
   }
 
-  /** An offer names one start that only the owner takes and that the owner could take now: a proposed milestone, or an idle task, whatever its milestone. */
-  private async offerRefusal(
-    reads: BacklogWriters,
-    backlog: BacklogRecord,
-    tasks: BacklogTaskRecord[],
-    offer: OfferRun,
-  ): Promise<string | null> {
-    if ((offer.milestone === undefined) === (offer.task === undefined)) {
-      return 'an offer names a milestone or a task, one of the two';
-    }
-    const milestones = await reads.milestones(backlog.id as number);
-    if (offer.milestone !== undefined) {
-      const found = milestones.find((milestone) => milestone.number === offer.milestone);
-      return found?.status === 'proposed' ? null : `M${offer.milestone} is not a proposed milestone`;
-    }
+  /** An offer names one start that only the owner takes and that the owner could take now: an idle task, whatever its milestone. */
+  private offerRefusal(tasks: BacklogTaskRecord[], offer: OfferRun): string | null {
     const task = tasks.find((other) => other.slug === offer.task);
     if (task === undefined) return `${offer.task} is not a task of this backlog`;
     if (task.runKey) return `${offer.task} has started`;

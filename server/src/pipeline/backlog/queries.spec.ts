@@ -111,11 +111,11 @@ describe('BacklogQueries view', () => {
     }));
 });
 
-/** A backlog `shop` with an active M1 of every kind of task, a proposed M2, and a backlog `lab` with no active milestone. */
+/** A backlog `shop` with an active M1 of every kind of task, a queued M2, and a backlog `lab` with no active milestone. */
 async function seedShop(h: Harness): Promise<void> {
   const shop = await h.seedBacklog('shop', { repositories: ['web', 'api'], paused: true, mergeMode: 'ok' });
   const m1 = await h.seedMilestone(shop.id as number, 1);
-  const m2 = await h.seedMilestone(shop.id as number, 2, 'proposed');
+  const m2 = await h.seedMilestone(shop.id as number, 2, 'queued');
   const inM1 = { milestoneId: m1.id as number };
   await h.seedTask(shop.id as number, 'merged', { ...inM1, status: 'merged' });
   await h.seedTask(shop.id as number, 'skipped', { ...inM1, status: 'skipped' });
@@ -135,7 +135,7 @@ async function seedShop(h: Harness): Promise<void> {
   await paid(h, { turnKey: 'in-m1' }, 0.25, 'chat-4');
   await paid(h, { turnKey: 'in-none' }, 9, 'chat-5');
   const lab = await h.seedBacklog('lab');
-  await h.seedMilestone(lab.id as number, 1, 'proposed');
+  await h.seedMilestone(lab.id as number, 1, 'queued');
   // Past the harness's fixed creation time, so the last task is the newest change.
   h.db.clock.advance(400 * 24 * 60 * 60 * 1000);
   await h.seedTask(shop.id as number, 'last', { ...inM1 });
@@ -162,7 +162,7 @@ describe('BacklogQueries list', () => {
         mergeMode: 'ok',
         milestones: [
           { number: 1, title: 'M1', status: 'active' },
-          { number: 2, title: 'M2', status: 'proposed' },
+          { number: 2, title: 'M2', status: 'queued' },
         ],
         changedAt: changed,
         lastMessageAt: second!.createdAt,
@@ -511,17 +511,16 @@ describe('BacklogQueries task reads', () => {
       await expect(backlogQueriesOn(h.db.app, h.db.clock).taskNames('none')).rejects.toThrow('no backlog none');
     }));
 
-  it("gives the named tasks and a proposed milestone's tasks in plan order", () =>
+  it('gives the named tasks in plan order', () =>
     withHarness(async (h) => {
       await seedCrossing(h);
       const shop = (await h.db.app.get(BacklogRepository).findBacklog('shop'))!;
 
       const names = await backlogQueriesOn(h.db.app, h.db.clock).chatNames(shop.id as number, {
         slugs: ['loose', 'run'],
-        milestones: [2],
       });
 
-      expect(names.map((name) => name.slug)).toEqual(['run', 'other', 'cross', 'loose']);
+      expect(names.map((name) => name.slug)).toEqual(['run', 'loose']);
     }));
 });
 

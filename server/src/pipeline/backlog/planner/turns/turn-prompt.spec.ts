@@ -108,6 +108,54 @@ describe('BacklogTurnPrompt', () => {
       );
     }));
 
+  it('shows the number the next milestone takes, after the highest one there is', () =>
+    withPrompt(async (h, prompt) => {
+      const id = await h.addBacklog();
+      await h.backlogs.saveMilestone({
+        backlogId: id,
+        number: 3,
+        title: 'Third',
+        goal: 'g',
+        status: 'queued',
+        createdAt: h.clock.iso(),
+      });
+
+      const text = (await prompt.build('alpha', 't1', mounts, REPOS, null)).fresh;
+
+      expect(text).toContain('Next milestone number');
+      expect(text).toContain('M4');
+    }));
+
+  it('gives a resumed turn the next milestone number too, also after a milestone was added and deleted', () =>
+    withPrompt(async (h, prompt) => {
+      const id = await h.addBacklog();
+      const first = await prompt.build('alpha', 't1', mounts, REPOS, null);
+      await h.chat.saveTurn({
+        backlogId: id,
+        turnKey: 't1',
+        status: 'done',
+        reason: '',
+        nextTryAt: null,
+        createdAt: h.clock.iso(),
+        seenState: first.seen,
+      });
+      await h.backlogs.saveMilestone({
+        backlogId: id,
+        number: await h.backlogs.claimMilestoneNumber(id),
+        title: 'Gone',
+        goal: 'g',
+        status: 'queued',
+        createdAt: h.clock.iso(),
+      });
+      const [gone] = await h.backlogs.milestones(id);
+      await h.backlogs.deleteMilestone(gone.id as number);
+
+      const resumed = (await prompt.build('alpha', 't2', mounts, REPOS, null)).prompt;
+
+      expect(resumed).toContain('What changed since your last turn');
+      expect(resumed).toContain('Next milestone number:\nM2');
+    }));
+
   it('shows an answer given on the run page at the next build, from the run state and not from a chat', () =>
     withPrompt(async (h, prompt) => {
       const id = await h.addBacklog();

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewBlock, OverviewMilestonePick } from '@contract/api';
-import { pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
+import { pauseBacklog, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogView, itemsPart, milestone, task } from '../../../test/fixtures/backlog-fixtures';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
 import { LiveBridgeProvider } from '../../shell';
@@ -11,7 +11,6 @@ import { MilestoneActions } from './milestone-actions';
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   deleteBacklogMilestone: vi.fn(),
   pauseBacklog: vi.fn(),
-  runMilestone: vi.fn(),
   unpauseBacklog: vi.fn(),
 }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
@@ -32,7 +31,7 @@ function actions(
   const { pick = active, paused = false, login = 'ada', owner = true, done = false, block = active.block } = over;
   const at = pick?.number ?? 1;
   const shown = backlogView({
-    milestones: [milestone({ number: at, status: pick?.status === 'proposed' ? 'proposed' : 'active' })],
+    milestones: [milestone({ number: at, status: pick?.status === 'queued' ? 'queued' : 'active' })],
     tasks: done ? [task({ milestone: at, status: 'merged' })] : [task({ milestone: at })],
   });
   return render(
@@ -52,12 +51,11 @@ function actions(
   );
 }
 
-const proposed: OverviewMilestonePick = { ...scope.milestones[2], status: 'proposed' };
+const queued: OverviewMilestonePick = { ...scope.milestones[2], status: 'queued' };
 
 beforeEach(() => {
   vi.mocked(pauseBacklog).mockResolvedValue(itemsPart());
   vi.mocked(unpauseBacklog).mockResolvedValue(itemsPart());
-  vi.mocked(runMilestone).mockResolvedValue(itemsPart());
 });
 
 describe('MilestoneActions', () => {
@@ -74,12 +72,6 @@ describe('MilestoneActions', () => {
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(unpauseBacklog).toHaveBeenCalledWith('swarmloop');
-  });
-
-  it('offers no Start of a proposed milestone while the backlog is paused', () => {
-    actions({ pick: proposed, paused: true });
-    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
   });
 
   it('offers no Pause when the card says Done or Not started, though the milestone is active', () => {
@@ -104,21 +96,28 @@ describe('MilestoneActions', () => {
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
   });
 
-  it('offers Start to the owner of a proposed milestone, which starts it', async () => {
-    actions({ pick: proposed });
-    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
-    expect(runMilestone).toHaveBeenCalledWith('swarmloop', 2);
-  });
-
-  it('shows Delete beside Start for the owner of a proposed milestone', () => {
-    actions({ pick: proposed });
-    expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
+  it('offers no Start, and Delete to the owner of a queued milestone', () => {
+    actions({ pick: queued, block: { ...queued.block, time: { ...queued.block.time, startedAt: null } } });
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Delete M2' })).toBeTruthy();
   });
 
-  it('offers no Start to a person who does not own the backlog', () => {
-    actions({ pick: proposed, owner: false });
-    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+  it('offers Delete of the active milestone only while it has not started', () => {
+    const unstarted = { ...active.block, time: { ...active.block.time, startedAt: null } };
+    const { unmount } = actions({ block: unstarted });
+    expect(screen.getByRole('button', { name: `Delete M${active.number}` })).toBeTruthy();
+    unmount();
+    actions();
+    expect(screen.queryByRole('button', { name: `Delete M${active.number}` })).toBeNull();
+  });
+
+  it('offers no Delete to a person who does not own the backlog', () => {
+    actions({
+      pick: queued,
+      owner: false,
+      block: { ...queued.block, time: { ...queued.block.time, startedAt: null } },
+    });
+    expect(screen.queryByRole('button', { name: 'Delete M2' })).toBeNull();
   });
 
   it('shows the failure of an action', async () => {

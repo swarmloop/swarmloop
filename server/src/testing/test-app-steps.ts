@@ -96,7 +96,7 @@ export function seededStep(real: Step, module: TestingModule, root: string): Ste
   }) as Step;
 }
 
-/** What a scripted planner proposes: one milestone with its tasks. */
+/** what a scripted planner adds: one milestone with its tasks. */
 interface ScriptedMilestone {
   title: string;
   goal: string;
@@ -104,7 +104,7 @@ interface ScriptedMilestone {
 }
 
 /**
- * A fake agent whose `backlog-plan` turns follow the prompt: the first turn proposes `milestone`, once; a turn that reads
+ * A fake agent whose `backlog-plan` turns follow the prompt: the first turn adds `milestone`, once; a turn that reads
  * a ready milestone accepts it; every other turn does nothing. A resumed chat's prompt holds only what changed, so the
  * proposal is not told apart by the milestone's title.
  */
@@ -112,7 +112,7 @@ export function scriptedBacklogTurns(milestone: ScriptedMilestone): BlockAgentRu
   const proposal: BacklogTurnResult = {
     say: 'Here is a milestone. Shall I run it?',
     actions: [
-      { action: 'proposeMilestone', title: milestone.title, goal: milestone.goal },
+      { action: 'addMilestone', title: milestone.title, goal: milestone.goal },
       { action: 'addTasks', tasks: milestone.tasks },
     ],
   };

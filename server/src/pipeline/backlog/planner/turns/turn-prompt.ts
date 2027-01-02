@@ -48,7 +48,8 @@ function sectionsOf(state: TurnState, agents: Section): Section[] {
       body: backlogText(backlog),
     },
     { heading: 'Active milestone', body: state.active ? milestoneText(state.active) : NONE },
-    { heading: 'Planned milestones', body: planned.length > 0 ? planned.join('\n\n') : NONE },
+    { heading: 'Queued milestones', body: planned.length > 0 ? planned.join('\n\n') : NONE },
+    { heading: 'Next milestone number', body: `M${state.nextMilestone}` },
     { heading: 'Backlog items', body: tasksText(state.items) },
     { heading: 'Decisions', body: decisionsText(state.decisions, state.oldDecisions) },
     {
@@ -73,6 +74,7 @@ function changesSections(changes: StateChanges, state: TurnState, ended: EndedDe
   ];
   return [
     { heading: 'Changed tasks and milestones', body: changed.length > 0 ? changed.join('\n') : NONE },
+    { heading: 'Next milestone number', body: `M${state.nextMilestone}` },
     { heading: 'New decisions', body: decisionsText(changes.decisions, state.oldDecisions) },
     {
       heading: 'Ended decisions',

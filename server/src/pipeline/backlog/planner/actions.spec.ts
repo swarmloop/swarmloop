@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { BacklogTurnAction } from '../../../agent-result/definitions/backlog-turn';
 import { turnResult, withPlanner } from './planner-scenarios.spec-helpers';
+import { keepOneActiveMilestone, milestonesWithTasks } from '../scheduling/rules';
 import { backlogText } from './turns/turn-lines';
 
 describe('PlannerTurnActions', () => {
@@ -13,7 +14,7 @@ describe('PlannerTurnActions', () => {
         'turn-1',
         turnResult(
           'Done.',
-          { action: 'proposeMilestone', title: 'Second', goal: 'More' },
+          { action: 'addMilestone', title: 'Second', goal: 'More' },
           { action: 'recordDecision', text: 'Use the helper' },
           {
             action: 'addTasks',
@@ -27,7 +28,7 @@ describe('PlannerTurnActions', () => {
       );
       const facts = await harness.actionFacts(backlogId);
       expect(facts.map((fact) => [fact.action, fact.via, fact.turn, fact.who])).toEqual([
-        ['propose milestone', 'the planner', 'turn-1', 'owner'],
+        ['add milestone', 'the planner', 'turn-1', 'owner'],
         ['record decision', 'the planner', 'turn-1', 'owner'],
         ['add tasks', 'the planner', 'turn-1', 'owner'],
         ['add item', 'the planner', 'turn-1', 'owner'],
@@ -37,52 +38,91 @@ describe('PlannerTurnActions', () => {
       expect((await harness.chat.findTurn('turn-1'))?.status).toBe('done');
     }));
 
-  it('writes the say message with proposes when the turn proposed a milestone, and not otherwise', () =>
+  it('adds a milestone queued behind the last one, and writes the say message with no proposal', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();
       await harness.turns.apply(
         'alpha',
         'turn-1',
-        turnResult('I propose M2. Run it?', { action: 'proposeMilestone', title: 'Second', goal: 'G' }),
+        turnResult('M2 is queued.', { action: 'addMilestone', title: 'Second', goal: 'G' }),
       );
       await harness.turns.apply('alpha', 'turn-2', turnResult('Nothing to change.'));
       const { messages } = await harness.chat.lastMessages(backlogId, 10);
-      expect(messages.map((message) => [message.author, message.text, message.proposes, message.turn])).toEqual([
-        ['planner', 'I propose M2. Run it?', 2, 'turn-1'],
-        ['planner', 'Nothing to change.', null, 'turn-2'],
+      expect(messages.map((message) => [message.author, message.text, message.offers, message.turn])).toEqual([
+        ['planner', 'M2 is queued.', [], 'turn-1'],
+        ['planner', 'Nothing to change.', [], 'turn-2'],
       ]);
-      expect((await harness.backlogs.milestones(backlogId)).map((milestone) => milestone.status)).toEqual([
-        'active',
-        'proposed',
+      const milestones = await harness.backlogs.milestones(backlogId);
+      expect(milestones.map((milestone) => [milestone.status, milestone.queuedAfterId ?? null])).toEqual([
+        ['active', null],
+        ['queued', milestones[0].id],
       ]);
     }));
 
-  it('proposes the first milestone of a turn that proposes several, and offers that one its start', () =>
+  it('adds a milestone and its tasks in one answer under the number the turn gave', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();
+      expect(await harness.backlogs.nextMilestoneNumber(backlogId)).toBe(2);
       await harness.turns.apply(
         'alpha',
         'turn-1',
         turnResult(
-          'I propose four milestones; Run M2 starts the first.',
-          { action: 'proposeMilestone', title: 'Second', goal: 'G' },
-          { action: 'proposeMilestone', title: 'Third', goal: 'G' },
-          { action: 'proposeMilestone', title: 'Fourth', goal: 'G' },
-          { action: 'proposeMilestone', title: 'Fifth', goal: 'G' },
-          { action: 'offerRun', milestone: 2 },
+          'Added M2 with its tasks.',
+          { action: 'addMilestone', title: 'Second', goal: 'G' },
+          { action: 'addMilestone', title: 'Third', goal: 'G' },
+          {
+            action: 'addTasks',
+            tasks: [
+              { id: 'two-a', title: 'A', description: 'D', repositories: ['web'], milestone: 2, files: ['a.ts'] },
+              { id: 'three-a', title: 'B', description: 'D', repositories: ['web'], milestone: 3, files: ['b.ts'] },
+            ],
+          },
         ),
       );
-      const { messages } = await harness.chat.lastMessages(backlogId, 10);
-      expect(messages.map((message) => [message.text, message.proposes, message.offers])).toEqual([
-        ['I propose four milestones; Run M2 starts the first.', 2, [{ milestone: 2 }]],
-      ]);
       expect((await harness.backlogs.milestones(backlogId)).map((milestone) => milestone.status)).toEqual([
         'active',
-        'proposed',
-        'proposed',
-        'proposed',
-        'proposed',
+        'queued',
+        'queued',
       ]);
+      const milestones = await harness.backlogs.milestones(backlogId);
+      const byNumber = new Map(milestones.map((milestone) => [milestone.id, milestone.number]));
+      expect(
+        (await harness.tasks(backlogId)).map((task) => [task.slug, byNumber.get(task.milestoneId as number)]),
+      ).toEqual([
+        ['two-a', 2],
+        ['three-a', 3],
+      ]);
+    }));
+
+  it('puts a fix task given after an acceptance, with no milestone, into the milestone the acceptance started', () =>
+    withPlanner(async (harness) => {
+      const { backlogId, milestoneId } = await harness.seed();
+      await harness.task(backlogId, milestoneId, 'done-one', { status: 'merged' });
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult(
+          'Accepted M1; M2 follows.',
+          { action: 'addMilestone', title: 'Second', goal: 'G' },
+          {
+            action: 'addTasks',
+            tasks: [
+              { id: 'two-a', title: 'A', description: 'D', repositories: ['web'], milestone: 2, files: ['a.ts'] },
+            ],
+          },
+          { action: 'acceptMilestone', milestone: 1 },
+          {
+            action: 'addTasks',
+            tasks: [
+              { id: 'fix', title: 'Fix', description: 'D', repositories: ['web'], files: ['f.ts'], fixesMain: 'web' },
+            ],
+          },
+        ),
+      );
+      const milestones = await harness.backlogs.milestones(backlogId);
+      expect(milestones.map((milestone) => milestone.status)).toEqual(['accepted', 'active']);
+      const fix = (await harness.tasks(backlogId)).find((task) => task.slug === 'fix');
+      expect(fix?.milestoneId).toBe(milestones[1].id);
     }));
 
   it('writes nothing of a turn when one of its actions fails for a reason that is not a refusal', () =>
@@ -353,28 +393,13 @@ describe('PlannerTurnActions', () => {
       expect(await harness.lines(backlogId)).toEqual(['superseded by the queue']);
     }));
 
-  it('stores an accepted offer on the say message and leaves the milestone proposed', () =>
+  it('stores an accepted offer of a task on the say message and starts nothing', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();
-      await harness.turns.apply(
-        'alpha',
-        'turn-1',
-        turnResult('M2 is ready; its button is below.', { action: 'proposeMilestone', title: 'Second', goal: 'G' }),
-      );
-      await harness.turns.apply(
-        'alpha',
-        'turn-2',
-        turnResult('M2 is ready; its button is below.', { action: 'offerRun', milestone: 2 }),
-      );
+      await harness.task(backlogId, null, 'idle');
+      await harness.turns.apply('alpha', 'turn-1', turnResult('Ready.', { action: 'offerRun', task: 'idle' }));
       const { messages } = await harness.chat.lastMessages(backlogId, 10);
-      expect(messages.map((message) => [message.turn, message.offers])).toEqual([
-        ['turn-1', []],
-        ['turn-2', [{ milestone: 2 }]],
-      ]);
-      expect((await harness.backlogs.milestones(backlogId)).map((milestone) => milestone.status)).toEqual([
-        'active',
-        'proposed',
-      ]);
+      expect(messages.map((message) => [message.turn, message.offers])).toEqual([['turn-1', [{ task: 'idle' }]]]);
       expect(harness.sent).toEqual([]);
     }));
 
@@ -415,6 +440,30 @@ describe('PlannerTurnActions', () => {
       expect(tasks.map((task) => task.slug)).toEqual(['fix', 'cap']);
       expect(tasks.map((task) => task.depends)).toEqual([[], ['fix']]);
       expect(await harness.lines(backlogId)).toEqual(['Moved.']);
+    }));
+
+  it('leaves the active milestone as it is when one answer moves its only task out and back in, and a pass then changes nothing', () =>
+    withPlanner(async (harness) => {
+      const { backlogId, milestoneId } = await harness.seed(['web']);
+      await harness.task(backlogId, milestoneId, 'only');
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult(
+          'Out and in.',
+          { action: 'changeTask', task: 'only', revision: 0, milestone: null },
+          { action: 'changeTask', task: 'only', revision: 1, milestone: 1 },
+        ),
+      );
+      const milestones = await harness.backlogs.milestones(backlogId);
+      const tasks = await harness.tasks(backlogId);
+      expect(tasks.map((task) => [task.slug, task.milestoneId])).toEqual([['only', milestoneId]]);
+      const pass = keepOneActiveMilestone(
+        milestones.map((milestone) => ({ ...milestone, id: milestone.id as number })),
+        milestonesWithTasks(tasks),
+      );
+      expect(pass).toEqual([]);
+      expect(milestones.map((milestone) => milestone.status)).toEqual(['active']);
     }));
 
   it('applies a later change at the revision the brief showed of a task an earlier move of the answer renumbered and re-chained', () =>
@@ -609,15 +658,15 @@ describe('PlannerTurnActions', () => {
   it('drops a refused offer with the usual line and gives the message no offer', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();
-      const result = turnResult('Ready.', { action: 'offerRun', milestone: 1 });
+      const result = turnResult('Ready.', { action: 'offerRun', task: 'nothing' });
       expect(await harness.turns.check('alpha', 'turn-1', result)).toEqual([
-        'offer to run milestone M1: M1 is not a proposed milestone',
+        'offer to run nothing: nothing is not a task of this backlog',
       ]);
       await harness.turns.apply('alpha', 'turn-1', result);
       const { messages } = await harness.chat.lastMessages(backlogId, 10);
       expect(messages.map((message) => [message.kind, message.text, message.offers])).toEqual([
         ['message', 'Ready.', []],
-        ['refused', 'I did not offer to run milestone M1: M1 is not a proposed milestone', []],
+        ['refused', 'I did not offer to run nothing: nothing is not a task of this backlog', []],
       ]);
     }));
 });

@@ -279,6 +279,81 @@ async function answerSwarmloopRead(page: Page, route: string, fields: Record<str
 }
 
 /**
+ * Makes the swarmloop backlog show an active milestone that has not started: every task of M1 waits, and the milestone's block
+ * has no start time and no merged or running task. The rewrite runs in the page, where the browser asks for the reads.
+ */
+async function showActiveNotStarted(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    type Row = Record<string, unknown>;
+    type Pick = Row & { number: number; block: Row };
+    type Scope = Row & { milestones: Pick[] };
+    const read = window.fetch.bind(window);
+    const idle = {
+      money: { total: { usd: 0, tasksUsd: 0, plannerUsd: 0, ms: null }, epic: null, subtask: null },
+      tasks: { merged: 0, running: 0, waiting: 22, total: 22, percent: 0, epics: 0, subtasks: 0 },
+      time: {
+        startedAt: null,
+        endAt: null,
+        finished: false,
+        elapsedMs: null,
+        leftMs: null,
+        percentOfTime: null,
+        noEstimate: null,
+      },
+    };
+    const none = { sinceMergeMs: null, lastMergeAt: null };
+    const waiting = {
+      status: 'waiting',
+      runKey: null,
+      run: null,
+      step: null,
+      usd: 0,
+      elapsedMs: 0,
+      etaMs: null,
+      mergeRequests: [],
+      mergedAt: null,
+      merged: {},
+      subtaskCounts: null,
+    };
+    window.fetch = async (input, init) => {
+      const response = await read(input, init);
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const answer = (value: unknown) => new Response(JSON.stringify(value), response);
+      if (/\/swarmloop-api\/backlogs\/swarmloop(\?|$)/.test(url)) {
+        const view = (await response.json()) as { tasks: Row[]; milestones: Row[] };
+        const tasks = view.tasks
+          .filter((task) => task.milestone === 1)
+          .slice(0, 22)
+          .map((task) => ({ ...task, ...waiting }));
+        const milestones = view.milestones.map((one) =>
+          one.number === 1 ? { ...one, etaMs: null, cost: { usd: 0, tasksUsd: 0, plannerUsd: 0 } } : one,
+        );
+        return answer({ ...view, tasks, milestones });
+      }
+      if (/\/swarmloop-api\/backlog-figures(\?|$)/.test(url)) {
+        const view = (await response.json()) as { backlogs: (Row & { scope: Scope })[] };
+        const backlogs = view.backlogs.map((entry) =>
+          entry.backlog === 'swarmloop'
+            ? {
+                ...entry,
+                scope: {
+                  ...entry.scope,
+                  ...none,
+                  milestones: entry.scope.milestones.map((pick) =>
+                    pick.number === 1 ? { ...pick, block: { ...pick.block, ...idle } } : pick,
+                  ),
+                },
+              }
+            : entry,
+        );
+        return answer({ ...view, backlogs });
+      }
+      return response;
+    };
+  });
+}
+
+/**
  * The planner's conversation for the planner-panel looks: filler first and the drawn exchange last, so that once the log is
  * scrolled to its end the reply stands right above the field or the chip. The fixture's single message is replaced by these.
  */
@@ -317,6 +392,17 @@ for (const size of SIZES) {
       await settledPage(page);
       await expect(page.getByRole('button', { name: 'Delete M2' })).toBeVisible();
       await saveLook(page, testInfo, { page: 'backlogs', state: 'queued-milestone', scheme, ...size });
+    });
+
+    test(`the active milestone that has not started, saved as a look on a ${size.name} in ${scheme}`, async ({
+      page,
+    }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await showActiveNotStarted(page);
+      await gotoAtSize(page, '/backlogs/swarmloop?milestone=1', { width: size.width, height: size.height });
+      await settledPage(page);
+      await expect(page.getByRole('button', { name: 'Delete M1' })).toBeVisible();
+      await saveLook(page, testInfo, { page: 'backlogs', state: 'active-not-started', scheme, ...size });
     });
 
     test(`the hovered Delete backlog, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
@@ -424,9 +510,7 @@ for (const size of SIZES) {
   }
 }
 
-test('deleting a proposed milestone with two tasks drops it on a second open page without a reload', async ({
-  page,
-}) => {
+test('deleting a queued milestone with two tasks drops it on a second open page without a reload', async ({ page }) => {
   const url = `/backlogs/drop-${randomUUID()}?milestone=2`;
   // The page reads a backlog only once its figures list it, and the fixture lists a backlog once it was read: the page
   // reads it here, as the test host does not know the app's name.

@@ -9,7 +9,7 @@ export interface CreateBacklogBody {
   mergeMode: MergeMode;
 }
 
-export interface ProposeMilestoneBody {
+export interface AddMilestoneBody {
   title: string;
   goal: string;
 }

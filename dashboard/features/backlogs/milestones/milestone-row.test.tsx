@@ -14,7 +14,6 @@ const queued = working.scope.milestones.find((pick) => pick.status === 'queued')
   number: 4,
   status: 'queued' as const,
 };
-const proposed = working.proposed[0];
 
 function row(pick = active, selected = false, paused = false) {
   return render(
@@ -68,17 +67,13 @@ describe('MilestoneRow', () => {
     ).toBeInTheDocument();
   });
 
-  it('says not started and draws no bar or merged-of-total figure for a queued or a proposed milestone', () => {
+  it('says not started and draws no bar or merged-of-total figure for a queued milestone', () => {
     const { unmount } = row(queued);
     expect(screen.queryByText(`${queued.block.tasks.merged}/${queued.block.tasks.total}`)).not.toBeInTheDocument();
     expect(screen.getByText('not started')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Not started' })).toBeInTheDocument();
     expect(screen.queryByTestId('segments-track')).not.toBeInTheDocument();
     unmount();
-
-    row(proposed);
-    expect(screen.getByText('not started')).toBeInTheDocument();
-    expect(screen.queryByTestId('segments-track')).not.toBeInTheDocument();
   });
 
   it('links to the backlog on its milestone word and marks the selected row', () => {
@@ -93,14 +88,14 @@ describe('MilestoneRow', () => {
   });
 
   describe('with the milestone card', () => {
-    const started = (status: 'queued' | 'proposed') => ({ ...active, number: 5, status });
+    const started = (status: 'queued') => ({ ...active, number: 5, status });
     const finished = {
       ...active,
       number: 0,
       status: 'accepted' as const,
       block: { ...active.block, time: { ...active.block.time, finished: true } },
     };
-    const unstarted = { ...proposed, block: { ...proposed.block, time: { ...proposed.block.time, startedAt: null } } };
+    const unstarted = { ...queued, block: { ...queued.block, time: { ...queued.block.time, startedAt: null } } };
 
     const cardWord = (pick: typeof active, paused: boolean) => {
       const { unmount } = render(

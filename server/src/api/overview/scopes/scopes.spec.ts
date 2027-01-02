@@ -26,12 +26,7 @@ const backlog = (id: number, name: string, repositories: string[]): BacklogRecor
   lastMessageAt: null,
 });
 
-const milestone = (
-  backlogId: number,
-  id: number,
-  number: number,
-  status: 'active' | 'accepted' | 'queued' | 'proposed',
-) => ({
+const milestone = (backlogId: number, id: number, number: number, status: 'active' | 'accepted' | 'queued') => ({
   backlogName: backlogId === 1 ? 'shop' : 'blog',
   backlogId,
   id,
@@ -46,7 +41,7 @@ const FACTS: BacklogFactsRead = {
   milestones: [
     milestone(1, 11, 0, 'accepted'),
     milestone(1, 12, 1, 'active'),
-    milestone(1, 13, 2, 'proposed'),
+    milestone(1, 13, 2, 'queued'),
     milestone(2, 21, 1, 'queued'),
   ],
   tasks: [],
@@ -73,6 +68,7 @@ function block(statuses: SubtaskStatus[], repositories: number): OverviewBlock {
 const BLOCKS = new Map([
   [11, block(['merged', 'merged'], 2)],
   [12, block(['merged', 'running', 'waiting', 'waiting'], 2)],
+  [13, block([], 2)],
   [21, block([], 1)],
 ]);
 
@@ -119,11 +115,12 @@ describe('scopesOf', () => {
     expect(all.lastMergeAt).toBe('2026-11-10T10:30:00.000Z');
   });
 
-  it('picks every milestone but the proposed, by number, word for word, each with its block; none for All backlogs', () => {
+  it('picks every milestone, an empty queued one too, by number, word for word, each with its block; none for All backlogs', () => {
     const [shop, blog, all] = scopes();
     expect(shop.milestones.map(({ number, title, goal, status }) => [number, title, goal, status])).toEqual([
       [0, 'Title 11', 'Goal 11, word for word.', 'accepted'],
       [1, 'Title 12', 'Goal 12, word for word.', 'active'],
+      [2, 'Title 13', 'Goal 13, word for word.', 'queued'],
     ]);
     expect(shop.milestones[1].block).toBe(BLOCKS.get(12));
     expect(blog.milestones[0].block.tasks).toMatchObject({ total: 0, percent: 0 });

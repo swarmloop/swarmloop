@@ -58,8 +58,8 @@ describe('MilestonePanel', () => {
     renderPanel();
 
     const rows = await screen.findAllByRole('link');
-    expect(await screen.findByRole('heading', { name: /^Milestones 4$/ })).toBeInTheDocument();
-    expect(rows.map((row) => row.getAttribute('href')?.split('=')[1])).toEqual(['3', '2', '1', '0']);
+    expect(await screen.findByRole('heading', { name: /^Milestones 3$/ })).toBeInTheDocument();
+    expect(rows.map((row) => row.getAttribute('href')?.split('=')[1])).toEqual(['2', '1', '0']);
     expect(screen.queryByText(/billing/)).not.toBeInTheDocument();
   });
 
@@ -107,7 +107,7 @@ describe('MilestonePanel', () => {
 
     const words = new URLSearchParams(window.location.search);
     expect(window.location.pathname).toBe('/backlogs/inshop-crm-legacy-rewrite');
-    expect(words.get('milestone')).toBe('2');
+    expect(words.get('milestone')).toBe('1');
     expect(words.get('planner')).toBe('inshop-crm-legacy-rewrite');
   });
 });

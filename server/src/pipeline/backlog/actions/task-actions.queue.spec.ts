@@ -1,11 +1,11 @@
 import { ConflictException } from '@nestjs/common';
+import { settleActive } from './actions.spec-helpers';
 import { task, tasksOf, withActions, type Harness } from './task-actions.spec-helpers';
 
 /** M1 is active with a1, M2 and M3 are queued behind it with b2 and c3, and `item` is a backlog item that needs c3. */
 async function withQueue(body: (harness: Harness) => Promise<void>) {
   await withActions(async (harness) => {
-    for (const title of ['One', 'Two', 'Three'])
-      await harness.actions.proposeMilestone('ada', 'shop', { title, goal: '' });
+    for (const title of ['One', 'Two', 'Three']) await harness.actions.addMilestone('ada', 'shop', { title, goal: '' });
     await harness.actions.addTasks('ada', 'shop', [
       task('a1', { milestone: 1 }),
       task('b2', { milestone: 2 }),
@@ -13,12 +13,12 @@ async function withQueue(body: (harness: Harness) => Promise<void>) {
       task('w3', { milestone: 3, depends: ['c3'] }),
       task('item', { depends: ['c3'] }),
     ]);
-    await harness.actions.runBacklog('ada', 'shop');
+    await settleActive(harness.backlogs, 'shop');
     await body(harness);
   });
 }
 
-const refusal = 'M2 cannot start before M3, whose unfinished tasks it needs';
+const refusal = "M2 cannot come before M3 in the queue: it needs M3's unfinished tasks";
 
 /** What a refused write must leave as it is: the tasks and the recorded actions. */
 async function stored(harness: Harness) {
@@ -56,7 +56,7 @@ describe('task writes and the order of the queue', () => {
       refused(
         harness,
         () => harness.actions.changeTask('ada', 'shop', 'a1', { depends: ['b2'] }),
-        'M1 cannot start before M2',
+        'M1 cannot come before M2 in the queue',
       ),
     ));
 

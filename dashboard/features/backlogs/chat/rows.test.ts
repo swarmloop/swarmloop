@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  backlogChatView,
-  backlogView,
-  chatMessage,
-  milestone,
-  taskName,
-} from '../../../test/fixtures/backlog-fixtures';
+import { backlogChatView, backlogView, chatMessage, taskName } from '../../../test/fixtures/backlog-fixtures';
 import { chatRows, liveOffers } from './rows';
 
 describe('chatRows', () => {
@@ -90,45 +84,20 @@ describe('chatRows', () => {
     expect(gone).toEqual([{ type: 'info', key: 'action-0', sentence: 'ada skipped a task.' }]);
   });
 
-  it('marks a proposal only while its milestone is proposed, and the lowest one as first', () => {
-    const view = backlogView({
-      milestones: [
-        milestone({ number: 4, status: 'proposed' }),
-        milestone({ number: 5, status: 'proposed' }),
-        milestone({ number: 6, status: 'queued' }),
-      ],
-    });
+  it('shows a stored message that offered or proposed a milestone as its text, and gives a person message no offers', () => {
+    const old = { proposes: 5, offers: [{ milestone: 5 }] } as unknown as Parameters<typeof chatMessage>[0];
     const chat = backlogChatView({
       messages: [
-        chatMessage({ id: 1, author: 'planner', proposes: 5, createdAt: '2026-01-01T10:00:00.000Z' }),
-        chatMessage({ id: 2, author: 'planner', proposes: 4, createdAt: '2026-01-01T10:01:00.000Z' }),
-        chatMessage({ id: 3, author: 'planner', proposes: 6, createdAt: '2026-01-01T10:02:00.000Z' }),
+        chatMessage({ id: 1, author: 'planner', text: 'Here is M5.', ...old }),
+        chatMessage({ id: 2, author: 'person', offers: [{ task: 'pay-by-card' }] }),
       ],
     });
 
-    const rows = chatRows(chat, view, 'ada');
+    const rows = chatRows(chat, backlogView(), 'ada');
 
-    expect(rows.map((row) => [row.type, row.type === 'proposal' ? row.offers : null])).toEqual([
-      ['proposal', [{ kind: 'milestone', number: 5, first: false }]],
-      ['proposal', [{ kind: 'milestone', number: 4, first: true }]],
-      ['message', null],
-    ]);
-  });
-
-  it('gives a plain planner message its live offers, and a person message none', () => {
-    const view = backlogView({ milestones: [milestone({ number: 4, status: 'proposed' })] });
-    const chat = backlogChatView({
-      messages: [
-        chatMessage({ id: 1, author: 'planner', offers: [{ milestone: 4 }] }),
-        chatMessage({ id: 2, author: 'person', offers: [{ milestone: 4 }] }),
-      ],
-    });
-
-    const rows = chatRows(chat, view, 'ada');
-
-    expect(rows.map((row) => (row.type === 'message' ? row.offers : null))).toEqual([
-      [{ kind: 'milestone', number: 4, first: true }],
-      [],
+    expect(rows.map((row) => (row.type === 'message' ? [row.message.text, row.offers] : null))).toEqual([
+      ['Here is M5.', []],
+      ['Plan the checkout', []],
     ]);
   });
 
@@ -185,36 +154,10 @@ describe('chatRows', () => {
 describe('liveOffers', () => {
   const planner = (overrides: Parameters<typeof chatMessage>[0]) => chatMessage({ author: 'planner', ...overrides });
 
-  it('counts the milestone a message proposes as an offer, once, with the offered ones', () => {
-    const view = backlogView({ milestones: [milestone({ number: 4, status: 'proposed' })], tasks: [] });
+  it('gives no offer for an old stored offer of a milestone', () => {
+    const old = { offers: [{ milestone: 4 }] } as unknown as Parameters<typeof chatMessage>[0];
 
-    expect(liveOffers(planner({ proposes: 4, offers: [{ milestone: 4 }] }), view, 4, [])).toEqual([
-      { kind: 'milestone', number: 4, first: true },
-    ]);
-  });
-
-  it('drops an offered milestone once it is no longer proposed, and marks only the first proposed', () => {
-    const view = backlogView({
-      milestones: [
-        milestone({ number: 3, status: 'accepted' }),
-        milestone({ number: 4, status: 'proposed' }),
-        milestone({ number: 5, status: 'proposed' }),
-      ],
-    });
-
-    expect(
-      liveOffers(planner({ offers: [{ milestone: 3 }, { milestone: 4 }, { milestone: 5 }] }), view, 4, []),
-    ).toEqual([
-      { kind: 'milestone', number: 4, first: true },
-      { kind: 'milestone', number: 5, first: false },
-    ]);
-  });
-
-  it('a message that proposed a deleted milestone offers no start when a later milestone is proposed under a new number', () => {
-    // M3 was proposed, then deleted; the next proposal is M4, never M3 again.
-    const view = backlogView({ milestones: [milestone({ number: 4, status: 'proposed' })], tasks: [] });
-
-    expect(liveOffers(planner({ proposes: 3, offers: [{ milestone: 3 }] }), view, 4, [])).toEqual([]);
+    expect(liveOffers(planner(old), [])).toEqual([]);
   });
 
   it('keeps an offered task only while it has not started, and is not settled, whatever its milestone', () => {
@@ -228,9 +171,9 @@ describe('liveOffers', () => {
     ];
     const offers = ['idle', 'going', 'dropped', 'done', 'inside', 'missing'].map((slug) => ({ task: slug }));
 
-    expect(liveOffers(planner({ offers }), backlogView({ tasks: [] }), undefined, names)).toEqual([
-      { kind: 'task', slug: 'idle', title: 'Idle one' },
-      { kind: 'task', slug: 'inside', title: 'Pay by card' },
+    expect(liveOffers(planner({ offers }), names)).toEqual([
+      { slug: 'idle', title: 'Idle one' },
+      { slug: 'inside', title: 'Pay by card' },
     ]);
   });
 });

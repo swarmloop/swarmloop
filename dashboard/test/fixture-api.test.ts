@@ -82,7 +82,7 @@ describe('the fixture API', () => {
     const backlog = (await answer(`/backlogs/${LISTED_BACKLOG_NAMES[14]}`)).body as BacklogView;
     expect(backlog.name).toBe('backlog-16');
     expect(backlog.owner).toBe('fixture');
-    expect(backlog.milestones.some((item) => item.status === 'proposed')).toBe(false);
+    expect(backlog.milestones.find((item) => item.number === 3)?.status).toBe('accepted');
     expect((await answer(`/backlogs/${LISTED_BACKLOG_NAMES[0]}/messages`)).status).toBe(200);
     expect(await answer(`/backlogs/${LISTED_BACKLOG_NAMES[0]}/decisions`)).toMatchObject({
       status: 200,

@@ -1,3 +1,4 @@
+import type { StartOffer } from '../../contract/backlog/chat';
 import { DataSource } from 'typeorm';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { measureStatements } from '../../testing/query-count.spec-helpers';
@@ -185,17 +186,17 @@ describe('BacklogChatRepository', () => {
       ]);
     }));
 
-  it('reads the starts a planner message offers back, and a person message with none', () =>
+  it('reads the task starts a planner message offers back, drops a stored milestone offer, and gives a person message none', () =>
     withPlanner(async (db) => {
       const id = await db.addBacklog();
-      const offers = [{ milestone: 2 }, { task: 'add-login' }];
+      const stored = [{ milestone: 2 }, { task: 'add-login' }] as unknown as StartOffer[];
       await db.chat.addPersonMessage(id, 'plain', 'm1', []);
       await db.backlogs.transaction(async (writers) => {
-        await writers.addMessage({ ...planned(id), messageKey: 'p1', offers });
+        await writers.addMessage({ ...planned(id), messageKey: 'p1', offers: stored });
       });
 
       const { messages } = await db.chat.lastMessages(id, 10);
-      expect(messages.map((message) => message.offers)).toEqual([[], offers]);
+      expect(messages.map((message) => message.offers)).toEqual([[], [{ task: 'add-login' }]]);
     }));
 
   it('gives every waiting message and event to one turn together', () =>
@@ -470,7 +471,7 @@ describe('BacklogChatRepository', () => {
           number: 1,
           title: 'First',
           goal: 'g',
-          status: 'proposed',
+          status: 'queued',
           createdAt: db.clock.iso(),
         });
         await writers.addDecision({ backlogId: id, text: 'use x', who: 'planner', createdAt: db.clock.iso() });
@@ -520,7 +521,6 @@ describe('BacklogChatRepository', () => {
             author: 'planner',
             kind: 'message',
             text: 'planner words',
-            proposes: 1,
             turn: 'turn-1',
             attachments: [],
             offers: [],
@@ -579,7 +579,6 @@ function planned(backlogId: number) {
     author: 'planner' as const,
     kind: 'message' as const,
     text: 'here is a plan',
-    proposes: 1,
     turn: 'turn-1',
     attachments: [],
     offers: [],

@@ -159,9 +159,8 @@ describe('a stop of a backlog task', () => {
   async function failedTaskRun(): Promise<RunEntity> {
     const { actions, scheduler } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
-    await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
+    await actions.addMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
     await actions.addTasks(OWNER, BACKLOG, [TASK]);
-    await actions.runMilestone(OWNER, BACKLOG, 1);
     await scheduler.tick();
     await flow.app.settled();
     const id = (await backlogs().findBacklog(BACKLOG))!.id as number;

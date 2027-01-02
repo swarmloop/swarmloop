@@ -8,7 +8,7 @@ import type { OverviewBlock, OverviewMilestonePick } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { milestoneStatus } from '../../../components/ui/milestone/status';
-import { pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
+import { pauseBacklog, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
 import { MilestoneDelete } from './milestone-delete';
 
 interface MilestoneActionsProps {
@@ -17,7 +17,7 @@ interface MilestoneActionsProps {
   paused: boolean;
   /** The figures the progress card shows: Pause is offered only while its status line says In progress. */
   block: OverviewBlock;
-  /** The picked milestone; null is All milestones, which has no Start. */
+  /** The picked milestone; null is All milestones, which has no Delete. */
   pick: OverviewMilestonePick | null;
   owner: boolean;
   login: string | null;
@@ -28,7 +28,7 @@ interface MilestoneActionsProps {
   trailing?: ReactNode;
 }
 
-/** Pause or Resume for a signed-in person, Start for the owner of a proposed milestone, Delete for a proposed or a queued one. The planner accepts a milestone; no button does. */
+/** Pause or Resume for a signed-in person, Delete for the owner of a queued or an active milestone that has not started. The planner accepts a milestone; no button does. */
 export function MilestoneActions({
   view,
   paused,
@@ -87,16 +87,6 @@ export function MilestoneActions({
   return (
     <>
       {toggle()}
-      {owner && !paused && pick?.status === 'proposed' ? (
-        <Button
-          size="small"
-          variant="contained"
-          disabled={busy}
-          onClick={() => send(() => runMilestone(view.name, pick.number), 'The start was refused.')}
-        >
-          Start
-        </Button>
-      ) : null}
       {onSelect ? (
         <MilestoneDelete view={view} block={block} pick={pick} owner={owner} onItems={onItems} onSelect={onSelect} />
       ) : null}

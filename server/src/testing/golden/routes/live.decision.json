@@ -60,7 +60,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -142,7 +142,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -224,7 +224,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -306,7 +306,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -388,7 +388,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -470,7 +470,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -552,7 +552,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],

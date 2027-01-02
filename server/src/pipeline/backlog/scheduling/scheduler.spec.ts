@@ -250,12 +250,14 @@ describe('BacklogScheduler', () => {
       expect((await h.task(id, 'other')).note).toBe('waits for fix, which fixes the main of web');
     }));
 
-  it('starts a run now task behind its dependencies and follows its status while the milestone is proposed', () =>
+  it('starts a run now task behind its dependencies and follows its status while the milestone is queued behind an active one', () =>
     withBacklogHarness(async (h) => {
       h.setMain('web');
       const backlog = await h.seedBacklog('one');
       const id = backlog.id as number;
-      const proposed = await h.seedMilestone(id, 2, 'proposed');
+      const active = await h.seedMilestone(id, 1);
+      await h.seedTask(id, 'done', { milestoneId: active.id, status: 'merged' });
+      const proposed = await h.seedMilestone(id, 2, 'queued');
       await h.seedTask(id, 'dep', { milestoneId: proposed.id });
       await h.seedTask(id, 'now', { milestoneId: proposed.id, runNow: true, depends: ['dep'] });
       await h.tick();
@@ -273,7 +275,7 @@ describe('BacklogScheduler', () => {
       h.setMain('web');
       const backlog = await h.seedBacklog('one');
       const id = backlog.id as number;
-      const milestone = await h.seedMilestone(id, 1, 'proposed');
+      const milestone = await h.seedMilestone(id, 1, 'queued');
       await h.seedTask(id, 'now', { milestoneId: milestone.id, runNow: true });
       await h.tick();
       await h.backlogs.saveMilestone({ ...milestone, status: 'active' });

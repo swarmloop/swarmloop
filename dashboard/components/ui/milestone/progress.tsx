@@ -76,6 +76,7 @@ export function MilestoneProgress({
 }: MilestoneProgressProps): ReactElement {
   const { tasks, time, money: spent } = block;
   const status = milestoneStatus(paused, block, picked);
+  const notStarted = picked === 'active' && time.startedAt === null;
   return (
     <FigureCard component="section" aria-label="Milestone progress" sx={{ p: 2, display: 'grid', gap: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, minHeight: 32 }}>
@@ -115,13 +116,17 @@ export function MilestoneProgress({
             <Figure>{tasks.running}</Figure>
             {' running'}
           </Count>
-          <Typography variant="body2" color="text.secondary">
-            <Box component="span" sx={{ ...mono, color: 'secondary.main' }}>
-              {money(spent.total.usd)}
-            </Box>
-            {' so far'}
-          </Typography>
-          <TimeLeft time={time} paused={paused} />
+          {notStarted ? null : (
+            <>
+              <Typography variant="body2" color="text.secondary">
+                <Box component="span" sx={{ ...mono, color: 'secondary.main' }}>
+                  {money(spent.total.usd)}
+                </Box>
+                {' so far'}
+              </Typography>
+              <TimeLeft time={time} paused={paused} />
+            </>
+          )}
         </Box>
       </Box>
       <Box

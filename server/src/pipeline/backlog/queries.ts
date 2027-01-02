@@ -144,20 +144,16 @@ export class BacklogQueries {
     return tasks.map((task) => taskNameOf(task, numberOf));
   }
 
-  /** The names of the tasks the chat names, by slug and by milestone, in plan order: it reads only those tasks. */
+  /** The names of the tasks the chat names, by slug, in plan order: it reads only those tasks. */
   async chatNames(backlogId: number, named: ChatNamed): Promise<BacklogTaskName[]> {
-    const milestones = await this.backlogs.milestones(backlogId);
-    const ids = milestones.filter((item) => named.milestones.includes(item.number)).map((item) => item.id as number);
-    if (named.slugs.length === 0 && ids.length === 0) return [];
-    const [bySlug, byMilestone, order] = await Promise.all([
-      named.slugs.length > 0 ? this.taskReads(backlogId, { taskId: In(named.slugs) }) : { tasks: [] },
-      ids.length > 0 ? this.taskReads(backlogId, { milestoneId: In(ids) }) : { tasks: [] },
+    if (named.slugs.length === 0) return [];
+    const [milestones, bySlug, order] = await Promise.all([
+      this.backlogs.milestones(backlogId),
+      this.taskReads(backlogId, { taskId: In(named.slugs) }),
       this.backlogs.taskSlugs(backlogId),
     ]);
     const numberOf = milestoneNumbers(milestones);
-    const found = new Map(
-      [...bySlug.tasks, ...byMilestone.tasks].map((task) => [task.slug, taskNameOf(task, numberOf)]),
-    );
+    const found = new Map(bySlug.tasks.map((task) => [task.slug, taskNameOf(task, numberOf)]));
     return order.flatMap((slug) => found.get(slug) ?? []);
   }
 

@@ -94,12 +94,12 @@ function itemsOf(rows: StatsTaskRow[], settled: readonly SettledTasks[]): Status
       );
 }
 
-/** The picks of every backlog: each milestone but the proposed, with its block. */
+/** The picks of every backlog: each milestone with its block. */
 function picksOf({ facts, blocks }: ScopeInput): Map<number, OverviewMilestonePick[]> {
   const picks = new Map<number, OverviewMilestonePick[]>();
   for (const { backlogId, id, number, title, goal, status } of facts.milestones) {
     const block = blocks.get(id);
-    if (status === 'proposed' || !block) continue;
+    if (!block) continue;
     picks.set(backlogId, [...(picks.get(backlogId) ?? []), { number, title, goal, status, block }]);
   }
   return picks;

@@ -1,7 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { chainBacklog, saveEdges } from '../scheduling/file-chain';
 import { withBacklogHarness } from '../main/backlog.spec-helpers';
-import { startRun, started, task, tasksOf, withActions } from './task-actions.spec-helpers';
+import { putActive, startRun, started, task, tasksOf, withActions } from './task-actions.spec-helpers';
 
 describe('task actions chain', () => {
   it('adds tasks at the end of the plan order and chains the ones that share a file, keeping outside depends', () =>
@@ -77,7 +77,7 @@ describe('task actions chain', () => {
 
   it('chains a task moved into a milestone before the items that share its file', () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
       await harness.actions.addTasks('ada', 'shop', [task('a'), task('b')]);
       const stored = (await tasksOf(harness))[1];
       await harness.backlogs.saveTask({ ...stored, files: ['a.ts'] });
@@ -88,9 +88,8 @@ describe('task actions chain', () => {
 
   it('gives the depend to the task moved into a later milestone, never to the task of the active one', () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Two', goal: '' });
-      await harness.actions.runBacklog('ada', 'shop');
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'Two', goal: '' });
       await harness.actions.addTasks('ada', 'shop', [task('old', { files: ['x.ts'] })]);
       await harness.actions.addTasks('ada', 'shop', [task('now', { milestone: 1, files: ['x.ts'] })]);
       await harness.actions.moveItem('ada', 'shop', 'old', { milestone: 2 });
@@ -102,10 +101,9 @@ describe('task actions chain', () => {
 
   it('never makes a task of the active milestone wait for a task of a queued one', () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Two', goal: '' });
-      await harness.actions.runMilestone('ada', 'shop', 2);
-      await harness.actions.runMilestone('ada', 'shop', 1);
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'Two', goal: '' });
+      await putActive(harness, 2);
       await harness.actions.addTasks('ada', 'shop', [task('queued', { milestone: 1, files: ['x.ts'] })]);
       await harness.actions.addTasks('ada', 'shop', [task('active', { milestone: 2, files: ['x.ts'] })]);
       expect((await tasksOf(harness)).map((record) => [record.slug, record.depends])).toEqual([
@@ -174,9 +172,8 @@ describe('task actions chain', () => {
 
   it("keeps as the chain's an edge to a task added later in the same batch", () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Two', goal: '' });
-      await harness.actions.runBacklog('ada', 'shop');
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'Two', goal: '' });
       await harness.actions.addTasks('ada', 'shop', [
         task('queued', { milestone: 2, files: ['x.ts'] }),
         task('active', { milestone: 1, files: ['x.ts'] }),

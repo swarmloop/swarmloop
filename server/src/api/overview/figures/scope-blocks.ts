@@ -66,7 +66,7 @@ export function blocksByMilestone(parts: BlockParts, now: number, reads: BlockRe
 }
 
 /** Whether a backlog is paused, by its name, as the facts' backlog records say. */
-export function pausedOf({ backlogs }: BacklogFactsRead): (backlog: string) => boolean {
+function pausedOf({ backlogs }: BacklogFactsRead): (backlog: string) => boolean {
   const paused = new Set(backlogs.filter((backlog) => backlog.paused).map(({ name }) => name));
   return (name) => paused.has(name);
 }

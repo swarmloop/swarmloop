@@ -18,7 +18,7 @@ const TASK_CHANGE = [
 
 /** What each action needs and may also give, in the order the prompt lists them. */
 const ACTIONS: Record<string, { needs: string[]; takes: string[] }> = {
-  proposeMilestone: { needs: ['title', 'goal'], takes: ['reason'] },
+  addMilestone: { needs: ['title', 'goal'], takes: ['reason'] },
   acceptMilestone: { needs: ['milestone'], takes: ['reason'] },
   deleteMilestone: { needs: ['milestone'], takes: ['reason'] },
   recordDecision: { needs: ['text'], takes: ['personMessage', 'milestone', 'replaces', 'reason'] },
@@ -41,7 +41,7 @@ const ACTIONS: Record<string, { needs: string[]; takes: string[] }> = {
   rebase: { needs: ['run'], takes: ['reason'] },
   skipTask: { needs: ['run', 'task'], takes: ['reason'] },
   stop: { needs: ['run'], takes: ['reason'] },
-  offerRun: { needs: [], takes: ['milestone', 'task', 'reason'] },
+  offerRun: { needs: ['task'], takes: ['reason'] },
 };
 
 const errorsOf = (value: unknown): string[] => {
@@ -56,7 +56,7 @@ describe('backlog turn result', () => {
       block({
         say: 'Here is the plan. Run it?',
         actions: [
-          { action: 'proposeMilestone', title: 'T', goal: 'G' },
+          { action: 'addMilestone', title: 'T', goal: 'G' },
           { action: 'addTasks', tasks: [{ id: 'a', title: 'A', description: 'D' }], reason: 'x' },
           { action: 'changeTask', task: 'a', revision: 0, description: 'new' },
           { action: 'answerRun', run: 'r', answers: [{ body: 'yes' }], source: 'planner' },
@@ -101,7 +101,7 @@ describe('backlog turn result', () => {
       errorsOf({
         say: '',
         actions: [
-          { action: 'proposeMilestone', title: 'T', goal: '' },
+          { action: 'addMilestone', title: 'T', goal: '' },
           { action: 'changeTask', task: 'a', revision: 0, files: [''] },
         ],
       }),
@@ -110,7 +110,7 @@ describe('backlog turn result', () => {
       expect.stringContaining('actions.0.proof'),
     ]);
     const text = resultPrompt(backlogTurn);
-    expect(text).toContain('- actions[].goal (string, optional): proposeMilestone: the goal of the milestone');
+    expect(text).toContain('- actions[].goal (string, optional): addMilestone: the goal of the milestone');
     const lists: Record<string, string> = {
       repositories: 'The repositories of the backlog the task changes',
       depends: 'The tasks it waits for;',
@@ -240,10 +240,10 @@ describe('backlog turn result', () => {
     expect(errorsOf({ say: '', actions: [{ action: 'passQuestion', run: 'r', reason: 'Yours.' }] })).toEqual([]);
   });
 
-  it('reads an offer to run a milestone and one to run a task, and refuses an unknown field of it', () => {
-    expect(errorsOf({ say: '', actions: [{ action: 'offerRun', milestone: 1, reason: 'Ready.' }] })).toEqual([]);
-    expect(errorsOf({ say: '', actions: [{ action: 'offerRun', task: 'add-login' }] })).toEqual([]);
-    expect(errorsOf({ say: '', actions: [{ action: 'offerRun', milestone: 1, nothing: 'r' }] })).toEqual([
+  it('reads an offer to run a task, and refuses one that names a milestone or an unknown field', () => {
+    expect(errorsOf({ say: '', actions: [{ action: 'offerRun', task: 'add-login', reason: 'Ready.' }] })).toEqual([]);
+    expect(errorsOf({ say: '', actions: [{ action: 'offerRun', milestone: 1 }] })).not.toEqual([]);
+    expect(errorsOf({ say: '', actions: [{ action: 'offerRun', task: 'add-login', nothing: 'r' }] })).toEqual([
       expect.stringContaining('nothing'),
     ]);
   });

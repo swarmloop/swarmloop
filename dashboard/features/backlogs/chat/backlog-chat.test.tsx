@@ -3,13 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BacklogDecisionView, BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView } from '@contract/backlog/chat';
-import {
-  resumeBacklogTurn,
-  runBacklog,
-  runBacklogTaskNow,
-  runMilestone,
-  sendBacklogMessage,
-} from '../../../lib/endpoints/backlog-endpoints';
+import { resumeBacklogTurn, runBacklogTaskNow, sendBacklogMessage } from '../../../lib/endpoints/backlog-endpoints';
 import { uploadFile } from '../../../lib/endpoints/endpoints';
 import { localTime } from '../../../lib/format/format';
 import {
@@ -17,7 +11,6 @@ import {
   backlogView,
   chatMessage,
   itemsPart,
-  milestone,
   taskName,
 } from '../../../test/fixtures/backlog-fixtures';
 import { BacklogChat } from './backlog-chat';
@@ -25,8 +18,6 @@ import { BacklogChat } from './backlog-chat';
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   sendBacklogMessage: vi.fn(),
   resumeBacklogTurn: vi.fn(),
-  runMilestone: vi.fn(),
-  runBacklog: vi.fn(),
   runBacklogTaskNow: vi.fn(),
 }));
 vi.mock('../../../lib/endpoints/endpoints', () => ({ uploadFile: vi.fn() }));
@@ -49,116 +40,17 @@ function show(
   render(<BacklogChat view={view} chat={chat} decisions={decisions} login={login} onItems={onItems} onChat={onChat} />);
 }
 
-/** A backlog that proposes M4 and M5, each with a planner message that offers it. */
-function proposals(): { view: BacklogView; chat: BacklogChatView } {
-  const view = backlogView({
-    milestones: [
-      milestone({ number: 4, title: 'Refunds', goal: 'A shopper can get money back', status: 'proposed' }),
-      milestone({ number: 5, title: 'Gifts', goal: 'A shopper can send a gift', status: 'proposed' }),
-    ],
-    tasks: [],
-  });
-  const chat = backlogChatView({
-    tasks: [taskName({ slug: 'refund-form', title: 'Refund form', milestone: 4 })],
-    messages: [
-      chatMessage({
-        id: 1,
-        author: 'planner',
-        text: 'Here is M4.',
-        proposes: 4,
-        createdAt: '2026-01-01T10:00:00.000Z',
-      }),
-      chatMessage({ id: 2, author: 'planner', text: 'And M5.', proposes: 5, createdAt: '2026-01-01T10:01:00.000Z' }),
-    ],
-  });
-  return { view, chat };
-}
-
-describe('BacklogChat proposals', () => {
-  it('shows the first proposed milestone as a question with both actions, each one click', async () => {
-    const user = userEvent.setup({ delay: null });
-    const { view, chat } = proposals();
-    vi.mocked(runMilestone).mockResolvedValue(part);
-    vi.mocked(runBacklog).mockResolvedValue(part);
-    show(chat, view);
-
-    expect(screen.getAllByText('Question for you')).toHaveLength(2);
-    expect(screen.getByText('A shopper can get money back')).toBeInTheDocument();
-    expect(screen.getByText('Refund form')).toBeInTheDocument();
-    const buttons = screen.getAllByRole('button', { name: /Run (M\d+|backlog)/ });
-    expect(buttons.map((button) => button.textContent)).toEqual(['Run M4', 'Run backlog', 'Run M5']);
-
-    await user.click(buttons[0]);
-    await user.click(buttons[1]);
-
-    expect(runMilestone).toHaveBeenCalledWith('swarmloop', 4);
-    expect(runBacklog).toHaveBeenCalledWith('swarmloop');
-    await waitFor(() => expect(onItems).toHaveBeenCalledTimes(2));
-  });
-
-  it('offers only Run milestone under a later proposal, and nothing to anyone but the owner', () => {
-    const { view, chat } = proposals();
-    show(chat, view, 'bob');
-
-    expect(screen.queryByRole('button', { name: /Run / })).not.toBeInTheDocument();
-  });
-
-  it('shows a refusal of Run milestone as an alert', async () => {
-    const user = userEvent.setup({ delay: null });
-    const { view, chat } = proposals();
-    vi.mocked(runMilestone).mockRejectedValue(new Error('Another milestone is active'));
-    show(chat, view);
-
-    await user.click(screen.getAllByRole('button', { name: 'Run M4' })[0]);
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Another milestone is active');
-  });
-});
-
 describe('BacklogChat offered starts', () => {
   const offered = (offers: BacklogChatView['messages'][number]['offers']): BacklogChatView =>
     backlogChatView({ messages: [chatMessage({ id: 1, author: 'planner', text: 'It is ready.', offers })] });
 
-  it('puts Run milestone and Run backlog under a plain message that offers a proposed milestone', async () => {
-    const user = userEvent.setup({ delay: null });
-    const view = backlogView({ milestones: [milestone({ number: 1, status: 'proposed' })], tasks: [] });
-    vi.mocked(runMilestone).mockResolvedValue(part);
-    show(offered([{ milestone: 1 }]), view);
+  it('shows a stored message that offered a milestone as its text, with no button', () => {
+    const old = { proposes: 1, offers: [{ milestone: 1 }] } as unknown as Parameters<typeof chatMessage>[0];
+    show(backlogChatView({ messages: [chatMessage({ id: 1, author: 'planner', text: 'It is ready.', ...old })] }));
 
     expect(screen.getByText('It is ready.')).toBeInTheDocument();
     expect(screen.queryByText('Question for you')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /Run / }).map((button) => button.textContent)).toEqual([
-      'Run M1',
-      'Run backlog',
-    ]);
-
-    await user.click(screen.getByRole('button', { name: 'Run M1' }));
-
-    expect(runMilestone).toHaveBeenCalledWith('swarmloop', 1);
-    await waitFor(() => expect(onItems).toHaveBeenCalledWith(part));
-  });
-
-  it('shows one Run M<n> and Run backlog under a message that proposes and offers the same milestone', () => {
-    const view = backlogView({ milestones: [milestone({ number: 1, status: 'proposed' })], tasks: [] });
-    show(
-      backlogChatView({
-        messages: [
-          chatMessage({
-            id: 1,
-            author: 'planner',
-            text: 'It is ready.',
-            proposes: 1,
-            offers: [{ milestone: 1 }],
-          }),
-        ],
-      }),
-      view,
-    );
-
-    expect(screen.getAllByRole('button', { name: /Run / }).map((button) => button.textContent)).toEqual([
-      'Run M1',
-      'Run backlog',
-    ]);
+    expect(screen.queryByRole('button', { name: /Run / })).not.toBeInTheDocument();
   });
 
   it('puts Run <task title> under a message that offers an idle task, and a click runs it now', async () => {
@@ -174,14 +66,9 @@ describe('BacklogChat offered starts', () => {
     await waitFor(() => expect(onItems).toHaveBeenCalledWith(part));
   });
 
-  it('shows no button to a person who is not the owner, and none for an offer that is no longer live', () => {
-    const view = backlogView({ milestones: [milestone({ number: 1, status: 'proposed' })], tasks: [] });
-    show(offered([{ milestone: 1 }]), view, 'bob');
-    expect(screen.queryByRole('button', { name: /Run / })).not.toBeInTheDocument();
-  });
-
-  it('shows no button once the offered milestone started', () => {
-    show(offered([{ milestone: 1 }]), backlogView({ milestones: [milestone({ number: 1, status: 'active' })] }));
+  it('shows no button to a person who is not the owner', () => {
+    const names = [taskName({ slug: 'add-login', title: 'Add login', status: 'waiting', milestone: null })];
+    show({ ...offered([{ task: 'add-login' }]), tasks: names }, backlogView({ tasks: [] }), 'bob');
     expect(screen.queryByRole('button', { name: /Run / })).not.toBeInTheDocument();
   });
 });

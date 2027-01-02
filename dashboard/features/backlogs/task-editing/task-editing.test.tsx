@@ -34,8 +34,6 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   skipBacklogTask: vi.fn(),
   runBacklogTaskNow: vi.fn(),
   mergeBacklogTask: vi.fn(),
-  runBacklog: vi.fn(),
-  runMilestone: vi.fn(),
 }));
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ uploadFile: vi.fn() }));

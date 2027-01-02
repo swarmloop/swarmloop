@@ -22,9 +22,7 @@ import {
   mergeBacklogTask,
   pauseBacklog,
   resumeBacklogTurn,
-  runBacklog,
   runBacklogTaskNow,
-  runMilestone,
   sendBacklogMessage,
   setRepositoryAccess,
   skipBacklogTask,
@@ -87,8 +85,6 @@ describe('backlog endpoints', () => {
     const body = { name: 'shop', repositories: ['a'], mergeMode: 'ok' as const };
     await createBacklog(body);
     await resumeBacklogTurn('a b');
-    await runMilestone('a b', 3);
-    await runBacklog('a b');
     await pauseBacklog('a b');
     await addBacklogRepository('a b', { repository: 'o/r' });
     await addBacklogTasks('a b', [{ id: 'one', title: 'One', description: 'd' }]);
@@ -98,8 +94,6 @@ describe('backlog endpoints', () => {
     expect(calls()).toEqual([
       ['/backlogs', { method: 'POST', body: JSON.stringify(body) }],
       ['/backlogs/a%20b/turns/resume', { method: 'POST' }],
-      ['/backlogs/a%20b/milestones/3/run', { method: 'POST' }],
-      ['/backlogs/a%20b/run', { method: 'POST' }],
       ['/backlogs/a%20b/pause', { method: 'POST' }],
       ['/backlogs/a%20b/repositories', { method: 'POST', body: JSON.stringify({ repository: 'o/r' }) }],
       [

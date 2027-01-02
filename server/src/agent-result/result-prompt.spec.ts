@@ -113,7 +113,7 @@ describe('resultFollowUp', () => {
 
     it('lists the allowed action names for an unknown action', () => {
       const text = follow({ action: 'addBacklogItem' });
-      expect(text).toContain('- actions[].action (one of "proposeMilestone"');
+      expect(text).toContain('- actions[].action (one of "addMilestone"');
       expect(text).toContain('"addItem"');
     });
 

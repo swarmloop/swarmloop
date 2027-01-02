@@ -55,7 +55,6 @@ function setup(resumeError?: Error) {
         author: 'person',
         kind: 'message',
         text,
-        proposes: null,
         turn: null,
         attachments,
         offers: [],
@@ -160,7 +159,6 @@ describe('BacklogChatController', () => {
       author: 'planner',
       kind: 'message',
       text: 'Run it?',
-      proposes: 2,
       turn: 't1',
       attachments: [],
       offers: [],
@@ -188,7 +186,7 @@ describe('BacklogChatController', () => {
     const chat = await routes.messages('shop');
     expect(chat.older).toBe(3);
     expect(chat.messages).toEqual([
-      { id: 1, author: 'planner', kind: 'message', text: 'Run it?', proposes: 2, offers: [], createdAt: 'now' },
+      { id: 1, author: 'planner', kind: 'message', text: 'Run it?', offers: [], createdAt: 'now' },
     ]);
     expect(chat.lastTurn).toEqual({
       status: 'done',
@@ -234,10 +232,9 @@ describe('BacklogChatController', () => {
       author: 'planner',
       kind: 'message',
       text: 'Run it?',
-      proposes: 2,
       turn: null,
       attachments: [],
-      offers: [{ task: 'pay' }, { milestone: 3 }],
+      offers: [{ task: 'pay' }],
       createdAt: 'now',
     });
 
@@ -248,7 +245,7 @@ describe('BacklogChatController', () => {
       { kind: 'action', facts: { action: 'skip task', task: 'old' }, at: 'e2' },
     ]);
     expect(chat.tasks).toEqual([{ slug: 'pay', title: 'Pay', milestone: 2, status: 'waiting', runKey: null }]);
-    expect(named).toEqual([{ slugs: ['pay', 'ship', 'old', 'pay'], milestones: [3, 2] }]);
+    expect(named).toEqual([{ slugs: ['pay', 'ship', 'old', 'pay'] }]);
   });
 
   it('asks the planner to rerun the failed turn and answers the chat', async () => {

@@ -4,7 +4,6 @@ export { RunScreen } from './flow/run-screen';
 export { ReportPage } from './report/screen';
 export { StepStateIcon } from './status/step-state-icon';
 export { phaseOf } from './status/phases';
-export { isLong } from './conversation/words';
 export { FeedLog } from './conversation/feed-log';
 export { InfoLine } from './conversation/entries/info-line';
 export { MessageBubble } from './conversation/message-bubble';

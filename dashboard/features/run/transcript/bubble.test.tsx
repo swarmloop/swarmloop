@@ -21,8 +21,6 @@ vi.mock('../../../lib/endpoints/endpoints', () => ({
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   sendBacklogMessage: vi.fn(),
   resumeBacklogTurn: vi.fn(),
-  runMilestone: vi.fn(),
-  runBacklog: vi.fn(),
 }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 

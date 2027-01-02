@@ -15,8 +15,6 @@ export interface BacklogMessageRecord {
   author: MessageAuthor;
   kind: MessageKind;
   text: string;
-  /** The number of the milestone the planner offers to run with this message. */
-  proposes: number | null;
   /** The key of the turn the message belongs to; empty while it waits. */
   turn: string | null;
   /** The files a person sent with the message; planner messages have none. */
@@ -59,7 +57,8 @@ export function toMessage(row: BacklogMessageEntity): BacklogMessageRecord {
     author: row.author as MessageAuthor,
     kind: row.kind as MessageKind,
     attachments: JSON.parse(row.attachments) as AttachmentRef[],
-    offers: JSON.parse(row.offers) as StartOffer[],
+    // A message stored before milestones stopped being offered may hold a milestone offer: it is no offer now and shows as its text.
+    offers: (JSON.parse(row.offers) as Partial<StartOffer>[]).filter((offer): offer is StartOffer => 'task' in offer),
   };
 }
 

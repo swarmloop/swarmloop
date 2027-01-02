@@ -11,7 +11,7 @@ import {
   milestoneNumber,
   moveItemBody,
   position,
-  proposeMilestoneBody,
+  addMilestoneBody,
   recordDecisionBody,
   repositoryAccessBody,
   revision,
@@ -37,7 +37,7 @@ interface Reasoned {
 /** The typed actions of a planner turn: b01's actions except the owner's alone, and the commands a person sends to a run. */
 export type BacklogTurnAction = Reasoned &
   (
-    | { action: 'proposeMilestone'; title: string; goal: string }
+    | { action: 'addMilestone'; title: string; goal: string }
     | { action: 'acceptMilestone'; milestone: number }
     | { action: 'deleteMilestone'; milestone: number }
     | {
@@ -66,7 +66,7 @@ export type BacklogTurnAction = Reasoned &
     | { action: 'rebase'; run: string }
     | { action: 'skipTask'; run: string; task: string }
     | { action: 'stop'; run: string }
-    | { action: 'offerRun'; milestone?: number; task?: string }
+    | { action: 'offerRun'; task: string }
   );
 
 /** An action that sends a command to a run, as a person does. */
@@ -106,7 +106,7 @@ const instruction = Joi.string();
 
 /** The fields of each action, in the order the prompt lists them: what it needs has presence required. */
 const ACTIONS: Record<BacklogTurnAction['action'], Joi.ObjectSchema> = {
-  proposeMilestone: onBacklog({}, proposeMilestoneBody),
+  addMilestone: onBacklog({}, addMilestoneBody),
   acceptMilestone: onBacklog({ milestone: milestoneNumber.required() }),
   deleteMilestone: onBacklog({ milestone: milestoneNumber.required() }),
   recordDecision: onBacklog({ personMessage }, recordDecisionBody),
@@ -134,7 +134,7 @@ const ACTIONS: Record<BacklogTurnAction['action'], Joi.ObjectSchema> = {
   rebase: onRun({ run: runKey.required() }),
   skipTask: onRun({ run: runKey.required(), task: runTask.required() }),
   stop: onRun({ run: runKey.required() }),
-  offerRun: onRun({ milestone: milestoneNumber, task: runTask }),
+  offerRun: onRun({ task: runTask.required() }),
 };
 
 /** What each action needs, and what it may also give (`reason` too, where it is not needed), read from its schema. */
@@ -188,9 +188,9 @@ const action = requiredBy(
     proof: optionalOf(addTaskBody, 'proof', DESCRIPTIONS.proof),
     attachments: optionalOf(addTaskBody, 'attachments', DESCRIPTIONS.attachments),
     milestone: milestoneNumber.description(
-      'The number of the milestone; acceptMilestone, deleteMilestone: the milestone to accept, or to delete with its tasks. recordDecision: the milestone whose acceptance ends the decision, when it holds only until then. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
+      'The number of the milestone; acceptMilestone, deleteMilestone: the milestone to accept, or to delete with its tasks. recordDecision: the milestone whose acceptance ends the decision, when it holds only until then.',
     ),
-    goal: optionalOf(proposeMilestoneBody, 'goal', 'proposeMilestone: the goal of the milestone'),
+    goal: optionalOf(addMilestoneBody, 'goal', 'addMilestone: the goal of the milestone'),
     tasks: tasksOf(
       Joi.object({
         id: taskField('id', "The task's slug: lowercase letters, digits and dashes"),
@@ -211,7 +211,7 @@ const action = requiredBy(
       }).unknown(false),
     ).description('addTasks: the tasks to add'),
     task: taskSlug.description(
-      'changeTask, deleteTask, skipBacklogTask, moveItem, dropItem: the task id; skipTask: the id of the run task; offerRun: the task, or the proposed milestone, whose start button the owner gets on your message; one of the two',
+      'changeTask, deleteTask, skipBacklogTask, moveItem, dropItem: the task id; skipTask: the id of the run task; offerRun: the task whose start button the owner gets on your message',
     ),
     revision: revision.description(
       'changeTask, deleteTask: the revision of the task as your brief shows it; a task that changed since is refused with the task as it is now. A task added earlier in the same answer is at revision 0',

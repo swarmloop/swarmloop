@@ -2,10 +2,16 @@ import type { OverviewMilestonePick, OverviewScope, OverviewTime } from '@contra
 import type { BacklogFigures } from '@contract/backlog/figures';
 import { hoursMinutes, money } from '../../../lib/format/format';
 
+/** Whether the milestone is active and a task of it has started: only then its row shows figures, money and a bar. */
+export function hasStarted(pick: OverviewMilestonePick): boolean {
+  return pick.status === 'active' && pick.block.time.startedAt !== null;
+}
+
 /** The merged tasks over all the tasks of a milestone, at the right of its title; none for a milestone that has not started. */
 export function mergedOfTotal(pick: OverviewMilestonePick): string | undefined {
-  const started = pick.status === 'active' || pick.status === 'accepted';
-  return started ? `${pick.block.tasks.merged}/${pick.block.tasks.total}` : undefined;
+  return hasStarted(pick) || pick.status === 'accepted'
+    ? `${pick.block.tasks.merged}/${pick.block.tasks.total}`
+    : undefined;
 }
 
 /** The milestone a task row names: `M8`, or `Backlog items` for a task with no milestone. */
@@ -38,7 +44,7 @@ export function panelMilestones(picks: OverviewMilestonePick[]): OverviewMilesto
   return [...picks].sort((left, right) => right.number - left.number);
 }
 
-/** Every milestone of a backlog, the proposed ones too, by number; none while its figures are not known. */
+/** Every milestone of a backlog, by number; none while its figures are not known. */
 export function milestonesByNumber(entry: BacklogFigures | null): OverviewMilestonePick[] {
-  return entry ? [...entry.scope.milestones, ...entry.proposed].sort((left, right) => left.number - right.number) : [];
+  return entry ? [...entry.scope.milestones].sort((left, right) => left.number - right.number) : [];
 }

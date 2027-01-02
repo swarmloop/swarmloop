@@ -16,7 +16,7 @@
       },
       {
         "number": 3,
-        "status": "proposed",
+        "status": "queued",
         "title": "Milestone 3"
       }
     ],

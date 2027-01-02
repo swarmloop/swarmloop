@@ -438,7 +438,7 @@ describe('BacklogEvents', () => {
     withHarness(async (h) => {
       h.setMain('web');
       const id = (await h.seedBacklog('one', { paused: true })).id as number;
-      const milestone = (await h.seedMilestone(id, 2, 'proposed')).id as number;
+      const milestone = (await h.seedMilestone(id, 2, 'queued')).id as number;
       await h.seedTask(id, 'a', { milestoneId: milestone, runKey: 'a-1' });
       const at = '2026-11-12T10:00:00Z';
       await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }], {

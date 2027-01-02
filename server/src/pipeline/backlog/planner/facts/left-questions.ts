@@ -156,7 +156,6 @@ export class LeftQuestions {
         author: 'planner',
         kind: 'info',
         text: `My turn ended without answering the question of ${run.key}, so it now goes to you.`,
-        proposes: null,
         turn: turnKey,
         attachments: images.refs,
         offers: [],

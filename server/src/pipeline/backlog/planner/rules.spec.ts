@@ -39,7 +39,7 @@ describe('PlannerRules', () => {
   it('refuses what only the owner does', () =>
     withPlanner(async (harness) => {
       await harness.seed();
-      for (const name of ['runMilestone', 'runBacklog', 'runTask', 'addRepository', 'mergeTask']) {
+      for (const name of ['runTask', 'addRepository', 'mergeTask']) {
         expect(await refusal(harness, { action: name })).toContain('only the owner');
       }
       expect(await refusal(harness, { action: 'pause' })).toBeNull();
@@ -73,7 +73,7 @@ describe('PlannerRules', () => {
       ).toBeNull();
     }));
 
-  it('refuses a delete of an active milestone and of one with a started task, and allows a proposed one', () =>
+  it('refuses a delete of a milestone with a started task, and of an accepted one, and allows an unstarted active or queued one', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();
       const second = await harness.backlogs.saveMilestone({
@@ -81,15 +81,13 @@ describe('PlannerRules', () => {
         number: 2,
         title: 'Second',
         goal: '',
-        status: 'proposed',
+        status: 'queued',
         createdAt: harness.clock.iso(),
       });
       await harness.task(backlogId, second.id as number, 'going', { runKey: 'going-1', status: 'running' });
       await harness.task(backlogId, second.id as number, 'later');
 
-      expect(await refusal(harness, { action: 'deleteMilestone', milestone: 1 })).toBe(
-        'M1 is active: only a proposed or a queued milestone can be deleted',
-      );
+      expect(await refusal(harness, { action: 'deleteMilestone', milestone: 1 })).toBeNull();
       expect(await refusal(harness, { action: 'deleteMilestone', milestone: 2 })).toBe(
         'M2 cannot be deleted: going has started',
       );
@@ -299,34 +297,14 @@ describe('PlannerRules', () => {
       );
       expect(await refusal(harness, { action: 'addTasks', tasks: [task] })).toBeNull();
     }));
-  it('passes an offer of a proposed milestone and of an idle task', () =>
-    withPlanner(async (harness) => {
-      const { backlogId } = await harness.seed();
-      await harness.backlogs.saveMilestone({
-        backlogId,
-        number: 2,
-        title: 'Next',
-        goal: 'G',
-        status: 'proposed',
-        createdAt: '2026-01-01T00:00:00.000Z',
-      });
-      await harness.task(backlogId, null, 'idle');
-      expect(await refusal(harness, { action: 'offerRun', milestone: 2 })).toBeNull();
-      expect(await refusal(harness, { action: 'offerRun', task: 'idle' })).toBeNull();
-    }));
-
-  it('refuses an offer that names neither or both, or a start the owner could not take now', () =>
+  it('passes an offer of an idle task, and refuses a start the owner could not take now', () =>
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed();
+      await harness.task(backlogId, null, 'idle');
       await harness.task(backlogId, null, 'going', { runKey: 'going-1', status: 'running' });
       await harness.task(backlogId, null, 'dropped', { status: 'skipped' });
       await harness.task(backlogId, milestoneId, 'inside');
-      expect(await refusal(harness, { action: 'offerRun' })).toContain('a milestone or a task');
-      expect(await refusal(harness, { action: 'offerRun', milestone: 1, task: 'inside' })).toContain(
-        'a milestone or a task',
-      );
-      expect(await refusal(harness, { action: 'offerRun', milestone: 1 })).toBe('M1 is not a proposed milestone');
-      expect(await refusal(harness, { action: 'offerRun', milestone: 9 })).toBe('M9 is not a proposed milestone');
+      expect(await refusal(harness, { action: 'offerRun', task: 'idle' })).toBeNull();
       expect(await refusal(harness, { action: 'offerRun', task: 'nothing' })).toBe(
         'nothing is not a task of this backlog',
       );

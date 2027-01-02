@@ -13,22 +13,30 @@ vi.mock('../../../lib/live', async () => (await import('../../../test/environmen
 
 const scope = overviewScopes()[0];
 const block = { ...scope.milestones[2].block, tasks: { ...scope.milestones[2].block.tasks, total: 2 } };
+const unstarted = { ...block, time: { ...block.time, startedAt: null } };
 const pickOf = (status: OverviewMilestonePick['status']): OverviewMilestonePick => ({
   number: 2,
   title: 'Reports',
   goal: '',
   status,
-  block,
+  block: unstarted,
 });
 
 function deletion(
-  over: { status?: OverviewMilestonePick['status']; owner?: boolean; active?: boolean; pick?: null } = {},
+  over: {
+    status?: OverviewMilestonePick['status'];
+    owner?: boolean;
+    active?: boolean;
+    pick?: null;
+    queued?: number[];
+  } = {},
 ) {
-  const { status = 'queued', owner = true, active = true } = over;
+  const { status = 'queued', owner = true, active = true, queued = [] } = over;
   const view = backlogView({
     milestones: [
       ...(active ? [milestone({ number: 1, status: 'active' })] : []),
       milestone({ number: 2, status, title: 'Reports' }),
+      ...queued.map((number) => milestone({ number, status: 'queued' })),
     ],
   });
   const onItems = vi.fn();
@@ -36,7 +44,7 @@ function deletion(
   const { unmount } = render(
     <MilestoneDelete
       view={view}
-      block={block}
+      block={unstarted}
       pick={'pick' in over ? over.pick! : pickOf(status)}
       owner={owner}
       onItems={onItems}
@@ -52,25 +60,39 @@ beforeEach(() => {
 });
 
 describe('MilestoneDelete', () => {
-  it('offers Delete to the owner of a proposed and of a queued milestone', () => {
-    for (const status of ['proposed', 'queued'] as const) {
+  it('offers Delete to the owner of a queued and of an unstarted active milestone', () => {
+    for (const status of ['queued', 'active'] as const) {
       const { unmount } = deletion({ status });
       expect(screen.getByRole('button', { name: 'Delete M2' })).toBeTruthy();
       unmount();
     }
   });
 
-  it('offers no Delete for an active or an accepted milestone, a person who is not the owner, or All milestones', () => {
-    for (const over of [
-      { status: 'active' as const },
-      { status: 'accepted' as const },
-      { owner: false },
-      { pick: null },
-    ]) {
+  it('offers no Delete for a started or an accepted milestone, a person who is not the owner, or All milestones', () => {
+    for (const over of [{ status: 'accepted' as const }, { owner: false }, { pick: null }]) {
       const { unmount } = deletion(over);
       expect(screen.queryByRole('button', { name: /^Delete/ })).toBeNull();
       unmount();
     }
+  });
+
+  it('offers no Delete for an active milestone that has started', () => {
+    const started = {
+      ...pickOf('active'),
+      block: { ...block, time: { ...block.time, startedAt: '2026-01-01T10:00:00.000Z' } },
+    };
+    render(
+      <MilestoneDelete
+        view={backlogView()}
+        block={started.block}
+        pick={started}
+        owner
+        onItems={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+      { wrapper: LiveBridgeProvider },
+    );
+    expect(screen.queryByRole('button', { name: /^Delete/ })).toBeNull();
   });
 
   it('asks with the tasks that go with it, and says it cannot be undone', async () => {
@@ -87,6 +109,17 @@ describe('MilestoneDelete', () => {
     expect(deleteBacklogMilestone).toHaveBeenCalledWith('swarmloop', 2);
     expect(onItems).toHaveBeenCalledWith(itemsPart());
     expect(onSelect).toHaveBeenCalledWith(1);
+  });
+
+  it('picks the milestone the delete made active, which the view held before it still has queued', async () => {
+    const started = itemsPart({
+      milestones: { changed: [milestone({ number: 3, status: 'active' })], removed: ['2'], order: ['3', '1'] },
+    });
+    vi.mocked(deleteBacklogMilestone).mockResolvedValue(started);
+    const { onSelect } = deletion({ status: 'active', active: false, queued: [3] });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete M2' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete milestone' }));
+    expect(onSelect).toHaveBeenCalledWith(3);
   });
 
   it('picks All milestones when no milestone is active', async () => {

@@ -14,15 +14,14 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   deleteBacklogMilestone: vi.fn(),
   getBacklogFigures: vi.fn(),
   pauseBacklog: vi.fn(),
-  runMilestone: vi.fn(),
   unpauseBacklog: vi.fn(),
 }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 const scope = overviewScopes()[0];
-const [, active, proposed] = scope.milestones;
+const [, active, queued] = scope.milestones;
 const view = backlogView({
-  milestones: [milestone({ number: 1 }), milestone({ number: 2, status: 'proposed' })],
+  milestones: [milestone({ number: 1 }), milestone({ number: 2, status: 'queued' })],
   tasks: [
     task({
       slug: 'task-4',
@@ -101,7 +100,7 @@ describe('MilestoneHead', () => {
 
   const picks: [string, OverviewMilestonePick | null][] = [
     ['an active milestone', active],
-    ['a proposed milestone', { ...proposed, status: 'proposed' }],
+    ['a queued milestone', { ...queued, status: 'queued' }],
     ['a finished milestone', { ...active, status: 'accepted' }],
     ['All milestones', null],
   ];

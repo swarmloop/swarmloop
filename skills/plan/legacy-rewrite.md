@@ -26,7 +26,7 @@ The `services` rule itself is in the planner core's `A repository's environment`
 
 ## The four milestones
 
-The backlog planner proposes four milestones without being asked, each after the one before.
+The backlog planner makes these four milestones only when the person asks for them or agrees to them, each after the one before, and each with its tasks in the same answer.
 
 1. **The legacy runs.** The new repository's environment with its `services`, its base, the harness's targets, clock and snapshot, and a smoke check that every part of the legacy answers (its API, its pages, its commands). No recording starts before it is done.
 2. **Record what the legacy system does.** The coverage list, one recording task per area, and a closing task.

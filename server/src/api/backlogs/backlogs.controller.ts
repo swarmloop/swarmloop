@@ -10,7 +10,7 @@ import {
   createBacklogBody,
   milestoneNumber,
   moveItemBody,
-  proposeMilestoneBody,
+  addMilestoneBody,
   recordDecisionBody,
   repositoryAccessBody,
   shownMilestone,
@@ -35,7 +35,7 @@ import type {
   ChangeTaskBody,
   CreateBacklogBody,
   MoveItemBody,
-  ProposeMilestoneBody,
+  AddMilestoneBody,
   RecordDecisionBody,
   RepositoryAccessBody,
 } from '../../contract/commands/backlog-actions';
@@ -111,11 +111,6 @@ export class BacklogsController {
     return this.queries.subtaskLines(name, slug);
   }
 
-  @Post(':name/run')
-  run(@Actor() actor: string | null, @Param('name', input(backlogName)) name: string): Promise<BacklogItemsPart> {
-    return this.actions.runBacklog(actor, name);
-  }
-
   @Post(':name/pause')
   pause(@Actor() actor: string | null, @Param('name', input(backlogName)) name: string): Promise<BacklogItemsPart> {
     return this.actions.pause(actor, name);
@@ -164,21 +159,12 @@ export class BacklogsController {
   }
 
   @Post(':name/milestones')
-  proposeMilestone(
+  addMilestone(
     @Actor() actor: string | null,
     @Param('name', input(backlogName)) name: string,
-    @Body(input(proposeMilestoneBody)) body: ProposeMilestoneBody,
+    @Body(input(addMilestoneBody)) body: AddMilestoneBody,
   ): Promise<BacklogItemsPart> {
-    return this.actions.proposeMilestone(actor, name, body);
-  }
-
-  @Post(':name/milestones/:number/run')
-  runMilestone(
-    @Actor() actor: string | null,
-    @Param('name', input(backlogName)) name: string,
-    @Param('number', input(milestoneNumber)) number: number,
-  ): Promise<BacklogItemsPart> {
-    return this.actions.runMilestone(actor, name, number);
+    return this.actions.addMilestone(actor, name, body);
   }
 
   @Delete(':name/milestones/:number')

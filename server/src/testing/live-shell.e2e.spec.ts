@@ -389,7 +389,6 @@ describe('the shell follows the server', () => {
         author: 'planner',
         kind: 'message',
         text: 'Plan is ready',
-        proposes: null,
         offers: [],
         createdAt: NOW,
       };

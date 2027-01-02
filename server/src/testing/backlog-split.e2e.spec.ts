@@ -30,7 +30,7 @@ describe('a backlog task offers the planner a split by the server SPLIT', () => 
     flow.host.defaultBranchPasses();
     const { actions, scheduler } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
-    await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
+    await actions.addMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
     await actions.addTasks(OWNER, BACKLOG, [
       {
         id: 'a',
@@ -42,7 +42,6 @@ describe('a backlog task offers the planner a split by the server SPLIT', () => 
         milestone: 1,
       },
     ]);
-    await actions.runMilestone(OWNER, BACKLOG, 1);
     await scheduler.tick();
     await flow.app.settled();
     const backlogs = flow.app.app.get(BacklogRepository);

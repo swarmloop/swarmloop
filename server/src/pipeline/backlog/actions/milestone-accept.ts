@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { Clock } from '../../../../core/clock';
-import { outcome, BacklogActionSupport, type Outcome, type PlannerContext } from '../action-support';
-import { BacklogQueries } from '../../queries';
-import { checkTransition, checkWorkDone } from '../../scheduling/rules';
+import { Clock } from '../../../core/clock';
+import { outcome, BacklogActionSupport, type Outcome, type PlannerContext } from './action-support';
+import { BacklogQueries } from '../queries';
+import { checkTransition, checkWorkDone, keepOneActiveMilestone, milestonesWithTasks } from '../scheduling/rules';
 
 /**
  * Accepting is the planner's, and only when the milestone's work is done; the milestone queued behind
- * this one starts in the same write, and the decisions that hold until it end in that write too.
+ * this one starts in the same write by the one rule for the active milestone, and the decisions that hold until it end in that write too.
  */
 @Injectable()
 export class MilestoneAccept {
@@ -29,11 +29,22 @@ export class MilestoneAccept {
     const reads = this.support.reads(context);
     const own = <Row extends { milestoneId: number | null }>(rows: Row[]) =>
       rows.filter((row) => row.milestoneId === milestone.id);
-    checkWorkDone(number, own(await reads.tasks(backlog.id as number)));
-    const next = milestones.find((other) => other.queuedAfterId === milestone.id && other.status === 'queued');
+    const tasks = await reads.tasks(backlog.id as number);
+    checkWorkDone(number, own(tasks));
+    const moves = keepOneActiveMilestone(
+      milestones.map((other) => ({
+        ...other,
+        id: other.id as number,
+        status: other.id === milestone.id ? ('accepted' as const) : other.status,
+      })),
+      milestonesWithTasks(tasks),
+    );
     const change = await this.support.change(context, name, async (writers) => {
       await writers.saveMilestone({ ...milestone, status: 'accepted' });
-      if (next) await writers.saveMilestone({ ...next, status: 'active', queuedAfterId: null });
+      for (const move of moves) {
+        const moved = milestones.find((other) => other.id === move.id) as (typeof milestones)[number];
+        await writers.saveMilestone({ ...moved, status: move.status, queuedAfterId: move.queuedAfterId });
+      }
       await writers.endDecisions(backlog.id as number, { milestone: number }, 'milestone accepted', this.clock.iso());
       await this.support.record(
         writers,

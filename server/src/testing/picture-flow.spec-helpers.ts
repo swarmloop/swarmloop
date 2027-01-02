@@ -174,8 +174,7 @@ export async function bootPictureFlow(
     async begin(): Promise<void> {
       const { actions } = flow.backlog();
       await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
-      await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
-      await actions.runMilestone(OWNER, BACKLOG, 1);
+      await actions.addMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
     },
     /** The runs of the tasks the backlog has started, by task. */
     async runs(): Promise<Record<string, string>> {

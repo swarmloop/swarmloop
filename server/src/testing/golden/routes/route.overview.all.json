@@ -23,12 +23,12 @@
         "tasks": {
           "epics": 1,
           "merged": 1,
-          "percent": 25,
+          "percent": 20,
           "repositories": 1,
           "running": 2,
           "subtasks": 2,
-          "total": 4,
-          "waiting": 1
+          "total": 5,
+          "waiting": 2
         },
         "time": {
           "elapsedMs": 50400000,
@@ -133,6 +133,49 @@
           "number": 2,
           "status": "active",
           "title": "Milestone 2"
+        },
+        {
+          "block": {
+            "money": {
+              "epic": null,
+              "subtask": null,
+              "total": {
+                "ms": null,
+                "plannerUsd": 0,
+                "tasksUsd": 0,
+                "usd": 0
+              }
+            },
+            "sentBack": {
+              "checks": 0,
+              "pipeline": 0,
+              "review": 0,
+              "total": 0
+            },
+            "tasks": {
+              "epics": 0,
+              "merged": 0,
+              "percent": 0,
+              "repositories": 1,
+              "running": 0,
+              "subtasks": 0,
+              "total": 1,
+              "waiting": 1
+            },
+            "time": {
+              "elapsedMs": null,
+              "endAt": null,
+              "finished": false,
+              "leftMs": null,
+              "noEstimate": null,
+              "percentOfTime": null,
+              "startedAt": null
+            }
+          },
+          "goal": "Ship it.",
+          "number": 3,
+          "status": "queued",
+          "title": "Milestone 3"
         }
       ],
       "paused": false,
@@ -213,12 +256,12 @@
         "tasks": {
           "epics": 1,
           "merged": 1,
-          "percent": 25,
+          "percent": 20,
           "repositories": 1,
           "running": 2,
           "subtasks": 2,
-          "total": 4,
-          "waiting": 1
+          "total": 5,
+          "waiting": 2
         },
         "time": {
           "elapsedMs": 50400000,

@@ -5,7 +5,6 @@ import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 
 const TRANSITIONS: Record<MilestoneStatus, MilestoneStatus[]> = {
-  proposed: ['queued', 'active'],
   queued: ['active'],
   active: ['accepted', 'queued'],
   accepted: [],
@@ -86,7 +85,7 @@ function orderBreaks(milestones: QueuedMilestone[], tasks: OrderedTask[], checke
 const breakKey = ({ needing, needed }: OrderBreak) => `${needing.id}>${needed.id}`;
 
 /**
- * Refuses a start, a queue or a task write that puts a milestone ahead of one its unfinished tasks need, with the first such pair in words.
+ * Refuses a task write or a queue that puts a milestone ahead of one its unfinished tasks need, with the first such pair in words.
  * With `before`, the tasks as they were read before a write (the same milestones), only a break the write makes is refused: one already there stays as it is.
  */
 export function checkMilestoneOrder(
@@ -99,9 +98,8 @@ export function checkMilestoneOrder(
   const found = orderBreaks(milestones, tasks, checked).find((conflict) => !known.has(breakKey(conflict)));
   if (found === undefined) return;
   const { needing, needed } = found;
-  const words = `M${needed.number}`;
   throw new ConflictException(
-    `M${needing.number} cannot start before ${words}, whose unfinished tasks it needs: put ${words} first, then use Run backlog`,
+    `M${needing.number} cannot come before M${needed.number} in the queue: it needs M${needed.number}'s unfinished tasks`,
   );
 }
 
@@ -116,17 +114,6 @@ interface MilestoneMove {
   id: number;
   status: MilestoneStatus;
   queuedAfterId: number | null;
-}
-
-/** The last milestone of the chain that starts at `start` and follows each queued milestone to the one queued behind it. */
-function endOfChain(start: QueuedMilestone, milestones: QueuedMilestone[]): number {
-  let end = start.id;
-  for (let step = 0; step < milestones.length; step += 1) {
-    const next = milestones.find((other) => other.status === 'queued' && other.queuedAfterId === end);
-    if (next === undefined) break;
-    end = next.id;
-  }
-  return end;
 }
 
 /**
@@ -155,57 +142,45 @@ export function orderByQueue<Milestone extends QueuedMilestone>(group: Milestone
   return ordered;
 }
 
-/**
- * The one queue rule. With no active milestone the first chosen one, in its stored order (see `orderByQueue`), becomes active and the other chosen ones queue in a chain behind it.
- * With an active milestone every chosen one queues, in that order, behind the last milestone of the chain that starts at the active one.
- * Every move goes through `checkTransition`, so a chosen milestone that cannot make the move is refused.
- */
-export function queueMilestones(chosen: QueuedMilestone[], milestones: QueuedMilestone[]): MilestoneMove[] {
-  const ordered = orderByQueue(chosen);
-  const taken = new Set(ordered.map((milestone) => milestone.id));
-  const active = milestones
-    .filter((milestone) => milestone.status === 'active' && !taken.has(milestone.id))
-    .sort((left, right) => left.number - right.number)[0];
-  const moves: MilestoneMove[] = [];
-  let before: number;
-  if (active === undefined) {
-    const [first, ...rest] = ordered;
-    if (first === undefined) return moves;
-    moves.push({ id: first.id, status: checkTransition(first.status, 'active'), queuedAfterId: null });
-    before = first.id;
-    ordered.splice(0, ordered.length, ...rest);
-  } else {
-    before = endOfChain(active, milestones);
-  }
-  for (const milestone of ordered) {
-    moves.push({ id: milestone.id, status: checkTransition(milestone.status, 'queued'), queuedAfterId: before });
-    before = milestone.id;
-  }
-  return moves;
+/** The ids of the milestones that have a task, of any status. */
+export function milestonesWithTasks(tasks: Pick<BacklogTaskRecord, 'milestoneId'>[]): Set<number> {
+  return new Set(
+    tasks.flatMap((task) => (task.milestoneId === null || task.milestoneId === undefined ? [] : [task.milestoneId])),
+  );
 }
 
 /**
- * With more than one active milestone the result is one chain. The lowest-numbered active milestone stays active and keeps its own chain.
- * Each later active milestone, in number order, queues behind the end of the chain so far, followed by its own existing chain in its existing order.
- * Every move goes through `checkTransition`; a milestone already in the right place gets no move.
+ * The one rule for which milestone is active. A milestone is active only while it has a task.
+ * An active milestone with no task goes back to the queue, first in it. With none active, the first queued milestone in
+ * queue order that has a task becomes active. Of several active ones with a task the lowest-numbered stays and each later one
+ * queues behind the chain so far, followed by its own chain. A milestone with no task waits in its place and holds none behind it.
+ * The others stay linked behind the active one in order. A milestone already in the right place gets no move.
+ * Every status change goes through `checkTransition`.
  */
-export function repairActiveMilestones(milestones: QueuedMilestone[]): MilestoneMove[] {
-  const [first, ...later] = milestones
-    .filter((milestone) => milestone.status === 'active')
-    .sort((a, b) => a.number - b.number);
-  if (first === undefined) return [];
-  let end = endOfChain(first, milestones);
+export function keepOneActiveMilestone(milestones: QueuedMilestone[], withTask: ReadonlySet<number>): MilestoneMove[] {
+  const live = milestones.filter((milestone) => milestone.status !== 'accepted');
+  const byId = new Map(live.map((milestone) => [milestone.id, milestone]));
+  const order = milestoneStartOrder(live).map((id) => byId.get(id) as QueuedMilestone);
+  const demoted = order.filter((milestone) => milestone.status === 'active' && !withTask.has(milestone.id));
+  const others = order.filter((milestone) => !demoted.includes(milestone));
+  const head =
+    others.find((milestone) => milestone.status === 'active') ?? others.find((milestone) => withTask.has(milestone.id));
+  const placed =
+    head === undefined ? [...demoted, ...others] : [head, ...demoted, ...others.filter((other) => other !== head)];
   const moves: MilestoneMove[] = [];
-  for (const milestone of later) {
-    moves.push({ id: milestone.id, status: checkTransition(milestone.status, 'queued'), queuedAfterId: end });
-    end = endOfChain(milestone, milestones);
-  }
+  placed.forEach((milestone, index) => {
+    const status: MilestoneStatus = milestone === head ? 'active' : 'queued';
+    const queuedAfterId = index === 0 ? null : placed[index - 1].id;
+    if (status === milestone.status && queuedAfterId === (milestone.queuedAfterId ?? null)) return;
+    if (status !== milestone.status) checkTransition(milestone.status, status);
+    moves.push({ id: milestone.id, status, queuedAfterId });
+  });
   return moves;
 }
 
 /**
  * The ids of the milestones in the order they start in: each active milestone, lowest number first, followed by the
- * chain queued behind it, then every other milestone by number.
+ * chain queued behind it, then the other queued milestones in their stored queue order (see `orderByQueue`), then every other milestone by number.
  */
 export function milestoneStartOrder(milestones: QueuedMilestone[]): number[] {
   const byNumber = [...milestones].sort((left, right) => left.number - right.number);
@@ -218,6 +193,14 @@ export function milestoneStartOrder(milestones: QueuedMilestone[]): number[] {
       at = byNumber.find((other) => other.status === 'queued' && other.queuedAfterId === behind)?.id;
     }
   }
-  for (const milestone of byNumber) if (!order.includes(milestone.id)) order.push(milestone.id);
+  const rest = byNumber.filter((milestone) => !order.includes(milestone.id));
+  for (const milestone of orderByQueue(rest.filter((other) => other.status === 'queued'))) order.push(milestone.id);
+  for (const milestone of rest) if (!order.includes(milestone.id)) order.push(milestone.id);
   return order;
+}
+
+/** The milestone a new one queues behind: the last one, in start order, that is not accepted; null when there is none. */
+export function endOfQueue(milestones: QueuedMilestone[]): number | null {
+  const live = milestones.filter((milestone) => milestone.status !== 'accepted');
+  return milestoneStartOrder(live).at(-1) ?? null;
 }

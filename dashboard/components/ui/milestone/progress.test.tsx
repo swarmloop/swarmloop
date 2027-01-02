@@ -71,6 +71,17 @@ describe('MilestoneProgress', () => {
     expect(screen.getByRole('heading', { name: 'Not started' })).toBeInTheDocument();
   });
 
+  it('shows money and time left, and hides them only on an active milestone that has not started', () => {
+    const { unmount } = render(
+      <MilestoneProgress block={notStarted} status="active" mergeMode="green" paused={false} />,
+    );
+    expect(screen.queryByText(/so far/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/left$|no estimate/)).not.toBeInTheDocument();
+    unmount();
+    render(<MilestoneProgress block={notStarted} status="queued" mergeMode="green" paused={false} />);
+    expect(screen.getByText(/so far/)).toBeInTheDocument();
+  });
+
   it('draws the ring of merged, running and the rest, with the percent and merged in its middle', () => {
     progress();
     expect(screen.getByText('45%')).toBeInTheDocument();
