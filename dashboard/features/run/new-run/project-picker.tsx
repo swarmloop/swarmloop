@@ -67,6 +67,7 @@ export function ProjectPicker({
   links?: 'stacked' | 'refreshEnd' | 'line';
 }): ReactElement {
   const [creating, setCreating] = useState(false);
+  const [typed, setTyped] = useState('');
   const options = optionsOf(projectOptions, remote);
   const value = pickedProjects.map((name) => options.find((option) => option.name === name) ?? { name, label: name });
   const owners = remote?.owners ?? [];
@@ -91,11 +92,20 @@ export function ProjectPicker({
         disableClearable={frozenProjects}
         options={options}
         value={value}
+        inputValue={typed}
+        // The component's own `reset` fires at every redraw, because `value` is a new array; only an act of the person changes the text.
+        onInputChange={(_event, text, reason) => {
+          if (reason !== 'reset') setTyped(text);
+        }}
         getOptionLabel={(option) => option.label}
         getOptionKey={(option) => option.label}
         getOptionDisabled={(option) => Boolean(option.remote?.blocked)}
         isOptionEqualToValue={(option, picked) => option.name === picked.name}
-        onChange={(_event, picked) => onChange([...new Set(picked.map((option) => option.name))])}
+        onChange={(_event, picked, reason) => {
+          // Removing a chip sends no input change of its own, only the `reset` ignored above.
+          if (reason === 'removeOption') setTyped('');
+          onChange([...new Set(picked.map((option) => option.name))]);
+        }}
         noOptionsText={remote?.reason ?? 'No projects'}
         renderOption={(props, option) => {
           const { key, ...itemProps } = props;
