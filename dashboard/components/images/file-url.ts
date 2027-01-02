@@ -12,3 +12,10 @@ export function fileUrl(path: string): string {
 export function isShownImage(name: string): boolean {
   return SHOWN_IMAGE.test(name);
 }
+
+/** One picture a person can open: the route path the server gave, the words that name it and its pair, if any. */
+export interface ShownImage {
+  path: string;
+  label: string;
+  pair?: string;
+}

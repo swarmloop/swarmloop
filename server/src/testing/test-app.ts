@@ -64,7 +64,7 @@ import { Clock } from '../core/clock';
 import { backgroundWork } from '../core/runtime/background-work';
 import { settleAll } from './settle-wait';
 import { removeCopyRoot } from './git-fixture';
-import { ADMIN_TOKEN, prepareAppEnvironment, type AppEnvironment, releaseAppDatabase } from './test-app-database';
+import { ADMIN_TOKEN, prepareAppEnvironment, type AppEnvironment, releaseAppDatabase } from './app/test-app-database';
 import type { PostgresDatabase } from './postgres-database.spec-helpers';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import type { StepName } from '../contract/steps/steps';
@@ -84,7 +84,7 @@ import { PipelineService } from '../pipeline/pipeline.service';
 import { Reconciler } from '../pipeline/reconciler/reconciler';
 import { BlockAgentRunner } from './result-answer';
 import { FakeCodeHost, ScriptedFakeAgentRunner, ScriptedStep } from './test-app-steps';
-import { wireSteps } from './test-app-wiring';
+import { wireSteps } from './app/test-app-wiring';
 import { apiSurface } from './api-surface.spec-helpers';
 import { ConnectionCatalogModule } from '../auth/connection-catalog.module';
 

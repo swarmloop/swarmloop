@@ -1,13 +1,13 @@
 import { join } from 'path';
-import { writeEnvOverrides } from './env.spec-helpers';
+import { writeEnvOverrides } from '../env.spec-helpers';
 import {
   closeMigratedDatabase,
   databaseEnvText,
   hasDatabase,
   registerDatabase,
   seedMigratedDatabase,
-} from './migrated-database.spec-helpers';
-import type { PostgresDatabase } from './postgres-database.spec-helpers';
+} from '../migrated-database.spec-helpers';
+import type { PostgresDatabase } from '../postgres-database.spec-helpers';
 
 export const ADMIN_TOKEN = 'test-admin-token';
 

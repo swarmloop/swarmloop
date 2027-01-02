@@ -105,7 +105,7 @@ export function stateAttempts(key: string): number {
 }
 
 /** The run of a state: the same flow with the step it waits at current and its reason stored. */
-function stateRunFlow(key: string, run: StateRun): FlowView {
+export function stateRunFlow(key: string, run: StateRun): FlowView {
   const flow = runFlow(RUN_KEY);
   const state = 'waiting';
   const stateReason = {

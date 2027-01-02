@@ -291,6 +291,23 @@ describe('BacklogChat turns and lines', () => {
     ).toHaveAttribute('src', '/swarmloop-api/files/backlog-message-1/attachments/home.png');
   });
 
+  it('shows a picture of a chat line by its words, not its file name', async () => {
+    const files = [
+      {
+        id: 'home.png',
+        name: 'home.png',
+        size: 3,
+        path: '/files/backlog-message-1/attachments/home.png',
+        label: 'Now: Home, phone, dark',
+      },
+    ];
+    show(backlogChatView({ messages: [chatMessage({ id: 1, author: 'planner', kind: 'info', attachments: files })] }));
+
+    expect(screen.queryByRole('button', { name: 'home.png' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Now: Home, phone, dark' }));
+    expect(screen.getByRole('dialog', { name: 'Now: Home, phone, dark' })).toBeInTheDocument();
+  });
+
   it('ends the feed with a thinking row and its start time while the planner works, and has no caption', () => {
     const startedAt = '2026-01-01T10:00:00.000Z';
     const { rerender } = render(

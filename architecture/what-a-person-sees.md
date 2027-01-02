@@ -75,6 +75,10 @@ Its screens:
   the reference images, the pictures the plan drew that no ask showed and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
   a picture an ask showed is in the conversation and not in those thumbnails, while `/runs/<key>/files` still lists every picture;
   the conversation shows a planner's answer to a step as talk between agents and never as a reply to the person, also when the chat holds no question entry for it, and each ask's pictures stand once: on its question card, open or answered, else on its line of talk;
+  one picture viewer opens every thumbnail and chip, as a full-window dialog over the series it was opened from, and its picture fits the width, is never enlarged past its own size and scrolls down inside, with a sign while more is below;
+  a series of more than one picture shows `n of m`, Previous and Next buttons (off at the ends), the left and right arrow keys, a sideways swipe (a vertical drag still scrolls) and a strip of small thumbnails to jump to, and a single picture shows none of these;
+  the viewer keeps the scroll place between two pictures with the same `pair` (a `New look` and its `Now`) and opens any other at its top, and one control switches between the whole picture in the window and its full width;
+  Escape and the close button close the viewer, focus goes back to what opened it, the open picture stays in memory and not in the address, every control is at least 40 px tall below `md`, and nothing slides, with `prefers-reduced-motion` any motion is off;
   a check's kept files sit under the check: screenshots as thumbnails, videos in a player and traces as downloads, and the pages, data and text of a check with no report as links that open in a tab;
   a kept folder with an `index.html` at its root is a report, and a line `Report` names it first under its check, with `Open report` and `Download archive`;
   `Open report` opens the report page, `/runs/<key>/reports` for the newest report and `/runs/<key>/reports/<attempt>/<repo>/<index>` for one, which reads the run's own live files;

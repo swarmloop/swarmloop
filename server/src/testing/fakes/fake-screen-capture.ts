@@ -1,10 +1,10 @@
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { crc32, deflateSync } from 'zlib';
 import type { AppConfig } from '../../config/env/env';
 import { fileRoute, type ColorScheme, type RunImageView } from '../../contract/documents/run-files';
 import { DEFAULT_SIZES, screenSchemes } from '../../environment/project/sections/screens-schema';
 import { imagesDir } from '../../history/files/run-paths';
+import { pngOf } from '../png';
 import type { EnvironmentConfig } from '../../environment/image/manifest-types';
 import type {
   CapturePagesInput,
@@ -12,34 +12,6 @@ import type {
   RenderDrawingInput,
   ScreenCapture,
 } from '../../steps/shared/screens/screen-capture';
-
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-function chunk(type: string, data: Buffer): Buffer {
-  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const head = Buffer.alloc(4);
-  head.writeUInt32BE(data.length);
-  const tail = Buffer.alloc(4);
-  tail.writeUInt32BE(crc32(body));
-  return Buffer.concat([head, body, tail]);
-}
-
-/** A grey PNG of the asked size: a valid file that compresses to a few hundred bytes. */
-function pngOf(width: number, height: number): Buffer {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8;
-  const rows = Buffer.alloc((width + 1) * height, 0x80);
-  for (let row = 0; row < height; row++) {
-    rows[row * (width + 1)] = 0;
-  }
-  return Buffer.concat([
-    PNG_SIGNATURE,
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(rows)),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
 
 /** Writes small PNGs where the real renderer would, and records the calls it got. */
 export class FakeScreenCapture implements ScreenCapture {

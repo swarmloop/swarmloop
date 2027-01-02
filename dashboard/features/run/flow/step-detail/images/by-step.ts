@@ -1,7 +1,6 @@
 import type { AttachmentRef } from '@contract/documents/attachments';
 import type { RunFilesView, RunImageKind, RunImageView } from '@contract/documents/run-files';
-import { isShownImage } from '../../../../../components/images/file-url';
-import type { ShownImage } from '../../../../../components/images/image-viewer';
+import { isShownImage, type ShownImage } from '../../../../../components/images/file-url';
 
 /** The pictures of one kind from one round of a step, under a heading in plain words. */
 interface ImageGroup {

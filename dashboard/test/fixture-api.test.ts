@@ -375,6 +375,39 @@ describe('the fixture API', () => {
     expect((await answer('/runs/run-working/steps/nope')).status).toBe(404);
   });
 
+  it('answers the picture run: an open question of eight pictures at their real sizes, and its plan chat entry', async () => {
+    const flow = (await answer('/runs/run-pictures')).body as FlowView;
+    const parts = flow.items[0]?.parts;
+    expect(flow.items).toHaveLength(1);
+    expect(parts?.attachments).toHaveLength(8);
+    expect(parts?.sides.map((side) => side.text.length)[0]).toBeGreaterThan(600);
+    expect(parts?.sides.map((side) => side.text.length)[0]).toBeLessThan(800);
+    const sizes: [number, number][] = [];
+    for (const file of parts?.attachments ?? []) {
+      const { status, body } = await answer(file.path ?? '');
+      expect(status).toBe(200);
+      const bytes = body as Buffer;
+      expect(bytes.length).toBe(file.size);
+      sizes.push([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]);
+    }
+    expect(Math.max(...sizes.map(([, height]) => height))).toBe(2746);
+    expect(sizes).toContainEqual([375, 2746]);
+    expect(sizes).toContainEqual([1425, 1658]);
+    const pairs = (parts?.attachments ?? []).map((file) => file.pair);
+    expect(new Set(pairs).size).toBe(4);
+    expect(parts?.attachments?.map((file) => file.label?.split(':')[0])).toEqual(
+      Array.from({ length: 4 }, () => ['New look', 'Now']).flat(),
+    );
+
+    const chat = (await answer('/runs/run-pictures/conversation')).body as ConversationView;
+    expect(chat.entries.map((entry) => [entry.key, entry.kind, entry.attachments])).toEqual([
+      [parts?.entry, 'escalation', parts?.attachments],
+    ]);
+    expect((await answer('/runs/run-pictures/steps/plan')).status).toBe(200);
+    expect(((await answer('/runs/run-pictures/files')).body as RunFilesView).images).toEqual([]);
+    expect((await answer('/runs/run-working')).status).toBe(200);
+  });
+
   it('answers 404 to any other path, so that a call the fixtures miss shows', async () => {
     const { status, body } = await answer('/projects');
     expect(status).toBe(404);
