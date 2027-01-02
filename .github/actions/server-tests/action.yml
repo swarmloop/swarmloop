@@ -45,7 +45,7 @@ runs:
           set -- --passWithNoTests --findRelatedTests "${files[@]}"
         fi
         if [ -n "$SEED" ]; then set -- --seed="$SEED" "$@"; fi
-        npx jest --randomize --maxWorkers=100% --shard="$PART/5" "$@"
+        npx jest --randomize --maxWorkers=100% --shard="$PART/4" "$@"
       shell: bash
       working-directory: server
       env:

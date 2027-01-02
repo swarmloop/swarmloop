@@ -36,13 +36,14 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A pull request into another branch runs `dashboard-test`, `dashboard-browser` and `docker` only when it changes their files, and `server-test` and `server-test-seeds` only for the specs related to its changed `.ts` files under `server/`.
   It runs the whole server suite when it changes a file that is not a `.ts` file under `server/`, under `dashboard/` or in the `docs` list, and no server spec when it changes no such file.
   A job skipped this way reads green.
-  Each pass of the server suite, `server-test` and each seed of `server-test-seeds`, runs as five jobs side by side, each with one fifth of jest's `--shard`, so the five parts run the whole suite between them under the same seed.
+  Each pass of the server suite, `server-test` and each seed of `server-test-seeds`, runs as four jobs side by side, each with one fourth of jest's `--shard`, so the four parts run the whole suite between them under the same seed.
+  Four parts are chosen for the time of the whole CI run, because about 20 jobs run at once and more server jobs queue.
   The parts of a pass are balanced by the measured times in `server/spec-times.json`, which the sequencer `server/jest.sequencer.js` reads to give each part files of about equal total time.
   To refresh the table, take each spec file's time from the `PASS` and `FAIL` lines and the slowest-files lists of the server job logs of CI, the median where a file has several.
   Scale every other entry by the median ratio of CI time to table time over the files both hold, so the table has one scale, and commit the file.
   The whole suite is not timed in a sandbox, whose speed is not the speed of CI.
   A spec file the table does not list counts as the median time of the table until the table is refreshed.
-  A part is named `server-test part 1|2|3|4|5` or `server-test-seeds part 1|2|3|4|5 (<seed>)`, with only the seed in brackets.
+  A part is named `server-test part 1|2|3|4` or `server-test-seeds part 1|2|3|4 (<seed>)`, with only the seed in brackets.
   A failed CI job runs once more when a job whose name differs only in a bracketed part passed, and the parts of a pass run different tests, so the part stays outside the brackets.
   A failed part stops no other job, and each part keeps its own jest cache.
   The checks step runs only the dashboard's Playwright tests, through swarmloop's own browser check ([checks and the project environment](checks-and-the-project-environment.md)).
