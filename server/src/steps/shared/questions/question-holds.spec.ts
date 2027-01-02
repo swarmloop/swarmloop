@@ -112,7 +112,7 @@ describe('QuestionHolds', () => {
       expect(documentReads(counted)).toHaveLength(1);
       expect([...result.keys()]).toEqual(runs.map((run) => run.id));
       expect(result.get(epic.id)?.map((item) => item.id)).toEqual([QUESTION]);
-      expect(result.get(part.id)?.map((item) => item.id)).toEqual([QUESTION]);
+      expect(result.get(part.id)).toEqual([]);
       expect(result.get(passed.id)).toEqual([]);
       for (const run of [epic, part]) expect(result.get(run.id)).toEqual(await holds.held(run));
       const none = await measureStatements(db.app.get(DataSource), () => holds.heldOf([]));
@@ -136,7 +136,7 @@ describe('QuestionHolds', () => {
 });
 
 describe('QuestionHolds of a part', () => {
-  it('holds a question that has an answer with the epic planner, with no backlog', async () => {
+  it('waits for the epic planner with a question that has an answer, and asks the backlog planner nothing', async () => {
     const { db, runs, documents, holds, asking } = await setup();
     try {
       const epic = await runs.openWaiting('epic-1', '/target');
@@ -144,7 +144,7 @@ describe('QuestionHolds of a part', () => {
       await documents.putDocument(part, 'answers', `question: ${QUESTION}\nanswer: sqlite\n`);
       expect(await holds.ofBacklog(part)).toBe(false);
       expect(await holds.facts(part)).toEqual({ needsAnswers: false, asksPlanner: true, epicPlanner: true });
-      expect((await holds.held(part)).map((item) => item.id)).toEqual([QUESTION]);
+      expect(await holds.held(part)).toEqual([]);
     } finally {
       await db.close();
     }
@@ -183,6 +183,7 @@ describe("QuestionHolds of a part's question that waits in its epic", () => {
         epicPlanner: true,
       });
       expect(await holds.facts(epic)).toEqual({ needsAnswers: false, asksPlanner: false });
+      expect((await holds.held(epic)).map((item) => item.id)).toEqual([ASKED.question]);
     } finally {
       await db.close();
     }
@@ -197,6 +198,7 @@ describe("QuestionHolds of a part's question that waits in its epic", () => {
         epicPlanner: true,
       });
       expect(await holds.facts(epic)).toEqual({ needsAnswers: false, asksPlanner: false });
+      expect(await holds.held(epic)).toEqual([]);
     } finally {
       await db.close();
     }

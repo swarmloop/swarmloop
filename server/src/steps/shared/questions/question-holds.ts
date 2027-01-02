@@ -77,16 +77,16 @@ export class QuestionHolds {
     return holdFacts(await this.mark(run, items, documents), isSubtask(run), askerOf(run, run.currentStep));
   }
 
-  /** The open questions the backlog's planner holds on the run. */
+  /** The open questions the run's own record asks the backlog's planner: none for a part, whatever its items' holder. */
   async held(run: HeldRun): Promise<FlowItem[]> {
     const documents = await this.documents.latestDocuments([run.id], [...OPEN_ITEM_KINDS]);
-    const items = await this.mark(run, openItems(run, documents, []), documents);
-    return items.filter((item) => item.holder === 'planner');
+    return askedOfBacklog(run, await this.mark(run, openItems(run, documents, []), documents));
   }
 
   /**
    * `held` for each of the runs, in one read, for runs that are the run of a backlog's task or a part below one: their
-   * questions are the planner's until it passes them on, so no parent is read to tell. Every run has an entry.
+   * questions are the planner's until it passes them on, so no parent is read to tell. Every run has an entry, and a
+   * part's is empty.
    */
   async heldOf(runs: readonly HeldRun[]): Promise<Map<number, FlowItem[]>> {
     const found = await this.documents.latestDocuments(
@@ -97,7 +97,7 @@ export class QuestionHolds {
       runs.map((run) => {
         const documents = found.filter((document) => document.runId === run.id);
         const items = markHolders(openItems(run, documents, []), documents, true, isSubtask(run));
-        return [run.id, items.filter((item) => item.holder === 'planner')];
+        return [run.id, askedOfBacklog(run, items)];
       }),
     );
   }
@@ -140,6 +140,11 @@ export function markHolders(
     const held = subtask || (ofBacklog && item.answer.trim() === '');
     return held ? { ...item, holder: 'planner' as const } : item;
   });
+}
+
+/** The marked items a run's record asks the backlog's planner; a part's record asks it nothing. */
+function askedOfBacklog(run: HeldRun, items: FlowItem[]): FlowItem[] {
+  return isSubtask(run) ? [] : items.filter((item) => item.holder === 'planner');
 }
 
 /** The marked questions one part asked. */

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AddTaskBody } from '../../../contract/commands/backlog-actions';
-import { settled } from '../../../contract/steps/subtask';
+import { isSubtask, settled } from '../../../contract/steps/subtask';
 import { isRunAction } from '../../../agent-result/definitions/backlog-turn';
 import type { BacklogTurnAction, OfferRun, RunAction } from '../../../agent-result/definitions/backlog-turn';
 import type { BacklogRecord, BacklogTaskRecord, BacklogWriters } from '../../../history/backlog/writers';
@@ -93,10 +93,14 @@ export class PlannerRules {
   /**
    * A question of a picture has its approver. The planner approves a `planner` question itself, so it never passes it
    * on; a `person` question is not answered by the planner until the person's words come back after it was passed on.
+   * A part is held by its epic's planner, so the planner's own answer to a part is refused; a relay of the person's words is not.
    */
   private async approvalRefusal(action: RunAction): Promise<string | null> {
     if (action.action !== 'passQuestion' && action.action !== 'answerRun') return null;
     const run = await this.runs.findRun(action.run);
+    if (run && isSubtask(run) && action.action === 'answerRun' && action.source === 'planner') {
+      return `${action.run} is a part of an epic and its epic's planner holds it: do not answer it yourself. Answer the epic's own question when it is asked of you, or write to the epic's planner with planChat.`;
+    }
     const held = run ? await this.holds.held(run) : [];
     if (action.action === 'passQuestion') {
       const named = held.filter((item) => action.question === undefined || item.id === action.question);
