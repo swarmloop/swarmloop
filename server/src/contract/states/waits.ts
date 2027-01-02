@@ -80,6 +80,25 @@ export const WAITS: Readonly<Record<string, Wait>> = {
   [ERROR_CODES.SPEND_LIMIT]: { on: 'person', end: 'spend' },
 };
 
+/** Every code a run can end failed with. A failed run whose code is not here, or that stores none, reads as `STEP_FAILED`. */
+export const FAILED_ENDS: readonly string[] = [
+  ERROR_CODES.STEP_FAILED,
+  ERROR_CODES.CHECK_FAILED,
+  ERROR_CODES.INPUT_MISSING,
+  ERROR_CODES.IMAGE_MISSING,
+  ERROR_CODES.WORKSPACE_LOST,
+];
+
+/** The failed end a stored code stands for: the code when it is listed, else `STEP_FAILED`. */
+export function failedCode(code: unknown): string {
+  return typeof code === 'string' && FAILED_ENDS.includes(code) ? code : ERROR_CODES.STEP_FAILED;
+}
+
+/** The tasks a run still waits for: the unmerged ones, and only while it waits on `WAITS_FOR_MAIN`. */
+export function awaitedTasks<T extends { merged: boolean }>(code: unknown, dependsOn: readonly T[]): T[] {
+  return code === REASON.waitsForMain ? dependsOn.filter((task) => !task.merged) : [];
+}
+
 /** The row of a code, or null when it has none. */
 export function waitOf(code: unknown): Wait | null {
   return typeof code === 'string' && Object.hasOwn(WAITS, code) ? WAITS[code] : null;

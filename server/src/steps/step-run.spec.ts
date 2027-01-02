@@ -377,3 +377,43 @@ describe('the visit stats a step holds', () => {
     expect(stats.map((item) => item.id)).toEqual([6, 7]);
   });
 });
+
+describe('the reason a failed end stores', () => {
+  const whole = 'pipeline step failed: pipeline already failed for this commit\nproject: g/d\njob: unit\nstack line';
+
+  const fail = async (documents?: { kind: string; fileName: string; body: string }[]) => {
+    const run = { id: 1, key: 'K-1', status: 'running', currentStep: 'pipeline' } as RunEntity;
+    const visit = { ...repositoryVisit(), ...(documents ? { documents } : {}) };
+    await closeStep({
+      runs: { change: jest.fn(), notify: jest.fn() } as never,
+      visits: { finalize: jest.fn().mockResolvedValue(null) } as never,
+      flows: { activePhases: jest.fn().mockResolvedValue(['implementation', 'checks', 'pipeline']) } as never,
+      root: '/tmp',
+      clock: new FakeClock(),
+      run,
+      stats: [],
+      attemptId: 'attempt-1',
+      previousStep: 'pipeline',
+      previousStatus: 'running',
+      step: 'pipeline',
+      outcome: 'failed',
+      visit,
+      line: `2026-12-10T10:00:00.000Z ${whole.replace('pipeline step failed: ', '')}`,
+      exitCode: 1,
+    });
+    return { reason: storedState(run).reason, documents: visit.documents ?? [] };
+  };
+
+  it('stores the first line only and keeps the whole in the error document', async () => {
+    const end = await fail();
+    expect(end.reason?.message).toBe('pipeline step failed: pipeline already failed for this commit');
+    expect(end.documents.find((document) => document.kind === 'error')?.body).toContain('stack line');
+  });
+
+  it('keeps the whole beside an error document the step wrote itself', async () => {
+    const end = await fail([{ kind: 'error', fileName: '', body: 'own error\n' }]);
+    const body = end.documents.find((document) => document.kind === 'error')?.body ?? '';
+    expect(body).toContain('own error');
+    expect(body).toContain('stack line');
+  });
+});

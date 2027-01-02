@@ -11,6 +11,8 @@ import { AgentCallRepository } from '../../history/agent-calls/agent-call.reposi
 import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import { RunRepository } from '../../history/runs/run.repository';
+import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
+import { writeRunState } from '../../history/run-state';
 
 import { DocumentRepository } from '../../history/documents/document.repository';
 
@@ -46,6 +48,39 @@ describe('runs api', () => {
       expect(built.values.brief).toEqual({ planned: false });
     } finally {
       now.mockRestore();
+      await app.close();
+    }
+  });
+
+  it('names the tasks a run waits for and keeps the words of a wait on main with none', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-tasks-'));
+    const app = await seededBoot(root);
+    try {
+      const runs = app.get(RunRepository);
+      const waits = await save(runs, 'proj-d1', 'implement', 'waiting');
+      writeRunState(waits, {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: 'WAITS_FOR_MAIN', message: 'm' },
+      });
+      await storeRun(runs, waits);
+      const queries = app.get(RunQueriesService);
+      expect((await queries.flow('proj-d1')).sentence).toBe(
+        'It waits for the main run to finish and goes on by itself.',
+      );
+      const ids: number[] = [];
+      for (const slug of ['f1', 'f2']) {
+        const task = await save(runs, `proj-${slug}`, 'implement', 'waiting');
+        await runs.change(task.key, (row) => {
+          row.taskId = slug;
+        });
+        ids.push(task.id);
+      }
+      await app.get(RunDependencyRepository).replace(waits.id, ids);
+      const view = await queries.flow('proj-d1');
+      expect(view.sentence).toContain('the tasks f1, f2 to merge');
+      expect(view.dependsOn.map((chip) => chip.slug)).toEqual(['f1', 'f2']);
+    } finally {
       await app.close();
     }
   });
@@ -240,7 +275,9 @@ describe('runs api', () => {
       const documents = app.get(DocumentRepository);
       const run = await save(runs, 'proj-8', 'prepare', 'failed');
       await documents.putDocument(run, 'error', 'checkouts is empty\n');
-      expect((await app.get(RunQueriesService).flow('proj-8')).reason).toBe('checkouts is empty');
+      const view = await app.get(RunQueriesService).flow('proj-8');
+      expect(view.failure).toEqual({ line: 'checkouts is empty', leftOut: 0 });
+      expect(view.reason).toBeNull();
     } finally {
       await app.close();
     }

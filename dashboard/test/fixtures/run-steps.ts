@@ -2,6 +2,7 @@ import type { CheckCommandView, LogPage, StepView } from '@contract/api';
 import type { StepEvent, StepEventPage } from '@contract/steps/step-events';
 import { STEPS } from '@contract/steps/steps';
 import { stepView, visitView } from './fixtures';
+import { FAILED_RUN_KEY, failedLog } from './failed-run';
 import { reviewLog } from './review-log';
 import { commandEvents, stepEvent } from './step-events';
 
@@ -178,6 +179,25 @@ export function waitingStep(name: string, attempts = 1): StepView {
     }),
   );
   return stepView({ step: name, descriptor: descriptorOf(name), visits });
+}
+
+/** The view of the step a state run holds: the failed run's last attempt failed and keeps its pipeline log, any other run waits. */
+export function stateStep(key: string, name: string, attempts = 1): StepView {
+  const view = waitingStep(name, attempts);
+  if (key !== FAILED_RUN_KEY) return view;
+  const last = view.visits.length - 1;
+  const visits = view.visits.map((visit, index) =>
+    index === last
+      ? {
+          ...visit,
+          status: 'failed',
+          documents: [
+            { kind: 'pipeline_log', attempt: visit.attempt, body: failedLog(), createdAt: '2026-01-01T11:30:00.000Z' },
+          ],
+        }
+      : visit,
+  );
+  return { ...view, visits };
 }
 
 const EVENTS: Record<string, StepEvent[]> = {

@@ -92,7 +92,16 @@ Its screens:
   The holder of a held stop is said once, by the stored reason: `reasonText` adds the holder sentence once, the step close writes it for every held code, and the page adds no holder sentence of its own and matches no text.
   A part that waits for another part names it by its title in its stored reason, and the sentence says it goes on by itself once that task merges.
   The title of the wait card comes from one table too, `wait-titles.ts` in `contract/states`, with one entry for each code of `WAITS`; the dashboard keeps no table of its own.
-- **Resume and the top card of a step:** Resume is the main button of the step only when the person alone moves the run on: a wait on a person that nothing else ends, and a stop or failure that has no wait of its own.
+  A failed end has its title and sentence in the same two tables: `FAILED_ENDS` in `waits.ts` lists every code a run ends failed with, and a code with no entry fails a test.
+  A failed run whose code is not listed, or that stores none, reads as a failed step.
+  A sentence says the cause is outside the run's change only where the code settles it (a missing input, a missing image, a lost workspace), and says nothing about the cause otherwise.
+  Every failed sentence says that the planner has the run, so the person need do nothing unless it is passed on, and names the next step.
+  A failed end stores one line as its reason, the first line of its text, written by the step close; a failed CI end names the failed jobs and their count on that line.
+  The whole of the end stays in a document or log of the step, also where the step wrote its own error document.
+  The Status card and the Planner tab show a failed run the same way: the title, the sentence, the stored line, how many lines the whole leaves out and a link to the step that holds it (Open CI for CI), never the log.
+  A run that waits for a task says so in its title and sentence, names each task it still waits for and links it from the header's data, and says it goes on by itself once they merge.
+- **Resume and the top card of a step:** Resume is the main button of the step only when the person alone moves the run on: a wait on a person that nothing else ends, and a stop that has no wait of its own.
+  While a planner holds a run, a failed one included, Resume is only in the step menu and is on no card as a main button; a stop with no wait of its own and a run its planner passed on keep it main.
   On every other wait it is an item of the step menu, with a sentence under it (`resumeEffect`) that says what pressing it does.
   The command and the actions the API allows do not change; the item shows only when the actions hold resume.
   The top card of a step is what holds the run now: the newest return that no later attempt worked on, else the card of the wait with its sentence.

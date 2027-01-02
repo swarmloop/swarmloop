@@ -29,7 +29,19 @@ import { CodeHostRegistry } from '../../integrations/code-host/code-host.registr
 
 import { FetchFailed } from '../../core/errors/swarmloop-error';
 
-import { commitAll, gitRepo, one, two, shot, job, restore, boot, seed, TOKEN } from './pipeline.step.spec-helpers';
+import {
+  commitAll,
+  gitRepo,
+  one,
+  two,
+  shot,
+  job,
+  appCheck,
+  restore,
+  boot,
+  seed,
+  TOKEN,
+} from './pipeline.step.spec-helpers';
 import { EnvironmentService } from '../../environment/environment.service';
 import { REBASE_JOURNAL, parseJournal } from '../../git/rebase';
 import { featureWorktree, git, hostFetch } from '../../testing/runs.spec-helpers';
@@ -37,7 +49,7 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
-import { writeRunState } from '../../history/run-state';
+import { storedState, writeRunState } from '../../history/run-state';
 import { REASON } from '../../contract/reasons/reason-words';
 
 describe('pipeline step', () => {
@@ -337,7 +349,9 @@ describe('pipeline step', () => {
 
   it('does not send the same failed run back to implement', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-same-'));
-    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) }));
+    const read = jest.fn(() =>
+      Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false), job(8, 'lint', false)]) }),
+    );
     const app = await boot(
       root,
       read,
@@ -355,12 +369,43 @@ describe('pipeline step', () => {
       );
       const result = await app.get(PipelineService).step('pipeline', 'PROJ-314', { auto: true });
       expect(result.exitCode).toBe(1);
-      expect(result.message).toContain('pipeline already failed for this commit');
+      expect(result.message).toContain('pipeline already failed for this commit: 2 jobs failed: unit, lint\n');
+      expect(result.message).toContain('log 7');
       const run = await runs.findRun('PROJ-314');
+      expect(storedState(run!).reason?.message).toBe(
+        'pipeline step failed: pipeline already failed for this commit: 2 jobs failed: unit, lint',
+      );
+      expect(await documents.latestBody('PROJ-314', 'pipeline_log')).toContain('log 7');
       expect(run?.currentStep).toBe('pipeline');
       expect(run?.status).toBe('failed');
       expect(run?.attemptsPipeline).toBe(0);
       expect(await documents.latestBody('PROJ-314', 'return')).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('names a failed job and a failed app check in the repeated failure', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-same-check-'));
+    const read = jest.fn(() =>
+      Promise.resolve({
+        snapshot: shot('failed', [job(7, 'unit', false)], [appCheck({ id: 9, app: 'CodeQL', name: 'scan' })]),
+      }),
+    );
+    const app = await boot(
+      root,
+      read,
+      jest.fn(() => Promise.resolve({ trace: 'log 7\n' })),
+    );
+    try {
+      await seed(app, 'PROJ-316');
+      const runs = app.get(RunRepository);
+      const seeded = await runs.findRun('PROJ-316');
+      await app
+        .get(DocumentRepository)
+        .putDocument(seeded!, 'pipeline_log', 'result: fail\nproject: group/demo\npipeline: 9\n');
+      const result = await app.get(PipelineService).step('pipeline', 'PROJ-316', { auto: true });
+      expect(result.message).toContain('pipeline already failed for this commit: 2 jobs failed: unit, CodeQL / scan\n');
     } finally {
       await app.close();
     }

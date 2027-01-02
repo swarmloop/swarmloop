@@ -1,8 +1,11 @@
 import { ERROR_CODES } from '../reasons/error-codes';
 import { NEEDS_ANSWERS, REASON } from '../reasons/reason-words';
 import {
+  FAILED_ENDS,
   STEP_PLACE_WAITS,
   WAITS,
+  awaitedTasks,
+  failedCode,
   blockedOnPerson,
   heldByPlanner,
   movesOnlyByPerson,
@@ -255,5 +258,40 @@ describe('movesOnlyByPerson', () => {
     expect(movesOnlyByPerson(ERROR_CODES.GIT_RULES)).toBe(false);
     expect(movesOnlyByPerson('NOPE')).toBe(false);
     expect(movesOnlyByPerson(undefined)).toBe(false);
+  });
+});
+
+/** Codes that are thrown or answered but never end a run, so they have no words of their own. */
+const NEVER_END_A_RUN: string[] = [
+  ERROR_CODES.RUN_BUSY,
+  ERROR_CODES.REVISION_CONFLICT,
+  ERROR_CODES.RESOURCE_UNKNOWN,
+  ERROR_CODES.SESSION_INCOMPATIBLE,
+  ERROR_CODES.AGENT_ENDED_EARLY,
+  ERROR_CODES.AGENT_LOOPING,
+];
+
+describe('the ends of a run', () => {
+  it.each(Object.values(ERROR_CODES))('%s is a wait, a failed end, or a code that never ends a run', (code) => {
+    const ends = [Object.hasOwn(WAITS, code), FAILED_ENDS.includes(code), NEVER_END_A_RUN.includes(code)];
+    expect(ends.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('reads an unlisted or missing code as a failed step', () => {
+    expect(failedCode(ERROR_CODES.WORKSPACE_LOST)).toBe(ERROR_CODES.WORKSPACE_LOST);
+    expect(failedCode('OLD_CODE')).toBe(ERROR_CODES.STEP_FAILED);
+    expect(failedCode(undefined)).toBe(ERROR_CODES.STEP_FAILED);
+  });
+});
+
+describe('awaitedTasks', () => {
+  const tasks = [
+    { slug: 'f1', merged: false },
+    { slug: 'f2', merged: true },
+  ];
+
+  it('gives the unmerged tasks of a run that waits for main, and none for another code', () => {
+    expect(awaitedTasks(REASON.waitsForMain, tasks)).toEqual([{ slug: 'f1', merged: false }]);
+    expect(awaitedTasks(ERROR_CODES.HOST_UNAVAILABLE, tasks)).toEqual([]);
   });
 });

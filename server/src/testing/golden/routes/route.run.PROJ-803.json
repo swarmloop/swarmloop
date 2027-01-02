@@ -178,7 +178,7 @@
   "resume": "ready",
   "returns": [],
   "revision": 0,
-  "sentence": "This step failed. Resume retries it.",
+  "sentence": "The step failed. Its planner has the run, so you need do nothing unless it passes the run on to you. Resume in the step menu tries the step again.",
   "startedBy": "test-admin",
   "state": "failed",
   "stateReason": null,

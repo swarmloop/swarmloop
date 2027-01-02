@@ -435,27 +435,28 @@ describe('ConversationFeed', () => {
     expect(screen.queryByText(/RUNTIME_LIMIT|2026-11-08/)).toBeNull();
   });
 
-  it('shows a failed step as a card with its reason in plain words, and Resume', async () => {
-    const user = userEvent.setup({ delay: null });
-    const onResume = vi.fn();
+  it('shows a failed step as a card with its title, sentence and line, no log and no Resume', () => {
     const { container } = feed(
       flowView({
         status: 'failed',
         resume: 'ready',
         state: 'failed',
-        reason: 'STEP_FAILED: the agent stopped at 2026-11-15T07:11:43.444Z',
+        sentence: 'The step failed. Its planner has the run, so you need do nothing.',
+        failure: { line: 'implement step failed: the agent stopped', leftOut: 12 },
+        reason: null,
         stateReason: { code: 'STEP_FAILED', message: 'the agent stopped' },
       }),
-      [],
-      conversation(),
-      onResume,
     );
 
     const card = screen.getByRole('region', { name: 'Problem' });
-    expect(card).toHaveTextContent(/^Run one is running\.the agent stopped at \d\d:\d\d(Resume)?/);
+    expect(within(card).getByText('The step failed')).toBeInTheDocument();
+    expect(card).toHaveTextContent('Its planner has the run');
+    expect(card).toHaveTextContent('implement step failed: the agent stopped');
+    expect(card).toHaveTextContent('12 more lines are left out');
+    expect(within(card).getByRole('button', { name: 'Open the output' })).toBeInTheDocument();
+    expect(screen.queryByText('Show the whole report')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
     expect(container.textContent).not.toMatch(/STEP_FAILED|\d{4}-\d{2}-\d{2}T/);
-    await user.click(screen.getByRole('button', { name: 'Resume' }));
-    expect(onResume).toHaveBeenCalledOnce();
   });
 
   it('shows a split run that waits for its subtasks as an info line, not a problem', () => {
@@ -476,10 +477,8 @@ describe('ConversationFeed', () => {
 
   it.each([
     ['a git access wait', 'waiting', { code: 'GIT_AUTH', message: 'm' }],
-    ['a stalled run', 'waiting', { code: 'STALLED', message: 'm' }],
-    ['a failed run', 'failed', { code: 'STEP_FAILED', message: 'm' }],
     ['a stopped run', 'stopped', { code: 'STOPPED', message: 'm' }],
-    ['a run that waits on a person', 'waiting', { code: 'LOOP_LIMIT', message: 'm', on: 'person' }],
+    ['a run its planner passed on', 'waiting', { code: 'PASSED_ON', message: 'm', on: 'person' }],
   ] as const)('shows %s as a problem with Resume', (_name, status, stateReason) => {
     feed(flowView({ status, resume: 'ready', actions: ['resume'], stateReason }));
 
@@ -487,9 +486,18 @@ describe('ConversationFeed', () => {
     expect(within(card).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
   });
 
-  it('lists the jobs CI did not run and offers Re-run CI instead of Resume', async () => {
-    const user = userEvent.setup({ delay: null });
-    const onResume = vi.fn();
+  it.each([
+    ['a stalled run', 'waiting', { code: 'STALLED', message: 'm' }],
+    ['a failed run', 'failed', { code: 'STEP_FAILED', message: 'm' }],
+    ['a run at its loop limit', 'waiting', { code: 'LOOP_LIMIT', message: 'm', on: 'person' }],
+  ] as const)('shows %s held by its planner with no Resume on the card', (_name, status, stateReason) => {
+    feed(flowView({ status, resume: 'ready', actions: ['resume'], stateReason }));
+
+    expect(screen.getByRole('region', { name: 'Problem' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Resume|Re-run CI/ })).toBeNull();
+  });
+
+  it('lists the jobs CI did not run and leaves Re-run CI to the step menu', () => {
     const line = 'CI_NOT_RUN: CI did not run server-test, autofix: spending limit https://ci.example/9';
     feed(
       flowView({
@@ -499,9 +507,6 @@ describe('ConversationFeed', () => {
         paths: [{ repo: 'swarmloop', path: 'server/src/a.ts' }],
         stateReason: { code: 'CI_NOT_RUN', message: line, on: 'person' },
       }),
-      [],
-      conversation(),
-      onResume,
     );
 
     expect(screen.getByText(line.replace('CI_NOT_RUN: ', ''))).toBeInTheDocument();
@@ -510,14 +515,20 @@ describe('ConversationFeed', () => {
       'autofix',
       'swarmloop/server/src/a.ts',
     ]);
-    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Re-run CI' }));
-    expect(onResume).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: /Resume|Re-run CI/ })).toBeNull();
   });
 
   it('disables Resume while the run is not ready, and folds a long report under one line', () => {
     const report = Array.from({ length: 30 }, (_, index) => `line ${index}`).join('\n');
-    feed(flowView({ status: 'failed', resume: 'running', reason: report }));
+    feed(
+      flowView({
+        status: 'stopped',
+        resume: 'running',
+        actions: ['resume'],
+        reason: report,
+        stateReason: { code: 'STOPPED', message: 'm' },
+      }),
+    );
 
     expect(screen.getByRole('button', { name: 'Resume' })).toBeDisabled();
     expect(screen.getByText('Show the whole report')).toBeInTheDocument();

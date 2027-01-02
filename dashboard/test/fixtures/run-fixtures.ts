@@ -7,6 +7,7 @@ import { actionsFor } from '@contract/commands/run-actions';
 import { PHASE_STEPS, PHASES, STEPS } from '@contract/steps/steps';
 import { flowView, runFilesView } from './fixtures';
 import { mergedRun, workingRun } from './overview-fixtures';
+import { FAILED_LEFT_OUT, FAILED_LINE, FAILED_RUN_KEY } from './failed-run';
 import { reportFiles, reportView } from './report-fixture';
 
 /** The key of the run the fixture API answers. */
@@ -41,6 +42,8 @@ interface StateRun {
   message: string;
   sentence: string;
   retryAt?: string;
+  /** The run ended failed: it carries its line and what the line leaves out, and no log. */
+  failure?: { line: string; leftOut: number };
 }
 
 /** The runs the browser check opens for the states of the run page, by key. */
@@ -73,6 +76,17 @@ const STATE_RUNS: Record<string, StateRun> = {
     message: 'A host did not answer.',
     sentence: 'A host did not answer. The step is tried again by itself at 15:45. Resume tries now.',
     retryAt: '2026-01-01T15:45:00.000Z',
+  },
+  [FAILED_RUN_KEY]: {
+    title: 'Prove the query budget of the run page',
+    step: 'pipeline',
+    code: 'STEP_FAILED',
+    on: 'planner',
+    attempts: 2,
+    message: FAILED_LINE,
+    sentence:
+      'The step failed. Its planner has the run, so you need do nothing unless it passes the run on to you. Resume in the step menu tries the step again.',
+    failure: { line: FAILED_LINE, leftOut: FAILED_LEFT_OUT },
   },
   'run-question-for-you': {
     title: 'Split the legacy admin into one page per role',
@@ -107,7 +121,7 @@ export function stateAttempts(key: string): number {
 /** The run of a state: the same flow with the step it waits at current and its reason stored. */
 export function stateRunFlow(key: string, run: StateRun): FlowView {
   const flow = runFlow(RUN_KEY);
-  const state = 'waiting';
+  const state = run.failure ? 'failed' : 'waiting';
   const stateReason = {
     code: run.code,
     message: run.message,
@@ -119,9 +133,10 @@ export function stateRunFlow(key: string, run: StateRun): FlowView {
     key,
     name: run.title,
     title: run.title,
-    status: 'waiting',
+    status: state,
     state,
     stateReason,
+    ...(run.failure ? { failure: run.failure, reason: null } : {}),
     actions: actionsFor(state, run.code, {}),
     currentStep: run.step,
     sentence: run.sentence,
@@ -131,7 +146,7 @@ export function stateRunFlow(key: string, run: StateRun): FlowView {
       steps: phase.steps.map((step) => ({
         ...step,
         current: step.name === run.step,
-        status: step.name === run.step ? 'waiting' : step.status === 'running' ? 'done' : step.status,
+        status: step.name === run.step ? state : step.status === 'running' ? 'done' : step.status,
         attempts: step.name === run.step ? run.attempts : step.attempts,
       })),
     })),

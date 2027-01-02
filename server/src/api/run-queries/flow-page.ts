@@ -1,6 +1,7 @@
 import type { AppConfig } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
 import type { CheckCommandView, FlowItem, FlowView } from '../../contract/api';
+import type { RunDependencyChip } from '../../contract/views/run-brief';
 import type { RunBacklog } from '../../contract/backlog/backlog';
 import { isPlanned } from '../../contract/states/planned';
 import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
@@ -41,7 +42,7 @@ import { latest, metrics, phases, returns, runName } from '../run-view/flow/flow
 import { parentOf } from '../run-view/flow/merge-wait';
 import { relaunchViews } from '../../pipeline/relaunch';
 import type { LatestRow, StepStatuses } from '../../history/step-status';
-import { reason, sentence, withSkip } from '../run-view/flow/waiting';
+import { failure, reason, sentence, withSkip } from '../run-view/flow/waiting';
 import { heldCommands, shownRun } from '../run-view/own-state';
 import { heldDocuments } from '../run-view/flow/task-runs';
 import { viewTitle } from '../run-view/run-title';
@@ -153,6 +154,11 @@ export class PageReads {
     );
   }
 
+  /** The tasks the run waits for and the tasks that wait for it, read once by the links and then the linked runs. */
+  dependencies(): Promise<{ dependsOn: RunDependencyChip[]; neededBy: RunDependencyChip[] }> {
+    return this.once('dependencies', () => dependencyChips(this.sources.dependencies, this.sources.runs, this.run));
+  }
+
   label(): Promise<RunBacklog | undefined> {
     return this.once('label', () => this.sources.runs.labelOf(this.run));
   }
@@ -212,7 +218,7 @@ type PartBuilder = (reads: PageReads) => Partial<FlowView> | Promise<Partial<Flo
 
 /** Who the run is, where it stands and what it belongs to. */
 async function identity(reads: PageReads): Promise<Partial<FlowView>> {
-  const { run, documents, shown, sources } = reads;
+  const { run, documents, shown } = reads;
   const label = await reads.label();
   const epicBacklog = await reads.epicBacklog();
   return {
@@ -226,7 +232,7 @@ async function identity(reads: PageReads): Promise<Partial<FlowView>> {
     ...(await reads.parent()),
     ...(label ? { backlog: label } : {}),
     ...(epicBacklog ? { epicBacklog } : {}),
-    ...(await dependencyChips(sources.dependencies, sources.runs, run)),
+    ...(await reads.dependencies()),
     ...(run.startedBy ? { startedBy: run.startedBy } : {}),
     ...(run.mainAtStart ? { mainAtStart: run.mainAtStart } : {}),
     ...(tookOver(run) ? { ownerSince: run.ownerSince } : {}),
@@ -269,11 +275,13 @@ async function state(reads: PageReads): Promise<Partial<FlowView>> {
   const { documents, shown, sources } = reads;
   const { open, state: own } = await reads.state();
   const stats = await reads.stats();
+  const failed = failure(shown, documents, stats);
+  const dependsOn = own.stateReason?.code === REASON.waitsForMain ? (await reads.dependencies()).dependsOn : [];
   const said =
     own.stateReason?.code === REASON.leaving
       ? own.stateReason.message
       : withSkip(
-          sentence(shown, open, documents, stats, sources.config.env.MAX_RETURNS),
+          sentence(shown, open, documents, stats, sources.config.env.MAX_RETURNS, dependsOn),
           shown.currentStep,
           latest(documents, 'ci_skip'),
         );
@@ -282,6 +290,7 @@ async function state(reads: PageReads): Promise<Partial<FlowView>> {
     sentence: said,
     items: open,
     reason: reason(shown, documents, stats),
+    ...(failed ? { failure: failed } : {}),
   };
 }
 

@@ -23,7 +23,7 @@ const rowsOf = (words: Record<string, string>): Map<string, LatestRow> =>
   );
 
 import { HELD_ACTION, reasonText } from '../../../steps/contract/route';
-import { reason, resumeState, sentence, stateView } from './waiting';
+import { failure, reason, resumeState, sentence, stateView } from './waiting';
 
 /** A row as its writer stores it: the state its status and reason give. */
 const withState = (row: RunEntity): RunEntity => ({ ...row, ...stateOfStatus(row) });
@@ -41,25 +41,26 @@ describe('usage figures', () => {
   });
 });
 
-describe('failure reason', () => {
+describe('failure line', () => {
   it('shows the current pipeline error instead of an older failing test', () => {
-    const run = { status: 'failed', currentStep: 'pipeline' } as RunEntity;
+    const run = withState({ status: 'failed', currentStep: 'pipeline' } as RunEntity);
     const stats = [{ id: 2, step: 'pipeline', killReason: null }] as StepStatEntity[];
     const documents = [
       { stepStatId: 1, kind: 'pipeline_log', body: 'result: fail\njob: old-test' },
       { stepStatId: 2, kind: 'error', body: 'CI did not start' },
     ] as DocumentEntity[];
-    expect(reason(run, documents, stats)).toBe('CI did not start');
+    expect(failure(run, documents, stats)).toEqual({ line: 'CI did not start', leftOut: 0 });
+    expect(reason(run, documents, stats)).toBeNull();
   });
 
   it('keeps the current job log ahead of its generic error', () => {
-    const run = { status: 'failed', currentStep: 'pipeline' } as RunEntity;
+    const run = withState({ status: 'failed', currentStep: 'pipeline' } as RunEntity);
     const stats = [{ id: 2, step: 'pipeline', killReason: null }] as StepStatEntity[];
     const documents = [
       { stepStatId: 2, kind: 'pipeline_log', body: 'result: fail\nsha: new\njob: test' },
       { stepStatId: 2, kind: 'error', body: 'pipeline failed' },
     ] as DocumentEntity[];
-    expect(reason(run, documents, stats)).toContain('sha: new');
+    expect(failure(run, documents, stats)).toEqual({ line: 'result: fail', leftOut: 2 });
   });
 });
 

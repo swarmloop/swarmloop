@@ -15,6 +15,7 @@ import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { ARTIFACTS } from './contract/artifacts';
 import { stoppedEndReason, stoppedReason } from './step-error-end';
 import { reasonText } from './contract/route';
+import { resultLine } from '../contract/reasons/event-text';
 
 export interface OpenedStep {
   run: RunEntity;
@@ -78,7 +79,7 @@ function reasonOf(
 ): StateReason | undefined {
   if (status === 'failed') {
     if (input.outcome !== 'failed' && input.previousReason) return input.previousReason;
-    return { code: input.code ?? ERROR_CODES.STEP_FAILED, message: `${input.step} step failed: ${text}` };
+    return { code: input.code ?? ERROR_CODES.STEP_FAILED, message: resultLine(`${input.step} step failed: ${text}`) };
   }
   if (!input.code) return undefined;
   if (status !== 'waiting') return undefined;
@@ -164,8 +165,13 @@ export async function closeStep(input: {
   const settled = settle(input.previousStep, input.previousStatus, input.step, input.outcome, input.moveTo, phases);
   if (input.outcome === 'failed') {
     const docs = input.visit.documents ?? (input.visit.document ? [input.visit.document] : []);
-    if (!docs.some((document) => document.kind === ARTIFACTS.error.kind)) {
-      docs.push({ kind: ARTIFACTS.error.kind, fileName: '', body: `${failureText(input.line)}\n` });
+    const whole = failureText(input.line);
+    const written = docs.find((document) => document.kind === ARTIFACTS.error.kind);
+    if (!written) {
+      docs.push({ kind: ARTIFACTS.error.kind, fileName: '', body: `${whole}\n` });
+    } else if (!written.body.includes(whole)) {
+      // The reason keeps one line, so the whole of the end stays in the step's own error document.
+      written.body = `${written.body.trimEnd()}\n\n${whole}\n`;
     }
     input.visit.documents = docs;
     input.visit.document = null;

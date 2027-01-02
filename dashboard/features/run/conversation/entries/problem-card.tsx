@@ -11,12 +11,15 @@ import { isLong } from '../words';
  * the caller adds as children, and Resume when it has a label.
  */
 export function ProblemCard({
+  title,
   sentence,
   reason,
   preformatted = false,
   resume,
   children,
 }: {
+  /** What the problem is, above its sentence; a problem with no title starts at the sentence. */
+  title?: string;
   sentence: string;
   reason: string | null;
   preformatted?: boolean;
@@ -30,6 +33,7 @@ export function ProblemCard({
       variant="outlined"
       sx={{ p: 1.5, borderColor: 'error.main', overflowWrap: 'anywhere' }}
     >
+      {title ? <Typography sx={{ fontWeight: 600, fontSize: 14, mb: 0.5 }}>{title}</Typography> : null}
       <Typography variant="body2">{sentence}</Typography>
       {reason ? (
         isLong(reason) ? (
