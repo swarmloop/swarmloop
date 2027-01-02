@@ -7,7 +7,7 @@ import { DataSource } from 'typeorm';
 import { ConnectionEntity } from '../../history/accounts/connection-entities';
 import { measureStatements } from '../../testing/query-count.spec-helpers';
 import type { ConnectionsView } from '../../contract/api';
-import { GitAuthError } from '../../core/errors/swarmloop-error';
+import { GitAuthError, HostUnavailable } from '../../core/errors/swarmloop-error';
 import { runInHaltScope } from '../../core/runtime/halt-scope';
 import { StepStopped } from '../../agent/run/step-stopped';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
@@ -23,6 +23,7 @@ import { HostAppsService } from '../oauth/host-apps.service';
 import { ConnectionsService } from './connections.service';
 import { startFakeHosts, type FakeHost } from '../oauth/fake-hosts.spec-helpers';
 import { SecretBox, secretKey } from '../tokens/secret-box';
+import { holdNextConnectionRead } from './held-read.spec-helpers';
 
 const TOKEN = 'machine-secret';
 const HOUR = 3600 * 1000;
@@ -407,6 +408,47 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
     expect(tokens).toEqual(['ghu_alice_2', 'ghu_alice_2', 'ghu_alice_2']);
     expect(refreshes()).toBe(1);
     expect((await connections().health('github', 'alice'))?.status).toBe('ok');
+  });
+
+  it('gives a caller whose read is older than the end of a refresh the same new token, with one refresh request', async () => {
+    await makeApp();
+    await signIn('alice');
+    app.clock.advance(HOUR - 60 * 1000);
+    const held = holdNextConnectionRead(app);
+    const late = connections().tokenFor('github', 'alice');
+    await held.read;
+    expect(await connections().tokenFor('github', 'alice')).toBe('ghu_alice_2');
+    held.release();
+    expect(await late).toBe('ghu_alice_2');
+    expect(fake.seen.filter((call) => call.body.includes('refresh_token'))).toHaveLength(1);
+  });
+
+  it('refuses a caller whose read is older than a refused refresh, with one refresh request', async () => {
+    await makeApp();
+    await signIn('alice');
+    fake.revoked.add('ghr_alice_1');
+    app.clock.advance(HOUR);
+    const held = holdNextConnectionRead(app);
+    const late = connections().tokenFor('github', 'alice');
+    await held.read;
+    await expect(connections().tokenFor('github', 'alice')).rejects.toThrow(GitAuthError);
+    held.release();
+    await expect(late).rejects.toThrow(GitAuthError);
+    expect(fake.seen.filter((call) => call.body.includes('refresh_token'))).toHaveLength(1);
+    expect((await connections().health('github', 'alice'))?.status).toBe('broken');
+  });
+
+  it('does not mark a connection broken when the host is unavailable, and refreshes again on the next call', async () => {
+    await makeApp();
+    await signIn('alice');
+    app.clock.advance(HOUR - 60 * 1000);
+    const down = jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response('', { status: 503, headers: { 'retry-after': '0' } }));
+    await expect(connections().tokenFor('github', 'alice')).rejects.toBeInstanceOf(HostUnavailable);
+    down.mockRestore();
+    expect((await connections().health('github', 'alice'))?.status).toBe('ok');
+    expect(await connections().tokenFor('github', 'alice')).toBe('ghu_alice_2');
   });
 
   it('ends a halted caller of a shared refresh at once, and leaves the refresh to the other caller', async () => {

@@ -36,7 +36,7 @@ const idOf = (host: string, login: string): string => `${host}:${login}`;
 /** The tokens of each connected person, encrypted at rest and refreshed before they end. */
 @Injectable()
 export class ConnectionsService {
-  private readonly refreshing = new Map<string, Promise<string>>();
+  private readonly refreshing = new Map<string, { from: string; token: Promise<string> }>();
 
   constructor(
     private readonly config: AppConfig,
@@ -198,13 +198,22 @@ export class ConnectionsService {
 
   private refresh(row: ConnectionEntity): Promise<string> {
     // The token refresh is shared by every caller and ends for all of them, so a halt only ends the caller's wait.
-    const running = this.refreshing.get(row.id);
-    if (running) {
-      return untilScopeHalted(running);
+    // A finished refresh stays with the saved grant it was made from: a caller whose read is older than its end
+    // holds that same grant and gets the same outcome, instead of refreshing again with the used refresh token.
+    const known = this.refreshing.get(row.id);
+    if (known?.from === row.accessToken) {
+      return untilScopeHalted(known.token);
     }
-    const started = outsideHaltScope(() => this.refreshNow(row)).finally(() => this.refreshing.delete(row.id));
-    this.refreshing.set(row.id, started);
-    return untilScopeHalted(started);
+    const token = outsideHaltScope(() => this.refreshNow(row));
+    const entry = { from: row.accessToken, token };
+    this.refreshing.set(row.id, entry);
+    // A failure that does not refuse the token is forgotten, so a later caller tries again.
+    token.catch((error: unknown) => {
+      if (!(error instanceof GitAuthError) && this.refreshing.get(row.id) === entry) {
+        this.refreshing.delete(row.id);
+      }
+    });
+    return untilScopeHalted(token);
   }
 
   private async refreshNow(row: ConnectionEntity): Promise<string> {
