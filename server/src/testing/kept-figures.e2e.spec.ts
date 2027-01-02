@@ -20,7 +20,7 @@ import { RunRepository } from '../history/runs/run.repository';
 import { LIMIT_VISIT } from '../history/visits/visit-insert';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { RequirementsCatchUp } from '../pipeline/housekeeping/requirements-catch-up';
-import { mergeRequirements } from '../pipeline/merges/merge-watch';
+import { mergeRequirements } from '../steps/shared/publishing/merge-outcome';
 import { connect, fakeBatchTimer, newSocket, pass, watch } from './live-clients.spec-helpers';
 import {
   buildScenario,

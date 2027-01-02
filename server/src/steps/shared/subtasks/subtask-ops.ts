@@ -58,6 +58,7 @@ export interface SubtaskMergeRequest {
   repo: string;
   project: string;
   iid: number;
+  url: string;
 }
 
 /**
@@ -112,10 +113,15 @@ export abstract class SubtaskOps {
   /** The branch of a subtask run. */
   abstract branchOf(run: RunEntity): Promise<string>;
   /**
-   * Records the merge outcome of a done subtask run whose requests the parent merged, so the run reads merged at once.
-   * The files its merge changed are recorded by the merge landing.
+   * Records the merge outcome of a done subtask run whose requests the parent merged, so the run reads merged at once:
+   * the host is asked once for each request. `readOnly` are the repositories whose requests stay open. A host that does
+   * not answer records nothing and fails nothing. The files its merge changed are recorded by the merge landing.
    */
-  abstract recordMerged(parent: RunEntity, run: RunEntity, merged: Record<string, string>): Promise<void>;
+  abstract recordMerged(
+    parent: RunEntity,
+    run: RunEntity,
+    merge: { requests: SubtaskMergeRequest[]; readOnly: readonly string[] },
+  ): Promise<void>;
   /**
    * Commits the uncommitted edits of the parent's worktrees onto the feature branch before a pass brings it from the
    * host. With `park` a conflict stays in the worktree as a rebase that stopped, for the implement agent to resolve.

@@ -1,8 +1,10 @@
-import { inOperation, onOperationEnd } from '../../../core/runtime/operation';
-import { countQueries } from '../../../testing/query-count.spec-helpers';
-import type { PipelineCheck } from '../../../integrations/code-host/code-host';
-import { DocumentRepository } from '../../../history/documents/document.repository';
-import { backlogHarness } from './backlog.spec-helpers';
+import { inOperation, onOperationEnd } from '../../../../core/runtime/operation';
+import { countQueries } from '../../../../testing/query-count.spec-helpers';
+import type { PipelineCheck } from '../../../../integrations/code-host/code-host';
+import { DocumentRepository } from '../../../../history/documents/document.repository';
+import { storedState } from '../../../../history/run-state';
+import { MERGED_AT, MERGED_BY } from '../../../../testing/fakes/fake-backlog-host';
+import { backlogHarness } from '../backlog.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;
 
@@ -377,6 +379,83 @@ describe('BacklogMerge', () => {
       expect(await h.task(id, 'other')).toMatchObject({ merged: {}, note: 'waits for a green main of web' });
     }));
 
+  const runOf = async (h: Harness, key: string) => (await h.runs.findRun(key))!;
+
+  it('records the outcome of the run in the pass that merges its task, with no watch pass, and tells the page', () =>
+    withHarness(async (h) => {
+      const id = await doneTask(h);
+      const told = jest.spyOn(h.runs as unknown as { notify: (key: string) => void }, 'notify');
+      await h.tick();
+      expect(await h.task(id, 'a')).toMatchObject({ status: 'merged', merged: { web: 'acme/web-merge-1' } });
+      const run = await runOf(h, 'a-1');
+      expect(storedState(run).outcome).toBe('merged');
+      expect(JSON.parse(run.mergeOutcome as string)).toEqual({
+        merged: {
+          'acme/web': {
+            sha: 'acme/web-merge-1',
+            by: MERGED_BY,
+            at: MERGED_AT,
+            url: 'https://backlog.example/acme/web/commit/acme/web-merge-1',
+          },
+        },
+      });
+      expect(told).toHaveBeenCalledWith('a-1', expect.arrayContaining(['mergeOutcome']), expect.anything());
+    }));
+
+  it('reads a task over two repositories as merged only after the second one', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      h.setMain('server');
+      const id = (await h.seedBacklog('one', { repositories: ['web', 'server'] })).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1', repositories: ['web', 'server'] });
+      await h.seedDoneRun('a-1', [
+        { repo: 'web', iid: 5 },
+        { repo: 'server', iid: 6 },
+      ]);
+      h.fake.setGate('acme/server', 6, { draft: true });
+      await h.tick();
+      expect(storedState(await runOf(h, 'a-1')).outcome).toBeNull();
+      h.fake.setGate('acme/server', 6, { draft: false });
+      await h.tick();
+      const run = await runOf(h, 'a-1');
+      expect(storedState(run).outcome).toBe('merged');
+      expect(Object.keys(JSON.parse(run.mergeOutcome as string).merged)).toEqual(['acme/web', 'acme/server']);
+    }));
+
+  it('merges the task and leaves its run to the merge watch when the host does not answer after the merge', () =>
+    withHarness(async (h) => {
+      const id = await doneTask(h);
+      jest.spyOn(h.fake, 'mergeRequestState').mockRejectedValue(new Error('host down'));
+      await h.tick();
+      expect(await h.task(id, 'a')).toMatchObject({ status: 'merged', note: '' });
+      expect(storedState(await runOf(h, 'a-1')).outcome).toBeNull();
+    }));
+
+  it('ends with run and task merged when the server stops after the run write and before the task save', () =>
+    withHarness(async (h) => {
+      const id = await doneTask(h);
+      jest.spyOn(h.backlogs, 'saveTask').mockRejectedValueOnce(new Error('stopped'));
+      await h.tick();
+      const written = (await runOf(h, 'a-1')).mergeOutcome;
+      expect(storedState(await runOf(h, 'a-1')).outcome).toBe('merged');
+      await h.tick();
+      expect(await h.task(id, 'a')).toMatchObject({ status: 'merged', merged: { web: 'acme/web-merge-1' } });
+      expect((await runOf(h, 'a-1')).mergeOutcome).toBe(written);
+    }));
+
+  it('writes the outcome of a run whose request the host merged before the task was saved, once', () =>
+    withHarness(async (h) => {
+      const id = await doneTask(h);
+      h.fake.setGate('acme/web', 5, { state: 'merged', sha: 'acme/web-merge-9' });
+      await h.tick();
+      await h.tick();
+      expect(await h.task(id, 'a')).toMatchObject({ status: 'merged', merged: { web: 'acme/web-merge-9' } });
+      expect(mergeCalls(h)).toHaveLength(0);
+      expect(JSON.parse((await runOf(h, 'a-1')).mergeOutcome as string).merged['acme/web'].sha).toBe(
+        'acme/web-merge-9',
+      );
+    }));
+
   it('merges a task over two repositories in one repository and then the other', () =>
     withHarness(async (h) => {
       h.setMain('web');
@@ -491,7 +570,22 @@ describe('BacklogMerge', () => {
           seen[key] = await h.db.app.get(DocumentRepository).latestBody(`${key.slice(12)}-1`, 'merged_files');
         return record(backlogId, key, kind, facts);
       });
+      const filesAt = (key: string) => h.db.app.get(DocumentRepository).latestBody(key, 'merged_files');
+      const atSave = new Map<string, string | null>();
+      const save = h.backlogs.saveTask.bind(h.backlogs);
+      jest.spyOn(h.backlogs, 'saveTask').mockImplementation(async (task) => {
+        if (task.status === 'merged' && task.runKey) atSave.set(`task:${task.runKey}`, await filesAt(task.runKey));
+        return save(task);
+      });
+      const release = h.runs.releaseUnmerged.bind(h.runs);
+      jest.spyOn(h.runs, 'releaseUnmerged').mockImplementation(async (run, change) => {
+        atSave.set(`run:${run.key}`, await filesAt(run.key));
+        return release(run, change);
+      });
       await h.tick();
+      expect(atSave.get('run:a-1')).not.toBeNull();
+      expect(atSave.get('task:a-1')).not.toBeNull();
+      expect(atSave.get('task:c-1')).not.toBeNull();
       expect(seen['task-merged:a']).not.toBeNull();
       expect(seen['task-merged:c']).not.toBeNull();
       expect(Object.keys(seen)).toHaveLength(2);

@@ -40,7 +40,21 @@ describe('the status a run gives its task', () => {
     const child = run({ status: 'done', currentStep: 'done', merge: merged });
 
     expect(taskStatusOf(task('green'), child)).toBe('merged');
-    expect(mergedOf(child)).toEqual({ demo: 'abc' });
+    expect(mergedOf(child, [{ repo: 'demo', project: 'acme/demo' }])).toEqual({ demo: 'abc' });
+  });
+
+  it('gives repository names for a merge stored by host project and for one stored by repository name', () => {
+    const repositories = [{ repo: 'demo', project: 'acme/demo' }];
+    const byProject = run({
+      status: 'done',
+      currentStep: 'done',
+      merge: { merged: { 'acme/demo': { sha: 'abc', by: 'ada', at: '2026-11-19T00:07:10.000Z', url: null } } },
+    });
+
+    expect(mergedOf(byProject, repositories)).toEqual({ demo: 'abc' });
+    expect(mergedOf(run({ status: 'done', currentStep: 'done', merge: merged }), repositories)).toEqual({
+      demo: 'abc',
+    });
   });
 
   it('is green for a done run with no merge outcome or a closed one', () => {
@@ -48,7 +62,7 @@ describe('the status a run gives its task', () => {
 
     expect(taskStatusOf(task('running'), run({ status: 'done', currentStep: 'done' }))).toBe('green');
     expect(taskStatusOf(task('running'), run({ status: 'done', currentStep: 'done', merge: closed }))).toBe('green');
-    expect(mergedOf(run({ status: 'done', currentStep: 'done', merge: closed }))).toBeUndefined();
+    expect(mergedOf(run({ status: 'done', currentStep: 'done', merge: closed }), [])).toBeUndefined();
   });
 
   it('is not green for a skipped run', () => {

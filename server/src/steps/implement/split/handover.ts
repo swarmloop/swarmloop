@@ -29,7 +29,12 @@ export async function settledView(
     if (delivered) {
       view.push({ ...task, status: 'skipped', note: delivered });
     } else if (taskStatusOf(task, child) === 'merged') {
-      view.push({ ...task, status: 'merged', merged: mergedOf(child), note: undefined });
+      view.push({
+        ...task,
+        status: 'merged',
+        merged: mergedOf(child, await subtasks.mergeRequests(child)),
+        note: undefined,
+      });
     } else {
       return null;
     }

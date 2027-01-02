@@ -85,7 +85,7 @@ describe('SplitMerge', () => {
 
   it('merges a part whose every request is in a read-only repository with what it merged, lands nothing, and moves on', async () => {
     const landed: string[] = [];
-    const recorded: { child: string; merged: Record<string, string> }[] = [];
+    const recorded: { child: string; projects: string[]; readOnly: readonly string[] }[] = [];
     const closed: string[] = [];
     const deleted: string[] = [];
     const subtasks = {
@@ -97,8 +97,16 @@ describe('SplitMerge', () => {
             : [{ project: 'acme/demo', repo: 'demo', iid: 1 }],
         ),
       branchOf: (child: { id: string }) => Promise.resolve(`feature/${child.id}`),
-      recordMerged: (_parent: RunEntity, child: { id: string }, merged: Record<string, string>) => {
-        recorded.push({ child: child.id, merged });
+      recordMerged: (
+        _parent: RunEntity,
+        child: { id: string },
+        merge: { requests: { project: string }[]; readOnly: readonly string[] },
+      ) => {
+        recorded.push({
+          child: child.id,
+          projects: merge.requests.map((request) => request.project),
+          readOnly: merge.readOnly,
+        });
         return Promise.resolve();
       },
       closeSkipped: (_parent: RunEntity, child: { id: string }) => {
@@ -136,8 +144,8 @@ describe('SplitMerge', () => {
 
     expect(landed).toEqual(['Task B']);
     expect(recorded).toEqual([
-      { child: 'child-a', merged: {} },
-      { child: 'child-b', merged: { 'acme/demo': 'sha-2' } },
+      { child: 'child-a', projects: ['acme/legacy'], readOnly: ['legacy'] },
+      { child: 'child-b', projects: ['acme/demo'], readOnly: ['legacy'] },
     ]);
     // The read-only part is neither closed nor has its branch deleted: only the landed part's branch goes.
     expect(closed).toEqual([]);

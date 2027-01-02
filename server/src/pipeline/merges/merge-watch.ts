@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { IsNull, Not } from 'typeorm';
-import type { MergeOutcome, MergedFact } from '../../contract/states/run-state';
+import type { MergeOutcome } from '../../contract/states/run-state';
 import { REASON } from '../../contract/states/run-state';
 import { isPlanned } from '../../contract/states/planned';
 import { Clock } from '../../core/clock';
@@ -11,21 +11,20 @@ import { EventRepository } from '../../history/documents/event.repository';
 import { MERGE_WATCH_COUNTER } from '../../history/visits/loop-detail';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
-import { reviewKinds, storedReview } from '../../agent-result/stored-review';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { MergeRequestLookup } from '../../steps/merge-request/lookup';
-import { requirementsFact } from '../../steps/shared/requirement-reads/requirements-fact';
+import {
+  MergeOutcomeRecord,
+  REQUIREMENT_KINDS,
+  type OutcomeFacts,
+  type OutcomeRelease,
+} from '../../steps/shared/publishing/merge-outcome';
 import { parseMergeRequests } from '../../steps/merge-request/record';
-import { deliveryOf, stillPublishing } from '../../steps/contract/delivery-list';
-import { parsedDelivery } from './run-delivery';
 import { RepositoryAccess } from '../../steps/shared/git-work/repository-access';
 
 const DAY_MS = 86_400_000;
 /** How long a done run waits for its merge request to be merged or closed. */
 const WAIT_DAYS = 30;
-
-/** The requirements a run met and all of them. */
-type RequirementsFact = { met: number; total: number };
 
 /** The bodies one pass reads for all its runs at once, by run key. */
 interface PassBodies {
@@ -40,7 +39,7 @@ interface PassBodies {
 /** What the pass found for one run to write: the release the run gets, and the history line of a run that was not done. */
 interface Settlement {
   run: RunEntity;
-  release: { doneAt: string; merge?: MergeOutcome; reason?: { code: string; message: string } };
+  release: OutcomeRelease;
   line?: string;
 }
 
@@ -51,28 +50,6 @@ interface Watched {
 }
 
 const NOTHING: Watched = { settlement: null, hostDown: false };
-
-/** The commit page beside a request's page: `…/pull/7` and `…/-/merge_requests/7` have `…/commit/<sha>` and `…/-/commit/<sha>`. */
-function commitUrl(requestUrl: string, sha: string | null): string | null {
-  const match = /^(.+?)(\/-)?\/(?:pull|merge_requests)\/\d+\/?$/.exec(requestUrl);
-  return sha && match ? `${match[1]}${match[2] ?? ''}/commit/${sha}` : null;
-}
-
-const REQUIREMENT_KINDS = [ARTIFACTS.requirementList.kind, ...reviewKinds('requirements')];
-
-/** The requirements the run's requirements review marks met and all of them in its stored documents, or null when it has no marks. */
-function requirementsOfDocuments(stored: DocumentEntity[]): RequirementsFact | null {
-  const marks = storedReview('requirements', stored)?.requirements;
-  return marks && marks.length > 0 ? requirementsFact(stored, marks) : null;
-}
-
-/** The requirements the run's requirements review marks met and all of them, or null when the run has no marks. */
-export async function mergeRequirements(
-  documents: DocumentRepository,
-  runId: number,
-): Promise<RequirementsFact | null> {
-  return requirementsOfDocuments(await documents.documentsOfKinds(runId, REQUIREMENT_KINDS));
-}
 
 /** The newest requirement documents of each of the runs, by run id, in one read. A run with none has no entry. */
 async function requirementDocumentsOf(
@@ -103,6 +80,7 @@ export class MergeWatch {
     private readonly lookup: MergeRequestLookup,
     private readonly clock: Clock,
     private readonly access: RepositoryAccess,
+    private readonly outcomes: MergeOutcomeRecord,
   ) {}
 
   /**
@@ -139,19 +117,14 @@ export class MergeWatch {
     };
   }
 
-  /**
-   * The records of the repositories a run writes. A request in a repository marked read only stays open and is not
-   * watched: its record is matched to its repository by the project the delivery list gives it. A run with no list
-   * keeps all its records.
-   */
-  private writtenRecords<T extends { project: string }>(run: RunEntity, records: T[], bodies: PassBodies): T[] {
-    const readOnly = bodies.readOnly.get(run.id) ?? [];
-    const readOnlyProjects = new Set(
-      (parsedDelivery(bodies.deliveries.get(run.key)) ?? [])
-        .filter((entry) => entry.project !== undefined && readOnly.includes(entry.repo))
-        .map((entry) => entry.project),
-    );
-    return records.filter((record) => !readOnlyProjects.has(record.project));
+  /** What the outcome of a run is read from, in the bodies this pass read. */
+  private factsOf(run: RunEntity, bodies: PassBodies): OutcomeFacts {
+    const body = bodies.requests.get(run.key);
+    return {
+      records: body ? parseMergeRequests(body) : null,
+      delivery: bodies.deliveries.get(run.key) ?? null,
+      readOnly: bodies.readOnly.get(run.id) ?? [],
+    };
   }
 
   /** Asks the host about each run and gathers what to write. It stops after the run whose host did not answer. */
@@ -179,14 +152,10 @@ export class MergeWatch {
       this.documents,
       settled.filter(isMerged).map(({ run }) => run.id),
     );
-    for (const found of settled) {
-      const { run, release, line } = found;
+    for (const { run, release, line } of settled) {
       try {
-        const requirements = isMerged(found)
-          ? (requirementsOfDocuments(stored.get(run.id) ?? []) ?? undefined)
-          : undefined;
-        const released = await this.runs.release(run, { status: 'done', ...release, requirements });
-        if (line !== undefined && released.status === 'done') {
+        const written = await this.outcomes.write(run, release, stored.get(run.id) ?? []);
+        if (line !== undefined && written) {
           await this.events.recordLoop(run, MERGE_WATCH_COUNTER, 0, line);
         }
       } catch (error) {
@@ -207,11 +176,11 @@ export class MergeWatch {
         hostDown: false,
       };
     }
-    const body = bodies.requests.get(run.key);
-    if (!body || this.stillPublishing(run, bodies)) return NOTHING;
+    const facts = this.factsOf(run, bodies);
+    if (this.outcomes.waits(facts)) return NOTHING;
     let merge: MergeOutcome | null;
     try {
-      merge = await this.read(run, this.writtenRecords(run, parseMergeRequests(body), bodies));
+      merge = await this.outcomes.read(run, facts);
     } catch (error) {
       return {
         settlement: this.note(run, doneAt, {
@@ -233,11 +202,11 @@ export class MergeWatch {
    */
   private async watchUnfinished(run: RunEntity, bodies: PassBodies): Promise<Watched> {
     if (this.expired(run)) return NOTHING;
-    const body = bodies.requests.get(run.key);
-    if (!body || this.stillPublishing(run, bodies)) return NOTHING;
+    const facts = this.factsOf(run, bodies);
+    if (this.outcomes.waits(facts)) return NOTHING;
     let merge: MergeOutcome | null;
     try {
-      merge = await this.read(run, this.writtenRecords(run, parseMergeRequests(body), bodies), false);
+      merge = await this.outcomes.read(run, facts, false);
     } catch (error) {
       return { settlement: null, hostDown: isHostOutage(error) };
     }
@@ -254,32 +223,6 @@ export class MergeWatch {
       return `Its merge requests are in read-only repositories, so nothing was merged ${state}`;
     }
     return `The merge request was merged on ${this.lookup.label(run.codeHost)} ${state}`;
-  }
-
-  /** A repository with work that has no request yet: the run delivers nothing complete, so no outcome can be settled. */
-  private stillPublishing(run: RunEntity, bodies: PassBodies): boolean {
-    return stillPublishing(deliveryOf(parsedDelivery(bodies.deliveries.get(run.key)), [])).length > 0;
-  }
-
-  /** Null while a request is open. A request closed unmerged settles the run at once, unless `settleAtOnce` is off. */
-  private async read(
-    run: RunEntity,
-    records: { project: string; iid: number; url: string }[],
-    settleAtOnce = true,
-  ): Promise<MergeOutcome | null> {
-    if (!run.codeHost) throw new Error('the run has no code host');
-    const merged: Record<string, MergedFact> = {};
-    let closed: MergeOutcome | null = null;
-    let open = false;
-    for (const { project, iid, url } of records) {
-      const state = await this.lookup.state(run, project, iid);
-      if (state.state === 'closed') {
-        closed ??= { closed: { repo: project, by: state.by, at: state.at } };
-        if (settleAtOnce) return closed;
-      } else if (state.state === 'open') open = true;
-      else merged[project] = { sha: state.sha, by: state.by, at: state.at, url: commitUrl(url, state.sha) };
-    }
-    return open ? null : (closed ?? { merged });
   }
 
   /** The note to store once: a pass that finds the same note stored writes nothing. */

@@ -290,7 +290,13 @@ export class SplitPass {
     const delivered = !moving && child.status === 'done' ? await this.deps.subtasks.deliveredNote(child) : null;
     if (delivered) return { ...task, status: 'skipped', note: delivered };
     const status = taskStatusOf(task, child, move);
-    if (status === 'merged') return { ...task, status, merged: mergedOf(child), note: undefined };
+    if (status === 'merged')
+      return {
+        ...task,
+        status,
+        merged: mergedOf(child, await this.deps.subtasks.mergeRequests(child)),
+        note: undefined,
+      };
     if (move) return { ...task, status, note: moveNote(move) };
     const waits = status === 'running' ? runWaitNote(task, { state, stateReason: reason }) : undefined;
     if (waits) return { ...task, status, note: waits };

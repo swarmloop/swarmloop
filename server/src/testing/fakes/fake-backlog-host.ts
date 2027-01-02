@@ -58,6 +58,10 @@ export function pipelineOf(status: string, checks: PipelineCheck[] = [], url = '
   return { id: 1, status, url, jobs: [], runs: [], checks };
 }
 
+/** Who the fake host says merged a request, and when. */
+export const MERGED_BY = 'merge-bot';
+export const MERGED_AT = '2026-05-01T10:00:00.000Z';
+
 /** An in-memory code host for the backlog specs: several projects on one fake domain, scripted by the spec. */
 export class FakeBacklogHost implements CodeHost {
   readonly name = 'backlog-fake';
@@ -231,7 +235,7 @@ export class FakeBacklogHost implements CodeHost {
   async mergeRequestState(project: string, iid: number): Promise<MergeRequestState> {
     await this.record('mergeRequestState', project, iid);
     const { state, sha } = this.request(project, iid).gate;
-    if (state === 'merged') return { state, sha, by: null, at: '' };
+    if (state === 'merged') return { state, sha, by: MERGED_BY, at: MERGED_AT };
     return state === 'closed' ? { state, by: null, at: '' } : { state };
   }
 

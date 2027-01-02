@@ -67,7 +67,7 @@ export class SplitMerge {
       if (requests.length === 0) {
         // Nothing of the part is merged here: its request stays open and its branch is kept, and the part is merged with what it already merged.
         const kept = { ...task, status: 'merged' as const, merged: task.merged ?? {}, note: READ_ONLY_NOTE };
-        await this.subtasks.recordMerged(parent, child, kept.merged);
+        await this.subtasks.recordMerged(parent, child, { requests: found, readOnly });
         current = replace(kept);
         continue;
       }
@@ -89,7 +89,7 @@ export class SplitMerge {
       }
       if (landing.kind === 'merged') {
         const done = { ...task, status: 'merged' as const, merged: landing.merged, note: undefined };
-        await this.subtasks.recordMerged(parent, child, landing.merged);
+        await this.subtasks.recordMerged(parent, child, { requests: found, readOnly });
         // The cleanup of the merged branch is not cut by a halt: it runs once the merge is recorded.
         for (const request of requests) {
           await outsideHaltScope(() => this.host.deleteBranch(parent, request.project, branch));

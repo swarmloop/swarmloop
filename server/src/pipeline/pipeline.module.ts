@@ -18,6 +18,7 @@ import { RebasedPublisher } from '../steps/shared/publishing/rebased-publisher';
 import { MainReruns } from '../steps/shared/ci-outage/main-reruns';
 import { RepositoryHost } from '../steps/shared/git-work/repository-host';
 import { MergeLanding } from '../steps/shared/publishing/merge-landing';
+import { MergeOutcomeRecord } from '../steps/shared/publishing/merge-outcome';
 import { MergedFilesRecord } from '../steps/shared/publishing/merged-files-record';
 import { RepositoryDocs } from '../steps/shared/subtasks/repository-docs';
 import { MergeRequestStep } from '../steps/merge-request/merge-request.step';
@@ -159,6 +160,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     RepositoryDocs,
     MainReruns,
     MergeLanding,
+    MergeOutcomeRecord,
     MergedFilesRecord,
     RunNames,
     RunAuthor,
@@ -317,6 +319,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     RepositoryHost,
     TuningLogs,
     MergeLanding,
+    MergeOutcomeRecord,
     MergedFilesRecord,
     HistoryModule,
     EnvironmentService,

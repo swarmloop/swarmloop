@@ -22,6 +22,7 @@ import { RunRepository } from '../history/runs/run.repository';
 import { storedState, writeRunState, type RunStateChange } from '../history/run-state';
 import { backlogHarness } from '../pipeline/backlog/main/backlog.spec-helpers';
 import { MergeWatch } from '../pipeline/merges/merge-watch';
+import { MergeOutcomeRecord } from '../steps/shared/publishing/merge-outcome';
 import { RepositoryAccess } from '../steps/shared/git-work/repository-access';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { RunRemoval } from '../history/runs/run-removal';
@@ -207,7 +208,9 @@ describe('every reader of a run state agrees with the stored state', () => {
     };
     const events = app.get(EventRepository);
     const access = new RepositoryAccess(app.get(BacklogRepository));
-    await new MergeWatch(runs, app.get(DocumentRepository), events, lookup as never, app.get(Clock), access).run();
+    const documents = app.get(DocumentRepository);
+    const outcomes = new MergeOutcomeRecord(runs, documents, lookup as never);
+    await new MergeWatch(runs, documents, events, lookup as never, app.get(Clock), access, outcomes).run();
     const [line] = await events.listLoops(run.id);
     expect(line.reason).toBe('The merge request was merged on GitHub while the run was stopped; the run is done.');
     expect(storedState((await runs.findRun(run.key))!)).toMatchObject({ state: 'done', outcome: 'merged' });

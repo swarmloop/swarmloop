@@ -14,7 +14,7 @@ import { placeWaitNote, settled, type TaskRunState } from '../../../contract/ste
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { BacklogEvents } from '../events';
 import { ChecksReportPass } from '../checks-report/report-pass';
-import { BacklogMerge } from '../main/merge';
+import { BacklogMerge } from '../main/queue/merge';
 import { EpicMainMoves } from '../main/epic-main-moves';
 import { PersonBlockHold } from '../main/person-block-hold';
 import { EpicFiles } from './epic-files';

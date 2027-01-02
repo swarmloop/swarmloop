@@ -35,7 +35,6 @@ import { mergeSummaryOf } from '../../steps/shared/publishing/merge-summary';
 import type { OpenedStep } from '../../steps/step-run';
 import { REASON } from '../../contract/reasons/reason-words';
 import { DELIVERED_PREFIX } from '../../steps/commit/result';
-import { ReportRefresh } from '../../steps/shared/reports/report-refresh';
 import { RunAuthor } from '../../steps/shared/reports/run-author';
 import type { RunNames } from '../../steps/shared/reports/run-names';
 import { RunRebase } from '../../steps/run-rebase';
@@ -75,7 +74,6 @@ export class SubtaskPort extends SubtaskOps {
   private readonly worktrees: SubtaskWorktrees;
   private readonly asks: SubtaskAsks;
   private readonly chain: PlannerChain;
-  private readonly mergeRecord: SubtaskMergeRecord;
   private readonly wakes: SubtaskWakes;
   private readonly rebases: SubtaskRebases;
   private readonly end: SubtaskEnd;
@@ -91,9 +89,9 @@ export class SubtaskPort extends SubtaskOps {
     checkouts: CheckoutRepository,
     private readonly runAuthor: RunAuthor,
     planning: PlanConversation,
+    private readonly mergeRecord: SubtaskMergeRecord,
     @Optional() publisher?: RebasedPublisher,
     @Optional() private readonly rebaser?: RunRebase,
-    @Optional() reportRefresh?: ReportRefresh,
     @Optional() private readonly runNames?: RunNames,
     @Optional() private readonly closer?: SubtaskRequestCloser,
     @Optional() retention?: RunRetention,
@@ -123,7 +121,6 @@ export class SubtaskPort extends SubtaskOps {
       runs,
       holds,
     );
-    this.mergeRecord = new SubtaskMergeRecord(runs, documents, clock, reportRefresh, this.logger);
     this.wakes = new SubtaskWakes(runs, commands, gate, visits, documents, this.logger, this.asks.deliveries, holder);
     this.rebases = new SubtaskRebases(
       runs,
@@ -295,8 +292,12 @@ export class SubtaskPort extends SubtaskOps {
     return storedBranch(stored, null, run.key, summaryForBranch(requirements, run.key));
   }
 
-  override recordMerged(parent: RunEntity, run: RunEntity, merged: Record<string, string>): Promise<void> {
-    return this.mergeRecord.recordMerged(parent, run, merged);
+  override recordMerged(
+    parent: RunEntity,
+    run: RunEntity,
+    merge: { requests: SubtaskMergeRequest[]; readOnly: readonly string[] },
+  ): Promise<void> {
+    return this.mergeRecord.recordMerged(parent, run, merge);
   }
 
   override async commitOwnEdits(parent: RunEntity, park: boolean): Promise<OwnEdits> {

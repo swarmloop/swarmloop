@@ -24,7 +24,7 @@ import {
 } from '../step-status';
 import { FINISHED_ROW } from '../stats/finished';
 import { pipelineStepOf } from '../../contract/steps/steps';
-import { keepRequirementsOf, leaveRuns, releaseRun, type ReleaseChange } from './run-release';
+import { keepRequirementsOf, leaveRuns, releaseRun, releaseUnmergedRun, type ReleaseChange } from './run-release';
 import { claimedRow, waitingRow } from './run-new-rows';
 import { heldPlaces, type PlaceHolder, unclaimedStarts } from './run-state-sql';
 import { writeRunChange, type RunChangeDeps } from './conditional-write';
@@ -129,7 +129,11 @@ export class RunRepository extends RunReads {
    * read in the transaction that reads the run, so a pause or a skip that lands before the write is always seen, and
    * one that lands later waits for it. Returns null, with nothing written, then.
    */
-  changeUnlessBacklogPaused(key: string, apply: (run: RunEntity) => void, revision?: number): Promise<RunEntity | null> {
+  changeUnlessBacklogPaused(
+    key: string,
+    apply: (run: RunEntity) => void,
+    revision?: number,
+  ): Promise<RunEntity | null> {
     return this.changes.run(key, () =>
       writeRunChange(this.changeDeps(), key, apply, false, (manager, run) => startable(manager, run, revision)),
     );
@@ -301,7 +305,19 @@ export class RunRepository extends RunReads {
    * Another writer that took the run in between keeps it. Either way the row in the database is returned.
    */
   async release(run: RunEntity, change: ReleaseChange): Promise<RunEntity> {
-    const deps = {
+    return releaseRun(this.releaseDeps(), run, change);
+  }
+
+  /**
+   * The release of a run that has no merge outcome yet, and only then: the condition is in the update. False, with
+   * nothing written, told or added to the figures, when the run has an outcome already.
+   */
+  async releaseUnmerged(run: RunEntity, change: ReleaseChange): Promise<boolean> {
+    return releaseUnmergedRun(this.releaseDeps(), run, change);
+  }
+
+  private releaseDeps() {
+    return {
       dataSource: this.dataSource,
       runs: this.runs,
       clock: this.clock,
@@ -309,7 +325,6 @@ export class RunRepository extends RunReads {
       notify: (key: string, columns: readonly string[], row: RunEntity) => this.notify(key, columns, row),
       tell: (key: string, steps: readonly string[]) => tellStatuses(this.live, key, steps),
     };
-    return releaseRun(deps, run, change);
   }
 
   /** Stores the requirements of a merged run that has none and adds them to its kept figures; false when it has them. */
@@ -399,7 +414,11 @@ export class RunRepository extends RunReads {
       const visited = await manager
         .getRepository(StepStatEntity)
         .find({ select: { step: true }, where: { runId: run.id, step: In(steps), ...FINISHED_ROW } });
-      const marked = await setAgain(manager, run.id, visited.map(({ step }) => step));
+      const marked = await setAgain(
+        manager,
+        run.id,
+        visited.map(({ step }) => step),
+      );
       return [...marked, ...(await keepHeldRunning(manager, run.key))];
     });
     tellStatuses(this.live, run.key, changed);

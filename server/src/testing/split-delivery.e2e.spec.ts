@@ -75,8 +75,9 @@ async function finish(app: TestApp, id: string, iid: number): Promise<void> {
   const documents = app.app.get(DocumentRepository);
   await documents.putDocument(run, 'requirements', requirements);
   await documents.putDocument(run, 'repos', 'demo\n');
-  const record = { project: 'demo', iid, url: `https://code.example/demo/${iid}`, draft: false, summary: '' };
+  const record = { project: 'demo', iid, url: `https://code.example/demo/pull/${iid}`, draft: false, summary: '' };
   await documents.putDocument(run, 'merge_request', renderMergeRequest([record]));
+  run.codeHost = 'gitlab';
   writeRunState(run, { status: 'done', currentStep: 'done' });
   await storeRun(app.app.get(RunRepository), run);
 }
@@ -181,6 +182,7 @@ describe('a split run is reviewed and delivered as one merge request', () => {
       const child = (await app.app.get(RunRepository).findRun(`${KEY}-${id}`))!;
       expect(storedState(child).outcome).toBe('merged');
       expect(child.mergeOutcome).toContain('"sha"');
+      expect(child.mergeOutcome).toContain('https://code.example/demo/commit/');
     }
     const flow = await app.app.get(RunQueriesService).flow(KEY);
     const byId = Object.fromEntries((flow.tasks ?? []).map((item) => [item.id, item]));
@@ -296,6 +298,7 @@ describe('a split run is reviewed and delivered as one merge request', () => {
     await documents.putDocument(child, 'requirements', requirements);
     await documents.putDocument(child, 'repos', 'demo\n');
     await documents.putDocument(child, 'merge_request', renderMergeRequest([record]));
+    child.codeHost = 'gitlab';
     writeRunState(child, { status: 'done', currentStep: 'done' });
     await storeRun(app.app.get(RunRepository), child);
     const parent = (await parentRun(app))!;

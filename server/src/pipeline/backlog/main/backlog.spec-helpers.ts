@@ -53,7 +53,10 @@ import { backlogQueriesOn } from '../queries.spec-helpers';
 import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
 import { TaskRunSkip } from '../actions/task-run-skip';
-import { BacklogMerge } from './merge';
+import { BacklogMerge } from './queue/merge';
+import { BacklogRebase } from './queue/rebase';
+import { MergeOutcomeRecord } from '../../../steps/shared/publishing/merge-outcome';
+import { MergeRequestLookup } from '../../../steps/merge-request/lookup';
 import type { ModuleRef } from '@nestjs/core';
 import type { AgentDoor } from '../../../steps/shared/agent-start/agent-door';
 import type { RunGuards } from '../../lifecycle/run-guards';
@@ -369,7 +372,17 @@ export async function backlogHarness(parallel = 3) {
   } as unknown as MergedFilesRecord;
   const names = { learnedRules: async () => [] } as unknown as RunNames;
   const landing = new MergeLanding(host, record, names);
-  const merge = new BacklogMerge(backlogs, runs, repositoryOrigins, host, commands, events, landing);
+  const outcomes = new MergeOutcomeRecord(runs, documents, new MergeRequestLookup(registry));
+  const merge = new BacklogMerge(
+    backlogs,
+    runs,
+    repositoryOrigins,
+    host,
+    new BacklogRebase(host, commands, events),
+    events,
+    landing,
+    outcomes,
+  );
   const epics = { held: new Set<string>() };
   const rebases = new MainRebaseSend(commands, commandRows, events, db.clock);
   const rebaser = {
@@ -562,7 +575,7 @@ export async function backlogHarness(parallel = 3) {
       );
       const lines = requests.map(
         ({ repo, iid }) =>
-          `project: acme/${repo}\niid: ${iid}\nurl: https://backlog.example/acme/${repo}/${iid}\ndraft: false\n`,
+          `project: acme/${repo}\niid: ${iid}\nurl: https://backlog.example/acme/${repo}/pull/${iid}\ndraft: false\n`,
       );
       if (lines.length > 0) await documents.putDocument(saved, 'merge_request', lines.join('\n'));
       if (refs.length > 0) await documents.putDocument(saved, 'pipeline_ref', refs.join('\n'));

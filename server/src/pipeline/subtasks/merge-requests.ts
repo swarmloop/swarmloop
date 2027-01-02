@@ -22,5 +22,6 @@ export async function mergeRequestsOf(
     repo: (positional ? names[index] : names[projects.indexOf(record.project)]) ?? record.project,
     project: record.project,
     iid: record.iid,
+    url: record.url,
   }));
 }

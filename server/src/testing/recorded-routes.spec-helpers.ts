@@ -10,7 +10,7 @@ import { BacklogChatRepository } from '../history/backlog/chat.repository';
 import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { isPlannedRun, type BacklogTaskInput } from '../history/backlog/task-rows';
 import { isPersonPrompt, keepPersonMessage } from '../history/kept-figures/person-messages';
-import { mergeRequirements } from '../pipeline/merges/merge-watch';
+import { mergeRequirements } from '../steps/shared/publishing/merge-outcome';
 import { CommandRepository } from '../history/commands/command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { EventRepository } from '../history/documents/event.repository';

@@ -231,6 +231,7 @@ describe('the agents of an epic parent and of its subtasks', () => {
       { originOf: async () => null } as never,
       { of: async () => null } as never,
       specPlanning(door, visits, documents, config, clock, runs),
+      {} as never,
     );
 
     await port.answer(
