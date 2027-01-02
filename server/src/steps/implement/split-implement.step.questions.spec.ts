@@ -20,6 +20,7 @@ import { CommandService } from '../../pipeline/commands/command.service';
 import { SubtaskPort } from '../../pipeline/subtasks/port';
 import { SubtaskPlannerAnswer } from '../../pipeline/subtasks/planner-answer';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { renderQuestions } from '../research/record';
 import { renderAnswers } from '../shared/questions/answers';
 import { settlePart } from '../shared/questions/epic-copies';
 import { type TestApp } from '../../testing/test-app';
@@ -523,6 +524,24 @@ describe('subtask questions', () => {
     expect((await app.app.get(RunRepository).findRun(KEY))?.agentCalls).toBe(0);
     expect(await documents.latestBody(`${KEY}-a`, 'answers')).toBeNull();
     expect(await documents.latestBody(KEY, 'contract')).toBe('- names are camelCase\n');
+  });
+
+  it('is not quiet while an open copy holds a stored answer: the pass hands it down and closes it, and the next pass finds nothing new', async () => {
+    const { documents, parent } = await questionWorld(() => ({ text: '', exitCode: 1 }));
+    const line = 'Subtask a asks: Do you approve the picture of home? (asked 2026-01-01T00:00:00.000Z)';
+    await documents.putDocument(parent, 'subtask_questions', renderQuestions([line]));
+    await pass(app);
+    expect(openQuestions((await documents.latestBody(KEY, 'subtask_questions')) ?? '', [])).toEqual([line]);
+
+    await documents.putDocument(parent, 'answers', renderAnswers([[line, 'The planner decided: OK.']]));
+    await pass(app);
+
+    expect(openQuestions((await documents.latestBody(KEY, 'subtask_questions')) ?? '', [])).toEqual([]);
+    expect(await documents.latestBody(KEY, 'contract')).toContain('The planner decided: OK.');
+    const runs = app.app.get(RunRepository);
+    const before = (await runs.findRun(KEY))!;
+    await pass(app);
+    expect((await runs.findRun(KEY))!.revision).toBe(before.revision);
   });
 
   it('leaves the parent as it was for a pass that finds nothing new, and records the fingerprint', async () => {

@@ -54,6 +54,19 @@ export function askedQuestion(
   };
 }
 
+/** The task and the stored answer of an open copy line; null while the line has no answer or names no task. */
+function handedDown(line: string, stored: Map<string, string>): { id: string; answer: string } | null {
+  const answer = (stored.get(line) ?? '').trim();
+  const id = questionTask(line);
+  return answer && id ? { id, answer } : null;
+}
+
+/** True when an open copy of a part's question has a stored answer that a pass hands down to its part. */
+export function copyAnswered(body: string, answersBody: string): boolean {
+  const stored = answered(answersBody);
+  return openQuestions(body, []).some((line) => handedDown(line, stored) !== null);
+}
+
 /** What the parent run does with the questions it holds for whoever started it: it sends each answer down to its subtask. */
 export class SplitQuestions {
   constructor(
@@ -91,13 +104,12 @@ export class SplitQuestions {
     const open: string[] = [];
     let current = contract;
     for (const line of withoutSkipped(openQuestions(body, []), tasks)) {
-      const answer = (stored.get(line) ?? '').trim();
-      const id = questionTask(line);
-      if (!answer || !id) {
+      const given = handedDown(line, stored);
+      if (!given) {
         open.push(line);
         continue;
       }
-      current = await this.handDown(parent, id, answer, at, current, { line });
+      current = await this.handDown(parent, given.id, given.answer, at, current, { line });
     }
     return { contract: current, body: renderQuestions(open) };
   }
