@@ -28,6 +28,7 @@ async function setup() {
   const epicAnswers: (string | Escalated | null)[] = [];
   const sides: PlannerLine[][] = [];
   const shown: unknown[] = [];
+  const sent: { part: string; questions: string[]; holder: string }[] = [];
   const about: unknown[] = [];
   /** The entries each planner turn was started with: what the door tells one input from another by. */
   const inputs: string[][] = [];
@@ -50,7 +51,8 @@ async function setup() {
         return Promise.resolve(epicAnswers.shift() ?? null);
       },
       // What the real hand-up leaves: the task's question among the questions of its parent's implement step.
-      handUp: async (parent, _task, text, lines, images) => {
+      handUp: async (parent, _task, text, lines, { sent: up, ...images }) => {
+        if (up) sent.push({ part: up.part.key, questions: up.questions, holder: up.holder });
         sides.push(lines);
         shown.push(images);
         await documents.putDocument(parent, 'subtask_questions', `- ${text}\n`);
@@ -74,6 +76,7 @@ async function setup() {
     epicAnswers,
     sides,
     shown,
+    sent,
     about,
     inputs,
     epicAsks,
@@ -236,8 +239,11 @@ describe('PlannerChain', () => {
 
       await h.chain.askUp(h.task, question, 0);
 
-      expect(await h.chat.pendingEscalations('EPIC-1-a')).toMatchObject([{ from: 'implement', state: 'pending' }]);
+      const pending = await h.chat.pendingEscalations('EPIC-1-a');
+      expect(pending).toMatchObject([{ from: 'implement', state: 'pending' }]);
       expect(h.sides).toHaveLength(1);
+      // The part records the pending escalation its copy stands for.
+      expect(h.sent).toEqual([{ part: 'EPIC-1-a', questions: [pending[0].key], holder: 'person' }]);
     } finally {
       await h.db.close();
     }
@@ -538,6 +544,8 @@ describe('PlannerChain', () => {
         await h.chain.askUp(h.task, picture('person'), 0);
 
         expect(h.shown).toEqual([{ attachments: [image('a.png')], approval: 'person' }]);
+        // A picture stands for no ask of the part's own: its record lists nothing.
+        expect(h.sent).toEqual([{ part: 'EPIC-1-a', questions: [], holder: 'person' }]);
       } finally {
         await h.db.close();
       }

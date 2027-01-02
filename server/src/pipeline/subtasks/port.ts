@@ -115,7 +115,7 @@ export class SubtaskPort extends SubtaskOps {
       {
         askAbout: (opened, task, question, contract, asker, attachments, ask) =>
           this.askAbout(opened, task, question, contract, asker, attachments, ask),
-        handUp: (parent, taskId, text, lines, shown) => this.asks.handUp(parent, taskId, text, lines, shown),
+        handUp: (parent, taskId, text, lines, options) => this.asks.handUp(parent, taskId, text, lines, options),
       },
       planning,
       documents,
@@ -170,10 +170,15 @@ export class SubtaskPort extends SubtaskOps {
     });
   }
 
-  override async holdAsked(parent: RunEntity, taskIds: string[], parts: RunEntity[]): Promise<void> {
+  override async holdAsked(
+    parent: RunEntity,
+    taskIds: string[],
+    parts: RunEntity[],
+    ofBacklog?: boolean,
+  ): Promise<void> {
     if (!this.holds || taskIds.length === 0) return;
     const asked = parts.filter((part) => taskIds.includes(part.taskId ?? ''));
-    await releaseNewAsks(this.runs, this.holds, parent, asked);
+    await releaseNewAsks(this.runs, this.holds, parent, asked, ofBacklog);
   }
 
   override asking(run: RunEntity): Promise<boolean> {

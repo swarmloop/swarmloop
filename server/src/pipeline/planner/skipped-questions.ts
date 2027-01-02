@@ -3,8 +3,8 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { latest } from '../../history/documents/latest-document';
-import { renderQuestions } from '../../steps/research/record';
 import { closeQuestions } from '../../steps/shared/questions/answer-record';
+import { changeCopies } from '../../steps/shared/questions/epic-copies';
 import { answered, openQuestions } from '../../steps/shared/questions/answers';
 import { questionTask } from '../../steps/shared/subtasks/subtask-question-line';
 import { OPEN_ITEM_KINDS, openItems } from '../../steps/shared/questions/open-items';
@@ -78,5 +78,5 @@ export async function closeEpicQuestions(
   const open = lines.filter((line) => questionTask(line) === taskId && !given.some(([question]) => question === line));
   if (open.length === 0) return;
   await closeQuestions(documents, epic, open, reason);
-  await documents.putDocument(epic, 'subtask_questions', renderQuestions(lines.filter((line) => !open.includes(line))));
+  await changeCopies(documents, epic, { drop: { lines: open, parts: [run] } });
 }

@@ -50,9 +50,9 @@ export class QuestionHolds {
    * epic's documents: the part waits for the epic's planner while the planner holds a question, and for the person once it
    * is passed on or when no backlog started the epic. It is worked out when a question of a part changes, never on a read.
    */
-  async partFacts(epic: RunEntity): Promise<Map<string, HoldFacts>> {
+  async partFacts(epic: RunEntity, known?: boolean): Promise<Map<string, HoldFacts>> {
     const documents = await this.documents.latestDocuments([epic.id], [...OPEN_ITEM_KINDS]);
-    const ofBacklog = await this.ofBacklog(epic);
+    const ofBacklog = known ?? (await this.ofBacklog(epic));
     const marked = markHolders(openItems(epic, documents, []), documents, ofBacklog, isSubtask(epic));
     const askers = new Set(
       marked.flatMap((item) => (item.kind === 'question' && item.parts?.asker ? [item.parts.asker] : [])),

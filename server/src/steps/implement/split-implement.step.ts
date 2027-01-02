@@ -26,6 +26,7 @@ import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-res
 import type { StepSnapshot } from '../step';
 import { StepKernel } from '../step-kernel';
 import { RepositoryDocs } from '../shared/subtasks/repository-docs';
+import { QuestionHolds } from '../shared/questions/question-holds';
 import { RepositoryAccess } from '../shared/git-work/repository-access';
 
 const INPUTS = {
@@ -69,6 +70,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
     docs: RepositoryDocs,
     private readonly places: EpicPlaces,
     private readonly access: RepositoryAccess,
+    holds: QuestionHolds,
     @Optional() conversation?: PlanConversation,
   ) {
     super(kernel);
@@ -96,6 +98,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
       flows: this.flows,
       visits: this.visits,
       runs: this.runs,
+      holds,
       chat: conversation?.chat,
     });
   }

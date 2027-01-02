@@ -1,5 +1,4 @@
 import type { AttachmentRef } from '../../contract/documents/attachments';
-import type { QuestionParts } from '../../contract/api';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { LookStart } from '../../steps/shared/prompts/look-start';
@@ -14,7 +13,7 @@ import { mergeHandoff } from '../../steps/shared/visits/handoff';
 import { storedNeeds, type Need } from '../../steps/shared/subtasks/needs';
 import { storedAsks } from '../lifecycle/stored-research';
 import { untilScopeHalted } from '../../core/runtime/halt-scope';
-import { SubtaskPlannerAnswer } from './planner-answer';
+import { SubtaskPlannerAnswer, type HandUpOptions } from './planner-answer';
 import type { PartDelivery } from '../merges/part-delivery';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
@@ -167,9 +166,9 @@ export class SubtaskAsks {
     taskId: string,
     text: string,
     lines: PlannerLine[],
-    shown?: Pick<QuestionParts, 'attachments' | 'approval' | 'ask'>,
+    options?: HandUpOptions,
   ): Promise<string | null> {
-    return this.planner.handUp(parent, taskId, text, lines, shown);
+    return this.planner.handUp(parent, taskId, text, lines, options);
   }
 
   /** The needs a subtask run waits on, with the questions it asked. */

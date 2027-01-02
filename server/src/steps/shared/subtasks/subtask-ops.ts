@@ -90,7 +90,7 @@ export abstract class SubtaskOps {
   /** Says in the waiting run of a task what it waits for. */
   abstract waitFor(run: RunEntity, message: string): Promise<void>;
   /** Holds the parts of the epic whose question the pass has just asked: each waits for the epic's planner, or for the person outside a backlog. `parts` are the epic's part runs the pass read. */
-  abstract holdAsked(parent: RunEntity, taskIds: string[], parts: RunEntity[]): Promise<void>;
+  abstract holdAsked(parent: RunEntity, taskIds: string[], parts: RunEntity[], ofBacklog?: boolean): Promise<void>;
   /** True when no pipeline ran for the merge request of a subtask run. */
   abstract withoutCi(run: RunEntity): Promise<boolean>;
   /** The `already delivered: <where>` note of a subtask run that ended without a change, or null. */
