@@ -125,6 +125,7 @@ export function epicLoop(flow: Awaited<ReturnType<typeof createFlowHarness>>, ke
       summary: 'adds the retry policy',
     };
     await documents().putDocument(merged, 'merge_request', renderMergeRequest([record]));
+    merged.codeHost = 'gitlab';
     writeRunState(merged, { status: 'done', currentStep: 'done' });
     await storeRun(runs(), merged);
     await flow.app.pipeline.step('implement', key);

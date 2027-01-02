@@ -386,7 +386,7 @@ export async function backlogHarness(parallel = 3) {
   const epics = { held: new Set<string>() };
   const rebases = new MainRebaseSend(commands, commandRows, events, db.clock);
   const rebaser = {
-    takesMainOf: (epics: RunEntity[]) => takesMainOf(documents, runs, epics),
+    takesMainOf: (epics: RunEntity[]) => takesMainOf(documents, epics),
   } as unknown as RunRebase;
   const blockedParts = new BlockedParts(
     documents,

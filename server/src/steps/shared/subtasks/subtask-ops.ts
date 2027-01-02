@@ -214,6 +214,6 @@ export abstract class SubtaskOps {
   abstract askUp(run: RunEntity, question: ChainQuestion, startLevel: number): Promise<ChainAsked>;
   /** The ISO time the needs document of a subtask run was written, or null when it has none. */
   abstract needsWrittenAt(run: RunEntity): Promise<string | null>;
-  /** The ISO time a task of the parent was merged or skipped, or null when it is not settled or the time is not known. */
-  abstract settledAt(parent: RunEntity, taskId: string): Promise<string | null>;
+  /** The ISO time each of the tasks of the parent was merged or skipped, or null when it is not settled or the time is not known. */
+  abstract settledAt(parent: RunEntity, taskIds: readonly string[]): Promise<Map<string, string | null>>;
 }

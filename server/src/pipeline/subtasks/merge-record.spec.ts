@@ -104,7 +104,7 @@ function setup({ refreshThrows = false, hostDown = false, outcome = null as stri
     },
   };
   const outcomes = new MergeOutcomeRecord(runs as never, docs as never, lookup as never);
-  const record = new SubtaskMergeRecord(runs as never, docs as never, outcomes, refresh);
+  const record = new SubtaskMergeRecord(docs as never, outcomes, refresh);
   const requests = [{ repo: 'demo', ...REQUEST }];
   return { record, parent, child, update, writes, requests };
 }

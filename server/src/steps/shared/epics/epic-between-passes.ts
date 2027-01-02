@@ -1,7 +1,6 @@
 import { isEpic } from '../../../contract/steps/subtask';
 import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../../../contract/reasons/error-codes';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
-import type { RunRepository } from '../../../history/runs/run.repository';
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
 import { ARTIFACTS, reviewResultOf } from '../../contract/artifacts';
 import { implementRunner } from '../../implement/split/or-fix';
@@ -46,13 +45,9 @@ function waitsForMainAtImplement(parent: RunEntity): boolean {
  * `implementRunner` tells them apart. `betweenPasses` alone says when the epic's pass is due, so a question never
  * resumes it.
  */
-export async function takesMain(
-  documents: DocumentRepository,
-  runs: Pick<RunRepository, 'children'>,
-  parent: RunEntity,
-): Promise<boolean> {
+export async function takesMain(documents: DocumentRepository, parent: RunEntity): Promise<boolean> {
   if (!isEpic(parent)) return false;
-  return (await takesMainOf(documents, runs, [parent])).has(parent.key);
+  return (await takesMainOf(documents, [parent])).has(parent.key);
 }
 
 /** Every kind of document `implementRunner` reads of an epic, so one read holds what its routing asks for. */
@@ -79,7 +74,7 @@ async function routedToSplit(
       held.filter((document) => document.runId === epic.id),
       settle,
     );
-    const subtasks = { settledAt: (run: RunEntity, id: string) => settledAt(settle, own, run, id) };
+    const subtasks = { settledAt: (run: RunEntity, ids: readonly string[]) => settledAt(own, run, ids) };
     if ((await implementRunner(own, own, subtasks, epic)) === 'split') split.push(epic);
   }
   return split;
@@ -91,11 +86,7 @@ async function routedToSplit(
  * routing needs the settle time of its parts (its latest requirements review returned a gap it has not taken) is
  * routed again once what those reads need is loaded for all such epics together.
  */
-export async function takesMainOf(
-  documents: DocumentRepository,
-  runs: Pick<RunRepository, 'children'>,
-  epics: readonly RunEntity[],
-): Promise<Set<string>> {
+export async function takesMainOf(documents: DocumentRepository, epics: readonly RunEntity[]): Promise<Set<string>> {
   const taken = new Set<string>();
   const asking: RunEntity[] = [];
   for (const epic of epics.filter(isEpic)) {
@@ -107,7 +98,7 @@ export async function takesMainOf(
     asking.map((epic) => epic.id),
     routingKinds(),
   );
-  const settle = new SettleReads(runs, documents);
+  const settle = new SettleReads(documents);
   let split = await routedToSplit(asking, held, settle);
   const missing = new Set(settle.missing);
   if (missing.size > 0) {

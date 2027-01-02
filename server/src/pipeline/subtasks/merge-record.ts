@@ -1,7 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { RunEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
-import { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { MergeOutcomeRecord } from '../../steps/shared/publishing/merge-outcome';
 import { ReportRefresh } from '../../steps/shared/reports/report-refresh';
@@ -14,7 +13,6 @@ export class SubtaskMergeRecord {
   private readonly logger = new Logger(SubtaskMergeRecord.name);
 
   constructor(
-    private readonly runs: RunRepository,
     private readonly documents: DocumentRepository,
     private readonly outcomes: MergeOutcomeRecord,
     @Optional() private readonly reportRefresh?: ReportRefresh,
@@ -33,9 +31,9 @@ export class SubtaskMergeRecord {
     await this.refreshReport(parent);
   }
 
-  /** The ISO time a task of the parent was merged or skipped, or null when it is not settled or the time is not known. */
-  async settledAt(parent: RunEntity, taskId: string): Promise<string | null> {
-    return settledAt(this.runs, this.documents, parent, taskId);
+  /** The ISO time each of the tasks of the parent was merged or skipped, or null when it is not settled or the time is not known. */
+  async settledAt(parent: RunEntity, taskIds: readonly string[]): Promise<Map<string, string | null>> {
+    return settledAt(this.documents, parent, taskIds);
   }
 
   /** Makes the parent's report current at a task merge. No step scope is open, so a failure is a warning; the next step end tries again. */

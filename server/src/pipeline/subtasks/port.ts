@@ -240,8 +240,8 @@ export class SubtaskPort extends SubtaskOps {
     return this.documents.latestCreatedAt(run.key, ARTIFACTS.needs.kind);
   }
 
-  override settledAt(parent: RunEntity, taskId: string): Promise<string | null> {
-    return this.mergeRecord.settledAt(parent, taskId);
+  override settledAt(parent: RunEntity, taskIds: readonly string[]): Promise<Map<string, string | null>> {
+    return this.mergeRecord.settledAt(parent, taskIds);
   }
 
   override async withoutCi(run: RunEntity): Promise<boolean> {

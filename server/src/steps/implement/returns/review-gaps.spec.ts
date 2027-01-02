@@ -52,7 +52,9 @@ describe('final review gaps', () => {
   /** A parent whose tasks are merged and that holds the contract and the requirements list. */
   async function merged(tasks = [task('a'), task('b')], settledAt = LATER) {
     app = (await world()).app;
-    jest.spyOn(app.app.get(SubtaskOps), 'settledAt').mockResolvedValue(settledAt);
+    jest
+      .spyOn(app.app.get(SubtaskOps), 'settledAt')
+      .mockImplementation((_parent, ids) => Promise.resolve(new Map(ids.map((id) => [id, settledAt]))));
     const parent = await seedParent(
       app,
       tasks.map((item) => ({ ...item, status: 'merged', covers: item.id === 'a' ? ['R1'] : ['R2'] })),

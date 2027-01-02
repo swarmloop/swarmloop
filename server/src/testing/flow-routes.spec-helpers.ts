@@ -249,7 +249,10 @@ export async function observeStates(): Promise<Observed['states']> {
       questions = false,
     ) => {
       await documents.putDocument(parent, 'contract', '- api (owner a): the api\n');
-      const subtasks = { settledAt: () => Promise.resolve(settledAt) };
+      const subtasks = {
+        settledAt: (_parent: unknown, ids: readonly string[]) =>
+          Promise.resolve(new Map(ids.map((id) => [id, settledAt]))),
+      };
       const tasks = JSON.parse((await documents.latestBody(parent.key, 'subtasks')) ?? '[]') as { id: string }[];
       const taken = JSON.parse((await documents.latestBody(parent.key, 'starter_taken')) ?? '[]') as string[];
       const runner = await implementRunner(new InputReader(documents), documents, subtasks, parent);
