@@ -10,7 +10,7 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import type { QuestionRecordEntry } from '../../contract/artifacts-questions';
 import { renderQuestions } from '../../research/record';
 import { asksForStarter } from '../starters/starter-asks';
-import { answered, openQuestions } from './answers';
+import { openQuestions, unanswered } from './answers';
 import { OPEN_ITEM_KINDS } from './open-items';
 import { readStoredQuestions, type StoredQuestion } from './question-parts';
 
@@ -186,12 +186,11 @@ async function openIds(
   ids: string[],
 ): Promise<Set<string>> {
   const results = [storedResult<ResearchResult>(research, documents), storedResult<PlanResult>(plan, documents)];
-  const given = answered(latest(documents, ARTIFACTS.answers.kind) ?? '');
-  const asked = [
-    ...openQuestions(latest(documents, ARTIFACTS.questions.kind) ?? '', results),
-    ...openQuestions(latest(documents, ARTIFACTS.reviewQuestions.kind) ?? '', []),
-  ];
-  const open = new Set(asked.filter((id) => !(given.get(id) ?? '').trim()));
+  const answers = latest(documents, ARTIFACTS.answers.kind) ?? '';
+  const open = new Set([
+    ...unanswered(latest(documents, ARTIFACTS.questions.kind) ?? '', results, answers),
+    ...unanswered(latest(documents, ARTIFACTS.reviewQuestions.kind) ?? '', [], answers),
+  ]);
   if (ids.some((id) => id.startsWith('escalate-'))) {
     for (const entry of asksForStarter(await chat.read(part.key))) open.add(entry.key);
   }

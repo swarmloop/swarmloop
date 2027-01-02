@@ -79,6 +79,7 @@ export class QuestionHolds {
 
   /** The open questions the run's own record asks the backlog's planner: none for a part, whatever its items' holder. */
   async held(run: HeldRun): Promise<FlowItem[]> {
+    if (isSubtask(run)) return [];
     const documents = await this.documents.latestDocuments([run.id], [...OPEN_ITEM_KINDS]);
     return askedOfBacklog(run, await this.mark(run, openItems(run, documents, []), documents));
   }
@@ -90,7 +91,7 @@ export class QuestionHolds {
    */
   async heldOf(runs: readonly HeldRun[]): Promise<Map<number, FlowItem[]>> {
     const found = await this.documents.latestDocuments(
-      runs.map((run) => run.id),
+      runs.filter((run) => !isSubtask(run)).map((run) => run.id),
       [...OPEN_ITEM_KINDS],
     );
     return new Map(
