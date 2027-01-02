@@ -18,6 +18,7 @@ import type { ChecksReport } from '../../checks-report/report-figures';
 import { reportText } from '../../checks-report/report-text';
 import { RunFacts, type LabelledText } from './run-facts';
 import { LOG_LINES, tail } from './log-tail';
+import { milestoneMessagesPath } from '../turns/turn-lines';
 
 /** The lines of a merged run's commit note that the planner reads. */
 const NOTE_LINES = 40;
@@ -73,6 +74,10 @@ export class EventFacts {
         return { ...event.facts, ...(await this.failedJob(owner, event.facts.repository, turnKey)) };
       if (event.kind === 'environment-broken') {
         return { ...event.facts, ...(await this.buildOutput(turnKey, event.facts.runKey)) };
+      }
+      if (event.kind === 'milestone-ready') {
+        const file = milestoneMessagesPath(Number(event.facts.milestone));
+        return { ...event.facts, messages: `the person's messages of this milestone, whole, are in ${file}` };
       }
       if (event.kind === 'checks-report') return { ...event.facts, ...(await this.checksReport(event, turnKey)) };
       return event.facts;

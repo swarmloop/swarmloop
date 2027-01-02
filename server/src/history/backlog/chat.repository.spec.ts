@@ -483,6 +483,93 @@ describe('BacklogChatRepository', () => {
       });
       expect((await db.chat.lastMessages(id, 5)).messages.map((message) => message.author)).toEqual(['planner']);
     }));
+
+  describe('milestonePersonMessages', () => {
+    /** Gives the message stored under `key` the turn and the time the spec needs. */
+    const place = (db: Awaited<ReturnType<typeof plannerDatabase>>, key: string, turnKey: string | null, at: string) =>
+      db.app
+        .get(DataSource)
+        .query('UPDATE backlog_messages SET turn = $2, created_at = $3 WHERE message_key = $1', [key, turnKey, at]);
+
+    it('gives the message of the proposing turn and every later one of the person whole, beyond twenty, and no other', () =>
+      withPlanner(async (db) => {
+        const id = await db.addBacklog();
+        await db.backlogs.saveMilestone({
+          backlogId: id,
+          number: 1,
+          title: 'M1',
+          goal: '',
+          status: 'active',
+          proposedTurn: 'turn-1',
+          createdAt: '2026-11-12T10:00:00.000Z',
+        });
+        const long = 'x'.repeat(5000);
+        await db.chat.addPersonMessage(id, 'before', 'before', []);
+        await place(db, 'before', 'turn-0', '2026-11-12T08:00:00.000Z');
+        for (let index = 0; index < 60; index += 1) {
+          await db.chat.addPersonMessage(id, `older ${index}`, `older-${index}`, []);
+          await place(db, `older-${index}`, 'turn-0', '2026-11-12T07:00:00.000Z');
+        }
+        await db.chat.addPersonMessage(id, long, 'asked', []);
+        await place(db, 'asked', 'turn-1', '2026-11-12T09:59:00.000Z');
+        await db.backlogs.saveTurn(turn(id, 'turn-1', 'done'));
+        await db.backlogs.transaction((writers) =>
+          writers.addMessage({
+            backlogId: id,
+            messageKey: 'planner',
+            author: 'planner',
+            kind: 'message',
+            text: 'planner words',
+            proposes: 1,
+            turn: 'turn-1',
+            attachments: [],
+            offers: [],
+            createdAt: '2026-11-12T10:00:00.000Z',
+          }),
+        );
+        for (let index = 0; index < 25; index += 1) {
+          await db.chat.addPersonMessage(id, `later ${index}`, `later-${index}`, []);
+          await place(db, `later-${index}`, 'turn-2', `2026-11-12T11:${String(index).padStart(2, '0')}:00.000Z`);
+        }
+
+        const found = await db.chat.milestonePersonMessages(id, 1);
+
+        expect(found).toHaveLength(26);
+        expect(found[0].text).toBe(long);
+        expect(found[25].text).toBe('later 24');
+        expect(found.every((message) => message.author === 'person')).toBe(true);
+
+        const dataSource = db.app.get(DataSource);
+        await dataSource.query('ANALYZE backlog_messages');
+        const { counted } = await measureStatements(dataSource, () => db.chat.milestonePersonMessages(id, 1));
+        expect(counted).toHaveLength(3);
+        for (const statement of counted.filter(({ text }) => text.includes('FROM "backlog_messages"'))) {
+          const plan = await queryPlan(dataSource, statement.text, statement.values);
+          expect(plan.sequentialScans).toEqual([]);
+          // The messages older than the milestone are never visited: a range reads only the rows it returns.
+          expect(plan.visited).toBeLessThanOrEqual(found.length);
+        }
+      }));
+
+    it('gives a milestone made on the page the messages since it was made', () =>
+      withPlanner(async (db) => {
+        const id = await db.addBacklog();
+        await db.backlogs.saveMilestone({
+          backlogId: id,
+          number: 1,
+          title: 'M1',
+          goal: '',
+          status: 'active',
+          createdAt: '2026-11-12T10:00:00.000Z',
+        });
+        await db.chat.addPersonMessage(id, 'earlier', 'earlier', []);
+        await place(db, 'earlier', 'turn-0', '2026-11-12T09:00:00.000Z');
+        await db.chat.addPersonMessage(id, 'since', 'since', []);
+        await place(db, 'since', 'turn-2', '2026-11-12T10:30:00.000Z');
+
+        expect((await db.chat.milestonePersonMessages(id, 1)).map((message) => message.text)).toEqual(['since']);
+      }));
+  });
 });
 
 function planned(backlogId: number) {

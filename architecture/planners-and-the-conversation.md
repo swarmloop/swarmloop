@@ -23,6 +23,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The chat is renewed, with a line in the log and nothing in the chat, when it is gone, when the turn runs on another agent than the chat's, or when its last request passed a share of the model's context.
   A renewed chat starts from the short state brief, which lists every decision that holds.
   The full task briefs, the ended decisions and the old lines still open are in files the planner reads when it needs them.
+  A turn that takes `milestone-ready` also gets `milestone-<number>-messages.md`: the person's messages whole, those the turn that proposed the milestone took and every one a turn took since the milestone was made (a milestone made on the page has only the second kind).
+  The file is written from the stored messages by three small indexed reads (`milestonePersonMessages`: the milestone, then its messages by turn and by time), for a milestone the turn holds at its start and for one that arrives while it runs, once for each milestone in the turn; the event's facts name its path.
+  A write that fails fails the turn, which keeps its events.
+  A turn that took `milestone-ready` and leaves the milestone active with all its work done, having neither accepted it nor added work, is asked once in the turn, in the follow-up a refused action gets, and a second answer that does neither leaves one chat line saying the milestone waits and that a message to the planner moves it.
   A resumed turn gets the new decisions and the ones that ended, with why.
   While old lines are open, the brief names their file, their number and the last id.
   Those files are kept by the one funnel of the backlog store: a task's brief is written when the task is added or its description changes, removed when the task starts, settles or is dropped, a decision is added to the ended file when it ends, and the old lines' file is written before a turn while old lines are open and it is missing.

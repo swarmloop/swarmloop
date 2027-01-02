@@ -142,7 +142,6 @@ export function ApplicationForm({
           title={`Replace ${replacing.name}?`}
           body={`${disconnected(replacing.connected)} will be disconnected. Their runs wait with GIT_AUTH until they log in again.`}
           verb="Replace application"
-          tone="danger"
           onConfirm={post}
           onClose={() => setAsking(false)}
         />

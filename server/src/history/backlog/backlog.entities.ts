@@ -70,6 +70,14 @@ export class MilestoneEntity {
   @Column({ name: 'queued_after_id', type: 'integer', nullable: true })
   queuedAfterId!: number | null;
 
+  /** The turn of the planner that proposed the milestone; null for one a person made on the page. Set once, never written back. */
+  @Column({ name: 'proposed_turn', type: 'text', nullable: true, update: false })
+  proposedTurn?: string | null;
+
+  /** Names the last time a task joined the milestone. Only `saveTaskRun` writes it, so no save puts an older one back. */
+  @Column({ name: 'work_mark', type: 'text', nullable: true, insert: false, update: false })
+  workMark?: string | null;
+
   @Column({ name: 'created_at', type: 'text' })
   createdAt!: string;
 }

@@ -4,6 +4,12 @@ import { Column, Entity, Index, PrimaryColumn, PrimaryGeneratedColumn } from 'ty
 @Entity('backlog_messages')
 @Index('IDX_backlog_messages_backlog_key', ['backlogId', 'messageKey'], { unique: true })
 @Index('IDX_backlog_messages_waiting', ['backlogId'], { where: `"turn" IS NULL AND "author" = 'person'` })
+@Index('IDX_backlog_messages_person_turn', ['backlogId', 'turn'], {
+  where: `"author" = 'person' AND "turn" IS NOT NULL`,
+})
+@Index('IDX_backlog_messages_person_created', ['backlogId', 'createdAt'], {
+  where: `"author" = 'person' AND "turn" IS NOT NULL`,
+})
 export class BacklogMessageEntity {
   @PrimaryGeneratedColumn()
   id!: number;

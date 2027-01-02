@@ -93,9 +93,7 @@ for (const size of SIZES) {
       expect(remove).not.toBeNull();
       if (size.name === 'desktop') {
         const pause = await progress.getByRole('button', { name: 'Pause' }).boundingBox();
-        const accept = await progress.getByRole('button', { name: 'Accept M1' }).boundingBox();
         expect(Math.abs(pause!.y - remove!.y)).toBeLessThan(8);
-        expect(Math.abs(accept!.y - remove!.y)).toBeLessThan(8);
       } else {
         expect(remove!.height).toBeGreaterThanOrEqual(40);
         expect(remove!.width).toBeGreaterThanOrEqual(40);

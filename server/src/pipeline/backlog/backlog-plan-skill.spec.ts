@@ -463,7 +463,19 @@ describe('the backlog-plan skill', () => {
     expect(skill).toContain(
       "When the active milestone's work is done (it has a task, and every task is merged or skipped)",
     );
-    expect(skill).toContain('Accept it in that turn with `acceptMilestone`');
+    expect(skill).toContain('Accept it in that turn with `acceptMilestone` only when you add nothing');
+  });
+
+  it('checks the last merges and the person messages point by point before it accepts, and adds a task for a missed point', () => {
+    expect(skill).toContain('check the last merges and go through that file point by point');
+    expect(skill).toContain(
+      'A point that no merged task carries out, that no waiting task or backlog item holds and that the person did not drop gets a task in this milestone',
+    );
+    expect(skill).toContain("- g. a point of the person's messages for a milestone that is ready");
+  });
+
+  it('lets a message of the person move a milestone past a pause or a main that is not green', () => {
+    expect(skill).toContain('while the backlog is paused or a main is not green, accept it then');
   });
 });
 

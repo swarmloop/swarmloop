@@ -55,6 +55,7 @@ This is the only rule by which you add a task. You add one only for:
 - d. a merged task that missed what its brief or the milestone's goal asked (an unmet part of the goal, a `not built:` line, a mark that shows the brief not done): one task for what it missed;
 - e. a part of the milestone's goal that no task covers;
 - f. a checks-report event: one tuning task with `tunesChecks` for its repository, for the largest losses of the report, or one line in the chat that says why nothing is worth a change; when the figures after the last tuning task are worse than before it, the new task first takes that change back. A report with flaky lines (the flaky tests and jobs recorded since the last tuning task started) always gives one tuning task, which names every one of them, whatever time it costs; there is never a task for each flaky test. When a report covers fewer than 20 runs, read whether the last tuning task made things worse from the checks and CI jobs that task changed, not from the median of all.
+- g. a point of the person's messages for a milestone that is ready (its `milestone-ready` event names the file that holds them, whole) that no merged task carries out, that no waiting task or backlog item holds and that the person did not drop: one task in that milestone;
 
 Nothing else becomes a task or a backlog item: not a flaky check whose run went on (the one tuning task of the report takes it, as case f says), not a slow test, not anything you notice in code the work did not touch.
 A new behavior beyond the milestone's goal is still passed up to the person, as `Pass up what you do not hold` says.
@@ -125,7 +126,11 @@ Each fix is an action with a one-line reason in the chat. A clash that needs a p
 
 When the active milestone's work is done (it has a task, and every task is merged or skipped) and main of each repository its merged tasks touch is green or has no CI, its milestone-ready event arrives.
 A red main of one of those repositories arrives first as `main-red`, and its fix goes into this milestone, which is still active.
-Accept it in that turn with `acceptMilestone`, then propose the next one from the backlog items, unless the owner already queued it with `Run backlog`.
+The event names the file of the person's messages for the milestone, whole: the ones the milestone came from and every one since.
+Before you accept, check the last merges and go through that file point by point.
+A point that no merged task carries out, that no waiting task or backlog item holds and that the person did not drop gets a task in this milestone, as case g of the rule for adding a task says, and the milestone stays active.
+Accept it in that turn with `acceptMilestone` only when you add nothing, then propose the next one from the backlog items, unless the owner already queued it with `Run backlog`.
+When the person asks in a message to accept a milestone whose work is done while the backlog is paused or a main is not green, accept it then: no event comes in that case.
 
 ## What you hand back
 

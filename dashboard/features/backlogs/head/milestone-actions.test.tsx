@@ -2,14 +2,13 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewBlock, OverviewMilestonePick } from '@contract/api';
-import { acceptMilestone, pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
+import { pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogView, itemsPart, milestone, task } from '../../../test/fixtures/backlog-fixtures';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
 import { LiveBridgeProvider } from '../../shell';
 import { MilestoneActions } from './milestone-actions';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
-  acceptMilestone: vi.fn(),
   deleteBacklogMilestone: vi.fn(),
   pauseBacklog: vi.fn(),
   runMilestone: vi.fn(),
@@ -59,7 +58,6 @@ beforeEach(() => {
   vi.mocked(pauseBacklog).mockResolvedValue(itemsPart());
   vi.mocked(unpauseBacklog).mockResolvedValue(itemsPart());
   vi.mocked(runMilestone).mockResolvedValue(itemsPart());
-  vi.mocked(acceptMilestone).mockResolvedValue(itemsPart());
 });
 
 describe('MilestoneActions', () => {
@@ -130,22 +128,14 @@ describe('MilestoneActions', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The backlog is busy.');
   });
 
-  it('enables Accept for the owner of an active milestone only when its work is done, through a confirm', async () => {
-    const { unmount } = actions();
-    expect(screen.getByRole('button', { name: 'Accept M1' })).toBeDisabled();
-    unmount();
+  it('offers no Accept to the owner of an active milestone whose work is done: the planner accepts it', () => {
     actions({ done: true });
-    await userEvent.click(screen.getByRole('button', { name: 'Accept M1' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Accept milestone' }));
-    expect(acceptMilestone).toHaveBeenCalledWith('swarmloop', 1);
+    expect(screen.queryByRole('button', { name: /^Accept/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 
-  it('offers no Accept to a person who does not own the backlog, and none for All milestones', () => {
-    const { unmount } = actions({ owner: false });
-    expect(screen.queryByRole('button', { name: /^Accept/ })).toBeNull();
-    unmount();
+  it('offers no Start for All milestones', () => {
     actions({ pick: null });
-    expect(screen.queryByRole('button', { name: /^Accept/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
   });
 });

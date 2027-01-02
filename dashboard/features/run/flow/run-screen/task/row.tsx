@@ -166,7 +166,6 @@ export function TaskRow({
             : 'No other task depends on it.'
         } The epic's final review checks the whole result.`}
         verb="Skip task"
-        tone="danger"
         onConfirm={() => onSkip(task.id)}
         onClose={() => setSkipping(false)}
       />

@@ -5,7 +5,7 @@ import { BacklogQueries } from '../../queries';
 import { checkTransition, checkWorkDone } from '../../scheduling/rules';
 
 /**
- * Accepting is the owner's and the planner's, and only when the milestone's work is done; the milestone queued behind
+ * Accepting is the planner's, and only when the milestone's work is done; the milestone queued behind
  * this one starts in the same write, and the decisions that hold until it end in that write too.
  */
 @Injectable()

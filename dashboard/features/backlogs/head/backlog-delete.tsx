@@ -53,7 +53,6 @@ export function BacklogDelete({ view, chat, scope }: BacklogDeleteProps): ReactE
         title={`Delete backlog ${view.name}?`}
         body={body}
         verb="Delete backlog"
-        tone="danger"
         onConfirm={async () => {
           await deleteBacklog(view.name);
           // The page holds the list of the backlogs, so the refetch reaches its cache, where the default is read.

@@ -10,7 +10,6 @@ import { LiveBridgeProvider, SidePanelProvider } from '../../shell';
 import { MilestoneHead } from './milestone-head';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
-  acceptMilestone: vi.fn(),
   deleteBacklog: vi.fn(),
   deleteBacklogMilestone: vi.fn(),
   getBacklogFigures: vi.fn(),

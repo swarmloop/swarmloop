@@ -28,7 +28,10 @@ describe('BacklogRepository', () => {
       expect(await backlogs.listBacklogs()).toEqual([backlog]);
       expect(await backlogs.findBacklog('swarmloop')).toEqual(backlog);
       expect(await backlogs.findBacklog('none')).toBeNull();
-      expect(await backlogs.milestones(backlog.id as number)).toEqual([milestone]);
+      // The task that joined the milestone named its work on it, and a milestone made on the page has no proposing turn.
+      expect(await backlogs.milestones(backlog.id as number)).toEqual([
+        { ...milestone, proposedTurn: null, workMark: expect.stringMatching(/^\d+@/) as unknown },
+      ]);
       expect(await backlogs.tasks(backlog.id as number)).toEqual([saved]);
       expect(saved).toMatchObject({ merged: { web: 'abc123' }, manual: true, fixesMain: 'web' });
       expect(await backlogs.decisions(backlog.id as number)).toMatchObject([{ text: 'Use SQLite', who: 'ada' }]);
@@ -50,8 +53,8 @@ describe('BacklogRepository', () => {
       });
 
       expect(await backlogs.milestones(backlog.id as number)).toEqual([
-        { ...first, queuedAfterId: null },
-        { ...second, queuedAfterId: first.id },
+        { ...first, queuedAfterId: null, proposedTurn: null, workMark: null },
+        { ...second, queuedAfterId: first.id, proposedTurn: null, workMark: null },
       ]);
     }));
 

@@ -92,7 +92,6 @@ export function ConnectionCard({ card, onChanged }: { card: Card; onChanged: () 
         title={`Disconnect ${card.label}?`}
         body="The stored credential is deleted. Your runs that use it wait until you connect again."
         verb="Disconnect"
-        tone="danger"
         onConfirm={remove}
         onClose={() => setAsking(false)}
       />

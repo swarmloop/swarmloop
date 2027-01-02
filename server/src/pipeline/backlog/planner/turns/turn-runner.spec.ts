@@ -1,4 +1,8 @@
 import { Logger } from '@nestjs/common';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { sessionHome } from '../../../../history/accounts/session-group';
+import { agentStateDir } from '../../../../sandbox/launch/launch';
 import type { BacklogEventKind } from '../../../../contract/backlog/backlog';
 import { FlakyTestRepository } from '../../../../history/stats/flaky-test.repository';
 import { FigureReads } from '../../../../history/kept-figures/figure-reads';
@@ -651,5 +655,105 @@ describe('BacklogTurnRunner', () => {
         },
         { BACKLOG_PLAN_TIMEOUT_MS: 120_000 },
       ));
+  });
+
+  describe('a turn that takes milestone-ready', () => {
+    /** An active milestone 1 whose only task merged, with its event taken into the open turn. */
+    async function readyMilestone(h: Harness, id: number): Promise<void> {
+      const milestone = await h.backlogs.saveMilestone({
+        backlogId: id,
+        number: 1,
+        title: 'M1',
+        goal: '',
+        status: 'active',
+        proposedTurn: 'turn-a',
+        createdAt: h.db.clock.iso(),
+      });
+      await h.seedTask(id, 'a', { milestoneId: milestone.id as number, status: 'merged' });
+      await h.backlogs.recordEvent(id, 'milestone-ready:1:a', 'milestone-ready', { milestone: '1' });
+      await h.chat.takeInto(id, 'turn-a');
+    }
+
+    /** The file of the person's messages of milestone 1 that the turn wrote for the planner to read. */
+    const messagesFile = (h: Harness, id: number): string =>
+      readFileSync(
+        join(
+          agentStateDir(h.db.root, plannerChatKey(id), sessionHome('backlog-plan')),
+          'briefs',
+          'milestone-1-messages.md',
+        ),
+        'utf8',
+      );
+
+    it('writes the messages file of a milestone it holds at its start, before the agent reads it', () =>
+      withTurn(async (h, id) => {
+        await readyMilestone(h, id);
+        h.agent.script = [turnResult('Accepted.', { action: 'acceptMilestone', milestone: 1 })];
+        h.agent.started = async () => {
+          expect(messagesFile(h, id)).toContain('plan it');
+        };
+        await h.runner.run('one', 'turn-a', 'machine');
+        expect(h.agent.launches).toHaveLength(1);
+      }));
+
+    it('asks once more when the answer does nothing, and says the milestone waits when the second does nothing too', () =>
+      withTurn(async (h, id) => {
+        await readyMilestone(h, id);
+        h.agent.script = [turnResult('Looks fine.'), turnResult('Still fine.')];
+        expect(await h.runner.run('one', 'turn-a', 'machine')).toEqual({ status: 'done' });
+
+        expect(h.agent.launches).toHaveLength(2);
+        expect(h.agent.launches[1].prompt).toContain(
+          'the answer neither accepted milestone 1 nor added work to it, and all its tasks are done',
+        );
+        const { messages } = await h.chat.lastMessages(id, 10);
+        expect(messages.filter((message) => message.text.startsWith('Milestone 1 waits'))).toMatchObject([
+          { kind: 'info', text: expect.stringContaining('Send the planner a message') },
+        ]);
+        expect((await h.backlogs.milestones(id))[0].status).toBe('active');
+      }));
+
+    it('asks no more and leaves no line when the answer accepts the milestone', () =>
+      withTurn(async (h, id) => {
+        await readyMilestone(h, id);
+        h.agent.script = [turnResult('Accepted.', { action: 'acceptMilestone', milestone: 1 })];
+        await h.runner.run('one', 'turn-a', 'machine');
+
+        expect(h.agent.launches).toHaveLength(1);
+        expect((await h.backlogs.milestones(id))[0].status).toBe('accepted');
+        const { messages } = await h.chat.lastMessages(id, 10);
+        expect(messages.filter((message) => message.text.includes('waits'))).toEqual([]);
+      }));
+
+    it('asks no more and leaves no line when the answer adds a task to the milestone', () =>
+      withTurn(async (h, id) => {
+        await readyMilestone(h, id);
+        const added = { id: 'fix', title: 'fix', description: 'Do fix', repositories: ['web'], files: ['fix.ts'] };
+        h.agent.script = [turnResult('Added.', { action: 'addTasks', tasks: [{ ...added, milestone: 1 }] })];
+        await h.runner.run('one', 'turn-a', 'machine');
+
+        expect(h.agent.launches).toHaveLength(1);
+        expect((await h.backlogs.milestones(id))[0].status).toBe('active');
+        const { messages } = await h.chat.lastMessages(id, 10);
+        expect(messages.filter((message) => message.text.includes('waits'))).toEqual([]);
+      }));
+
+    it('sends the file of a milestone that became ready while the agent worked, and asks once for an answer given after it', () =>
+      withTurn(async (h, id) => {
+        h.agent.script = [turnResult('First.'), turnResult('Second.'), turnResult('Third.')];
+        h.agent.started = async () => {
+          if (h.agent.launches.length !== 1) return;
+          await readyMilestone(h, id);
+        };
+        await h.runner.run('one', 'turn-a', 'machine');
+
+        expect(h.agent.launches).toHaveLength(3);
+        expect(h.agent.launches[1].prompt).toContain('/work/brief/milestone-1-messages.md');
+        expect(messagesFile(h, id)).toContain('plan it');
+        expect(h.agent.launches[1].prompt).not.toContain('neither accepted');
+        expect(h.agent.launches[2].prompt).toContain('neither accepted milestone 1');
+        const { messages } = await h.chat.lastMessages(id, 10);
+        expect(messages.filter((message) => message.text.startsWith('Milestone 1 waits'))).toHaveLength(1);
+      }));
   });
 });

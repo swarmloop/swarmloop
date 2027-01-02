@@ -141,4 +141,63 @@ describe('BacklogEvents', () => {
 
       expect(await events(h, id, 'milestone-ready')).toMatchObject([{ facts: { milestone: '1' } }]);
     }));
+
+  /** A milestone of `web` done by one merged task 'a', told once; the tick after main reads pending holds nothing new. */
+  async function toldOnce(h: Parameters<Parameters<typeof withHarness>[0]>[0]) {
+    h.setMain('web');
+    const id = (await h.seedBacklog('one')).id as number;
+    const milestone = (await h.seedMilestone(id, 1)).id as number;
+    await h.seedTask(id, 'a', { milestoneId: milestone, status: 'merged' });
+    await h.tick();
+    expect(await events(h, id, 'milestone-ready')).toHaveLength(1);
+    return { id, milestone };
+  }
+
+  it('raises it again when a task added after the event merges while main is pending and main then turns green', () =>
+    withHarness(async (h) => {
+      const { id, milestone } = await toldOnce(h);
+      await h.seedTask(id, 'fix', { milestoneId: milestone, status: 'waiting' });
+      await h.backlogs.saveTask({ ...(await h.task(id, 'fix')), status: 'merged' });
+      h.fake.setHead('acme/web', 'merged-head');
+      h.setMain('web', 'pending');
+      await h.tick();
+      expect(await events(h, id, 'milestone-ready')).toHaveLength(1);
+
+      h.setMain('web');
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'milestone-ready')).toHaveLength(2);
+    }));
+
+  it('raises it again when the added task is deleted, and when it is moved to the items', () =>
+    withHarness(async (h) => {
+      const { id, milestone } = await toldOnce(h);
+      const added = await h.seedTask(id, 'fix', { milestoneId: milestone });
+      await h.tick();
+      await h.backlogs.deleteTasks([added.id as number]);
+      await h.tick();
+      expect(await events(h, id, 'milestone-ready')).toHaveLength(2);
+
+      const moved = await h.seedTask(id, 'other', { milestoneId: milestone });
+      await h.tick();
+      await h.backlogs.saveTask({ ...moved, milestoneId: null });
+      await h.tick();
+      expect(await events(h, id, 'milestone-ready')).toHaveLength(3);
+    }));
+
+  it('raises it again for a task moved in from the items, and for none when a pass finds nothing new or a task is edited', () =>
+    withHarness(async (h) => {
+      const { id, milestone } = await toldOnce(h);
+      await h.tick();
+      await h.backlogs.saveTask({ ...(await h.task(id, 'a')), title: 'Renamed' });
+      await h.tick();
+      expect(await events(h, id, 'milestone-ready')).toHaveLength(1);
+
+      const item = await h.seedTask(id, 'item', { milestoneId: null, status: 'skipped' });
+      await h.tick();
+      expect(await events(h, id, 'milestone-ready')).toHaveLength(1);
+      await h.backlogs.saveTask({ ...item, milestoneId: milestone });
+      await h.tick();
+      expect(await events(h, id, 'milestone-ready')).toHaveLength(2);
+    }));
 });

@@ -11,7 +11,7 @@ import { writeRunState } from '../run-state';
 import { followRun } from '../step-status';
 import { BacklogEntity, BacklogEventEntity, MilestoneEntity } from './backlog.entities';
 import { moveSettledCount } from '../kept-figures/units/settled-counts';
-import { rows } from '../database/raw-query';
+import { rows, write } from '../database/raw-query';
 import { decisionWritersOn, type DecisionRecord, type DecisionWriters } from './rows/decisions';
 import { messageWritersOn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
 import { touchBacklog } from './rows/change-times';
@@ -69,6 +69,10 @@ export interface MilestoneRecord {
   status: MilestoneStatus;
   /** The milestone whose acceptance starts this queued one. */
   queuedAfterId?: number | null;
+  /** The turn of the planner that proposed it; null for a milestone made on the page. Set when it is made, never written by a later save. */
+  proposedTurn?: string | null;
+  /** Names the last time a task joined it; `saveTask` writes it and a milestone save never does. */
+  workMark?: string | null;
   createdAt: string;
 }
 
@@ -169,6 +173,18 @@ async function keyOf(manager: EntityManager, clock: Clock, record: BacklogTaskIn
 }
 
 /**
+ * Names the join of a task to a milestone on the milestone: the task's run and the time. The key of `milestone-ready`
+ * carries it, so the work that becomes done again after a task joined is told again. Nothing is written for no milestone.
+ */
+async function markJoin(manager: EntityManager, milestoneId: number | null, runId: number, at: string): Promise<void> {
+  if (milestoneId === null || milestoneId === undefined) return;
+  await write(manager, 'UPDATE backlog_milestones SET work_mark = :mark WHERE id = :id', {
+    mark: `${runId}@${at}`,
+    id: milestoneId,
+  });
+}
+
+/**
  * Stores a task as its run, found by the record's id, else by its key. A task with no run yet inserts its planned run
  * and notes its flow; a stored one updates the columns the task owns.
  */
@@ -205,6 +221,7 @@ async function saveTaskRun(
       createdAt: at,
     });
     siblings.push(run);
+    await markJoin(manager, run.milestoneId, run.id, at);
   } else {
     const planned = isPlannedRun(stored);
     const columns = taskColumns(record);
@@ -214,6 +231,9 @@ async function saveTaskRun(
       ...plannedColumns(record, stored),
       ...(planned ? plannedWait(stored, record.note, at) : { taskNote: record.note }),
     });
+    if (Number(stored.milestoneId) !== Number(record.milestoneId)) {
+      await markJoin(manager, record.milestoneId, stored.id, at);
+    }
   }
   const links = dependencyLinks(run!.id, record.depends, siblings);
   // A slug stays the chain's only while the record still lists it among its depends.

@@ -72,7 +72,6 @@ export function RunHeader({
         title={`Rebase ${flow.key} onto its base branch?`}
         body="The branch moves onto the newest base and the merge request goes back to draft. Checks, code review and CI run again. A conflict goes to the agent."
         verb="Rebase"
-        tone="danger"
         onConfirm={onRebase}
         onClose={() => setRebaseOpen(false)}
       />

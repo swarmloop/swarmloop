@@ -162,7 +162,6 @@ export function ConnectionsPage(): ReactElement {
           </>
         }
         verb="Replace app"
-        tone="danger"
         onConfirm={confirmReplace}
         onClose={() => setReplacing(null)}
       />
@@ -171,7 +170,6 @@ export function ConnectionsPage(): ReactElement {
         title={`Disconnect ${asking?.label}?`}
         body="The stored tokens are deleted. Your runs wait until you connect again."
         verb="Disconnect"
-        tone="danger"
         onConfirm={confirmDisconnect}
         onClose={() => setAsking(null)}
       />

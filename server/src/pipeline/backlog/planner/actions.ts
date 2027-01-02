@@ -13,6 +13,7 @@ import { commandOf, PlannerBacklogCalls } from './backlog-calls';
 import { PlannerRules } from './rules';
 import { PlannerRunPort, type PlannerRunCommand } from './run-port';
 import { describeAction, describeCommand } from './words';
+import { waitsLine, type ReadyMilestones } from './turns/ready-milestones';
 
 /** An action the server did not take, and why. */
 interface Dropped {
@@ -46,7 +47,10 @@ function showsReason(action: BacklogTurnAction): boolean {
 
 /** Thrown to end `check`'s transaction: nothing it wrote stays. */
 class CheckEnded extends Error {
-  constructor(readonly evaluation: Evaluation) {
+  constructor(
+    readonly evaluation: Evaluation,
+    readonly asks: string[],
+  ) {
     super('check ended');
   }
 }
@@ -64,16 +68,26 @@ export class PlannerTurnActions {
     private readonly left: LeftQuestions,
   ) {}
 
-  /** The refusals of a result of the turn as lines for a person, written nothing: what `apply` would drop. */
-  async check(backlogName: string, turnKey: string, value: BacklogTurnResult): Promise<string[]> {
+  /**
+   * The refusals of a result of the turn as lines for a person, written nothing: what `apply` would drop. With `ready`,
+   * a milestone the turn was told is ready that the answer leaves waiting is one more line, once in the turn.
+   */
+  async check(
+    backlogName: string,
+    turnKey: string,
+    value: BacklogTurnResult,
+    ready?: ReadyMilestones,
+  ): Promise<string[]> {
     const backlog = await this.load(backlogName);
     try {
       await this.backlogs.transaction(async (writers) => {
-        throw new CheckEnded(await this.evaluate(backlog, turnKey, value, writers));
+        const evaluation = await this.evaluate(backlog, turnKey, value, writers);
+        throw new CheckEnded(evaluation, (await ready?.ask(writers, backlog.id as number)) ?? []);
       });
     } catch (error) {
       if (error instanceof CheckEnded) {
-        return error.evaluation.dropped.map(({ action, reason }) => `${describeAction(action)}: ${reason}`);
+        const dropped = error.evaluation.dropped.map(({ action, reason }) => `${describeAction(action)}: ${reason}`);
+        return [...dropped, ...error.asks];
       }
       throw error;
     }
@@ -81,21 +95,29 @@ export class PlannerTurnActions {
   }
 
   /** A turn that is applied is only sent again; one that is done is left as it is. */
-  async apply(backlogName: string, turnKey: string, value: BacklogTurnResult): Promise<void> {
+  async apply(backlogName: string, turnKey: string, value: BacklogTurnResult, ready?: ReadyMilestones): Promise<void> {
     const backlog = await this.load(backlogName);
     const turn = await this.chat.findTurn(turnKey);
     if (turn?.status === 'done') return;
-    if (turn?.status !== 'applied') await this.write(backlog, turnKey, value);
+    if (turn?.status !== 'applied') await this.write(backlog, turnKey, value, ready);
     await this.send(backlog, turnKey);
   }
 
-  private async write(backlog: BacklogRecord, turnKey: string, value: BacklogTurnResult): Promise<void> {
+  private async write(
+    backlog: BacklogRecord,
+    turnKey: string,
+    value: BacklogTurnResult,
+    ready?: ReadyMilestones,
+  ): Promise<void> {
     const turn = await this.chat.findTurn(turnKey);
     const afterCommit: (() => Promise<void>)[] = [];
     await this.backlogs.transaction(async (writers) => {
       const evaluation = await this.evaluate(backlog, turnKey, value, writers);
       afterCommit.push(...evaluation.afterCommit);
       await this.lines(writers, backlog, turnKey, value, evaluation);
+      for (const number of (await ready?.waiting(writers, backlog.id as number)) ?? []) {
+        await this.say(writers, backlog, `${turnKey}-waits-${number}`, turnKey, waitsLine(number), 'info');
+      }
       await writers.saveTurn({
         backlogId: backlog.id as number,
         reason: '',
