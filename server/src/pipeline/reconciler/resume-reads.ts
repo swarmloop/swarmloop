@@ -3,11 +3,12 @@ import type { ConnectionsService } from '../../auth/connections/connections.serv
 import type { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import { agentsFor } from '../../config/agents/agents';
 import type { AppConfig } from '../../config/env/env';
-import type { FlowItem } from '../../contract/api';
 import type { PlanChatLog } from '../../contract/backlog/plan-chat';
+import { isSubtask } from '../../contract/steps/subtask';
+import { NEEDS_ANSWERS } from '../../contract/reasons/reason-words';
 import { waitOf } from '../../contract/states/waits';
 import type { DocumentEntity, RunEntity } from '../../history/entities';
-import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { pendingAnswersOf, pendingQuestionsOf, type PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunSettings } from '../../history/accounts/run-settings';
 import type { RunRepository } from '../../history/runs/run.repository';
@@ -16,7 +17,10 @@ import type { CredentialCooldownEntity } from '../../history/waits/credential-co
 import type { CooldownKey, RuntimeCooldownRepository } from '../../history/waits/runtime-cooldown.repository';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import { cooldownKeysOf } from '../../steps/shared/limits/limit-failover';
+import { SUBTASK_ASKING_STEPS } from '../../steps/implement/asking/question';
 import { answeredQuestions, OPEN_ITEM_KINDS } from '../../steps/shared/questions/open-items';
+import { asksForStarter } from '../../steps/shared/starters/starter-asks';
+import { textDigest } from '../../steps/shared/visits/visit-input';
 import { lastAttemptOf } from './resume-outages';
 
 /** What the pass needs to read the cooldown keys of the runs that wait on a cooldown. */
@@ -68,6 +72,12 @@ async function readOrLog<T>(logger: Logger, what: string, read: () => Promise<T>
   }
 }
 
+/** The start of a stored answer: its idempotency key and who asks. A part's chat answer is started as its planner's delivery starts it, so the two are one request. */
+interface AnswerStart {
+  key: string;
+  by: 'machine' | 'planner';
+}
+
 /** What one wake pass reads before its loop, once for every listed run. */
 export interface WaitFacts {
   /** The plan chats by run key: of the runs that can take a message, and of the runs that wait for a question. */
@@ -80,8 +90,8 @@ export interface WaitFacts {
   cooldownKeys: ReadonlyMap<string, readonly CooldownKey[]>;
   /** The starters of the runs that wait for a reconnect whose connections all work. */
   healthy: ReadonlySet<string>;
-  /** The answered questions of each waiting run that waits for a person's answer, when the person answered every open question of it. */
-  answered: ReadonlyMap<string, readonly FlowItem[]>;
+  /** The key of the stored, unread answer of each run that waits on its question, by run key: a part's too, whichever it waits on. */
+  answered: ReadonlyMap<string, AnswerStart>;
 }
 
 /** The stores and settings the reads of a pass take, and the checks that pick the runs whose chats it reads. */
@@ -123,14 +133,20 @@ export async function readWaitFacts(listed: readonly RunEntity[], deps: WaitRead
   const cooling = waitingOn(['cooldown']);
   const cooldowns = cooling.length > 0 ? await deps.cooldowns.list() : [];
   const connecting = waitingOn(['connection']);
-  // A person's answer clears the person's wait of its run, so a waiting run with no wait is read as well.
-  const answering = listed.filter((run) => run.status === 'waiting' && [undefined, 'person'].includes(endOf(run)));
-  const chats = await chatsOf(listed, waitingOn(['planner', 'input']), deps);
+  // A person's answer clears the person's wait of its run, so a waiting run with no wait is read as well. A part
+  // whose planner or input wait holds an answer is read too, and its chat with it.
+  const answering = listed.filter(
+    (run) =>
+      run.status === 'waiting' &&
+      (isSubtask(run) ? [undefined, 'person', 'planner', 'input'] : [undefined, 'person']).includes(endOf(run)),
+  );
+  const askingParts = answering.filter((run) => isSubtask(run));
+  const chats = await chatsOf(listed, [...new Set([...waitingOn(['planner', 'input']), ...askingParts])], deps);
   const answered = await readOrLog(
     deps.logger,
     'answers',
-    () => answeredOfRuns(answering, deps.documents),
-    new Map<string, FlowItem[]>(),
+    () => answeredOfRuns(answering, chats, deps.documents),
+    new Map<string, AnswerStart>(),
   );
   const cooldownKeys = await readOrLog(
     deps.logger,
@@ -153,16 +169,47 @@ export async function readWaitFacts(listed: readonly RunEntity[], deps: WaitRead
   return { chats, attempts: lastAttemptOf(stats), cooldowns, cooldownKeys, healthy, answered };
 }
 
+/** The key of one resume per set of answers: a digest of the answered questions and their answers. */
+function answerKeyOf(answered: readonly { id: string; answer?: string }[]): string {
+  return `answer-${textDigest(
+    'answers',
+    answered.map((item) => JSON.stringify([item.id, item.answer])),
+  )}`;
+}
+
 /**
- * The answered questions of each waiting run the person answered in full, by run key. The open items of the runs are
- * read in one query, and only when there is a waiting run; a run with a question still open is left out, since a
- * resume then is refused for the missing answer and would use up its key.
+ * The start of the answer a part at implement holds in its chat, or undefined. An answer counts when the part waits on
+ * its question (no wait, the person's answers, a planner's wait or the same input), asks nothing newer and holds no
+ * escalation that nobody answered; its key and asker are those the planner's own start of the answer uses.
+ */
+function chatAnswerOf(run: RunEntity, chat: PlanChatLog): AnswerStart | undefined {
+  const code = storedState(run).reason?.code;
+  const end = endOf(run);
+  const waitsOnAnswer = code === undefined || code === NEEDS_ANSWERS || end === 'planner' || end === 'input';
+  if (!isSubtask(run) || !waitsOnAnswer || !SUBTASK_ASKING_STEPS.includes(run.currentStep)) return undefined;
+  if (pendingQuestionsOf(chat).length > 0 || asksForStarter(chat).length > 0) return undefined;
+  const answer = pendingAnswersOf(chat, run.currentStep).at(-1);
+  return answer ? { key: `subtask-${answer.key}`, by: 'planner' } : undefined;
+}
+
+/** The key of the answers a run holds in its documents, when every open question of it is answered. */
+function documentAnswerOf(run: RunEntity, docs: DocumentEntity[]): AnswerStart | undefined {
+  const items = answeredQuestions(run, docs);
+  return items ? { key: answerKeyOf(items), by: 'machine' } : undefined;
+}
+
+/**
+ * The start of the stored answer of each waiting run, by run key. A part's answer in its chat is read from the chats the
+ * pass read; any other answer is the answered questions of the run, when every open question of it has its answer (a
+ * run with one still open is left out, since a resume then is refused for the missing answer and would use up its key).
+ * The open items of the runs are read in one query, and only when there is a waiting run.
  */
 async function answeredOfRuns(
   waiting: readonly RunEntity[],
+  chats: ReadonlyMap<string, PlanChatLog>,
   documents: DocumentRepository,
-): Promise<Map<string, FlowItem[]>> {
-  const answered = new Map<string, FlowItem[]>();
+): Promise<Map<string, AnswerStart>> {
+  const answered = new Map<string, AnswerStart>();
   if (waiting.length === 0) return answered;
   const docs = await documents.latestDocuments(
     waiting.map((run) => run.id),
@@ -171,8 +218,9 @@ async function answeredOfRuns(
   const byRun = new Map<number, DocumentEntity[]>();
   for (const doc of docs) byRun.set(doc.runId, [...(byRun.get(doc.runId) ?? []), doc]);
   for (const run of waiting) {
-    const items = answeredQuestions(run, byRun.get(run.id) ?? []);
-    if (items) answered.set(run.key, items);
+    const chat = chats.get(run.key);
+    const start = (chat && chatAnswerOf(run, chat)) ?? documentAnswerOf(run, byRun.get(run.id) ?? []);
+    if (start) answered.set(run.key, start);
   }
   return answered;
 }

@@ -23,6 +23,7 @@ import { createTestApp } from '../../testing/test-app';
 import { installScripts } from '../lifecycle/driving/run-driver.spec-helpers';
 import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import { PlannerTurns } from '../planner/turns';
+import { StartGate } from '../commands/start-gate';
 import { Reconciler } from './reconciler';
 
 const KEY = 'PROJ-82';
@@ -272,6 +273,160 @@ describe('a run that waits for the answers to its questions, after a restart', (
 
       finish();
       await turn;
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+/** A part of an epic, parked as a restart leaves it: its wait `code`, its chat `entries` and its `documents`. */
+async function parkedPart(options: {
+  step: StepName;
+  code: string;
+  entries?: PlanChatEntry[];
+  documents?: Record<string, string>;
+  status?: 'waiting' | 'stopped';
+}) {
+  const app = await createTestApp();
+  installScripts(app, {}, [options.step]);
+  const runs = app.app.get(RunRepository);
+  const epic = await save(runs, 'PROJ-EPIC', 'implement', 'waiting');
+  const part = await runs.openSubtask('PROJ-EPIC-a', epic.id, 'a');
+  const status = options.status ?? 'waiting';
+  writeRunState(part, {
+    status,
+    currentStep: options.step,
+    ownerPid: null,
+    ...(status === 'waiting' ? { reason: { code: options.code, message: 'waits' } } : {}),
+    at: new Date().toISOString(),
+  });
+  await storeRun(runs, part);
+  for (const entry of options.entries ?? []) await app.app.get(PlanChatStore).appendEntry(part.key, entry);
+  for (const [kind, body] of Object.entries(options.documents ?? {})) {
+    await app.app.get(DocumentRepository).putDocument((await runs.findRun(part.key))!, kind, body);
+  }
+  return { app, part: (await runs.findRun(part.key))! };
+}
+
+const CHAT_ANSWER: PlanChatEntry = {
+  key: 'answer-1',
+  role: 'planner',
+  kind: 'answer',
+  from: 'implement',
+  text: 'Use the cursor.',
+  at: '2026-01-01T00:03:00.000Z',
+  state: 'pending',
+};
+
+describe('a part that holds a stored answer it has not read', () => {
+  const twice = async (app: App): Promise<void> => {
+    await app.app.get(Reconciler).resumeWaits();
+    await app.app.get(Reconciler).resumeWaits();
+    await app.settled();
+  };
+
+  it.each([
+    ['a planner wait', 'ASKS_PLANNER'],
+    ['a person wait', 'NEEDS_ANSWERS'],
+    ['a same-input wait', 'SAME_INPUT'],
+  ])('at implement with its answer in its chat, %s, is started once under the answer key', async (_name, code) => {
+    const { app, part } = await parkedPart({ step: 'implement', code, entries: [CHAT_ANSWER] });
+    try {
+      await twice(app);
+      expect(await resumeKeys(app, part.id)).toEqual(['subtask-answer-1']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('at implement is started once when the server stopped inside the close, the ask still pending', async () => {
+    const { app, part } = await parkedPart({
+      step: 'implement',
+      code: 'ASKS_PLANNER',
+      entries: [ESCALATION, CHAT_ANSWER],
+    });
+    try {
+      await twice(app);
+      expect(await resumeKeys(app, part.id)).toEqual(['subtask-answer-1']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('at research with its answer in its answers document, a planner wait, is started once', async () => {
+    const { app, part } = await parkedPart({
+      step: 'research',
+      code: 'ASKS_PLANNER',
+      documents: {
+        [ARTIFACTS.questions.kind]: renderQuestions(['Which database?']),
+        [ARTIFACTS.answers.kind]: renderAnswers([['Which database?', 'Postgres']]),
+      },
+    });
+    try {
+      await twice(app);
+      expect(await resumeKeys(app, part.id)).toEqual([expect.stringMatching(/^answer-[0-9a-f]{64}$/)]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    ['is stopped', { status: 'stopped' as const, code: 'ASKS_PLANNER', entries: [CHAT_ANSWER] }],
+    ['waits for its parts', { code: 'SUBTASK_WAITING', entries: [CHAT_ANSWER] }],
+    ['was returned', { code: 'returned', entries: [CHAT_ANSWER] }],
+    [
+      'has a newer pending question',
+      {
+        code: 'NEEDS_ANSWERS',
+        entries: [CHAT_ANSWER, { ...OTHER, kind: 'question' as const, at: '2026-01-01T00:09:00.000Z' }],
+      },
+    ],
+    [
+      'has a newer escalation nobody answered',
+      { code: 'NEEDS_ANSWERS', entries: [CHAT_ANSWER, { ...OTHER, at: '2026-01-01T00:09:00.000Z' }] },
+    ],
+  ])('is not started when it %s', async (_name, options) => {
+    const { app, part } = await parkedPart({ step: 'implement', ...options });
+    try {
+      await app.app.get(Reconciler).resumeWaits();
+      const keys = await resumeKeys(app, part.id);
+      expect(keys.filter((key) => key?.startsWith('subtask-'))).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('at code-review is not started by a handed-up implement answer', async () => {
+    const { app, part } = await parkedPart({ step: 'code-review', code: 'ASKS_PLANNER', entries: [CHAT_ANSWER] });
+    try {
+      await app.app.get(Reconciler).resumeWaits();
+      expect(await resumeKeys(app, part.id)).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('is not started while a step of this process holds it', async () => {
+    const { app, part } = await parkedPart({ step: 'implement', code: 'ASKS_PLANNER', entries: [CHAT_ANSWER] });
+    try {
+      await app.app.get(Reconciler).start(() => true);
+      await app.app.get(Reconciler).resumeWaits();
+      expect(await resumeKeys(app, part.id)).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('is started once when the planner delivers the same answer after the wake', async () => {
+    const { app, part } = await parkedPart({ step: 'implement', code: 'ASKS_PLANNER', entries: [CHAT_ANSWER] });
+    try {
+      await app.app.get(Reconciler).resumeWaits();
+      const delivery = await app.app
+        .get(StartGate)
+        .resume(part, { by: 'planner', level: 0, event: 'subtask-answer-1', wait: true });
+      await app.settled();
+      expect(delivery).toBe('replayed');
+      expect(await resumeKeys(app, part.id)).toEqual(['subtask-answer-1']);
     } finally {
       await app.close();
     }
