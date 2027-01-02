@@ -134,12 +134,19 @@ export async function escalateToPerson(
  * keeps it waiting for the epic's planner, also when its own documents show nothing yet. A part whose question waits in
  * its epic waits as that question says (`releasePartAsked`).
  */
-export async function releaseAsked(runs: RunRepository, holds: QuestionHolds | undefined, key: string): Promise<void> {
+export async function releaseAsked(
+  runs: RunRepository,
+  holds: QuestionHolds | undefined,
+  key: string,
+  /** Whether the backlog stands above the epic, when the caller already worked it out. */
+  ofBacklog?: boolean,
+): Promise<void> {
   const fresh = await runs.findRun(key);
   if (fresh?.status !== 'waiting') return;
   const own = holds ? await holds.facts(fresh) : null;
   const epic = holds && isSubtask(fresh) ? await runs.findById(fresh.parentRunId as number) : null;
-  const asked = epic && holds ? (await holds.partFacts(epic)).get(askerOf(fresh, fresh.currentStep)) : undefined;
+  const asked =
+    epic && holds ? (await holds.partFacts(epic, ofBacklog)).get(askerOf(fresh, fresh.currentStep)) : undefined;
   if (asked && !own?.needsAnswers && !own?.asksPlanner) return releasePartAsked(runs, fresh, asked);
   const found = own && asked?.needsAnswers ? { ...own, needsAnswers: true } : own;
   await runs.release(fresh, { status: 'waiting', facts: releaseFacts(found, isSubtask(fresh)) });
@@ -214,8 +221,10 @@ export async function releaseNewAsks(
   holds: QuestionHolds,
   epic: RunEntity,
   parts: RunEntity[],
+  /** Whether the backlog stands above the epic, when the caller already worked it out. */
+  ofBacklog?: boolean,
 ): Promise<void> {
-  const person = !(await holds.ofBacklog(epic));
+  const person = !(ofBacklog ?? (await holds.ofBacklog(epic)));
   for (const part of parts) {
     if (part.status === 'waiting') await releasePartAsked(runs, part, { needsAnswers: person, asksPlanner: !person });
   }

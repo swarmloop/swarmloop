@@ -6,7 +6,11 @@ import { DocumentEntity, PasteEntity, RunEntity } from '../entities';
 import { latestDocumentsOf } from '../documents/latest-document';
 import { OpenItemRules } from './open-item-rules';
 import { adoptRow, changedColumns, readValue } from './run-read';
-import { keepsWrittenState, writeOpenItemState } from '../run-state';
+import { keepsWrittenState, storedState, writeOpenItemState } from '../run-state';
+import { NEEDS_ANSWERS } from '../../contract/states/run-state';
+
+/** The kind of the record a part keeps of what went up: it is no open item and never moves the part's wait. */
+export const QUESTION_RECORD_KIND = 'question_record';
 
 /** Stores the state of a run in the transaction of the write that changes its open items. */
 @Injectable()
@@ -29,7 +33,9 @@ export class RunOpenItems {
     for (let tries = 0; tries < 3; tries++) {
       const run = row && tries === 0 ? this.copyOf(runs, row) : await runs.findOne({ where: ref });
       if (!run || keepsWrittenState(run)) return null;
-      writeOpenItemState(run, await this.factsOf(manager, run));
+      const facts = await this.factsOf(manager, run);
+      if (!facts) return null;
+      writeOpenItemState(run, facts);
       const changed = changedColumns(run);
       lost = Object.keys(changed);
       if (lost.length === 0) return null;
@@ -47,8 +53,11 @@ export class RunOpenItems {
     return copy;
   }
 
+  /** The facts of the run's open items; null when the newest document is the part's record and its stored wait asks for answers. */
   private async factsOf(manager: EntityManager, run: RunEntity) {
     const documents = await latestDocumentsOf(manager.getRepository(DocumentEntity), [run.id], this.rules.kinds);
+    // The record is no open item: a part's wait comes from its epic's questions, which its own documents never give back.
+    if (documents.at(-1)?.kind === QUESTION_RECORD_KIND && storedState(run).reason?.code === NEEDS_ANSWERS) return null;
     const asksPaste = run.currentStep === 'requirements' && documents.some(({ kind }) => kind === 'pending');
     const pastes = asksPaste ? await manager.getRepository(PasteEntity).find({ where: { runKey: run.key } }) : [];
     const input = { run, documents, pasteUrls: pastes.map((paste) => paste.url), ofBacklog: false };

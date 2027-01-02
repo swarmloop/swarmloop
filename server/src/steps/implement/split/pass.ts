@@ -18,7 +18,8 @@ import type { EpicPlaces } from '../../shared/epics/epic-places';
 import { openQuestions } from '../../shared/questions/answers';
 import { askPerson, partsOfOpen, type PersonHeld } from '../../shared/questions/person-questions';
 import { askerOf, withoutPartQuestions, type StoredQuestion } from '../../shared/questions/question-parts';
-import { renderQuestions } from '../../research/record';
+import { changeCopies } from '../../shared/questions/epic-copies';
+import type { QuestionHolds } from '../../shared/questions/question-holds';
 import type { OwnEdits, SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { refusedRoute } from '../../shared/agent-start/start-refused';
 import { questionTask, withoutSkipped } from '../../shared/subtasks/subtask-question-line';
@@ -83,6 +84,7 @@ interface SplitPassDeps {
   flows: FlowRepository;
   visits: VisitRepository;
   runs: RunRepository;
+  holds: QuestionHolds;
   chat?: PlanChatStore;
 }
 
@@ -153,17 +155,18 @@ export class SplitPass {
       },
       { contract: looked.contract, at: startedAt },
     );
-    const open = placed.lines;
     // The sweep's rows are read after the person's asks, so a part the pass answered or re-waited is read as it now stands.
     const partRuns = await this.deps.runs.runsOfLines(lines);
     await closeDropped(this.deps, run, tasks, partRuns);
-    // A question asked in this pass holds the part that asked now, not at a later pass.
-    const newlyAsked = open.filter((line) => !carried.includes(line)).flatMap((line) => questionTask(line) ?? []);
-    await this.deps.subtasks.holdAsked(run, newlyAsked, partRuns);
+    const copies = await this.writeCopies(run, {
+      asked,
+      carried,
+      placed,
+      ids: answered.ids,
+      partRuns,
+    });
     // Only the epic's own questions stop its pass: a part's question holds the part that asked.
-    const ownOpen = withoutPartQuestions(open, placed.parts, askerOf(run, run.currentStep));
-    const questions = renderQuestions(open);
-    const parts = placed.parts;
+    const ownOpen = withoutPartQuestions(copies.lines, copies.parts, askerOf(run, run.currentStep));
     const taken =
       gapped.taken === null ? [] : [{ artifact: ARTIFACTS.starterTaken, value: JSON.stringify(gapped.taken) }];
     const kept = followKeep(stored, tasks, looked.keep, planRead.keep);
@@ -174,8 +177,6 @@ export class SplitPass {
       ...kept.outputs,
       ...changedOutput(ARTIFACTS.contract, placed.contract, read),
       ...(looked.looks === null ? [] : [{ artifact: ARTIFACTS.mergeLook, value: looked.looks }]),
-      ...changedOutput(ARTIFACTS.subtaskQuestions, questions, asked),
-      ...changedOutput(ARTIFACTS.questionParts, parts, storedParts),
       ...taken,
     ];
     // The last task merged in this pass: the conflict is parked now, so the epic goes to implement and not to checks.
@@ -191,6 +192,51 @@ export class SplitPass {
       ? { route: refusedRoute(looked.refused), summary: `${startedAt} ${looked.refused.message}`, outputs }
       : await this.routing.route(ctx, tasks, ownOpen, outputs, { refusal, unfetched });
     return this.noted(result, unmoved, own.committed);
+  }
+
+  /**
+   * The lines the pass put among the epic's questions and the lines it dropped, written through the one writer of the
+   * copies, so a line another writer added meanwhile stays. A put line whose part is among `partRuns` is recorded on it
+   * with the ids of its asks and who holds it.
+   */
+  private async writeCopies(
+    run: RunEntity,
+    read: {
+      asked: string;
+      carried: string[];
+      placed: PersonHeld & { contract: string };
+      ids: ReadonlyMap<string, string[]>;
+      partRuns: RunEntity[];
+    },
+  ): Promise<{ lines: string[]; parts: StoredQuestion[] }> {
+    const { placed, partRuns } = read;
+    const put = placed.lines.filter((line) => !read.carried.includes(line));
+    const dropped = openQuestions(read.asked, []).filter((line) => !placed.lines.includes(line));
+    if (put.length === 0 && dropped.length === 0) return { lines: placed.lines, parts: placed.parts };
+    const ofBacklog = put.length > 0 ? await this.deps.holds.ofBacklog(run) : false;
+    const holder = ofBacklog ? 'backlog' : 'person';
+    // A question asked in this pass holds the part that asked now, before its copy is stored: a pass that ends early asks again.
+    await this.deps.subtasks.holdAsked(
+      run,
+      put.flatMap((line) => questionTask(line) ?? []),
+      partRuns,
+      ofBacklog,
+    );
+    const partOf = (line: string) => partRuns.find((part) => part.taskId === questionTask(line));
+    return changeCopies(this.deps.documents, run, {
+      // The decisions handed down for the dropped lines are stored first, so a pass that ends early does not lose them.
+      ...(dropped.length > 0 ? { contract: placed.contract } : {}),
+      put: put.flatMap((line) => {
+        const parts = placed.parts.find((item) => item.question === line);
+        const part = partOf(line);
+        if (!parts) return [];
+        return [{ line, parts, ...(part ? { sent: { part, questions: read.ids.get(line) ?? [], holder } } : {}) }];
+      }),
+      drop: {
+        lines: dropped,
+        parts: partRuns.filter((part) => dropped.some((line) => questionTask(line) === part.taskId)),
+      },
+    });
   }
 
   /**

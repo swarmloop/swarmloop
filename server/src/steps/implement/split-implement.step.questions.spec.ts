@@ -12,6 +12,7 @@ import { runBusy } from '../../history/commands/run-busy';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { agentStateDir } from '../../sandbox/launch/launch';
 import { RunQueriesService } from '../../api/run-queries/run-queries.service';
+import { openQuestions } from '../shared/questions/answers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
@@ -287,6 +288,58 @@ describe('subtask questions', () => {
     );
     expect((await app.app.get(RunRepository).findRun(KEY))?.agentCalls).toBe(1);
     expect((await documents.latestBody(KEY, 'subtask_questions'))?.trim()).toBe('');
+  });
+
+  it("records on the part what it sent up: the copy's line, the ids of its questions and who holds it", async () => {
+    const { documents } = await questionWorld(() => ({ text: '', exitCode: 1 }));
+    await ask('a', '- which field?\n- which table?\n');
+
+    await pass(app);
+
+    const [line] = openQuestions((await documents.latestBody(KEY, 'subtask_questions')) ?? '', []);
+    expect(JSON.parse((await documents.latestBody(`${KEY}-a`, 'question_record')) ?? '')).toEqual([
+      { line, questions: ['which field?', 'which table?'], holder: 'person' },
+    ]);
+  });
+
+  it('holds the asking part before its copy is stored, so a pass that ends early asks and holds again', async () => {
+    const { documents, parent } = await questionWorld(() => ({ text: '', exitCode: 1 }));
+    const seen: string[] = [];
+    const port = app.app.get(SubtaskPort);
+    const real = port.holdAsked.bind(port);
+    jest.spyOn(port, 'holdAsked').mockImplementation(async (...args) => {
+      seen.push((await documents.latestBody(parent.key, 'subtask_questions')) ?? '');
+      return real(...args);
+    });
+    await ask('a', '- which field?\n');
+
+    await pass(app);
+
+    expect(seen.filter((body) => body.includes('Subtask a asks'))).toEqual([]);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(await documents.latestBody(KEY, 'subtask_questions')).toContain('Subtask a asks');
+  });
+
+  it("keeps a line another writer adds to the epic's questions while the pass works, and the parts of a question that is no copy", async () => {
+    const other: Promise<void>[] = [];
+    const { documents, parent } = await questionWorld(() => ({ text: '', exitCode: 1 }));
+    await documents.putDocument(
+      parent,
+      'question_parts',
+      JSON.stringify([{ question: 'own?', parts: { decide: 'own?' } }]),
+    );
+    jest.spyOn(app.app.get(SubtaskPort), 'answer').mockImplementation(() => {
+      other.push(documents.putDocument(parent, 'subtask_questions', '- Subtask b asks: - later?\n'));
+      return Promise.resolve(null);
+    });
+    await ask('a', '- which field?\n');
+
+    await pass(app);
+    await Promise.all(other);
+
+    const lines = openQuestions((await documents.latestBody(KEY, 'subtask_questions')) ?? '', []);
+    expect(lines.map((item) => item.slice(0, 16))).toEqual(['Subtask b asks: ', 'Subtask a asks: ']);
+    expect(await documents.latestBody(KEY, 'question_parts')).toContain('own?');
   });
 
   it('asks no one again while the question for the person is open', async () => {

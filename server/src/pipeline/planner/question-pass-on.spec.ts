@@ -25,7 +25,7 @@ async function setup() {
     const row = await runs.findRun('going-1');
     return row && storedState(row);
   };
-  return { db, documents, run, read, ...services };
+  return { db, documents, run, runs, read, ...services };
 }
 
 /** A run with no question, stored at its step with a reason: failed, or waiting on the code given. */
@@ -44,6 +44,22 @@ async function stopSetup(status: 'failed' | 'waiting', code: string) {
   };
   return { db, documents, run, runs, read, ...services };
 }
+
+describe('QuestionPassOn of a part', () => {
+  it("passes nothing of a part's question, named or not, and refuses the command", async () => {
+    const { db, run, documents, passOn, runs } = await setup();
+    try {
+      const part = await runs.openSubtask('going-1-a', run.id, 'a');
+      await documents.putDocument(part, 'questions', '- Which queue?\n');
+      expect(await passOn.pass('going-1-a', 'Which queue?', 'Yours.')).toEqual([]);
+      expect(await passOn.pass('going-1-a', undefined, 'Yours.')).toEqual([]);
+      await expect(passOn.passOrRefuse('going-1-a', 'Which queue?', 'Yours.')).rejects.toBeInstanceOf(HttpException);
+      expect(await documents.latestBody('going-1-a', 'passed_on')).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+});
 
 describe('QuestionPassOn', () => {
   it('passes the question to the person with the planner line, so the run waits for them', async () => {

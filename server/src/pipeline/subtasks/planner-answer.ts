@@ -27,14 +27,10 @@ import {
 import { handBackErrors } from '../../steps/shared/visits/hand-back';
 import { answerReadOnlyErrors } from '../../steps/shared/planning/answer-checks/plan-errors';
 import { renderNeeds, type Need } from '../../steps/shared/subtasks/needs';
-import { askPerson, partsOfOpen } from '../../steps/shared/questions/person-questions';
+import { askPerson } from '../../steps/shared/questions/person-questions';
+import { changeCopies, type SentUp } from '../../steps/shared/questions/epic-copies';
 import { recordAnswers } from '../../steps/shared/questions/answer-record';
-import {
-  askerOf,
-  readAnsweredQuestions,
-  readStoredQuestions,
-  type PlannerLine,
-} from '../../steps/shared/questions/question-parts';
+import { askerOf, readAnsweredQuestions, type PlannerLine } from '../../steps/shared/questions/question-parts';
 import { askedQuestion } from '../../steps/implement/split/questions';
 import { isEscalated, type Delivery, type Escalated } from '../../steps/shared/subtasks/subtask-ops';
 import type { OpenedStep } from '../../steps/step-run';
@@ -42,6 +38,9 @@ import type { CommandService } from '../commands/command.service';
 import { reviewAnswerKey } from '../../steps/shared/review-rounds/review-answer-key';
 import type { StartGate } from '../commands/start-gate';
 import { PartDelivery } from '../merges/part-delivery';
+
+/** What a hand up shows of the question, and what the part sent up with it. */
+export type HandUpOptions = Pick<QuestionParts, 'attachments' | 'approval' | 'ask'> & { sent?: SentUp };
 
 const ASKING_STEPS: string[] = ['research', 'plan', 'code-review', ...SUBTASK_ASKING_STEPS];
 
@@ -127,30 +126,22 @@ export class SubtaskPlannerAnswer {
     taskId: string,
     text: string,
     lines: PlannerLine[],
-    shown: Pick<QuestionParts, 'attachments' | 'approval' | 'ask'> = {},
+    options: HandUpOptions = {},
   ): Promise<string | null> {
-    const open = openQuestions(
-      (await this.documents.latestBody(parent.key, ARTIFACTS.subtaskQuestions.kind)) ?? '',
-      [],
-    );
-    const stored = readStoredQuestions(
-      (await this.documents.latestBody(parent.key, ARTIFACTS.questionParts.kind)) ?? '',
-    );
+    const { sent, ...shown } = options;
     const held = {
-      lines: open,
-      parts: partsOfOpen(stored, open),
+      lines: [],
+      parts: [],
       answered: readAnsweredQuestions(
         (await this.documents.latestBody(parent.key, ARTIFACTS.answeredQuestions.kind)) ?? '',
       ),
     };
-    const result = askPerson(held, askedQuestion(taskId, text, this.clock.iso(), lines, shown));
+    const ask = askedQuestion(taskId, text, this.clock.iso(), lines, shown);
+    const result = askPerson(held, ask);
     if (result.kind === 'answered') return result.answer;
-    await this.documents.putDocument(parent, ARTIFACTS.subtaskQuestions.kind, renderQuestions(result.lines));
-    await this.documents.putDocument(
-      parent,
-      ARTIFACTS.questionParts.kind,
-      ARTIFACTS.questionParts.format(result.parts),
-    );
+    await changeCopies(this.documents, parent, {
+      put: [{ line: ask.question, parts: ask, ...(sent ? { sent } : {}) }],
+    });
     return null;
   }
 

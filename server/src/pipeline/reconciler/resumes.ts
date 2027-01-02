@@ -3,7 +3,6 @@ import { Not, IsNull, type FindOptionsWhere } from 'typeorm';
 import type { ConnectionsService } from '../../auth/connections/connections.service';
 import type { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import type { AppConfig } from '../../config/env/env';
-import type { FlowItem } from '../../contract/api';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/states/run-state';
 import { waitOf, workIsDone } from '../../contract/states/waits';
@@ -31,7 +30,6 @@ import { openChainQuestion } from '../planner/chain';
 import { pendingStopsOf } from '../planner/stops/held-turn';
 import { outageKey, spendKey } from './resume-outages';
 import { readWaitFacts, type WaitFacts, type WaitReads } from './resume-reads';
-import { textDigest } from '../../steps/shared/visits/visit-input';
 
 /**
  * The runs `resumeWaits` acts on: the waiting runs, which wake by their wait, and every run that is neither running nor
@@ -42,14 +40,6 @@ const WAKE_OR_MESSAGE: FindOptionsWhere<RunEntity>[] = [
   { status: Not('running'), state: IsNull() },
   { status: Not('running'), state: Not('done') },
 ];
-
-/** The key of one resume per set of answers: a digest of the answered questions and their answers. */
-function answerKeyOf(answered: readonly FlowItem[]): string {
-  return `answer-${textDigest(
-    'answers',
-    answered.map((item) => JSON.stringify([item.id, item.answer])),
-  )}`;
-}
 
 function stillWaitingOnDocker(run: RunEntity): boolean {
   return run.status === 'waiting' && storedState(run).reason?.code === ERROR_CODES.DOCKER_UNAVAILABLE;
@@ -93,8 +83,8 @@ export class ReconcilerResumes {
   /**
    * The one wake pass: every waiting run whose wait has ended goes on by itself, once. The end its code has in the table
    * of waits says how: the cooldowns, the retry time, docker, free disk, the starter's connection, the spend under
-   * MAX_RUN_USD, the planner's question, or the person's answers to every open question of the run, escalated or not
-   * (`resumeOnAnswer`). The ends place, children, merge, main and backlog have other owners (the start gate, the subtask
+   * MAX_RUN_USD, the planner's question, a stored answer a part waits on, or the person's answers to every open question of the run,
+   * escalated or not (`resumeOnAnswer`). The ends place, children, merge, main and backlog have other owners (the start gate, the subtask
    * wakes, the merge watch, MainWaitWake and the backlog pass), and so do the queued, stalled, returned and ready-to-merge
    * rows: this pass does not wake them. A stopped run's message waiting for the model host is taken in the same pass,
    * from the chats of the listed runs read once before the loop.
@@ -271,10 +261,12 @@ export class ReconcilerResumes {
     key: string,
     ready: () => Promise<boolean>,
     payload: Record<string, unknown> = {},
+    by: 'machine' | 'planner' = 'machine',
   ): Promise<boolean> {
     try {
       if (!(await ready())) return false;
-      return (await this.gate.resume(run, { by: 'machine', event: key, payload })) === 'accepted';
+      const level = by === 'planner' ? { level: 0 } : {};
+      return (await this.gate.resume(run, { by, event: key, payload, ...level })) === 'accepted';
     } catch (error) {
       this.logger.warn(`resume of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);
       return false;
@@ -360,7 +352,8 @@ export class ReconcilerResumes {
    */
   private async resumeOnPlanner(run: RunEntity, facts: WaitFacts): Promise<void> {
     const [question] = pendingQuestionsOf(facts.chats.get(run.key) ?? readPlanChat(null));
-    if (!question || this.claimed()(run.key)) return;
+    if (!question) return this.resumeOnAnswer(run, facts);
+    if (this.claimed()(run.key)) return;
     await this.resumeOnce(run, `planner-${question.key}`, () => Promise.resolve(true));
   }
 
@@ -370,21 +363,23 @@ export class ReconcilerResumes {
    */
   private async resumeOnInput(run: RunEntity, facts: WaitFacts): Promise<void> {
     const question = openChainQuestion(facts.chats.get(run.key) ?? readPlanChat(null));
-    if (!question || this.claimed()(run.key)) return;
+    if (!question) return this.resumeOnAnswer(run, facts);
+    if (this.claimed()(run.key)) return;
     await this.resumeOnce(run, `same-input-${question.key}`, () => Promise.resolve(true));
   }
 
   /**
    * A run waiting for the person's answers, or left with no wait by an answer, goes on by itself once every open question
-   * of the run has its answer, escalated or not: the resume starts the planner's turn that reads the answers and hands
-   * them to the steps that asked. The key is a digest of the answered questions and their answers, so the run starts once
-   * per set of answers, and a run a person stopped is refused by the gate. A run a step or a planner turn of this process
-   * holds is left to them.
+   * of the run has its answer, escalated or not, and a part that waits on a planner or the same input once its answer is
+   * stored: the resume starts the planner's turn that reads the answers and hands them to the steps that asked. The key
+   * names the answer (`WaitFacts.answered`), and a chat answer is sent as its planner's own start sends it, so the two
+   * are one request. The run starts once per answer, and a run a person stopped is refused by the gate. A run a step or
+   * a planner turn of this process holds is left to them.
    */
   private async resumeOnAnswer(run: RunEntity, facts: WaitFacts): Promise<void> {
-    const answered = facts.answered.get(run.key);
-    if (!answered || this.claimed()(run.key) || this.replying(run.key)) return;
-    await this.resumeOnce(run, answerKeyOf(answered), () => Promise.resolve(true));
+    const start = facts.answered.get(run.key);
+    if (!start || this.claimed()(run.key) || this.replying(run.key)) return;
+    await this.resumeOnce(run, start.key, () => Promise.resolve(true), {}, start.by);
   }
 
   /**

@@ -185,6 +185,67 @@ describe('LeftQuestions', () => {
     }));
 });
 
+describe('LeftQuestions of a part', () => {
+  /** A part of the task's run that waits on a question, and the turn that took an event for it. */
+  async function partAsking(h: Harness) {
+    const { backlogId, run, passed } = await asking(h);
+    const part = await h.runs.openSubtask('going-1-a', run.id, 'a');
+    await h.run('going-1-a', { status: 'waiting', currentStep: 'research', facts: { asksPlanner: true } });
+    await h.app.get(DocumentRepository).putDocument(part, 'questions', '- Which queue?\n');
+    const facts = { slug: 'going', runKey: 'going-1-a', questionId: 'Which queue?', question: 'Which queue?' };
+    await h.addEvent(backlogId, 'asks-planner:going-1-a:1:abc', 'run-asks-planner', facts);
+    await h.chat.takeInto(backlogId, 'turn-1');
+    const partPassed = async () =>
+      ARTIFACTS.passedOn.parse(
+        (await h.app.get(DocumentRepository).latestBody('going-1-a', ARTIFACTS.passedOn.kind)) ?? '[]',
+      );
+    const reason = async () => storedState((await h.runs.findRun('going-1-a')) as never).reason?.code;
+    return { backlogId, passed, partPassed, reason };
+  }
+
+  it("copies no image of a part's picture question and passes nothing when its turn passes it on", () =>
+    withPlanner(async (h) => {
+      const { backlogId, partPassed } = await partAsking(h);
+      const picture = join(imagesDir(new AppConfig(testEnv({ SWARMLOOP_ROOT: h.root })), 'going-1'), 'plan', '1');
+      mkdirSync(picture, { recursive: true });
+      writeFileSync(join(picture, 'm.png'), 'png');
+      const part = (await h.runs.findRun('going-1-a')) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
+      const parts = {
+        decide: 'Which queue?',
+        sides: [],
+        full: '',
+        askedAt: h.clock.iso(),
+        approval: 'person',
+        attachments: [IMAGE],
+      };
+      await h.app
+        .get(DocumentRepository)
+        .putDocument(part, 'question_parts', JSON.stringify([{ question: 'Which queue?', parts }]));
+
+      await h.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult('', { action: 'passQuestion', run: 'going-1-a', question: 'Which queue?', reason: 'Please look.' }),
+      );
+
+      expect(await partPassed()).toEqual([]);
+      const messages = (await h.chat.lastMessages(backlogId, 10)).messages;
+      expect(messages.flatMap((message) => message.attachments)).toEqual([]);
+    }));
+
+  it("passes nothing of a part's question to the person when its turn ends", () =>
+    withPlanner(async (h) => {
+      const { backlogId, partPassed, reason } = await partAsking(h);
+      const before = await reason();
+
+      await h.turns.apply('alpha', 'turn-1', turnResult('Looked at it.'));
+
+      expect(await partPassed()).toEqual([]);
+      expect(await reason()).toBe(before);
+      expect((await h.lines(backlogId)).join('\n')).not.toContain('going-1-a');
+    }));
+});
+
 describe('LeftQuestions with the approval of a picture', () => {
   it('passes a question the person approves on with its images in the chat line', () =>
     withPlanner(async (h) => {

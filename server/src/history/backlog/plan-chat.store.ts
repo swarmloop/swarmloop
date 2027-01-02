@@ -31,6 +31,13 @@ export function pendingQuestionsOf(log: Pick<PlanChatLog, 'entries'>): PlanChatE
     .sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/** The planner's answers to the questions of `step` that the step did not read yet in a read chat, oldest first. */
+export function pendingAnswersOf(log: Pick<PlanChatLog, 'entries'>, step: string): PlanChatEntry[] {
+  return log.entries
+    .filter((entry) => entry.kind === 'answer' && entry.from === step && entry.state === 'pending')
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
 /** The questions the planner escalated that wait for the person's answer in a read chat, oldest first. */
 export function pendingEscalationsOf(log: Pick<PlanChatLog, 'entries'>): PlanChatEntry[] {
   return log.entries
@@ -112,14 +119,11 @@ export class PlanChatStore {
     const { entries, revisions } = await this.read(key);
     const revisionTimes = revisions.map((revision) => revision.at).sort((a, b) => a.localeCompare(b));
     const lastRevision = revisionTimes.at(-1);
-    return entries
-      .filter((entry) => entry.kind === 'answer' && entry.from === step && entry.state === 'pending')
-      .sort((a, b) => a.at.localeCompare(b.at))
-      .map((entry): StepAnswer =>
-        lastRevision !== undefined && entry.at.localeCompare(lastRevision) < 0
-          ? { ...entry, beforeRevision: true }
-          : entry,
-      );
+    return pendingAnswersOf({ entries }, step).map((entry): StepAnswer =>
+      lastRevision !== undefined && entry.at.localeCompare(lastRevision) < 0
+        ? { ...entry, beforeRevision: true }
+        : entry,
+    );
   }
 
   /**

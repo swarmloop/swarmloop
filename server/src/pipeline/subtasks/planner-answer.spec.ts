@@ -4,6 +4,10 @@ import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { renderQuestions } from '../../steps/research/record';
 import { readAnsweredQuestions } from '../../steps/shared/questions/question-parts';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { repositoryDatabase } from '../../history/repository.spec-helpers';
+import { RunRepository } from '../../history/runs/run.repository';
+import { openQuestions } from '../../steps/shared/questions/answers';
 import { SubtaskPlannerAnswer } from './planner-answer';
 
 describe("the parent's answer to a part with a plan", () => {
@@ -336,5 +340,67 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
       expect(questions).toContain('Which pagination?');
       expect(questions.trim()).not.toBe('');
     });
+  });
+});
+
+describe("a part's question handed up to its epic", () => {
+  async function handUps() {
+    const db = await repositoryDatabase();
+    const documents = db.app.get(DocumentRepository);
+    const runs = db.app.get(RunRepository);
+    const epic = await runs.openWaiting('EPIC-1', '/target');
+    const [a, b] = [
+      await runs.openSubtask('EPIC-1-a', epic.id, 'a', epic.startedBy, epic.agents),
+      await runs.openSubtask('EPIC-1-b', epic.id, 'b', epic.startedBy, epic.agents),
+    ];
+    const planner = new SubtaskPlannerAnswer(
+      documents,
+      {} as never,
+      {} as never,
+      {
+        chat: {},
+        clock: new FakeClock(),
+      } as never,
+    );
+    const lines = async () => openQuestions((await documents.latestBody('EPIC-1', 'subtask_questions')) ?? '', []);
+    return { db, documents, epic, a, b, planner, lines };
+  }
+
+  it('keeps both questions when two parts hand up together', async () => {
+    const h = await handUps();
+    try {
+      await Promise.all([
+        h.planner.handUp(h.epic, 'a', 'which store?', []),
+        h.planner.handUp(h.epic, 'b', 'which port?', []),
+      ]);
+
+      expect((await h.lines()).map((line) => line.startsWith('Subtask a') || line.startsWith('Subtask b'))).toEqual([
+        true,
+        true,
+      ]);
+    } finally {
+      await h.db.close();
+    }
+  });
+
+  it('stores the record on the part when it says what it sent up, and none without it', async () => {
+    const h = await handUps();
+    try {
+      await h.planner.handUp(h.epic, 'b', 'which port?', []);
+      expect(await h.documents.latestBody('EPIC-1-b', 'question_record')).toBeNull();
+
+      await h.planner.handUp(h.epic, 'a', 'which store?', [], {
+        sent: { part: h.a, questions: ['escalate-1'], holder: 'backlog' },
+      });
+
+      const [line] = (await h.lines()).filter((item) => item.startsWith('Subtask a'));
+      expect(JSON.parse((await h.documents.latestBody('EPIC-1-a', 'question_record')) ?? '')).toEqual([
+        { line, questions: ['escalate-1'], holder: 'backlog' },
+      ]);
+      const parts = JSON.parse((await h.documents.latestBody('EPIC-1', 'question_parts')) ?? '') as object[];
+      expect(JSON.stringify(parts)).not.toContain('escalate-1');
+    } finally {
+      await h.db.close();
+    }
   });
 });
