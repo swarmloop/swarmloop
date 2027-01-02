@@ -1,12 +1,11 @@
 import type { RunEntity } from '../../../history/entities';
 import { settled, type Subtask } from '../../../contract/steps/subtask';
-import type { StarterAnswerResult } from '../../../agent-result/definitions/starter/answer';
 import type { OutOfScope, StarterDecision } from '../../../agent-result/definitions/starter/fields';
 import { withDecision } from '../../shared/visits/handoff';
-import { openQuestions } from '../../shared/questions/answers';
+import { renderQuestions } from '../../research/record';
 import type { StoredQuestion } from '../../shared/questions/question-parts';
 import { implementStart } from '../../shared/prompts/look-start';
-import { isEscalated, type Escalated, type SubtaskOps } from '../../shared/subtasks/subtask-ops';
+import { isEscalated, type PlannerTurn, type SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import type { StepContext } from '../../step-core';
 import type { InputReader } from '../../contract/input-reader';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -166,11 +165,19 @@ export class StarterInbox {
       const child = await this.deps.subtasks.find(run, task.id);
       if (!child || (await this.deps.subtasks.needsOf(child)).length > 0) continue;
       if (!(await this.deps.subtasks.asking(child))) continue;
-      const answer = await this.asked(ctx, child, task, state);
-      if (answer === 'held') return idle;
+      const turn = await this.asked(ctx, child, task, state);
+      if (turn === 'held') return idle;
+      // The questions were closed while the planner worked: nothing changed, and the next waiting part is asked.
+      if (turn === 'closed') continue;
+      const answer = turn.given;
       if (answer === null || isEscalated(answer)) {
-        const { ask, ids } = await this.held(child, task, startedAt, answer?.escalate);
-        return { ...idle, asks: [ask], ids: new Map([[ask.question, ids]]) };
+        const ask = askedQuestion(
+          task.id,
+          renderQuestions(turn.open),
+          startedAt,
+          answer === null ? [] : [{ who: 'epic planner', text: answer.escalate }],
+        );
+        return { ...idle, asks: [ask], ids: new Map([[ask.question, turn.ids]]) };
       }
       const given: StarterState = { ...state, asker: task.id, docs: await this.deps.docs.ofRun(run.key) };
       const applied = applyStarterAnswer(given, answer, startedAt);
@@ -180,37 +187,6 @@ export class StarterInbox {
       return { ...state, contract, tasks: applied.tasks, requirements, keep, spent, asks: [], ids: idle.ids };
     }
     return idle;
-  }
-
-  /**
-   * The question the subtask holds for the person who started the run, with the planner's words when it escalated, and
-   * the ids of the subtask's own open questions it stands for.
-   */
-  private async held(
-    child: RunEntity,
-    task: Subtask,
-    at: string,
-    words?: string,
-  ): Promise<{ ask: StoredQuestion; ids: string[] }> {
-    const asked = child.currentStep === 'code-review' ? ARTIFACTS.reviewQuestions : ARTIFACTS.questions;
-    const questions = (await this.deps.reader.reread(child.key, asked)) ?? '';
-    const ask = askedQuestion(
-      task.id,
-      questions,
-      at,
-      words === undefined ? [] : [{ who: 'epic planner', text: words }],
-    );
-    return { ask, ids: openQuestions(questions, await this.resultsOf(child)) };
-  }
-
-  /** The stored research and plan results of a part that waits in one of those steps: they tell its question lines. */
-  private async resultsOf(child: RunEntity) {
-    if (child.currentStep !== 'research' && child.currentStep !== 'plan') return [];
-    const { reader } = this.deps;
-    return [
-      await reader.reread(child.key, ARTIFACTS.researchResult),
-      await reader.reread(child.key, ARTIFACTS.planResult),
-    ];
   }
 
   /** One line of the epic's chat for an answer whose actions were refused: the same line a refused stored change leaves. */
@@ -226,7 +202,7 @@ export class StarterInbox {
   }
 
   /**
-   * The planner's answer for a subtask, or its escalation, or null when it gave none. A subtask that holds a start the
+   * The planner's turn for a subtask: its answer or escalation, or none, with the questions still open, or `closed`. A subtask that holds a start the
    * door refused is not asked again: `held` says the epic sends that start first.
    */
   private async asked(
@@ -234,7 +210,7 @@ export class StarterInbox {
     child: RunEntity,
     task: Subtask,
     state: InboxState,
-  ): Promise<StarterAnswerResult | Escalated | 'held' | null> {
+  ): Promise<PlannerTurn | 'held'> {
     const { subtasks } = this.deps;
     if (await subtasks.held(child)) return 'held';
     const { contract, ...plan } = state;

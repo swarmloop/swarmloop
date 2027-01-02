@@ -3,14 +3,15 @@ import type { DocumentRepository } from '../../../history/documents/document.rep
 import type { RunEntity } from '../../../history/entities';
 import { latest } from '../../../history/documents/latest-document';
 import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import type { RunRepository } from '../../../history/runs/run.repository';
 import { research, type ResearchResult } from '../../../agent-result/definitions/plan/research';
 import { plan, type PlanResult } from '../../../agent-result/definitions/plan/plan';
 import { storedResult } from '../../../agent-result/stored-result';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { QuestionRecordEntry } from '../../contract/artifacts-questions';
 import { renderQuestions } from '../../research/record';
-import { asksForStarter } from '../starters/starter-asks';
-import { openQuestions, unanswered } from './answers';
+import { answered, openQuestions } from './answers';
+import { openAsks } from './part-asks';
 import { OPEN_ITEM_KINDS } from './open-items';
 import { readStoredQuestions, type StoredQuestion } from './question-parts';
 
@@ -41,6 +42,8 @@ interface CopyState {
 interface CopyDrop {
   lines: string[];
   parts: RunEntity[];
+  /** Leaves a line the epic's `answers` already answers: the pass drops it after it hands the answer down. */
+  unlessAnswered?: boolean;
 }
 
 interface CopyChange {
@@ -99,11 +102,17 @@ async function apply(
 ): Promise<CopyState> {
   const put = change.put ?? [];
   if (change.contract !== undefined) await documents.putDocument(epic, ARTIFACTS.contract.kind, change.contract);
-  const drop = change.drop ?? { lines: [], parts: [] };
+  const asked = change.drop ?? { lines: [], parts: [] };
   const bodies = await documents.latestBodiesOf(epic.key, [
     ARTIFACTS.subtaskQuestions.kind,
     ARTIFACTS.questionParts.kind,
+    ARTIFACTS.answers.kind,
   ]);
+  const given = answered(bodies.get(ARTIFACTS.answers.kind) ?? '');
+  const drop = {
+    ...asked,
+    lines: asked.unlessAnswered ? asked.lines.filter((line) => !(given.get(line) ?? '').trim()) : asked.lines,
+  };
   const before = {
     lines: openQuestions(bodies.get(ARTIFACTS.subtaskQuestions.kind) ?? '', []),
     parts: readStoredQuestions(bodies.get(ARTIFACTS.questionParts.kind) ?? ''),
@@ -179,42 +188,39 @@ export function markPassed(
   );
 }
 
-/** The ids of the part's asks that are still open: a question line nobody answered, or an escalation its chat still lists. */
+/** The ids of the part's asks that are still open, decided by `openAsks` from the documents the caller read. */
 async function openIds(
   chat: Pick<PlanChatStore, 'read'>,
   part: RunEntity,
   documents: Parameters<typeof latest>[0],
-  ids: string[],
 ): Promise<Set<string>> {
   const results = [storedResult<ResearchResult>(research, documents), storedResult<PlanResult>(plan, documents)];
-  const answers = latest(documents, ARTIFACTS.answers.kind) ?? '';
-  const open = new Set([
-    ...unanswered(latest(documents, ARTIFACTS.questions.kind) ?? '', results, answers),
-    ...unanswered(latest(documents, ARTIFACTS.reviewQuestions.kind) ?? '', [], answers),
-  ]);
-  if (ids.some((id) => id.startsWith('escalate-'))) {
-    for (const entry of asksForStarter(await chat.read(part.key))) open.add(entry.key);
-  }
-  return open;
+  const reads = {
+    documents: { latestBody: (_key: string, kind: string) => Promise.resolve(latest(documents, kind) ?? null) },
+    stored: () => Promise.resolve(results.flatMap((result) => (result ? [result] : []))),
+  };
+  return new Set((await openAsks(reads, part, await chat.read(part.key))).flatMap((ask) => ask.ids));
 }
 
 /**
  * Drops each copy of the part whose listed asks are all closed at the part, with its parts and its record entry. A copy
- * that lists no ask stays: its asks are the epic's planner's. Runs after an answer is given or closed at the part.
+ * that lists no ask stays: its asks are the epic's planner's. A copy the epic's `answers` already answers stays for the
+ * pass, which drops it after it handed the answer down. `known` is the part's open-item documents when the caller read them.
  */
 export function settleCopies(
   documents: DocumentRepository,
   chat: Pick<PlanChatStore, 'read'>,
   epic: RunEntity,
   part: RunEntity,
+  known?: Parameters<typeof latest>[0],
 ): Promise<void> {
   return queue.run(epic.key, async () => {
-    const stored = await documents.latestDocuments([part.id], OPEN_ITEM_KINDS);
+    const stored = known ?? (await documents.latestDocuments([part.id], OPEN_ITEM_KINDS));
     const body = latest(stored, RECORD.kind);
     const entries = readRecord(body ?? undefined);
     const ids = entries.flatMap((entry) => entry.questions);
     if (ids.length === 0) return;
-    const open = await openIds(chat, part, stored, ids);
+    const open = await openIds(chat, part, stored);
     const closed = entries.filter(
       (entry) => entry.questions.length > 0 && entry.questions.every((id) => !open.has(id)),
     );
@@ -222,8 +228,35 @@ export function settleCopies(
     await apply(
       documents,
       epic,
-      { drop: { lines: closed.map((entry) => entry.line), parts: [part] } },
+      { drop: { lines: closed.map((entry) => entry.line), parts: [part], unlessAnswered: true } },
       new Map([[part.key, body ?? '']]),
     );
   });
+}
+
+/**
+ * Settles the copies of a part's epic after a question of the part was answered or closed. A part with no record of
+ * what it sent up stops after the one read of its documents.
+ */
+export async function settlePart(
+  runs: Pick<RunRepository, 'findById'>,
+  documents: DocumentRepository,
+  chat: Pick<PlanChatStore, 'read'>,
+  part: RunEntity,
+): Promise<void> {
+  if (typeof part.parentRunId !== 'number') return;
+  const stored = await documents.latestDocuments([part.id], OPEN_ITEM_KINDS);
+  if (!readRecord(latest(stored, RECORD.kind) ?? undefined).some((entry) => entry.questions.length > 0)) return;
+  const epic = await runs.findById(part.parentRunId);
+  if (epic) await settleCopies(documents, chat, epic, part, stored);
+}
+
+/** The ids of the part's own asks the copy of `line` stands for, or undefined when the part recorded no entry for it. */
+export async function askedUp(
+  documents: DocumentRepository,
+  part: RunEntity,
+  line: string,
+): Promise<string[] | undefined> {
+  const body = await documents.latestBody(part.key, RECORD.kind);
+  return readRecord(body ?? undefined).find((entry) => entry.line === line)?.questions;
 }

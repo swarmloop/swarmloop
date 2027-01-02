@@ -8,7 +8,8 @@ import { storedState } from '../../../history/run-state';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { renderQuestions } from '../../research/record';
 import { renderAnswers, openQuestions } from './answers';
-import { changeCopies, markPassed, settleCopies } from './epic-copies';
+import { askedUp, changeCopies, markPassed, settleCopies, settlePart } from './epic-copies';
+import { escalationLine } from './escalation-line';
 import { readStoredQuestions, type StoredQuestion } from './question-parts';
 import { questionFor } from '../../implement/split/questions';
 
@@ -42,6 +43,17 @@ async function world() {
     JSON.parse((await documents.latestBody(run.key, 'question_record')) ?? 'null');
   return { db, runs, documents, chat, epic, part, lines, parts, record };
 }
+
+/** A part `b` that asked three review questions and sent a copy up that stands for the asks `ids`. */
+const sendUp = async (w: Awaited<ReturnType<typeof world>>, ids: string[]) => {
+  const b = { ...(await w.part('b')), currentStep: 'code-review' };
+  const ask = copy('b', 'review?');
+  await w.documents.putDocument(b, 'review_questions', renderQuestions(['a?', 'b?', 'c?']));
+  await changeCopies(w.documents, w.epic, {
+    put: [{ line: ask.question, parts: ask, sent: { part: b, questions: ids, holder: 'backlog' } }],
+  });
+  return { b, ask, line: ask.question };
+};
 
 describe('changeCopies', () => {
   it('keeps a line another writer added and the parts of a question that is no copy when it drops an answered line', async () => {
@@ -141,16 +153,6 @@ describe('changeCopies', () => {
 });
 
 describe('settleCopies', () => {
-  const sendUp = async (w: Awaited<ReturnType<typeof world>>, ids: string[]) => {
-    const b = await w.part('b');
-    const ask = copy('b', 'review?');
-    await w.documents.putDocument(b, 'review_questions', renderQuestions(['a?', 'b?', 'c?']));
-    await changeCopies(w.documents, w.epic, {
-      put: [{ line: ask.question, parts: ask, sent: { part: b, questions: ids, holder: 'backlog' } }],
-    });
-    return { b, ask };
-  };
-
   it('keeps a copy of three questions until the third closes, then drops the line, its parts and the entry', async () => {
     const w = await world();
     try {
@@ -180,6 +182,37 @@ describe('settleCopies', () => {
       expect(await w.lines()).toEqual([]);
       expect(await w.parts()).toEqual([]);
       expect(await w.record(b)).toEqual([]);
+    } finally {
+      await w.db.close();
+    }
+  });
+
+  it('keeps the copy and its record entry of a stopped part while two of its three questions are open', async () => {
+    const w = await world();
+    try {
+      const { b: waiting, ask } = await sendUp(w, ['a?', 'b?', 'c?']);
+      const b = { ...waiting, status: 'stopped' };
+      await w.documents.putDocument(b, 'answers', renderAnswers([['a?', 'yes']]));
+
+      await settleCopies(w.documents, w.chat, w.epic, b);
+
+      expect(await w.lines()).toEqual([ask.question]);
+      expect(await w.record(b)).toEqual([{ line: ask.question, questions: ['a?', 'b?', 'c?'], holder: 'backlog' }]);
+    } finally {
+      await w.db.close();
+    }
+  });
+
+  it('closes a copy of a chat escalation when the person answered its question on the part page', async () => {
+    const w = await world();
+    try {
+      const { b } = await sendUp(w, ['escalate-x']);
+      await w.chat.appendEntry(b.key, escalation('escalate-x'));
+      await w.documents.putDocument(b, 'answers', renderAnswers([[escalationLine(escalation('escalate-x')), 'yes']]));
+
+      await settleCopies(w.documents, w.chat, w.epic, b);
+
+      expect(await w.lines()).toEqual([]);
     } finally {
       await w.db.close();
     }
@@ -225,6 +258,54 @@ describe('settleCopies', () => {
 
       expect(await w.lines()).toEqual([]);
       expect(storedState((await w.runs.findRun('epic-1'))!)).toEqual(before);
+    } finally {
+      await w.db.close();
+    }
+  });
+});
+
+describe('settlePart', () => {
+  it("drops the copy of a part's last closed question through the part's epic, and leaves a line the epic answered to the pass", async () => {
+    const w = await world();
+    try {
+      const { b, line } = await sendUp(w, ['a?']);
+      await w.documents.putDocument(b, 'answers', renderAnswers([['a?', 'yes']]));
+      await w.documents.putDocument(w.epic, 'answers', renderAnswers([[line, 'The person answered: yes']]));
+
+      await settlePart(w.runs, w.documents, w.chat, b);
+      expect(await w.lines()).toEqual([line]);
+
+      await w.documents.putDocument(w.epic, 'answers', '');
+      await settlePart(w.runs, w.documents, w.chat, b);
+      expect(await w.lines()).toEqual([]);
+    } finally {
+      await w.db.close();
+    }
+  });
+
+  it('does not read the epic of a part that recorded nothing', async () => {
+    const w = await world();
+    try {
+      const b = await w.part('b');
+      const find = jest.spyOn(w.runs, 'findById');
+
+      await settlePart(w.runs, w.documents, w.chat, b);
+
+      expect(find).not.toHaveBeenCalled();
+    } finally {
+      await w.db.close();
+    }
+  });
+});
+
+describe('askedUp', () => {
+  it("gives the ids of the part's entry for a line, and nothing for a line it has no entry for", async () => {
+    const w = await world();
+    try {
+      const { b, line } = await sendUp(w, ['a?', 'c?']);
+
+      expect(await askedUp(w.documents, b, line)).toEqual(['a?', 'c?']);
+      expect(await askedUp(w.documents, b, 'another line')).toBeUndefined();
     } finally {
       await w.db.close();
     }

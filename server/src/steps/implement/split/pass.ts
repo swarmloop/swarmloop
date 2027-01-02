@@ -16,8 +16,8 @@ import {
 } from '../../../contract/steps/subtask';
 import type { EpicPlaces } from '../../shared/epics/epic-places';
 import { openQuestions } from '../../shared/questions/answers';
-import { askPerson, partsOfOpen, type PersonHeld } from '../../shared/questions/person-questions';
-import { askerOf, withoutPartQuestions, type StoredQuestion } from '../../shared/questions/question-parts';
+import { partsOfOpen } from '../../shared/questions/person-questions';
+import { askerOf, withoutPartQuestions } from '../../shared/questions/question-parts';
 import type { QuestionHolds } from '../../shared/questions/question-holds';
 import type { OwnEdits, SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { refusedRoute } from '../../shared/agent-start/start-refused';
@@ -38,8 +38,8 @@ import type { RepositoryDocs } from '../../shared/subtasks/repository-docs';
 import { SplitRoute } from './route';
 import type { InboxPass, StarterInbox } from '../asking/starter-inbox';
 import { gapOf, gapReturn, takeGap } from '../returns/review-gaps';
-import { writeCopies } from './copies';
 import { closeDropped } from './dropped';
+import { putToPerson, writeCopies } from './copies';
 
 export const NO_CI_NOTE = 'no CI on the feature branch';
 
@@ -94,7 +94,7 @@ export class SplitPass {
   private readonly routing: SplitRoute;
 
   constructor(private readonly deps: SplitPassDeps) {
-    this.questions = new SplitQuestions(deps.subtasks);
+    this.questions = new SplitQuestions(deps.subtasks, deps.documents);
     this.routing = new SplitRoute(deps);
   }
 
@@ -145,16 +145,15 @@ export class SplitPass {
     const carried = withoutSkipped(openQuestions(delivered.body, []), listed);
     const asks = [...gapped.asks, ...needed.asks].filter((ask) => withoutSkipped([ask.question], listed).length > 0);
     const storedParts = (await ctx.reread(ARTIFACTS.questionParts)) ?? [];
-    const placed = await this.person(
-      run,
-      asks,
-      {
+    const placed = await putToPerson(this.questions, run, asks, {
+      start: {
         lines: carried,
         parts: partsOfOpen(storedParts, carried),
         answered: (await ctx.reread(ARTIFACTS.answeredQuestions)) ?? [],
       },
-      { contract: looked.contract, at: startedAt },
-    );
+      pass: { contract: looked.contract, at: startedAt },
+      ids: answered.ids,
+    });
     // The sweep's rows are read after the person's asks, so a part the pass answered or re-waited is read as it now stands.
     const partRuns = await this.deps.runs.runsOfLines(lines);
     await closeDropped(this.deps, run, tasks, partRuns);
@@ -192,30 +191,6 @@ export class SplitPass {
       ? { route: refusedRoute(looked.refused), summary: `${startedAt} ${looked.refused.message}`, outputs }
       : await this.routing.route(ctx, tasks, ownOpen, outputs, { refusal, unfetched });
     return this.noted(result, unmoved, own.committed);
-  }
-
-  /**
-   * Puts each ask to the person through the one writer. An ask the person answered before is not put: its answer goes
-   * down to its task in this pass, as a decision in the contract.
-   */
-  private async person(
-    parent: RunEntity,
-    asks: StoredQuestion[],
-    start: PersonHeld,
-    pass: { contract: string; at: string },
-  ): Promise<PersonHeld & { contract: string }> {
-    let held = start;
-    let contract = pass.contract;
-    for (const ask of asks) {
-      const result = askPerson(held, ask);
-      if (result.kind === 'asked') {
-        held = { ...held, lines: result.lines, parts: result.parts };
-        continue;
-      }
-      const taskId = (ask.parts.asker ?? '').replace(/^subtask:/, '');
-      contract = await this.questions.handDown(parent, taskId, result.answer, pass.at, contract);
-    }
-    return { ...held, contract };
   }
 
   /**

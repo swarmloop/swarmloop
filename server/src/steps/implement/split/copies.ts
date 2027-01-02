@@ -1,12 +1,13 @@
 import type { RunEntity } from '../../../history/entities';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { openQuestions } from '../../shared/questions/answers';
-import type { PersonHeld } from '../../shared/questions/person-questions';
+import { askPerson, type PersonHeld } from '../../shared/questions/person-questions';
 import type { StoredQuestion } from '../../shared/questions/question-parts';
 import { changeCopies } from '../../shared/questions/epic-copies';
 import type { QuestionHolds } from '../../shared/questions/question-holds';
 import type { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { questionTask } from '../../shared/subtasks/subtask-question-line';
+import type { SplitQuestions } from './questions';
 
 interface CopiesDeps {
   subtasks: SubtaskOps;
@@ -58,4 +59,34 @@ export async function writeCopies(
       parts: partRuns.filter((part) => dropped.some((line) => questionTask(line) === part.taskId)),
     },
   });
+}
+
+/**
+ * Puts each ask to the person through the one writer. An ask the person answered before is not put: its answer goes
+ * down to its task in this pass, as a decision in the contract, and counts for the questions that ask stood for.
+ */
+export async function putToPerson(
+  questions: SplitQuestions,
+  parent: RunEntity,
+  asks: StoredQuestion[],
+  read: {
+    start: PersonHeld;
+    pass: { contract: string; at: string };
+    ids: ReadonlyMap<string, string[]>;
+  },
+): Promise<PersonHeld & { contract: string }> {
+  let held = read.start;
+  let contract = read.pass.contract;
+  for (const ask of asks) {
+    const result = askPerson(held, ask);
+    if (result.kind === 'asked') {
+      held = { ...held, lines: result.lines, parts: result.parts };
+      continue;
+    }
+    const taskId = (ask.parts.asker ?? '').replace(/^subtask:/, '');
+    contract = await questions.handDown(parent, taskId, result.answer, read.pass.at, contract, {
+      ids: read.ids.get(ask.question) ?? [],
+    });
+  }
+  return { ...held, contract };
 }
