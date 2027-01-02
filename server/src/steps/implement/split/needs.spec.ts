@@ -20,7 +20,10 @@ const task = (id: string, status: Subtask['status'], depends: string[] = []): Su
 });
 
 /** The part `a` waits with `needs`; what its parent does for them is recorded in order. */
-function world(needs: Need[], options: { askUp?: { answer: string | null }; waitsAfter?: Need[] } = {}) {
+function world(
+  needs: Need[],
+  options: { askUp?: { answer: string | null; earlier?: boolean }; waitsAfter?: Need[] } = {},
+) {
   let asked = false;
   const record: string[] = [];
   const subtasks = {
@@ -41,7 +44,12 @@ function world(needs: Need[], options: { askUp?: { answer: string | null }; wait
     askUp: async () => {
       record.push('asked up');
       asked = true;
-      return { asked: 'epic-planner', level: 1, answer: options.askUp?.answer ?? null, lines: [] };
+      return {
+        asked: 'epic-planner',
+        level: 1,
+        answer: options.askUp?.answer ?? null,
+        ...(options.askUp?.earlier ? {} : { lines: [] }),
+      };
     },
     askAbout: async () => {
       record.push('asked about');
@@ -83,8 +91,17 @@ describe('SplitNeeds run', () => {
     expect(record).toEqual(['wait: waiting for b (the writers)']);
   });
 
-  it('asks up for a need that names no task, and puts the question when no answer comes', async () => {
+  it('asks up for a need that names no task, and adds no ask when the chain put the question', async () => {
     const { needs, record } = world([need('zzz')]);
+
+    const pass = await needs.run(opened, [task('a', 'running'), task('b', 'running')], 'contract', []);
+
+    expect(record).toEqual(['asked up']);
+    expect(pass.asks).toEqual([]);
+  });
+
+  it('puts the question once when the starter was asked before and no answer comes', async () => {
+    const { needs, record } = world([need('zzz')], { askUp: { answer: null, earlier: true } });
 
     const pass = await needs.run(opened, [task('a', 'running'), task('b', 'running')], 'contract', []);
 

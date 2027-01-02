@@ -182,7 +182,7 @@ export class PlannerChain {
       return { asked: 'starter', level: starter, answer: await this.recorded(run, question, stored) };
     }
     if (!done.includes(starter)) {
-      const given = await this.toStarter(run, parent, question, lines, earlier);
+      const given = await this.toStarter(run, parent, question, lines, earlier, entries);
       await this.remember(run, levels, key, starter);
       const answer = given === null ? null : await this.recorded(run, question, given);
       return { asked: 'starter', level: starter, answer, lines };
@@ -313,6 +313,7 @@ export class PlannerChain {
     question: ChainQuestion,
     lines: PlannerLine[],
     earlier: string | null,
+    entries: PlanChatEntry[],
   ): Promise<string | null> {
     // Worked out once on a hand up: the record and the part's wait both need it.
     let ofBacklog: boolean | undefined;
@@ -321,13 +322,15 @@ export class PlannerChain {
         // The parent reads this question from its own questions, so the part's planner escalation for it is closed.
         await this.chat.markTaken(run.key, [escalationKey(question)]);
       }
-      if (parent.status === 'waiting') {
-        ofBacklog = (await this.holds?.ofBacklog(parent)) ?? false;
+      ofBacklog = (await this.holds?.ofBacklog(parent)) ?? false;
+      const sent = this.sentUp(run, entries, question, ofBacklog);
+      // An ask still pending in the part's chat is read by the epic's pass while the epic is not waiting.
+      if (parent.status === 'waiting' || sent.questions.length === 0) {
         const given = await this.ancestors.handUp(parent, run.taskId ?? run.key, question.text, lines, {
           ...(question.attachments ? { attachments: question.attachments } : {}),
           ...(question.approval ? { approval: question.approval } : {}),
           ...(question.ask ? { ask: question.ask } : {}),
-          sent: await this.sentUp(run, question, ofBacklog),
+          sent,
         });
         if (given !== null) return given;
       }
@@ -357,9 +360,9 @@ export class PlannerChain {
    * What the part records of the copy it hands up: its pending escalation for this question, when its own planner
    * escalated it, and who holds the copy. A picture, a need or a refused start of another step lists nothing.
    */
-  private async sentUp(run: RunEntity, question: ChainQuestion, ofBacklog: boolean): Promise<SentUp> {
+  private sentUp(run: RunEntity, entries: PlanChatEntry[], question: ChainQuestion, ofBacklog: boolean): SentUp {
     const key = escalationKey(question);
-    const pending = asksForStarter(await this.chat.read(run.key)).filter((entry) => entry.key === key);
+    const pending = asksForStarter({ entries }).filter((entry) => entry.key === key);
     return {
       part: run,
       questions: pending.map((entry) => entry.key),
