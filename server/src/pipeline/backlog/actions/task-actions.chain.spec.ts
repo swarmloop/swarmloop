@@ -19,30 +19,16 @@ describe('task actions chain', () => {
       expect(tasks[2]).toMatchObject({ madeBy: 'person', status: 'waiting', runKey: null, milestoneId: null });
     }));
 
-  it('refuses a batch whose shared-file chain would close a cycle through a requirement, and writes nothing', () =>
+  it('keeps a dependency on a later task of the same batch', () =>
     withActions(async (harness) => {
-      const backlog = (await harness.backlogs.findBacklog('shop')) as { id: number };
-      const milestone = await harness.backlogs.saveMilestone({
-        backlogId: backlog.id,
-        number: 1,
-        title: 'M1',
-        goal: '',
-        status: 'active',
-        createdAt: '2026-11-12T10:00:00Z',
-      });
-      await harness.backlogs.saveRequirement({
-        milestoneId: milestone.id as number,
-        ref: 'M1.R1',
-        text: 'one',
-        status: 'open',
-      });
-      await expect(
-        harness.actions.addTasks('ada', 'shop', [
-          task('a', { files: ['x.ts'], depends: ['M1.R1'] }),
-          task('b', { files: ['x.ts'], covers: ['M1.R1'] }),
-        ]),
-      ).rejects.toThrow('circle');
-      expect(await tasksOf(harness)).toEqual([]);
+      await harness.actions.addTasks('ada', 'shop', [
+        task('a', { files: ['a.ts'], depends: ['b'] }),
+        task('b', { files: ['b.ts'] }),
+      ]);
+      expect((await tasksOf(harness)).map((record) => [record.slug, record.depends])).toEqual([
+        ['a', ['b']],
+        ['b', []],
+      ]);
     }));
 
   it('chains an added task behind a running task that shares a file, and writes no decision', () =>

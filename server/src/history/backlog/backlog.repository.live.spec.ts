@@ -89,7 +89,6 @@ describe('BacklogRepository', () => {
           milestones: [],
           firstDecisionId: null,
           endedDecisionIds: [],
-          requirements: false,
           events: 0,
           descriptions: [],
         };
@@ -127,12 +126,6 @@ describe('BacklogRepository', () => {
             status: 'proposed',
             createdAt: NOW,
           });
-          await writers.saveRequirement({
-            milestoneId: milestone.id as number,
-            ref: 'M2.R1',
-            text: 'It works',
-            status: 'open',
-          });
           await writers.saveTask(task(id, 'first', { milestoneId: milestone.id as number, depends: [] }));
           await writers.saveTask(task(id, 'second', { milestoneId: milestone.id as number, depends: [] }));
           decided.push(await writers.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW }));
@@ -153,7 +146,6 @@ describe('BacklogRepository', () => {
             milestones: [2],
             firstDecisionId: decided[0].id,
             endedDecisionIds: [],
-            requirements: true,
             events: 1,
           },
         ]);

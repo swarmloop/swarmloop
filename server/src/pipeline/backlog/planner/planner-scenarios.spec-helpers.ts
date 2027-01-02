@@ -13,7 +13,6 @@ import type { CommandService, SubmitOptions } from '../../commands/command.servi
 import { BacklogActionSupport } from '../actions/action-support';
 import { actionsOver } from '../actions/actions.spec-helpers';
 import { backlogQueriesOn } from '../queries.spec-helpers';
-import { BacklogRequirementActions } from '../actions/requirement-actions';
 import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
 import { TaskAttachments } from '../actions/task-attachments';
@@ -77,14 +76,12 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
     },
   } as unknown as RemoteRepositories;
   const scope = new BacklogScopeActions(backlogs, queries, clock, config, support, remote);
-  const requirementActions = new BacklogRequirementActions(queries, support);
   const actions = actionsOver({
     queries,
     clock,
     support,
     scope,
     taskActions,
-    requirementActions,
     moves,
     attachments,
     backlogDeletes: deletesOver(app, config, support, commands, new PlaceKeeper(runs, config)),
@@ -152,7 +149,7 @@ export async function plannerHarness() {
     failNext(error: Error) {
       failing.next = error;
     },
-    /** A backlog of `owner` with the milestone M1 active and the requirements M1.R1 and M1.R2 open. */
+    /** A backlog of `owner` with the milestone M1 active. */
     async seed(repositories: string[] = ['web', 'server']) {
       const backlogId = await db.addBacklog('alpha', repositories);
       const milestone = await db.backlogs.saveMilestone({
@@ -163,9 +160,6 @@ export async function plannerHarness() {
         status: 'active',
         createdAt: db.clock.iso(),
       });
-      for (const ref of ['M1.R1', 'M1.R2']) {
-        await db.backlogs.saveRequirement({ milestoneId: milestone.id as number, ref, text: ref, status: 'open' });
-      }
       return { backlogId, milestoneId: milestone.id as number };
     },
     /** A task; one given a `runKey` is started: its run holds that key and has left the wait for the backlog. */
@@ -183,7 +177,6 @@ export async function plannerHarness() {
         title: slug,
         description: `Do ${slug}`,
         repositories: ['web'],
-        covers: [],
         depends: [],
         files: [`${slug}.ts`],
         proof: [],

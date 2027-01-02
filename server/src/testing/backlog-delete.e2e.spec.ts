@@ -191,13 +191,11 @@ describe('deleting a backlog takes its runs, planner and rows away, and frees it
       files: [`src/${slug}.ts`],
       proof: [`${slug}.spec.ts`],
       milestone: 1,
-      covers: ['M1.R1'],
     });
     await actions.addTasks(OWNER, BACKLOG, [planned('d'), planned('e'), planned('f')]);
     // The second backlog of the same repository, with one task started: its run has a folder the delete must not touch.
     await actions.createBacklog(OWNER, { name: OTHER, repositories: ['demo'], mergeMode: 'green' });
     await actions.proposeMilestone(OWNER, OTHER, { title: 'Ship the blog', goal: 'Readers can read.' });
-    await actions.addRequirements(OWNER, OTHER, 1, { texts: ['Posts can be read'] });
     await actions.addTasks(OWNER, OTHER, [
       {
         id: 'a',
@@ -207,7 +205,6 @@ describe('deleting a backlog takes its runs, planner and rows away, and frees it
         files: [FILES.a],
         proof: ['a.spec.ts'],
         milestone: 1,
-        covers: ['M1.R1'],
       },
     ]);
     await actions.runMilestone(OWNER, OTHER, 1);

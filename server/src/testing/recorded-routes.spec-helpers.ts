@@ -384,7 +384,6 @@ function looseTask(backlogId: number, slug: string, key: string, status: Backlog
     title: `Task ${slug}`,
     description: `Do the ${slug} task.`,
     repositories: ['demo'],
-    covers: [],
     depends: [],
     files: [],
     proof: ['npm test'],

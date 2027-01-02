@@ -162,12 +162,12 @@ describe('purgeBacklog', () => {
         status: 'active',
         createdAt: NOW,
       });
-      await backlogs.saveRequirement({
-        milestoneId: shopMilestone.id as number,
-        ref: 'M1.R1',
-        text: 'It sells',
-        status: 'open',
-      });
+      await db.app
+        .get(DataSource)
+        .query(
+          `INSERT INTO backlog_requirements (milestone_id, ref, text, status) VALUES ($1, 'M1.R1', 'It sells', 'open')`,
+          [shopMilestone.id],
+        );
       await seedPlanner(backlogs, db, blog.id as number, blogMilestone.id as number, 'turn-blog');
       await addFigures(db, blog.id as number, blogMilestone.id as number, 1);
       const allWithoutShop = await rowsOf(db, blog.id as number, 'all');

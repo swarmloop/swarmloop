@@ -71,8 +71,7 @@ function remade(record: BacklogTaskRecord, edges: SharedFileEdge[]): BacklogTask
  * no task of another unless the entry names none. A task still keeps its doc files in its files. The chain edges of every task that has not
  * started, and of a task that fixes main, are dropped and made again from this order, so an edge never outlives the order it was made in; what a person
  * or a planner wrote stays. A settled task holds nothing up: it gains no edge and gives none; nor does a started task
- * whose run failed or stopped, which moves onto main as after any merge when it goes on again. Requirement refs among
- * the depends are left out of the chaining, as the dependency check reads them on the chained result.
+ * whose run failed or stopped, which moves onto main as after any merge when it goes on again.
  */
 export function chainBacklog(
   records: BacklogTaskRecord[],

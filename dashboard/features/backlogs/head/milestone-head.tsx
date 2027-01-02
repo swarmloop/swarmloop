@@ -55,7 +55,7 @@ export function MilestoneHead({
           mergeMode={view.mergeMode}
           status={pick?.status}
           paused={scope.paused}
-          aside={<NewestReport view={view} />}
+          aside={<NewestReport view={view} selection={pick?.number ?? 'all'} />}
           actions={
             <MilestoneActions
               view={view}

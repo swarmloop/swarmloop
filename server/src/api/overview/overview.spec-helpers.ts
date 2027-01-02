@@ -79,7 +79,6 @@ export async function seedRun(data: DataSource, seed: Seed): Promise<RunEntity> 
       milestoneId: seed.task.milestoneId,
       taskId: seed.task.slug,
       position: seed.task.position,
-      dependsRefs: JSON.stringify(seed.task.depends ?? []),
     }),
   } as Partial<RunEntity>);
   if (seed.mergedAt && seed.keepLater) later.set(run.id, seed.mergedAt);

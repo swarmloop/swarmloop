@@ -23,14 +23,13 @@ import { milestoneCosts, type MilestoneCost } from './milestone-cost';
 import { TaskFigures } from './task-figures';
 import { BacklogSummaries } from './summaries';
 import { BacklogLiveParts, decisionViewOf, statusesOf, type LivePart, type MergeRequestMemory } from './live-parts';
-import { milestoneNumbers, milestoneViewOf, requirementViewsOf, rowSources, taskNameOf, taskViewOf } from './view-rows';
+import { milestoneNumbers, milestoneViewOf, rowSources, taskNameOf, taskViewOf } from './view-rows';
 
 type StoredBacklog = NonNullable<Awaited<ReturnType<BacklogRepository['findBacklog']>>>;
 
 /** What one backlog's reads gave, for the view that is assembled from them. */
 interface BacklogReads {
   milestones: Awaited<ReturnType<BacklogRepository['milestones']>>;
-  requirements: BacklogView['requirements'];
   tasks: Awaited<ReturnType<BacklogRepository['taskRuns']>>['tasks'];
   shown: BacklogShown | null;
   taskCount: number;
@@ -186,17 +185,15 @@ export class BacklogQueries {
   private async build(backlog: StoredBacklog, shown: BacklogShown | null, phases?: PhaseTimes): Promise<BacklogView> {
     const id = backlog.id as number;
     const milestones = await this.backlogs.milestones(id);
-    // Every task record is read once: the read of all milestones already holds them, else a read of its own gives the requirements' tasks and the count.
-    const [{ tasks, runs }, stored, lastDecisionId, others] = await timed(phases, 'tasks', () =>
+    // Every task record is read once: the read of all milestones already holds them, else a read of its own gives the count.
+    const [{ tasks, runs }, lastDecisionId, others] = await timed(phases, 'tasks', () =>
       Promise.all([
         this.shownReads(id, milestones, shown),
-        this.backlogs.requirements(id),
         this.backlogs.lastDecisionId(id),
         shown === 'all' ? null : this.backlogs.tasks(id),
       ]),
     );
     const every = others ?? tasks;
-    const requirements = requirementViewsOf(stored, every, milestoneNumbers(milestones));
     const costs = await milestoneCosts(
       this.keptFigures,
       milestones.map((milestone) => milestone.id as number),
@@ -205,7 +202,6 @@ export class BacklogQueries {
     const statuses = await statusesOf(this.backlogs, id, tasks);
     return this.assemble(backlog, {
       milestones,
-      requirements,
       tasks,
       shown,
       taskCount: every.length,
@@ -218,7 +214,7 @@ export class BacklogQueries {
   }
 
   private assemble(backlog: StoredBacklog, reads: BacklogReads): BacklogView {
-    const { milestones, requirements, tasks, shown, taskCount, statuses, lastDecisionId, costs, runs, figures } = reads;
+    const { milestones, tasks, shown, taskCount, statuses, lastDecisionId, costs, runs, figures } = reads;
     const sources = rowSources(backlog, milestones, runs, figures, statuses);
     return {
       name: backlog.name,
@@ -227,7 +223,6 @@ export class BacklogQueries {
       readOnly: backlog.readOnly,
       mergeMode: backlog.mergeMode,
       milestones: milestones.map((milestone) => milestoneViewOf(milestone, sources, { tasks, figures, costs })),
-      requirements,
       tasks: tasks.map((task) => taskViewOf(task, sources)),
       shown,
       taskCount,

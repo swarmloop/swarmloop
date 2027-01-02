@@ -15,7 +15,7 @@ function titlesOf(tasks: readonly BacklogTaskName[], slugs: string | undefined):
   return list.length > 0 ? list.map((slug) => titleOf(tasks, slug)).join(', ') : 'tasks';
 }
 
-/** The sentence of an action on the backlog, its milestones, requirements, scope and decisions; undefined for another action. */
+/** The sentence of an action on the backlog, its milestones, scope and decisions; undefined for another action. */
 function backlogSentence(facts: Facts): string | undefined {
   switch (facts.action) {
     case 'create backlog':
@@ -30,8 +30,6 @@ function backlogSentence(facts: Facts): string | undefined {
       return `started milestone ${facts.milestone}`;
     case 'run backlog':
       return `started the proposed milestones (${facts.milestones})`;
-    case 'add requirements':
-      return 'added requirements';
     case 'add repository':
       return `added the repository ${facts.repository}`;
     case 'set repository access':

@@ -80,7 +80,6 @@ import { PlannerOwnTurn } from './planner/own-turn';
 import { RunReopen } from './lifecycle/run-reopen';
 import { BacklogActions } from './backlog/actions/actions';
 import { BacklogActionSupport } from './backlog/actions/action-support';
-import { BacklogRequirementActions } from './backlog/actions/requirement-actions';
 import { BacklogScopeActions } from './backlog/actions/scope-actions';
 import { BacklogTaskActions } from './backlog/actions/task-actions';
 import { TaskAttachments } from './backlog/actions/task-attachments';
@@ -228,7 +227,6 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     PlanConversation,
     BacklogActionSupport,
     BacklogScopeActions,
-    BacklogRequirementActions,
     BacklogTaskActions,
     TaskAttachments,
     TaskMoves,

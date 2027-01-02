@@ -5,22 +5,21 @@ import type { BacklogTaskRecord } from '../../../history/backlog/backlog.reposit
 import type { MilestoneRecord } from '../../../history/backlog/writers';
 import { noFileWords } from '../../../steps/plan/tasks';
 import { namedRepository } from '../../../steps/shared/subtasks/file-overlap';
-import { findCycle, REQUIREMENT_REF } from './task-graph';
+import { findCycle } from './task-graph';
 
 const SLUG = /^[a-z][a-z0-9-]{0,38}$/;
 
 /** The fields of a task that these checks read. */
 export type CheckedTask = Pick<
   BacklogTaskRecord,
-  'slug' | 'repositories' | 'covers' | 'depends' | 'fixesMain' | 'tunesChecks' | 'files'
+  'slug' | 'repositories' | 'depends' | 'fixesMain' | 'tunesChecks' | 'files'
 >;
 
-/** What a task is checked against: the scope, the requirement refs, the read-only repositories and the other tasks of the backlog. */
+/** What a task is checked against: the scope, the read-only repositories and the other tasks of the backlog. */
 export interface TaskScope {
   repositories: string[];
-  refs: string[];
   readOnly: string[];
-  others: (Pick<BacklogTaskRecord, 'slug' | 'depends'> & Partial<Pick<BacklogTaskRecord, 'covers' | 'status'>>)[];
+  others: (Pick<BacklogTaskRecord, 'slug' | 'depends'> & Partial<Pick<BacklogTaskRecord, 'status'>>)[];
 }
 
 /** A task has started when it holds a run key. */
@@ -60,7 +59,6 @@ const OTHER_FIELDS = [
   'title',
   'description',
   'repositories',
-  'covers',
   'files',
   'proof',
   'attachments',
@@ -88,7 +86,7 @@ export function checkNotStartedForDelete(task: Pick<BacklogTaskRecord, 'slug' | 
 
 /**
  * Why a milestone cannot be deleted, as a sentence; null when it can. Only a proposed or a queued milestone goes, none of
- * its tasks has started, and no task outside it declares a dependency on one of its tasks or on one of its requirements
+ * its tasks has started, and no task outside it declares a dependency on one of its tasks
  * (the chain's edges are made again by the delete itself).
  */
 export function milestoneDeleteRefusal(
@@ -102,10 +100,9 @@ export function milestoneDeleteRefusal(
   const own = tasks.filter((task) => task.milestoneId === milestone.id);
   const started = own.find(isStarted);
   if (started) return `${label} cannot be deleted: ${started.slug} has started`;
-  const ownRefs = new RegExp(`^M${milestone.number}\\.R\\d+$`);
   for (const other of tasks.filter((task) => task.milestoneId !== milestone.id)) {
     const declared = other.depends.filter((slug) => !(other.chained ?? []).includes(slug));
-    const needed = declared.find((id) => ownRefs.test(id) || own.some((task) => task.slug === id));
+    const needed = declared.find((id) => own.some((task) => task.slug === id));
     if (needed) return `${label} cannot be deleted: ${other.slug} depends on ${needed}`;
   }
   return null;
@@ -170,7 +167,7 @@ function checkWritten(task: CheckedTask, readOnly: readonly string[]): void {
   }
 }
 
-/** Repositories in scope, covers and depends that exist, no cycle, fixes_main and tunes_checks among the task's repositories, and the writes of the task in a written repository. */
+/** Repositories in scope, depends that exist, no cycle, fixes_main and tunes_checks among the task's repositories, and the writes of the task in a written repository. */
 export function checkTasks(tasks: CheckedTask[], scope: TaskScope): void {
   const slugs = new Set([...scope.others.map((task) => task.slug), ...tasks.map((task) => task.slug)]);
   for (const task of tasks) {
@@ -179,14 +176,9 @@ export function checkTasks(tasks: CheckedTask[], scope: TaskScope): void {
         throw new BadRequestException(`${task.slug}: ${repository} is not in the scope of the backlog`);
       }
     }
-    for (const ref of checkList(task.covers, 'covers')) {
-      if (!REQUIREMENT_REF.test(ref) || !scope.refs.includes(ref)) {
-        throw new BadRequestException(`${task.slug}: ${ref} is not a requirement of the backlog`);
-      }
-    }
     for (const id of checkList(task.depends, 'depends')) {
-      if (!slugs.has(id) && !scope.refs.includes(id)) {
-        throw new BadRequestException(`${task.slug}: ${id} is neither a task nor a requirement of the backlog`);
+      if (!slugs.has(id)) {
+        throw new BadRequestException(`${task.slug}: ${id} is not a task of the backlog`);
       }
     }
     if (task.fixesMain !== null && !task.repositories.includes(task.fixesMain)) {

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewMilestonePick } from '@contract/api';
 import { deleteBacklogMilestone } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogView, itemsPart, milestone, requirement } from '../../../test/fixtures/backlog-fixtures';
+import { backlogView, itemsPart, milestone } from '../../../test/fixtures/backlog-fixtures';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
 import { LiveBridgeProvider } from '../../shell';
 import { MilestoneDelete } from './milestone-delete';
@@ -30,7 +30,6 @@ function deletion(
       ...(active ? [milestone({ number: 1, status: 'active' })] : []),
       milestone({ number: 2, status, title: 'Reports' }),
     ],
-    requirements: Array.from({ length: 4 }, (_, index) => requirement({ ref: `M2.R${index + 1}`, milestone: 2 })),
   });
   const onItems = vi.fn();
   const onSelect = vi.fn();
@@ -74,13 +73,11 @@ describe('MilestoneDelete', () => {
     }
   });
 
-  it('asks with the tasks and requirements that go with it, and says it cannot be undone', async () => {
+  it('asks with the tasks that go with it, and says it cannot be undone', async () => {
     deletion();
     await userEvent.click(screen.getByRole('button', { name: 'Delete M2' }));
     expect(screen.getByText('Delete M2 · Reports?')).toBeTruthy();
-    expect(
-      screen.getByText('Deleting M2 also deletes its 2 tasks and 4 requirements. This cannot be undone.'),
-    ).toBeTruthy();
+    expect(screen.getByText('Deleting M2 also deletes its 2 tasks. This cannot be undone.')).toBeTruthy();
   });
 
   it('deletes the milestone on confirm and picks the active milestone', async () => {

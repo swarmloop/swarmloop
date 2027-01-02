@@ -101,7 +101,6 @@ describe('the planner of an epic escalates the question of a part', () => {
       title: 'The epic',
       description: 'Ship the field',
       repositories: ['demo'],
-      covers: [],
       depends: [],
       files: [],
       proof: [],

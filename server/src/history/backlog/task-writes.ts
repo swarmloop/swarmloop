@@ -116,7 +116,7 @@ async function noteMilestones(
 }
 
 /**
- * The writes of `base`, each also noted in `log`: the one funnel every task, decision, milestone, requirement,
+ * The writes of `base`, each also noted in `log`: the one funnel every task, decision, milestone,
  * event and backlog write passes, and the one place the BacklogChange of a transaction is recorded.
  */
 export function touching(base: BacklogWriters, manager: EntityManager, log: TaskWriteLog): BacklogWriters {
@@ -134,12 +134,6 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
     async saveMilestone(record) {
       const saved = await base.saveMilestone(record);
       (await changeOf(manager, log, saved.backlogId)).milestones.push(saved.number);
-      return saved;
-    },
-    async saveRequirement(record) {
-      const saved = await base.saveRequirement(record);
-      const milestone = await manager.findOne(MilestoneEntity, { where: { id: saved.milestoneId } });
-      if (milestone) (await changeOf(manager, log, milestone.backlogId)).requirements = true;
       return saved;
     },
     async saveTask(record) {
@@ -187,7 +181,6 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
       if (gone === null) return gone;
       const change = await changeOf(manager, log, gone.backlogId);
       if (!change.milestones.includes(gone.number)) change.milestones.push(gone.number);
-      change.requirements = true;
       return gone;
     },
     async addDecision(record) {

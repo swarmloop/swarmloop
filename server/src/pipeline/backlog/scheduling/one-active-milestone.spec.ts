@@ -36,7 +36,7 @@ describe('OneActiveMilestone', () => {
       for (const number of [1, 2, 3, 4]) {
         const milestone = await h.seedMilestone(id, number, number <= 2 ? 'active' : 'queued');
         ids.push(milestone.id as number);
-        await h.seedRequirement(milestone.id as number, `M${number}.R1`, 'closed');
+        await h.seedTask(id, `done-${number}`, { milestoneId: milestone.id as number, status: 'merged' });
       }
       for (const [index, after] of [
         [2, 0],

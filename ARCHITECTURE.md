@@ -50,7 +50,7 @@ How the page is used:
 | **Command** | Every change asked of a run (start, resume, replay, rebase, answer, stop…) is a command. It is asked of a run, or of a scope when there is no run (a person's repositories), through the same executor. It has an idempotency key that names the event it is for. A planner sends the same commands a person does. |
 | **Wait** | A run that cannot go on now waits on one named thing (rule 10). |
 | **Place** | A slot of a limited resource: the room of the sandbox containers (Docker's memory less `RESERVE_MEMORY_GB`, and Docker's CPUs for the agents, kept by `WorkRoom`), an agent container (`AGENTS_PARALLEL`, an upper bound when set), a check place (the cores a check names among Docker's CPUs, at most `CHECKS_PARALLEL` commands at once), a run working on the whole server, whether a task, a part of an epic or a run started by hand (`RUNS_PARALLEL`). |
-| **Backlog** | A project's ordered work: repositories, milestones, requirements (`M1.R1`), tasks with `depends` and `covers`, decisions, items, events and a merge mode. It has its own planner and starts its tasks as runs. |
+| **Backlog** | A project's ordered work: repositories, milestones (a goal and its tasks), tasks with `depends`, decisions, items, events and a merge mode. It has its own planner and starts its tasks as runs. |
 | **Sandbox** | The container an agent or a check runs in. It holds only the run's own worktrees and reaches the network only through the egress proxy. |
 | **Connection** | A person's credential for a code host, an agent runtime or a tracker. It is stored encrypted, and a run uses its starter's connections. |
 

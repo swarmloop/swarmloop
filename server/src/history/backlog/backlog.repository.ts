@@ -34,7 +34,6 @@ import {
   type Facts,
   type MilestoneRecord,
   type NoteLive,
-  type RequirementRecord,
 } from './writers';
 import { passRuns, passTasks, taskRunOn, taskRunsOn, tasksOn, toTasks, type PassScope } from './rows/task-reads';
 import type { ListedRun } from '../runs/reads/listed-runs';
@@ -158,15 +157,6 @@ export class BacklogRepository implements BacklogWriters {
   /** The milestones of the backlogs in scope by backlog id, in one statement. */
   milestonesIn(scope: PassScope): Promise<Map<number, MilestoneRecord[]>> {
     return reads.milestonesIn(this.dataSource.manager, scope);
-  }
-
-  /** The requirements of the backlogs by backlog id, in one statement. */
-  requirementsOf(backlogIds: readonly number[]): Promise<Map<number, RequirementRecord[]>> {
-    return reads.requirementsOf(this.dataSource.manager, backlogIds);
-  }
-
-  requirements(backlogId: number): Promise<RequirementRecord[]> {
-    return reads.requirements(this.dataSource.manager, backlogId);
   }
 
   /** The key a new task's run is added under: `base`, or `base--2` and on when a run holds it. */
@@ -360,10 +350,6 @@ export class BacklogRepository implements BacklogWriters {
 
   saveMilestone(record: MilestoneRecord): Promise<MilestoneRecord> {
     return this.writers.saveMilestone(record);
-  }
-
-  saveRequirement(record: RequirementRecord): Promise<RequirementRecord> {
-    return this.writers.saveRequirement(record);
   }
 
   /** A task is several writes (its run, its flow, its dependencies): they are one transaction, one after another. */

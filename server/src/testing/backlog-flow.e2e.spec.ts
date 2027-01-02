@@ -45,7 +45,7 @@ describe('a backlog with one milestone carries every task to the default branch'
   const runs = () => world.flow.app.app.get(RunRepository);
   const backlogs = () => world.flow.app.app.get(BacklogRepository);
 
-  it('merges every task once, closes both requirements and says the milestone is ready, with only the owner acting', async () => {
+  it('merges every task once and says the milestone is ready, with only the owner acting', async () => {
     const id = await setUpBacklog(world);
 
     await driveBacklog(world, id);
@@ -74,15 +74,13 @@ describe('a backlog with one milestone carries every task to the default branch'
     const order = tasks.map((task) => onMain.indexOf(task.merged.demo));
     expect(order[0]).toBeGreaterThan(order[1]);
     expect(order[0]).toBeGreaterThan(order[2]);
-    // Both requirements are closed and the milestone is ready.
-    expect((await backlogs().requirements(id)).map((requirement) => requirement.status)).toEqual(['closed', 'closed']);
+    // Every task is merged, so the milestone is ready.
     const events = await backlogs().events(id, 100);
     expect(events.filter((event) => event.kind === 'milestone-ready')).toHaveLength(1);
     // No person acted but the owner: the setup and the run of the milestone, and the only command is the start of each run.
     expect(events.filter((event) => event.kind === 'run-needs-person')).toEqual([]);
     const actions = events.filter((event) => event.kind === 'action').map((event) => event.facts);
     expect(actions.map((facts) => facts.action).sort()).toEqual([
-      'add requirements',
       'add tasks',
       'create backlog',
       'propose milestone',
@@ -98,7 +96,6 @@ describe('a backlog with one milestone carries every task to the default branch'
     const { actions } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
     await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
-    await actions.addRequirements(OWNER, BACKLOG, 1, { texts: ['Orders can be placed'] });
     const mockup = await files.stage('mockup.png', Buffer.from('png'));
     await actions.addTasks(OWNER, BACKLOG, [
       {
@@ -109,7 +106,6 @@ describe('a backlog with one milestone carries every task to the default branch'
         files: [FILES.a],
         proof: ['a.spec.ts'],
         milestone: 1,
-        covers: ['M1.R1'],
         attachments: [mockup.id],
       },
     ]);

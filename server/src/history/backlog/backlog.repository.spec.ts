@@ -10,7 +10,7 @@ import type { repositoryDatabase } from '../repository.spec-helpers';
 import { NOW, seedBacklog, startRun, task, withBacklogs } from './backlog.repository.spec-helpers';
 
 describe('BacklogRepository', () => {
-  it('round-trips a backlog, milestone, requirement, task, decision and event', () =>
+  it('round-trips a backlog, milestone, task, decision and event', () =>
     withBacklogs(async (backlogs) => {
       const backlog = await seedBacklog(backlogs);
       const milestone = await backlogs.saveMilestone({
@@ -21,12 +21,6 @@ describe('BacklogRepository', () => {
         status: 'proposed',
         createdAt: NOW,
       });
-      const requirement = await backlogs.saveRequirement({
-        milestoneId: milestone.id as number,
-        ref: 'M1.R1',
-        text: 'It works',
-        status: 'open',
-      });
       const saved = await backlogs.saveTask(task(backlog.id as number, 'one', { milestoneId: milestone.id as number }));
       await backlogs.addDecision({ backlogId: backlog.id as number, text: 'Use SQLite', who: 'ada', createdAt: NOW });
       await backlogs.recordEvent(backlog.id as number, 'k1', 'main-red', { repository: 'web' });
@@ -35,9 +29,8 @@ describe('BacklogRepository', () => {
       expect(await backlogs.findBacklog('swarmloop')).toEqual(backlog);
       expect(await backlogs.findBacklog('none')).toBeNull();
       expect(await backlogs.milestones(backlog.id as number)).toEqual([milestone]);
-      expect(await backlogs.requirements(backlog.id as number)).toEqual([requirement]);
       expect(await backlogs.tasks(backlog.id as number)).toEqual([saved]);
-      expect(saved).toMatchObject({ covers: ['M1.R1'], merged: { web: 'abc123' }, manual: true, fixesMain: 'web' });
+      expect(saved).toMatchObject({ merged: { web: 'abc123' }, manual: true, fixesMain: 'web' });
       expect(await backlogs.decisions(backlog.id as number)).toMatchObject([{ text: 'Use SQLite', who: 'ada' }]);
       expect(await backlogs.events(backlog.id as number, 10)).toMatchObject([
         { eventKey: 'k1', kind: 'main-red', facts: { repository: 'web' }, turn: null },
@@ -133,12 +126,12 @@ describe('BacklogRepository', () => {
       const backlog = await seedBacklog(backlogs);
       const id = backlog.id as number;
       await backlogs.saveTask(task(id, 'base', { depends: [], position: 1 }));
-      const saved = await backlogs.saveTask(task(id, 'next', { depends: ['base', 'M1.R1'], position: 2 }));
+      const saved = await backlogs.saveTask(task(id, 'next', { depends: ['base'], position: 2 }));
 
       const rows = await db.app
         .get(DataSource)
         .query(
-          `SELECT key, title, prompt, task_id, position, state, state_reason, current_step, attachments_owner, started_by, backlog_id, depends_refs FROM runs WHERE key = 'next-1'`,
+          `SELECT key, title, prompt, task_id, position, state, state_reason, current_step, attachments_owner, started_by, backlog_id FROM runs WHERE key = 'next-1'`,
         );
       expect(rows).toEqual([
         {
@@ -153,10 +146,9 @@ describe('BacklogRepository', () => {
           attachments_owner: expect.stringMatching(/^backlog\.\d+\.task\./),
           started_by: 'ada',
           backlog_id: id,
-          depends_refs: '["M1.R1"]',
         },
       ]);
-      expect(saved).toMatchObject({ key: 'next-1', runKey: null, depends: ['base', 'M1.R1'], status: 'waiting' });
+      expect(saved).toMatchObject({ key: 'next-1', runKey: null, depends: ['base'], status: 'waiting' });
       expect(await db.app.get(DataSource).query('SELECT run_id, depends_on_run_id FROM run_dependencies')).toEqual([
         { run_id: 2, depends_on_run_id: 1 },
       ]);
@@ -198,8 +190,8 @@ describe('BacklogRepository', () => {
   it('reads the dependencies of a task as the slugs of the runs it waits for, and relinks them on a save', () =>
     withBacklogs(async (backlogs) => {
       const id = (await seedBacklog(backlogs)).id as number;
-      const later = await backlogs.saveTask(task(id, 'later', { depends: ['early'], position: 1 }));
-      await backlogs.saveTask(task(id, 'early', { depends: [], position: 2 }));
+      await backlogs.saveTask(task(id, 'early', { depends: [], position: 1 }));
+      const later = await backlogs.saveTask(task(id, 'later', { depends: ['early'], position: 2 }));
       expect((await backlogs.tasks(id)).find((entry) => entry.slug === 'later')?.depends).toEqual(['early']);
 
       await backlogs.saveTask({ ...later });
@@ -478,7 +470,7 @@ describe('BacklogRepository', () => {
       expect(await query('SELECT COUNT(*) AS n FROM flows')).toEqual([{ n: 1 }]);
     }));
 
-  it('deleting a milestone removes it and its requirements and names its number in the transaction change', () =>
+  it('deleting a milestone removes it and its old requirement rows and names its number in the transaction change', () =>
     withBacklogs(async (backlogs, db) => {
       const id = (await seedBacklog(backlogs)).id as number;
       const milestone = await backlogs.saveMilestone({
@@ -489,18 +481,12 @@ describe('BacklogRepository', () => {
         status: 'proposed',
         createdAt: NOW,
       });
-      await backlogs.saveRequirement({
-        milestoneId: milestone.id as number,
-        ref: 'M2.R1',
-        text: 'One',
-        status: 'open',
-      });
-      await backlogs.saveRequirement({
-        milestoneId: milestone.id as number,
-        ref: 'M2.R2',
-        text: 'Two',
-        status: 'open',
-      });
+      await db.app
+        .get(DataSource)
+        .query(
+          `INSERT INTO backlog_requirements (milestone_id, ref, text, status) VALUES ($1, 'M2.R1', 'One', 'open'), ($1, 'M2.R2', 'Two', 'open')`,
+          [milestone.id],
+        );
 
       const { changes } = await backlogs.transactionChanges((writers) =>
         writers.deleteMilestone(milestone.id as number),
@@ -508,7 +494,7 @@ describe('BacklogRepository', () => {
 
       expect(await backlogs.milestones(id)).toEqual([]);
       expect(await db.app.get(DataSource).query('SELECT COUNT(*) AS n FROM backlog_requirements')).toEqual([{ n: 0 }]);
-      expect(changes).toMatchObject([{ backlog: 'swarmloop', milestones: [2], requirements: true }]);
+      expect(changes).toMatchObject([{ backlog: 'swarmloop', milestones: [2] }]);
     }));
 
   it('gives a milestone number one above the highest the backlog ever gave, and never a deleted one again', () =>
@@ -698,26 +684,21 @@ describe('BacklogRepository', () => {
     }));
 
   describe('the reads of a pass', () => {
-    /** Two backlogs with milestones, requirements, tasks that depend on each other, a chained edge and an epic with nested parts. */
+    /** Two backlogs with milestones, tasks that depend on each other, a chained edge and an epic with nested parts. */
     async function twoBacklogs(backlogs: BacklogRepository, db: Awaited<ReturnType<typeof repositoryDatabase>>) {
       const shop = (await seedBacklog(backlogs, 'shop')).id as number;
       const blog = (await seedBacklog(backlogs, 'blog')).id as number;
       const milestone = (backlogId: number, number: number) =>
         backlogs.saveMilestone({ backlogId, number, title: `T${number}`, goal: '', status: 'active', createdAt: NOW });
-      const [shopOne, shopTwo, blogOne] = [
-        await milestone(shop, 1),
-        await milestone(shop, 2),
-        await milestone(blog, 1),
-      ];
-      await backlogs.saveRequirement({ milestoneId: shopTwo.id as number, ref: 'M2.R1', text: 'b', status: 'open' });
-      await backlogs.saveRequirement({ milestoneId: blogOne.id as number, ref: 'M1.R1', text: 'c', status: 'open' });
-      await backlogs.saveRequirement({ milestoneId: shopOne.id as number, ref: 'M1.R1', text: 'a', status: 'open' });
-      const own = { depends: [] as string[], covers: [] as string[], merged: {}, status: 'waiting' as const };
+      await milestone(shop, 1);
+      await milestone(shop, 2);
+      await milestone(blog, 1);
+      const own = { depends: [] as string[], merged: {}, status: 'waiting' as const };
       await backlogs.saveTask(task(shop, 'shop-a', { ...own, position: 1 }));
       await backlogs.saveTask(task(shop, 'shop-b', { ...own, depends: ['shop-a'], chained: ['shop-a'], position: 2 }));
       await backlogs.saveTask(task(shop, 'shop-c', { ...own, depends: ['shop-a', 'shop-b'], position: 3 }));
       await backlogs.saveTask(task(blog, 'blog-a', { ...own, position: 1 }));
-      await backlogs.saveTask(task(blog, 'blog-b', { ...own, depends: ['blog-a', 'shop-a'], position: 2 }));
+      await backlogs.saveTask(task(blog, 'blog-b', { ...own, depends: ['blog-a'], position: 2 }));
       await startRun(db, 'shop-a-1');
       await startRun(db, 'blog-a-1');
       const manager = db.app.get(DataSource).manager;
@@ -749,7 +730,7 @@ describe('BacklogRepository', () => {
           chained: ['shop-a'],
         });
         expect(all.result.tasks.find((found) => found.slug === 'blog-b')).toMatchObject({
-          depends: ['blog-a', 'shop-a'],
+          depends: ['blog-a'],
         });
         expect(some.result.tasks).toEqual(await backlogs.tasks(blog));
         expect(await backlogs.passTasks([], open)).toEqual({ tasks: [], rows: [] });
@@ -785,7 +766,7 @@ describe('BacklogRepository', () => {
         expect(await backlogs.passRuns([], 'all')).toEqual([]);
       }));
 
-    it('reads the backlogs, milestones, requirements and stored event keys of several backlogs at once', () =>
+    it('reads the backlogs, milestones and stored event keys of several backlogs at once', () =>
       withBacklogs(async (backlogs, db) => {
         const { shop, blog } = await twoBacklogs(backlogs, db);
         await backlogs.recordEvent(shop, 'k1', 'main-red', {});
@@ -794,7 +775,6 @@ describe('BacklogRepository', () => {
 
         const found = await meter.measure(() => backlogs.backlogsOf([blog, shop]));
         const milestones = await meter.measure(() => backlogs.milestonesIn('all'));
-        const requirements = await meter.measure(() => backlogs.requirementsOf([shop, blog]));
         const known = await meter.measure(() =>
           backlogs.knownEventKeys([
             { backlogId: shop, key: 'k1' },
@@ -804,15 +784,11 @@ describe('BacklogRepository', () => {
           ]),
         );
 
-        expect([found.statements, milestones.statements, requirements.statements, known.statements]).toEqual([
-          1, 1, 1, 1,
-        ]);
+        expect([found.statements, milestones.statements, known.statements]).toEqual([1, 1, 1]);
         expect(found.result.map((backlog) => backlog.id)).toEqual([shop, blog]);
         expect(milestones.result.get(shop)).toEqual(await backlogs.milestones(shop));
         expect(milestones.result.get(blog)).toEqual(await backlogs.milestones(blog));
         expect((await backlogs.milestonesIn([blog])).get(shop)).toBeUndefined();
-        expect(requirements.result.get(shop)).toEqual(await backlogs.requirements(shop));
-        expect(requirements.result.get(blog)).toEqual(await backlogs.requirements(blog));
         expect(known.result).toEqual(
           new Map([
             [shop, new Set(['k1'])],

@@ -63,7 +63,6 @@ function taskInput(
     title: `Task ${slug}`,
     description: `Change ${slug}.`,
     repositories: ['demo'],
-    covers: [],
     depends: [],
     files: [`src/${slug}.ts`],
     proof: ['npm test'],

@@ -13,4 +13,10 @@ describe('actionSentence', () => {
       actionSentence([], { action: 'set repository access', repository: 'web', access: 'read only', who: 'ada' }),
     ).toBe('ada set web to read only.');
   });
+
+  it('an old add requirements line reads as a change of the backlog', () => {
+    expect(actionSentence([], { action: 'add requirements', milestone: 'M3', who: 'ada' })).toBe(
+      'ada changed the backlog.',
+    );
+  });
 });

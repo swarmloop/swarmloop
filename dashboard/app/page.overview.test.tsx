@@ -72,7 +72,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('Overview page', () => {
-  it('draws the card with neither Delete backlog nor the newest report link, though the owner is signed in and a task closed a requirement', async () => {
+  it('draws the card with neither Delete backlog nor the newest report link, though the owner is signed in', async () => {
     open('?in=inshop-crm-legacy-rewrite&milestone=1');
     await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' });
     await screen.findByRole('button', { name: 'Pause' });

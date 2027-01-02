@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { HostUnavailable } from '../../../core/errors/swarmloop-error';
 import { actionsHarness, backlogHarness } from '../main/backlog.spec-helpers';
+import { task } from './task-actions.spec-helpers';
 
 async function withActions(body: (harness: Awaited<ReturnType<typeof actionsHarness>>) => Promise<void>) {
   const harness = await actionsHarness();
@@ -27,16 +28,13 @@ async function withMilestones(harness: Awaited<ReturnType<typeof actionsHarness>
   }
 }
 
-/** Gives milestone `number` one closed requirement, so its work is done and it can be accepted. */
+/** Gives milestone `number` one merged task, so its work is done and it can be accepted. */
 async function finishWork(harness: Awaited<ReturnType<typeof actionsHarness>>, number: number) {
+  const slug = `done${number}`;
+  await harness.actions.addTasks('ada', 'shop', [task(slug, { milestone: number })]);
   const backlog = (await harness.backlogs.findBacklog('shop')) as { id: number };
-  const milestone = (await harness.backlogs.milestones(backlog.id)).find((found) => found.number === number);
-  await harness.backlogs.saveRequirement({
-    milestoneId: milestone?.id as number,
-    ref: `M${number}.R9`,
-    text: 'Done',
-    status: 'closed',
-  });
+  const record = (await harness.backlogs.tasks(backlog.id)).find((found) => found.slug === slug)!;
+  await harness.backlogs.saveTask({ ...record, status: 'merged' });
 }
 
 type Harness = Awaited<ReturnType<typeof actionsHarness>>;
@@ -198,11 +196,7 @@ describe('BacklogActions', () => {
       await withMilestones(harness, 1);
       await harness.actions.runMilestone('ada', 'shop', 1);
       await expect(harness.actions.acceptMilestone('ada', 'shop', 1)).rejects.toThrow(
-        'M1 is not done: it has no tasks and no requirements',
-      );
-      await harness.actions.addRequirements('ada', 'shop', 1, { texts: ['First', 'Second'] });
-      await expect(harness.actions.acceptMilestone('ada', 'shop', 1)).rejects.toThrow(
-        'M1 is not done: 2 requirements are open',
+        'M1 is not done: it has no tasks',
       );
       expect(await statuses(harness)).toEqual(['active']);
     }));
@@ -284,26 +278,14 @@ describe('BacklogActions', () => {
       await expect(harness.actions.addRepository('ada', 'shop', { repository: 'elsewhere' })).rejects.toThrow(
         'not a checkout project',
       );
-      await expect(harness.actions.addRequirements('ada', 'shop', 1, { texts: ['  '] })).rejects.toThrow('"texts[0]"');
-      await expect(harness.actions.addRequirements('ada', 'shop', 9, { texts: ['x'] })).rejects.toThrow(
-        NotFoundException,
-      );
       const view = await harness.queries.view('shop');
       expect(view.milestones.map((milestone) => milestone.status)).toEqual(['proposed']);
-      expect(view.requirements).toEqual([]);
       expect(view.repositories).toEqual(['web']);
     }));
 
-  it('adds requirements as open with the next refs and adds a repository to the scope', () =>
+  it('adds a repository to the scope', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 1);
-      await harness.actions.addRequirements('bob', 'shop', 1, { texts: ['First', 'Second'] });
-      const part = await harness.actions.addRequirements('ada', 'shop', 1, { texts: ['Third'] });
-      expect(part.requirements?.map((requirement) => [requirement.ref, requirement.status])).toEqual([
-        ['M1.R1', 'open'],
-        ['M1.R2', 'open'],
-        ['M1.R3', 'open'],
-      ]);
       expect((await harness.actions.addRepository('ada', 'shop', { repository: 'server' })).own?.repositories).toEqual([
         'web',
         'server',
@@ -561,27 +543,23 @@ describe('BacklogActions', () => {
   it('records every action with who did it and when', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 1);
-      await harness.actions.addRequirements('bob', 'shop', 1, { texts: ['x'] });
       await harness.actions.pause('bob', 'shop');
       await harness.actions.unpause('ada', 'shop');
       await harness.actions.recordDecision('ada', 'shop', { text: 'd' });
       await harness.actions.addRepository('ada', 'shop', { repository: 'server' });
       await harness.actions.runMilestone('ada', 'shop', 1);
-      const backlog = (await harness.backlogs.findBacklog('shop')) as { id: number };
-      for (const requirement of await harness.backlogs.requirements(backlog.id)) {
-        await harness.backlogs.saveRequirement({ ...requirement, status: 'closed' });
-      }
+      await finishWork(harness, 1);
       await harness.actions.acceptMilestone('ada', 'shop', 1);
       const events = await harness.actionEvents('shop');
       expect(events.map((event) => [event.facts.action, event.facts.who])).toEqual([
         ['create backlog', 'ada'],
         ['propose milestone', 'ada'],
-        ['add requirements', 'bob'],
         ['pause', 'bob'],
         ['unpause', 'ada'],
         ['record decision', 'ada'],
         ['add repository', 'ada'],
         ['run milestone', 'ada'],
+        ['add tasks', 'ada'],
         ['accept milestone', 'ada'],
       ]);
       for (const event of events) expect(event.facts.at).toBe(event.createdAt);
@@ -604,47 +582,17 @@ describe('BacklogActions', () => {
       ]);
     }));
 
-  it('closes an open requirement with its evidence, and refuses a closed or unknown one and another login', () =>
-    withActions(async (harness) => {
-      await withMilestones(harness, 1);
-      await harness.actions.addRequirements('ada', 'shop', 1, { texts: ['First', 'Second'] });
-      const part = await harness.actions.closeRequirement('ada', 'shop', 'M1.R1', { evidence: 'merged in a1b2' });
-      expect(part.requirements?.map((requirement) => requirement.status)).toEqual(['closed', 'open']);
-      const events = await harness.actionEvents('shop');
-      expect(events[events.length - 1].facts).toMatchObject({
-        action: 'close requirement',
-        requirement: 'M1.R1',
-        evidence: 'merged in a1b2',
-      });
-      await expect(harness.actions.closeRequirement('ada', 'shop', 'M1.R1', { evidence: 'again' })).rejects.toThrow(
-        ConflictException,
-      );
-      await expect(harness.actions.closeRequirement('ada', 'shop', 'M1.R9', { evidence: 'x' })).rejects.toThrow(
-        NotFoundException,
-      );
-      await expect(harness.actions.closeRequirement('ada', 'shop', 'M1.R2', { evidence: ' ' })).rejects.toThrow(
-        'empty',
-      );
-      await expect(harness.actions.closeRequirement('bob', 'shop', 'M1.R2', { evidence: 'x' })).rejects.toThrow(
-        ForbiddenException,
-      );
-    }));
-
   it('runs the planner context in one transaction: later actions see earlier writes and the record says who', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 1);
       await harness.backlogs.transaction(async (writers) => {
         const context = { turn: 'turn-1', writers, afterCommit: [] };
-        await harness.actions.addRequirements('ada', 'shop', 1, { texts: ['First'] }, context);
-        await harness.actions.closeRequirement('ada', 'shop', 'M1.R1', { evidence: 'seen' }, context);
+        await harness.actions.pause('ada', 'shop', context);
         expect(await harness.actions.recordDecision('ada', 'shop', { text: 'd' }, context)).toBeUndefined();
       });
-      const view = await harness.queries.view('shop');
-      expect(view.requirements.map((requirement) => requirement.status)).toEqual(['closed']);
       const events = (await harness.actionEvents('shop')).slice(2);
       expect(events.map((event) => [event.facts.action, event.facts.via, event.facts.turn])).toEqual([
-        ['add requirements', 'the planner', 'turn-1'],
-        ['close requirement', 'the planner', 'turn-1'],
+        ['pause', 'the planner', 'turn-1'],
         ['record decision', 'the planner', 'turn-1'],
       ]);
       expect((await harness.actionEvents('shop'))[1].facts).not.toHaveProperty('via');
@@ -656,11 +604,11 @@ describe('BacklogActions', () => {
       await expect(
         harness.backlogs.transaction(async (writers) => {
           const context = { turn: 'turn-1', writers, afterCommit: [] };
-          await harness.actions.addRequirements('ada', 'shop', 1, { texts: ['First'] }, context);
-          await harness.actions.closeRequirement('ada', 'shop', 'M1.R5', { evidence: 'x' }, context);
+          await harness.actions.pause('ada', 'shop', context);
+          await harness.actions.deleteTask('ada', 'shop', 'missing', context);
         }),
       ).rejects.toThrow(NotFoundException);
-      expect((await harness.queries.view('shop')).requirements).toEqual([]);
+      expect((await harness.backlogs.findBacklog('shop'))?.paused).toBe(false);
     }));
 
   it('puts a task that fixes main first in the plan for the planner, and last for a person', () =>

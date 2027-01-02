@@ -9,8 +9,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **An epic's planner** also answers its child runs, looks at each merge, and turns gaps into tasks.
   It also holds the stops of its child runs (its parts included).
 - **The backlog planner** works in turns, woken by events: a person's message, a run's stop, a merge, a milestone whose work is done (`milestone-ready`), `main` going red or green.
-  It acts only through the actions and commands a person has: tasks, milestones, requirements, decisions, starting runs, messages to a run's planner.
-  It deletes a proposed or a queued milestone (`deleteMilestone`, with its requirements and its tasks that have not started) only when the person asked for it in the chat, and never sends the person to a button the page does not have.
+  It acts only through the actions and commands a person has: tasks, milestones, decisions, starting runs, messages to a run's planner.
+  It deletes a proposed or a queued milestone (`deleteMilestone`, with its tasks that have not started) only when the person asked for it in the chat, and never sends the person to a button the page does not have.
   A turn that fails does not hold the backlog: its failure stays in the chat, the next message or event starts a new turn that takes over its items, and only Resume runs its own input again.
   One planner of a level runs at a time.
   A person's message, a step's question and an answered escalation wait for a running turn of their run, and are declined only when the planner was asked and gave nothing.

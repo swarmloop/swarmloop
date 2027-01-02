@@ -200,7 +200,7 @@ describe('the backlog-plan skill', () => {
 
   it("says that a run whose red is its repository's red main waits for its fix task and goes on once it merges", () => {
     expect(skill).toContain(
-      "When a run's red is its repository's red main, add or keep that fix task, then answer the run: the run waits for that fix task and goes on by itself once it merges, without waiting for main's CI.",
+      "When a run's red is its repository's red main, add or keep that fix task, and in the same turn as the answer add it to the started task's `depends` with a `changeTask` that gives `depends` alone (for a part of an epic, to the epic's task): the run waits for that fix task and goes on by itself once it merges, without waiting for main's CI.",
     );
   });
 
@@ -239,17 +239,17 @@ describe('the backlog-plan skill', () => {
     expect(start).not.toContain('/work/brief/decisions.md');
   });
 
-  it('reads the marks of every merge, whether or not the task covers a requirement, and adds one task for a real miss as case d', () => {
+  it('reads the marks of every merge, and adds one task for a real miss as case d', () => {
     const section = skill.slice(skill.indexOf('## After a merge'), skill.indexOf('## Before anything starts'));
     expect(section).toContain(
-      'Whether or not the task covers a milestone requirement, read its marks against its brief, as `The look after a merge` says',
+      "Read its marks against its brief and the milestone's goal, as `The look after a merge` says",
     );
     expect(section).toContain("the report and the review's per-id statuses");
     expect(section).toContain(
       'A real miss is case d of `When a task is added`: it gets one task, in the same milestone, for what it missed, with a one-line reason in the chat',
     );
     expect(section).not.toContain('A real miss gets a fix task');
-    expect(section).toContain('Close it with its evidence from the per-id statuses, or add a task for it as case d');
+    expect(section).not.toContain('Check each requirement the task covers');
     expect(section).toContain('which is only what cases d and e of `When a task is added` name');
     expect(section).toContain('every task of the backlog that has not started');
   });
@@ -338,9 +338,9 @@ describe('the backlog-plan skill', () => {
       '- c. a run that cannot go on (it failed, or it is held) for a cause that no task fixes: that task, and the run depends on it;',
     );
     expect(section).toContain(
-      '- d. a merged task that missed what its brief or a requirement of the milestone asked (an unmet requirement, a `not built:` line, a mark that shows the brief not done): one task for what it missed;',
+      "- d. a merged task that missed what its brief or the milestone's goal asked (an unmet part of the goal, a `not built:` line, a mark that shows the brief not done): one task for what it missed;",
     );
-    expect(section).toContain('- e. a requirement of the milestone that no task covers;');
+    expect(section).toContain("- e. a part of the milestone's goal that no task covers;");
     expect(section).toContain(
       'Nothing else becomes a task or a backlog item: not a flaky check whose run went on (the one tuning task of the report takes it, as case f says), not a slow test, not anything you notice in code the work did not touch.',
     );
@@ -459,9 +459,9 @@ describe('the backlog-plan skill', () => {
     });
   });
 
-  it('accepts a milestone whose tasks are all merged or skipped and whose requirements are closed, with none included', () => {
+  it('accepts a milestone that has a task and whose tasks are all merged or skipped', () => {
     expect(skill).toContain(
-      "When the active milestone's work is done (every task merged or skipped and every requirement closed, a milestone with no requirements included)",
+      "When the active milestone's work is done (it has a task, and every task is merged or skipped)",
     );
     expect(skill).toContain('Accept it in that turn with `acceptMilestone`');
   });

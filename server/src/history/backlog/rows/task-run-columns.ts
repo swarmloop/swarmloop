@@ -16,8 +16,6 @@ export const TASK_RUN_COLUMNS: FindOptionsSelect<RunEntity> = {
   title: true,
   prompt: true,
   projects: true,
-  covers: true,
-  dependsRefs: true,
   files: true,
   proof: true,
   manual: true,

@@ -51,7 +51,6 @@ describe('a backlog whose run waits for a person', () => {
     const { actions } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
     await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
-    await actions.addRequirements(OWNER, BACKLOG, 1, { texts: ['Orders can be placed'] });
     await actions.addTasks(OWNER, BACKLOG, [
       {
         id: 'a',
@@ -61,7 +60,6 @@ describe('a backlog whose run waits for a person', () => {
         files: ['src/a.ts'],
         proof: ['a.spec.ts'],
         milestone: 1,
-        covers: ['M1.R1'],
         depends: [],
       },
     ]);

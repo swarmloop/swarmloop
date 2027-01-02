@@ -209,7 +209,6 @@ describe('LiveHub', () => {
       milestones: [1],
       firstDecisionId: 1,
       endedDecisionIds: [],
-      requirements: false,
       events: 2,
     };
     hub.backlogChanged(change);

@@ -17,7 +17,6 @@ import {
 const SCOPE: TaskScope = {
   repositories: ['web', 'server'],
   readOnly: [],
-  refs: ['M1.R1'],
   others: [{ slug: 'base', depends: [] }],
 };
 
@@ -27,7 +26,6 @@ function task(overrides: Partial<CheckedTask> = {}): CheckedTask {
   return {
     slug: 'one',
     repositories: ['web'],
-    covers: [],
     depends: [],
     fixesMain: null,
     tunesChecks: null,
@@ -67,15 +65,10 @@ describe('task rules', () => {
     expect(() => checkTasks([task({ repositories: ['docs'] })], SCOPE)).toThrow('docs is not in the scope');
   });
 
-  it('wants covers to name existing requirements', () => {
-    expect(() => checkTasks([task({ covers: ['M1.R1'] })], SCOPE)).not.toThrow();
-    expect(() => checkTasks([task({ covers: ['M1.R2'] })], SCOPE)).toThrow(BadRequestException);
-  });
-
-  it('wants depends to name existing tasks, batch tasks or requirements', () => {
-    expect(() => checkTasks([task({ depends: ['base', 'M1.R1'] })], SCOPE)).not.toThrow();
+  it('wants depends to name existing tasks or batch tasks', () => {
+    expect(() => checkTasks([task({ depends: ['base'] })], SCOPE)).not.toThrow();
     expect(() => checkTasks([task(), task({ slug: 'two', depends: ['one'] })], SCOPE)).not.toThrow();
-    expect(() => checkTasks([task({ depends: ['ghost'] })], SCOPE)).toThrow('ghost is neither');
+    expect(() => checkTasks([task({ depends: ['ghost'] })], SCOPE)).toThrow('ghost is not a task of the backlog');
   });
 
   it('refuses a dependency cycle, also through an existing task', () => {
@@ -142,13 +135,13 @@ describe('task rules', () => {
   });
 });
 
-describe('task rules through requirements', () => {
-  const scope: TaskScope = { repositories: ['web'], readOnly: [], refs: ['M1.R1', 'M1.R2'], others: [] };
-  const a = task({ slug: 'a', covers: ['M1.R1'], depends: ['M1.R2'] });
-  const b = task({ slug: 'b', covers: ['M1.R2'], depends: ['M1.R1'] });
+describe('task rules through dependencies', () => {
+  const scope: TaskScope = { repositories: ['web'], readOnly: [], others: [] };
+  const a = task({ slug: 'a', depends: ['b'] });
+  const b = task({ slug: 'b', depends: ['a'] });
 
-  it('refuses a dependency cycle through requirements, with the cycle named', () => {
-    const circle = 'the tasks depend on each other in a circle: a -> M1.R2 (b) -> M1.R1 (a)';
+  it('refuses a dependency cycle, with the cycle named', () => {
+    const circle = 'the tasks depend on each other in a circle: a -> b -> a';
     expect(() => checkTasks([a, b], scope)).toThrow(circle);
     expect(() => checkTasks([b], { ...scope, others: [a] })).toThrow(circle);
   });
@@ -156,16 +149,10 @@ describe('task rules through requirements', () => {
   it('ignores settled tasks when it looks for a cycle', () => {
     const merged = { status: 'merged' as const };
     const others = [
-      { slug: 'setup-db', covers: ['M1.R1'], depends: [], ...merged },
-      { slug: 'api', covers: ['M1.R2'], depends: ['M1.R1'], ...merged },
+      { slug: 'setup-db', depends: [], ...merged },
+      { slug: 'api', depends: ['setup-db'], ...merged },
     ];
-    expect(() =>
-      checkTasks([task({ slug: 'db-index', covers: ['M1.R1'], depends: ['M1.R2'] })], { ...scope, others }),
-    ).not.toThrow();
-  });
-
-  it('accepts a task that depends on a requirement it covers itself', () => {
-    expect(() => checkTasks([task({ covers: ['M1.R1'], depends: ['M1.R1'] })], scope)).not.toThrow();
+    expect(() => checkTasks([task({ slug: 'db-index', depends: ['api'] })], { ...scope, others })).not.toThrow();
   });
 });
 
@@ -199,19 +186,6 @@ describe('milestoneDeleteRefusal', () => {
     expect(milestoneDeleteRefusal(queued, [row('mine', 3), row('loose', null, { depends: ['mine'] })])).toBe(
       'M3 cannot be deleted: loose depends on mine',
     );
-  });
-
-  it('names a task outside the milestone that depends on a requirement of the milestone, covered or not', () => {
-    const covering = row('mine', 3, { covers: ['M3.R1'] });
-    expect(milestoneDeleteRefusal(queued, [covering, row('later', 4, { depends: ['M3.R1'] })])).toBe(
-      'M3 cannot be deleted: later depends on M3.R1',
-    );
-    expect(milestoneDeleteRefusal(queued, [row('mine', 3), row('loose', null, { depends: ['M3.R2'] })])).toBe(
-      'M3 cannot be deleted: loose depends on M3.R2',
-    );
-    expect(
-      milestoneDeleteRefusal(queued, [row('mine', 3), row('later', 4, { depends: ['M4.R1', 'M30.R1'] })]),
-    ).toBeNull();
   });
 
   it('lets a milestone go when only a chained edge or a task of its own depends on its tasks', () => {

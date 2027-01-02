@@ -170,7 +170,7 @@ describe('BacklogQueries list', () => {
       expect(lab).toMatchObject({ name: 'lab', repositories: ['web'], lastMessageAt: null });
     }));
 
-  it('reads no description, decision, event or requirement', () =>
+  it('reads no description, decision or event', () =>
     withHarness(async (h) => {
       await seedShop(h);
       const queries = backlogQueriesOn(h.db.app, h.db.clock);
@@ -209,7 +209,6 @@ function changeOf(overrides: Partial<BacklogChange>): BacklogChange {
     milestones: [],
     firstDecisionId: null,
     endedDecisionIds: [],
-    requirements: false,
     events: 0,
     ...overrides,
   };
@@ -242,7 +241,6 @@ describe('BacklogQueries itemsPart', () => {
         briefs: {},
       });
       expect(part).not.toHaveProperty('own');
-      expect(part).not.toHaveProperty('requirements');
     }));
 
   it("reads the lines of an epic's changed subtasks, with the run keys of all its lines in order", () =>
@@ -264,13 +262,13 @@ describe('BacklogQueries itemsPart', () => {
       expect((await queries.itemsPart(changeOf({ tasks: ['split'] }))).subtasks).toEqual({});
     }));
 
-  it('reads the backlog fields, every task row and the requirements when they changed', () =>
+  it('reads the backlog fields and every task row when they changed', () =>
     withHarness(async (h) => {
       await seedShop(h);
       const queries = backlogQueriesOn(h.db.app, h.db.clock);
       const view = await queries.view('shop', 'all');
 
-      const part = await queries.itemsPart(changeOf({ own: true, mergeMode: true, requirements: true }));
+      const part = await queries.itemsPart(changeOf({ own: true, mergeMode: true }));
 
       expect(part.own).toEqual({
         repositories: view.repositories,
@@ -278,7 +276,6 @@ describe('BacklogQueries itemsPart', () => {
         mergeMode: view.mergeMode,
       });
       expect(part.tasks.changed).toEqual(view.tasks);
-      expect(part.requirements).toEqual(view.requirements);
     }));
 
   it('takes the milestones the change names with those of the rows, and no task row for a pause', () =>
@@ -402,19 +399,14 @@ describe('BacklogQueries itemsPart', () => {
     }));
 });
 
-/** The shop of `seedShop` with a task of M2 that depends on the open `run` of M1, and a requirement that `merged` closed. */
+/** The shop of `seedShop` with a task of M2 that depends on the open `run` of M1. */
 async function seedCrossing(h: Harness): Promise<void> {
   await seedShop(h);
   const backlogs = h.db.app.get(BacklogRepository);
   const shop = (await backlogs.findBacklog('shop'))!;
-  const [m1, m2] = await backlogs.milestones(shop.id as number);
+  const [, m2] = await backlogs.milestones(shop.id as number);
   await h.seedTask(shop.id as number, 'cross', { milestoneId: m2.id as number, depends: ['run'] });
   await h.seedTask(shop.id as number, 'loose', {});
-  await backlogs.saveRequirement({ milestoneId: m1.id as number, ref: 'M1.R1', text: 'It works', status: 'closed' });
-  const merged = await h.task(shop.id as number, 'merged');
-  await backlogs.saveTask({ ...merged, covers: ['M1.R1'] });
-  const other = await h.task(shop.id as number, 'other');
-  await backlogs.saveTask({ ...other, covers: ['M1.R1'] });
 }
 
 describe('BacklogQueries view by milestone word', () => {
@@ -464,19 +456,6 @@ describe('BacklogQueries view by milestone word', () => {
       const m1 = (await queries.view('shop', 1)).tasks;
       expect(m1.find((row) => row.slug === 'planned')?.waitsFor).toBe('run');
       expect(m1.find((row) => row.slug === 'run')?.waitsFor).toBeNull();
-    }));
-
-  it('lists the merged covering tasks in task order, with their titles, for a closed requirement only', () =>
-    withHarness(async (h) => {
-      await seedCrossing(h);
-      const queries = backlogQueriesOn(h.db.app, h.db.clock);
-
-      const view = await queries.view('shop', 'items');
-
-      expect(view.requirements.find((item) => item.ref === 'M1.R1')?.closedBy).toEqual([
-        { slug: 'merged', title: 'merged', key: expect.stringMatching(/^merged-/) as string },
-        { slug: 'other', title: 'other', key: expect.stringMatching(/^other-/) as string },
-      ]);
     }));
 
   it("rebuilds the rows of a task's dependents when it changes, with waitsFor null once it merged", () =>

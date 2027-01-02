@@ -434,13 +434,12 @@ describe('BacklogEvents', () => {
       expect(await events(h, id, 'tasks-need-files')).toEqual([]);
     }));
 
-  it('closes a requirement for a task MergeWatch saw merged, in a paused backlog and a milestone that is not active', () =>
+  it('readies no milestone for a task MergeWatch saw merged, in a paused backlog and a milestone that is not active', () =>
     withHarness(async (h) => {
       h.setMain('web');
       const id = (await h.seedBacklog('one', { paused: true })).id as number;
       const milestone = (await h.seedMilestone(id, 2, 'proposed')).id as number;
-      await h.seedRequirement(milestone, 'M2.R1');
-      await h.seedTask(id, 'a', { milestoneId: milestone, covers: ['M2.R1'], runKey: 'a-1' });
+      await h.seedTask(id, 'a', { milestoneId: milestone, runKey: 'a-1' });
       const at = '2026-11-12T10:00:00Z';
       await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }], {
         merged: { 'acme/web': { sha: 'abc', by: 'bob', at, url: null } },
@@ -449,8 +448,6 @@ describe('BacklogEvents', () => {
 
       await h.tick();
 
-      expect((await h.backlogs.requirements(id))[0].status).toBe('closed');
-      expect(await events(h, id, 'requirement-ready')).toHaveLength(1);
       expect(await events(h, id, 'milestone-ready')).toEqual([]);
     }));
 

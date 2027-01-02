@@ -38,8 +38,7 @@ describe('planner scenarios: scripted turn results', () => {
         turnResult(
           'I propose M2: search. Run it?',
           { action: 'proposeMilestone', title: 'Search', goal: 'Find things' },
-          { action: 'addRequirements', milestone: 2, texts: ['A person finds an item'] },
-          { action: 'addTasks', tasks: [task('search', { milestone: 2, covers: ['M2.R1'] })] },
+          { action: 'addTasks', tasks: [task('search', { milestone: 2 })] },
         ),
       );
       const { messages } = await harness.chat.lastMessages(backlogId, 10);
@@ -66,7 +65,7 @@ describe('planner scenarios: scripted turn results', () => {
         turnResult('', {
           action: 'answerRun',
           run: 'going-1',
-          answers: [{ id: 'q1', body: 'Yes: M1.R1 says so' }],
+          answers: [{ id: 'q1', body: 'Yes: the goal says so' }],
           source: 'planner',
         }),
       );
@@ -75,7 +74,7 @@ describe('planner scenarios: scripted turn results', () => {
           command: {
             type: 'answer',
             run: 'going-1',
-            answers: [{ id: 'q1', body: 'Yes: M1.R1 says so' }],
+            answers: [{ id: 'q1', body: 'Yes: the goal says so' }],
             source: 'planner',
           },
           owner: 'owner',
@@ -89,7 +88,7 @@ describe('planner scenarios: scripted turn results', () => {
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed();
       await harness.task(backlogId, milestoneId, 'going', { runKey: 'going-1', status: 'running' });
-      const reason = 'M1.R2 needs the parser library, so the brief allows it';
+      const reason = 'The goal needs the parser library, so the brief allows it';
       await harness.turns.apply(
         'alpha',
         'turn-1',
@@ -123,27 +122,16 @@ describe('planner scenarios: scripted turn results', () => {
       expect(harness.sent).toEqual([]);
     }));
 
-  it('closes the requirement of a merged task with evidence, or adds a fix task for what is missing', () =>
+  it('adds a task for the part of the goal a merged task left undone', () =>
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed();
-      await harness.task(backlogId, milestoneId, 'done', { covers: ['M1.R1', 'M1.R2'], status: 'merged' });
+      await harness.task(backlogId, milestoneId, 'done', { status: 'merged' });
       await harness.turns.apply(
         'alpha',
         'turn-1',
-        turnResult(
-          'M1.R1 is met; M1.R2 is only half done, so I add a fix.',
-          { action: 'closeRequirement', id: 'M1.R1', evidence: 'The report lists the route and main has it' },
-          { action: 'addTasks', tasks: [task('finish-r2', { covers: ['M1.R2'] })] },
-        ),
+        turnResult('The goal is only half done, so I add a fix.', { action: 'addTasks', tasks: [task('finish')] }),
       );
-      const statuses = (await harness.backlogs.requirements(backlogId)).map((requirement) => requirement.status);
-      expect(statuses).toEqual(['closed', 'open']);
-      const facts = await harness.actionFacts(backlogId);
-      expect(facts.find((fact) => fact.action === 'close requirement')).toMatchObject({
-        evidence: 'The report lists the route and main has it',
-        via: 'the planner',
-      });
-      expect((await harness.tasks(backlogId)).map((record) => record.slug)).toEqual(['done', 'finish-r2']);
+      expect((await harness.tasks(backlogId)).map((record) => record.slug)).toEqual(['done', 'finish']);
     }));
 
   it('updates the Today of a task that has not started after a merge, and drops one the merge made unnecessary with its reason', () =>
@@ -511,7 +499,8 @@ describe('planner scenarios: scripted turn results', () => {
 
   it('ends the decisions a replacement and an accepted milestone take the place of, and lists them as ended in the next turn', () =>
     withPlanner(async (harness) => {
-      const { backlogId } = await harness.seed();
+      const { backlogId, milestoneId } = await harness.seed();
+      await harness.task(backlogId, milestoneId, 'done', { status: 'merged' });
       await harness.turns.apply(
         'alpha',
         'turn-1',
@@ -550,9 +539,6 @@ describe('planner scenarios: scripted turn results', () => {
         'turn-2',
         turnResult('', { action: 'recordDecision', text: 'Results are paged by 50', replaces: [first] }),
       );
-      for (const requirement of await harness.backlogs.requirements(backlogId)) {
-        await harness.backlogs.saveRequirement({ ...requirement, status: 'closed' });
-      }
       await harness.turns.apply('alpha', 'turn-3', turnResult('', { action: 'acceptMilestone', milestone: 1 }));
 
       const next = await prompt.build('alpha', 'brief-2', mounts, REPOS, null);

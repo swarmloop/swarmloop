@@ -40,7 +40,7 @@ export function taskText(task: TaskState): string {
   if (settled(task)) return [head, ...pictureLine(task.pictures)].join('\n');
   const lines = [
     head,
-    `    repositories: ${list(task.repositories)}; covers: ${list(task.covers)}; depends: ${list(task.depends)}`,
+    `    repositories: ${list(task.repositories)}; depends: ${list(task.depends)}`,
     `    files: ${list(task.files)}`,
   ];
   if (task.attachments.length > 0) lines.push(`    attachments: ${fileList(task.attachments)}`);
@@ -100,19 +100,8 @@ export function oldDecisionsText(old: { count: number; last: number | null }): s
   return `${old.count} old decision lines are still open; the newest is #${old.last}. All of them are in /work/brief/old-decisions.md.`;
 }
 
-export function requirementText(item: MilestoneOf['requirements'][number]): string {
-  return `- ${item.ref} [${item.status}]: ${item.text}`;
-}
-
 export function milestoneText(milestone: MilestoneOf): string {
-  const requirements = milestone.requirements.map(requirementText);
-  return [
-    milestoneHead(milestone),
-    'Requirements:',
-    requirements.length > 0 ? requirements.join('\n') : NONE,
-    'Tasks:',
-    tasksText(milestone.tasks),
-  ].join('\n');
+  return [milestoneHead(milestone), 'Tasks:', tasksText(milestone.tasks)].join('\n');
 }
 
 /** Files by the id a task action names them with, and their names. */

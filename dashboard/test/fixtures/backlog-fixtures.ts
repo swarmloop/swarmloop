@@ -10,7 +10,6 @@ import type { BacklogChatView, BacklogItemsPart, BacklogMessageView } from '@con
 import type { ListChanges } from '@contract/views/list-changes';
 
 type Milestone = BacklogView['milestones'][number];
-type Requirement = BacklogView['requirements'][number];
 type Task = BacklogView['tasks'][number];
 
 export function milestone(overrides: Partial<Milestone> = {}): Milestone {
@@ -26,16 +25,11 @@ export function milestone(overrides: Partial<Milestone> = {}): Milestone {
   };
 }
 
-export function requirement(overrides: Partial<Requirement> = {}): Requirement {
-  return { ref: 'M3.R1', milestone: 3, text: 'A shopper pays by card', status: 'open', closedBy: [], ...overrides };
-}
-
 export function task(overrides: Partial<Task> = {}): Task {
   return {
     key: 'pay-by-card-mx1',
     slug: 'pay-by-card',
     title: 'Pay by card',
-    covers: ['M3.R1'],
     depends: [],
     milestone: 3,
     status: 'running',
@@ -60,17 +54,8 @@ export function task(overrides: Partial<Task> = {}): Task {
   };
 }
 
-/** A backlog whose active milestone M3 has 4 of its 7 requirements closed. */
+/** A backlog whose active milestone M3 has one running task. */
 export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
-  const requirements = Array.from({ length: 7 }, (_, index) =>
-    requirement({
-      ref: `M3.R${index + 1}`,
-      text: `Requirement ${index + 1}`,
-      status: index < 4 ? 'closed' : index === 4 ? 'ready' : 'open',
-      closedBy:
-        index < 4 ? [{ slug: `task-${index + 1}`, title: `Task ${index + 1}`, key: `run-task-${index + 1}` }] : [],
-    }),
-  );
   const tasks = overrides.tasks ?? [task()];
   return {
     name: 'swarmloop',
@@ -79,7 +64,6 @@ export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
     readOnly: [],
     mergeMode: 'green',
     milestones: [milestone()],
-    requirements,
     tasks,
     shown: 'all',
     taskCount: tasks.length,
@@ -161,7 +145,6 @@ function boardTask(slug: string, position: number, overrides: Partial<Task> = {}
     key: `run-${slug}`,
     slug,
     title: `Task ${slug}`,
-    covers: [],
     milestone: 1,
     status: 'waiting',
     position,
@@ -179,18 +162,9 @@ const ASKING = {
 /**
  * A backlog as the board shows it: M1 is active with five tasks (f121 waits for f95, f122 has split into two subtasks,
  * f123's run waits for a person), M2 is queued, M3 proposed and M4 accepted, each with one task, and f133 has no
- * milestone. M1 has 9 requirements, 7 of them closed, and a cost whose parts differ.
+ * milestone. M1 has a cost whose parts differ.
  */
 export function boardBacklog(): BacklogView {
-  const requirements = Array.from({ length: 9 }, (_, index) =>
-    requirement({
-      ref: `M1.R${index + 1}`,
-      milestone: 1,
-      text: `Requirement ${index + 1}`,
-      status: index < 7 ? 'closed' : 'open',
-      closedBy: index < 7 ? [{ slug: 'f95', title: 'Task f95', key: 'run-working' }] : [],
-    }),
-  );
   return backlogView({
     lastDecisionId: boardDecisions().at(-1)?.id ?? null,
     milestones: [
@@ -205,7 +179,6 @@ export function boardBacklog(): BacklogView {
       milestone({ number: 3, title: 'Ideas', status: 'proposed' }),
       milestone({ number: 4, title: 'Setup', status: 'accepted' }),
     ],
-    requirements,
     tasks: [
       boardTask('f95', 0, {
         status: 'running',
@@ -217,7 +190,7 @@ export function boardBacklog(): BacklogView {
         etaMs: 300_000,
         mergeRequests: ['https://code.example/shop/-/merge_requests/7'],
       }),
-      boardTask('f121', 1, { depends: ['f95'], covers: ['M1.R8', 'M1.R9'] }),
+      boardTask('f121', 1, { depends: ['f95'] }),
       boardTask('f122', 2, {
         status: 'running',
         runKey: 'run-f122',
@@ -323,7 +296,7 @@ export function listedBacklog(name: string): BacklogView {
 
 /**
  * A backlog the signed-in person owns, for a test that deletes a milestone: M1 is active with one task, M2 is proposed
- * with two tasks and four requirements. The milestones in `gone` and what belongs to them are left out, as a read after
+ * with two tasks. The milestones in `gone` and what belongs to them are left out, as a read after
  * their delete shows it.
  */
 export function dropMilestoneBacklog(name: string, gone: readonly number[] = []): BacklogView {
@@ -340,9 +313,6 @@ export function dropMilestoneBacklog(name: string, gone: readonly number[] = [])
       milestone({ number: 1, title: 'Steady', status: 'active' }),
       milestone({ number: 2, title: 'Dropped', status: 'proposed' }),
     ].filter((item) => kept(item.number)),
-    requirements: Array.from({ length: 4 }, (_, index) =>
-      requirement({ ref: `M2.R${index + 1}`, milestone: 2, text: `Dropped requirement ${index + 1}` }),
-    ).filter((item) => kept(item.milestone)),
     tasks,
     shown: 'all',
   });
@@ -360,7 +330,6 @@ export function droppedMilestonePart(name: string, number: number): BacklogItems
       order: slugs,
     },
     milestones: { changed: [], removed: [], order: after.milestones.map((item) => String(item.number)) },
-    requirements: after.requirements,
   });
 }
 

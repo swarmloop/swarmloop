@@ -18,7 +18,6 @@ import {
   chatMessage,
   itemsPart,
   milestone,
-  requirement,
   taskName,
 } from '../../../test/fixtures/backlog-fixtures';
 import { BacklogChat } from './backlog-chat';
@@ -57,10 +56,6 @@ function proposals(): { view: BacklogView; chat: BacklogChatView } {
       milestone({ number: 4, title: 'Refunds', goal: 'A shopper can get money back', status: 'proposed' }),
       milestone({ number: 5, title: 'Gifts', goal: 'A shopper can send a gift', status: 'proposed' }),
     ],
-    requirements: [
-      requirement({ ref: 'M4.R1', milestone: 4, text: 'A refund returns the money' }),
-      requirement({ ref: 'M5.R1', milestone: 5, text: 'A gift has a card' }),
-    ],
     tasks: [],
   });
   const chat = backlogChatView({
@@ -89,7 +84,6 @@ describe('BacklogChat proposals', () => {
 
     expect(screen.getAllByText('Question for you')).toHaveLength(2);
     expect(screen.getByText('A shopper can get money back')).toBeInTheDocument();
-    expect(screen.getByText('A refund returns the money')).toBeInTheDocument();
     expect(screen.getByText('Refund form')).toBeInTheDocument();
     const buttons = screen.getAllByRole('button', { name: /Run (M\d+|backlog)/ });
     expect(buttons.map((button) => button.textContent)).toEqual(['Run M4', 'Run backlog', 'Run M5']);

@@ -70,7 +70,6 @@ async function onBacklog(app: TestApp): Promise<BacklogTaskRecord> {
     title: 'Ship the field',
     description: '',
     repositories: ['demo'],
-    covers: [],
     depends: [],
     files: [],
     proof: [],

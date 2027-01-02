@@ -29,11 +29,7 @@ export class MilestoneAccept {
     const reads = this.support.reads(context);
     const own = <Row extends { milestoneId: number | null }>(rows: Row[]) =>
       rows.filter((row) => row.milestoneId === milestone.id);
-    checkWorkDone(
-      number,
-      own(await reads.tasks(backlog.id as number)),
-      own(await reads.requirements(backlog.id as number)),
-    );
+    checkWorkDone(number, own(await reads.tasks(backlog.id as number)));
     const next = milestones.find((other) => other.queuedAfterId === milestone.id && other.status === 'queued');
     const change = await this.support.change(context, name, async (writers) => {
       await writers.saveMilestone({ ...milestone, status: 'accepted' });

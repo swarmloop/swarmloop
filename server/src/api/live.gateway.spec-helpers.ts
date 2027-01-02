@@ -28,7 +28,6 @@ export function backlogWritten(backlog = 'main'): BacklogChange {
     milestones: [],
     firstDecisionId: null,
     endedDecisionIds: [],
-    requirements: false,
     events: 0,
   };
 }

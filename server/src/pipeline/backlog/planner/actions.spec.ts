@@ -14,7 +14,6 @@ describe('PlannerTurnActions', () => {
         turnResult(
           'Done.',
           { action: 'proposeMilestone', title: 'Second', goal: 'More' },
-          { action: 'addRequirements', milestone: 1, texts: ['third'] },
           { action: 'recordDecision', text: 'Use the helper' },
           {
             action: 'addTasks',
@@ -23,26 +22,18 @@ describe('PlannerTurnActions', () => {
             ],
           },
           { action: 'addItem', id: 'item', title: 'Item', description: 'D' },
-          { action: 'closeRequirement', id: 'M1.R1', evidence: 'on main' },
           { action: 'pause' },
         ),
       );
       const facts = await harness.actionFacts(backlogId);
       expect(facts.map((fact) => [fact.action, fact.via, fact.turn, fact.who])).toEqual([
         ['propose milestone', 'the planner', 'turn-1', 'owner'],
-        ['add requirements', 'the planner', 'turn-1', 'owner'],
         ['record decision', 'the planner', 'turn-1', 'owner'],
         ['add tasks', 'the planner', 'turn-1', 'owner'],
         ['add item', 'the planner', 'turn-1', 'owner'],
-        ['close requirement', 'the planner', 'turn-1', 'owner'],
         ['pause', 'the planner', 'turn-1', 'owner'],
       ]);
       expect((await harness.tasks(backlogId)).map((task) => task.slug)).toEqual(['one', 'item']);
-      const requirements = await harness.backlogs.requirements(backlogId);
-      expect(requirements.map((requirement) => [requirement.ref, requirement.status])).toContainEqual([
-        'M1.R1',
-        'closed',
-      ]);
       expect((await harness.chat.findTurn('turn-1'))?.status).toBe('done');
     }));
 
@@ -201,20 +192,18 @@ describe('PlannerTurnActions', () => {
             },
           ],
         },
-        { action: 'closeRequirement', id: 'M1.R9', evidence: 'x' },
         { action: 'recordDecision', text: 'kept' },
       );
       const named = await harness.turns.check('alpha', 'turn-1', result);
       expect(named).toEqual([
         'add far: elsewhere is not a repository of this backlog: ask the person in the chat to add it to the backlog',
-        'close M1.R9: no requirement M1.R9',
       ]);
       expect(await harness.backlogs.decisions(backlogId)).toEqual([]);
       expect(await harness.lines(backlogId)).toEqual([]);
       expect(await harness.chat.findTurn('turn-1')).toBeNull();
 
       await harness.turns.apply('alpha', 'turn-1', result);
-      expect(await harness.lines(backlogId)).toEqual(['Planned.', `I did not ${named[0]}`, `I did not ${named[1]}`]);
+      expect(await harness.lines(backlogId)).toEqual(['Planned.', `I did not ${named[0]}`]);
       expect((await harness.backlogs.decisions(backlogId)).map((decision) => decision.text)).toEqual(['kept']);
       expect(await harness.turns.check('alpha', 'turn-1', turnResult('Fine.'))).toEqual([]);
     }));

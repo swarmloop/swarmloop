@@ -24,7 +24,6 @@ function record(slug: string, overrides: Partial<BacklogTaskRecord> = {}): Backl
     title: slug,
     description: `Do ${slug}`,
     repositories: ['web'],
-    covers: [],
     depends: [],
     files: [`${slug}.ts`],
     proof: ['a.spec.ts', 'b.spec.ts'],
@@ -94,17 +93,6 @@ describe('candidates', () => {
   it('leaves out a ready task that names no file', () => {
     const tasks = tasksOf([record('bare', { files: [] }), record('named')]);
     expect(candidates(tasks).map((task) => task.id)).toEqual(['named']);
-  });
-
-  it('expands a requirement a task depends on to the tasks that cover it', () => {
-    const records = [
-      record('a', { covers: ['M1.R1'] }),
-      record('b', { covers: ['M1.R1'], status: 'merged' }),
-      record('c', { depends: ['M1.R1'] }),
-    ];
-    expect(candidates(tasksOf(records)).map((task) => task.id)).toEqual(['a']);
-    const settled = [{ ...records[0], status: 'merged' as const }, ...records.slice(1)];
-    expect(candidates(tasksOf(settled)).map((task) => task.id)).toEqual(['c']);
   });
 
   it('shows a task with a run by that run and keeps a merged task merged', () => {
@@ -207,16 +195,6 @@ describe('dependencyWait', () => {
     expect(dependencyWait(list[1], list)).toBe('waiting for a, which is blocked');
     expect(dependencyWait(list[3], list)).toBe('waiting for c');
   });
-
-  it('names a requirement as its tasks, also when no task covers it yet', () => {
-    const list = tasksOf([
-      record('a', { covers: ['M3.R1'] }),
-      record('b', { depends: ['M3.R1', 'a'] }),
-      record('c', { depends: ['M3.R2'] }),
-    ]);
-    expect(dependencyWait(list[1], list)).toBe("waits for M3.R1's tasks");
-    expect(dependencyWait(list[2], list)).toBe("waits for M3.R2's tasks");
-  });
 });
 
 describe('taskWait', () => {
@@ -259,26 +237,15 @@ describe('repositoriesOf', () => {
   });
 });
 
-describe('requirement cycles', () => {
-  const a = record('a', { covers: ['M1.R1'], depends: ['M1.R2'] });
-  const b = record('b', { covers: ['M1.R2'], depends: ['M1.R1'] });
-
-  it('does not make a task wait for the requirement it covers itself', () => {
-    const tasks = tasksOf([record('a', { covers: ['M1.R1'], depends: ['M1.R1'] })]);
-    expect(tasks[0].depends).toEqual([]);
-    expect(candidates(tasks).map((task) => task.id)).toEqual(['a']);
-  });
+describe('dependency cycles', () => {
+  const a = record('a', { depends: ['b'] });
+  const b = record('b', { depends: ['a'] });
 
   it('names a stored cycle on each of its tasks and starts none of them', () => {
     const tasks = tasksOf([a, b]);
-    expect(dependencyWait(tasks[0], tasks)).toBe('waits in a cycle: a -> M1.R2 (b) -> M1.R1 (a)');
-    expect(dependencyWait(tasks[1], tasks)).toBe('waits in a cycle: b -> M1.R1 (a) -> M1.R2 (b)');
+    expect(dependencyWait(tasks[0], tasks)).toBe('waits in a cycle: a -> b -> a');
+    expect(dependencyWait(tasks[1], tasks)).toBe('waits in a cycle: b -> a -> b');
     expect(candidates(tasks)).toEqual([]);
-  });
-
-  it('keeps a task waiting for a requirement that no task covers', () => {
-    const tasks = tasksOf([record('a', { depends: ['M1.R3'] })]);
-    expect(dependencyWait(tasks[0], tasks)).toBe("waits for M1.R3's tasks");
   });
 });
 
@@ -297,12 +264,6 @@ describe('the hold for the planner to read a merge', () => {
     const tasks = backlogTasks(records, ACTIVE, NO_RUNS);
     expect(candidates(tasks).map((task) => task.id)).toEqual(['b', 'c']);
     expect(dependencyWait(tasks[1], tasks)).toBeNull();
-  });
-
-  it('holds a task that depends on the merged task through a requirement it covers', () => {
-    const covered = [record('a', { status: 'merged', covers: ['M1.R1'] }), record('b', { depends: ['M1.R1'] })];
-    const tasks = backlogTasks(covered, ACTIVE, NO_RUNS, new Set(['a']));
-    expect(candidates(tasks)).toEqual([]);
   });
 });
 

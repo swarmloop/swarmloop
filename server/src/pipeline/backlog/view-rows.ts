@@ -3,7 +3,6 @@ import type {
   BacklogMilestoneView,
   BacklogTaskName,
   BacklogTaskView,
-  BacklogView,
 } from '../../contract/backlog/backlog';
 import type { SubtaskStatus } from '../../contract/steps/subtask';
 import { fileRoute } from '../../contract/documents/run-files';
@@ -12,7 +11,6 @@ import type {
   BacklogRecord,
   BacklogTaskRecord,
   MilestoneRecord,
-  RequirementRecord,
 } from '../../history/backlog/writers';
 import type { RunEntity } from '../../history/entities';
 import { storedState } from '../../history/run-state';
@@ -50,7 +48,6 @@ export function taskViewOf(task: BacklogTaskRecord, sources: RowSources): Backlo
     key: task.key,
     slug: task.slug,
     title: task.title,
-    covers: task.covers,
     depends: task.depends,
     milestone: numberOf(task.milestoneId),
     status: task.status,
@@ -121,32 +118,6 @@ export function milestoneViewOf(
     etaMs: figures.milestoneEta(tasks.filter((task) => task.milestoneId === id))?.leftMs ?? null,
     cost: costs.get(id) ?? milestoneCost(undefined),
   };
-}
-
-/** The merged tasks that cover a closed requirement, in task order; a hand close has none. */
-function closedBy(
-  requirement: { ref: string; status: string },
-  tasks: readonly BacklogTaskRecord[],
-): BacklogView['requirements'][number]['closedBy'] {
-  if (requirement.status !== 'closed') return [];
-  return tasks
-    .filter((task) => task.status === 'merged' && task.covers.includes(requirement.ref))
-    .map((task) => ({ slug: task.slug, title: task.title, key: task.key }));
-}
-
-/** The requirements of a backlog as the page lists them, each with the merged tasks that closed it. */
-export function requirementViewsOf(
-  requirements: readonly RequirementRecord[],
-  tasks: readonly BacklogTaskRecord[],
-  numberOf: RowSources['numberOf'],
-): BacklogView['requirements'] {
-  return requirements.map((requirement) => ({
-    ref: requirement.ref,
-    milestone: numberOf(requirement.milestoneId) as number,
-    text: requirement.text,
-    status: requirement.status,
-    closedBy: closedBy(requirement, tasks),
-  }));
 }
 
 /** The events of a backlog as the page lists them. */

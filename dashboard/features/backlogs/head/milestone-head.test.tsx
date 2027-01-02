@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewMilestonePick } from '@contract/api';
 import { deleteBacklog } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogChatView, backlogView, milestone } from '../../../test/fixtures/backlog-fixtures';
+import { backlogChatView, backlogView, milestone, task } from '../../../test/fixtures/backlog-fixtures';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { LiveBridgeProvider, SidePanelProvider } from '../../shell';
@@ -21,8 +21,20 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 const scope = overviewScopes()[0];
-const view = backlogView({ milestones: [milestone({ number: 1 }), milestone({ number: 2, status: 'proposed' })] });
 const [, active, proposed] = scope.milestones;
+const view = backlogView({
+  milestones: [milestone({ number: 1 }), milestone({ number: 2, status: 'proposed' })],
+  tasks: [
+    task({
+      slug: 'task-4',
+      title: 'Task 4',
+      milestone: active.number,
+      status: 'merged',
+      runKey: 'run-task-4',
+      mergedAt: '2026-01-04T10:00:00.000Z',
+    }),
+  ],
+});
 
 function Wrapper({ children }: { children: React.ReactNode }) {
   return (
@@ -34,9 +46,9 @@ function Wrapper({ children }: { children: React.ReactNode }) {
   );
 }
 
-function head(over: { pick?: OverviewMilestonePick | null; owner?: boolean; itemsPicked?: boolean; closed?: boolean }) {
-  const { pick = active, owner = true, itemsPicked = false, closed = true } = over;
-  const shown = closed ? view : backlogView({ ...view, requirements: [] });
+function head(over: { pick?: OverviewMilestonePick | null; owner?: boolean; itemsPicked?: boolean; merged?: boolean }) {
+  const { pick = active, owner = true, itemsPicked = false, merged = true } = over;
+  const shown = merged ? view : backlogView({ ...view, tasks: [] });
   return render(
     <MilestoneHead
       view={shown}
@@ -118,8 +130,8 @@ describe('MilestoneHead', () => {
     expect(within(card()).getByRole('link', { name: 'Newest report of Task 4' })).toBeInTheDocument();
   });
 
-  it('shows no link while no task closed a requirement', () => {
-    head({ closed: false });
+  it('shows no link while no task has merged', () => {
+    head({ merged: false });
     expect(screen.queryByRole('link', { name: /^Newest report of/ })).toBeNull();
   });
 

@@ -96,11 +96,10 @@ export function seededStep(real: Step, module: TestingModule, root: string): Ste
   }) as Step;
 }
 
-/** What a scripted planner proposes: one milestone with its requirements and tasks. */
+/** What a scripted planner proposes: one milestone with its tasks. */
 interface ScriptedMilestone {
   title: string;
   goal: string;
-  requirements: string[];
   tasks: AddTaskBody[];
 }
 
@@ -114,13 +113,12 @@ export function scriptedBacklogTurns(milestone: ScriptedMilestone): BlockAgentRu
     say: 'Here is a milestone. Shall I run it?',
     actions: [
       { action: 'proposeMilestone', title: milestone.title, goal: milestone.goal },
-      { action: 'addRequirements', milestone: 1, texts: milestone.requirements },
       { action: 'addTasks', tasks: milestone.tasks },
     ],
   };
   const acceptance: BacklogTurnResult = {
-    say: 'Every requirement is closed, so the milestone is accepted.',
-    actions: [{ action: 'acceptMilestone', milestone: 1, reason: 'every requirement is closed' }],
+    say: 'Every task is merged, so the milestone is accepted.',
+    actions: [{ action: 'acceptMilestone', milestone: 1, reason: 'every task is merged' }],
   };
   let proposed = false;
   return new (class extends BlockAgentRunner {

@@ -13,7 +13,6 @@ async function currentText(writers: BacklogWriters, task: BacklogTaskRecord): Pr
     `title: ${task.title}`,
     `description: ${task.description}`,
     listText('repositories', task.repositories),
-    listText('covers', task.covers),
     listText('depends', task.depends),
     listText('files', task.files),
     listText('proof', task.proof),

@@ -23,7 +23,6 @@ export interface StatsTaskRow {
   /** The note the task holds: its own text; a planned task's reason is the run's state reason. */
   taskNote: string;
   position: number | null;
-  dependsRefs: string;
   /** The slugs of the tasks it depends on that are runs of the backlog, joined by the unit separator; null when it has none or its milestone is not active. */
   dependencySlugs: string | null;
   /** The columns of the run that tell the status of the task. */
@@ -54,13 +53,10 @@ const SLUG_SEPARATOR = String.fromCharCode(31);
 export const activeRowsOf = (rows: readonly StatsTaskRow[]): MilestoneTaskRow[] =>
   rows.filter(inMilestone).filter((row) => row.milestoneStatus === 'active');
 
-/** What a task row tells of its task: its status, and the slugs of the tasks it depends on, resolved and not yet. */
+/** What a task row tells of its task: its status, and the slugs of the tasks it depends on. */
 export function statusAndDepends(row: StatsTaskRow): { status: SubtaskStatus; depends: string[] } {
   return {
     status: statusOf(row.taskState),
-    depends: [
-      ...(row.dependencySlugs === null ? [] : row.dependencySlugs.split(SLUG_SEPARATOR)),
-      ...(JSON.parse(row.dependsRefs) as string[]),
-    ],
+    depends: row.dependencySlugs === null ? [] : row.dependencySlugs.split(SLUG_SEPARATOR),
   };
 }

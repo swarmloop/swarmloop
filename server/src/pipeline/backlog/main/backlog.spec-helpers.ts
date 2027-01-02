@@ -4,7 +4,7 @@ import { meterDatabase } from '../../../api/database-meter.spec-helpers';
 import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { MergeMode, MilestoneStatus, RequirementStatus } from '../../../contract/backlog/backlog';
+import type { MergeMode, MilestoneStatus } from '../../../contract/backlog/backlog';
 import type { PipelineCheck } from '../../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import { AppConfig } from '../../../config/env/env';
@@ -50,7 +50,6 @@ import { StopHolder } from '../../planner/stops/stop-holder';
 import { RunFacts } from '../planner/facts/run-facts';
 import { CheckCommandRepository } from '../../../history/commands/check-command.repository';
 import { backlogQueriesOn } from '../queries.spec-helpers';
-import { BacklogRequirementActions } from '../actions/requirement-actions';
 import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
 import { TaskRunSkip } from '../actions/task-run-skip';
@@ -256,7 +255,6 @@ function actionParts(
   const moves = new TaskMoves(backlogs, queries, support, docs.docs);
   const attachments = new TaskAttachments(files, db.app.get(RunRepository), backlogs);
   const taskActions = new BacklogTaskActions(backlogs, queries, taskRun, db.clock, support, attachments, moves);
-  const requirementActions = new BacklogRequirementActions(queries, support);
   return {
     hub,
     docs: docs.fake,
@@ -274,7 +272,6 @@ function actionParts(
       support,
       scope: new BacklogScopeActions(backlogs, queries, db.clock, config, support, remote),
       taskActions,
-      requirementActions,
       moves,
       attachments,
       backlogDeletes: deletes,
@@ -602,13 +599,6 @@ export async function backlogHarness(parallel = 3) {
     ): ReturnType<BacklogRepository['saveMilestone']> {
       return backlogs.saveMilestone({ backlogId, number, title: `M${number}`, goal: '', status, createdAt: NOW });
     },
-    seedRequirement(
-      milestoneId: number,
-      ref: string,
-      status: RequirementStatus = 'open',
-    ): ReturnType<BacklogRepository['saveRequirement']> {
-      return backlogs.saveRequirement({ milestoneId, ref, text: ref, status });
-    },
     /** A task; one given a `runKey` is a started task: its run holds that key and has left the wait for the backlog. */
     async seedTask(backlogId: number, slug: string, overrides: Partial<BacklogTaskRecord> = {}) {
       position += 1;
@@ -619,7 +609,6 @@ export async function backlogHarness(parallel = 3) {
         title: slug,
         description: `Do ${slug}`,
         repositories: ['web'],
-        covers: [],
         depends: [],
         files: [`${slug}.ts`],
         proof: [],

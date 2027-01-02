@@ -12,7 +12,7 @@ import type { BacklogChange } from '../../live/change';
 import { milestoneCosts } from './milestone-cost';
 import type { TaskFigures } from './task-figures';
 import { summaryOf, type BacklogSummaries } from './summaries';
-import { eventViewsOf, milestoneViewOf, requirementViewsOf, rowSources, taskViewOf } from './view-rows';
+import { eventViewsOf, milestoneViewOf, rowSources, taskViewOf } from './view-rows';
 
 /**
  * The view of a decision that holds. The holding reads filter on a speaker, so a stored line here always has one, and
@@ -184,7 +184,7 @@ export class BacklogLiveParts {
         order: milestones.map((item) => String(item.number)),
       },
       subtasks: await this.subtaskChanges(rows, runs, touched),
-      ...(await this.addedOf(id, change, sources.numberOf)),
+      ...(await this.addedOf(id, change)),
       descriptions: rows
         .filter((task) => change.descriptions.includes(task.slug))
         .map((task) => ({ slug: task.slug, revision: task.revision ?? 0, description: task.description })),
@@ -223,15 +223,13 @@ export class BacklogLiveParts {
     return known;
   }
 
-  /** The decisions and events a change added, the newest decision's id, and the requirements when they changed. */
-  private async addedOf(id: number, change: BacklogChange, numberOf: ReturnType<typeof rowSources>['numberOf']) {
-    const [decided, events, requirements] = await Promise.all([
+  /** The decisions and events a change added, the newest decision's id. */
+  private async addedOf(id: number, change: BacklogChange) {
+    const [decided, events] = await Promise.all([
       change.firstDecisionId === null ? [] : this.backlogs.decisionTail(id, change.firstDecisionId),
       change.events > 0 ? this.backlogs.events(id, Math.min(change.events, BACKLOG_EVENTS_SHOWN)) : [],
-      change.requirements ? this.requirementsOf(id, numberOf) : undefined,
     ]);
     return {
-      ...(requirements ? { requirements } : {}),
       decisions: decided.map(decisionViewOf),
       lastDecisionId: decided.at(-1)?.id ?? null,
       endedDecisions: change.endedDecisionIds,
@@ -288,13 +286,5 @@ export class BacklogLiveParts {
     const unknown = ids.filter((runId) => !known.some((task) => task.id === runId));
     const read = unknown.length > 0 ? await this.backlogs.taskRuns(backlogId, { id: In(unknown) }) : null;
     return { tasks: [...known, ...(read?.tasks ?? [])], runs: read?.runs ?? new Map<string, RunEntity>() };
-  }
-
-  private async requirementsOf(backlogId: number, numberOf: ReturnType<typeof rowSources>['numberOf']) {
-    const [requirements, tasks] = await Promise.all([
-      this.backlogs.requirements(backlogId),
-      this.backlogs.tasks(backlogId),
-    ]);
-    return requirementViewsOf(requirements, tasks, numberOf);
   }
 }

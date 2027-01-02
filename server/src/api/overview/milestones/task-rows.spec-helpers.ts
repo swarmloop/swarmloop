@@ -39,7 +39,6 @@ export function taskRow(id: number, kind: Kind, extra: Partial<StatsTaskRow> = {
     planned: 0,
     taskNote: '',
     position: id,
-    dependsRefs: '[]',
     dependencySlugs: null,
     ownerSince: null,
     agentCalls: null,

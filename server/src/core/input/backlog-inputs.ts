@@ -17,12 +17,10 @@ export const decisionId = Joi.number().integer().min(1);
 export const shownMilestone = Joi.alternatives(milestoneNumber, Joi.string().valid('items', 'all'));
 export const revision = Joi.number().integer().min(0);
 export const position = Joi.number().integer().min(0);
-export const requirementRef = Joi.string().min(1);
 
 /** The fields of a task that a person or the planner writes, all optional. */
 const taskFields = {
   repositories: strings,
-  covers: strings,
   depends: strings,
   files: strings,
   proof: strings,
@@ -49,8 +47,6 @@ export const proposeMilestoneBody = Joi.object({
 
 export const moveMilestoneBody = Joi.object({ after: milestoneNumber.allow(null).required() }).required();
 
-export const addRequirementsBody = Joi.object({ texts: Joi.array().items(text).min(1).required() }).required();
-
 export const addRepositoryBody = Joi.object({ repository: text.required(), readOnly: Joi.boolean() }).required();
 
 export const repositoryAccessBody = Joi.object({
@@ -71,8 +67,6 @@ export const endDecisionBody = Joi.object({
   reason: text.required(),
 }).required();
 
-export const closeRequirementBody = Joi.object({ evidence: text.required() }).required();
-
 export const addTaskBody = Joi.object({
   id: taskSlug.required(),
   title: text.required(),
@@ -90,7 +84,6 @@ export const changeTaskFields = {
   title: text,
   description: text,
   repositories: taskFields.repositories,
-  covers: taskFields.covers,
   depends: taskFields.depends,
   files: taskFields.files,
   proof: taskFields.proof,

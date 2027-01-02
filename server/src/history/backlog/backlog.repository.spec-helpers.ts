@@ -27,7 +27,6 @@ export function task(backlogId: number, slug: string, overrides: Partial<Backlog
     title: `Task ${slug}`,
     description: 'Do the work',
     repositories: ['web', 'server'],
-    covers: ['M1.R1'],
     depends: ['other'],
     files: ['a.ts', 'b.ts'],
     proof: ['a.spec.ts'],

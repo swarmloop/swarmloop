@@ -55,8 +55,7 @@ describe('BacklogPlanner', () => {
         turnResult(
           'I propose M1: search. Run it?',
           { action: 'proposeMilestone', title: 'Search', goal: 'Find things' },
-          { action: 'addRequirements', milestone: 1, texts: ['A person finds an item'] },
-          addTask('search', { milestone: 1, covers: ['M1.R1'] }),
+          addTask('search', { milestone: 1 }),
         ),
       ];
       await h.say(id, 'plan search for me');

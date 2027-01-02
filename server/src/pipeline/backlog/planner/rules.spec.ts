@@ -210,16 +210,6 @@ describe('PlannerRules', () => {
       );
     }));
 
-  it('accepts a further task for a requirement after two covering tasks merged', () =>
-    withPlanner(async (harness) => {
-      const { backlogId, milestoneId } = await harness.seed();
-      for (const slug of ['first', 'second', 'third']) {
-        await harness.task(backlogId, milestoneId, slug, { covers: ['M1.R1'], status: 'merged' });
-      }
-      const further = { action: 'addTasks', tasks: [{ ...task, id: 'more', covers: ['M1.R1'] }] } as const;
-      expect(await refusal(harness, further)).toBeNull();
-    }));
-
   it('refuses a second open fix of a repository', () =>
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed();

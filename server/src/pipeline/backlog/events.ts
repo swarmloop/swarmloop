@@ -33,8 +33,7 @@ import type { PassRun, PassRuns } from './scheduling/tick/pass-runs';
 import type { PassState } from './scheduling/tick/pass-state';
 
 /**
- * Writes the events of the backlogs, each once per key: the ones the merge pass reports, and the ones one look at the tasks, the runs, the mains
- * and the requirements shows. A requirement's and a milestone's status change is written with its event in one transaction.
+ * Writes the events of the backlogs, each once per key: the ones the merge pass reports, and the ones one look at the tasks, the runs and the mains shows.
  */
 @Injectable()
 export class BacklogEvents {
@@ -80,7 +79,7 @@ export class BacklogEvents {
       await this.observeRuns(id, look, state, reads);
       await this.observeChats(id, look, reads);
       await this.observeMains(id, look, mains, reads);
-      await this.observeProgress(id, look, reads, mains);
+      await this.observeProgress(id, look, mains);
       await this.observeFiles(id, look, reads);
     }
   }
@@ -260,32 +259,18 @@ export class BacklogEvents {
   }
 
   /**
-   * A requirement closes with its merge; a milestone is raised once its work is done and the mains of its merged tasks pass.
+   * A milestone is raised once its work is done and the mains of its merged tasks pass.
    * A repository the backlog holds passes only when the look reads it and its main passes, so a paused backlog's milestone waits.
    * A repository the backlog does not hold has no main the pass reads, so it does not hold the milestone.
    */
-  private async observeProgress(
-    backlogId: number,
-    look: Look,
-    reads: ObserveReads,
-    mains: Map<string, MainReading>,
-  ): Promise<void> {
-    const requirements = reads.requirementsOf(backlogId);
+  private async observeProgress(backlogId: number, look: Look, mains: Map<string, MainReading>): Promise<void> {
     const passes = (repository: string) =>
       !look.backlog.repositories.includes(repository) ||
       (look.repositories.includes(repository) && mainPasses(mains.get(repository)));
-    const progress = backlogProgress(requirements, look.milestones, look.records, passes);
-    if (progress.requirements.length === 0 && progress.milestones.length === 0) return;
-    const numbers = new Map(look.milestones.map((milestone) => [milestone.id, milestone.number]));
+    const ready = backlogProgress(look.milestones, look.records, passes);
+    if (ready.length === 0) return;
     await this.backlogs.transaction(async (writers) => {
-      for (const requirement of requirements.filter((found) => progress.requirements.includes(found.ref))) {
-        await writers.saveRequirement({ ...requirement, status: 'closed' });
-        await writers.recordEvent(backlogId, `requirement-ready:${requirement.ref}`, 'requirement-ready', {
-          ref: requirement.ref,
-          milestone: String(numbers.get(requirement.milestoneId)),
-        });
-      }
-      for (const number of progress.milestones) {
+      for (const number of ready) {
         await writers.recordEvent(backlogId, `milestone-ready:${number}`, 'milestone-ready', {
           milestone: String(number),
         });

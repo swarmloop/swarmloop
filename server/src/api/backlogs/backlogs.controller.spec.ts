@@ -47,8 +47,6 @@ function controller() {
     moveMilestone: answer,
     acceptMilestone: answer,
     deleteMilestone: answer,
-    addRequirements: answer,
-    closeRequirement: answer,
     addTasks: answer,
     changeTask: answer,
     deleteTask: answer,
@@ -100,8 +98,6 @@ describe('BacklogsController', () => {
       [() => routes.runMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
       [() => routes.acceptMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
       [() => routes.deleteMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
-      [() => routes.addRequirements('ada', 'shop', 2, body), ['ada', 'shop', 2, body]],
-      [() => routes.closeRequirement('ada', 'shop', 'M1.R1', body), ['ada', 'shop', 'M1.R1', body]],
       [() => routes.addTasks('ada', 'shop', body), ['ada', 'shop', body]],
       [() => routes.changeTask('ada', 'shop', 'one', body), ['ada', 'shop', 'one', body]],
       [() => routes.deleteTask('ada', 'shop', 'one'), ['ada', 'shop', 'one']],
@@ -212,7 +208,6 @@ type Row = Record<string, unknown>;
 
 function queriesOver(
   mergeMode: 'green' | 'ok',
-  requirements: Row[],
   tasks: Row[],
   runRows: Record<string, Row> = {},
   milestones: Row[] = [{ id: 10, number: 3, title: 'T', goal: 'G', status: 'active', queuedAfterId: null }],
@@ -222,7 +217,6 @@ function queriesOver(
     listBacklogs: async () => [backlog],
     findBacklog: async () => backlog,
     milestones: async () => milestones,
-    requirements: async () => requirements,
     taskRuns: async () => ({ tasks, runs: new Map(Object.entries(runRows)) }),
     taskRun: async (_id: number, slug: string) => {
       const task = tasks.find((candidate) => candidate.slug === slug);
@@ -247,7 +241,6 @@ function queriesOver(
   );
 }
 
-const requirement = (ref: string, status: string): Row => ({ ref, milestoneId: 10, text: ref, status });
 const task = (slug: string, overrides: Row = {}): Row => ({
   slug,
   key: `run-${slug}`,
@@ -259,7 +252,6 @@ const task = (slug: string, overrides: Row = {}): Row => ({
   runKey: 'run-1',
   repositories: ['r'],
   merged: {},
-  covers: [],
   attachments: [],
   depends: [],
   manual: false,
@@ -273,14 +265,14 @@ describe('BacklogQueries view', () => {
       { id: 10, number: 3, title: 'T', goal: 'G', status: 'active', queuedAfterId: null },
       { id: 11, number: 4, title: 'U', goal: 'H', status: 'queued', queuedAfterId: 10 },
     ];
-    const view = await queriesOver('green', [], [], {}, milestones).view('shop', 'all');
+    const view = await queriesOver('green', [], {}, milestones).view('shop', 'all');
     expect(view.milestones.map((item) => item.queuedAfter)).toEqual([null, 3]);
   });
 
-  it('carries the covers and depends of each task, and no description, decision or subtask line', async () => {
-    const queries = queriesOver('green', [], [task('a', { covers: ['M3.R1'], depends: ['b'] })]);
+  it('carries the depends of each task, and no description, decision or subtask line', async () => {
+    const queries = queriesOver('green', [task('a', { depends: ['b'] })]);
     const view = await queries.view('shop', 'all');
-    expect(view.tasks[0]).toMatchObject({ covers: ['M3.R1'], depends: ['b'], subtaskCounts: {} });
+    expect(view.tasks[0]).toMatchObject({ depends: ['b'], subtaskCounts: {} });
     expect(view.tasks[0]).not.toHaveProperty('description');
     expect(view.tasks[0]).not.toHaveProperty('subtasks');
     expect(view).not.toHaveProperty('decisions');
@@ -288,7 +280,7 @@ describe('BacklogQueries view', () => {
   });
 
   it('answers the detail of a task, the decisions and the subtask lines of a task with a run', async () => {
-    const queries = queriesOver('green', [], [task('a', { revision: 2 }), task('b', { runKey: null })]);
+    const queries = queriesOver('green', [task('a', { revision: 2 }), task('b', { runKey: null })]);
     expect(await queries.taskDetail('shop', 'a')).toMatchObject({
       slug: 'a',
       revision: 2,
@@ -310,7 +302,6 @@ describe('BacklogQueries view', () => {
     };
     const queries = queriesOver(
       'green',
-      [],
       [task('asks', { runKey: 'run-1' }), task('lost', { runKey: 'run-gone' }), task('none', { runKey: null })],
       { 'run-1': waiting },
     );
@@ -330,26 +321,10 @@ describe('BacklogQueries view', () => {
     ];
     const waits = async (mode: 'green' | 'ok') =>
       Object.fromEntries(
-        (await queriesOver(mode, [], tasks).view('shop', 'all')).tasks.map((item) => [item.slug, item.waitsForOk]),
+        (await queriesOver(mode, tasks).view('shop', 'all')).tasks.map((item) => [item.slug, item.waitsForOk]),
       );
     expect(await waits('ok')).toEqual({ plain: true, manual: true, okd: false, 'no-run': false, red: false });
     expect(await waits('green')).toEqual({ plain: false, manual: true, okd: false, 'no-run': false, red: false });
-  });
-
-  it('lists the merged covering tasks in task order, with their titles, for a closed requirement only', async () => {
-    const tasks = [
-      task('first', { status: 'merged', covers: ['M3.R1', 'M3.R3'] }),
-      task('running', { status: 'running', covers: ['M3.R1'] }),
-      task('second', { status: 'merged', covers: ['M3.R1'] }),
-    ];
-    const requirements = [requirement('M3.R1', 'closed'), requirement('M3.R2', 'closed'), requirement('M3.R3', 'open')];
-    const view = await queriesOver('green', requirements, tasks).view('shop');
-    expect(view.requirements.map((item) => item.closedBy.map((closing) => closing.slug))).toEqual([
-      ['first', 'second'],
-      [],
-      [],
-    ]);
-    expect(view.requirements[0].closedBy[0]).toEqual({ slug: 'first', title: 'first', key: 'run-first' });
   });
 });
 

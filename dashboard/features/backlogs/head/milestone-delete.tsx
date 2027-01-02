@@ -35,7 +35,6 @@ export function MilestoneDelete({
 }: MilestoneDeleteProps): ReactElement | null {
   const [asking, setAsking] = useState(false);
   if (!owner || (pick?.status !== 'proposed' && pick?.status !== 'queued')) return null;
-  const requirements = view.requirements.filter((requirement) => requirement.milestone === pick.number).length;
   const label = `M${pick.number}`;
   return (
     <>
@@ -52,7 +51,7 @@ export function MilestoneDelete({
       <ConfirmDialog
         open={asking}
         title={`Delete ${label} · ${pick.title}?`}
-        body={`Deleting ${label} also deletes its ${count(block.tasks.total, 'task')} and ${count(requirements, 'requirement')}. This cannot be undone.`}
+        body={`Deleting ${label} also deletes its ${count(block.tasks.total, 'task')}. This cannot be undone.`}
         verb="Delete milestone"
         tone="danger"
         onConfirm={async () => {

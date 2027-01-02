@@ -77,7 +77,7 @@ export function activeTasksOf(rows: readonly StatsTaskRow[]): SummaryTask[] {
     });
 }
 
-/** The few aggregate reads behind the backlog list. None reads a task's prompt, a decision, an event or a requirement. */
+/** The few aggregate reads behind the backlog list. None reads a task's prompt, a decision or an event. */
 @Injectable()
 export class BacklogSummaryReads {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
@@ -107,7 +107,7 @@ export class BacklogSummaryReads {
          backlog.name AS "backlogName", run.milestone_id AS "milestoneId", milestone.number AS "milestoneNumber",
          milestone.title AS "milestoneTitle", milestone.status AS "milestoneStatus", run.created_at AS "createdAt",
          run.done_at AS "doneAt", ${plannedColumn('run')}, run.task_note AS "taskNote", run.position AS position,
-         run.depends_refs AS "dependsRefs", ${taskStateColumn('run')} AS "taskState",
+         ${taskStateColumn('run')} AS "taskState",
          CASE WHEN milestone.status = 'active' THEN (
            SELECT ${joinedText('depended.task_id', 31)} FROM runs depended
            WHERE depended.id = ANY (ARRAY(SELECT link.depends_on_run_id FROM run_dependencies link WHERE link.run_id = run.id))

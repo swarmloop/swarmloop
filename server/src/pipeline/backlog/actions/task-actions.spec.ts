@@ -81,7 +81,6 @@ describe('task actions', () => {
         [() => harness.actions.addTasks('ada', 'shop', [task('Bad Id')]), BadRequestException],
         [() => harness.actions.addTasks('ada', 'shop', [task('base')]), ConflictException],
         [() => harness.actions.addTasks('ada', 'shop', [task('ok', { depends: ['ghost'] })]), BadRequestException],
-        [() => harness.actions.addTasks('ada', 'shop', [task('ok', { covers: ['M1.R9'] })]), BadRequestException],
         [() => harness.actions.addTasks('ada', 'shop', [task('ok', { milestone: 9 })]), NotFoundException],
         [() => harness.actions.addTasks('ada', 'shop', []), BadRequestException],
         [() => harness.actions.addTasks(null, 'shop', [task('ok')]), Error],
@@ -692,7 +691,6 @@ describe('task actions', () => {
       expect((await tasksOf(harness))[0]).toMatchObject({
         milestoneId: null,
         repositories: [],
-        covers: [],
         depends: [],
         madeBy: 'person',
       });

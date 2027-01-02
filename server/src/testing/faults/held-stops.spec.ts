@@ -129,7 +129,6 @@ describe('a stop of a backlog task', () => {
     files: ['src/a.ts'],
     proof: ['a.spec.ts'],
     milestone: 1,
-    covers: ['M1.R1'],
     depends: [] as string[],
   };
   const INSTRUCTION = 'Plan fixed, implement again.';
@@ -161,7 +160,6 @@ describe('a stop of a backlog task', () => {
     const { actions, scheduler } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
     await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
-    await actions.addRequirements(OWNER, BACKLOG, 1, { texts: ['Orders can be placed'] });
     await actions.addTasks(OWNER, BACKLOG, [TASK]);
     await actions.runMilestone(OWNER, BACKLOG, 1);
     await scheduler.tick();

@@ -9,7 +9,7 @@ import {
   type TaskRunState,
 } from '../../../contract/steps/subtask';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
-import { cycleFrom, dependencyEdges } from './task-graph';
+import { cycleFrom } from './task-graph';
 import { unwritten } from './task-rules';
 
 /** A backlog task as the epic's functions read it, with what the layer adds. */
@@ -17,9 +17,6 @@ export interface BacklogTask extends Subtask {
   repositories: string[];
   fixesMain: string | null;
   runKey: string | null;
-  covers: string[];
-  /** The requirements among its depends, before they stand for tasks. */
-  refs: string[];
   /** The dependency cycle among unsettled tasks that this task is in, in words. */
   cycle: string | null;
   /** In an active milestone, or the owner asked to run it now. */
@@ -63,20 +60,17 @@ export function backlogTasks(
 ): BacklogTask[] {
   const unsettled = records.filter((record) => !settled(record));
   return records.map((record) => {
-    const edges = dependencyEdges(record, records);
-    const unread = edges.map((edge) => edge.id).find((id) => unreadMerges.has(id));
+    const unread = record.depends.find((id) => unreadMerges.has(id));
     const task: BacklogTask = {
       id: record.slug,
       title: record.title,
       description: record.description,
-      depends: edges.map((edge) => edge.id),
+      depends: record.depends,
       files: record.files,
       proof: record.proof.join(', '),
       status: record.status,
       merged: record.merged,
       repositories: record.repositories,
-      covers: record.covers,
-      refs: [...new Set(edges.flatMap((edge) => (edge.ref === null ? [] : [edge.ref])))],
       cycle: settled(record) ? null : cycleFrom(record.slug, unsettled),
       fixesMain: record.fixesMain,
       runKey: record.runKey,
@@ -141,25 +135,12 @@ export function startWait(task: BacklogTask, tasks: BacklogTask[]): string | nul
   return task.runNow ? null : mainWait(task, tasks);
 }
 
-/** The requirements this task depends on whose tasks are not all settled, or that no task covers yet. */
-function waitedRefs(task: BacklogTask, tasks: BacklogTask[]): string[] {
-  return task.refs.filter((ref) => {
-    const covering = tasks.filter((other) => other.id !== task.id && other.covers.includes(ref));
-    return covering.length === 0 || covering.some((other) => !settled(other));
-  });
-}
-
-/** What a task waits for in its dependencies, in words, or null when none holds it. A requirement is named as `<ref>'s tasks`. */
+/** What a task waits for in its dependencies, in words, or null when none holds it. */
 export function dependencyWait(task: BacklogTask, tasks: BacklogTask[]): string | null {
   if (task.unreadMerge !== undefined) return `waits for the planner to read the merge of ${task.unreadMerge}`;
   if (unmetDepends(task, tasks).length === 0) return null;
   if (task.cycle !== null) return `waits in a cycle: ${task.cycle}`;
-  const note = waitNote(task, tasks, tasks.filter((other) => other.status === 'running').length);
-  const refs = waitedRefs(task, tasks);
-  if (refs.length === 0 || note.endsWith(', which is blocked')) return note;
-  const tasksOfRefs = new Set(tasks.filter((other) => other.covers.some((ref) => refs.includes(ref))).map((t) => t.id));
-  const direct = unmetDepends(task, tasks).filter((id) => !tasksOfRefs.has(id) && !refs.includes(id));
-  return `waits for ${[...refs.map((ref) => `${ref}'s tasks`), ...direct].join(', ')}`;
+  return waitNote(task, tasks, tasks.filter((other) => other.status === 'running').length);
 }
 
 /** What holds a started run: the tasks it depends on, the fix task of its main, then a main that cannot be read. Main's CI holds nothing. */

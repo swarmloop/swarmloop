@@ -37,7 +37,6 @@ function joined(changes: BacklogChange[]): BacklogChange {
   for (const change of changes) {
     all.own ||= change.own;
     all.mergeMode ||= change.mergeMode;
-    all.requirements ||= change.requirements;
     if (change.firstDecisionId !== null)
       all.firstDecisionId = Math.min(all.firstDecisionId ?? change.firstDecisionId, change.firstDecisionId);
     all.endedDecisionIds.push(...change.endedDecisionIds);

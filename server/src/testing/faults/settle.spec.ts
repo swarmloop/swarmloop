@@ -17,7 +17,6 @@ function task(backlogId: number, runKey: string): BacklogTaskRecord {
     title: 'Ship the field',
     description: '',
     repositories: ['demo'],
-    covers: [],
     depends: [],
     files: [],
     proof: [],

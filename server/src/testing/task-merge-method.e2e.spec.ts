@@ -209,7 +209,6 @@ describe('a task merges with the method the repository allows', () => {
       const { actions, scheduler } = flow.backlog();
       await actions.createBacklog(OWNER, { name: 'shop', repositories: ['demo'], mergeMode: 'green' });
       await actions.proposeMilestone(OWNER, 'shop', { title: 'Ship the shop', goal: 'Customers can order.' });
-      await actions.addRequirements(OWNER, 'shop', 1, { texts: ['Orders can be placed'] });
       await actions.addTasks(OWNER, 'shop', [
         {
           id: 'a',
@@ -219,7 +218,6 @@ describe('a task merges with the method the repository allows', () => {
           files: ['src/a.ts'],
           proof: ['a.spec.ts'],
           milestone: 1,
-          covers: ['M1.R1'],
         },
       ]);
       await actions.runMilestone(OWNER, 'shop', 1);

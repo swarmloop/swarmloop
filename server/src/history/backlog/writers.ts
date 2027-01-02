@@ -1,7 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import { In } from 'typeorm';
 import type { Clock } from '../../core/clock';
-import type { BacklogEventKind, MergeMode, MilestoneStatus, RequirementStatus } from '../../contract/backlog/backlog';
+import type { BacklogEventKind, MergeMode, MilestoneStatus } from '../../contract/backlog/backlog';
 import { normalizePhases } from '../../core/errors/pipeline-result';
 import { FlowEntity, RunEntity } from '../entities';
 import { conditionalUpdate } from '../runs/conditional-write';
@@ -9,7 +9,7 @@ import { dependencyLinks } from '../runs/dependencies/dependency-links';
 import { insertedOnce } from '../database/transaction';
 import { writeRunState } from '../run-state';
 import { followRun } from '../step-status';
-import { BacklogEntity, BacklogEventEntity, MilestoneEntity, RequirementEntity } from './backlog.entities';
+import { BacklogEntity, BacklogEventEntity, MilestoneEntity } from './backlog.entities';
 import { moveSettledCount } from '../kept-figures/units/settled-counts';
 import { rows } from '../database/raw-query';
 import { decisionWritersOn, type DecisionRecord, type DecisionWriters } from './rows/decisions';
@@ -72,14 +72,6 @@ export interface MilestoneRecord {
   createdAt: string;
 }
 
-export interface RequirementRecord {
-  id?: number;
-  milestoneId: number;
-  ref: string;
-  text: string;
-  status: RequirementStatus;
-}
-
 export interface BacklogEventRecord {
   id: number;
   backlogId: number;
@@ -94,11 +86,10 @@ export interface BacklogEventRecord {
 export interface BacklogWriters extends DecisionWriters {
   saveBacklog(record: BacklogInput): Promise<BacklogRecord>;
   saveMilestone(record: MilestoneRecord): Promise<MilestoneRecord>;
-  saveRequirement(record: RequirementRecord): Promise<RequirementRecord>;
   saveTask(record: BacklogTaskInput): Promise<BacklogTaskRecord>;
   /** Deletes the tasks with their dependency rows, flows and settled counts, in a fixed number of statements. */
   deleteTasks(ids: readonly number[]): Promise<void>;
-  /** Deletes the milestone and its requirements; the backlog and the number it had, or null when there was none. */
+  /** Deletes the milestone and its old requirement rows; the backlog and the number it had, or null when there was none. */
   deleteMilestone(id: number): Promise<{ backlogId: number; number: number } | null>;
   /** The next number of a new milestone of the backlog: one above the highest it ever gave, so a deleted number never returns. */
   claimMilestoneNumber(backlogId: number): Promise<number>;
@@ -125,7 +116,6 @@ export interface BacklogWriters extends DecisionWriters {
   /** The backlog by name; with `lock`, its row is locked to the end of the transaction, for a write built on what it holds. */
   findBacklog(name: string, lock?: boolean): Promise<BacklogRecord | null>;
   milestones(backlogId: number): Promise<MilestoneRecord[]>;
-  requirements(backlogId: number): Promise<RequirementRecord[]>;
   tasks(backlogId: number): Promise<BacklogTaskRecord[]>;
   /** The tasks of a backlog with these ids, in plan order, each with its depends and chain edges; none read when no id is given. */
   tasksById(backlogId: number, ids: number[]): Promise<BacklogTaskRecord[]>;
@@ -159,10 +149,6 @@ export function toMilestone(row: MilestoneEntity): MilestoneRecord {
   return { ...row, status: row.status as MilestoneStatus };
 }
 
-export function toRequirement(row: RequirementEntity): RequirementRecord {
-  return { ...row, status: row.status as RequirementStatus };
-}
-
 export function toEvent(row: BacklogEventEntity): BacklogEventRecord {
   return { ...row, kind: row.kind as BacklogEventKind, facts: JSON.parse(row.facts) as Facts };
 }
@@ -193,7 +179,6 @@ async function saveTaskRun(
   record: BacklogTaskInput,
 ): Promise<BacklogTaskRecord> {
   const siblings = await manager.find(RunEntity, { where: { backlogId: record.backlogId } });
-  const refs = record.depends.filter((id) => !siblings.some((run) => run.taskId === id));
   const at = clock.iso();
   const key = record.id === undefined ? await keyOf(manager, clock, record) : '';
   const stored =
@@ -203,7 +188,7 @@ async function saveTaskRun(
   let run = stored;
   if (stored === null) {
     const owner = (await manager.findOneBy(BacklogEntity, { id: record.backlogId }))?.owner ?? null;
-    run = Object.assign(plannedRun(key, owner), taskColumns(record, refs), plannedColumns(record), {
+    run = Object.assign(plannedRun(key, owner), taskColumns(record), plannedColumns(record), {
       createdAt: record.createdAt,
       attachmentsOwner: record.attachmentsOwner ?? taskFilesKey(record.backlogId),
     });
@@ -222,7 +207,7 @@ async function saveTaskRun(
     siblings.push(run);
   } else {
     const planned = isPlannedRun(stored);
-    const columns = taskColumns(record, refs);
+    const columns = taskColumns(record);
     await moveSettledCount(manager, stored, { ...stored, ...columns });
     await manager.update(RunEntity, stored.id, {
       ...columns,
@@ -298,9 +283,6 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
       if (!record.id) await touchBacklog(manager, record.backlogId, record.createdAt);
       return toMilestone(saved);
     },
-    async saveRequirement(record) {
-      return toRequirement(await saveRow(manager, RequirementEntity, { ...record, id: record.id as number }));
-    },
     saveTask(record) {
       return saveTaskRun(manager, clock, plannedRun, record);
     },
@@ -309,7 +291,7 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
       await deleteTaskRows(manager, await manager.find(RunEntity, { where: { id: In([...ids]) } }));
     },
     async deleteMilestone(id) {
-      await manager.delete(RequirementEntity, { milestoneId: id });
+      await rows(manager, 'DELETE FROM backlog_requirements WHERE milestone_id = :id', { id });
       const [gone] = await rows<{ backlog_id: string; number: string }>(
         manager,
         'DELETE FROM backlog_milestones WHERE id = :id RETURNING backlog_id, number',
@@ -369,15 +351,6 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
       return row ? toBacklog(row) : null;
     },
     milestones,
-    async requirements(backlogId) {
-      const owned = await milestones(backlogId);
-      if (owned.length === 0) return [];
-      const rows = await manager.find(RequirementEntity, {
-        where: { milestoneId: In(owned.map((milestone) => milestone.id as number)) },
-        order: { id: 'ASC' },
-      });
-      return rows.map(toRequirement);
-    },
     tasks(backlogId) {
       return tasksOn(manager, backlogId);
     },

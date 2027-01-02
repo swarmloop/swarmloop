@@ -195,40 +195,24 @@ test('picking another backlog in the header on a backlog page shows that backlog
   await settledPage(page);
 });
 
-test('links the newest report in the milestone card, and not beside Requirements', async ({ page }) => {
+test('links the newest report in the milestone card, and nowhere else', async ({ page }) => {
   await page.goto('/backlogs/swarmloop');
   await settledPage(page);
   const link = page.getByRole('region', { name: 'Milestone progress' }).getByRole('link', {
-    name: 'Newest report of Task f95',
+    name: 'Newest report of Task f140',
   });
   await expect(link).toHaveCount(1);
   await expect(page.getByRole('link', { name: /^Newest report of/ })).toHaveCount(1);
-  await expect(link).toHaveAttribute('href', '/runs/run-working/reports');
+  await expect(link).toHaveAttribute('href', '/runs/run-f140/reports');
 
   await link.click();
 
-  await expect(page).toHaveURL(/\/runs\/run-working\/reports$/);
+  await expect(page).toHaveURL(/\/runs\/run-f140\/reports$/);
   await expect(
     page.frameLocator('iframe[title="Report of npm run test:browser"]').getByRole('heading', { name: 'Test report' }),
   ).toBeVisible();
   await settledPage(page);
 });
-
-for (const size of SIZES) {
-  for (const scheme of SCHEMES) {
-    test(`the backlog page with its requirements open, saved as a look on a ${size.name} in ${scheme}`, async ({
-      page,
-    }, testInfo) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
-      await settledPage(page);
-      await page.getByRole('button', { name: 'Requirements (9)' }).click();
-      await expect(page.getByText('Requirement 1', { exact: true })).toBeVisible();
-      await settledPage(page);
-      await saveLook(page, testInfo, { page: 'backlogs', state: 'requirements-open', scheme, ...size });
-    });
-  }
-}
 
 /**
  * The add-repository and new-backlog dialogs read the project list and the remote list when they open. The fixture serves

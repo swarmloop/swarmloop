@@ -52,7 +52,7 @@ A pull request reaches you, or merges by itself in a backlog, only after your ch
 
 ### Long runs
 
-- **A backlog planner** plans milestones with you in a chat: numbered requirements (`M1.R1`), tasks, their dependencies and your decisions.
+- **A backlog planner** plans milestones with you in a chat: a goal and its tasks, their dependencies and your decisions.
   It starts the tasks as runs, answers their questions and merges them into `main` in backlog order, on green or after your OK.
 - **Epics:** A plan too big for one run splits into parts, planned wide rather than long, so the parts run side by side.
   Each part has its own branch and merges into the epic's branch as it turns green.

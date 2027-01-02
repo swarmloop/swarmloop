@@ -9,7 +9,6 @@ const FIX = {
   repositories: ['demo'],
   files: ['src/fix-e2e.ts'],
   proof: ['fix-e2e.spec.ts'],
-  covers: ['M1.R1'],
   depends: [] as string[],
   tunesChecks: 'demo',
 };
@@ -21,7 +20,6 @@ const PLAIN = {
   repositories: ['demo'],
   files: ['src/plain.ts'],
   proof: ['plain.spec.ts'],
-  covers: ['M1.R1'],
   depends: [] as string[],
 };
 

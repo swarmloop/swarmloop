@@ -8,7 +8,6 @@ export const BACKLOG_EVENTS_SHOWN = 50;
 /** `green` merges a task on green; `ok` waits for the owner. */
 export type MergeMode = 'green' | 'ok';
 export type MilestoneStatus = 'proposed' | 'queued' | 'active' | 'accepted';
-export type RequirementStatus = 'open' | 'ready' | 'closed';
 export type TaskMadeBy = 'person' | 'planner';
 /** The `via` fact of an action event that a backlog planner turn made. */
 export const PLANNER_VIA = 'the planner';
@@ -24,7 +23,6 @@ export type BacklogEventKind =
   | 'environment-broken'
   | 'checks-report'
   | 'run-chat'
-  | 'requirement-ready'
   | 'milestone-ready'
   | 'tasks-need-files'
   | 'command-refused'
@@ -68,22 +66,6 @@ export interface BacklogMilestoneView {
 /** The milestone word a backlog read takes: a milestone's number, the tasks with no milestone (`items`) or every task (`all`). */
 export type BacklogShown = number | 'items' | 'all';
 
-/** A task that closed a requirement, by slug and title, with the key of its run, where its kept reports are. */
-interface BacklogClosingTask {
-  slug: string;
-  title: string;
-  key: string;
-}
-
-interface BacklogRequirementView {
-  ref: string;
-  milestone: number;
-  text: string;
-  status: RequirementStatus;
-  /** The merged tasks that closed it; empty for a requirement that is not closed or was closed by hand. */
-  closedBy: BacklogClosingTask[];
-}
-
 /** A subtask of a task's run, as the board lists it under the task. */
 export interface BacklogSubtaskView {
   title: string;
@@ -101,8 +83,6 @@ export interface BacklogTaskView {
   key: string;
   slug: string;
   title: string;
-  /** The refs of the requirements it covers. */
-  covers: string[];
   /** The slugs of the tasks it waits for. */
   depends: string[];
   milestone: number | null;
@@ -187,7 +167,6 @@ export interface BacklogView {
   readOnly: string[];
   mergeMode: MergeMode;
   milestones: BacklogMilestoneView[];
-  requirements: BacklogRequirementView[];
   /** The tasks of the shown milestone; none when the read took no milestone word. */
   tasks: BacklogTaskView[];
   /** The milestone word the read took; null for none. */

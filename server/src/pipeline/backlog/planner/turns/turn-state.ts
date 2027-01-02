@@ -1,10 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  BacklogEventKind,
-  MergeMode,
-  MilestoneStatus,
-  RequirementStatus,
-} from '../../../../contract/backlog/backlog';
+import type { BacklogEventKind, MergeMode, MilestoneStatus } from '../../../../contract/backlog/backlog';
 import type { MessageAuthor } from '../../../../contract/backlog/chat';
 import type { AttachmentRef } from '../../../../contract/documents/attachments';
 import type { ColorScheme } from '../../../../contract/documents/run-files';
@@ -18,7 +13,6 @@ import type {
   BacklogMessageRecord,
   DecisionRecord,
   MilestoneRecord,
-  RequirementRecord,
 } from '../../../../history/backlog/writers';
 import { DocumentRepository } from '../../../../history/documents/document.repository';
 import { RunRepository } from '../../../../history/runs/run.repository';
@@ -51,12 +45,6 @@ export interface EndedDecision {
   endReason: string | null;
 }
 
-interface RequirementState {
-  ref: string;
-  text: string;
-  status: RequirementStatus;
-}
-
 interface SubtaskState {
   id: string;
   title: string;
@@ -76,7 +64,6 @@ export interface TaskState {
   wait: string;
   runKey: string | null;
   repositories: string[];
-  covers: string[];
   depends: string[];
   files: string[];
   /** The files on the task, by the id a change names them with. */
@@ -108,7 +95,6 @@ interface MilestoneState {
   title: string;
   goal: string;
   status: MilestoneStatus;
-  requirements: RequirementState[];
   tasks: TaskState[];
 }
 
@@ -184,9 +170,8 @@ export class BacklogTurnState {
     const backlog = await this.backlogs.findBacklog(backlogName);
     if (backlog === null) throw new SwarmloopError(`no backlog ${backlogName}`);
     const id = backlog.id as number;
-    const [milestones, requirements, records, decisions, oldDecisions] = await Promise.all([
+    const [milestones, records, decisions, oldDecisions] = await Promise.all([
       this.backlogs.milestones(id),
-      this.backlogs.requirements(id),
       this.backlogs.tasks(id),
       this.backlogs.decisions(id),
       this.backlogs.oldDecisionCount(id),
@@ -199,9 +184,6 @@ export class BacklogTurnState {
       title: milestone.title,
       goal: milestone.goal,
       status: milestone.status,
-      requirements: requirements
-        .filter((requirement: RequirementRecord) => requirement.milestoneId === milestone.id)
-        .map(({ ref, text, status }) => ({ ref, text, status })),
       tasks: tasks.filter((task) => task.milestoneId === milestone.id).map((task) => task.state),
     });
     return {
@@ -274,7 +256,6 @@ export class BacklogTurnState {
         wait: record.note,
         runKey: record.runKey,
         repositories: record.repositories,
-        covers: record.covers,
         depends: record.depends,
         files: record.files,
         attachments: record.attachments,

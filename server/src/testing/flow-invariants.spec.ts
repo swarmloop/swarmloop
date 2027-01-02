@@ -132,7 +132,6 @@ describe('assertInvariants', () => {
         title: 'Task a',
         description: 'Do a',
         repositories: ['demo'],
-        covers: [],
         depends: [],
         files: ['a.ts'],
         proof: [],

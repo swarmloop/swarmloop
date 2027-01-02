@@ -137,13 +137,11 @@ export class PlannerRules {
         return this.verdict(action, await this.recordRefusal(action, turn));
       case 'proposeMilestone':
       case 'acceptMilestone':
-      case 'addRequirements':
       case 'endDecision':
       case 'addItem':
       case 'skipBacklogTask':
       case 'pause':
       case 'unpause':
-      case 'closeRequirement':
         return { action };
     }
   }

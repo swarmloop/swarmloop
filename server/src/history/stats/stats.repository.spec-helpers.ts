@@ -13,7 +13,6 @@ export function task(backlogId: number, slug: string, overrides: Partial<Backlog
     title: `Task ${slug}`,
     description: 'Do the work',
     repositories: ['web'],
-    covers: [],
     depends: [],
     files: [],
     proof: [],
