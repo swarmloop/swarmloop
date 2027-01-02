@@ -4,7 +4,6 @@ import type {
   AddTaskBody,
   ChangeTaskBody,
   CreateBacklogBody,
-  MoveMilestoneBody,
   RepositoryAccessBody,
 } from '@contract/commands/backlog-actions';
 import type {
@@ -67,11 +66,6 @@ export const runMilestone = (name: string, number: number): Promise<BacklogItems
   api<BacklogItemsPart>(`${backlog(name)}/milestones/${number}/run`, post());
 export const deleteBacklogMilestone = (name: string, number: number): Promise<BacklogItemsPart> =>
   api<BacklogItemsPart>(`${backlog(name)}/milestones/${number}`, { method: 'DELETE' });
-export const moveBacklogMilestone = (name: string, number: number, after: number | null): Promise<BacklogItemsPart> =>
-  api<BacklogItemsPart>(`${backlog(name)}/milestones/${number}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ after } satisfies MoveMilestoneBody),
-  });
 export const runBacklog = (name: string): Promise<BacklogItemsPart> =>
   api<BacklogItemsPart>(`${backlog(name)}/run`, post());
 export const pauseBacklog = (name: string): Promise<BacklogItemsPart> =>

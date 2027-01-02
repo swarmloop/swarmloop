@@ -258,7 +258,6 @@ describe('BacklogScreen scenario', () => {
     expect(screen.queryByRole('button', { name: 'All backlogs' })).toBeNull();
     expect(screen.queryByRole('button', { name: '+ New backlog' })).toBeNull();
     expect(screen.getByText(/of 22 merged/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Milestones' order/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'M2 · not started' }));
 

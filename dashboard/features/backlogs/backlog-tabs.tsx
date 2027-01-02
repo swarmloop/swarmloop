@@ -11,7 +11,6 @@ import { useViewUrl } from '../../lib/view-url';
 import { backlogChatPath, backlogTabOf } from '../../lib/view-paths';
 import { BacklogChat } from './chat/backlog-chat';
 import { useDecisions } from './data/use-decisions';
-import { MilestoneOrder } from './panel/milestone-order';
 import type { TaskSelection } from './tasks/section-tasks';
 import { TaskSections } from './tasks/task-sections';
 
@@ -45,7 +44,7 @@ function PlannerChatTab({ view, chat, login, onItems, onChat }: PlannerChatTabPr
   );
 }
 
-/** The Tasks tab (the three sections, then the folded milestones' order) and the Planner chat tab, the tab a path segment. */
+/** The Tasks tab (the three sections) and the Planner chat tab, the tab a path segment. */
 export function BacklogTabs({
   view,
   chat,
@@ -86,7 +85,6 @@ export function BacklogTabs({
       ) : (
         <Box role="tabpanel" aria-label="Tasks" sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
           <TaskSections view={view} owner={owner} milestone={milestone} onItems={onItems} />
-          <MilestoneOrder view={view} onItems={onItems} />
         </Box>
       )}
     </Box>

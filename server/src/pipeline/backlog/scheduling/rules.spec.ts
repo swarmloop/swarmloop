@@ -195,13 +195,21 @@ describe('backlog rules', () => {
       expect(() => checkMilestoneOrder(milestones, chained, [2])).not.toThrow();
     });
 
-    it('with the order a move starts from, refuses only a break the move makes', () => {
-      const before = [milestone(1, 'active'), milestone(2, 'queued', 1), milestone(3, 'queued', 2)];
-      const after = [milestone(1, 'active'), milestone(2, 'queued', 3), milestone(3, 'queued', 1)];
-      const tasks = [task('x', 2, ['y']), task('y', 3), task('p', 3, ['q']), task('q', 2)];
-      expect(() => checkMilestoneOrder(before, tasks, [2, 3])).toThrow('M2 cannot start before M3');
-      expect(() => checkMilestoneOrder(before, tasks, [2, 3], before)).not.toThrow();
-      expect(() => checkMilestoneOrder(after, tasks, [2, 3], before)).toThrow('M3 cannot start before M2');
+    it('with the tasks as they were, refuses only a break the write makes', () => {
+      const milestones = [milestone(1, 'active'), milestone(2, 'queued', 1), milestone(3, 'queued', 2)];
+      const before = [task('x', 2, ['y']), task('y', 3), task('p', 3), task('q', 2)];
+      const after = [...before.slice(0, 2), task('p', 3, ['q']), task('q', 2)];
+      expect(() => checkMilestoneOrder(milestones, before, [2, 3])).toThrow('M2 cannot start before M3');
+      expect(() => checkMilestoneOrder(milestones, before, [2, 3], before)).not.toThrow();
+      expect(() => checkMilestoneOrder(milestones, after, [2, 3], before)).not.toThrow();
+      const worse = [
+        ...before.slice(0, 2),
+        task('p', 3, ['q']),
+        task('q', 1, [], {}),
+        task('z', 1, ['r']),
+        task('r', 3),
+      ];
+      expect(() => checkMilestoneOrder(milestones, worse, [1, 2, 3], before)).toThrow('M1 cannot start before M3');
     });
   });
 });

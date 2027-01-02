@@ -45,8 +45,6 @@ export const proposeMilestoneBody = Joi.object({
   goal: Joi.string().allow('').required(),
 }).required();
 
-export const moveMilestoneBody = Joi.object({ after: milestoneNumber.allow(null).required() }).required();
-
 export const addRepositoryBody = Joi.object({ repository: text.required(), readOnly: Joi.boolean() }).required();
 
 export const repositoryAccessBody = Joi.object({

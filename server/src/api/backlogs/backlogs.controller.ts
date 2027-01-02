@@ -10,7 +10,6 @@ import {
   createBacklogBody,
   milestoneNumber,
   moveItemBody,
-  moveMilestoneBody,
   proposeMilestoneBody,
   recordDecisionBody,
   repositoryAccessBody,
@@ -36,7 +35,6 @@ import type {
   ChangeTaskBody,
   CreateBacklogBody,
   MoveItemBody,
-  MoveMilestoneBody,
   ProposeMilestoneBody,
   RecordDecisionBody,
   RepositoryAccessBody,
@@ -172,16 +170,6 @@ export class BacklogsController {
     @Body(input(proposeMilestoneBody)) body: ProposeMilestoneBody,
   ): Promise<BacklogItemsPart> {
     return this.actions.proposeMilestone(actor, name, body);
-  }
-
-  @Patch(':name/milestones/:number')
-  moveMilestone(
-    @Actor() actor: string | null,
-    @Param('name', input(backlogName)) name: string,
-    @Param('number', input(milestoneNumber)) number: number,
-    @Body(input(moveMilestoneBody)) body: MoveMilestoneBody,
-  ): Promise<BacklogItemsPart> {
-    return this.actions.moveMilestone(actor, name, number, body);
   }
 
   @Post(':name/milestones/:number/run')

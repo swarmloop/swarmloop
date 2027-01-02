@@ -13,7 +13,7 @@ import { taskWord } from './task-word';
 import { DragHandle } from '../drag/row-handle';
 import type { DragTarget } from '../drag/use-row-drag';
 import type { Task } from '../drag/milestone-groups';
-import { TaskMenu } from '../panel/task-menu';
+import { TaskMenu } from './task-menu';
 import { EpicBar, EpicCount, EpicSubtasks } from './epic-lines';
 import { MergeCell } from './merge-button';
 import { RunNowButton } from './run-now-button';

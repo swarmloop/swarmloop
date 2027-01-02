@@ -6,7 +6,7 @@ import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { CardLabel } from '../../../components/ui/cards/card-label';
 import { FigureCard } from '../../../components/ui/cards/figure-card';
-import { boardGroups, taskGroupKey, type Task } from '../drag/milestone-groups';
+import { groupTasks, taskGroupKey, type Task } from '../drag/milestone-groups';
 import { useBoardOrder } from '../drag/use-board-order';
 import { AddTaskButton } from '../task-editing/task-editor';
 import { milestoneWord } from '../milestones/milestone-words';
@@ -70,13 +70,15 @@ export function TaskSections({ view, owner, milestone, onItems }: TaskSectionsPr
   const [mergedAll, setMergedAll] = useState(false);
   const { drop, refusal } = useBoardOrder(view, onItems);
   const { running, upNext, merged } = sectionTasks(view, milestone);
-  const groups = boardGroups(view);
   const placeOf = (task: Task): { group: string; index: number; count: number } => {
-    const group = groups.find((item) => item.key === taskGroupKey(task.milestone));
+    const tasks = groupTasks(view, task.milestone);
     return {
       group: taskGroupKey(task.milestone),
-      index: group?.tasks.findIndex((item) => item.slug === task.slug) ?? 0,
-      count: group?.tasks.length ?? 1,
+      index: Math.max(
+        0,
+        tasks.findIndex((item) => item.slug === task.slug),
+      ),
+      count: Math.max(1, tasks.length),
     };
   };
   const line = (task: Task, extra: Pick<TaskLineProps, 'place' | 'onDrop'> = {}): ReactElement => (

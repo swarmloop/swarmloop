@@ -87,9 +87,3 @@ export interface MoveItemBody {
   /** The number of the milestone the item goes to. */
   milestone: number;
 }
-
-/** Where a queued or a proposed milestone goes. */
-export interface MoveMilestoneBody {
-  /** The number of the milestone it follows among those of its own status, or null to go first. */
-  after: number | null;
-}

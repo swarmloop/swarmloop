@@ -7,7 +7,6 @@ import type {
   ChangeTaskBody,
   CreateBacklogBody,
   MoveItemBody,
-  MoveMilestoneBody,
   EndDecisionBody,
   ProposeMilestoneBody,
   RecordDecisionBody,
@@ -22,7 +21,6 @@ import {
   createBacklogBody,
   endDecisionBody,
   moveItemBody,
-  moveMilestoneBody,
   proposeMilestoneBody,
   recordDecisionBody,
   repositoryAccessBody,
@@ -104,20 +102,6 @@ export class BacklogActions {
     context?: Context,
   ): Promise<Outcome<Context>> {
     return this.milestoneAccept.acceptMilestone(actor, name, number, context);
-  }
-
-  async moveMilestone(
-    actor: string | null,
-    name: string,
-    number: number,
-    body: MoveMilestoneBody,
-  ): Promise<BacklogItemsPart> {
-    return this.milestoneMoves.moveMilestone(
-      actor,
-      name,
-      number,
-      checkInput<MoveMilestoneBody>(moveMilestoneBody, body),
-    );
   }
 
   deleteMilestone<Context extends PlannerContext | undefined = undefined>(

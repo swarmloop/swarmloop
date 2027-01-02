@@ -28,6 +28,20 @@ async function withMilestones(harness: Awaited<ReturnType<typeof actionsHarness>
   }
 }
 
+/** Stores the order of the milestones `numbers`: the first follows `behind` (none by default), each other one the one before it. */
+async function storeOrder(harness: Harness, numbers: number[], behind: number | null = null) {
+  const id = await shopId(harness);
+  const stored = await harness.backlogs.milestones(id);
+  const idOf = (number: number) => stored.find((milestone) => milestone.number === number)!.id as number;
+  for (const [index, number] of numbers.entries()) {
+    const milestone = stored.find((found) => found.number === number)!;
+    await harness.backlogs.saveMilestone({
+      ...milestone,
+      queuedAfterId: index > 0 ? idOf(numbers[index - 1]) : behind === null ? null : idOf(behind),
+    });
+  }
+}
+
 /** Gives milestone `number` one merged task, so its work is done and it can be accepted. */
 async function finishWork(harness: Awaited<ReturnType<typeof actionsHarness>>, number: number) {
   const slug = `done${number}`;
@@ -137,12 +151,12 @@ describe('BacklogActions', () => {
       expect(await statuses(harness)).toEqual(['accepted', 'accepted', 'accepted', 'proposed']);
     }));
 
-  it('starts a moved queued milestone in its new place when the active one is accepted', () =>
+  it('starts a queued milestone in its stored place when the active one is accepted', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 3);
       await harness.actions.runBacklog('ada', 'shop');
       await finishWork(harness, 1);
-      await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
+      await storeOrder(harness, [3, 2], 1);
       const view = await harness.queries.view('shop');
       expect(view.milestones.map((milestone) => milestone.queuedAfter)).toEqual([null, 3, 1]);
 
@@ -150,10 +164,10 @@ describe('BacklogActions', () => {
       expect(await statuses(harness)).toEqual(['accepted', 'queued', 'active']);
     }));
 
-  it('queues the proposed milestones in the order they were moved to when it runs the backlog', () =>
+  it('queues the proposed milestones in their stored order when it runs the backlog', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 3);
-      await harness.actions.moveMilestone('ada', 'shop', 1, { after: 3 });
+      await storeOrder(harness, [2, 3, 1]);
       await harness.actions.runBacklog('ada', 'shop');
       expect(await statuses(harness)).toEqual(['queued', 'active', 'queued']);
       const view = await harness.queries.view('shop');
@@ -697,11 +711,11 @@ describe('BacklogActions', () => {
 
     it('runs the backlog in number order, and refuses a stored order that puts M3 before M1 until M1 comes first', () =>
       withNeeds(async (harness) => {
-        await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
+        await storeOrder(harness, [3, 1, 2, 4]);
         await expect(harness.actions.runBacklog('ada', 'shop')).rejects.toThrow(refusal);
         expect(await statuses(harness)).toEqual(['proposed', 'proposed', 'proposed', 'proposed']);
 
-        await harness.actions.moveMilestone('ada', 'shop', 1, { after: null });
+        await storeOrder(harness, [1, 3, 2, 4]);
         await harness.actions.runBacklog('ada', 'shop');
         expect(await statuses(harness)).toEqual(['active', 'queued', 'queued', 'queued']);
       }));

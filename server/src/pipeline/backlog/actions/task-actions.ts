@@ -71,6 +71,7 @@ export class BacklogTaskActions {
     added.forEach(checkFiles);
     added.forEach((task) => checkRunnable(task, backlog.readOnly));
     const { chained, mine } = await this.moves.chainChecked(backlog, existing, added, reads);
+    this.moves.checkQueueOrder(milestones, existing, chained);
     const change = await this.support.change(context, name, async (writers) => {
       const saved: BacklogTaskRecord[] = [];
       for (const [index, task] of mine.entries()) {
@@ -127,6 +128,7 @@ export class BacklogTaskActions {
           );
     const others = rest.map((other) => moved.find(({ slug: movedSlug }) => movedSlug === other.slug) ?? other);
     const { chained, mine } = await this.moves.chainChecked(backlog, others, [placed], reads);
+    this.moves.checkQueueOrder(milestones, existing, chained);
     const after: (() => Promise<void>)[] = [];
     const change = await this.support.change(context, name, async (writers) => {
       await claimOrRefuse(writers, task, body.expectedRevision ?? task.revision ?? 0);
