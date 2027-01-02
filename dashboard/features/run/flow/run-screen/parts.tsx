@@ -1,8 +1,6 @@
 'use client';
 
 import type { Dispatch, ReactElement, SetStateAction } from 'react';
-import type { Route } from 'next';
-import Link from 'next/link';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Skeleton from '@mui/material/Skeleton';
@@ -29,14 +27,6 @@ export function MissingFlow({ error, reload }: { error: string | null; reload: (
       <Skeleton variant="text" width={320} height={40} />
       <Skeleton variant="rounded" height={120} sx={{ mt: 1 }} />
     </Box>
-  );
-}
-
-export function ParentLink({ parentKey }: { parentKey: string }): ReactElement {
-  return (
-    <Typography variant="body2" sx={{ mb: 1 }}>
-      Subtask of <Link href={`/runs/${encodeURIComponent(parentKey)}` as Route}>{parentKey}</Link>
-    </Typography>
   );
 }
 

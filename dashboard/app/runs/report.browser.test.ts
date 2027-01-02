@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { settledPage } from '@contract/settled/page';
+import { runFlow } from '../../test/fixtures/run-fixtures';
 import { test } from '../../test/renderer.spec-helpers';
 import { SCHEMES, SIZES } from '../../test/run-page-states.spec-helpers';
 import { saveLook } from '../../test/state-looks.spec-helpers';
@@ -75,6 +76,26 @@ test('the report page offers the archive and the report alone', async ({ page })
     '/swarmloop-api/files/run-working/images/check-files/4/swarmloop/2/index.html',
   );
   await settledPage(page);
+});
+
+test('a part with long keys names its epic and scrolls sideways on neither the run page nor the report page', async ({
+  page,
+}) => {
+  const runKey = `run${'r'.repeat(80)}`;
+  const parentKey = `epic${'p'.repeat(80)}`;
+  const json = { ...runFlow(runKey), parentKey, backlog: undefined };
+  await page.route(new RegExp(`/swarmloop-api/runs/${runKey}(\\?.*)?$`), (route) => route.fulfill({ json }));
+  // The fixture API knows only its own runs, so the run's steps, events and files are read from the working run.
+  await page.route(new RegExp(`/swarmloop-api/runs/${runKey}/`), (route) =>
+    route.continue({ url: route.request().url().replace(runKey, 'run-working') }),
+  );
+  for (const path of [`/runs/${runKey}`, `/runs/${runKey}/reports`]) {
+    await gotoAtSize(page, path, { width: 390, height: 844 });
+    await settledPage(page);
+    await expect(page.getByRole('link', { name: `Epic · ${parentKey}` })).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  }
 });
 
 for (const size of SIZES) {

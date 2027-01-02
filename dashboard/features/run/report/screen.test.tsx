@@ -83,6 +83,20 @@ describe('ReportPage', () => {
     expect(screen.getByRole('link', { name: /Run one/ })).toHaveAttribute('href', '/runs/run-1');
   });
 
+  it('starts the line with the epic link of a part, and with no link for a run that belongs nowhere', async () => {
+    window.history.pushState(null, '', '/runs/run-1/reports');
+    vi.mocked(getFlow).mockResolvedValue(flowView({ parentKey: 'epic-1', files: runFilesView({ reports }) }));
+    const part = render(<ReportPage runKey="run-1" />, { wrapper: Wrapper });
+    const epic = await screen.findByRole('link', { name: 'Epic · epic-1' });
+    expect(epic).toHaveAttribute('href', '/runs/epic-1');
+    expect(epic.compareDocumentPosition(screen.getByText('run-1')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    part.unmount();
+
+    open('/runs/run-1/reports');
+    await screen.findByTitle('Report of npm run report');
+    expect(screen.queryByRole('link', { name: /^Epic ·|Open backlog/ })).not.toBeInTheDocument();
+  });
+
   it('says No report yet when the run kept none', async () => {
     open('/runs/run-1/reports', []);
 

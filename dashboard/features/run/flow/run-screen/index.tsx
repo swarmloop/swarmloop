@@ -17,7 +17,7 @@ import { LimitBanner } from '../limit-banner';
 import { RunDialogs } from './run-dialogs';
 import { RunHeader } from './header/run-header';
 import { StepPanel } from './panel/step-panel';
-import { MissingFlow, ParentLink, ReplayDialog, replayFacts } from './parts';
+import { MissingFlow, ReplayDialog, replayFacts } from './parts';
 
 export function RunScreen({ runKey, brief }: { runKey: string; brief?: (flow: FlowView) => ReactNode }): ReactElement {
   const {
@@ -61,7 +61,6 @@ export function RunScreen({ runKey, brief }: { runKey: string; brief?: (flow: Fl
 
   return (
     <Box sx={{ minWidth: 0 }}>
-      {flow.parentKey ? <ParentLink parentKey={flow.parentKey} /> : null}
       <LimitBanner flow={flow} />
       <GitAuthBanner flow={flow} />
       <RunHeader
