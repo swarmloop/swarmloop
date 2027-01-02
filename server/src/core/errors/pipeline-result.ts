@@ -121,6 +121,15 @@ export function countedVisits(stats: { id: number; step: string }[], step: strin
   return counted;
 }
 
+/** Visits of this step after the mark that sent work back to another step. A visit that went on does not count. */
+export function returnedVisits(
+  stats: { id: number; step: string; status: string }[],
+  step: string,
+  mark: number,
+): number {
+  return stats.filter((item) => item.step === step && item.status === 'returned' && item.id > mark).length;
+}
+
 /** Failed visits of this step from the mark onward. The visit recorded as the mark still counts. */
 export function failedLaunches(
   stats: { id: number; step: string; status: string }[],

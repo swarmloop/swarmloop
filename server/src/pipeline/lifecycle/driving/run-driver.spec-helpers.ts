@@ -189,3 +189,26 @@ export async function drive(
     await app.close();
   }
 }
+
+/** Drives a run through each of `starts` in turn on one app, as separate starts of a person or a machine are. */
+export async function driveStarts(
+  scripts: Partial<Record<StepName, Script>>,
+  starts: StepOptions[],
+  env: Record<string, string> = {},
+) {
+  const app = await createTestApp({ env });
+  try {
+    const steps = installScripts(
+      app,
+      scripts,
+      STEPS.filter((name) => name !== 'done'),
+    );
+    const results: PipelineResult[] = [];
+    for (const options of starts) results.push(await app.app.get(PipelineService).runThrough(KEY, options));
+    const stored = await app.app.get(RunRepository).findRun(KEY);
+    const { state, reason } = stored ? storedState(stored) : { state: null, reason: null };
+    return { results, state, reason, launches: (name: StepName) => steps.get(name)?.count ?? 0 };
+  } finally {
+    await app.close();
+  }
+}

@@ -9,6 +9,8 @@ import type { ModelStepContext } from '../../agent-step';
 import { approvedLooks, type ApprovedLook } from '../../shared/screens/approved-looks';
 import type { PlanVisit } from '../visit-state';
 import { DRAWINGS_ENVIRONMENT, PART_RUN, looksDepsIn } from './drawings.spec-helpers';
+import { assertRoute } from '../../contract/returns';
+import type { Route } from '../../contract/step-contract';
 import { drawingOf, drawingRender, pictureApproval } from './visit-pictures';
 
 const PICTURE = '/work/brief/attachments/look.png';
@@ -173,7 +175,10 @@ describe('pictureApproval', () => {
 
   it('jumps back to the plan when the planner answers the ask at once', async () => {
     const { ask } = asking({ approval: 'planner' });
-    expect((await ask())?.route).toEqual({ to: 'jump', step: 'plan' });
+    const route = (await ask())?.route;
+    expect(route).toEqual({ to: 'jump', step: 'plan' });
+    // The route is one the tables allow, so the visit does not fail when it ends.
+    expect(() => assertRoute('plan', route as Route)).not.toThrow();
   });
 
   it('asks nothing for a drawing an earlier ask showed, so the plan can be done', async () => {

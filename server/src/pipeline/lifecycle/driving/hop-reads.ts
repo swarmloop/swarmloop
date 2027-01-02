@@ -9,6 +9,7 @@ import {
   failedLaunches,
   lastVisitStatus,
   loopMark,
+  returnedVisits,
 } from '../../../core/errors/pipeline-result';
 import { REASON } from '../../../contract/states/run-state';
 import { isSubtask } from '../../../contract/steps/subtask';
@@ -21,6 +22,9 @@ import type { RunGuards } from '../run-guards';
 import type { HopGate } from './hop-gate';
 import type { HopRun } from './hop-run';
 import type { HopStats } from './hop-stats';
+
+/** What follows a step that ran: the end of the drive, a turn again (after a rebase, or a relaunch with its failed count), or the next step. */
+type NextHop = { end: PipelineResult } | { again: StepOptions; rebase?: true; launches?: number } | { next: StepName };
 
 /** The options of every hop after the first: the driver itself asks for the start. */
 export const FOLLOWING: StepOptions = { auto: true, startBy: 'machine' };
@@ -65,7 +69,7 @@ export class HopReads {
     refusal: ChainRefusal | null,
     hop: HopRun,
     held: HopStats,
-  ): Promise<{ end: PipelineResult } | { again: StepOptions } | { next: StepName }> {
+  ): Promise<NextHop> {
     const run = await hop.fresh();
     if (refusal && run?.status === 'waiting' && storedState(run).reason?.code === REASON.sameInput) {
       const asked = await this.gate.askChain(key, refusal, hop);
@@ -79,15 +83,11 @@ export class HopReads {
       return { again: FOLLOWING };
     }
     if (result.resume && run?.status === 'waiting' && run.currentStep === step) {
-      return { again: FOLLOWING };
+      return { again: FOLLOWING, rebase: true };
     }
-    if (
-      run?.status === 'failed' &&
-      run.currentStep === step &&
-      step !== 'done' &&
-      failedLaunches(stats, step, mark) < env.MAX_LAUNCHES
-    ) {
-      return { again: { ...stepOptions, ...FOLLOWING } };
+    const launches = failedLaunches(stats, step, mark);
+    if (run?.status === 'failed' && run.currentStep === step && step !== 'done' && launches < env.MAX_LAUNCHES) {
+      return { again: { ...stepOptions, ...FOLLOWING }, launches };
     }
     return this.following(step, run, stats, mark, result);
   }
@@ -103,12 +103,24 @@ export class HopReads {
     const lastVisit = lastVisitStatus(stats, step);
     const next = continues(step, run, lastVisit);
     const visits = next ? countedVisits(stats, next, mark) : 0;
-    const following = autoContinues(step, run, visits, this.config.env.MAX_RETURNS, lastVisit);
-    if (following) return { next: following };
+    const max = this.config.env.MAX_RETURNS;
+    const following = autoContinues(step, run, visits, max, lastVisit);
+    const sent = step === 'commit' && lastVisit === 'returned' ? returnedVisits(stats, step, mark) : 0;
+    if (following && sent < max) return { next: following };
     if (next && run) {
-      await this.guards.block(run, next, REASON.loopLimit, `${next} ran ${visits} times (MAX_RETURNS)`);
+      const words =
+        sent >= max ? `commit sent work back ${sent} times (MAX_RETURNS)` : `${next} ran ${visits} times (MAX_RETURNS)`;
+      await this.guards.block(run, next, REASON.loopLimit, words);
     }
     return { end: result };
+  }
+
+  /** The drive ends with the result of its last turn, and the run waits on the step that would run again once too often. */
+  async blockRepeat(step: StepName, hop: HopRun, result: PipelineResult): Promise<PipelineResult> {
+    const run = await hop.fresh();
+    const max = this.config.env.MAX_RETURNS;
+    if (run) await this.guards.block(run, step, REASON.loopLimit, `${step} ran ${max} times in a row (MAX_RETURNS)`);
+    return result;
   }
 
   /** The errors of the answer the step's latest visit failed on. A later visit that did not fail leaves none. */

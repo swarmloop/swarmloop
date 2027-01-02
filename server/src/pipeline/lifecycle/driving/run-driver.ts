@@ -23,6 +23,8 @@ import { HopGate } from './hop-gate';
 import { FOLLOWING, HopReads } from './hop-reads';
 import { HopRun } from './hop-run';
 import { HopStats } from './hop-stats';
+import { StepRow } from './step-row';
+import type { AdmittedStart } from '../../../steps/shared/agent-start/start-refused';
 import { runInHaltScope, outsideHaltScope } from '../../../core/runtime/halt-scope';
 import { PlannerTurnPass } from '../../planner/turn-pass';
 import type { StartGate } from '../../commands/start-gate';
@@ -31,8 +33,6 @@ import type { LimitRelease } from '../../../steps/shared/limits/limit-release';
 import type { ReportRefresh } from '../../../steps/shared/reports/report-refresh';
 import type { PlannerTurns } from '../../planner/turns';
 import type { RunMoves } from '../../../steps/shared/base-moves/run-moves';
-
-const HOP_LIMIT = STEPS.length * 3;
 
 export class RunDriver {
   private readonly hop: HopGate;
@@ -116,7 +116,8 @@ export class RunDriver {
     let result: PipelineResult = { exitCode: 0, message: `${key} started` };
     let ran = false;
     const declined = new Set<string>();
-    for (let hopNumber = 0; hopNumber < HOP_LIMIT; hopNumber += 1) {
+    const row = new StepRow(this.config.env.MAX_RETURNS);
+    for (;;) {
       const hop = new HopRun(this.runs, key);
       const rebased = await this.takeRebase(key);
       if (this.runStop.halted(key)) {
@@ -126,37 +127,24 @@ export class RunDriver {
         // A taken rebase relaunches the run on a new head: a new round, as a person's start.
         step = rebased;
         manual = true;
+        row.reset();
       }
-      const gate = await this.hop.passGate(key, step, stepOptions, hop);
-      if ('message' in gate) {
-        return { exitCode: ran ? 0 : 1, message: gate.message };
-      }
-      if ('again' in gate) {
-        // A planner answered the question of a start that was refused: the step goes on from the answer.
-        stepOptions = gate.again;
+      const turn = await this.turn(key, step, stepOptions, declined, hop, ran, result);
+      if ('end' in turn) return turn.end;
+      // Every turn that goes on is counted for the step it is about: the one it opens, or the current one when it opens none.
+      const opens = 'again' in turn ? step : turn.open;
+      if (!row.take(opens)) return this.reads.blockRepeat(opens, hop, result);
+      if ('again' in turn) {
+        stepOptions = turn.again;
         continue;
       }
-      const taken = await this.pass.run(key, declined, hop);
-      if (taken && 'message' in taken) {
-        return { exitCode: ran ? 0 : 1, message: taken.message };
-      }
-      if (taken && 'again' in taken) {
-        // A planner answered the question of a turn that was refused: the drive goes on from the answer.
-        stepOptions = taken.again;
-        continue;
-      }
-      if (taken) {
-        step = taken.step;
-        stepOptions = FOLLOWING;
-      } else if (await this.reads.waitsOnQuestion(key, hop)) {
-        // The question waits for the planner, or for the person it was escalated to: nothing runs.
-        return result;
-      }
+      step = turn.open;
+      stepOptions = turn.options;
       this.door.takeRefusal(key);
       result = await this.execute(
         step,
         key,
-        { ...stepOptions, opened: this.hop.opening(key, step, gate.start, stepOptions) },
+        { ...stepOptions, opened: this.hop.opening(key, step, turn.start, stepOptions) },
         hop,
       );
       const refusal = this.door.takeRefusal(key);
@@ -173,13 +161,40 @@ export class RunDriver {
       // A server that left its runs on a stop signal opens no next step: it ends the drive as a drive with none does.
       if (this.runs.leaving()) return result;
       if ('again' in after) {
+        if (after.rebase) row.reset();
+        if (after.launches !== undefined) row.relaunch(step, after.launches);
         stepOptions = after.again;
         continue;
       }
       step = after.next;
       stepOptions = FOLLOWING;
     }
-    return result;
+  }
+
+  /** What one turn does before a step opens: end the drive, go on from a planner's answer with no step, or open a step. */
+  private async turn(
+    key: string,
+    step: StepName,
+    stepOptions: StepOptions,
+    declined: Set<string>,
+    hop: HopRun,
+    ran: boolean,
+    result: PipelineResult,
+  ): Promise<
+    { end: PipelineResult } | { again: StepOptions } | { open: StepName; options: StepOptions; start: AdmittedStart }
+  > {
+    const gate = await this.hop.passGate(key, step, stepOptions, hop);
+    if ('message' in gate) return { end: { exitCode: ran ? 0 : 1, message: gate.message } };
+    // A planner answered the question of a start that was refused: the step goes on from the answer.
+    if ('again' in gate) return { again: gate.again };
+    const taken = await this.pass.run(key, declined, hop);
+    if (taken && 'message' in taken) return { end: { exitCode: ran ? 0 : 1, message: taken.message } };
+    // A planner answered the question of a turn that was refused: the drive goes on from the answer.
+    if (taken && 'again' in taken) return { again: taken.again };
+    if (taken) return { open: taken.step, options: FOLLOWING, start: gate.start };
+    // The question waits for the planner, or for the person it was escalated to: nothing runs.
+    if (await this.reads.waitsOnQuestion(key, hop)) return { end: result };
+    return { open: step, options: stepOptions, start: gate.start };
   }
 
   /**

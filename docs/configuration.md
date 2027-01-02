@@ -36,7 +36,7 @@ An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `cla
 | `JIRA_EMAIL` | empty: no Jira email from the environment | The email you sign in to Atlassian with. |
 | `JIRA_API_TOKEN` | empty: no Jira token from the environment | An Atlassian API token for that email. |
 | **Pipeline limits and maintenance** | | |
-| `MAX_RETURNS` | `10` | How many times the checks, the reviewers and the commit step may send a run back to implement before the run stops and asks its planner. |
+| `MAX_RETURNS` | `10` | How many times the checks, the reviewers, the pipeline and the commit step may send a run back to implement, or one step may run again in a row in one drive, before the run stops and asks its planner. |
 | `MAX_PIPELINE_RETURNS` | `6` | How many times a red CI pipeline may send a run back to implement. It has its own count. |
 | `MAX_LAUNCHES` | `3` | How many times one agent visit is launched before it fails, not counting a visit cut by a planned restart (a stop signal). |
 | `CHECKS_PARALLEL` | empty: the machine decides | An upper bound on check commands at once on the whole server, across all runs, when it is set. Empty, a container starts when its memory need fits the room, which is Docker's memory less `RESERVE_MEMORY_GB`, and a check command stays within the cores it names (four when it names none). The rest wait in line. |
