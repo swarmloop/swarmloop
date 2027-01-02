@@ -57,7 +57,7 @@ function chatAsk(entry: PlanChatEntry): OpenAsk {
 }
 
 /** The questions a part waits on, as stored and matched: the question alone. */
-export async function askedBody(
+async function askedBody(
   documents: Pick<DocumentRepository, 'latestBody'>,
   run: RunEntity,
   log: Pick<PlanChatLog, 'entries'>,
@@ -77,25 +77,49 @@ export function takesAnswer(run: RunEntity, log: Pick<PlanChatLog, 'entries'>): 
   return run.status === 'running' || waitsOnAsks(run, log);
 }
 
+/** What `readAsks` read of the part's own documents: the body of the asked document, its kind, and the stored results. */
+interface AskedDocument {
+  kind: string;
+  body: string;
+  stored: { questions: string[] }[];
+}
+
+/** The open asks of a part, with what they were read from, so no reader of the same view reads it again. */
+export interface AskRead {
+  asks: OpenAsk[];
+  /** Set when the asks are read from the part's documents and not from its chat. */
+  document?: AskedDocument;
+}
+
 /**
  * The asks of a part that nobody answered, read from the row and the chat the caller read. The one place that says
  * which asks are open, from the part's documents and chat alone: neither its status nor its step closes an ask. A chat
  * ask whose question the person answered is closed; the answers are read only when the chat holds an ask to match.
  */
-export async function openAsks(reads: AskReads, run: RunEntity, log: Pick<PlanChatLog, 'entries'>): Promise<OpenAsk[]> {
+export async function readAsks(reads: AskReads, run: RunEntity, log: Pick<PlanChatLog, 'entries'>): Promise<AskRead> {
   const answers = () => reads.documents.latestBody(run.key, ARTIFACTS.answers.kind);
   if (asksInChat(run, log)) {
     const pending = asksForStarter(log);
-    if (pending.length === 0) return [];
+    if (pending.length === 0) return { asks: [] };
     const given = answeredAmong(pending, (await answers()) ?? '');
-    return pending.filter((entry) => !given.includes(entry)).map(chatAsk);
+    return { asks: pending.filter((entry) => !given.includes(entry)).map(chatAsk) };
   }
-  const lines = unanswered(
-    await askedBody(reads.documents, run, log),
-    await reads.stored(run.key),
-    (await answers()) ?? '',
-  );
-  return lines.map((line) => ({ ids: [line], text: line }));
+  const kind = (run.currentStep === 'code-review' ? ARTIFACTS.reviewQuestions : ARTIFACTS.questions).kind;
+  const body = await askedBody(reads.documents, run, log);
+  const stored = await reads.stored(run.key);
+  const lines = unanswered(body, stored, (await answers()) ?? '');
+  return { asks: lines.map((line) => ({ ids: [line], text: line })), document: { kind, body, stored } };
+}
+
+/** A part that waits on asks nobody answered, with the chat and the asks read of it. */
+export interface PendingAsks {
+  log: PlanChatLog;
+  read: AskRead;
+}
+
+/** The asks of a part that nobody answered. */
+export async function openAsks(reads: AskReads, run: RunEntity, log: Pick<PlanChatLog, 'entries'>): Promise<OpenAsk[]> {
+  return (await readAsks(reads, run, log)).asks;
 }
 
 /** True when the ask is one of those the ids name. */
@@ -112,14 +136,15 @@ export async function closeAsks(
   tools: AskTools,
   child: RunEntity,
   log: Pick<PlanChatLog, 'entries'>,
-  close: { text: string; ids?: readonly string[]; between?: () => Promise<void> },
+  close: { text: string; ids?: readonly string[]; between?: () => Promise<void>; read?: AskRead },
 ): Promise<void> {
   const { documents, chat, clock } = tools;
-  const { text, ids, between } = close;
+  const { text, ids, between, read } = close;
   const asks = asksForStarter(log);
   const chosen = ids ? asks.filter((ask) => isNamed(chatAsk(ask), ids)) : asks;
   const [ask] = chosen;
   if (ask) {
+    const closed = chosen.filter((item) => item.from === ask.from);
     await chat.appendEntry(child.key, {
       key: `answer-${ask.key}`,
       role: 'planner',
@@ -128,9 +153,10 @@ export async function closeAsks(
       text,
       at: clock.iso(),
       state: 'pending',
+      // With a `between` the asks close only after it ran, so until then the entry lists none.
+      closes: between ? [] : closed.map((item) => item.key),
     });
     await between?.();
-    const closed = chosen.filter((item) => item.from === ask.from);
     await chat.markTaken(
       child.key,
       closed.map((item) => item.key),
@@ -149,10 +175,14 @@ export async function closeAsks(
   } else {
     await between?.();
   }
-  const body = (await documents.latestBody(child.key, ARTIFACTS.questions.kind)) ?? '';
+  // The view the asks were read from is still the part's: nothing between wrote its questions, so it is not read again.
+  const known = read?.document?.kind === ARTIFACTS.questions.kind ? read.document : undefined;
+  const body = known?.body ?? (await documents.latestBody(child.key, ARTIFACTS.questions.kind)) ?? '';
   if (!body.trim()) return;
   const gone = new Set([...(ids ?? []), ...chosen.flatMap((item) => chatAsk(item).ids)]);
-  const kept = ids ? openQuestions(body, await tools.stored(child.key)).filter((line) => !gone.has(line)) : [];
+  const kept = ids
+    ? openQuestions(body, read?.document?.stored ?? (await tools.stored(child.key))).filter((line) => !gone.has(line))
+    : [];
   if (renderQuestions(kept) !== body)
     await documents.putDocument(child, ARTIFACTS.questions.kind, renderQuestions(kept));
 }

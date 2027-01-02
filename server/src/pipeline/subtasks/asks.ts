@@ -25,7 +25,7 @@ import {
   type SubtaskStart,
 } from '../../steps/shared/subtasks/subtask-ops';
 import type { PlannerLine } from '../../steps/shared/questions/question-parts';
-import { takesAnswer } from '../../steps/shared/questions/part-asks';
+import { takesAnswer, type PendingAsks } from '../../steps/shared/questions/part-asks';
 import { buildRevision } from '../../steps/shared/planning/plan-revision';
 import { storedState, writeRunState } from '../../history/run-state';
 import { REASON } from '../../contract/reasons/reason-words';
@@ -52,6 +52,10 @@ export class SubtaskAsks {
     return this.planner.asking(run);
   }
 
+  pending(run: RunEntity): Promise<PendingAsks | null> {
+    return this.planner.pending(run);
+  }
+
   answer(
     opened: OpenedStep,
     child: RunEntity,
@@ -59,8 +63,9 @@ export class SubtaskAsks {
     contract: string,
     plan?: StarterPlan,
     start?: LookStart,
+    pending?: PendingAsks,
   ): Promise<PlannerTurn> {
-    return this.planner.answer(opened, child, task, contract, plan, start);
+    return this.planner.answer(opened, child, task, contract, plan, start, pending);
   }
 
   /**

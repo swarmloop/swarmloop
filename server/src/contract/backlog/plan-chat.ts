@@ -49,6 +49,8 @@ export interface PlanChatEntry {
   finding?: 'holds' | 'ruled-out';
   /** What implement does now, a change of the plan included, for an `answer` to a question about a finding. */
   instruction?: string;
+  /** The keys of the escalations an `answer` closes, so it closes those and no newer one, also before they are marked taken; none closes nothing. */
+  closes?: string[];
   /** The subtask planner's reply, for an `info`. */
   reply?: string;
   /** The key of the subtask run the `info` is about. */

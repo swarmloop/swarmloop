@@ -56,6 +56,7 @@ import { SubtaskRequestCloser } from '../../steps/shared/subtasks/subtask-reques
 import type { LookStart } from '../../steps/shared/prompts/look-start';
 import { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
+import type { PendingAsks } from '../../steps/shared/questions/part-asks';
 import type { PlanChange, StarterPlan } from '../../steps/implement/asking/starter-actions';
 
 /** What the api layer does for the subtasks of a parent. It registers itself at init, so `pipeline` never imports `api`. */
@@ -185,6 +186,10 @@ export class SubtaskPort extends SubtaskOps {
     return this.asks.asking(run);
   }
 
+  override pending(run: RunEntity): Promise<PendingAsks | null> {
+    return this.asks.pending(run);
+  }
+
   override answer(
     opened: OpenedStep,
     child: RunEntity,
@@ -192,8 +197,9 @@ export class SubtaskPort extends SubtaskOps {
     contract: string,
     plan?: StarterPlan,
     start?: LookStart,
+    pending?: PendingAsks,
   ): Promise<PlannerTurn> {
-    return this.asks.answer(opened, child, task, contract, plan, start);
+    return this.asks.answer(opened, child, task, contract, plan, start, pending);
   }
 
   override recordRevisions(parent: RunEntity, changes: PlanChange[], at: string): Promise<void> {

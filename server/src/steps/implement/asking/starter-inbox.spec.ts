@@ -55,7 +55,7 @@ function world(options: {
   const revisions: PlanChange[][] = [];
   const subtasks = {
     find: async (_run: RunEntity, id: string) => ({ key: `epic-${id}`, currentStep: 'implement' }),
-    asking: async (child: RunEntity) => (options.asking ?? []).includes(child.key),
+    pending: async (child: RunEntity) => ((options.asking ?? []).includes(child.key) ? {} : null),
     needsOf: async (child: RunEntity) => ((options.needs ?? []).includes(child.key) ? [{ id: 'x', what: 'y' }] : []),
     held: async (child: RunEntity) => (options.held ?? []).includes(child.key),
     answer: async (_opened: unknown, child: RunEntity, given: Subtask) => {

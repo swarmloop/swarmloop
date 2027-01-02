@@ -330,12 +330,14 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
     });
 
     it('names the start by the newest answer the step waits for, and the same delivery again by the same name', async () => {
-      const { planner, resume } = answerer({}, [pendingAnswer, escalation]);
+      // The second delivery starts from the chat as the first found it: its answer entry was not stored yet.
+      const first = answerer({}, [pendingAnswer, escalation]);
+      const again = answerer({}, [pendingAnswer, escalation]);
 
-      await planner.deliver(run, 'The planner decided: Use a cursor.');
-      await planner.deliver(run, 'The planner decided: Use a cursor.');
+      await first.planner.deliver(run, 'The planner decided: Use a cursor.');
+      await again.planner.deliver(run, 'The planner decided: Use a cursor.');
 
-      const events = resume.mock.calls.map(([, request]) => request.event);
+      const events = [...first.resume.mock.calls, ...again.resume.mock.calls].map(([, request]) => request.event);
       expect(events).toEqual(['subtask-answer-escalate-ask-1', 'subtask-answer-escalate-ask-1']);
     });
 

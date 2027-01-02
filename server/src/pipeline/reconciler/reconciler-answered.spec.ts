@@ -318,6 +318,13 @@ const CHAT_ANSWER: PlanChatEntry = {
   state: 'pending',
 };
 
+/** The answer entry `closeAsks` writes for ESCALATION: keyed by it, and listing it, before the ask is marked taken. */
+const CLOSING_ANSWER: PlanChatEntry = {
+  ...CHAT_ANSWER,
+  key: `answer-${ESCALATION.key}`,
+  closes: [ESCALATION.key],
+};
+
 describe('a part that holds a stored answer it has not read', () => {
   const twice = async (app: App): Promise<void> => {
     await app.app.get(Reconciler).resumeWaits();
@@ -343,11 +350,11 @@ describe('a part that holds a stored answer it has not read', () => {
     const { app, part } = await parkedPart({
       step: 'implement',
       code: 'ASKS_PLANNER',
-      entries: [ESCALATION, CHAT_ANSWER],
+      entries: [ESCALATION, CLOSING_ANSWER],
     });
     try {
       await twice(app);
-      expect(await resumeKeys(app, part.id)).toEqual(['subtask-answer-1']);
+      expect(await resumeKeys(app, part.id)).toEqual([`subtask-${CLOSING_ANSWER.key}`]);
     } finally {
       await app.close();
     }

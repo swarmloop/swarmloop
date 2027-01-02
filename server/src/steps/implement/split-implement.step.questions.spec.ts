@@ -87,7 +87,7 @@ describe('subtask questions', () => {
         });
       });
     await pass(app);
-    return { parent, prompts, documents };
+    return { parent, prompts, documents, launched: built.launched };
   }
 
   /** The subtask run waits in research for its questions. */
@@ -324,6 +324,42 @@ describe('subtask questions', () => {
     expect(contract).not.toContain('- subtask a at');
     const chat = await app.app.get(PlanChatStore).read(KEY);
     expect(chat.entries.filter((entry) => entry.key.startsWith('late-a-'))).toHaveLength(1);
+  });
+
+  it('gives a question the part asked during a late turn its own turn, and the old answer from above closes nothing', async () => {
+    const { documents, prompts, launched } = await questionWorld(() => ({ text: 'Use a column.' }));
+    await ask('a', '- which field?\n');
+    const a = await child(app, 'a');
+    const turn: SubtaskPlannerAnswer['askAbout'] = Reflect.get(SubtaskPlannerAnswer.prototype, 'askAbout');
+    const late = jest.spyOn(SubtaskPlannerAnswer.prototype, 'askAbout').mockImplementation(async function (
+      this: SubtaskPlannerAnswer,
+      ...args
+    ) {
+      // While the planner works, a person answers the part's question and the part asks a new one.
+      await documents.putDocument(a, 'answers', renderAnswers([['which field?', 'The person answered: id']]));
+      await documents.putDocument(a, 'questions', renderQuestions(['which field?', 'which index?']));
+      return turn.apply(this, args);
+    });
+
+    await pass(app);
+    late.mockRestore();
+    const started = [...launched];
+
+    const answers = async () => (await documents.latestBody(`${KEY}-a`, 'answers')) ?? '';
+    expect(await answers()).toBe('question: which field?\nanswer: The person answered: id\n');
+    expect((await documents.latestBody(KEY, 'contract')) ?? '').not.toContain('- subtask a at');
+    // An answer from above to the old question arrives after the new one was asked: it counts for no question.
+    expect(await app.app.get(SubtaskPort).deliverAnswer(a, 'The epic decided: name', ['which field?'])).toBe('sent');
+    expect(await answers()).toBe('question: which field?\nanswer: The person answered: id\n');
+    expect(launched).toEqual(started);
+
+    await pass(app);
+
+    expect(prompts.at(-1)).toContain('which index?');
+    expect(await answers()).toBe(
+      'question: which field?\nanswer: The person answered: id\n\nquestion: which index?\nanswer: The planner decided: Use a column.\n',
+    );
+    expect(launched.slice(started.length)).toEqual([`${KEY}-a`]);
   });
 
   it('keeps the copy of three questions until the last is answered at the part, then drops it and asks nobody', async () => {

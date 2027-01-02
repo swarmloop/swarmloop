@@ -35,16 +35,17 @@ import { askPerson } from '../../steps/shared/questions/person-questions';
 import { changeCopies, settlePart, type SentUp } from '../../steps/shared/questions/epic-copies';
 import {
   asksInChat,
-  askedBody,
   closeAsks,
   handedUp,
   isNamed,
-  openAsks,
+  readAsks,
   refusedAsClosed,
   takesAnswer,
   waitsOnAsks,
+  type AskRead,
   type AskTools,
   type OpenAsk,
+  type PendingAsks,
 } from '../../steps/shared/questions/part-asks';
 import { readAnsweredQuestions, type PlannerLine } from '../../steps/shared/questions/question-parts';
 import { askedQuestion } from '../../steps/implement/split/questions';
@@ -68,6 +69,8 @@ interface PartView {
 interface Target {
   view: PartView;
   open: OpenAsk[];
+  /** What the open asks were read from, so closing them reads none of it again. */
+  read: AskRead;
   ids?: string[];
 }
 
@@ -102,9 +105,16 @@ export class SubtaskPlannerAnswer {
   private readonly clock: Clock;
   private readonly tools: AskTools;
 
-  async asking(run: RunEntity): Promise<boolean> {
+  /** The part's chat and asks when it waits on asks that nobody answered, else null; the turn that follows takes them as read. */
+  async pending(run: RunEntity): Promise<PendingAsks | null> {
     const log = await this.chat.read(run.key);
-    return waitsOnAsks(run, log) && (await openAsks(this.tools, run, log)).length > 0;
+    if (!waitsOnAsks(run, log)) return null;
+    const read = await readAsks(this.tools, run, log);
+    return read.asks.length > 0 ? { log, read } : null;
+  }
+
+  async asking(run: RunEntity): Promise<boolean> {
+    return (await this.pending(run)) !== null;
   }
 
   /** The part as it is now: its row and its chat, each read once. */
@@ -113,14 +123,14 @@ export class SubtaskPlannerAnswer {
   }
 
   /** The asks of the part that are still open and that `ids` name; with no ids, every open ask. */
-  private async named(view: PartView, ids?: readonly string[]): Promise<OpenAsk[]> {
-    const open = await openAsks(this.tools, view.row, view.log);
-    return ids ? open.filter((ask) => isNamed(ask, ids)) : open;
+  private async named(view: PartView, ids?: readonly string[]): Promise<{ open: OpenAsk[]; read: AskRead }> {
+    const read = await readAsks(this.tools, view.row, view.log);
+    return { open: ids ? read.asks.filter((ask) => isNamed(ask, ids)) : read.asks, read };
   }
 
   /** Which of the ids name an ask of the part that is still open now, read from the row the caller holds and the chat. */
   async openOf(run: RunEntity, ids: string[]): Promise<string[]> {
-    const open = await this.named({ row: run, log: await this.chat.read(run.key) }, ids);
+    const { open } = await this.named({ row: run, log: await this.chat.read(run.key) }, ids);
     return open.flatMap((ask) => ask.ids.filter((id) => ids.includes(id)));
   }
 
@@ -129,7 +139,8 @@ export class SubtaskPlannerAnswer {
    * names. Once the turn is over the part is read again: the decision counts for the asks the turn was about that are
    * still open, and for no other. With none still open nothing is changed and the epic's chat says so. Null, with
    * nothing sent, when the planner gave no usable answer. An escalation is handed up with the open questions the subtask
-   * holds, as no usable answer is, and returned: nothing is sent either.
+   * holds, as no usable answer is, and returned: nothing is sent either. `pending` is what the check that this part
+   * asks just read of it; without it the part is read here.
    */
   async answer(
     opened: OpenedStep,
@@ -138,14 +149,14 @@ export class SubtaskPlannerAnswer {
     contract: string,
     plan?: StarterPlan,
     start?: LookStart,
+    pending?: PendingAsks,
   ): Promise<PlannerTurn> {
-    const log = await this.chat.read(child.key);
-    const asked = await openAsks(this.tools, child, log);
-    const given = await this.askAbout(opened, task, await this.readBody(child, log), contract, plan, start);
+    const log = pending?.log ?? (await this.chat.read(child.key));
+    const before = pending?.read ?? (await readAsks(this.tools, child, log));
+    const given = await this.askAbout(opened, task, this.readBody(log, before), contract, plan, start);
     const view = await this.view(child);
-    const open = (await openAsks(this.tools, view.row, view.log)).filter((ask) =>
-      asked.some((was) => isNamed(was, ask.ids)),
-    );
+    const read = await readAsks(this.tools, view.row, view.log);
+    const open = read.asks.filter((ask) => before.asks.some((was) => isNamed(was, ask.ids)));
     if (open.length === 0) {
       await this.noteLate(opened, task);
       return 'closed';
@@ -158,7 +169,7 @@ export class SubtaskPlannerAnswer {
       }
       return { given, open: lines, ids: open.flatMap((ask) => ask.ids) };
     }
-    const target = { view, open, ids: open.flatMap((ask) => ask.ids) };
+    const target = { view, open, read, ids: open.flatMap((ask) => ask.ids) };
     if (given.waitFor?.length) await this.waitOn(target, given, plan?.tasks ?? []);
     else await this.reply(target, given);
     return { given, open: lines, ids: target.ids };
@@ -272,10 +283,10 @@ export class SubtaskPlannerAnswer {
     const view = await this.view(child);
     // An answer from above goes only to a part that waits on its asks or whose asks were handed up, as on main.
     if (!handedUp(view.row, view.log) && !waitsOnAsks(view.row, view.log)) return 'sent';
-    const open = await this.named(view, ids);
+    const { open, read } = await this.named(view, ids);
     if (open.length === 0) return 'sent';
     const head = readAnswerHead(text);
-    return this.give({ view, open, ids }, head?.body ?? text, head?.source ?? 'person', 'subtask-person-answer');
+    return this.give({ view, open, read, ids }, head?.body ?? text, head?.source ?? 'person', 'subtask-person-answer');
   }
 
   /** The key of an answer names the event: the questions the child asked and the text that answers them. */
@@ -324,7 +335,7 @@ export class SubtaskPlannerAnswer {
    */
   private async close(target: Target, text: string, between?: () => Promise<void>): Promise<void> {
     const { row, log } = target.view;
-    await closeAsks(this.tools, row, log, { text, ids: target.ids, between });
+    await closeAsks(this.tools, row, log, { text, ids: target.ids, between, read: target.read });
     await settlePart(this.runs, this.documents, this.chat, row);
   }
 
@@ -357,8 +368,8 @@ export class SubtaskPlannerAnswer {
    * The questions the planner above reads: those of the child's research or plan, the one of its code review, or what
    * its implement escalated, which also names the earlier answer of the child's planner.
    */
-  private async readBody(run: RunEntity, log: PlanChatLog): Promise<string> {
-    if (!asksInChat(run, log)) return askedBody(this.documents, run, log);
+  private readBody(log: PlanChatLog, read: AskRead): string {
+    if (read.document) return read.document.body;
     return renderQuestions(asksForStarter(log).map((ask) => readWithEarlierAnswer(log.entries, ask)));
   }
 

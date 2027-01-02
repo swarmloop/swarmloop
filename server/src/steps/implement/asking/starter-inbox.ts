@@ -4,6 +4,7 @@ import type { OutOfScope, StarterDecision } from '../../../agent-result/definiti
 import { withDecision } from '../../shared/visits/handoff';
 import { renderQuestions } from '../../research/record';
 import type { StoredQuestion } from '../../shared/questions/question-parts';
+import type { PendingAsks } from '../../shared/questions/part-asks';
 import { implementStart } from '../../shared/prompts/look-start';
 import { isEscalated, type PlannerTurn, type SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import type { StepContext } from '../../step-core';
@@ -164,8 +165,9 @@ export class StarterInbox {
     for (const task of tasks.filter((item) => !settled(item) && !waiting.includes(item.id))) {
       const child = await this.deps.subtasks.find(run, task.id);
       if (!child || (await this.deps.subtasks.needsOf(child)).length > 0) continue;
-      if (!(await this.deps.subtasks.asking(child))) continue;
-      const turn = await this.asked(ctx, child, task, state);
+      const pending = await this.deps.subtasks.pending(child);
+      if (!pending) continue;
+      const turn = await this.asked(ctx, child, task, state, pending);
       if (turn === 'held') return idle;
       // The questions were closed while the planner worked: nothing changed, and the next waiting part is asked.
       if (turn === 'closed') continue;
@@ -210,10 +212,11 @@ export class StarterInbox {
     child: RunEntity,
     task: Subtask,
     state: InboxState,
+    pending: PendingAsks,
   ): Promise<PlannerTurn | 'held'> {
     const { subtasks } = this.deps;
     if (await subtasks.held(child)) return 'held';
     const { contract, ...plan } = state;
-    return subtasks.answer(ctx.opened, child, task, contract, plan, implementStart(ctx.options));
+    return subtasks.answer(ctx.opened, child, task, contract, plan, implementStart(ctx.options), pending);
   }
 }
