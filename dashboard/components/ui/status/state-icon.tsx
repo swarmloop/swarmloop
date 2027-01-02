@@ -13,7 +13,6 @@ import PauseCircleOutline from '@mui/icons-material/PauseCircleOutline';
 import Replay from '@mui/icons-material/Replay';
 import SkipNext from '@mui/icons-material/SkipNext';
 import StopCircleOutlined from '@mui/icons-material/StopCircleOutlined';
-import Box from '@mui/material/Box';
 import type { SvgIconProps } from '@mui/material/SvgIcon';
 import Tooltip from '@mui/material/Tooltip';
 import type { StateIcon } from '@contract/states/run-state';
@@ -43,36 +42,17 @@ const ICONS: Record<StateIcon, ComponentType<SvgIconProps>> = {
   skipped: SkipNext,
 };
 
-/**
- * The icon of a state in its tone's color. The word, and the tip when there is one, are the tooltip and the label.
- * With `dot` the mark is a solid dot of the tone, as the run page draws a waiting run.
- */
-export function RunStateIcon({
-  view,
-  size = 18,
-  dot = false,
-}: {
-  view: StateWord;
-  size?: number;
-  dot?: boolean;
-}): ReactElement {
+/** The icon of a state in its tone's color. The word, and the tip when there is one, are the tooltip and the label. */
+export function RunStateIcon({ view, size = 18 }: { view: StateWord; size?: number }): ReactElement {
   const Icon = ICONS[view.icon];
   const label = view.tip ? `${view.word}: ${view.tip}` : view.word;
   return (
     <Tooltip title={label}>
-      {dot ? (
-        <Box
-          role="img"
-          aria-label={label}
-          sx={{ width: 10, height: 10, mx: '4px', borderRadius: '50%', bgcolor: toneColor(view.tone), flexShrink: 0 }}
-        />
-      ) : (
-        <Icon
-          titleAccess={label}
-          aria-label={label}
-          sx={{ fontSize: size, color: toneColor(view.tone), flexShrink: 0 }}
-        />
-      )}
+      <Icon
+        titleAccess={label}
+        aria-label={label}
+        sx={{ fontSize: size, color: toneColor(view.tone), flexShrink: 0 }}
+      />
     </Tooltip>
   );
 }

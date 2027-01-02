@@ -10,7 +10,11 @@ import { usePhone } from '../../../../../lib/appearance/use-phone';
 import type { FlowView } from '@contract/api';
 import { RunChips } from './run-chips';
 import { RunFigures } from './run-figures';
-import { RunStateLine } from './run-state-line';
+import { DependencyChips } from './run-links';
+import { RelaunchNote } from './relaunch-note';
+import { RunStateIcon } from '../../../../../components/ui/status/state-icon';
+import { PassFailureNote } from '../../../../../components/ui/pass-failure-note';
+import { runWord } from '../../../../../components/ui/run-word';
 
 export function RunHeader({
   flow,
@@ -41,31 +45,38 @@ export function RunHeader({
           gap: 2,
         }}
       >
-        <Tooltip title={flow.title}>
-          <Button
-            color="inherit"
-            onClick={onOpenRequirements}
-            sx={{ p: 0, minWidth: 0, textTransform: 'none', justifyContent: 'flex-start', maxWidth: '100%' }}
-          >
-            <Typography variant="h5" noWrap>
-              {flow.title}
-            </Typography>
-          </Button>
-        </Tooltip>
-        <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, flexWrap: phone ? 'wrap' : 'nowrap' }}>
-          {flow.actions.includes('rebase') ? (
-            <Button variant="outlined" onClick={() => setRebaseOpen(true)}>
-              Rebase
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+          <RunStateIcon view={runWord(flow)} size={20} />
+          <Tooltip title={flow.title}>
+            <Button
+              color="inherit"
+              onClick={onOpenRequirements}
+              sx={{ p: 0, minWidth: 0, textTransform: 'none', justifyContent: 'flex-start', maxWidth: '100%' }}
+            >
+              <Typography variant="h5" noWrap>
+                {flow.title}
+              </Typography>
             </Button>
-          ) : null}
-          {flow.actions.includes('stop') ? (
-            <Button color="error" variant="outlined" onClick={onStop}>
-              Stop
-            </Button>
-          ) : null}
+          </Tooltip>
         </Box>
+        {flow.actions.includes('rebase') || flow.actions.includes('stop') ? (
+          <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, flexWrap: phone ? 'wrap' : 'nowrap' }}>
+            {flow.actions.includes('rebase') ? (
+              <Button variant="outlined" onClick={() => setRebaseOpen(true)}>
+                Rebase
+              </Button>
+            ) : null}
+            {flow.actions.includes('stop') ? (
+              <Button color="error" variant="outlined" onClick={onStop}>
+                Stop
+              </Button>
+            ) : null}
+          </Box>
+        ) : null}
       </Box>
-      <RunStateLine flow={flow} />
+      <PassFailureNote failure={flow.lastPassFailure ?? null} />
+      <DependencyChips flow={flow} />
+      <RelaunchNote flow={flow} />
       <RunFigures flow={flow} openMs={openMs} now={now} />
       <ConfirmDialog
         open={rebaseOpen}

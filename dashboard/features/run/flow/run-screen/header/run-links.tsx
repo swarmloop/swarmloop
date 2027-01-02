@@ -53,26 +53,6 @@ export function RunLinks({
   );
 }
 
-/** `after f95, f96`: the runs a planned run still waits for, each a link to its run. */
-export function AfterLinks({ waitsFor }: { waitsFor: RunDependencyChip[] }): ReactElement | null {
-  if (waitsFor.length === 0) {
-    return null;
-  }
-  return (
-    <>
-      {' · after '}
-      {waitsFor.map((run, index) => (
-        <span key={run.key}>
-          {index > 0 ? ', ' : null}
-          <MuiLink component={Link} href={`/runs/${run.key}` as Route} color="inherit">
-            {run.slug}
-          </MuiLink>
-        </span>
-      ))}
-    </>
-  );
-}
-
 /** A label with the chips of the runs it names, each linked to its run; a merged run is muted. */
 export function DependencyGroup({ label, runs }: { label: string; runs: RunDependencyChip[] }): ReactElement {
   return (
@@ -107,7 +87,7 @@ export function DependencyChips({ flow }: { flow: FlowView }): ReactElement | nu
     return null;
   }
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 1, mt: 2 }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 1 }}>
       {groups.map((group) => (
         <DependencyGroup key={group.label} label={group.label} runs={group.runs} />
       ))}
