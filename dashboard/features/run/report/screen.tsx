@@ -10,7 +10,7 @@ import MuiLink from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import type { FlowView } from '@contract/api';
 import type { RunReportView } from '@contract/documents/run-files';
-import { BacklogLabel } from '../../../components/ui/backlog-label';
+import { RunPlace } from '../../../components/ui/run-place';
 import { fileUrl } from '../../../components/images/file-url';
 import { useDocumentTitle } from '../../../lib/appearance/document-title';
 import { usePhone } from '../../../lib/appearance/use-phone';
@@ -22,13 +22,16 @@ import { useRunFlow } from '../use-run-flow';
 import { chosenReport } from './chosen-report';
 import { ReportFrame } from './frame';
 
-/** The run's key, with the backlog and milestone it belongs to, and the way back to the run. */
+/** The run's key, with where it belongs, and the way back to the run. */
 function Heading({ flow }: { flow: FlowView }): ReactElement {
   return (
     <>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
-        {flow.backlog ? <BacklogLabel label={flow.backlog} /> : null}
-        <Box component="span" sx={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'text.secondary' }}>
+        <RunPlace run={flow} />
+        <Box
+          component="span"
+          sx={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'text.secondary', overflowWrap: 'anywhere' }}
+        >
           {flow.key}
         </Box>
       </Box>
@@ -36,7 +39,7 @@ function Heading({ flow }: { flow: FlowView }): ReactElement {
         component={Link}
         href={runPath(flow.key)}
         variant="body2"
-        sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, width: 'fit-content' }}
+        sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, width: 'fit-content', overflowWrap: 'anywhere' }}
       >
         <ArrowBack aria-hidden sx={{ fontSize: 14 }} />
         {flow.title}

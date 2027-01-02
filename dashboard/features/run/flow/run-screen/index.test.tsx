@@ -149,7 +149,8 @@ describe('RunScreen', () => {
     vi.mocked(getFlow).mockResolvedValue(flowView({ parentKey: 'p-1' }));
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
 
-    expect(await screen.findByRole('link', { name: 'p-1' })).toHaveAttribute('href', '/runs/p-1');
+    expect(await screen.findByRole('link', { name: 'Epic · p-1' })).toHaveAttribute('href', '/runs/p-1');
+    expect(screen.queryByText(/Subtask of/)).not.toBeInTheDocument();
   });
 
   it('shows tasks after plan-improve', async () => {
@@ -292,11 +293,11 @@ describe('RunScreen', () => {
     expect(screen.queryByRole('region', { name: 'Tasks' })).not.toBeInTheDocument();
   });
 
-  it('shows no parent link on a run without a parent', async () => {
+  it('shows no epic link on a run without a parent', async () => {
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
     await screen.findByRole('heading', { name: 'Run one' });
 
-    expect(screen.queryByText(/Subtask of/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Epic ·/ })).not.toBeInTheDocument();
   });
 
   it('lets the main column shrink so the page never scrolls sideways', async () => {

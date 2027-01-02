@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
-import { BacklogLabel } from '../../../../../components/ui/backlog-label';
+import { RunPlace } from '../../../../../components/ui/run-place';
 import { usePhone } from '../../../../../lib/appearance/use-phone';
 import type { FlowView } from '@contract/api';
 import { RunDelivery } from './run-delivery';
@@ -16,13 +16,13 @@ function mergeCommits(merge: FlowView['merge']): { repo: string; sha: string; ur
   );
 }
 
-/** The line over the title: backlog and milestone, what the task fixes, the repositories, the run key, the workspace and the links. */
+/** The line over the title: where the run belongs (a part's epic, or a task's backlog and milestone), what the task fixes, the repositories, the run key, the workspace and the links. */
 export function RunChips({ flow }: { flow: FlowView }): ReactElement {
   const phone = usePhone();
   const chipWhole = phone ? { flexShrink: 0, '& .MuiChip-label': { overflow: 'visible', textOverflow: 'clip' } } : {};
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.75 }}>
-      {flow.backlog ? <BacklogLabel label={flow.backlog} /> : null}
+      <RunPlace run={flow} />
       {flow.backlog?.fixesMain ? (
         <Chip
           size="small"
@@ -41,7 +41,10 @@ export function RunChips({ flow }: { flow: FlowView }): ReactElement {
           sx={{ height: 22, bgcolor: 'transparent', fontFamily: 'var(--font-mono)', fontSize: 12, ...chipWhole }}
         />
       ))}
-      <Box component="span" sx={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'text.secondary' }}>
+      <Box
+        component="span"
+        sx={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'text.secondary', overflowWrap: 'anywhere' }}
+      >
         {flow.key}
       </Box>
       {flow.workspace === 'removed' ? (

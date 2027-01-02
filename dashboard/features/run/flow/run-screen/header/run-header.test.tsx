@@ -351,6 +351,17 @@ describe('RunHeader', () => {
 });
 
 describe('RunHeader line of chips and figures', () => {
+  it("starts a part's line with the link to its epic, before the repository and the key", () => {
+    header('running', { flow: flowView({ key: 'run-9', parentKey: 'epic-1', projects: ['web'] }) });
+
+    const epic = screen.getByRole('link', { name: 'Epic · epic-1' });
+    expect(epic).toHaveAttribute('href', '/runs/epic-1');
+    const repo = screen.getByText('web', { selector: '.MuiChip-label' });
+    const key = screen.getByText('run-9');
+    expect(epic.compareDocumentPosition(repo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(epic.compareDocumentPosition(key) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('puts backlog and milestone, what the task fixes, repositories, key and links in one line', () => {
     const flow = flowView({
       key: 'run-9',
