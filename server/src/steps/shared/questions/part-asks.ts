@@ -72,6 +72,11 @@ export function waitsOnAsks(run: RunEntity, log: Pick<PlanChatLog, 'entries'>): 
   return asksInChat(run, log) || (run.status === 'waiting' && ASKING_STEPS.includes(run.currentStep));
 }
 
+/** True when an answer command may reach the run: it waits on its asks, or it is working, so the command records the answer or holds it. */
+export function takesAnswer(run: RunEntity, log: Pick<PlanChatLog, 'entries'>): boolean {
+  return run.status === 'running' || waitsOnAsks(run, log);
+}
+
 /**
  * The asks of a part that nobody answered, read from the row and the chat the caller read. The one place that says
  * which asks are open, from the part's documents and chat alone: neither its status nor its step closes an ask. A chat

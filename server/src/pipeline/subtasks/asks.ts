@@ -25,6 +25,7 @@ import {
   type SubtaskStart,
 } from '../../steps/shared/subtasks/subtask-ops';
 import type { PlannerLine } from '../../steps/shared/questions/question-parts';
+import { takesAnswer } from '../../steps/shared/questions/part-asks';
 import { buildRevision } from '../../steps/shared/planning/plan-revision';
 import { storedState, writeRunState } from '../../history/run-state';
 import { REASON } from '../../contract/reasons/reason-words';
@@ -120,13 +121,17 @@ export class SubtaskAsks {
     const senders = {
       start: () => this.launchPart(parent, task),
       resume: () => this.gate.resume(child, { by: record.by, level, event: record.key, wait: true }),
-      answer: () =>
-        this.planner.submitAnswer(
+      answer: async () => {
+        // A part that neither waits on its asks nor works is not started by a held answer: it stays held.
+        if (!takesAnswer(child, { entries: [] })) return 'stopped';
+        await this.planner.submitAnswer(
           child,
           record.answers ?? [],
           record.by === 'person' ? 'person' : 'planner',
           record.key,
-        ),
+        );
+        return 'submitted';
+      },
     };
     return this.deliveries.start(child, record, senders[record.type]);
   }

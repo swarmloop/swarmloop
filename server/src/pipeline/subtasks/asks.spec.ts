@@ -93,7 +93,7 @@ describe('SubtaskAsks rerun', () => {
 });
 
 describe('SubtaskAsks sendHeld', () => {
-  const part = { key: 'epic-a', currentStep: 'research' } as RunEntity;
+  const part = { key: 'epic-a', currentStep: 'research', status: 'waiting' } as RunEntity;
   const held: PartStart = {
     type: 'answer',
     key: 'subtask-answer-1',
@@ -119,6 +119,17 @@ describe('SubtaskAsks sendHeld', () => {
 
     await expect(found.sendHeld(opened.run, task, part)).rejects.toThrow('boom');
 
+    expect(stored.get(`epic-a/${ARTIFACTS.partStart.kind}`)).not.toBe('');
+  });
+
+  it('keeps a held answer held, and submits nothing, for a part that was stopped since', async () => {
+    const submit = jest.fn();
+    const { asks: found, stored } = asks({}, { submit });
+    stored.set(`epic-a/${ARTIFACTS.partStart.kind}`, ARTIFACTS.partStart.format(held));
+
+    await found.sendHeld(opened.run, task, { ...part, status: 'stopped' });
+
+    expect(submit).not.toHaveBeenCalled();
     expect(stored.get(`epic-a/${ARTIFACTS.partStart.kind}`)).not.toBe('');
   });
 });

@@ -41,6 +41,7 @@ import {
   isNamed,
   openAsks,
   refusedAsClosed,
+  takesAnswer,
   waitsOnAsks,
   type AskTools,
   type OpenAsk,
@@ -269,6 +270,8 @@ export class SubtaskPlannerAnswer {
    */
   async deliver(child: RunEntity, text: string, ids?: string[]): Promise<Delivery> {
     const view = await this.view(child);
+    // An answer from above goes only to a part that waits on its asks or whose asks were handed up, as on main.
+    if (!handedUp(view.row, view.log) && !waitsOnAsks(view.row, view.log)) return 'sent';
     const open = await this.named(view, ids);
     if (open.length === 0) return 'sent';
     const head = readAnswerHead(text);
@@ -329,8 +332,10 @@ export class SubtaskPlannerAnswer {
   private async send(target: Target, text: string, source: AnswerSource, key: string): Promise<Delivery> {
     const answers = target.open.map((ask) => ({ kind: 'question', id: ask.ids[0], body: text }));
     const record = { type: 'answer', key, by: source, level: null, answers } as const;
-    return this.deliveries.start(target.view.row, record, () =>
-      this.submitAnswer(target.view.row, answers, source, key),
+    const { row, log } = target.view;
+    // A part that neither waits on its asks nor works is not started by an answer; a held answer stays held.
+    return this.deliveries.start(row, record, async () =>
+      takesAnswer(row, log) ? this.submitAnswer(row, answers, source, key) : 'stopped',
     );
   }
 

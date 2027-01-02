@@ -614,6 +614,36 @@ describe("a planner's answer closes only the asks it was given for", () => {
     expect(resume).toHaveBeenCalledTimes(1);
   });
 
+  describe('an answer from above to a research part with recorded questions', () => {
+    const research = (status: string): RunEntity => ({ ...part, currentStep: 'research', status });
+
+    it.each([
+      ['waiting', 'The person answered: x', 1],
+      ['waiting', 'x', 1],
+      ['stopped', 'The person answered: x', 0],
+      ['stopped', 'The planner decided: x', 0],
+      ['failed', 'The person answered: x', 0],
+    ])('with the part %s and the text %j submits %d answer command', async (status, text, submits) => {
+      const { planner, submit, written } = world([]);
+      written.questions = renderQuestions(['Which?']);
+
+      await planner.deliver(research(status), text, ['Which?']);
+
+      expect(submit).toHaveBeenCalledTimes(submits);
+    });
+
+    it('submits no answer command when a planner turn ends after a person stopped the part', async () => {
+      const { planner, submit, written } = world([]);
+      written.questions = renderQuestions(['Which?']);
+      jest.spyOn(planner, 'askAbout').mockResolvedValue({ decision: 'Use a cursor.' });
+
+      const result = await planner.answer(opened, research('stopped'), { id: 'a' } as never, '');
+
+      expect(result).toMatchObject({ given: { decision: 'Use a cursor.' }, open: ['Which?'] });
+      expect(submit).not.toHaveBeenCalled();
+    });
+  });
+
   it('raises no error when the command refuses a planner answer whose questions closed meanwhile', async () => {
     const { planner, submit } = world([]);
     submit.mockRejectedValue(closedRefusal());
