@@ -124,6 +124,87 @@ describe('ProjectPicker', () => {
     expect(onChange).toHaveBeenCalledWith(['alice/app']);
   });
 
+  it('keeps the typed text and the filtered options when the parent draws again', async () => {
+    const user = userEvent.setup({ delay: null });
+    const draw = (remote: RemoteListView) => (
+      <ProjectPicker
+        frozenProjects={false}
+        projectOptions={['swarmloop']}
+        pickedProjects={['swarmloop']}
+        onChange={vi.fn()}
+        remote={remote}
+      />
+    );
+    const { rerender } = render(draw(view([entry('acme', 'billing')])));
+    const field = screen.getByRole('combobox', { name: 'Projects' });
+
+    await user.type(field, 'acme/');
+    rerender(draw(view([entry('acme', 'billing')])));
+    expect(field).toHaveValue('acme/');
+
+    rerender(draw(view([entry('acme', 'billing'), entry('acme', 'ledger'), entry('other', 'tool')])));
+    expect(field).toHaveValue('acme/');
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'privateacme/billingnot cloned',
+      'privateacme/ledgernot cloned',
+    ]);
+  });
+
+  it('clears the typed text after a pick, with the list still open', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(
+      <ProjectPicker
+        frozenProjects={false}
+        projectOptions={['swarmloop', 'docs']}
+        pickedProjects={[]}
+        onChange={vi.fn()}
+      />,
+    );
+    const field = screen.getByRole('combobox', { name: 'Projects' });
+
+    await user.type(field, 'doc');
+    await user.click(await screen.findByRole('option', { name: 'docs' }));
+
+    expect(field).toHaveValue('');
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('clears the typed text when a picked project is removed', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(
+      <ProjectPicker
+        frozenProjects={false}
+        projectOptions={['swarmloop', 'docs']}
+        pickedProjects={['swarmloop']}
+        onChange={vi.fn()}
+      />,
+    );
+    const field = screen.getByRole('combobox', { name: 'Projects' });
+
+    await user.type(field, 'doc');
+    await user.click(screen.getByTestId('CancelIcon'));
+
+    expect(field).toHaveValue('');
+  });
+
+  it('clears the typed text when the field is left', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(
+      <ProjectPicker
+        frozenProjects={false}
+        projectOptions={['swarmloop', 'docs']}
+        pickedProjects={[]}
+        onChange={vi.fn()}
+      />,
+    );
+    const field = screen.getByRole('combobox', { name: 'Projects' });
+
+    await user.type(field, 'doc');
+    await user.tab();
+
+    expect(field).toHaveValue('');
+  });
+
   it('disables a blocked entry and shows why', async () => {
     const user = userEvent.setup({ delay: null });
     render(
