@@ -2,6 +2,7 @@ import type { ReviewResult } from '../../../agent-result/definitions/review';
 import { askedQuestion, questionFor } from '../../implement/split/questions';
 import {
   answeredBefore,
+  imagesOf,
   askedParts,
   readAnsweredQuestions,
   readStoredQuestions,
@@ -128,6 +129,25 @@ describe('question parts', () => {
       'Which one? was answered: This; go on with it and leave it out',
     ]);
     expect(askedAgain(['Which one?'], record, 'research')).toEqual([]);
+  });
+});
+
+describe('imagesOf', () => {
+  const files = [{ id: 'a', name: 'a.png', size: 1, path: '/files/a.png' }];
+
+  it('is the routes alone for a question with no ask, and adds the event of an ask', () => {
+    expect(imagesOf({ attachments: files })).toBe('/files/a.png');
+    expect(imagesOf({})).toBe('');
+    expect(imagesOf({ attachments: files, ask: 't1' })).toBe('/files/a.png\nt1');
+  });
+
+  it('tells the same words over the same pictures apart by their ask', () => {
+    const record: AnsweredQuestion[] = [
+      { asker: 'plan', decide: 'OK?', answer: 'no', at: 't', images: imagesOf({ attachments: files, ask: 't1' }) },
+    ];
+    expect(answeredBefore(record, 'plan', 'OK?', imagesOf({ attachments: files, ask: 't1' }))).toBe('no');
+    expect(answeredBefore(record, 'plan', 'OK?', imagesOf({ attachments: files, ask: 't2' }))).toBeNull();
+    expect(answeredBefore(record, 'plan', 'OK?', imagesOf({ attachments: files }))).toBeNull();
   });
 });
 

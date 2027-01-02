@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { FlowItem } from '@contract/api';
+import { AttachedFiles } from '../../../../components/images/attached-files';
 import { MarkdownBody } from '../../../../components/ui/markdown-body';
 import { answerPresentation } from '../../../../lib/answer-field';
 import { QuestionCard } from '../../flow/question-card';
@@ -48,6 +49,7 @@ export function QuestionEntry({ item }: { item: FlowItem }): ReactElement {
               <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
                 {item.answer}
               </Typography>
+              <AttachedFiles files={item.parts?.attachments ?? []} />
             </>
           ) : presentation.heading ? (
             <QuestionCard item={item} />

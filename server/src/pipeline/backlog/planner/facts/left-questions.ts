@@ -99,13 +99,21 @@ export class LeftQuestions {
                 picture: route[2],
                 name: `${route[1]}-${route[2].replaceAll('/', '-')}`,
                 size: file.size,
+                ...(file.label !== undefined ? { label: file.label } : {}),
+                ...(file.pair !== undefined ? { pair: file.pair } : {}),
               },
             ]
           : [];
       });
     const key = backlogMessageKey(backlogId);
     return {
-      refs: shown.map(({ name, size }) => ({ id: name, name, size })),
+      refs: shown.map(({ name, size, label, pair }) => ({
+        id: name,
+        name,
+        size,
+        ...(label !== undefined ? { label } : {}),
+        ...(pair !== undefined ? { pair } : {}),
+      })),
       copy: async () => {
         for (const { owner, picture, name } of shown) await this.files.copyImage(owner, picture, key, name);
       },

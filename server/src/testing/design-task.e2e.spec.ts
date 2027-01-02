@@ -70,7 +70,9 @@ describe('a person asks the backlog planner for pictures of two screens', () => 
     expect(questions.map((item) => item.parts?.approval)).toEqual(['person']);
     expect(questions[0].parts?.attachments?.map((file) => file.name)).toEqual([
       'drawing-home-20x10-light.png',
+      'home-20x10-light.png',
       'drawing-settings-20x10-light.png',
+      'settings-20x10-light.png',
     ]);
 
     pass.block.actions.push({ action: 'passQuestion', run: design, reason: 'Please look at both pictures.' });
@@ -79,7 +81,9 @@ describe('a person asks the backlog planner for pictures of two screens', () => 
     const shown = chat.messages.find((message) => message.text === 'Please look at both pictures.');
     expect(shown?.attachments?.map((file) => file.name)).toEqual([
       `${design}-plan-1-drawing-home-20x10-light.png`,
+      `${design}-plan-baseline-home-20x10-light.png`,
       `${design}-plan-1-drawing-settings-20x10-light.png`,
+      `${design}-plan-baseline-settings-20x10-light.png`,
     ]);
     expect((await world.state(design)).reason?.code).toBe('NEEDS_ANSWERS');
 

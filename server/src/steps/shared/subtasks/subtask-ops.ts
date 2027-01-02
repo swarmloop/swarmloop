@@ -20,6 +20,8 @@ export interface ChainQuestion {
   text: string;
   attachments?: AttachmentRef[];
   approval?: 'person' | 'planner';
+  /** The event the ask is for: the same words and pictures with another `ask` are a new question. */
+  ask?: string;
 }
 
 /** `sent` when a start reached a part; `held` when it was refused as already running, and it waits to be sent again. */

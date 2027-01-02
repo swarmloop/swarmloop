@@ -1,3 +1,4 @@
+import type { AttachmentRef } from '../../contract/documents/attachments';
 import type { QuestionParts } from '../../contract/api';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
@@ -143,8 +144,19 @@ export class SubtaskAsks {
     questions: string,
     contract: string,
     asker?: RunEntity,
+    attachments?: AttachmentRef[],
+    ask?: string,
   ): Promise<string | Escalated | null> {
-    const given = await this.planner.askAbout(opened, task, questions, contract);
+    const given = await this.planner.askAbout(
+      opened,
+      task,
+      questions,
+      contract,
+      undefined,
+      undefined,
+      attachments,
+      ask,
+    );
     if (given === null || isEscalated(given)) return given;
     if (asker && given.waitFor?.length) await this.planner.writeNeeds(asker, given.waitFor);
     return given.decision.trim();
@@ -155,7 +167,7 @@ export class SubtaskAsks {
     taskId: string,
     text: string,
     lines: PlannerLine[],
-    shown?: Pick<QuestionParts, 'attachments' | 'approval'>,
+    shown?: Pick<QuestionParts, 'attachments' | 'approval' | 'ask'>,
   ): Promise<string | null> {
     return this.planner.handUp(parent, taskId, text, lines, shown);
   }

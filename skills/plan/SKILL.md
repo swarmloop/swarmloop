@@ -75,6 +75,8 @@ Your renders come back to you in your next message, with their paths. Look at ea
 
 The pictures are asked as `design.approval` says (the person by default), in one question that names each picture by its page and state: `Do you approve the picture of <page>[, <state>]? Answer OK, or say what to change.` for one picture, and `Do you approve these pictures?` with a line `- <page>[, <state>]` for each for several. The answer comes back to you in the Answers section on your next visit. An OK approves them all: send the final result without `drawings`. For an answer that names pictures to change, draw only those again with the changes and send them in `drawings`; only they are asked again.
 
+When an answer is neither an OK nor a change to draw, or anything else concerns pictures already drawn, send `askPictures` with a short explanation for the person, in place of a plan, `questions` or `tasks`, and never in `questions` or a part's `question`: the server asks for the OK again with the same approver, the explanation under the question, and the pictures you drew in this visit, or those of the last ask when you drew none. `questions` is for everything else and carries no pictures.
+
 ## Split
 
 [shared: plan/split-section.md]

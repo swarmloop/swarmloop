@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { uploadFile } from '../../lib/endpoints/endpoints';
@@ -171,6 +171,20 @@ describe('Composer', () => {
 
     expect(onSend).toHaveBeenCalledWith('hello', []);
     target.remove();
+  });
+
+  it('opens a picture chip at its place among the attached pictures', async () => {
+    const user = userEvent.setup({ delay: null });
+    const files = [
+      { id: 'a', name: 'one.png', size: 3, path: '/files/run-1/attachments/one.png' },
+      { id: 'n', name: 'notes.pdf', size: 3, path: '/files/run-1/attachments/notes.pdf' },
+      { id: 'b', name: 'two.png', size: 3, path: '/files/run-1/attachments/two.png' },
+    ];
+    render(<FileChips files={files} onRemove={vi.fn()} />);
+
+    await user.click(screen.getByText('two.png'));
+
+    expect(within(screen.getByRole('dialog', { name: 'two.png' })).getByText('2 of 2')).toBeInTheDocument();
   });
 
   it('opens a chip that has a path and still removes it with its cross', async () => {

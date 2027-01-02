@@ -1,15 +1,23 @@
 import type { FlowView } from '../../contract/api';
+import { readPlanChat, askedPictures } from '../../contract/backlog/plan-chat';
+import type { RunFilesView } from '../../contract/documents/run-files';
 import { STORED_REVIEWERS } from '../../contract/steps/steps';
 import { SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { reviewKinds } from '../../agent-result/stored-review';
 import type { DocumentRepository } from '../../history/documents/document.repository';
-import type { DocumentEntity } from '../../history/entities';
-import type { RunRow } from '../../history/runs/reads/listed-runs';
+import type { DocumentEntity, FlowEntity } from '../../history/entities';
+import type { ListedRun, RunRow } from '../../history/runs/reads/listed-runs';
 import { isSpendOnly, type LiveChange } from '../../live/change';
+import { renderProjects, storedProjects } from '../../config/agents/checkout-path';
+import { parsePaths } from '../../git/commit-paths';
 import { PARKED_CONFLICT_KINDS } from '../../pipeline/commands/parked-conflict';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { OPEN_ITEM_KINDS } from '../../steps/shared/questions/open-items';
+import { deliveryEntriesOf, deliveryViews } from '../run-view/delivery';
+import { latest } from '../run-view/flow/flow';
 import { TASK_LINE_DOCUMENT_KINDS } from '../run-view/flow/task-runs';
+import { mergeRequestViews } from '../run-view/merge-requests';
+import { launchView } from '../run-view/visits/live';
 
 /** The top-level parts of the run page, each rebuilt from its own sources. */
 export const FLOW_PARTS = [
@@ -161,6 +169,7 @@ export const PART_SOURCES: Record<FlowPartName, PartSources> = {
     ...NO_SOURCES,
     keys: ['files'],
     columns: 'any',
+    latest: [ARTIFACTS.planChat.kind],
     visits: true,
     checks: true,
     agents: true,
@@ -274,4 +283,47 @@ export async function documentsOf(
   built: readonly PartSources[],
 ): Promise<DocumentEntity[]> {
   return (await pageDocumentsOf(sources, run, built)).own;
+}
+
+/** What the builders of these parts read of one page build. */
+interface PartReads {
+  run: ListedRun;
+  documents: DocumentEntity[];
+  launches(): Promise<FlowEntity[]>;
+  sources: { runFiles: { filesOf(key: string): Promise<RunFilesView> } };
+}
+
+/** The merge requests and the delivery of the run. */
+export function delivery({ run, documents }: PartReads): Partial<FlowView> {
+  const entries = deliveryEntriesOf(
+    latest(documents, ARTIFACTS.delivery.kind),
+    latest(documents, ARTIFACTS.repos.kind),
+  );
+  return {
+    mergeRequests: mergeRequestViews(run.mergeOutcome, latest(documents, ARTIFACTS.mergeRequest.kind), entries),
+    delivery: deliveryViews(latest(documents, ARTIFACTS.delivery.kind)),
+  };
+}
+
+/** The launches of the run, its projects and the paths its commit stages. */
+export async function launches(reads: PartReads): Promise<Partial<FlowView>> {
+  const { run, documents } = reads;
+  return {
+    launches: (await reads.launches()).map(launchView),
+    projects: storedProjects(
+      renderProjects([...storedProjects(run.projects), ...storedProjects(latest(documents, 'pending_repos'))]),
+    ),
+    paths: run.currentStep === 'commit' ? parsePaths(latest(documents, 'commit') ?? '') : [],
+  };
+}
+
+/** The pictures, attachments and check files of the run, less the pictures an ask of the plan chat showed. */
+export async function files({ run, documents, sources }: PartReads): Promise<Partial<FlowView>> {
+  const view = await sources.runFiles.filesOf(run.key);
+  const asked = new Set(
+    askedPictures(readPlanChat(latest(documents, ARTIFACTS.planChat.kind)))
+      .flat()
+      .map(({ path }) => path),
+  );
+  return { files: { ...view, images: view.images.filter(({ path }) => !asked.has(path)) } };
 }

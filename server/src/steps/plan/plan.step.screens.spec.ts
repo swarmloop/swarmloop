@@ -276,6 +276,25 @@ describe('plan step in a project with screens', () => {
     expect(planned.stored?.drawings).toBeUndefined();
   });
 
+  describe('asking for the OK of the pictures again', () => {
+    const approving = MANIFEST.replace('"agent"', '"person"');
+    const again = planBlock([], { askPictures: 'Here they are again.' });
+
+    it('offers askPictures when a person approves, and not when the agent does', async () => {
+      const person = await planWith(plain, { manifest: approving });
+      expect(person.calls[0].prompt).toContain('askPictures');
+      const agent = await planWith(plain);
+      expect(agent.calls[0].prompt).not.toContain('askPictures');
+    });
+
+    it('tells the agent there is nothing to ask when the visit drew nothing and no ask showed a picture', async () => {
+      const planned = await planWith([again, plain], { manifest: approving });
+      expect(planned.calls).toHaveLength(2);
+      expect(planned.calls[1].prompt).toContain('no picture to ask about');
+      expect(planned.stored?.askPictures).toBeUndefined();
+    });
+  });
+
   it('makes no drawing and names no screens to a project without them', async () => {
     const planned = await planWith([planBlock(['add the field'], { drawings: [OVERVIEW] })], {
       manifest: null,

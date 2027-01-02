@@ -8,7 +8,15 @@ import type { RunEntity } from '../../../history/entities';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { attachmentsDir, imagesDir } from '../../../history/files/run-paths';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { approvedDrawings, type ApprovedDrawingsDeps } from './approved-drawings';
+import type { RunImageView } from '../../../contract/documents/run-files';
+import type { PlanDrawing } from '../../../agent-result/definitions/plan/plan';
+import { approvedLooks } from '../../shared/screens/approved-looks';
+import {
+  approvableDrawings,
+  approvedDrawings,
+  readDrawingRecord,
+  type ApprovedDrawingsDeps,
+} from './approved-drawings';
 import { PART_RUN, looksDepsIn } from './drawings.spec-helpers';
 
 const RUN = { id: 3, key: 'PROJ-1', parentRunId: null } as RunEntity;
@@ -16,6 +24,20 @@ const ATTACHED = '/work/brief/attachments';
 
 function planOf(patch: Partial<PlanResult>): PlanResult {
   return { summary: [], plan: ['Do it'], questions: [], covers: [], contract: [], tasks: [], keep: [], ...patch };
+}
+
+type Deps = ApprovedDrawingsDeps & Parameters<typeof approvedLooks>[1];
+
+/** What a plan visit does: reads the run's looks and the drawing record once, then approves the drawings. */
+async function approved(
+  deps: Deps,
+  run: RunEntity,
+  own: PlanResult['approvedLooks'],
+  drawings?: PlanDrawing[],
+  allowed?: readonly string[],
+) {
+  const record = await readDrawingRecord(deps, run, await approvedLooks(run, deps));
+  return approvedDrawings(deps, run, record, own, drawings, allowed);
 }
 
 /**
@@ -43,7 +65,7 @@ function depsIn(options: {
     bodiesOfKind: async () => (options.stored ?? []).map((result) => ARTIFACTS.planResult.format(planOf(result))),
   } as unknown as DocumentRepository;
   const files = new AttachmentStore(config, new FakeClock());
-  return { config, deps: { config, runs: looks.runs, documents, files } as ApprovedDrawingsDeps };
+  return { config, deps: { config, runs: looks.runs, documents, files } as unknown as Deps };
 }
 
 function attached(config: AppConfig, key: string): string[] {
@@ -70,7 +92,7 @@ describe('approvedDrawings', () => {
         },
       },
     });
-    const looks = await approvedDrawings(deps, RUN, undefined);
+    const looks = await approved(deps, RUN, undefined);
     expect(looks).toHaveLength(3);
     expect(looks).toEqual(
       expect.arrayContaining([
@@ -108,7 +130,7 @@ describe('approvedDrawings', () => {
         '7': { 'drawing-home-1440x900-light.png': 'new' },
       },
     });
-    await approvedDrawings(deps, RUN, undefined);
+    await approved(deps, RUN, undefined);
     expect(readFileSync(join(attachmentsDir(config, RUN.key), 'drawn-home-1440x900-light.png'), 'utf8')).toBe('new');
   });
 
@@ -124,7 +146,7 @@ describe('approvedDrawings', () => {
       ],
       renders: { '7': { 'drawing-run-board-1440x900-light.png': 'board' } },
     });
-    const looks = await approvedDrawings(deps, RUN, undefined);
+    const looks = await approved(deps, RUN, undefined);
     expect(looks.map((look) => look.page)).toEqual(['run-board']);
   });
 
@@ -142,7 +164,7 @@ describe('approvedDrawings', () => {
     ];
     const own = [{ page: 'home', picture: `${ATTACHED}/own.png`, scheme: 'light' as const }];
     const { deps } = depsIn({ stored, renders });
-    expect((await approvedDrawings(deps, RUN, own)).map((look) => look.page)).toEqual(['settings']);
+    expect((await approved(deps, RUN, own)).map((look) => look.page)).toEqual(['settings']);
 
     const part = depsIn({
       key: PART_RUN.key,
@@ -151,7 +173,7 @@ describe('approvedDrawings', () => {
       held: { 'EPIC-1': ['look.png'] },
       plans: { 'EPIC-1': [{ page: 'home', picture: `${ATTACHED}/look.png`, scheme: 'light' }] },
     });
-    const looks = await approvedDrawings(part.deps, PART_RUN, undefined);
+    const looks = await approved(part.deps, PART_RUN, undefined);
     expect(looks.map((look) => look.page)).toEqual(['settings']);
   });
 
@@ -159,14 +181,14 @@ describe('approvedDrawings', () => {
     const { deps } = depsIn({
       stored: [planOf({ drawings: [{ page: 'settings', html: 's' }] })],
     });
-    expect(await approvedDrawings(deps, RUN, undefined)).toEqual([]);
+    expect(await approved(deps, RUN, undefined)).toEqual([]);
     const none = depsIn({});
-    expect(await approvedDrawings(none.deps, RUN, undefined)).toEqual([]);
+    expect(await approved(none.deps, RUN, undefined)).toEqual([]);
   });
 
   it('takes the drawings of the visit that is done, which no stored plan result holds yet', async () => {
     const { deps } = depsIn({ renders: { '7': { 'drawing-home-1440x900-light.png': 'h' } } });
-    const looks = await approvedDrawings(deps, RUN, undefined, [{ page: 'home', html: 'h' }]);
+    const looks = await approved(deps, RUN, undefined, [{ page: 'home', html: 'h' }]);
     expect(looks).toEqual([
       { page: 'home', picture: `${ATTACHED}/drawn-home-1440x900-light.png`, scheme: 'light', width: 1440, height: 900 },
     ]);
@@ -177,8 +199,62 @@ describe('approvedDrawings', () => {
       stored: [planOf({ drawings: [{ page: 'home', html: 'h' }] })],
       renders: { '7': { 'drawing-home-1440x900-light.png': 'h' } },
     });
-    const first = await approvedDrawings(deps, RUN, undefined);
-    expect(await approvedDrawings(deps, RUN, undefined)).toEqual(first);
+    const first = await approved(deps, RUN, undefined);
+    expect(await approved(deps, RUN, undefined)).toEqual(first);
     expect(attached(config, RUN.key)).toEqual(['drawn-home-1440x900-light.png']);
+  });
+});
+
+describe('approvableDrawings', () => {
+  const image = (screen: string, round: string, kind: RunImageView['kind'] = 'drawing'): RunImageView => ({
+    step: 'plan',
+    round,
+    kind,
+    screen,
+    width: 1440,
+    height: 900,
+    scheme: 'light',
+    path: `/files/PROJ-1/images/plan/${round}/${screen}.png`,
+  });
+  const record = { stored: [{ page: 'home', html: 'old' }], epicPages: [] as string[] };
+
+  it('returns the latest drawing of each page and state with its newest renders, and leaves out one with no render', () => {
+    const images = [
+      image('home', '1'),
+      image('home', '3'),
+      image('home--menu', '2'),
+      image('settings', '2', 'screenshot'),
+    ];
+    const chosen = approvableDrawings(
+      { ...record, stored: [...record.stored, { page: 'home', html: 'new' }] },
+      images,
+      undefined,
+      [
+        { page: 'home', state: 'menu', html: 'menu' },
+        { page: 'about', html: 'bare' },
+      ],
+    );
+    expect(chosen.map(({ drawing }) => [drawing.page, drawing.state, drawing.html])).toEqual([
+      ['home', undefined, 'new'],
+      ['home', 'menu', 'menu'],
+    ]);
+    expect(chosen.map(({ images: renders }) => renders.map((render) => render.round))).toEqual([['3'], ['2']]);
+  });
+
+  it("leaves out a page of the person's own look, of an epic's look and a page the checked list lacks", () => {
+    const images = ['home', 'settings', 'about', 'help'].map((page) => image(page, '1'));
+    const chosen = approvableDrawings(
+      { stored: ['home', 'settings', 'about', 'help'].map((page) => ({ page, html: page })), epicPages: ['settings'] },
+      images,
+      [{ page: 'home', picture: '/work/brief/attachments/home.png' }],
+      [],
+      ['home', 'settings', 'about'],
+    );
+    expect(chosen.map(({ drawing }) => drawing.page)).toEqual(['about']);
+  });
+
+  it('never takes the page as it is now for a drawing', () => {
+    const chosen = approvableDrawings(record, [image('home', 'baseline', 'screenshot')], undefined);
+    expect(chosen).toEqual([]);
   });
 });

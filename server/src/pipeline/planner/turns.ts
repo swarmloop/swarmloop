@@ -327,7 +327,7 @@ export class PlannerTurns implements OnModuleDestroy {
         const person = answered(body).get(line) ?? '';
         const asked = escalation.key.slice('escalate-'.length);
         const { entries } = await this.chat.read(key);
-        const question = entries.find((entry) => entry.key === asked) ?? { ...escalation, key: asked, text: '' };
+        const question = entries.find((entry) => entry.key === asked) ?? { ...escalation, key: asked };
         const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock, documents: this.documents };
         const outcome = await readPersonAnswer(deps, run, escalation, question, person);
         if (outcome.kind !== 'answered') {

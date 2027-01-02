@@ -7,7 +7,7 @@ import Stack from '@mui/material/Stack';
 import CloseIcon from '@mui/icons-material/Close';
 import type { AttachmentRef } from '@contract/documents/attachments';
 import { fileUrl, isShownImage } from '../images/file-url';
-import { ImageViewer } from '../images/image-viewer';
+import { ImageViewer, shownImages } from '../images/image-viewer';
 
 /**
  * One chip per attached file: its name and a cross that removes it. A file with a path opens: a picture in the viewer,
@@ -20,16 +20,17 @@ export function FileChips({
   files: readonly AttachmentRef[];
   onRemove: (id: string) => void;
 }): ReactElement | null {
-  const [open, setOpen] = useState<AttachmentRef | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
   if (files.length === 0) {
     return null;
   }
+  const pictures = shownImages(files);
   const opening = (file: AttachmentRef): { label: ReactNode; onClick?: () => void } => {
     if (file.path === undefined) {
       return { label: file.name };
     }
     return isShownImage(file.name)
-      ? { label: file.name, onClick: () => setOpen(file) }
+      ? { label: file.name, onClick: () => setOpen(pictures.findIndex((picture) => picture.path === file.path)) }
       : {
           label: (
             <Link href={fileUrl(file.path)} download={file.name} color="inherit" underline="none">
@@ -51,7 +52,7 @@ export function FileChips({
           deleteIcon={<CloseIcon titleAccess={`Remove ${file.name}`} />}
         />
       ))}
-      {open?.path ? <ImageViewer image={{ path: open.path, label: open.name }} onClose={() => setOpen(null)} /> : null}
+      {open !== null ? <ImageViewer images={pictures} index={open} onClose={() => setOpen(null)} /> : null}
     </Stack>
   );
 }
