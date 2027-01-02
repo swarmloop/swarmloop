@@ -1,4 +1,6 @@
+import type { SettingsBody } from '../../../contract/api';
 import { mkdirSync, mkdtempSync, rmSync } from 'fs';
+import { runSettingsOf } from '../../../testing/run-settings.spec-helpers';
 import { memoryAgentSteps, seedSession } from '../../../testing/memory-agent-steps';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -36,7 +38,7 @@ describe('implement chat', () => {
     },
   } as unknown as AgentDoor;
 
-  function chat(): ImplementChat {
+  function chat(settings = runSettingsOf()): ImplementChat {
     const config = {
       env: {
         SWARMLOOP_ROOT: dir,
@@ -56,7 +58,7 @@ describe('implement chat', () => {
       mounts: async (_run: unknown, dir: string, key: string, repos: string[], target: string | null) =>
         mountsForStep(dir, key, repos, target),
     } as unknown as RepositoryAccess;
-    return new ImplementChat(door, config, access);
+    return new ImplementChat(door, config, access, settings);
   }
 
   async function storeImplementChat(): Promise<void> {
@@ -82,6 +84,22 @@ describe('implement chat', () => {
     expect(requests[0]?.result).toBe(mergeRequestText);
     // The question is a launch of the implement role: its skill comes as instructions, not in the message.
     expect(requests[0]?.instructionsFor?.('claude')).toContain('# Implement');
+  });
+
+  it("asks on the agent its starter saved now, not the run's older copy, in their language", async () => {
+    const saved: Record<string, SettingsBody> = {
+      ann: { language: 'uk', agents: { main: { implement: [{ runtime: 'cursor', model: 'saved-build' }] } } },
+    };
+    const run = {
+      ...RUN,
+      startedBy: 'ann',
+      agents: { main: { implement: [{ runtime: 'cursor', model: 'old-build' }] } },
+    } as unknown as RunEntity;
+    await chat(runSettingsOf(saved)).ask(run, ['demo'], 'fill it', mergeRequestText);
+    expect(requests[0]).toMatchObject({ model: 'saved-build', language: 'uk' });
+    expect((run as { agents: unknown }).agents).toEqual({
+      main: { implement: [{ runtime: 'cursor', model: 'old-build' }] },
+    });
   });
 
   it('throws HostUnavailable when the model host did not answer', async () => {

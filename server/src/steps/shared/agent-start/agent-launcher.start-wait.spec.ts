@@ -116,7 +116,6 @@ function setup(failFirst = true, options: SetupOptions = {}) {
     undefined,
     startWaits,
     undefined,
-    undefined,
     keptNeeds,
   );
   const finish = (key: string): void => finishers.get(key)?.();

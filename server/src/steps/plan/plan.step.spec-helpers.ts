@@ -6,6 +6,7 @@ import { join } from 'path';
 import type { StoredAgents } from '../../contract/api';
 import { SwarmloopConfigModule } from '../../config/config.module';
 import { writeEnvOverrides } from '../../testing/env.spec-helpers';
+import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import type { AgentRunInput, AgentRunResult } from '../../agent/run/runner';
@@ -128,11 +129,20 @@ export interface SplitOptions {
   runtime?: string;
   /** The plan agent is Claude, the repository has this `AGENTS.md`, and the stored chat belongs to `chatRuntime`. */
   rules?: { text: string; chatRuntime: string };
-  /** The run's stored choice of agents. */
+  /** The agents its starter has saved, which the run's launches use. */
   agents?: StoredAgents;
   /** The mechanisms the run's research named, stored as its research result. */
   mechanisms?: Mechanism[];
 }
+
+/** The person whose saved agents a run of the helpers uses. */
+const STARTER = 'ann';
+
+/** What an older run carries from when it was created: a launch does not read it. */
+const OLD_COPY: StoredAgents = {
+  main: { plan: [{ runtime: 'cursor', model: 'old-plan' }] },
+  subtask: { plan: [{ runtime: 'cursor', model: 'old-part-plan' }] },
+};
 
 export async function runSplit(key: string, answer: string, options: SplitOptions = {}) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-split-'));
@@ -161,10 +171,18 @@ export async function runSplit(key: string, answer: string, options: SplitOption
         .putDocument(seeded, ARTIFACTS.researchResult.kind, ARTIFACTS.researchResult.format(value));
     }
     const parent = options.subtask ? await runs.openWaiting(`${key}-parent`, '/target') : null;
+    // The starter's saved choice is what a launch uses; the run keeps an older copy, which it ignores.
+    const saved =
+      options.agents ?? (options.rules ? { main: { plan: [{ runtime: 'claude', model: 'm-claude' }] } } : null);
+    if (saved) {
+      await app.get(UserSettingRepository).save(STARTER, { agents: saved });
+    }
+    if (parent && saved) {
+      await storeRun(runs, { ...parent, startedBy: STARTER });
+    }
     await storeRun(runs, {
       ...seeded,
-      ...(options.rules ? { agents: { main: { plan: [{ runtime: 'claude', model: 'm-claude' }] } } } : {}),
-      ...(options.agents ? { agents: options.agents } : {}),
+      ...(saved ? { startedBy: STARTER, agents: OLD_COPY } : {}),
       ...(parent ? { parentRunId: parent.id, taskId: 't1' } : {}),
     });
     const done = await app.get(PipelineService).step('plan', key);

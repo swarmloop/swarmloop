@@ -83,7 +83,10 @@ export async function stepMeta(
           name: found.name,
           kind: found.kind,
           agent: found.agent && { ...found.agent, ...agentFor(env, run, step), ...roleOf(run, name) },
-          reviewers: found.reviewers,
+          reviewers: found.reviewers?.map((reviewer) => ({
+            ...reviewer,
+            model: agentFor(env, run, `code-review-${reviewer.name}`)?.model ?? reviewer.model,
+          })),
         }
       : { name: step, kind: 'server' },
     eventsCursor: await log.lastSeq(run.id),

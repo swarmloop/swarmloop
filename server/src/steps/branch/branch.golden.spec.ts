@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { StepKernel } from '../step-kernel';
+import { RunSettings } from '../../history/accounts/run-settings';
 import { mkdirSync, writeFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -57,6 +58,7 @@ describe('branch step golden traces', () => {
       app.get(Clock),
       app.get(AppConfig),
       app.get(StepEventLog),
+      app.get(RunSettings),
     );
     const names = app.get(RunNames);
     const step = new BranchStep(

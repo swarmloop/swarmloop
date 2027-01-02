@@ -288,6 +288,7 @@ describe('the run routes as requests', () => {
     return { ...read, statements: read.result.report.statements.length };
   }
 
+  // A step page also reads its starter's saved settings once (RunSettings), which names the agent the step shows.
   it.each([
     ['a plain run', `/runs/${WAITING_RUN}`, 'GET /runs/:key', 15],
     ['a backlog task', `/runs/${RUNNING_RUN}`, 'GET /runs/:key', 15],
@@ -296,11 +297,12 @@ describe('the run routes as requests', () => {
     ['the brief', `/runs/${RUNNING_RUN}/brief`, 'GET /runs/:key/brief', 8],
     ['the conversation', `/runs/${RUNNING_RUN}/conversation`, 'GET /runs/:key/conversation', 8],
     ['a document', `/runs/${EPIC}/documents/requirements`, 'GET /runs/:key/documents/:kind', 8],
-    ['a running implement step', `/runs/${RUNNING_RUN}/steps/implement`, 'GET /runs/:key/steps/:step', 8],
-    ['a finished implement step', `/runs/${FAILED_RUN}/steps/implement`, 'GET /runs/:key/steps/:step', 8],
-    ['the checks step', `/runs/${RUNNING_RUN}/steps/checks`, 'GET /runs/:key/steps/:step', 8],
-    ['the code review step', `/runs/${DONE_RUN}/steps/code-review`, 'GET /runs/:key/steps/:step', 8],
-    ['a reviewer step', `/runs/${EPIC}-b/steps/code-review-code`, 'GET /runs/:key/steps/:step', 8],
+    ['a running implement step', `/runs/${RUNNING_RUN}/steps/implement`, 'GET /runs/:key/steps/:step', 9],
+    ['a finished implement step', `/runs/${FAILED_RUN}/steps/implement`, 'GET /runs/:key/steps/:step', 9],
+    ['the checks step', `/runs/${RUNNING_RUN}/steps/checks`, 'GET /runs/:key/steps/:step', 9],
+    ['the code review step', `/runs/${DONE_RUN}/steps/code-review`, 'GET /runs/:key/steps/:step', 9],
+    // A part also reads the starter of its parent, by primary key.
+    ['a reviewer step', `/runs/${EPIC}-b/steps/code-review-code`, 'GET /runs/:key/steps/:step', 10],
   ])('answers %s', async (_name, path, operation, budget) => {
     const { statements, findings, result } = await counted(path, operation);
     expect(result.status).toBe(200);
@@ -314,7 +316,7 @@ describe('the run routes as requests', () => {
       'GET /runs/:key/steps/:step',
     );
     expect(result.body.visits?.filter((visit) => visit.slowestPrepared)).toHaveLength(3);
-    expect(statements).toBeLessThanOrEqual(9);
+    expect(statements).toBeLessThanOrEqual(10);
     expect(findings).toEqual([]);
   });
 
@@ -323,7 +325,7 @@ describe('the run routes as requests', () => {
     const many = await counted(`/runs/${DONE_RUN}/steps/checks`, 'GET /runs/:key/steps/:step');
     expect(many.result.body.visits?.filter((visit) => visit.slowestPrepared)).toHaveLength(MANY_VISITS);
     expect(many.statements).toBe(three.statements);
-    expect(many.statements).toBeLessThanOrEqual(9);
+    expect(many.statements).toBeLessThanOrEqual(10);
     expect(many.findings).toEqual([]);
   });
 
@@ -333,7 +335,7 @@ describe('the run routes as requests', () => {
       'GET /runs/:key/steps/:step',
     );
     expect(result.body.visits?.map((visit) => visit.attemptId)).toEqual(['reviewing-0', 'reviewing-1', 'reviewing-2']);
-    expect(statements).toBeLessThanOrEqual(9);
+    expect(statements).toBeLessThanOrEqual(10);
     expect(findings).toEqual([]);
   });
 });

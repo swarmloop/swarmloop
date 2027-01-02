@@ -1,3 +1,4 @@
+import { RunSettings } from '../../../history/accounts/run-settings';
 import { join } from 'path';
 import { Injectable } from '@nestjs/common';
 import { RepositoryDocs } from '../subtasks/repository-docs';
@@ -90,6 +91,7 @@ export class PlanConversation {
     readonly docs: RepositoryDocs,
     readonly access: RepositoryAccess,
     private readonly runs: RunRepository,
+    private readonly runSettings: RunSettings,
   ) {}
 
   private readonly replyingKeys = new Set<string>();
@@ -160,7 +162,8 @@ export class PlanConversation {
   ): Promise<{ value: unknown } | { refused: StartRefused } | null> {
     const run = opened.run;
     const env = this.config.env;
-    const { runtime, model, ...effort } = agentFor(env, run, 'plan-answers');
+    const view = await this.runSettings.of(run);
+    const { runtime, model, ...effort } = agentFor(env, view.run, 'plan-answers');
     const dir = root(this.config);
     const chat = await this.chatOf(run.key, runtime, startSession);
     if (!chat) return null;
@@ -187,7 +190,8 @@ export class PlanConversation {
         },
         {
           root: dir,
-          run,
+          run: view.run,
+          language: view.language,
           key: run.key,
           step: 'plan',
           mode: 'plan',

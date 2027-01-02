@@ -4,6 +4,8 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { AgentRunInput } from '../../agent/run/runner';
+import { storeRun } from '../../testing/store-run.spec-helpers';
+import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
@@ -173,6 +175,43 @@ describe('plan step with a person message', () => {
         { id: 'R2', text: 'keep the old rows' },
       ]);
       expect((await flow.planBody())?.items).toHaveLength(2);
+    } finally {
+      await flow.app.close();
+    }
+  });
+
+  it('sends the whole brief with the correction when the plan runtime changes while the reply is under way', async () => {
+    const flow = await planned([]);
+    try {
+      const run = (await flow.runs.findRun(KEY))!;
+      await storeRun(flow.runs, { ...run, startedBy: 'ann' });
+      const settings = flow.app.get(UserSettingRepository);
+      flow.agent.mockImplementationOnce(async () => {
+        // The person changes the plan model to another runtime while the planner is answering.
+        await settings.save('ann', { agents: { main: { plan: [{ runtime: 'codex', model: 'm-codex' }] } } });
+        return reply({
+          reply: 'Added.',
+          requirements: ['keep the old rows'],
+          summary: ['s'],
+          plan: NEW,
+          covers: [['R1']],
+        });
+      });
+      flow.agent.mockResolvedValueOnce(
+        reply({
+          reply: 'Covered.',
+          summary: ['s'],
+          plan: [...NEW, 'keep rows - files: b.ts - proof: b.spec.ts'],
+          covers: [['R1'], ['R2']],
+        }),
+      );
+      await flow.store.appendEntry(KEY, message('Also keep the old rows'));
+      await flow.step();
+      expect(flow.launched(1).runtime).toBe('codex');
+      const correction = flow.launched(1).prompt;
+      expect(correction).toContain('ship the field');
+      expect(correction).toContain('Also keep the old rows');
+      expect(correction).toContain('R2 is not covered: keep the old rows');
     } finally {
       await flow.app.close();
     }

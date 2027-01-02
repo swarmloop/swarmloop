@@ -82,4 +82,21 @@ describe('UserSettingRepository', () => {
       await db.close();
     }
   });
+
+  it('reads the settings of many people in one call, leaving out a person with none', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const settings = db.app.get(UserSettingRepository);
+      await settings.save('ada', { agents: plan, language: 'uk' });
+      await settings.save('bob', { agents: review });
+      const found = await settings.readMany(['ada', 'bob', 'cy']);
+      expect([...found.entries()]).toEqual([
+        ['ada', { agents: plan, language: 'uk' }],
+        ['bob', { agents: review }],
+      ]);
+      expect(await settings.readMany([])).toEqual(new Map());
+    } finally {
+      await db.close();
+    }
+  });
 });

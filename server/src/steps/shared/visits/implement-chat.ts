@@ -1,3 +1,4 @@
+import { RunSettings } from '../../../history/accounts/run-settings';
 import { join } from 'path';
 import { Injectable } from '@nestjs/common';
 import { resumableChat } from '../../../agent/run/session';
@@ -26,11 +27,13 @@ export class ImplementChat {
     private readonly door: AgentDoor,
     private readonly config: AppConfig,
     private readonly access: RepositoryAccess,
+    private readonly runSettings: RunSettings,
   ) {}
 
   async ask(run: RunEntity, repos: string[], prompt: string, definition: ResultDefinition): Promise<ChatAnswer> {
     const env = this.config.env;
-    const { runtime, model, ...effort } = agentFor(env, run, 'implement');
+    const view = await this.runSettings.of(run);
+    const { runtime, model, ...effort } = agentFor(env, view.run, 'implement');
     const dir = root(this.config);
     const mounts = await this.access.mounts(run, dir, run.key, repos, run.targetPath);
     const chat = await resumableChat(this.door.agentSteps, dir, run.key, 'implement', runtime);
@@ -40,7 +43,8 @@ export class ImplementChat {
         { step, by: 'machine', input: { texts: [prompt] } },
         {
           root: dir,
-          run,
+          run: view.run,
+          language: view.language,
           key: run.key,
           step,
           mode: 'plan',

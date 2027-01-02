@@ -2,7 +2,9 @@ import type { Clock } from '../../core/clock';
 import type { VisitView } from '../../contract/api';
 import type { LiveSample } from '../../contract/views/live';
 import type { RunEntity, StepStatEntity } from '../../history/entities';
-import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
+import { logEventOfAnyRuntime } from '../../integrations/agent-runtime/agent-runtime.registry';
+import { ranOn } from '../../history/agent-calls/agent-call';
+import type { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { StepEventLog } from '../../history/documents/step-event.log';
 import type { LiveHub } from '../../live/live.hub';
 import type { VisitRepository } from '../../history/visits/visit.repository';
@@ -20,6 +22,8 @@ export interface StepVisitDeps {
   pipeline: Pick<PipelineService, 'claimed'>;
   /** The visits of a run: the one before a live visit ends where its wait begins. */
   visits: Pick<VisitRepository, 'lastStat'>;
+  /** The attempt's call rows, which say the model a running launch runs on. */
+  calls: Pick<AgentCallRepository, 'rowsOfAttempt'>;
   live?: Pick<LiveHub, 'samplesOf'>;
 }
 
@@ -28,20 +32,24 @@ export function reviewRunning({ pipeline }: StepVisitDeps, run: RunEntity): bool
   return (run.status === 'running' || pipeline.claimed(run.key)) && run.currentStep === 'code-review';
 }
 
+/** The live visit of a step. `ran` is the model of the newest call when the caller already read the rows, null for none. */
 export async function runningVisit(
-  { events, clock, visits }: StepVisitDeps,
+  deps: StepVisitDeps,
   run: RunEntity,
   name: string,
   previousAttempt: number,
   samples?: LiveSample[],
   last?: Pick<StepStatEntity, 'finishedAt'> | null,
+  ran?: { model: string } | null,
 ): Promise<VisitView> {
+  const { events, clock, visits } = deps;
   // The caller that has read the run's visits hands over the last one; else it is read here.
   const previous = last === undefined ? await visits.lastStat(run.id) : last;
-  return liveVisit(
+  const launched = ran === undefined ? await ranOfAttempt(deps.calls, run, name) : ran;
+  const visit = await liveVisit(
     events,
     run.id,
-    runtimeFor(run.runtime).logEvent,
+    logEventOfAnyRuntime,
     name,
     run.activeAttempt,
     previousAttempt,
@@ -50,6 +58,12 @@ export async function runningVisit(
     samples,
     previous?.finishedAt ?? null,
   );
+  // The visit names the model its own launch runs on; until a call row exists the step page names the current choice.
+  return launched ? { ...visit, model: launched.model } : visit;
+}
+
+async function ranOfAttempt(calls: StepVisitDeps['calls'], run: RunEntity, name: string) {
+  return run.activeAttempt ? ranOn(await calls.rowsOfAttempt(run.activeAttempt), name) : null;
 }
 
 /** What the stored visits of a step are built from. */

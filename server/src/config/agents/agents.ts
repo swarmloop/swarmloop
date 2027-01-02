@@ -45,7 +45,10 @@ interface AgentEnv {
   EPIC_EFFORT: string;
 }
 
-/** What `agentFor` reads of a run: only a run with a parent is a subtask. */
+/**
+ * What `agentFor` reads of a run: only a run with a parent is a subtask. `agents` are the lists a launch is given (the
+ * run as `RunSettings` views it), or the run's own copy where history is written.
+ */
 type AgentRun = object & {
   parentRunId?: number | null;
   epicAt?: string | null;

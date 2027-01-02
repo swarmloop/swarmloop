@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { StepKernel } from '../../../steps/step-kernel';
+import { runSettingsOf } from '../../../testing/run-settings.spec-helpers';
 import type { StepName } from '../../../contract/steps/steps';
 import { STEPS } from '../../../contract/steps/steps';
 import type { PipelineResult, StepOptions } from '../../../core/errors/pipeline-result';
@@ -62,7 +63,18 @@ class DriverStep extends BaseStep {
     private readonly calls: AgentCallRepository = base.calls,
     readonly inputs: InputSpec = INPUTS,
   ) {
-    super(new StepKernel(base.runs, recorder, base.visits, base.flows, base.clock, base.config, base.stepEvents));
+    super(
+      new StepKernel(
+        base.runs,
+        recorder,
+        base.visits,
+        base.flows,
+        base.clock,
+        base.config,
+        base.stepEvents,
+        runSettingsOf(),
+      ),
+    );
   }
 
   override execute(key: string, options: StepOptions = {}, snapshot?: StepSnapshot): Promise<PipelineResult> {

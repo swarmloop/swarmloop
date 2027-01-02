@@ -5,6 +5,8 @@ import type { EventRepository } from '../../../history/documents/event.repositor
 import type { DocumentDraft } from '../../../history/visits/visit';
 import type { PipelineResult } from '../../../core/errors/pipeline-result';
 import type { OpenedStep } from '../../step-run';
+import type { RunEntity } from '../../../history/entities';
+import type { SettingsView } from '../../../history/accounts/run-settings';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import type { StepContext } from '../../step-core';
 import type { Route } from '../../contract/step-contract';
@@ -52,6 +54,8 @@ import { ARTIFACTS, REVIEWS } from '../../contract/artifacts';
 
 interface RoundInput {
   opened: OpenedStep;
+  /** The person's settings and the run as this round's launches see them. */
+  view: SettingsView<RunEntity>;
   key: string;
   env: SwarmloopEnv;
   pending: Reviewer[];
@@ -96,7 +100,7 @@ interface RoundInput {
 export async function runRound(deps: ReviewDeps, input: RoundInput): Promise<Finished[]> {
   const documents = await deps.documents.listDocuments(input.opened.run.id);
   const changes = planChangesOf(documents);
-  const may = await mayAsk(input.opened.run, deps.chat, {
+  const may = await mayAsk(input.view.run, deps.chat, {
     root: deps.root,
     env: input.env,
     steps: deps.door.agentSteps,
@@ -286,7 +290,7 @@ function reviewJob(
       }),
       resultPromptFor(answered ? reviewAnswerDefinition(reviewer.name) : reviewDefinition(reviewer.name), null),
     ].join('\n\n');
-  const agent = agentFor(input.env, input.opened.run, 'code-review');
+  const agent = agentFor(input.env, input.view.run, 'code-review');
   const itemIds = input.contract
     ? readContract(input.contract)
         .items.map((item) => item.id)
@@ -305,5 +309,6 @@ function reviewJob(
     check,
     mayAsk: asks,
     decided: input.decided,
+    settings: input.view,
   };
 }

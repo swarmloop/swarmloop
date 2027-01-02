@@ -1,5 +1,6 @@
 import { rmSync } from 'fs';
 import { StepKernel } from '../step-kernel';
+import { RunSettings } from '../../history/accounts/run-settings';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -74,6 +75,7 @@ export async function goldenRun(input: GoldenCase): Promise<PipelineResult> {
         new FakeClock(),
         app.get(AppConfig),
         app.get(StepEventLog),
+        app.get(RunSettings),
       ),
       app.get(SandboxService),
     ] as const;

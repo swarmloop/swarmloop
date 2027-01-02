@@ -43,6 +43,7 @@ import { BacklogRepository } from './backlog/backlog.repository';
 import { BacklogChatRepository } from './backlog/chat.repository';
 import { BacklogSummaryReads } from './backlog/summary-reads';
 import { UserSettingRepository } from './accounts/user-setting.repository';
+import { RunSettings } from './accounts/run-settings';
 import { ServerStallRepository, SlowRequestRepository } from './waits/server-stall.repository';
 import { PlanChatStore } from './backlog/plan-chat.store';
 import { AttachmentStore } from './files/attachment-store';
@@ -143,6 +144,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,
+    RunSettings,
     ServerSettingRepository,
     RetentionSetting,
     AgentStepRepository,
@@ -194,6 +196,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,
+    RunSettings,
     ServerSettingRepository,
     RetentionSetting,
     AgentStepRepository,

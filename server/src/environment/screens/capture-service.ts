@@ -1,3 +1,4 @@
+import { RunSettings } from '../../history/accounts/run-settings';
 import { Injectable } from '@nestjs/common';
 import { mkdir, stat, writeFile } from 'fs/promises';
 import { basename, dirname, join } from 'path';
@@ -61,6 +62,7 @@ export class CaptureService implements ScreenCapture {
     private readonly runs: RunRepository,
     private readonly haltedRuns: HaltedRuns,
     private readonly services: ProjectServices,
+    private readonly runSettings: RunSettings,
   ) {}
 
   async capturePages(input: CapturePagesInput): Promise<CaptureResult> {
@@ -184,7 +186,14 @@ export class CaptureService implements ScreenCapture {
       throw new SwarmloopError(`${key} is not a run: no screens to capture`);
     }
     const mounts = mountsForStep(root(this.config), key, [basename(tree)], run.targetPath);
-    const place = { run, key, step: input.step, mounts, runtime: agentFor(this.config.env, run, 'implement').runtime };
+    const { run: current } = await this.runSettings.of(run);
+    const place = {
+      run,
+      key,
+      step: input.step,
+      mounts,
+      runtime: agentFor(this.config.env, current, 'implement').runtime,
+    };
     const prepared = await this.environments.checkImage({ ...place, run });
     return { mounts, place, prepared, base: prepared ? checkBase({ run }, prepared.record) : undefined };
   }

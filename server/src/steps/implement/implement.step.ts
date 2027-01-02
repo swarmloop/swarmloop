@@ -199,7 +199,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
   }
 
   private startOf(ctx: ModelStepContext): Promise<VisitStart> {
-    const { runtime } = this.profile(this.config.env, ctx.opened.run);
+    const { runtime } = this.profile(this.config.env, ctx.current);
     return visitStart(
       { config: this.config, documents: this.documents, runNames: this.runNames, access: this.access, runtime },
       ctx,

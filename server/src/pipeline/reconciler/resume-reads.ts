@@ -9,6 +9,7 @@ import { waitOf } from '../../contract/states/waits';
 import type { DocumentEntity, RunEntity } from '../../history/entities';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { RunSettings } from '../../history/accounts/run-settings';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import type { CredentialCooldownEntity } from '../../history/waits/credential-cooldown.entity';
@@ -22,20 +23,23 @@ import { lastAttemptOf } from './resume-outages';
 interface KeyReaders {
   config: AppConfig;
   runs: RunRepository;
+  runSettings: RunSettings;
   credentials?: PersonalCredentials;
 }
 
 /**
  * The cooldown keys of the runtimes each run's current step launches, by run key, for the credentials of the run's
- * starter. The starters and the stored credentials of every run are read once. Without a store the keys are `env`.
+ * starter. The runtimes come from the lists the starters have saved now, not from the run's copy. The starters, their
+ * settings and the stored credentials of every run are read once. Without a store the keys are `env`.
  */
 async function cooldownKeysOfRuns(
   waiting: readonly RunEntity[],
-  { config, runs, credentials }: KeyReaders,
+  { config, runs, runSettings, credentials }: KeyReaders,
 ): Promise<Map<string, CooldownKey[]>> {
-  const entries = waiting.map((run) => ({
-    run,
-    runtimes: agentsFor(config.env, run, run.currentStep).map((agent) => agent.runtime),
+  const entries = (await runSettings.ofRuns(waiting)).map(({ run: current, person }, index) => ({
+    run: waiting[index],
+    person,
+    runtimes: agentsFor(config.env, current, waiting[index].currentStep).map((agent) => agent.runtime),
   }));
   if (!credentials) {
     return new Map(
@@ -85,6 +89,7 @@ export interface WaitReads {
   logger: Logger;
   config: AppConfig;
   runs: RunRepository;
+  runSettings: RunSettings;
   documents: DocumentRepository;
   visits: VisitRepository;
   cooldowns: RuntimeCooldownRepository;
@@ -130,7 +135,13 @@ export async function readWaitFacts(listed: readonly RunEntity[], deps: WaitRead
   const cooldownKeys = await readOrLog(
     deps.logger,
     'cooldown keys',
-    () => cooldownKeysOfRuns(cooling, { config: deps.config, runs: deps.runs, credentials: deps.credentials }),
+    () =>
+      cooldownKeysOfRuns(cooling, {
+        config: deps.config,
+        runs: deps.runs,
+        runSettings: deps.runSettings,
+        credentials: deps.credentials,
+      }),
     new Map(),
   );
   const healthy = await readOrLog(

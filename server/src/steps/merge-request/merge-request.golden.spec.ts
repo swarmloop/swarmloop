@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { RunStop } from '../../agent/run/stop';
+import { RunSettings } from '../../history/accounts/run-settings';
 import { StepKernel } from '../step-kernel';
 import { mkdirSync, writeFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
@@ -159,6 +160,7 @@ function stepFor(app: Awaited<ReturnType<typeof boot>>, documents: DocumentRepos
     app.get(Clock),
     app.get(AppConfig),
     app.get(StepEventLog),
+    app.get(RunSettings),
   );
   return new MergeRequestStep(
     kernel,

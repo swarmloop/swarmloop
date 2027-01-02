@@ -12,6 +12,11 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
    Every agent start passes it, a backlog planner turn's included.
    For a turn the fingerprint is its brief, compared with the backlog's last finished turn, and a relaunch of the same turn (after a wait, a crash or a failure) is not a new start; the money limit is `MAX_RUN_USD` on the turn's own spend; the start is recorded on the turn; and a person's Resume goes past the input and money checks.
 2. **The launch** resolves the role's agent, from the person's saved agents or else the env lists.
+   The saved agents are read at each launch, for the person the run belongs to (a part uses its epic's starter), so a change in Settings holds from the next launch of every unfinished run.
+   The same lists name the agent a step shows before it runs, the `Agents` section of a plan prompt, the fallback order after a provider's limit and the cooldown keys that wake a waiting run.
+   The copy of the lists on the run is written when the run is created and is history only: no launch reads it.
+   A launch under way ends on its own agent; the chat goes on when only the model changed, and a new chat opens with the full brief when the runtime changed.
+   An interrupted visit records the runtime and model of its own launch, from the log's call rows.
    It gives the agent system instructions, built at the launch for the runtime that runs it, from:
    - the step's skill;
    - the `AGENTS.md` of each mounted repository, and the design rules of one that names screens;

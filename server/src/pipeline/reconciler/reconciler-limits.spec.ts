@@ -1,10 +1,12 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
 import { RESUME_AFTER_RESET_MS } from '../../history/waits/runtime-cooldown.repository';
 import { credentialDatabase } from '../../testing/credential-database.spec-helpers';
 import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
+import { LimitRelease } from '../../steps/shared/limits/limit-release';
 import { Reconciler } from './reconciler';
 import { StartGate } from '../commands/start-gate';
 
@@ -57,6 +59,7 @@ async function setup() {
     new StartGate({ accept } as never, { underSpendLimit: async () => spend.under } as never, {} as never, door),
     {} as never,
     {} as never,
+    fixture.runSettings,
     undefined,
     fixture.credentials,
   );
@@ -117,6 +120,42 @@ describe('reconciler and the limits of a credential', () => {
       db.clock.advance(30 * MINUTE);
       await reconciler.resumeWaits();
       expect(accepted).toEqual([['resume', subtask.key, MACHINE, expect.anything()]]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('wakes a run by the lists its person has saved now, although its copy names the limited runtimes', async () => {
+    const { db, cooldowns, accepted, reconciler, settings, waiting } = await setup();
+    try {
+      const now = db.clock.now();
+      await cooldowns.set({ runtime: 'claude', credential: 'ann' }, now + 60 * MINUTE, false);
+      await cooldowns.set({ runtime: 'codex', credential: 'env' }, now + 60 * MINUTE, false);
+      const run = await waiting('A-1', 'ann');
+      expect(run.agents).not.toBeNull();
+      db.clock.advance(MINUTE);
+      await reconciler.resumeWaits();
+      expect(accepted).toEqual([]);
+      await settings.save('ann', { agents: { main: { implement: [{ runtime: 'cursor', model: 'm-cursor' }] } } });
+      await reconciler.resumeWaits();
+      expect(accepted).toEqual([['resume', run.key, MACHINE, { idempotencyKey: `limit-${run.revision}` }]]);
+      expect((await db.app.get(RunRepository).findRun('A-1'))?.agents).toEqual(run.agents);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("releases the cooldown of the lists a person has saved now on Resume, not of the run's copy", async () => {
+    const { db, cooldowns, config, credentials, runs, runSettings, settings, waiting } = await setup();
+    try {
+      const now = db.clock.now();
+      await cooldowns.set({ runtime: 'claude', credential: 'ann' }, now + 60 * MINUTE, false);
+      await cooldowns.set({ runtime: 'cursor', credential: 'env' }, now + 60 * MINUTE, false);
+      await waiting('A-1', 'ann');
+      await settings.save('ann', { agents: { main: { implement: [{ runtime: 'cursor', model: 'm-cursor' }] } } });
+      await new LimitRelease(config, db.clock, cooldowns, runSettings, runs, credentials).release('A-1');
+      const left = (await cooldowns.list()).map((row) => `${row.runtime}:${row.credential}`);
+      expect(left).toEqual(['claude:ann']);
     } finally {
       await db.close();
     }

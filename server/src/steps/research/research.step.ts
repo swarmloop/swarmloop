@@ -162,7 +162,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
         ...pageLines(pages),
         resultPromptFor(asked, received),
       ].join('\n\n');
-    const { runtime } = this.profile(this.config.env, ctx.opened.run);
+    const { runtime } = this.profile(this.config.env, ctx.current);
     const chat = await resumableChat(this.door.agentSteps, root(this.config), ctx.opened.run.key, 'research', runtime);
     const received = chat?.chatId ? (chat.resultName ?? null) : null;
     const exchange = new StarterExchange(undefined, this.clock);

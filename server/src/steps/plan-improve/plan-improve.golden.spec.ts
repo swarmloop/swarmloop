@@ -66,6 +66,7 @@ async function improve(agent: jest.Mock, tasks: Subtask[] = [], readOnly: string
       golden.clock,
       golden.config,
       golden.stepEvents,
+      golden.runSettings,
     ),
     golden.sandbox,
     golden.door,

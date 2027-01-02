@@ -29,6 +29,7 @@ async function research(agent: jest.Mock, readOnly: string[] = []) {
       golden.clock,
       golden.config,
       golden.stepEvents,
+      golden.runSettings,
     ),
     golden.sandbox,
     golden.door,

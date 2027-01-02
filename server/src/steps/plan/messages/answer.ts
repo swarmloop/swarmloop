@@ -17,6 +17,7 @@ import type { ModelStepContext } from '../../model-step-context';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { withAddedRepos } from '../../follow-up';
 import { implementedWithoutTasks } from '../../shared/planning/amendment';
+import { skillMessage } from '../../shared/prompts/skill-prompt';
 import { planErrors } from '../../shared/planning/answer-checks/plan-errors';
 import type { MechanismName } from '../../shared/planning/answer-checks/mechanism-errors';
 import type { PlanConversation } from '../../shared/planning/plan-conversation';
@@ -204,9 +205,13 @@ export async function answerMessages(
   const { conversation } = deps;
   const pending = pendingMessages(await readChat());
   const chat =
-    pending.length > 0 ? await resumableChat(deps.agentSteps, deps.root, run.key, 'plan', deps.runtimeOf(run)) : null;
+    pending.length > 0
+      ? await resumableChat(deps.agentSteps, deps.root, run.key, 'plan', deps.runtimeOf(ctx.current))
+      : null;
   // The chat can exist before the first plan (research shares it): a message waits until there is a plan to change.
-  if (!chat?.chatId || !readPlan(await ctx.reread(ARTIFACTS.requirements))) return null;
+  if (!chat?.chatId) return null;
+  const requirements = (await ctx.reread(ARTIFACTS.requirements)) ?? '';
+  if (!readPlan(requirements)) return null;
   const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
   const mounts = await deps.access.mounts(run, deps.root, run.key, names, run.targetPath);
   const pages = await conversation.checkedPages(run, mounts);
@@ -234,14 +239,30 @@ export async function answerMessages(
   const reason = pending.map((message) => message.text.trim()).join('\n\n');
   // The reply streams to the person while the planner writes it, until its stored entry takes its place.
   const answered = await conversation.whileReplying(run.key, async () => {
+    const added = await ctx.reread(ARTIFACTS.addedRepos);
     const launched = await ctx.launch({
       prompt: withAddedRepos(
         appendMechanisms(
           appendImpact(followUp(pending, resultPromptFor(asked, received)), sections.impact),
           sections.mechanismsText,
         ),
-        await ctx.reread(ARTIFACTS.addedRepos),
+        added,
       ),
+      // The whole brief for a chat that is new to its runtime, and for the correction that may follow the reply.
+      briefFor: () =>
+        withAddedRepos(
+          appendMechanisms(
+            appendImpact(
+              [
+                skillMessage('plan', requirements, names, [], mounts, { split: limits.maySplit }),
+                followUp(pending, resultPromptFor(asked, null)),
+              ].join('\n\n'),
+              sections.impact,
+            ),
+            sections.mechanismsText,
+          ),
+          added,
+        ),
       mounts,
       instructionsFor: await planInstructions(names, mounts, limits.maySplit),
       result: asked,

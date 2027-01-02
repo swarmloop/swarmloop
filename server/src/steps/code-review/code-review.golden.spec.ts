@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
+import { RunSettings } from '../../history/accounts/run-settings';
 import { StepKernel } from '../step-kernel';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -56,6 +57,7 @@ describe('code-review step golden traces', () => {
         new FakeClock(),
         app.get(AppConfig),
         app.get(StepEventLog),
+        app.get(RunSettings),
       ),
       app.get(EventRepository),
       app.get(CheckoutService),

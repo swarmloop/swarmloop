@@ -1,12 +1,10 @@
 import { join } from 'path';
 import type { SwarmloopEnv } from '../config/env/env';
 import { root } from '../history/files/run-paths';
-import { resumableChat } from '../agent/run/session';
 import type { RunEntity } from '../history/entities';
 import { effortFields } from '../contract/steps/effort';
-import type { SampleDraft, VisitDraft } from '../history/visits/visit';
+import type { VisitDraft } from '../history/visits/visit';
 import { WorkPeaks } from '../history/visits/work-peaks';
-import type { AgentRunResult } from '../agent/run/runner';
 import { visitStatus } from '../core/errors/pipeline-result';
 import type { StepOptions } from '../core/errors/pipeline-result';
 import type { OpenedStep } from '../steps/step-run';
@@ -15,13 +13,14 @@ import type { RuntimeLimit } from '../core/errors/swarmloop-error';
 import { GitAuthError, isUsageLimit, SwarmloopError } from '../core/errors/swarmloop-error';
 import type { StepKernel } from './step-kernel';
 import { BaseStep } from './base-step';
+import { StepLaunch } from './step-launch';
+import type { ModelRun } from './step-launch';
 import type { StepContext } from './step-core';
 import { outputDrafts } from './contract/output-writer';
 import { routeToEnd } from './contract/route';
 import type { AgentProfile, InputSpec, StepDescriptor, StepInput, StepResult } from './contract/step-contract';
-import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { waitingEnd } from './step-error-end';
-import { agentFailure, combineAgentResults, refusedWrite, withRefusal } from './shared/agent-start/agent-result';
+import { withRefusal } from './shared/agent-start/agent-result';
 import type { AgentDoor } from './shared/agent-start/agent-door';
 import { StartRefused, refusedRoute } from './shared/agent-start/start-refused';
 import { limitRoute } from './shared/limits/limit-failover';
@@ -34,10 +33,8 @@ import type { StepName } from '../contract/steps/steps';
 import { artifact, firstLine } from './contract/artifact';
 import type { Artifact } from './contract/artifact';
 import { ARTIFACTS, INSTRUCTIONS } from './contract/artifacts';
-import { ResultInvalid } from './shared/questions/answer-errors';
 import type { ModelStepContext } from './model-step-context';
 import { answerErrorsDocument } from './shared/questions/stored-answer-errors';
-import type { LaunchResult } from './shared/visits/result-exchange';
 
 export type { ModelStepContext } from './model-step-context';
 
@@ -54,30 +51,6 @@ export function instructionsInput(step: StepName): { artifact: Artifact; need: '
   return lateInput(
     artifact(INSTRUCTIONS.of(step), { writers: [], readers: [step], external: true, summarize: firstLine }),
   );
-}
-
-/** Per-run state of one model step. It lives in one run call, not on the service, which is a singleton. */
-interface ModelRun {
-  key: string;
-  opened: OpenedStep;
-  options: StepOptions;
-  profile: AgentProfile;
-  auto?: boolean;
-  /** The errors of the answer the step's last visit failed on, told to the agent on the first launch. */
-  answerErrors?: string[];
-  workspace: string;
-  /** The rows of the call log that the visit's launches wrote, in order. */
-  callIds: number[];
-  agentResult: AgentRunResult | null;
-  launched: AgentRunResult[];
-  /** Samples of containers the step started besides the agent's, such as a project setup. */
-  samples: SampleDraft[];
-  /** The peaks of those containers by their kept keys. */
-  peaks: WorkPeaks;
-  /** The last refused write in any launch. Plan and ask keep going past it, so a parse error can name it. */
-  refusal: string | null;
-  /** The error launch threw for a kill or a bad exit. Its message already names the cause, so no refusal is added. */
-  launchError: SwarmloopError | null;
 }
 
 export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseStep<S> {
@@ -143,11 +116,17 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
     if (!(input as { requirements: string }).requirements) {
       throw new SwarmloopError('requirements is missing');
     }
+    const view = await this.runSettings.of(opened.run);
+    const profile = this.profile(env, view.run);
     const run: ModelRun = {
       key: opened.run.key,
       opened,
       options,
-      profile: this.profile(env, opened.run),
+      profile,
+      asked: profile,
+      preparedFor: profile.runtime,
+      view,
+      served: false,
       auto: options.auto,
       answerErrors: options.answerErrors,
       workspace: join(root(this.config), 'worktrees', opened.run.key),
@@ -159,15 +138,27 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
       refusal: null,
       launchError: null,
     };
+    const launcher = new StepLaunch({
+      name: this.name,
+      config: this.config,
+      documents: this.documents,
+      door: this.door,
+      briefing: this.briefing,
+      runSettings: this.runSettings,
+      profileOf: (current) => this.profile(env, current),
+    });
     const ctx: ModelStepContext = {
       opened,
+      get current() {
+        return run.view.run;
+      },
       workspace: run.workspace,
       samples: run.samples,
       peaks: run.peaks,
       reread: (artifact) => stepCtx.reread(artifact),
       write: (artifact, value) => stepCtx.write(artifact, value),
       activity: (title, fn, result) => stepCtx.activity(title, fn, result),
-      launch: (launch) => this.launch(run, launch),
+      launch: (launch) => launcher.launch(run, launch),
     };
     try {
       return await this.finish(run, await this.produce(input, ctx, options));
@@ -234,8 +225,9 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
   }
 
   /** Before `work` ran, the visit still names the model and mode, with no samples. */
-  protected override failureVisit(opened: OpenedStep): Partial<VisitDraft> {
-    const { mode, runtime, model, effort, effortNote } = this.profile(this.config.env, opened.run);
+  protected override async failureVisit(opened: OpenedStep): Promise<Partial<VisitDraft>> {
+    const { run } = await this.runSettings.of(opened.run);
+    const { mode, runtime, model, effort, effortNote } = this.profile(this.config.env, run);
     return modelVisit({
       opened,
       now: this.clock.now(),
@@ -290,106 +282,5 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
       exitCode,
       documents,
     });
-  }
-
-  /** What a subtask's launch is told of its starter: the delta for a chat that goes on, the whole state for a new one. */
-  private async briefed(
-    run: ModelRun,
-    launch: Parameters<ModelStepContext['launch']>[0],
-  ): Promise<Awaited<ReturnType<StarterBriefing['prepare']>>> {
-    if (!launch.briefing) return null;
-    const chat =
-      launch.resume === false
-        ? null
-        : await resumableChat(this.door.agentSteps, root(this.config), run.key, this.name, run.profile.runtime);
-    return this.briefing.prepare(run.opened.run, this.name, chat?.chatId ?? null, launch.briefing);
-  }
-
-  private async launch(run: ModelRun, launch: Parameters<ModelStepContext['launch']>[0]): Promise<LaunchResult> {
-    const instructions =
-      launch.resume === false ? null : await this.documents.latestBody(run.key, INSTRUCTIONS.of(this.name));
-    const briefed = await this.briefed(run, launch);
-    const told = briefed?.told ?? '';
-    const toldFull = briefed?.full ?? '';
-    const withInstructions = (text: string): string =>
-      instructions?.trim() ? `${text}\n\nLatest user instructions:\n${instructions}` : text;
-    const prompt = withInstructions(`${launch.prompt}${told}`);
-    const fullPrompt = (text: string): string => withInstructions(`${text}${toldFull}`);
-    // Only the first launch of the visit is told: later launches of the step are other chats.
-    const answerErrors = run.answerErrors;
-    run.answerErrors = undefined;
-    const result = await this.door
-      .inVisit(
-        { opened: run.opened, step: this.name, options: run.options },
-        {
-          root: root(this.config),
-          run: run.opened.run,
-          key: run.key,
-          step: launch.label ? `${this.name}-${launch.label}` : this.name,
-          liveStep: this.name,
-          mode: run.profile.mode,
-          tools: run.profile.tools,
-          runtime: run.profile.runtime,
-          model: run.profile.model,
-          ...effortFields(run.profile),
-          helpers: run.profile.helpers,
-          timeLimitMs: run.profile.timeLimitMs,
-          auto: run.auto,
-          prompt,
-          workspace: run.workspace,
-          mounts: launch.mounts,
-          allowHosts: launch.allowHosts,
-          manifestHosts: launch.manifestHosts,
-          resume: launch.resume,
-          continuePrompt: launch.continuePrompt,
-          freshPrompt: launch.freshPrompt === undefined ? undefined : fullPrompt(launch.freshPrompt),
-          failover: true,
-          brief: fullPrompt(launch.freshPrompt ?? launch.prompt),
-          briefFor: launch.briefFor && ((runtime) => fullPrompt(launch.briefFor?.(runtime) ?? launch.prompt)),
-          instructionsFor: launch.instructionsFor,
-          result: launch.result,
-          check: launch.check,
-          call: launch.call,
-          answerErrors,
-          project: launch.project,
-          projectFor: launch.projectFor,
-          heldStart: launch.heldStart,
-        },
-      )
-      .catch((error: unknown) => {
-        if (error instanceof ResultInvalid) run.refusal = refusedWrite(error.output) ?? run.refusal;
-        if (isModelOutage(error)) {
-          run.callIds.push(...(error.result.callIds ?? []));
-          run.launched.push(error.result);
-          run.agentResult = combineAgentResults(run.launched);
-        }
-        throw error;
-      });
-    if (result.agent) {
-      // The step goes on with the agent that took over, and its visit records that agent.
-      const { effort: _effort, effortNote: _effortNote, ...profile } = run.profile;
-      run.profile = { ...profile, ...result.agent };
-    }
-    run.callIds.push(...(result.callIds ?? []));
-    run.launched.push(result);
-    if (briefed && result.chatId) await this.briefing.remember(run.opened.run, result.chatId, briefed);
-    run.agentResult = combineAgentResults(run.launched);
-    run.refusal = refusedWrite(result.output) ?? run.refusal;
-    const failed = agentFailure(result, this.name, run.profile.mode);
-    if (failed) {
-      run.launchError = new SwarmloopError(
-        failed,
-        result.killReason === 'loop' ? { code: ERROR_CODES.AGENT_LOOPING, category: 'model' } : undefined,
-      );
-      throw run.launchError;
-    }
-    if (result.backgroundKilled) {
-      run.launchError = new SwarmloopError(
-        `${this.name} failed: the agent ended its turn with background work still running`,
-        { code: ERROR_CODES.AGENT_ENDED_EARLY, category: 'model' },
-      );
-      throw run.launchError;
-    }
-    return result;
   }
 }

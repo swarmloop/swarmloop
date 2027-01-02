@@ -136,6 +136,7 @@ describe('step events', () => {
           golden.clock,
           golden.config,
           golden.stepEvents,
+          golden.runSettings,
         ),
       script,
     );
@@ -218,6 +219,7 @@ describe('step events', () => {
         golden.clock,
         golden.config,
         golden.stepEvents,
+        golden.runSettings,
       ),
       golden.sandbox,
       golden.door,
@@ -326,6 +328,7 @@ describe('step events', () => {
         golden.clock,
         golden.config,
         golden.stepEvents,
+        golden.runSettings,
       ),
       golden.sandbox,
       golden.door,
@@ -377,6 +380,7 @@ describe('step events', () => {
         golden.clock,
         golden.config,
         golden.stepEvents,
+        golden.runSettings,
       ),
       golden.sandbox,
       golden.door,
@@ -528,6 +532,7 @@ describe('step events', () => {
       golden.clock,
       golden.config,
       golden.stepEvents,
+      golden.runSettings,
     );
     const receiver = new ReceiverStep('implement', kernel);
     await receiver.execute('E-1');
@@ -567,6 +572,7 @@ describe('step events', () => {
       golden.clock,
       golden.config,
       golden.stepEvents,
+      golden.runSettings,
       halts,
     );
     const step = probe(
@@ -630,6 +636,7 @@ describe('step events', () => {
       golden.clock,
       golden.config,
       broken,
+      golden.runSettings,
     );
     const outcome = await probe('commit', (ctx) => Promise.resolve(finished(ctx)), kernel).execute('E-1');
     expect(outcome.exitCode).toBe(0);

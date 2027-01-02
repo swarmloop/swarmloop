@@ -166,7 +166,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const mounts = await this.access.mounts(ctx.opened.run, root(this.config), key, names, ctx.opened.run.targetPath);
     const readOnly = await this.access.readOnlyAmong(ctx.opened.run, names);
     const prior = await ctx.reread(ARTIFACTS.handoff);
-    const { runtime } = this.profile(this.config.env, ctx.opened.run);
+    const { runtime } = this.profile(this.config.env, ctx.current);
     const continued = await resumableChat(this.door.agentSteps, root(this.config), key, 'plan-improve', runtime);
     const researched = await ctx.reread(ARTIFACTS.researchResult);
     const impact = storedImpact(researched, await ctx.reread(ARTIFACTS.impact));
@@ -230,7 +230,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
                   { heading: 'Plan', body: JSON.stringify(start.plan, null, 2) },
                   ...splitSections,
                   ...(list && !resumed ? [requirementsSection(list)] : []),
-                  plannerAgentsSection(this.config.env, ctx.opened.run, maySplit),
+                  plannerAgentsSection(this.config.env, ctx.current, maySplit),
                 ],
                 prior,
               ),
@@ -253,7 +253,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
               mechanismsText,
             ),
             this.config.env,
-            ctx.opened.run,
+            ctx.current,
             maySplit,
           )
         : fullFor(received, Boolean(continued?.chatId));
@@ -289,12 +289,13 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     };
     const route = this.epicRoute(
       ctx.opened.run,
+      ctx.current,
       !!graph,
-      (answer.agent ?? this.profile(this.config.env, ctx.opened.run)).effort,
+      (answer.agent ?? this.profile(this.config.env, ctx.current)).effort,
     );
     await recordPageChanges(this.planChat, ctx.opened.run.key, next.items, written.changes, this.clock.iso());
     return {
-      route: await this.takingMessage(route, ctx.opened.run),
+      route: await this.takingMessage(route, ctx.opened.run, ctx.current),
       summary: `${ctx.opened.startedAt} plan-improve done\n${next.items.join('\n')}`,
       outputs: [
         { artifact: ARTIFACTS.requirements, value: withPlan(input.requirements, next) },
@@ -313,9 +314,9 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
    * A plan that checked ok while a person's message waits goes back to the plan step, whose next visit takes it. The
    * plan step takes it in its own chat, so a run without that chat goes on and the message waits.
    */
-  private async takingMessage(route: Route, run: RunEntity): Promise<Route> {
+  private async takingMessage(route: Route, run: RunEntity, current: RunEntity): Promise<Route> {
     if (route.to !== 'next' || ((await this.planChat?.pending(run.key))?.length ?? 0) === 0) return route;
-    const { runtime } = agentFor(this.config.env, run, 'plan');
+    const { runtime } = agentFor(this.config.env, current, 'plan');
     return (await resumableChat(this.door.agentSteps, root(this.config), run.key, 'plan', runtime))?.chatId
       ? { to: 'jump', step: 'plan' }
       : route;
@@ -325,14 +326,14 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
    * A fresh split of a run marks it an epic, whatever EPIC_EFFORT is, and plans once more only when the epic effort
    * raises the effort the agent just ran at. An answer that does not split clears the mark.
    */
-  private epicRoute(run: RunEntity, split: boolean, ran: Effort | undefined): Route {
+  private epicRoute(run: RunEntity, current: RunEntity, split: boolean, ran: Effort | undefined): Route {
     if (!split) {
       if (run.epicAt) clearEpic(run);
       return { to: 'next' };
     }
     if (!run.epicAt && !isSubtask(run)) {
       markEpic(run, this.clock.iso());
-      return raisesEffort(agentFor(this.config.env, run, 'plan-improve').effort, ran)
+      return raisesEffort(agentFor(this.config.env, current, 'plan-improve').effort, ran)
         ? { to: 'jump', step: 'plan-improve' }
         : { to: 'next' };
     }

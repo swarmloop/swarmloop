@@ -1,3 +1,4 @@
+import { RunSettings } from '../../history/accounts/run-settings';
 import { Injectable, NotFoundException, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
@@ -82,6 +83,7 @@ export class RunQueriesService implements OnModuleDestroy {
     private readonly agentSteps: AgentStepRepository,
     private readonly runFiles: RunFiles,
     private readonly statuses: StepStatuses,
+    private readonly runSettings: RunSettings,
     @Optional() private readonly live?: LiveHub,
     @Optional() private readonly gate: ContainerGate = new ContainerGate(),
     @Optional() private readonly turns?: PlannerTurns,
@@ -111,8 +113,8 @@ export class RunQueriesService implements OnModuleDestroy {
       config,
       live,
       reviewRunning: (run) => reviewRunning(this.visitDeps(), run),
-      runningVisit: (run, name, previousAttempt, samples, last) =>
-        runningVisit(this.visitDeps(), run, name, previousAttempt, samples, last),
+      runningVisit: (run, name, previousAttempt, samples, last, ran) =>
+        runningVisit(this.visitDeps(), run, name, previousAttempt, samples, last, ran),
       meta: (run, name) => this.meta(run, name),
     });
     this.stops = live
@@ -297,11 +299,14 @@ export class RunQueriesService implements OnModuleDestroy {
       clock: this.clock,
       pipeline: this.pipeline,
       visits: this.visits,
+      calls: this.calls,
       live: this.live,
     };
   }
 
-  private meta(run: RunEntity, name: string): ReturnType<typeof stepMeta> {
-    return stepMeta(this.registry, this.stepEventLog, this.config.env, run, name);
+  /** What a step is, with the agents the person has saved now: the next launch of the step runs on them. */
+  private async meta(run: RunEntity, name: string): ReturnType<typeof stepMeta> {
+    const { run: current } = await this.runSettings.of(run);
+    return stepMeta(this.registry, this.stepEventLog, this.config.env, current, name);
   }
 }

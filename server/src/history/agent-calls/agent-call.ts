@@ -95,3 +95,19 @@ export function figuresOf(rows: readonly AgentCallRow[]): { tokensIn: number; to
     usd: rows.reduce((sum, row) => sum + row.ownUsd, 0),
   };
 }
+
+/**
+ * The runtime and model of the newest call of a step in the rows: a helper's row carries the helper's model and a
+ * refused start never ran, so neither counts. The rows of a reviewer or the report belong to `code-review`.
+ */
+export function ranOn(rows: readonly AgentCallRow[], step: string): { runtime: string; model: string } | null {
+  const own = rows.filter(
+    (row) =>
+      row.kind === 'call' &&
+      row.endKind !== 'refused' &&
+      row.runtime !== null &&
+      (row.step === step || row.step?.startsWith(`${step}-`)),
+  );
+  const last = own.at(-1);
+  return last?.runtime ? { runtime: last.runtime, model: last.model } : null;
+}

@@ -4,7 +4,7 @@ import type { StepView, VisitView } from '../../../contract/api';
 import type { LiveSample } from '../../../contract/views/live';
 import { visitKey } from '../../../contract/steps/visit-key';
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
-import { figuresOf, type AgentCallRow } from '../../../history/agent-calls/agent-call';
+import { figuresOf, ranOn, type AgentCallRow } from '../../../history/agent-calls/agent-call';
 import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
@@ -40,6 +40,7 @@ interface ReviewerStepDeps {
     previousAttempt: number,
     samples?: LiveSample[],
     last?: Pick<StepStatEntity, 'finishedAt'> | null,
+    ran?: { model: string } | null,
   ) => Promise<VisitView>;
   meta: (run: RunEntity, name: string) => ReturnType<typeof stepMeta>;
 }
@@ -90,12 +91,12 @@ export class ReviewerSteps {
     const ownedStats = stats.filter((stat) =>
       documents.some((document) => document.stepStatId === stat.id && document.kind === kind),
     );
-    const agent = agentFor(this.deps.config.env, run, name);
-    const model = agent?.model ?? null;
+    // A visit that ran shows what it shows today; a running one names its own launch's model.
+    const model = agentFor(this.deps.config.env, run, name)?.model ?? null;
     const showsOpen = visitLive(name, row, run);
     const open = showsOpen ? await this.loggedBy(run.activeAttempt, name) : null;
     const latest = ownedStats.at(-1);
-    const done = latest && !parentRunning ? await this.loggedBy(null, name, latest.id) : null;
+    const done = latest && !parentRunning ? (await this.loggedBy(null, name, latest.id))?.figures : null;
     const said = await this.saidIn(
       run,
       name,
@@ -137,11 +138,18 @@ export class ReviewerSteps {
     });
     if (showsOpen) {
       visits.push({
-        ...(await this.deps.runningVisit(run, name, visits.length, live?.samplesOf(run.key, name), last)),
-        model,
+        ...(await this.deps.runningVisit(
+          run,
+          name,
+          visits.length,
+          live?.samplesOf(run.key, name),
+          last,
+          open?.ran ?? null,
+        )),
+        model: open?.ran?.model ?? null,
         mode: 'agent',
         status: 'running',
-        ...(open ?? {}),
+        ...(open?.figures ?? {}),
       });
     }
     return visits;
@@ -166,14 +174,14 @@ export class ReviewerSteps {
 
   /**
    * What the log holds for this reviewer: the rows of a stored visit when `statId` is given, else the rows of the
-   * attempt that no stored visit holds yet. Null when it holds none.
+   * attempt that no stored visit holds yet, with what the newest call ran on. Null when it holds none.
    */
   private async loggedBy(attemptId: string | null, name: string, statId?: number) {
     const { calls } = this.deps;
     const held =
       statId === undefined ? (attemptId ? await calls.rowsOfAttempt(attemptId) : []) : await calls.rowsOfVisit(statId);
     const rows = held.filter((row) => row.step === name);
-    return rows.length === 0 ? null : figuresOf(rows);
+    return rows.length === 0 ? null : { figures: figuresOf(rows), ran: ranOn(rows, name) };
   }
 
   /** A reviewer visit is the same record as any other step: its own log, exchange, and chart. */
