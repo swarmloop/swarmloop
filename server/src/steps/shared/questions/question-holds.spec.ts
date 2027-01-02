@@ -155,6 +155,21 @@ describe('QuestionHolds of a part', () => {
       await db.close();
     }
   });
+
+  it("names the backlog's planner for a question its record lists, and asks it nothing", async () => {
+    const { db, runs, documents, holds, asking } = await setup();
+    try {
+      const epic = await runs.openWaiting('epic-2', '/target');
+      const part = await asking('sub-2', epic);
+      const record = [{ line: 'copy', questions: [QUESTION], holder: 'backlog' }];
+      await documents.putDocument(part, 'question_record', JSON.stringify(record));
+      expect(await holds.facts(part)).toMatchObject({ asksPlanner: true, planners: ['backlog'] });
+      expect(await holds.held(part)).toEqual([]);
+      expect((await holds.heldOf([part])).get(part.id)).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
 });
 
 describe("QuestionHolds of a part's question that waits in its epic", () => {
@@ -312,7 +327,7 @@ describe('markHolders', () => {
       ]);
     });
 
-    it("names nobody for a question the record lists as the te person's", () => {
+    it("names nobody for a question the record lists as the person's", () => {
       const documents = record([{ line: 'copy', questions: [QUESTION], holder: 'person' }]);
       expect(markHolders([open], documents, true, true)).toEqual([open]);
     });

@@ -175,7 +175,12 @@ async function releasePartAsked(runs: RunRepository, part: RunEntity, asked: Hol
   const code = asked.needsAnswers ? NEEDS_ANSWERS : REASON.asksPlanner;
   const own = !held || held === ERROR_CODES.SUBTASK_WAITING || held === REASON.asksPlanner || held === NEEDS_ANSWERS;
   const named = plannersInWords(stored?.message ?? '').join();
-  if (!own || (held === code && (code === NEEDS_ANSWERS || named === (asked.planners ?? ['epic']).join()))) return;
+  if (
+    !own ||
+    (!asked.needsAnswers && !asked.asksPlanner) ||
+    (held === code && (code === NEEDS_ANSWERS || named === (asked.planners ?? ['epic']).join()))
+  )
+    return;
   await runs.release(part, { status: 'waiting', facts: { ...asked, epicPlanner: true } });
 }
 

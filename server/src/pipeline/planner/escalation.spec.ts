@@ -5,6 +5,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { REASON } from '../../contract/states/run-state';
 import { storedState } from '../../history/run-state';
 import { recordAnswers } from '../../steps/shared/questions/answer-record';
+import { changeCopies, markPassed } from '../../steps/shared/questions/epic-copies';
 import { askerOf } from '../../steps/shared/questions/question-parts';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import {
@@ -408,6 +409,45 @@ describe('releasing the parts whose holder moved', () => {
       const before = await stored();
       await releaseAsking(runs, holds(['backlog']), parent, [before]);
       expect((await stored()).revision).toBe(before.revision);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps the wait, its words and its time when the facts ask for nothing, as for a copy answered and not handed down', async () => {
+    const { db, runs, parent, stored } = await partAt('waiting for the backlog planner');
+    try {
+      const before = await stored();
+      const none = {
+        partFacts: () =>
+          Promise.resolve(
+            new Map([[askerOf(before, before.currentStep), { needsAnswers: false, asksPlanner: false }]]),
+          ),
+      } as unknown as QuestionHolds;
+      await releaseAsking(runs, none, parent, [before]);
+      const after = await stored();
+      expect(after.revision).toBe(before.revision);
+      expect(storedState(after).reason).toEqual(storedState(before).reason);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('leaves the planner wait of a part as it was when a record entry is written, passed on and dropped', async () => {
+    const { db, parent, part, stored } = await partAt('waiting for the backlog planner');
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const before = storedState(await stored()).reason;
+      const ask = {
+        question: 'copy',
+        parts: { decide: 'q', sides: [], full: '', askedAt: 't', asker: askerOf(part, part.currentStep) },
+      };
+      await changeCopies(documents, parent, {
+        put: [{ line: 'copy', parts: ask, sent: { part, questions: ['q'], holder: 'backlog' } }],
+      });
+      await markPassed(documents, parent, ['copy'], [part]);
+      await changeCopies(documents, parent, { drop: { lines: ['copy'], parts: [part] } });
+      expect(storedState(await stored()).reason).toEqual(before);
     } finally {
       await db.close();
     }

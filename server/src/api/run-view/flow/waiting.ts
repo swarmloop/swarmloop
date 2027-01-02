@@ -164,6 +164,19 @@ function recordOf(documents: DocumentEntity[]) {
   return readRecord(latest(documents, 'question_record') ?? undefined);
 }
 
+/** What a run says while questions are open or a picture entry stands: who holds them, or that the person must answer. Null when neither. */
+function plannerHoldSentence(run: RunRow, open: FlowItem[], documents: DocumentEntity[]): string | null {
+  const questions = open.filter((item) => item.kind === 'question');
+  if (questions.length > 0) {
+    if (!questions.every((item) => item.holder)) return 'Answer the open questions before the run continues.';
+    const named = plannerNames(holdingPlanners(questions, recordOf(documents)));
+    return `${named} ${named.includes(' and ') ? 'have' : 'has'} the open questions. You can still answer them here.`;
+  }
+  const asked = run.status === 'waiting' && storedState(run).reason?.code === REASON.asksPlanner;
+  const pictures = asked ? holdingPlanners([], recordOf(documents)) : [];
+  return pictures.length > 0 ? `${plannerNames(pictures)} has this part's question.` : null;
+}
+
 export function sentence(
   run: RunRow,
   open: FlowItem[],
@@ -193,17 +206,10 @@ export function sentence(
   if (open.some((item) => item.kind === 'paste')) {
     return 'A link still needs a pasted body before the run can continue.';
   }
-  if (open.some((item) => item.kind === 'question')) {
-    const questions = open.filter((item) => item.kind === 'question');
-    if (questions.every((item) => item.holder)) {
-      const named = plannerNames(holdingPlanners(questions, recordOf(documents)));
-      return `${named} ${named.includes(' and ') ? 'have' : 'has'} the open questions. You can still answer them here.`;
-    }
-    return 'Answer the open questions before the run continues.';
+  const holders = plannerHoldSentence(run, open, documents);
+  if (holders) {
+    return holders;
   }
-  const asked = run.status === 'waiting' && storedState(run).reason?.code === REASON.asksPlanner;
-  const pictures = asked ? holdingPlanners([], recordOf(documents)) : [];
-  if (pictures.length > 0) return `${plannerNames(pictures)} has this part's question.`;
   const waits = waitingSentence(run, documents, dependsOn);
   if (waits) {
     return waits;
