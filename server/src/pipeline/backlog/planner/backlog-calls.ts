@@ -90,8 +90,6 @@ export class PlannerBacklogCalls {
         return this.actions.acceptMilestone(owner, name, action.milestone, context);
       case 'deleteMilestone':
         return this.actions.deleteMilestone(owner, name, action.milestone, context);
-      case 'addRequirements':
-        return this.actions.addRequirements(owner, name, action.milestone, { texts: action.texts }, context);
       case 'recordDecision':
         return this.actions.recordDecision(
           owner,
@@ -110,13 +108,11 @@ export class PlannerBacklogCalls {
       case 'addTasks':
         return this.actions.addTasks(owner, name, action.tasks, context);
       case 'changeTask': {
-        const { title, description, repositories, covers, depends, files, proof, attachments, milestone, position } =
-          action;
+        const { title, description, repositories, depends, files, proof, attachments, milestone, position } = action;
         const changes: ChangeTaskBody = {
           title,
           description,
           repositories,
-          covers,
           depends,
           files,
           proof,
@@ -153,8 +149,6 @@ export class PlannerBacklogCalls {
           { repository: action.repository, readOnly: action.readOnly },
           context,
         );
-      case 'closeRequirement':
-        return this.actions.closeRequirement(owner, name, action.id, { evidence: action.evidence }, context);
     }
   }
 

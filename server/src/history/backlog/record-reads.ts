@@ -6,18 +6,16 @@ import { RunEntity } from '../entities';
 import { rows } from '../database/raw-query';
 import { jsonText } from '../database/sql-dialect';
 import { mergedRunSql } from '../run-state';
-import { BacklogEntity, BacklogEventEntity, MilestoneEntity, RequirementEntity } from './backlog.entities';
+import { BacklogEntity, BacklogEventEntity, MilestoneEntity } from './backlog.entities';
 import { isPlannedRun, isStartedRun } from './task-rows';
 import {
   toBacklog,
   toEvent,
   toMilestone,
-  toRequirement,
   type BacklogEventRecord,
   type BacklogRecord,
   type BacklogTaskRecord,
   type MilestoneRecord,
-  type RequirementRecord,
 } from './writers';
 import { inScope, toTasks, type PassScope } from './rows/task-reads';
 
@@ -94,35 +92,6 @@ export async function taskSlugs(manager: EntityManager, backlogId: number): Prom
     order: { position: 'ASC', id: 'ASC' },
   });
   return rows.map((row) => row.taskId as string);
-}
-
-export async function requirements(manager: EntityManager, backlogId: number): Promise<RequirementRecord[]> {
-  const rows = await manager
-    .createQueryBuilder(RequirementEntity, 'requirement')
-    .where('requirement.milestone_id IN (SELECT id FROM backlog_milestones WHERE backlog_id = :backlogId)', {
-      backlogId,
-    })
-    .orderBy('requirement.id', 'ASC')
-    .getMany();
-  return rows.map(toRequirement);
-}
-
-/** The requirements of the backlogs in one statement, by backlog id, each list in the order `requirements` gives it. */
-export async function requirementsOf(
-  manager: EntityManager,
-  backlogIds: readonly number[],
-): Promise<Map<number, RequirementRecord[]>> {
-  const found = new Map<number, RequirementRecord[]>(backlogIds.map((id) => [id, []]));
-  if (backlogIds.length === 0) return found;
-  const { entities, raw } = await manager
-    .createQueryBuilder(RequirementEntity, 'requirement')
-    .innerJoin(MilestoneEntity, 'milestone', 'milestone.id = requirement.milestoneId')
-    .addSelect('milestone.backlogId', 'owner_id')
-    .where('milestone.backlogId IN (:...backlogIds)', { backlogIds: [...backlogIds] })
-    .orderBy('requirement.id', 'ASC')
-    .getRawAndEntities<{ owner_id: number }>();
-  entities.forEach((row, at) => found.get(raw[at].owner_id)?.push(toRequirement(row)));
-  return found;
 }
 
 /** The task whose started run has this key; a task whose run is still planned has no run key. */

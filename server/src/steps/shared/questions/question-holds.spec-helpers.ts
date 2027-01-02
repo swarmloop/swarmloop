@@ -36,7 +36,6 @@ export async function seedBacklogTask(app: { get<T>(token: Type<T>): T }, runKey
     title: 'going',
     description: 'Do going',
     repositories: ['web'],
-    covers: [],
     depends: [],
     files: [],
     proof: [],

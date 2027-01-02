@@ -46,13 +46,11 @@
   "owner": "test-admin",
   "readOnly": [],
   "repositories": ["demo"],
-  "requirements": [],
   "shown": "all",
   "taskCount": 5,
   "tasks": [
     {
       "attachments": [],
-      "covers": [],
       "depends": [],
       "elapsedMs": 0,
       "etaMs": null,
@@ -82,7 +80,6 @@
     },
     {
       "attachments": [],
-      "covers": [],
       "depends": [],
       "elapsedMs": 50400000,
       "etaMs": null,
@@ -112,7 +109,6 @@
     },
     {
       "attachments": [],
-      "covers": [],
       "depends": [],
       "elapsedMs": 0,
       "etaMs": null,
@@ -138,7 +134,6 @@
     },
     {
       "attachments": [],
-      "covers": [],
       "depends": [],
       "elapsedMs": 50400000,
       "etaMs": null,
@@ -168,7 +163,6 @@
     },
     {
       "attachments": [],
-      "covers": [],
       "depends": [],
       "elapsedMs": 50400000,
       "etaMs": null,

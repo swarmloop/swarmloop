@@ -13,13 +13,10 @@ import { StartButtons } from './start-buttons';
 
 function proposalText(view: BacklogView, tasks: readonly BacklogTaskName[], number: number): string {
   const milestone = view.milestones.find((item) => item.number === number);
-  const requirements = view.requirements.filter((item) => item.milestone === number);
   const proposed = tasks.filter((item) => item.milestone === number);
   return [
     `**M${number} · ${milestone?.title ?? ''}**`,
     milestone?.goal ?? '',
-    '**Requirements**',
-    requirements.map((item) => `- ${item.text}`).join('\n'),
     '**Tasks**',
     proposed.map((item) => `- ${item.title}`).join('\n'),
   ]
@@ -42,7 +39,7 @@ function Folded({ text }: { text: string }): ReactElement {
 }
 
 /**
- * The planner's offer to run a milestone: its goal, requirements and tasks, the question whether to run it and, for the
+ * The planner's offer to run a milestone: its goal and tasks, the question whether to run it and, for the
  * owner, one click to run it, or, for the first proposed one, to run it and the proposed ones after it.
  */
 export function ProposalEntry({

@@ -230,7 +230,6 @@ describe('the shell follows the server', () => {
       title: 'Ship the field',
       description: '',
       repositories: ['demo'],
-      covers: [],
       depends: [],
       files: [],
       proof: [],

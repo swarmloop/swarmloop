@@ -74,26 +74,6 @@ export class MilestoneEntity {
   createdAt!: string;
 }
 
-@Entity('backlog_requirements')
-@Index('IDX_backlog_requirements_milestone_ref', ['milestoneId', 'ref'], { unique: true })
-export class RequirementEntity {
-  @PrimaryGeneratedColumn()
-  id!: number;
-
-  @Column({ name: 'milestone_id', type: 'integer' })
-  milestoneId!: number;
-
-  /** The id `M<number>.R<n>`. */
-  @Column({ type: 'text' })
-  ref!: string;
-
-  @Column({ type: 'text' })
-  text!: string;
-
-  @Column({ type: 'text' })
-  status!: string;
-}
-
 /** A decision of a backlog. A line that holds has a speaker and no end; an old line has no speaker and no end; an ended one has both. */
 @Entity('backlog_decisions')
 @Index('IDX_backlog_decisions_backlog_id', ['backlogId', 'id'])

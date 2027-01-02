@@ -23,7 +23,7 @@ export function summaryOf(
 
 /**
  * What the list route answers: a short summary of each backlog from a fixed number of aggregate reads over all
- * backlogs, never a task's description, a decision, an event or a requirement.
+ * backlogs, never a task's description, a decision, or an event.
  */
 @Injectable()
 export class BacklogSummaries {

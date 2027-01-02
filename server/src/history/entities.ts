@@ -4,13 +4,7 @@ import {
   IntegrationSecretEntity,
   UserSettingEntity,
 } from './accounts/connection-entities';
-import {
-  BacklogEntity,
-  BacklogEventEntity,
-  DecisionEntity,
-  MilestoneEntity,
-  RequirementEntity,
-} from './backlog/backlog.entities';
+import { BacklogEntity, BacklogEventEntity, DecisionEntity, MilestoneEntity } from './backlog/backlog.entities';
 import { BacklogMessageEntity, BacklogMessageTotalEntity, BacklogTurnEntity } from './backlog/planner.entities';
 import { CredentialCooldownEntity } from './waits/credential-cooldown.entity';
 import { PersonEntity, PersonalTokenEntity } from './accounts/people-entities';
@@ -347,7 +341,6 @@ export const entities = [
   CredentialCooldownEntity,
   BacklogEntity,
   MilestoneEntity,
-  RequirementEntity,
   DecisionEntity,
   BacklogEventEntity,
   BacklogMessageEntity,

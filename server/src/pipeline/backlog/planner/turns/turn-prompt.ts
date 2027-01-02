@@ -71,7 +71,7 @@ function changesSections(changes: StateChanges, state: TurnState, ended: EndedDe
     ...changes.briefs.map((slug) => `its brief changed: ${briefPath(slug)}`),
   ];
   return [
-    { heading: 'Changed tasks, milestones and requirements', body: changed.length > 0 ? changed.join('\n') : NONE },
+    { heading: 'Changed tasks and milestones', body: changed.length > 0 ? changed.join('\n') : NONE },
     { heading: 'New decisions', body: decisionsText(changes.decisions, state.oldDecisions) },
     {
       heading: 'Ended decisions',

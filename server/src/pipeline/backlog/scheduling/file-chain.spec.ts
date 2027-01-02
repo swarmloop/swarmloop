@@ -12,7 +12,6 @@ function record(slug: string, position: number, overrides: Partial<BacklogTaskRe
     title: slug,
     description: `Do ${slug}`,
     repositories: ['web'],
-    covers: [],
     depends: [],
     files: [`${slug}.ts`],
     proof: [],
@@ -189,13 +188,13 @@ describe('chainBacklog', () => {
     expect(dependsOf(chained).b).toEqual(['a']);
   });
 
-  it('keeps the depends a task had, requirement refs among them, and appends the added ones', () => {
+  it('keeps the depends a task had and appends the added ones', () => {
     const chained = chainBacklog(
-      [record('a', 1, { files: ['x.ts'] }), record('b', 2, { files: ['x.ts'], depends: ['M1.R1'] })],
+      [record('a', 1, { files: ['x.ts'] }), record('b', 2, { files: ['x.ts'], depends: ['z'] })],
       MILESTONES,
       new Map(),
     );
-    expect(dependsOf(chained).b).toEqual(['M1.R1', 'a']);
+    expect(dependsOf(chained).b).toEqual(['z', 'a']);
   });
 
   it('adds no edge between tasks a dependency path already joins', () => {

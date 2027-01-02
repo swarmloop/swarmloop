@@ -68,12 +68,10 @@ describe('PlannerBacklogCalls', () => {
       const { backlogId } = await harness.seed(['web']);
       const actions: BacklogTurnAction[] = [
         { action: 'proposeMilestone', title: 'Second', goal: 'G', reason: 'why' },
-        { action: 'addRequirements', milestone: 1, texts: ['third'], reason: 'why' },
         { action: 'recordDecision', text: 'kept', reason: 'why' },
         { action: 'addItem', id: 'item', title: 'Item', description: 'D', reason: 'why' },
         { action: 'changeTask', task: 'item', repositories: ['web'], files: ['i.ts'], reason: 'why' },
         { action: 'moveItem', task: 'item', milestone: 1, reason: 'why' },
-        { action: 'closeRequirement', id: 'M1.R1', evidence: 'on main', reason: 'why' },
       ] as BacklogTurnAction[];
       for (const action of actions) await runAction(harness, wrong(action));
       expect((await harness.backlogs.decisions(backlogId)).map((decision) => decision.text)).toEqual(['kept']);

@@ -89,7 +89,7 @@ interface PictureWorld {
   flow: Awaited<ReturnType<typeof createFlowHarness>>;
   blocks: BlockAgentRunner;
   get<T>(token: new (...args: never[]) => T): T;
-  begin(count: number): Promise<void>;
+  begin(): Promise<void>;
   runs(): Promise<Record<string, string>>;
   start(ids: string[]): Promise<Record<string, string>>;
   plan(runKey: string, checkPages?: string[]): Promise<void>;
@@ -165,13 +165,11 @@ export async function bootPictureFlow(
     flow,
     blocks,
     get,
-    /** A backlog with one milestone of `count` requirements, running. */
-    async begin(count: number): Promise<void> {
+    /** A backlog with one milestone, running. */
+    async begin(): Promise<void> {
       const { actions } = flow.backlog();
       await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
       await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
-      const texts = Array.from({ length: count }, (_, index) => `Requirement ${index + 1} is met`);
-      await actions.addRequirements(OWNER, BACKLOG, 1, { texts });
       await actions.runMilestone(OWNER, BACKLOG, 1);
     },
     /** The runs of the tasks the backlog has started, by task. */
@@ -183,12 +181,12 @@ export async function bootPictureFlow(
     },
     /** The backlog with a task for each id, each naming the screen's source file; the first milestone runs. */
     async start(ids: string[]): Promise<Record<string, string>> {
-      await world.begin(ids.length);
+      await world.begin();
       const { actions } = flow.backlog();
       await actions.addTasks(
         OWNER,
         BACKLOG,
-        ids.map((id, index) => ({
+        ids.map((id) => ({
           id,
           title: `Task ${id}`,
           description: `Do ${id}.`,
@@ -196,7 +194,6 @@ export async function bootPictureFlow(
           files: [`web/${id}/page.tsx`],
           proof: [`${id}.spec.ts`],
           milestone: 1,
-          covers: [`M1.R${index + 1}`],
           depends: [],
         })),
       );

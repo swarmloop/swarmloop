@@ -27,8 +27,8 @@ async function runDependingOn(h: Harness, change: Change, options: { depends?: b
   const backlog = await h.seedBacklog('one', { owner: 'ada', repositories: ['web'], paused });
   const key = 'a-run';
   await storeRun(h.runs, h.runs.newWaitingRun(key, null, 'ada'));
-  await h.seedTask(backlog.id as number, 'a', { runKey: key, depends: depends ? ['fix'] : [] });
   await h.seedTask(backlog.id as number, 'fix');
+  await h.seedTask(backlog.id as number, 'a', { runKey: key, depends: depends ? ['fix'] : [] });
   await h.moveRun(key, change);
   return key;
 }

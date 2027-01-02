@@ -3,11 +3,9 @@ import type { AddTaskBody, ChangeTaskBody, RepositoryAccessBody } from '../../co
 import type { AnswerSource } from '../../contract/api';
 import {
   addItemBody,
-  addRequirementsBody,
   addTaskBody,
   addTasksBody,
   changeTaskFields,
-  closeRequirementBody,
   decisionId,
   endDecisionBody,
   milestoneNumber,
@@ -16,7 +14,6 @@ import {
   proposeMilestoneBody,
   recordDecisionBody,
   repositoryAccessBody,
-  requirementRef,
   revision,
   taskSlug,
   tasksOf,
@@ -43,7 +40,6 @@ export type BacklogTurnAction = Reasoned &
     | { action: 'proposeMilestone'; title: string; goal: string }
     | { action: 'acceptMilestone'; milestone: number }
     | { action: 'deleteMilestone'; milestone: number }
-    | { action: 'addRequirements'; milestone: number; texts: string[] }
     | {
         action: 'recordDecision';
         text: string;
@@ -62,7 +58,6 @@ export type BacklogTurnAction = Reasoned &
     | { action: 'pause' }
     | { action: 'unpause' }
     | ({ action: 'setRepositoryAccess' } & RepositoryAccessBody)
-    | { action: 'closeRequirement'; id: string; evidence: string }
     | { action: 'answerRun'; run: string; answers: TurnAnswer[]; source: AnswerSource; personMessage?: number }
     | { action: 'passQuestion'; run: string; question?: string }
     | { action: 'planChat'; run: string; message: string }
@@ -114,7 +109,6 @@ const ACTIONS: Record<BacklogTurnAction['action'], Joi.ObjectSchema> = {
   proposeMilestone: onBacklog({}, proposeMilestoneBody),
   acceptMilestone: onBacklog({ milestone: milestoneNumber.required() }),
   deleteMilestone: onBacklog({ milestone: milestoneNumber.required() }),
-  addRequirements: onBacklog({ milestone: milestoneNumber.required() }, addRequirementsBody),
   recordDecision: onBacklog({ personMessage }, recordDecisionBody),
   endDecision: endDecisionBody,
   addTasks: onBacklog({ tasks: addTasksBody.required() }),
@@ -127,7 +121,6 @@ const ACTIONS: Record<BacklogTurnAction['action'], Joi.ObjectSchema> = {
   pause: onBacklog({}),
   unpause: onBacklog({}),
   setRepositoryAccess: onBacklog({}, repositoryAccessBody),
-  closeRequirement: onBacklog({ id: requirementRef.required() }, closeRequirementBody),
   answerRun: onRun({
     run: runKey.required(),
     answers: answers.required(),
@@ -168,9 +161,8 @@ const optionalOf = (body: Joi.ObjectSchema, key: string, description: string): J
 
 const DESCRIPTIONS = {
   repositories: 'The repositories of the backlog the task changes',
-  covers: 'The requirements the task covers, like M1.R2',
   depends:
-    'The tasks or requirements it waits for; a task that has started takes a changeTask that gives depends alone, as the whole list it keeps, and its run waits for each task of it that is not settled',
+    'The tasks it waits for; a task that has started takes a changeTask that gives depends alone, as the whole list it keeps, and its run waits for each task of it that is not settled',
   files: 'The files it changes; with several repositories, start each file with its repository: <repository>/README.md',
   proof:
     "The tests or checks that prove it, each one something the task's own run can check (a test, a check command or a CI job of its repository); never git, which a planner turn does not have",
@@ -191,16 +183,14 @@ const action = requiredBy(
     title: changeTaskFields.title.description('The title'),
     description: changeTaskFields.description.description('The brief of the task'),
     repositories: optionalOf(addTaskBody, 'repositories', DESCRIPTIONS.repositories),
-    covers: optionalOf(addTaskBody, 'covers', DESCRIPTIONS.covers),
     depends: optionalOf(addTaskBody, 'depends', DESCRIPTIONS.depends),
     files: optionalOf(addTaskBody, 'files', DESCRIPTIONS.files),
     proof: optionalOf(addTaskBody, 'proof', DESCRIPTIONS.proof),
     attachments: optionalOf(addTaskBody, 'attachments', DESCRIPTIONS.attachments),
     milestone: milestoneNumber.description(
-      'The number of the milestone; acceptMilestone, deleteMilestone: the milestone to accept, or to delete with its requirements and its tasks. recordDecision: the milestone whose acceptance ends the decision, when it holds only until then. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
+      'The number of the milestone; acceptMilestone, deleteMilestone: the milestone to accept, or to delete with its tasks. recordDecision: the milestone whose acceptance ends the decision, when it holds only until then. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
     ),
     goal: optionalOf(proposeMilestoneBody, 'goal', 'proposeMilestone: the goal of the milestone'),
-    texts: optionalOf(addRequirementsBody, 'texts', 'addRequirements: one requirement per entry'),
     tasks: tasksOf(
       Joi.object({
         id: taskField('id', "The task's slug: lowercase letters, digits and dashes"),
@@ -213,7 +203,6 @@ const action = requiredBy(
         title: taskField('title', 'The title; the server refuses a new task without it'),
         description: taskField('description', 'The brief of the task; the server refuses a new task without it'),
         repositories: optionalOf(addTaskBody, 'repositories', DESCRIPTIONS.repositories),
-        covers: optionalOf(addTaskBody, 'covers', DESCRIPTIONS.covers),
         depends: optionalOf(addTaskBody, 'depends', DESCRIPTIONS.depends),
         files: optionalOf(addTaskBody, 'files', DESCRIPTIONS.files),
         proof: optionalOf(addTaskBody, 'proof', DESCRIPTIONS.proof),
@@ -230,7 +219,7 @@ const action = requiredBy(
     position: position.description(
       'changeTask: the 0-based place the task takes among the tasks of its group (its milestone, or the items with none) as your brief lists them; a task never goes above a task it depends on, nor below one that depends on it',
     ),
-    id: requirementRef.description('addItem: the item id; closeRequirement: the requirement, like M1.R2'),
+    id: optionalOf(addItemBody, 'id', 'addItem: the item id'),
     text: optionalOf(
       recordDecisionBody,
       'text',
@@ -247,7 +236,6 @@ const action = requiredBy(
       'andOlder',
       'endDecision: true ends the open old lines up to this decision, and works on an old line only',
     ),
-    evidence: optionalOf(closeRequirementBody, 'evidence', 'closeRequirement: what shows the requirement is met'),
     run: runKey.description(
       "answerRun, passQuestion, planChat, resume, replay, rebase, skipTask, stop: the run by its key; a task's run or any run below it, such as a part of an epic",
     ),

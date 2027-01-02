@@ -3,10 +3,8 @@ import type { MergeMode } from '../../contract/backlog/backlog';
 import type {
   AddItemBody,
   AddRepositoryBody,
-  AddRequirementsBody,
   AddTaskBody,
   ChangeTaskBody,
-  CloseRequirementBody,
   CreateBacklogBody,
   EndDecisionBody,
   MoveItemBody,
@@ -20,12 +18,10 @@ import {
   MERGE_MODES,
   addItemBody,
   addRepositoryBody,
-  addRequirementsBody,
   addTaskBody,
   addTasksBody,
   changeTaskBody,
   changeTaskFields,
-  closeRequirementBody,
   createBacklogBody,
   endDecisionBody,
   moveItemBody,
@@ -35,7 +31,6 @@ import {
   proposeMilestoneBody,
   recordDecisionBody,
   repositoryAccessBody,
-  requirementRef,
   revision,
   taskSlug,
 } from './backlog-inputs';
@@ -43,18 +38,15 @@ import {
 const create: CreateBacklogBody = { name: 'swarmloop', repositories: ['a'], readOnly: ['a'], mergeMode: 'green' };
 const propose: ProposeMilestoneBody = { title: 'T', goal: 'G' };
 const move: MoveMilestoneBody = { after: 2 };
-const requirements: AddRequirementsBody = { texts: ['one'] };
 const repository: AddRepositoryBody = { repository: 'a', readOnly: true };
 const access: RepositoryAccessBody = { repository: 'a', readOnly: false };
 const decision: RecordDecisionBody = { text: 'why', milestone: 1, replaces: [2] };
 const endDecision: EndDecisionBody = { decision: 1, andOlder: true, reason: 'superseded' };
-const close: CloseRequirementBody = { evidence: 'spec' };
 const task: Required<AddTaskBody> = {
   id: 'a',
   title: 'T',
   description: 'D',
   repositories: ['r'],
-  covers: ['c'],
   depends: ['b'],
   files: ['f'],
   proof: ['p'],
@@ -68,7 +60,6 @@ const change: Required<ChangeTaskBody> = {
   title: 'T',
   description: 'D',
   repositories: ['r'],
-  covers: ['c'],
   depends: ['b'],
   files: ['f'],
   proof: ['p'],
@@ -103,12 +94,10 @@ const cases: Case[] = [
   { name: 'createBacklogBody', schema: createBacklogBody, full: create, required: 'name', array: 'repositories' },
   { name: 'proposeMilestoneBody', schema: proposeMilestoneBody, full: propose, required: 'title' },
   { name: 'moveMilestoneBody', schema: moveMilestoneBody, full: move, required: 'after' },
-  { name: 'addRequirementsBody', schema: addRequirementsBody, full: requirements, required: 'texts', array: 'texts' },
   { name: 'addRepositoryBody', schema: addRepositoryBody, full: repository, required: 'repository' },
   { name: 'repositoryAccessBody', schema: repositoryAccessBody, full: access, required: 'repository' },
   { name: 'recordDecisionBody', schema: recordDecisionBody, full: decision, required: 'text' },
   { name: 'endDecisionBody', schema: endDecisionBody, full: endDecision, required: 'decision' },
-  { name: 'closeRequirementBody', schema: closeRequirementBody, full: close, required: 'evidence' },
   { name: 'addTaskBody', schema: addTaskBody, full: task, required: 'title', array: 'proof', item: true },
   { name: 'changeTaskBody', schema: changeTaskBody, full: change, array: 'proof' },
   { name: 'addItemBody', schema: addItemBody, full: item, required: 'id' },
@@ -148,7 +137,6 @@ describe.each(cases)('$name', ({ schema, full, required, array, item }) => {
 describe('backlog input rules', () => {
   it('checks the field schemas of the targets', () => {
     expect(refusal(taskSlug, '')).toBe('"value" is not allowed to be empty');
-    expect(refusal(requirementRef, '')).toBe('"value" is not allowed to be empty');
     expect(refusal(milestoneNumber, 0)).toBe('"value" must be greater than or equal to 1');
     expect(refusal(revision, -1)).toBe('"value" must be greater than or equal to 0');
     expect(refusal(position, 1.5)).toBe('"value" must be an integer');

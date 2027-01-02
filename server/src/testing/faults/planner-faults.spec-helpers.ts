@@ -105,7 +105,6 @@ export async function bootPlanner(scripts: Record<string, ScriptedAnswer[]> = {}
     const { actions } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
     await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
-    await actions.addRequirements(OWNER, BACKLOG, 1, { texts: ['Orders can be placed'] });
     await actions.addTasks(OWNER, BACKLOG, [
       {
         id: 'a',
@@ -115,7 +114,6 @@ export async function bootPlanner(scripts: Record<string, ScriptedAnswer[]> = {}
         files: ['src/a.ts'],
         proof: ['a.spec.ts'],
         milestone: 1,
-        covers: ['M1.R1'],
         depends: [],
       },
     ]);

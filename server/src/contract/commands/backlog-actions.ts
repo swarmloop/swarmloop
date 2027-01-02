@@ -14,10 +14,6 @@ export interface ProposeMilestoneBody {
   goal: string;
 }
 
-export interface AddRequirementsBody {
-  texts: string[];
-}
-
 export interface AddRepositoryBody {
   repository: string;
   /** Whether the repository is read only; absent means written. */
@@ -50,7 +46,6 @@ interface TaskFieldsBody {
   title: string;
   description: string;
   repositories: string[];
-  covers: string[];
   depends: string[];
   files: string[];
   proof: string[];
@@ -97,9 +92,4 @@ export interface MoveItemBody {
 export interface MoveMilestoneBody {
   /** The number of the milestone it follows among those of its own status, or null to go first. */
   after: number | null;
-}
-
-/** Closing a requirement says what shows it is met. */
-export interface CloseRequirementBody {
-  evidence: string;
 }

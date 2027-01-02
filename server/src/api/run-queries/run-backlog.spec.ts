@@ -46,7 +46,6 @@ async function seedTaskRun(app: Awaited<ReturnType<typeof seededBoot>>): Promise
     title: 'One',
     description: 'Do it',
     repositories: ['web'],
-    covers: [],
     depends: [],
     files: [],
     proof: [],

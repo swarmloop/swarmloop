@@ -8,7 +8,6 @@ const TASK_CHANGE = [
   'title',
   'description',
   'repositories',
-  'covers',
   'depends',
   'files',
   'proof',
@@ -22,7 +21,6 @@ const ACTIONS: Record<string, { needs: string[]; takes: string[] }> = {
   proposeMilestone: { needs: ['title', 'goal'], takes: ['reason'] },
   acceptMilestone: { needs: ['milestone'], takes: ['reason'] },
   deleteMilestone: { needs: ['milestone'], takes: ['reason'] },
-  addRequirements: { needs: ['milestone', 'texts'], takes: ['reason'] },
   recordDecision: { needs: ['text'], takes: ['personMessage', 'milestone', 'replaces', 'reason'] },
   endDecision: { needs: ['decision', 'reason'], takes: ['andOlder'] },
   addTasks: { needs: ['tasks'], takes: ['reason'] },
@@ -35,7 +33,6 @@ const ACTIONS: Record<string, { needs: string[]; takes: string[] }> = {
   pause: { needs: [], takes: ['reason'] },
   unpause: { needs: [], takes: ['reason'] },
   setRepositoryAccess: { needs: ['repository', 'readOnly'], takes: ['reason'] },
-  closeRequirement: { needs: ['id', 'evidence'], takes: ['reason'] },
   answerRun: { needs: ['run', 'answers', 'source'], takes: ['personMessage', 'reason'] },
   passQuestion: { needs: ['run', 'reason'], takes: ['question'] },
   planChat: { needs: ['run', 'message'], takes: ['reason'] },
@@ -60,10 +57,8 @@ describe('backlog turn result', () => {
         say: 'Here is the plan. Run it?',
         actions: [
           { action: 'proposeMilestone', title: 'T', goal: 'G' },
-          { action: 'addRequirements', milestone: 1, texts: ['it works'] },
-          { action: 'addTasks', tasks: [{ id: 'a', title: 'A', description: 'D', covers: ['M1.R1'] }], reason: 'x' },
+          { action: 'addTasks', tasks: [{ id: 'a', title: 'A', description: 'D' }], reason: 'x' },
           { action: 'changeTask', task: 'a', revision: 0, description: 'new' },
-          { action: 'closeRequirement', id: 'M1.R1', evidence: 'merged' },
           { action: 'answerRun', run: 'r', answers: [{ body: 'yes' }], source: 'planner' },
           { action: 'answerRun', run: 'r', answers: [{ body: 'yes' }], source: 'person', personMessage: 3 },
           { action: 'planChat', run: 'r', message: 'm' },
@@ -118,8 +113,7 @@ describe('backlog turn result', () => {
     expect(text).toContain('- actions[].goal (string, optional): proposeMilestone: the goal of the milestone');
     const lists: Record<string, string> = {
       repositories: 'The repositories of the backlog the task changes',
-      covers: 'The requirements the task covers, like M1.R2',
-      depends: 'The tasks or requirements it waits for;',
+      depends: 'The tasks it waits for;',
       files:
         'The files it changes; with several repositories, start each file with its repository: <repository>/README.md',
       proof: "The tests or checks that prove it, each one something the task's own run can check",
@@ -215,8 +209,8 @@ describe('backlog turn result', () => {
   });
 
   it('names the field an action lacks', () => {
-    expect(errorsOf({ say: '', actions: [{ action: 'closeRequirement', id: 'M1.R1' }] })).toEqual([
-      'actions.0: closeRequirement needs evidence',
+    expect(errorsOf({ say: '', actions: [{ action: 'deleteTask', task: 'a' }] })).toEqual([
+      'actions.0: deleteTask needs revision',
     ]);
   });
 

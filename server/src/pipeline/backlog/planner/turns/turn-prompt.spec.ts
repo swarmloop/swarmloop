@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import type { BacklogEventKind } from '../../../../contract/backlog/backlog';
 import type { PlanResult } from '../../../../agent-result/definitions/plan/plan';
 import { AppConfig, type SwarmloopEnv } from '../../../../config/env/env';
 import type { StoredAgents } from '../../../../contract/api';
@@ -321,7 +322,7 @@ describe('BacklogTurnPrompt', () => {
       expect(first.fresh).not.toContain('    reason: ');
       expect(fresh).toContain('- a [blocked] revision 0 run a-1: a');
       expect(fresh).toContain(reason);
-      expect(changes).toContain('Changed tasks, milestones and requirements:\n- a [blocked]');
+      expect(changes).toContain('Changed tasks and milestones:\n- a [blocked]');
       expect(changes).toContain(reason);
     }));
 
@@ -407,6 +408,20 @@ describe('BacklogTurnPrompt', () => {
       expect(brief).toMatch(note);
       expect(followUp.match(note)?.[0]).toBe(brief.match(note)?.[0]);
       expect(existsSync(join(attachmentsDir(h.config, 't1'), 'run-1-error.txt'))).toBe(true);
+    }));
+
+  it('writes an event of a kind no code names, as one stored before an upgrade, and the turn goes on', () =>
+    withPrompt(async (h, prompt) => {
+      const id = await h.addBacklog();
+      await h.addEvent(id, 'old-1', 'requirement-ready' as BacklogEventKind, { ref: 'M1.R1', milestone: '1' });
+      const added = await h.chat.takeInto(id, 't1');
+
+      const followUp = await prompt.followUp('alpha', 't1', added);
+      const brief = (await prompt.build('alpha', 't1', mounts, REPOS, null)).fresh;
+
+      expect(followUp).toContain('- requirement ready at ');
+      expect(followUp).toContain('ref: M1.R1');
+      expect(brief).toContain('Events of this turn');
     }));
 
   it('shows every decision that holds with its id, who said it and until when, and names the old lines still open', () =>
@@ -552,7 +567,7 @@ describe('BacklogTurnPrompt', () => {
           'Plan the backlog alpha: answer the messages and the events of this turn. What changed since your last turn:',
         ),
       ).toBe(true);
-      expect(text).toContain('Changed tasks, milestones and requirements:\n- keep [');
+      expect(text).toContain('Changed tasks and milestones:\n- keep [');
       expect(text).toContain('- edit [waiting] revision 0: edit');
       expect(text).toContain('waits: waits for main');
       expect(text).toContain('no longer in the backlog: task:drop');

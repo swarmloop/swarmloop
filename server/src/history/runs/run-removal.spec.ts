@@ -112,7 +112,6 @@ describe('RunRemoval', () => {
         title: 'One',
         description: 'Do it',
         repositories: ['web'],
-        covers: [],
         depends: [],
         files: [],
         proof: [],

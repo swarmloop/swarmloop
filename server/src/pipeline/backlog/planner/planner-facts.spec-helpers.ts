@@ -130,7 +130,6 @@ export async function plannerFacts() {
         title: slug,
         description: `Do ${slug}`,
         repositories: ['web'],
-        covers: [],
         depends: [],
         files: [`${slug}.ts`],
         proof: [],

@@ -164,7 +164,7 @@ describe('BacklogSummaryReads.taskRows', () => {
       await backlogs.saveMilestone(milestone(empty, 1, 'queued'));
       const inMilestone = { milestoneId: active, depends: [] as string[] };
       await backlogs.saveTask(task(shop, 'first', { ...inMilestone, position: 1 }));
-      await backlogs.saveTask(task(shop, 'second', { ...inMilestone, position: 2, depends: ['first', 'outside'] }));
+      await backlogs.saveTask(task(shop, 'second', { ...inMilestone, position: 2, depends: ['first'] }));
       await backlogs.saveTask(task(shop, 'third', { ...inMilestone, position: 3, status: 'skipped' }));
       await backlogs.saveTask(task(shop, 'later', { milestoneId: queued, depends: [], position: 4 }));
       await backlogs.saveTask(task(shop, 'loose', { depends: [], position: 5 }));
@@ -179,7 +179,7 @@ describe('BacklogSummaryReads.taskRows', () => {
         activeTasksOf(tasks).map(({ slug, status, depends, run }) => [slug, status, depends, run?.key ?? null]),
       ).toEqual([
         ['first', 'running', [], 'first-1'],
-        ['second', 'waiting', ['first', 'outside'], null],
+        ['second', 'waiting', ['first'], null],
         ['third', 'skipped', [], null],
       ]);
       // A task with no milestone is read too, with no milestone fields, and is in no active milestone.

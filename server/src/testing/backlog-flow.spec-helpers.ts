@@ -46,13 +46,12 @@ export async function startFlow(key: string): Promise<FlowWorld> {
   return { flow, project: remoteProject(url).project, defaultBranch: `feature/${key}-ship-the-field` };
 }
 
-/** The backlog of the owner with one milestone, two requirements and the tasks a, b (after a) and c, with the milestone run. */
+/** The backlog of the owner with one milestone and the tasks a, b (after a) and c, with the milestone run. */
 export async function setUpBacklog(world: FlowWorld): Promise<number> {
   const { actions } = world.flow.backlog();
   await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
   await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
-  await actions.addRequirements(OWNER, BACKLOG, 1, { texts: ['Orders can be placed', 'Orders can be listed'] });
-  const task = (id: string, rest: { depends?: string[]; covers: string[] }) => ({
+  const task = (id: string, rest: { depends?: string[] } = {}) => ({
     id,
     title: `Task ${id}`,
     description: `Do ${id}.`,
@@ -62,11 +61,7 @@ export async function setUpBacklog(world: FlowWorld): Promise<number> {
     milestone: 1,
     ...rest,
   });
-  await actions.addTasks(OWNER, BACKLOG, [
-    task('a', { covers: ['M1.R1'] }),
-    task('b', { depends: ['a'], covers: ['M1.R2'] }),
-    task('c', { covers: ['M1.R2'] }),
-  ]);
+  await actions.addTasks(OWNER, BACKLOG, [task('a'), task('b', { depends: ['a'] }), task('c')]);
   await actions.runMilestone(OWNER, BACKLOG, 1);
   return (await world.flow.app.app.get(BacklogRepository).findBacklog(BACKLOG))!.id as number;
 }

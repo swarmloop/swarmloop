@@ -92,8 +92,6 @@ export interface BacklogItemsPart {
   milestones: ListChanges<BacklogMilestoneView>;
   /** The subtask lines that changed (by run key) of each epic task (by slug) whose subtask a change touched, and the run keys in the lines' order. */
   subtasks: Record<string, ListChanges<BacklogSubtaskView>>;
-  /** The whole requirements list, when a requirement changed. */
-  requirements?: BacklogView['requirements'];
   /** The decisions added, oldest first. */
   decisions: BacklogDecisionView[];
   /** The id of the newest decision the part carries; null when it carries none. */

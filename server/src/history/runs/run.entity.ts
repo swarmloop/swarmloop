@@ -276,14 +276,6 @@ export class RunEntity {
   @Column({ type: 'integer', nullable: true })
   position!: number | null;
 
-  /** The requirements the task covers, as a JSON list. */
-  @Column({ type: 'text', default: '[]' })
-  covers!: string;
-
-  /** The requirements the task waits for, as a JSON list; the tasks it waits for are rows of `run_dependencies`. */
-  @Column({ name: 'depends_refs', type: 'text', default: '[]' })
-  dependsRefs!: string;
-
   /** The files the task names, as a JSON list. */
   @Column({ type: 'text', default: '[]' })
   files!: string;

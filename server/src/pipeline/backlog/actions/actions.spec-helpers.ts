@@ -2,7 +2,6 @@ import type { Clock } from '../../../core/clock';
 import { BacklogActions } from './actions';
 import type { BacklogActionSupport } from './action-support';
 import type { BacklogDeletes } from './backlog-deletes';
-import type { BacklogRequirementActions } from './requirement-actions';
 import type { BacklogScopeActions } from './scope-actions';
 import type { BacklogTaskActions } from './task-actions';
 import type { TaskAttachments } from './task-attachments';
@@ -20,7 +19,6 @@ export interface ActionParts {
   support: BacklogActionSupport;
   scope: BacklogScopeActions;
   taskActions: BacklogTaskActions;
-  requirementActions: BacklogRequirementActions;
   moves: TaskMoves;
   attachments: TaskAttachments;
   backlogDeletes: BacklogDeletes;
@@ -33,7 +31,6 @@ export function actionsOver({
   support,
   scope,
   taskActions,
-  requirementActions,
   moves,
   attachments,
   backlogDeletes,
@@ -45,7 +42,6 @@ export function actionsOver({
     support,
     scope,
     taskActions,
-    requirementActions,
     milestoneMoves,
     new MilestoneDeletes(queries, support, moves, milestoneMoves, attachments, clock),
     new MilestoneAccept(queries, support, clock),

@@ -1,8 +1,8 @@
 import { createHash } from 'crypto';
-import { allTasks, backlogText, hasBriefFile, milestoneHead, requirementText, taskText } from './turn-lines';
+import { allTasks, backlogText, hasBriefFile, milestoneHead, taskText } from './turn-lines';
 import type { DecisionState, TaskState, TurnState } from './turn-state';
 
-/** What the chat has seen of the backlog: one line per backlog, milestone, requirement and task, the hash of each brief, and the ids of the decision lines that held. */
+/** What the chat has seen of the backlog: one line per backlog, milestone and task, the hash of each brief, and the ids of the decision lines that held. */
 interface SeenState {
   lines: Record<string, string>;
   briefs: Record<string, string>;
@@ -27,13 +27,11 @@ function briefHash(task: TaskState): string {
   return createHash('sha1').update(task.description).digest('hex').slice(0, 12);
 }
 
-/** The state lines of a turn, keyed `backlog`, `milestone:<n>`, `requirement:<ref>` and `task:<slug>`, written as the brief writes them. */
+/** The state lines of a turn, keyed `backlog`, `milestone:<n>` and `task:<slug>`, written as the brief writes them. */
 export function stateLinesOf(state: TurnState): Record<string, string> {
   const lines: Record<string, string> = { backlog: backlogText(state.backlog) };
   for (const milestone of [...(state.active ? [state.active] : []), ...state.planned]) {
     lines[`milestone:${milestone.number}`] = milestoneHead(milestone);
-    for (const requirement of milestone.requirements)
-      lines[`requirement:${requirement.ref}`] = requirementText(requirement);
   }
   for (const task of allTasks(state)) lines[`task:${task.slug}`] = taskText(task);
   return lines;

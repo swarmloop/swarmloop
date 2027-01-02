@@ -57,7 +57,6 @@ function taskInput(
     title: `Task ${slug}`,
     description: longText(slug),
     repositories: ['demo'],
-    covers: [],
     depends: [],
     files: [`src/${slug}.ts`],
     proof: ['npm test'],

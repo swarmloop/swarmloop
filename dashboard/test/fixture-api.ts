@@ -277,15 +277,25 @@ async function runAnswer(pathname: string, search: URLSearchParams): Promise<Ans
   const steps = await import('./fixtures/run-steps');
   const epic = await import('./fixtures/epic-fixtures');
   const report = await import('./fixtures/report-fixture');
-  const key = [run.RUN_KEY, epic.EPIC_KEY, ...run.LISTED_RUN_KEYS, ...run.ACTIVE_RUN_KEYS, ...run.STATE_RUN_KEYS].find(
-    (one) => [`/runs/${one}`, `/files/${one}`].some((base) => pathname === base || pathname.startsWith(`${base}/`)),
+  const key = [
+    run.RUN_KEY,
+    report.REPORT_RUN_KEY,
+    epic.EPIC_KEY,
+    ...run.LISTED_RUN_KEYS,
+    ...run.ACTIVE_RUN_KEYS,
+    ...run.STATE_RUN_KEYS,
+  ].find((one) =>
+    [`/runs/${one}`, `/files/${one}`].some((base) => pathname === base || pathname.startsWith(`${base}/`)),
   );
   if (key === undefined) return undefined;
   const prefix = `/runs/${key}`;
   if (pathname === prefix) return ok(key === epic.EPIC_KEY ? epic.epicFlow(key) : run.runFlow(key));
   if (pathname === `${prefix}/events`) return ok(steps.runEvents(search.get('step')));
   if (pathname === `${prefix}/files`) return ok(run.runFiles());
-  const kept = key === run.RUN_KEY ? report.reportAnswer(key, pathname, run.RUN_IMAGE) : undefined;
+  const kept =
+    key === run.RUN_KEY || key === report.REPORT_RUN_KEY
+      ? report.reportAnswer(key, pathname, run.RUN_IMAGE)
+      : undefined;
   if (kept !== undefined) return kept;
   if (pathname.startsWith(`/files/${key}/`) && pathname.endsWith('.png')) return ok(run.RUN_IMAGE);
   if (pathname === `${prefix}/conversation`) return ok(run.runConversation());

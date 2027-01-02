@@ -36,7 +36,6 @@ function taskOf(backlogId: number, milestoneId: number, key: string, position: n
     title: `Task ${key}`,
     description: '',
     repositories: ['demo'],
-    covers: [],
     depends: [],
     files: [],
     proof: [],

@@ -465,7 +465,7 @@ describe('BacklogChatRepository', () => {
     withPlanner(async (db) => {
       const id = await db.addBacklog();
       await db.backlogs.transaction(async (writers) => {
-        const milestone = await writers.saveMilestone({
+        await writers.saveMilestone({
           backlogId: id,
           number: 1,
           title: 'First',
@@ -473,10 +473,8 @@ describe('BacklogChatRepository', () => {
           status: 'proposed',
           createdAt: db.clock.iso(),
         });
-        await writers.saveRequirement({ milestoneId: milestone.id as number, ref: 'M1.R1', text: 't', status: 'open' });
         await writers.addDecision({ backlogId: id, text: 'use x', who: 'planner', createdAt: db.clock.iso() });
         expect((await writers.milestones(id)).map((row) => row.title)).toEqual(['First']);
-        expect((await writers.requirements(id)).map((row) => row.ref)).toEqual(['M1.R1']);
         expect((await writers.decisions(id)).map((row) => row.text)).toEqual(['use x']);
         expect((await writers.findBacklog('alpha'))?.id).toBe(id);
         expect(await writers.tasks(id)).toEqual([]);

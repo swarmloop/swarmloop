@@ -124,10 +124,10 @@ describe('BacklogScheduler', () => {
     withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h, 'one', 'ada');
       await h.seedTask(id, 'last', { milestoneId, position: 30 });
-      await h.seedTask(id, 'dependent', { milestoneId, position: 1, depends: ['first'] });
       await h.seedTask(id, 'bare', { milestoneId, position: 2, files: [] });
       await h.seedTask(id, 'second', { milestoneId, position: 3 });
       await h.seedTask(id, 'first', { milestoneId, position: 20 });
+      await h.seedTask(id, 'dependent', { milestoneId, position: 1, depends: ['first'] });
       await h.tick();
       // The dependent is first by position but waits for `first`, and the task with no files never starts.
       expect(h.started()).toEqual(['second', 'first', 'last']);
@@ -556,7 +556,7 @@ describe('BacklogScheduler', () => {
   });
 });
 
-describe('BacklogScheduler run keys and requirement cycles', () => {
+describe('BacklogScheduler run keys and dependency cycles', () => {
   it('gives each of two backlogs that start the same slug at the same time its own run', () =>
     withBacklogHarness(async (h) => {
       const first = await activeBacklog(h, 'one');
@@ -573,30 +573,17 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
       expect(await h.task(second.id, 'setup')).not.toMatchObject({ status: 'blocked' });
     }));
 
-  it('shows a stored cycle through requirements on its tasks and starts none of them', () =>
+  it('shows a stored cycle on its tasks and starts none of them', () =>
     withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
-      await h.seedTask(id, 'a', { milestoneId, covers: ['M1.R1'], depends: ['M1.R2'] });
-      await h.seedTask(id, 'b', { milestoneId, covers: ['M1.R2'], depends: ['M1.R1'] });
+      await h.seedTask(id, 'a', { milestoneId });
+      await h.seedTask(id, 'b', { milestoneId, depends: ['a'] });
+      await h.backlogs.saveTask({ ...(await h.task(id, 'a')), depends: ['b'] });
       await h.tick();
       await h.tick();
       expect(h.started()).toEqual([]);
-      expect(await h.task(id, 'a')).toMatchObject({
-        status: 'waiting',
-        note: 'waits in a cycle: a -> M1.R2 (b) -> M1.R1 (a)',
-      });
-      expect(await h.task(id, 'b')).toMatchObject({
-        status: 'waiting',
-        note: 'waits in a cycle: b -> M1.R1 (a) -> M1.R2 (b)',
-      });
-    }));
-
-  it('starts a task that depends on a requirement it covers itself', () =>
-    withBacklogHarness(async (h) => {
-      const { id, milestoneId } = await activeBacklog(h);
-      await h.seedTask(id, 'a', { milestoneId, covers: ['M1.R1'], depends: ['M1.R1'] });
-      await h.tick();
-      expect(h.started()).toEqual(['a']);
+      expect(await h.task(id, 'a')).toMatchObject({ status: 'waiting', note: 'waits in a cycle: a -> b -> a' });
+      expect(await h.task(id, 'b')).toMatchObject({ status: 'waiting', note: 'waits in a cycle: b -> a -> b' });
     }));
 
   it('holds the dependents of a merged task until a finished turn has read its merge, then starts them', () =>

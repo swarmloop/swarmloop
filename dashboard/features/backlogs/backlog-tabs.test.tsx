@@ -14,7 +14,6 @@ vi.mock('./chat/backlog-chat', () => ({
   BacklogChat: () => <p>planner decided: Use cards only</p>,
 }));
 vi.mock('./tasks/task-sections', () => ({ TaskSections: () => <p>the three sections</p> }));
-vi.mock('./panel/backlog-sections', () => ({ BacklogSections: () => <p>Requirements</p> }));
 vi.mock('./panel/milestone-order', () => ({ MilestoneOrder: () => <p>Milestones' order</p> }));
 
 const view = backlogView({ tasks: [task({})] });
@@ -63,7 +62,7 @@ describe('BacklogTabs', () => {
 
     expect(screen.getByRole('tab', { name: 'Tasks 7', selected: true })).toBeInTheDocument();
     expect(screen.getByText('the three sections')).toBeInTheDocument();
-    expect(screen.getByText('Requirements')).toBeInTheDocument();
+    expect(screen.queryByText('Requirements')).not.toBeInTheDocument();
     expect(screen.getByText("Milestones' order")).toBeInTheDocument();
     expect(screen.queryByText(/planner decided/)).not.toBeInTheDocument();
   });

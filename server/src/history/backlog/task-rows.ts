@@ -19,7 +19,6 @@ export interface BacklogTaskRecord {
   title: string;
   description: string;
   repositories: string[];
-  covers: string[];
   depends: string[];
   /** The slugs among `depends` that the file chain made; absent means none. */
   chained?: string[];
@@ -129,8 +128,7 @@ export function toTask(run: RunEntity, depends: string[], chained: string[]): Ba
     title: run.title ?? '',
     description: run.prompt ?? '',
     repositories: storedProjects(run.projects),
-    covers: JSON.parse(run.covers) as string[],
-    depends: [...depends, ...(JSON.parse(run.dependsRefs) as string[])],
+    depends,
     chained,
     files: JSON.parse(run.files) as string[],
     proof: JSON.parse(run.proof) as string[],
@@ -153,15 +151,13 @@ export function toTask(run: RunEntity, depends: string[], chained: string[]): Ba
   };
 }
 
-/** The columns the task owns, at any time of its run. `refs` are the depends that no task of the backlog holds. */
-export function taskColumns(record: BacklogTaskInput, refs: string[]): Partial<RunEntity> {
+/** The columns the task owns, at any time of its run. */
+export function taskColumns(record: BacklogTaskInput): Partial<RunEntity> {
   return {
     backlogId: record.backlogId,
     milestoneId: record.milestoneId,
     taskId: record.slug,
     position: record.position,
-    covers: JSON.stringify(record.covers),
-    dependsRefs: JSON.stringify(refs),
     files: JSON.stringify(record.files),
     proof: JSON.stringify(record.proof),
     manual: record.manual,

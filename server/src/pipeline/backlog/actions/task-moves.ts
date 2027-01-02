@@ -181,16 +181,16 @@ export class TaskMoves implements OnApplicationBootstrap {
 
   /**
    * The own tasks checked, then chained with every other task of the backlog by their files, then checked again with
-   * the chained others, so an edge that closes a cycle through a requirement refuses the action.
+   * the chained others, so an edge that closes a cycle refuses the action.
    */
   async chainChecked(
     backlog: Backlog,
     others: BacklogTaskRecord[],
     own: BacklogTaskRecord[],
-    reads: Pick<BacklogWriters, 'requirements' | 'milestones'>,
+    reads: Pick<BacklogWriters, 'milestones'>,
     milestones?: Milestone[],
   ): Promise<{ chained: ChainedBacklog; mine: BacklogTaskRecord[] }> {
-    const scope = await this.scope(backlog, others, reads);
+    const scope = this.scope(backlog, others);
     checkTasks(own, scope);
     const chained = chainBacklog(
       [...others, ...own],
@@ -221,17 +221,7 @@ export class TaskMoves implements OnApplicationBootstrap {
     return saveEdges(writers, chained, new Set(mine.map((task) => task.slug)));
   }
 
-  private async scope(
-    backlog: Backlog,
-    others: BacklogTaskRecord[],
-    reads: Pick<BacklogWriters, 'requirements'> = this.backlogs,
-  ): Promise<TaskScope> {
-    const requirements = await reads.requirements(backlog.id as number);
-    return {
-      repositories: backlog.repositories,
-      readOnly: backlog.readOnly,
-      refs: requirements.map(({ ref }) => ref),
-      others,
-    };
+  private scope(backlog: Backlog, others: BacklogTaskRecord[]): TaskScope {
+    return { repositories: backlog.repositories, readOnly: backlog.readOnly, others };
   }
 }

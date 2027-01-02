@@ -30,7 +30,7 @@ describe('a person asks the backlog planner for pictures of two screens', () => 
       plan: [planOf(...drawings), planOf()],
       planner: [ask, pass, relay, attach],
     });
-    await world.begin(1);
+    await world.begin();
     ask.block.actions.push({
       action: 'addTasks',
       tasks: [
@@ -42,7 +42,6 @@ describe('a person asks the backlog planner for pictures of two screens', () => 
           files: ['DESIGN.md'],
           proof: ['the pictures are approved'],
           milestone: 1,
-          covers: ['M1.R1'],
           depends: [],
         },
         {
@@ -53,7 +52,6 @@ describe('a person asks the backlog planner for pictures of two screens', () => 
           files: ['web/home/page.tsx'],
           proof: ['home.spec.ts'],
           milestone: 1,
-          covers: ['M1.R1'],
           depends: ['design'],
         },
       ],

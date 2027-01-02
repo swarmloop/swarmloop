@@ -158,7 +158,6 @@ describe('the run list follows a run to the end', () => {
       title: 'Ship the field',
       description: 'Add the field.',
       repositories: ['demo'],
-      covers: [],
       depends: [],
       files: [],
       proof: [],

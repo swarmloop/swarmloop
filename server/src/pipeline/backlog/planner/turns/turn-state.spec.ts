@@ -36,14 +36,12 @@ async function milestone(h: Harness, backlogId: number, number: number, status: 
 }
 
 describe('BacklogTurnState', () => {
-  it('reads the backlog, the active milestone with its requirements and tasks, the planned milestones and the items', () =>
+  it('reads the backlog, the active milestone with its tasks, the planned milestones and the items', () =>
     withState(async (h, state) => {
       const id = await h.addBacklog('alpha', ['web', 'api']);
       const active = await milestone(h, id, 1, 'active');
       const queued = await milestone(h, id, 2, 'queued');
-      await h.backlogs.saveRequirement({ milestoneId: active, ref: 'M1.R1', text: 'first', status: 'open' });
-      await h.backlogs.saveRequirement({ milestoneId: queued, ref: 'M2.R1', text: 'later', status: 'open' });
-      await h.addTask(id, 'a', { milestoneId: active, covers: ['M1.R1'], note: 'waits for a green main of web' });
+      await h.addTask(id, 'a', { milestoneId: active, note: 'waits for a green main of web' });
       await h.addTask(id, 'b', { milestoneId: queued });
       await h.addTask(id, 'idea');
       await h.backlogs.addDecision({
@@ -72,8 +70,7 @@ describe('BacklogTurnState', () => {
       expect(read.active).toMatchObject({
         number: 1,
         goal: 'goal 1',
-        requirements: [{ ref: 'M1.R1', text: 'first', status: 'open' }],
-        tasks: [{ slug: 'a', covers: ['M1.R1'], wait: 'waits for a green main of web', status: 'waiting' }],
+        tasks: [{ slug: 'a', wait: 'waits for a green main of web', status: 'waiting' }],
       });
       expect(read.planned).toMatchObject([{ number: 2, tasks: [{ slug: 'b' }] }]);
       expect(read.items.map((task) => task.slug)).toEqual(['idea']);

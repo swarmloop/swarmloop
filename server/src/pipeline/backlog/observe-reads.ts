@@ -7,13 +7,7 @@ import { waitsOnMerge } from '../../contract/states/waits';
 import { etaPhase } from '../../contract/views/eta';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
-import type {
-  BacklogRecord,
-  BacklogTaskRecord,
-  Facts,
-  MilestoneRecord,
-  RequirementRecord,
-} from '../../history/backlog/writers';
+import type { BacklogRecord, BacklogTaskRecord, Facts, MilestoneRecord } from '../../history/backlog/writers';
 import { MERGE_REQUEST } from '../../history/documents/merge-request-blocks';
 import { storedState } from '../../history/run-state';
 import type { VisitRepository } from '../../history/visits/visit.repository';
@@ -234,14 +228,13 @@ function candidateKeys(
 
 /**
  * What one look at every backlog reads once, for all backlogs together: the mains, the plan chats of the open task
- * runs, the requirements, the latest visits of the runs that wait, the newest main events and which of the event keys
+ * runs, the latest visits of the runs that wait, the newest main events and which of the event keys
  * the look may record are stored already.
  */
 export class ObserveReads {
   private constructor(
     readonly looks: Look[],
     private readonly chats: ReadonlyMap<string, PlanChatLog>,
-    private readonly requirements: ReadonlyMap<number, RequirementRecord[]>,
     private readonly visits: ReadonlyMap<number, number>,
     private readonly held: ReadonlyMap<number, FlowItem[]>,
     private readonly latest: ReadonlyMap<string, 'main-red' | 'main-green'>,
@@ -260,7 +253,6 @@ export class ObserveReads {
       await readMains(sources.host, repositories, backlog.owner, mains);
     }
     const chats = await sources.chats.readMany(looks.flatMap((look) => look.started.map(({ run }) => run)));
-    const requirements = await sources.backlogs.requirementsOf(looks.map(({ backlog }) => backlog.id as number));
     const waiting = looks.flatMap((look) => waitingRuns(look, state));
     const visits = await sources.visits.latestVisits(waiting.map((run) => run.id));
     const visitIds = new Map([...visits].map(([runId, visit]) => [runId, visit.id]));
@@ -272,15 +264,11 @@ export class ObserveReads {
       ]),
     );
     const known = await sources.backlogs.knownEventKeys(candidateKeys(looks, state, mains, chats, latest, asks));
-    return new ObserveReads(looks, chats, requirements, visitIds, held, latest, known);
+    return new ObserveReads(looks, chats, visitIds, held, latest, known);
   }
 
   chatOf(runKey: string): PlanChatLog {
     return this.chats.get(runKey) ?? NO_CHAT;
-  }
-
-  requirementsOf(backlogId: number): RequirementRecord[] {
-    return this.requirements.get(backlogId) ?? [];
   }
 
   /** The id of the latest visit of a run, or undefined when it has none. */

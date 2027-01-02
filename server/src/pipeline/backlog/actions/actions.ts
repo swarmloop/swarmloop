@@ -3,10 +3,8 @@ import type { BacklogItemsPart } from '../../../contract/backlog/chat';
 import type {
   AddItemBody,
   AddRepositoryBody,
-  AddRequirementsBody,
   AddTaskBody,
   ChangeTaskBody,
-  CloseRequirementBody,
   CreateBacklogBody,
   MoveItemBody,
   MoveMilestoneBody,
@@ -19,10 +17,8 @@ import { Clock } from '../../../core/clock';
 import {
   addItemBody,
   addRepositoryBody,
-  addRequirementsBody,
   addTasksBody,
   changeTaskBody,
-  closeRequirementBody,
   createBacklogBody,
   endDecisionBody,
   moveItemBody,
@@ -38,7 +34,6 @@ import { MilestoneDeletes } from './milestones/deletes';
 import { BacklogDeletes } from './backlog-deletes';
 import { MilestoneMoves } from './milestones/moves';
 import { MilestoneAccept } from './milestones/accept';
-import { BacklogRequirementActions } from './requirement-actions';
 import { BacklogScopeActions } from './scope-actions';
 import { BacklogTaskActions } from './task-actions';
 import { BacklogDecisionActions } from './decision-actions';
@@ -52,7 +47,6 @@ export class BacklogActions {
     private readonly support: BacklogActionSupport,
     private readonly scope: BacklogScopeActions,
     private readonly taskActions: BacklogTaskActions,
-    private readonly requirementActions: BacklogRequirementActions,
     private readonly milestoneMoves: MilestoneMoves,
     private readonly milestoneDeletes: MilestoneDeletes,
     private readonly milestoneAccept: MilestoneAccept,
@@ -144,22 +138,6 @@ export class BacklogActions {
     return this.milestoneMoves.runBacklog(actor, name);
   }
 
-  async addRequirements<Context extends PlannerContext | undefined = undefined>(
-    actor: string | null,
-    name: string,
-    number: number,
-    body: AddRequirementsBody,
-    context?: Context,
-  ): Promise<Outcome<Context>> {
-    return this.requirementActions.addRequirements(
-      actor,
-      name,
-      number,
-      checkInput<AddRequirementsBody>(addRequirementsBody, body),
-      context,
-    );
-  }
-
   pause<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,
@@ -218,22 +196,6 @@ export class BacklogActions {
     context?: Context,
   ): Promise<Outcome<Context>> {
     return this.decisions.endDecision(actor, name, checkInput<EndDecisionBody>(endDecisionBody, body), context);
-  }
-
-  async closeRequirement<Context extends PlannerContext | undefined = undefined>(
-    actor: string | null,
-    name: string,
-    ref: string,
-    body: CloseRequirementBody,
-    context?: Context,
-  ): Promise<Outcome<Context>> {
-    return this.requirementActions.closeRequirement(
-      actor,
-      name,
-      ref,
-      checkInput<CloseRequirementBody>(closeRequirementBody, body),
-      context,
-    );
   }
 
   async addTasks<Context extends PlannerContext | undefined = undefined>(

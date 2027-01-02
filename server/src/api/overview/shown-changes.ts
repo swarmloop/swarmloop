@@ -25,7 +25,6 @@ const SHOWN_COLUMNS: ReadonlySet<string> = new Set([
   'position',
   'taskStatus',
   'currentStep',
-  'dependsRefs',
 ]);
 
 /** The columns of a run row that move what the backlog facts read: when a task merged, and a run's stored estimate, which the milestone time is worked out from. */

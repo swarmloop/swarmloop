@@ -6,8 +6,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **What a backlog holds:**
   - repositories, each with its access: written, or read only;
   - milestones: at most one active, the others queued behind it in order, accepted by the planner or the owner through one accept action that refuses while work is left;
-  - requirements per milestone (`M<n>.R<n>`);
-  - tasks with a brief, `depends`, `covers`, a milestone and a state; a task is one run (below);
+  - tasks with a brief, `depends`, a milestone and a state; a task is one run (below);
   - decisions;
   - items (ideas outside milestones);
   - events.
@@ -34,12 +33,12 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
      The keeper wakes the scheduler's pass when it kept a place for its backlog, and a wake that comes while a pass runs makes one more pass after it;
   3. says what every waiting task waits for.
 - **A task is one run, from its add.**
-  Adding a task inserts its run in the same transaction as the add: a row of `runs` with the task's fields (`backlog_id`, `milestone_id`, `position`, `covers`, `files`, `proof`, the slug as `task_id`, the title as `title`, the description as `prompt`), its flow noted as a New run notes it, and the key `<slug>-<base 36 of now>` (`--2` and on when a run holds it).
+  Adding a task inserts its run in the same transaction as the add: a row of `runs` with the task's fields (`backlog_id`, `milestone_id`, `position`, `files`, `proof`, the slug as `task_id`, the title as `title`, the description as `prompt`), its flow noted as a New run notes it, and the key `<slug>-<base 36 of now>` (`--2` and on when a run holds it).
   A backlog holds one task of each id: a unique index on `backlog_id` and `task_id` of the runs that are tasks refuses a second add of one id, however the two adds race.
   There is no second row when the task starts and no second key.
   Until it starts the run is planned: `waiting`, step `requirements`, reason `NOT_STARTED` on `backlog`, with no step, worktree, container or spend, and it holds no agent place and no run place (`RUNS_PARALLEL` counts the places held, see [waits, places and timers](waits-places-and-timers.md)).
   The scheduler's third step writes what the task waits for (its files, its dependencies, the fix of main, a free place) as the message of that reason. `BacklogTaskRecord` (`history/backlog/task-rows.ts`) is the one mapping between a run row and a task: its status is the settled one the run keeps in `task_status` (`merged` or `skipped`), else `waiting` while planned, else the status its run's state gives; its note is the planned reason's message while planned, else `task_note`; its revision is `task_revision`, which only a person's or the planner's change moves.
-  What a task depends on is rows of `run_dependencies` (through `dependencyLinks`); a requirement it depends on is no run and is kept in `depends_refs`.
+  What a task depends on is rows of `run_dependencies` (through `dependencyLinks`).
 - **Starting a task** starts that same run: the scheduler gives the port the task's key, its title and the owner of its files, and the API starts the row through the same start command a New run uses, without opening a session or a row.
   Before the run leaves its wait the start asks for the credentials of the owner's agents, as a New run does, so a missing one keeps the task planned and the next tick tries again.
   A run that has a title keeps it, and research titles only a run that has none.
@@ -56,6 +55,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **The main wake.**
   A run, or an epic one of whose parts is held, because its red is main's red goes on, with the plain rebase onto main, as soon as the task that fixes that main is merged, without waiting for main's CI.
   A main that cannot be read holds the wake, with the outage's next try in the words, because the rebase needs main's head.
+  The planner holds the run by adding the fix task to the started task's `depends` with a `changeTask` in the same turn as its answer (for a part, to its epic's task).
   If main's CI is red again afterwards, the planner's answer holds the run again the same way.
   A merge still waits for a green main, or one with no CI ([merge](merge.md)).
 - **An outage on main's CI is a wait, not a red main.**
@@ -84,7 +84,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A start that did not arrive reads its task once, as the start left it, before it writes its failure note.
   The start refuses, inside its own transaction, a run whose task was skipped or merged since, whose revision is not the one the pass read, or that has ended.
   After the merges and the moves the pass reads again only the backlogs they changed, and nothing when none changed; the main wake and the scheduler's own say and start take their state from that read.
-  The other reads of a pass (the plan chats, the requirements, the latest visits, the newest main events and which event keys are stored) are one statement for each kind for all backlogs.
+  The other reads of a pass (the plan chats, the latest visits, the newest main events and which event keys are stored) are one statement for each kind for all backlogs.
   What a pass reads costs what changed, never what is stored: it sends the same statements whatever the number of open or settled tasks.
   A merge and an epic's main move name the repository they change with `noteChanged`, so the budget of the pass counts it.
   The checks report pass notes each repository it looks at and each report it sends in the same way, so the budget of the pass counts them.
@@ -182,20 +182,20 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A read-only repository gets no map task.
 - **A brief.**
   Before a planner adds a task or changes its brief, it compares the brief with the project's `AGENTS.md` and `ARCHITECTURE.md`, as `A new task or a plan change` of the planner core says.
-- **A merged task** closes the requirements it covers.
-  The task-merged facts carry the report, the requirement statuses, the marks and the commit note, and no reviewer notes.
-  The planner adds a task only by the cases of the backlog skill's `When a task is added`: a red main, an environment on main that does not build, a run that cannot go on for a cause no task fixes, a merged task that missed what its brief or a requirement asked, and a requirement no task covers.
-  A milestone's work is done when every task is merged or skipped and every requirement is closed (`milestoneWorkDone`, one rule for the server and the dashboard); a milestone with no requirements is included, one with no work at all is not.
+- **A merged task** is read by its planner against its brief and the milestone's goal.
+  The task-merged facts carry the report, the review's per-id statuses, the marks and the commit note, and no reviewer notes.
+  The planner adds a task only by the cases of the backlog skill's `When a task is added`: a red main, an environment on main that does not build, a run that cannot go on for a cause no task fixes, a merged task that missed what its brief or the milestone's goal asked, and a part of the goal no task covers.
+  A milestone's work is done when it has a task and every task is merged or skipped (`milestoneWorkDone`, one rule for the server and the dashboard); a milestone with no task is not done.
   The pass that sees the active milestone's work done, and the mains of its merged tasks green or with no CI, raises `milestone-ready` for the planner in the same pass, before the planner wakes.
   A pending or unreadable main leaves it for a later pass; a red one is told as `main-red`, so its fix joins the milestone that is still active.
   A repository a merged task names that the backlog does not hold has no main the pass reads, so it does not hold the milestone.
-  Requirements close with the merge, not with main's CI, and the owner's Accept does not wait for main.
+  A task counts as done with its merge, not with main's CI, and the owner's Accept does not wait for main.
 - **One active milestone.**
   Run milestone and Run backlog use one queue rule: with no active milestone the first chosen becomes active and the others queue in a chain behind it; with an active one every chosen milestone queues behind the last of its chain.
   The chosen ones go in their stored order (`queued_after_id`, set by the move milestone action; unlinked ones by number), so queued milestones start in the order the owner put them in, and Run backlog queues the proposed ones in theirs.
   Accept starts the milestone queued behind it in the same write.
   A start (Run milestone or Run backlog) and a move of a queued milestone are refused when the order they make puts a milestone ahead of one its unfinished tasks need.
-  A need is a written `depends` on an unfinished task of another milestone, not a chain edge; a requirement ref stands for the tasks that cover it, and a ref no task covers needs nothing.
+  A need is a written `depends` on an unfinished task of another milestone, not a chain edge.
   The needed milestone must be active, or queued before the one that needs it; the refusal names both and says to put the needed one first, then use Run backlog (`checkMilestoneOrder`, `scheduling/rules.ts`).
   A start checks the milestones it starts or queues.
   A move of a queued milestone refuses every break that puts the moved milestone ahead of one its tasks need, a need stored before the move included, and refuses any other break only when the move makes it, so a bad order already stored between other milestones can be repaired by moving; a move of a proposed milestone starts nothing and is not checked.
@@ -203,8 +203,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Delete a milestone.**
   `DELETE /backlogs/:name/milestones/:number` is the owner's, as run and move are, and the planner takes the same action as `deleteMilestone`, only when the person asked for it in the chat.
   It takes only a proposed or a queued milestone; an active or an accepted one is refused with a sentence that says its status.
-  It is refused, with nothing deleted, when one of the milestone's tasks has started or a task outside the milestone declares a dependency on one of them or on one of its requirements, covered or not (`milestoneDeleteRefusal`), because the ref would wait for good; a chain edge does not hold it, because the chain is made again in the same write.
-  One transaction claims the milestone's tasks in one write (so a task that changed since it was read refuses the delete as it refuses a task delete), deletes them as a batch, deletes the milestone with its requirements, links the milestones of its status group again without it (the code of the move) and makes the file chain again.
+  It is refused, with nothing deleted, when one of the milestone's tasks has started or a task outside the milestone declares a dependency on one of them (`milestoneDeleteRefusal`), because it would wait for good; a chain edge does not hold it, because the chain is made again in the same write.
+  One transaction claims the milestone's tasks in one write (so a task that changed since it was read refuses the delete as it refuses a task delete), deletes them as a batch, deletes the milestone, links the milestones of its status group again without it (the code of the move) and makes the file chain again.
   It records a `delete milestone` action with the milestone and its tasks, removes the attachments of the tasks after the commit, and reaches every open page as the change of that transaction: the milestone's number leaves the order of the items part, and its tasks are removed.
   A milestone number is never given again: `backlogs.last_milestone_number` holds the highest number the backlog gave, and a new milestone takes one above it (or above the highest milestone it holds, when that is more) in one statement, so an old chat message that proposed the deleted milestone offers no start for the next one.
   A pass that finds more than one active milestone (an old backlog) keeps the lowest-numbered and queues each later one, in number order, behind the end of the chain so far, followed by its own existing chain, so the result is one chain, before anything starts.

@@ -79,14 +79,13 @@ describe('applyItems', () => {
     expect(applyItems({ ...view, shown: null }, items).tasks).toEqual([]);
   });
 
-  it('gives the reloaded view for a changed milestone, the requirements, the backlog fields and a decision', () => {
+  it('gives the reloaded view for a changed milestone, the backlog fields and a decision', () => {
     const items = itemsPart({
       own: { repositories: ['shop', 'api'], readOnly: [], mergeMode: 'ok' },
       tasks: rowChanges([], bySlug, { order: ['one', 'two', 'three'] }),
       milestones: rowChanges([milestone({ number: 4, title: 'Shipping', status: 'active', etaMs: 5 })], byNumber, {
         order: ['3', '4'],
       }),
-      requirements: [],
       lastDecisionId: 2,
       decisions: [{ id: 2, text: 'Cards only', who: 'ada', saidBy: 'planner', at: '2026-01-02T10:00:00.000Z' }],
     });
@@ -96,7 +95,6 @@ describe('applyItems', () => {
       repositories: ['shop', 'api'],
       mergeMode: 'ok',
       milestones: [milestone(), milestone({ number: 4, title: 'Shipping', status: 'active', etaMs: 5 })],
-      requirements: [],
       lastDecisionId: 2,
     });
 

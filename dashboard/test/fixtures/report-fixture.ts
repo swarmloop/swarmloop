@@ -112,6 +112,9 @@ export function reportFiles(key: string): RunCheckFileView[] {
   return NAMES.map(([kind, name]) => ({ ...AT, command: COMMAND, kind, name, path: `${folderOf(key)}/${name}` }));
 }
 
+/** The run of the board's newest merged task: the milestone card links its report. */
+export const REPORT_RUN_KEY = 'run-f140';
+
 /** The report the working run kept. */
 export function reportView(key: string): RunReportView {
   return { ...AT, command: COMMAND, path: `${folderOf(key)}/index.html`, archive: archiveRoute(key, AT) };

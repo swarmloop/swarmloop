@@ -154,7 +154,7 @@ export function inScope(scope: PassScope): FindOptionsWhere<RunEntity>['backlogI
 /**
  * The tasks a pass needs, as a `where` of the run rows: those not merged or skipped, and the merged and skipped ones of
  * a milestone that is not accepted (`openMilestones` names them, from the scope, so that arm goes by the milestone index) or of no
- * milestone, which the pass counts for the requirements and the milestone's work. A task of an accepted milestone is
+ * milestone, which the pass counts for the milestone's work. A task of an accepted milestone is
  * closed for good, so the history of a backlog is no part of the read.
  */
 function openTasks(scope: PassScope, openMilestones: readonly number[]): FindOptionsWhere<RunEntity>[] {

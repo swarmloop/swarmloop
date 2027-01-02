@@ -42,8 +42,6 @@ function describeBacklogAction(action: Exclude<BacklogTurnAction, RunAction>): s
       return `accept milestone M${action.milestone}`;
     case 'deleteMilestone':
       return `delete milestone M${action.milestone}`;
-    case 'addRequirements':
-      return `add requirements to milestone M${action.milestone}`;
     case 'recordDecision':
       return 'record a decision';
     case 'endDecision':
@@ -68,8 +66,6 @@ function describeBacklogAction(action: Exclude<BacklogTurnAction, RunAction>): s
       return 'unpause the backlog';
     case 'setRepositoryAccess':
       return repositoryAccessWords(action);
-    case 'closeRequirement':
-      return `close ${action.id}`;
     case 'offerRun':
       return action.milestone === undefined
         ? `offer to run ${action.task}`

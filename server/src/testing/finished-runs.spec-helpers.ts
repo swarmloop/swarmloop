@@ -93,7 +93,6 @@ export async function seedAcceptedMilestone(
       title: runKey,
       description: '',
       repositories: ['shop'],
-      covers: [],
       depends: [],
       files: [],
       proof: [],

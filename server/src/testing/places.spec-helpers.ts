@@ -99,7 +99,6 @@ export function placesKit(flow: () => PlacesFlow) {
       title: slug,
       description: `Do ${slug}`,
       repositories: ['demo'],
-      covers: [],
       depends: [],
       files: [`src/${slug}.ts`],
       proof: [],

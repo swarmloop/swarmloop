@@ -11,7 +11,6 @@ function task(slug: string, overrides: Partial<TaskState> = {}): TaskState {
     wait: '',
     runKey: null,
     repositories: ['web'],
-    covers: [],
     depends: [],
     files: [],
     attachments: [],
@@ -40,7 +39,6 @@ function stateOf(tasks: TaskState[], decisions: { id: number; text: string }[] =
       title: 'First',
       goal: 'ship',
       status: 'active',
-      requirements: [{ ref: 'M1.R1', text: 'first', status: 'open' }],
       tasks,
     },
     planned: [],
@@ -56,10 +54,10 @@ function stateOf(tasks: TaskState[], decisions: { id: number; text: string }[] =
 }
 
 describe('turn changes', () => {
-  it('keys the state lines by backlog, milestone, requirement and task', () => {
+  it('keys the state lines by backlog, milestone and task', () => {
     const lines = stateLinesOf(stateOf([task('a')]));
 
-    expect(Object.keys(lines)).toEqual(['backlog', 'milestone:1', 'requirement:M1.R1', 'task:a']);
+    expect(Object.keys(lines)).toEqual(['backlog', 'milestone:1', 'task:a']);
   });
 
   it('reports a new or changed line with its current text, a gone key and a changed brief, and nothing else', () => {

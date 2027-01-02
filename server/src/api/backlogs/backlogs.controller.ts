@@ -5,10 +5,8 @@ import { Clock } from '../../core/clock';
 import {
   addItemBody,
   addRepositoryBody,
-  addRequirementsBody,
   addTasksBody,
   changeTaskBody,
-  closeRequirementBody,
   createBacklogBody,
   milestoneNumber,
   moveItemBody,
@@ -16,7 +14,6 @@ import {
   proposeMilestoneBody,
   recordDecisionBody,
   repositoryAccessBody,
-  requirementRef,
   shownMilestone,
   taskSlug,
 } from '../../core/input/backlog-inputs';
@@ -35,10 +32,8 @@ import type { BacklogItemsPart } from '../../contract/backlog/chat';
 import type {
   AddItemBody,
   AddRepositoryBody,
-  AddRequirementsBody,
   AddTaskBody,
   ChangeTaskBody,
-  CloseRequirementBody,
   CreateBacklogBody,
   MoveItemBody,
   MoveMilestoneBody,
@@ -214,26 +209,6 @@ export class BacklogsController {
     @Param('number', input(milestoneNumber)) number: number,
   ): Promise<BacklogItemsPart> {
     return this.actions.deleteMilestone(actor, name, number);
-  }
-
-  @Post(':name/milestones/:number/requirements')
-  addRequirements(
-    @Actor() actor: string | null,
-    @Param('name', input(backlogName)) name: string,
-    @Param('number', input(milestoneNumber)) number: number,
-    @Body(input(addRequirementsBody)) body: AddRequirementsBody,
-  ): Promise<BacklogItemsPart> {
-    return this.actions.addRequirements(actor, name, number, body);
-  }
-
-  @Post(':name/requirements/:ref/close')
-  closeRequirement(
-    @Actor() actor: string | null,
-    @Param('name', input(backlogName)) name: string,
-    @Param('ref', input(requirementRef)) ref: string,
-    @Body(input(closeRequirementBody)) body: CloseRequirementBody,
-  ): Promise<BacklogItemsPart> {
-    return this.actions.closeRequirement(actor, name, ref, body);
   }
 
   @Post(':name/tasks')

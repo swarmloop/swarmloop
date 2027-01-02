@@ -386,7 +386,6 @@ describe('the fixture API', () => {
     const before = (await answer(`/backlogs/${name}?milestone=all`)).body as BacklogView;
     expect(before.milestones.map((item) => item.number)).toEqual([1, 2]);
     expect(before.tasks.filter((item) => item.milestone === 2)).toHaveLength(2);
-    expect(before.requirements.filter((item) => item.milestone === 2)).toHaveLength(4);
 
     const part = (await answer(`/backlogs/${name}/milestones/2`, 'DELETE')).body as BacklogItemsPart;
 

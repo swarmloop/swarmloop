@@ -1,9 +1,8 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { MilestoneStatus, RequirementStatus } from '../../../contract/backlog/backlog';
+import type { MilestoneStatus } from '../../../contract/backlog/backlog';
 import { milestoneWorkDone } from '../../../contract/steps/milestone-work';
 import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
-import { dependencyEdges } from './task-graph';
 
 const TRANSITIONS: Record<MilestoneStatus, MilestoneStatus[]> = {
   proposed: ['queued', 'active'],
@@ -42,25 +41,16 @@ export function checkTransition(from: MilestoneStatus, to: MilestoneStatus): Mil
 }
 
 /** A 409 that says what is left, unless the milestone's work is done (see `milestoneWorkDone`). */
-export function checkWorkDone(
-  number: number,
-  tasks: Pick<Subtask, 'status'>[],
-  requirements: { status: RequirementStatus }[],
-): void {
-  if (milestoneWorkDone(tasks, requirements)) return;
+export function checkWorkDone(number: number, tasks: Pick<Subtask, 'status'>[]): void {
+  if (milestoneWorkDone(tasks)) return;
   const unsettled = tasks.filter((task) => !settled(task)).length;
-  const open = requirements.filter((requirement) => requirement.status !== 'closed').length;
-  const left = [
-    unsettled > 0 ? `${unsettled} ${unsettled === 1 ? 'task is' : 'tasks are'} not merged or skipped` : '',
-    open > 0 ? `${open} ${open === 1 ? 'requirement is' : 'requirements are'} open` : '',
-  ].filter((part) => part !== '');
   throw new ConflictException(
-    `M${number} is not done: ${left.length > 0 ? left.join(', ') : 'it has no tasks and no requirements'}`,
+    `M${number} is not done: ${unsettled > 0 ? `${unsettled} ${unsettled === 1 ? 'task is' : 'tasks are'} not merged or skipped` : 'it has no tasks'}`,
   );
 }
 
 /** The fields of a task that the order check reads. */
-type OrderedTask = Pick<BacklogTaskRecord, 'slug' | 'depends' | 'chained' | 'covers' | 'status' | 'milestoneId'>;
+type OrderedTask = Pick<BacklogTaskRecord, 'slug' | 'depends' | 'chained' | 'status' | 'milestoneId'>;
 
 /** A milestone that is started or queued ahead of the milestone one of its unfinished tasks needs, which is not active or queued before it. */
 interface OrderBreak {
@@ -70,8 +60,7 @@ interface OrderBreak {
 
 /**
  * The breaks of one order: for each checked milestone, in start order, each unfinished task waits for the unfinished tasks its
- * written dependencies resolve to (a requirement ref stands for the tasks that cover it; a chain edge is not written, so it
- * is no need). A needed task breaks the order when its milestone is neither active nor queued before the milestone that needs it.
+ * written dependencies resolve to (a chain edge is not written, so it is no need). A needed task breaks the order when its milestone is neither active nor queued before the milestone that needs it.
  */
 function orderBreaks(milestones: QueuedMilestone[], tasks: OrderedTask[], checked: number[]): OrderBreak[] {
   const order = milestoneStartOrder(milestones);
@@ -80,9 +69,9 @@ function orderBreaks(milestones: QueuedMilestone[], tasks: OrderedTask[], checke
   const breaks: OrderBreak[] = [];
   for (const needing of started) {
     for (const task of tasks.filter((other) => other.milestoneId === needing.id && !settled(other))) {
-      const written = { ...task, depends: task.depends.filter((slug) => !(task.chained ?? []).includes(slug)) };
-      for (const edge of dependencyEdges(written, tasks)) {
-        const needed = tasks.find((other) => other.slug === edge.id);
+      const written = task.depends.filter((slug) => !(task.chained ?? []).includes(slug));
+      for (const slug of written) {
+        const needed = tasks.find((other) => other.slug === slug);
         if (needed === undefined || settled(needed)) continue;
         const owner = milestones.find((milestone) => milestone.id === needed.milestoneId);
         if (owner === undefined || owner.id === needing.id) continue;
@@ -114,17 +103,6 @@ export function checkMilestoneOrder(
   throw new ConflictException(
     `M${needing.number} cannot start before ${words}, whose unfinished tasks it needs: put ${words} first, then use Run backlog`,
   );
-}
-
-/** The refs of new requirements of a milestone: one past the highest taken, never reused. */
-export function nextRequirementRefs(milestone: number, taken: string[], count: number): string[] {
-  const prefix = `M${milestone}.R`;
-  const highest = taken
-    .filter((ref) => ref.startsWith(prefix))
-    .map((ref) => Number(ref.slice(prefix.length)))
-    .filter((index) => Number.isInteger(index))
-    .reduce((top, index) => Math.max(top, index), 0);
-  return Array.from({ length: count }, (_, index) => `${prefix}${highest + index + 1}`);
 }
 
 interface QueuedMilestone {

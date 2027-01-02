@@ -40,8 +40,8 @@ const REPOSITORIES = ['demo', 'api'];
 const ROUNDS = 40;
 
 const TASKS = [
-  { id: 'a', repository: 'demo', covers: ['M1.R1'], depends: [] as string[] },
-  { id: 'b', repository: 'api', covers: ['M1.R2'], depends: ['a'] },
+  { id: 'a', repository: 'demo', depends: [] as string[] },
+  { id: 'b', repository: 'api', depends: ['a'] },
 ].map((task) => ({
   id: task.id,
   title: `Task ${task.id}`,
@@ -50,7 +50,6 @@ const TASKS = [
   files: [`src/${task.id}.ts`],
   proof: [`${task.id}.spec.ts`],
   milestone: 1,
-  covers: task.covers,
   depends: task.depends,
 }));
 
@@ -72,7 +71,6 @@ describe('a backlog of two repositories is planned, run and accepted through the
     const blocks = scriptedBacklogTurns({
       title: 'Ship the shop',
       goal: 'Customers can order.',
-      requirements: ['Orders can be placed', 'Orders can be listed'],
       tasks: TASKS,
     });
     const scripted = blocks.run.bind(blocks);
@@ -210,7 +208,6 @@ describe('a backlog of two repositories is planned, run and accepted through the
 
     const milestones = await backlogs().milestones(id);
     expect(milestones.map((milestone) => milestone.status)).toEqual(['accepted']);
-    expect((await backlogs().requirements(id)).map((requirement) => requirement.status)).toEqual(['closed', 'closed']);
     const events = await backlogs().events(id, 100);
     expect(events.filter((event) => event.kind === 'run-needs-person')).toEqual([]);
     const records = events.filter((event) => event.kind === 'action').map((event) => event.facts);
@@ -354,7 +351,6 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
     const { actions, scheduler } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
     await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
-    await actions.addRequirements(OWNER, BACKLOG, 1, { texts: ['Orders can be placed'] });
     await actions.addTasks(OWNER, BACKLOG, [{ ...TASKS[0], repositories: ['demo'], depends: [] }]);
     await actions.runMilestone(OWNER, BACKLOG, 1);
     const id = (await backlogs().findBacklog(BACKLOG))!.id as number;

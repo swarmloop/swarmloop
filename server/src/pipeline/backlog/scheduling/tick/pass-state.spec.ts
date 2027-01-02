@@ -32,7 +32,7 @@ async function twoBacklogs() {
       createdAt: NOW,
     });
   }
-  const own = { depends: [] as string[], covers: [] as string[], merged: {}, status: 'waiting' as const };
+  const own = { depends: [] as string[], merged: {}, status: 'waiting' as const };
   await backlogs.saveTask(task(shop, 'shop-a', { ...own, position: 1 }));
   await backlogs.saveTask(task(shop, 'shop-b', { ...own, depends: ['shop-a'], chained: ['shop-a'], position: 2 }));
   await backlogs.saveTask(task(shop, 'shop-done', { ...own, status: 'merged', position: 3 }));
@@ -137,7 +137,7 @@ describe('PassState', () => {
       const backlogs = db.app.get(BacklogRepository);
       const repositories = { backlogs, documents: db.app.get(DocumentRepository) };
       const id = (await seedBacklog(backlogs)).id as number;
-      await backlogs.saveTask(task(id, 'only', { depends: [], covers: [], merged: {}, status: 'waiting' }));
+      await backlogs.saveTask(task(id, 'only', { depends: [], merged: {}, status: 'waiting' }));
       await backgroundWork.settled();
       const meter = meterDatabase(db.app.get(DataSource));
 
@@ -161,7 +161,7 @@ describe('PassState', () => {
           .id;
       const old = (await milestone(1, 'accepted')) as number;
       const current = (await milestone(2, 'active')) as number;
-      const own = { covers: [] as string[], merged: {} };
+      const own = { merged: {} };
       await backlogs.saveTask(
         task(id, 'old-1', { ...own, depends: [], status: 'merged', milestoneId: old, position: 1 }),
       );

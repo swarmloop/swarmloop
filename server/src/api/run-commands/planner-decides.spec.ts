@@ -57,7 +57,6 @@ async function seedWaitingRun(app: Parts['app']) {
     title: 'going',
     description: 'Do going',
     repositories: ['web'],
-    covers: [],
     depends: [],
     files: [],
     proof: [],

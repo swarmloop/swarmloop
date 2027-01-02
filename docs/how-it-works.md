@@ -113,7 +113,7 @@ There are three levels, and they read one core text of the rules they share ([Pl
   It answers the questions of its tasks.
   Its turns hand heavy reading to cheaper read-only helper agents (`AGENTS_READ`, `READ_ROLES`), and their cost counts in the run's.
 
-A **backlog** is a project's ordered work: repositories, milestones, requirements (`M1.R1`), tasks with their dependencies, decisions and a merge mode.
+A **backlog** is a project's ordered work: repositories, milestones (a goal and its tasks), tasks with their dependencies, decisions and a merge mode.
 Each task is a run from the start: a task that has not started is a **planned run** that waits for its turn and holds no place.
 `RUNS_PARALLEL` bounds how many runs work at once on the whole server.
 A run holds a place while a step of it is going or while its start is accepted and not taken up yet; a run in its pipeline step (waiting for CI), an epic while the server's pass over its parts runs, and every other wait hold none.
