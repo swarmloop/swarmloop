@@ -54,7 +54,7 @@ describe('RunHeader', () => {
         flow={flowView({ status: 'done', state: 'waiting', stateReason: READY_TO_MERGE })}
       />,
     );
-    expect(screen.getByText('Ready to merge', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /^Ready to merge/ })).toBeInTheDocument();
     unmount();
     const merge = {
       merged: {
@@ -69,7 +69,6 @@ describe('RunHeader', () => {
     const merged = render(
       <RunHeader {...headerProps()} flow={flowView({ status: 'done', state: 'done', outcome: 'merged', merge })} />,
     );
-    expect(screen.getByText('Merged', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Merged: Merged by ada/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'abcdef1' })).toHaveAttribute(
       'href',
@@ -83,7 +82,7 @@ describe('RunHeader', () => {
         flow={flowView({ status: 'done', state: 'done', outcome: 'closed', merge: closed })}
       />,
     );
-    expect(screen.getByText('Closed', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /^Closed/ })).toBeInTheDocument();
   });
 
   it('shows Queued to merge into the epic, not Ready to merge, on a done subtask page', () => {
@@ -97,19 +96,36 @@ describe('RunHeader', () => {
       }),
     });
 
-    expect(screen.getByText('Queued to merge into the epic', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByLabelText('Queued to merge into the epic: waiting for a rebase')).toBeInTheDocument();
     expect(screen.queryByText('Ready to merge')).not.toBeInTheDocument();
   });
 
-  it('marks a waiting run with a dot in its tone color and a working run with its icon', () => {
+  it('draws the icon of the list before the title, beside its button and not inside it', () => {
     header('waiting', { flow: flowView({ status: 'waiting', state: 'waiting', stateReason: READY_TO_MERGE }) });
-    const dot = screen.getByRole('img', { name: /Ready to merge/ });
-    expect(dot).toHaveStyle({ borderRadius: '50%' });
+    const icon = screen.getByRole('img', { name: /Ready to merge/ });
+    const title = screen.getByRole('heading', { level: 5 });
+    expect(icon).toHaveStyle({ fontSize: '20px' });
+    expect(icon.closest('button')).toBeNull();
+    expect(icon.parentElement).toBe(title.closest('button')?.parentElement);
+    expect(icon.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     cleanup();
 
     header('running', { flow: flowView({ status: 'running', state: 'working', stateReason: null }) });
-    expect(screen.getByLabelText('Working')).not.toHaveStyle({ borderRadius: '50%' });
+    expect(screen.getByLabelText('Working')).toBeInTheDocument();
+  });
+
+  it('writes no state word and no step with its attempt under the title', () => {
+    header('running', {
+      flow: flowView({
+        currentStep: 'implement',
+        phases: [
+          { phase: 'implementation', steps: [{ name: 'implement', status: 'running', current: true, attempts: 6 }] },
+        ],
+      }),
+    });
+
+    expect(screen.queryByText(/attempt 6/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Working', { selector: 'p' })).not.toBeInTheDocument();
   });
 
   const reasons: (StateReason | null)[] = [
@@ -132,7 +148,8 @@ describe('RunHeader', () => {
       render(<RunHeader {...headerProps('running', { flow })} />);
 
       const word = runWord({ ...runSummary(), state, stateReason: reason }).word;
-      expect(screen.getByText(word, { selector: 'p' })).toBeInTheDocument();
+      const { tip } = runWord({ ...runSummary(), state, stateReason: reason });
+      expect(screen.getByRole('img', { name: tip ? `${word}: ${tip}` : word })).toBeInTheDocument();
       expect(screen.queryByText(/^waiting$/i)).not.toBeInTheDocument();
     },
   );
@@ -333,7 +350,7 @@ describe('RunHeader', () => {
   });
 });
 
-describe('RunHeader line of chips and state line', () => {
+describe('RunHeader line of chips and figures', () => {
   it('puts backlog and milestone, what the task fixes, repositories, key and links in one line', () => {
     const flow = flowView({
       key: 'run-9',
@@ -360,17 +377,38 @@ describe('RunHeader line of chips and state line', () => {
     expect(screen.queryByText('fixes the red main')).not.toBeInTheDocument();
   });
 
-  it('shows the step with its attempt after the state word', () => {
+  it('draws nothing between the title row and the figures when no note has anything to say', () => {
+    header('running');
+
+    const title = screen.getByRole('heading', { level: 5 }).closest('button')?.parentElement?.parentElement;
+    expect(title?.nextElementSibling).toBe(screen.getByLabelText('Figures of the run'));
+  });
+
+  it('stands the pass failure, the chips and the open relaunch one header gap apart, each its own child', () => {
+    const relaunch = {
+      at: '2026-11-22T02:13:57.000Z',
+      reason: 'Rebased onto main',
+      phases: ['checks'],
+      steps: ['checks'],
+      open: true,
+    };
     header('running', {
       flow: flowView({
-        currentStep: 'implement',
-        phases: [
-          { phase: 'implementation', steps: [{ name: 'implement', status: 'running', current: true, attempts: 6 }] },
-        ],
+        lastPassFailure: passFailure(),
+        dependsOn: [{ key: 'run-3', slug: 'f95', merged: false }],
+        relaunches: [relaunch],
       }),
     });
 
-    expect(screen.getByText('· implement, attempt 6')).toBeInTheDocument();
+    const column = screen.getByLabelText('Figures of the run').parentElement as HTMLElement;
+    const chips = screen.getByText('Depends on').parentElement?.parentElement as HTMLElement;
+    const note = screen.getByText(/Rebased onto main/);
+    expect(column).toHaveStyle({ gap: '16px' });
+    expect(chips.parentElement).toBe(column);
+    expect(note.parentElement).toBe(column);
+    const children = [...column.children];
+    expect(children.indexOf(chips)).toBeLessThan(children.indexOf(note));
+    expect(children.indexOf(note)).toBe(children.indexOf(screen.getByLabelText('Figures of the run')) - 1);
   });
 
   it('shows the five figures in one card', () => {
@@ -384,7 +422,7 @@ describe('RunHeader line of chips and state line', () => {
 });
 
 describe('RunHeader dependencies', () => {
-  it('shows a planned run as waiting to start after the runs it waits for, with links and chips', () => {
+  it('shows a planned run as waiting to start, with the runs it waits for as chips', () => {
     const merged = { key: 'run-2', slug: 'f90', merged: true };
     const open = { key: 'run-3', slug: 'f95', merged: false };
     header('waiting', {
@@ -398,12 +436,9 @@ describe('RunHeader dependencies', () => {
       }),
     });
 
-    expect(screen.getByText(/Waiting to start · after/, { selector: 'p' })).toHaveTextContent(
-      'Waiting to start · after f95',
-    );
-    const state = screen.getByText(/Waiting to start · after/, { selector: 'p' });
-    expect(within(state).getByRole('link', { name: 'f95' })).toHaveAttribute('href', '/runs/run-3');
-    expect(within(state).queryByRole('link', { name: 'f90' })).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Waiting to start' })).toBeInTheDocument();
+    expect(screen.queryByText(/after/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'f95' })).toHaveAttribute('href', '/runs/run-3');
     expect(screen.getByText('Depends on')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'f90' })).toHaveAttribute('href', '/runs/run-2');
     expect(screen.getByRole('link', { name: 'f90' })).toHaveStyle({ opacity: '0.6' });
@@ -413,7 +448,7 @@ describe('RunHeader dependencies', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
   });
 
-  it('reads plain Waiting to start when every dependency is merged, and shows no chips without any', () => {
+  it('labels a planned run Waiting to start when every dependency is merged, and shows no chips without any', () => {
     header('waiting', {
       flow: flowView({
         state: 'waiting',
@@ -423,7 +458,7 @@ describe('RunHeader dependencies', () => {
       }),
     });
     expect(screen.queryByText(/after/)).not.toBeInTheDocument();
-    expect(screen.getByText('Waiting to start', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Waiting to start' })).toBeInTheDocument();
     cleanup();
     header('running');
     expect(screen.queryByText('Depends on')).not.toBeInTheDocument();
@@ -434,8 +469,9 @@ describe('RunHeader dependencies', () => {
 function expectDependencySpace(): void {
   const depends = screen.getByText('Depends on').parentElement as HTMLElement;
   const chips = depends.parentElement as HTMLElement;
-  expect(chips.parentElement?.parentElement).toHaveStyle({ gap: '16px' });
-  expect(chips).toHaveStyle({ marginTop: '16px', columnGap: '16px', rowGap: '8px' });
+  expect(chips.parentElement).toHaveStyle({ gap: '16px' });
+  expect(chips).not.toHaveStyle({ marginTop: '16px' });
+  expect(chips).toHaveStyle({ columnGap: '16px', rowGap: '8px' });
   expect(depends).toHaveStyle({ gap: '8px' });
 }
 
@@ -461,11 +497,18 @@ describe('RunHeader at 375 px', () => {
     expectDependencySpace();
   });
 
+  it('draws no empty actions box under the title of a run without Rebase or Stop', () => {
+    header('waiting', { flow: flowView({ state: 'waiting', stateReason: NOT_STARTED, actions: [] }) });
+
+    const titleRow = screen.getByRole('heading', { level: 5 }).closest('button')?.parentElement?.parentElement;
+    expect(titleRow?.children).toHaveLength(1);
+  });
+
   it('stacks the title and its buttons, and keeps the chips whole', () => {
     header('done', { flow: flowView({ status: 'done', workspace: 'removed', projects: ['acme/demo'] }) });
 
     const title = screen.getByRole('heading', { level: 5 });
-    expect(title.closest('button')?.parentElement).toHaveStyle({ flexDirection: 'column' });
+    expect(title.closest('button')?.parentElement?.parentElement).toHaveStyle({ flexDirection: 'column' });
     const chip = screen.getByText('workspace removed');
     expect(chip).toHaveStyle({ overflow: 'visible', textOverflow: 'clip' });
     expect(chip.parentElement).toHaveStyle({ flexShrink: '0' });
@@ -485,6 +528,6 @@ describe('RunHeader at 1280 px', () => {
     header('done');
 
     const title = screen.getByRole('heading', { level: 5 });
-    expect(title.closest('button')?.parentElement).toHaveStyle({ flexDirection: 'row' });
+    expect(title.closest('button')?.parentElement?.parentElement).toHaveStyle({ flexDirection: 'row' });
   });
 });

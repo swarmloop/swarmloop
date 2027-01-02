@@ -198,7 +198,8 @@ The server gives the page the brief, `Depends on` and `Needed by` chips (`depend
 
 **Planned runs.**
 A backlog task that has not started is a run in `waiting` with the reason `NOT_STARTED`.
-Its page is the run page: the same header, board of steps and step panel, with `Waiting to start` and what it waits for, and the chips that link to the runs it depends on and the runs that need it.
+Its page is the run page: the same header, board of steps and step panel, with its state as the icon before the title, labelled `Waiting to start`,
+and the `Depends on` and `Needed by` chips that link to the runs it waits for and the runs that need it.
 It offers no person action: no Replay or Stop, and a replay command on it is refused with a 409; only the backlog scheduler starts it, and Delete and Skip stay the task's own actions.
 
 **Phones.**

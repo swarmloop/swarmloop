@@ -164,7 +164,7 @@ function Started({ flow, startedAt }: { flow: FlowView; startedAt: string | null
   );
 }
 
-/** The card of five figures under the state line: Time, Cost, Left, Returns and Started, each with its words. */
+/** The card of five figures under the title: Time, Cost, Left, Returns and Started, each with its words. */
 export function RunFigures({ flow, openMs, now }: { flow: FlowView; openMs: number; now: number }): ReactElement {
   const startedAt = flow.launches[0]?.createdAt ?? flow.stepStartedAt;
   return (
