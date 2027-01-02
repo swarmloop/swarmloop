@@ -6,7 +6,7 @@ import { keysFor, splitKeys, storedContractKey } from './split-fields';
 import { actionKeys, type PartActions } from '../starter/answer';
 
 /** What the planner hands back to a person: a short answer, and when the plan changes, the plan itself. */
-export interface PlanReplyResult extends Partial<Omit<PlanResult, 'questions'>>, Partial<PartActions> {
+export interface PlanReplyResult extends Partial<Omit<PlanResult, 'questions' | 'askPictures'>>, Partial<PartActions> {
   reply: string;
   /** What whoever started the run must decide, when the planner cannot settle it. */
   escalate?: string;
@@ -155,7 +155,7 @@ function schemaOf(
 }
 
 /** Every field of the plan reply: the definition its stored kind is read with. */
-const planReply = defineResult('plan_reply', schemaOf(['name', 'overview', 'questions'], {}, true));
+const planReply = defineResult('plan_reply', schemaOf(['name', 'overview', 'questions', 'askPictures'], {}, true));
 
 /**
  * The plan reply a run is asked for: a run that may not split is not told about tasks, one that is not a subtask is not
@@ -178,6 +178,7 @@ export function planReplyFor(shape: ReplyShape): ResultDefinition {
         'name',
         'overview',
         'questions',
+        'askPictures',
         ...(shape.split ? [] : SPLIT_KEYS),
         ...(shape.subtask ? [] : ['needs', ...STARTER_FIELDS]),
         ...noPages,

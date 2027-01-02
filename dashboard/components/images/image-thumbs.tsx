@@ -4,22 +4,22 @@ import { type ReactElement, useState } from 'react';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
-import { fileUrl } from './file-url';
-import { ImageViewer, type ShownImage } from './image-viewer';
+import { fileUrl, type ShownImage } from './file-url';
+import { ImageViewer } from './image-viewer';
 
 /** Thumbnails of pictures, each named in words; a click opens the picture at full size. Keyed by path. */
 export function ImageThumbs({ images }: { images: readonly ShownImage[] }): ReactElement | null {
-  const [open, setOpen] = useState<ShownImage | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
   if (images.length === 0) {
     return null;
   }
   return (
     <>
       <Box component="ul" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, m: 0, p: 0, listStyle: 'none' }}>
-        {images.map((image) => (
+        {images.map((image, at) => (
           <Box component="li" key={image.path} sx={{ width: 160, minWidth: 0 }}>
             <ButtonBase
-              onClick={() => setOpen(image)}
+              onClick={() => setOpen(at)}
               aria-label={image.label}
               sx={{ display: 'block', width: '100%', textAlign: 'left' }}
             >
@@ -46,7 +46,7 @@ export function ImageThumbs({ images }: { images: readonly ShownImage[] }): Reac
           </Box>
         ))}
       </Box>
-      {open ? <ImageViewer image={open} onClose={() => setOpen(null)} /> : null}
+      {open !== null ? <ImageViewer images={images} index={open} onClose={() => setOpen(null)} /> : null}
     </>
   );
 }

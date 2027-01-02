@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import type { AttachmentRef } from '@contract/documents/attachments';
 import { fileUrl, isShownImage } from './file-url';
 import { ImageThumbs } from './image-thumbs';
+import { shownImages } from './image-viewer';
 
 /**
  * The files sent with something: a picture with a path opens full size, any other file with a path is a download
@@ -16,9 +17,7 @@ export function AttachedFiles({ files }: { files: readonly AttachmentRef[] }): R
   if (files.length === 0) {
     return null;
   }
-  const pictures = files.flatMap((file) =>
-    file.path !== undefined && isShownImage(file.name) ? [{ path: file.path, label: file.name }] : [],
-  );
+  const pictures = shownImages(files);
   const others = files.filter((file) => file.path === undefined || !isShownImage(file.name));
   return (
     <Stack gap={0.5} sx={{ mt: 0.5, minWidth: 0 }}>

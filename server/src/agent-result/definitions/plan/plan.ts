@@ -36,6 +36,8 @@ export interface PlanResult extends SplitFields {
   /** What the change means, for its branch, commit and merge request title; a stored plan may have none. */
   change?: GitChange;
   questions: string[];
+  /** A short explanation for the person, sent in place of a plan to ask for the OK of pictures again; a stored plan has none. */
+  askPictures?: string;
   name?: string;
   overview?: string;
   needs?: Need[];
@@ -63,8 +65,11 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
 /** The rule of a plan answer: a checklist, questions or a split, and only one of them. */
 export function planShapeError(value: Partial<PlanResult>): string | null {
-  return [value.plan, value.questions, value.tasks].filter(filled).length === 1
-    ? null
+  const asks = value.askPictures?.trim() ? 1 : 0;
+  const chosen = [value.plan, value.questions, value.tasks].filter(filled).length + asks;
+  if (chosen === 1) return null;
+  return asks > 0
+    ? 'askPictures is sent in place of plan, questions and tasks'
     : 'exactly one of plan, questions and tasks must be filled in';
 }
 
@@ -96,6 +101,9 @@ const keys = {
     .items(Joi.string())
     .default([])
     .description('Questions for a person, one per entry, instead of a plan'),
+  askPictures: Joi.string().description(
+    'A short explanation for the person, to ask for the OK of the pictures again, sent instead of a plan, questions or tasks',
+  ),
   name: Joi.string().description('A name for the plan'),
   overview: Joi.string().description('A short overview of the plan'),
   needs: Joi.array()
@@ -179,6 +187,9 @@ function schemaOf(hidden: string[], stored = false): Joi.ObjectSchema {
       if (hidden.includes('questions') && filled(value.questions)) {
         return helpers.message({ custom: 'questions: send `question` instead' });
       }
+      if (hidden.includes('askPictures') && value.askPictures !== undefined) {
+        return helpers.message({ custom: 'askPictures: no picture is asked for here' });
+      }
       const error = filled(value.needs) || value.question?.trim() ? null : planShapeError(value);
       return error ? helpers.message({ custom: error }) : value;
     });
@@ -197,7 +208,7 @@ export const STARTER_FIELDS = Object.keys(starterKeys());
 
 /**
  * The plan result a run is asked for: a run that may not split is not told about tasks, a project without screens is
- * not told about `drawings` and `approvedLooks`, a run whose checked pages may change is told about `pageChanges`, a
+ * not told about `drawings` and `approvedLooks`, nor about `askPictures` unless a person or a planner approves, a run whose checked pages may change is told about `pageChanges`, a
  * run that is not a subtask is not told about `needs`, `question`, `decisions` and `outOfScope`, a subtask asks
  * `question` in place of `questions`, and none is told about the name and overview the stored result may hold. The
  * kind is the same.
@@ -206,12 +217,15 @@ export function planFor(shape: {
   split: boolean;
   subtask: boolean;
   screens?: boolean;
+  /** A person or a planner approves the pictures: the run may ask for their OK again. */
+  approves?: boolean;
   pageChanges?: boolean;
 }): ResultDefinition {
   const hidden = [
     'name',
     'overview',
     ...(shape.screens ? [] : ['drawings', 'approvedLooks']),
+    ...(shape.screens && shape.approves ? [] : ['askPictures']),
     ...(shape.pageChanges ? [] : ['pageChanges']),
     ...(shape.split ? [] : SPLIT_KEYS),
     ...(shape.subtask ? ['questions'] : ['needs', ...STARTER_FIELDS]),

@@ -1,20 +1,20 @@
 import type { TestingModule } from '@nestjs/testing';
-import { AGENT_RUNNER } from '../agent/run/runner';
-import { STEPS, type StepName } from '../contract/steps/steps';
-import { isEpic } from '../contract/steps/subtask';
-import type { StepOptions } from '../core/errors/pipeline-result';
-import { RunRepository } from '../history/runs/run.repository';
-import { ResearchStep } from '../steps/research/research.step';
-import { PlanStep } from '../steps/plan/plan.step';
-import { PlanImproveStep } from '../steps/plan-improve/plan-improve.step';
-import { ImplementStep } from '../steps/implement/implement.step';
-import { ImplementImproveStep } from '../steps/implement/improve.step';
-import { CodeReviewStep } from '../steps/code-review/code-review.step';
-import { MergeRequestStep } from '../steps/merge-request/merge-request.step';
-import { PipelineStep } from '../steps/pipeline/pipeline.step';
-import type { Step, StepSnapshot } from '../steps/step';
-import { StepKernel } from '../steps/step-kernel';
-import { ScriptedStep, seededStep, type FakeCodeHost } from './test-app-steps';
+import { AGENT_RUNNER } from '../../agent/run/runner';
+import { STEPS, type StepName } from '../../contract/steps/steps';
+import { isEpic } from '../../contract/steps/subtask';
+import type { StepOptions } from '../../core/errors/pipeline-result';
+import { RunRepository } from '../../history/runs/run.repository';
+import { ResearchStep } from '../../steps/research/research.step';
+import { PlanStep } from '../../steps/plan/plan.step';
+import { PlanImproveStep } from '../../steps/plan-improve/plan-improve.step';
+import { ImplementStep } from '../../steps/implement/implement.step';
+import { ImplementImproveStep } from '../../steps/implement/improve.step';
+import { CodeReviewStep } from '../../steps/code-review/code-review.step';
+import { MergeRequestStep } from '../../steps/merge-request/merge-request.step';
+import { PipelineStep } from '../../steps/pipeline/pipeline.step';
+import type { Step, StepSnapshot } from '../../steps/step';
+import { StepKernel } from '../../steps/step-kernel';
+import { ScriptedStep, seededStep, type FakeCodeHost } from '../test-app-steps';
 import { realStep } from './real-steps';
 
 /** The fields of the app's options that the step wiring reads; the app's options satisfy it. */

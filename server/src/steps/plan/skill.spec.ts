@@ -402,6 +402,12 @@ describe('the plan skill, Screens', () => {
       expect(screens).toContain('send the final result without `drawings` when all of them follow them');
     });
 
+    it('asks for the pictures again in askPictures and keeps questions free of pictures', () => {
+      expect(screens).toContain('send `askPictures` with a short explanation for the person');
+      expect(screens).toContain("never in `questions` or a part's `question`");
+      expect(screens).toContain('`questions` is for everything else and carries no pictures');
+    });
+
     it('sends no change, judges no small change and removes no picture', () => {
       expect(screens).toContain(
         'Do not send `change` for a drawing, do not judge whether a change is small, and do not remove a picture.',

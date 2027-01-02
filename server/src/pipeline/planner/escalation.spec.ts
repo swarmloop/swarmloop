@@ -68,6 +68,23 @@ describe('an escalated question for the person', () => {
     }
   });
 
+  it('stores the event of an ask in the parts, and leaves the key out of a question with none', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).openWaiting('PROJ-1', '/target');
+      const documents = db.app.get(DocumentRepository);
+      await escalateToPerson(documents, run, escalation, 'person', null, 'visit-1');
+      const [asked] = JSON.parse((await documents.latestBody('PROJ-1', 'question_parts')) ?? '[]');
+      expect(asked.parts).toMatchObject({ approval: 'person', ask: 'visit-1' });
+      await closeEscalation(documents, run, escalation);
+      await escalateToPerson(documents, run, escalation, 'person');
+      const [plain] = JSON.parse((await documents.latestBody('PROJ-1', 'question_parts')) ?? '[]');
+      expect(plain.parts).not.toHaveProperty('ask');
+    } finally {
+      await db.close();
+    }
+  });
+
   it('does not put a question again that the person answered before, and returns the stored answer', async () => {
     const db = await repositoryDatabase();
     try {

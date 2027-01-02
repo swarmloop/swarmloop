@@ -8,7 +8,9 @@ import type { ARTIFACTS } from '../contract/artifacts';
 import type { StarterExchange } from '../shared/starters/starter-exchange';
 import type { ApprovedLook } from '../shared/screens/approved-looks';
 import type { CheckedPages } from '../shared/screens/page-write';
+import type { DrawingRecord } from './drawings/approved-drawings';
 import type { DrawnPicture } from './drawings/draw';
+import type { PlanChatLog } from '../../contract/backlog/plan-chat';
 import type { splitLimits } from './tasks';
 
 type Value<A> = A extends Artifact<infer T> ? T : never;
@@ -19,6 +21,8 @@ export interface PlanReads {
   answers: string;
   researched: Value<typeof ARTIFACTS.researchResult> | null;
   planned: Value<typeof ARTIFACTS.planResult> | null;
+  /** The run's plan chat, read once for the visit; an empty log without a plan chat. */
+  chat: () => Promise<PlanChatLog>;
 }
 
 /** What one plan visit is built from: the repos, the prompt sections, the chat it resumes and the split limits. */
@@ -51,6 +55,8 @@ export interface PlanVisit {
   looks: ApprovedLook[];
   /** The pages the plan draws, and the page as it is now that each drawing starts from. */
   drawing: { pages: string[]; baseline: { paths: string[]; failure: string | null } };
+  /** The drawings of the stored plan results and the pages an epic holds a look of, read on first use and kept for the visit. */
+  drawingRecord: () => Promise<DrawingRecord>;
   /** The plan role's instructions, the same for every launch in the plan chat. */
   instructionsFor: (runtime: RuntimeName) => string;
   /** The number of this plan visit as text, the round of its images. */

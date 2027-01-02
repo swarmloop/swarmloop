@@ -110,6 +110,7 @@ export async function askPlanner(
   deps: QuestionDeps,
   run: RunEntity,
   question: PlanChatEntry,
+  ask?: string,
 ): Promise<QuestionOutcome> {
   const pages = await deps.conversation.checkedPages(run);
   const shape = answerOnly(question, pages.offered);
@@ -118,7 +119,8 @@ export async function askPlanner(
     (received) => planAnswersStep(question.from ?? 'a step', question.text, resultPromptFor(shape, received)),
     shape,
     (value) => answerChecks(value, pages),
-    [question.text],
+    // An ask that names its event is another input than the same words asked for another event.
+    [question.text, ...(ask ? [ask] : [])],
     undefined,
     false,
     'answer-reviewer',

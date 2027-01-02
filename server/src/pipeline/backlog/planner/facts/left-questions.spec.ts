@@ -15,8 +15,15 @@ type Harness = Parameters<Parameters<typeof withPlanner>[0]>[0];
 
 const QUESTION = 'Which store?';
 
-const SHOWN = { id: 'going-1-plan-1-m.png', name: 'going-1-plan-1-m.png', size: 4 };
-const IMAGE = { id: 'drawing-home.png', name: 'drawing-home.png', size: 4, path: '/files/going-1/images/plan/1/m.png' };
+const WORDS = { label: 'New look: home, computer, light', pair: 'home-1440x900-light' };
+const SHOWN = { id: 'going-1-plan-1-m.png', name: 'going-1-plan-1-m.png', size: 4, ...WORDS };
+const IMAGE = {
+  id: 'drawing-home.png',
+  name: 'drawing-home.png',
+  size: 4,
+  path: '/files/going-1/images/plan/1/m.png',
+  ...WORDS,
+};
 
 /** A task whose run waits at research on a question the planner holds, and the turn that took that question's event. */
 async function asking(h: Harness, approval?: 'person' | 'planner') {

@@ -27,6 +27,12 @@ describe('QuestionCard', () => {
     expect(screen.getByText('Or postgres.')).toBeInTheDocument();
   });
 
+  it('keeps the line breaks of the question and its explanation', () => {
+    render(<QuestionCard item={{ label: 'Q', parts: { ...parts, decide: 'Approve?\n\nWhat to change.' } }} />);
+
+    expect(screen.getByText(/Approve\?/)).toHaveStyle({ whiteSpace: 'pre-line' });
+  });
+
   it('says who asks', () => {
     render(<QuestionCard item={{ label: 'Which database?', parts }} />);
 
@@ -51,6 +57,21 @@ describe('QuestionCard', () => {
       'src',
       '/swarmloop-api/files/run-1/images/plan/run-390x844.png',
     );
+  });
+
+  it("names a picture by its words and pages through the question's series", async () => {
+    const words = [
+      { ...attachments[0], label: 'New look: Home, computer, light', pair: 'home' },
+      { ...attachments[1], label: 'Now: Home, computer, light', pair: 'home' },
+    ];
+    render(<QuestionCard item={{ label: 'Which database?', parts: { ...parts, attachments: words } }} />);
+
+    expect(screen.queryByRole('button', { name: 'run-1440x900.png' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Now: Home, computer, light' }));
+    const dialog = screen.getByRole('dialog', { name: 'Now: Home, computer, light' });
+    expect(within(dialog).getByText('2 of 2')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Previous picture' }));
+    expect(screen.getByRole('dialog', { name: 'New look: Home, computer, light' })).toBeInTheDocument();
   });
 
   it('shows no pictures for a question without any', () => {

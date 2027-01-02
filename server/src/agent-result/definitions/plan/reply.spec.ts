@@ -176,6 +176,17 @@ describe('plan reply result', () => {
       for (const shape of held) expect(fields({ ...shape, pageChanges: true })).not.toContain('pageChanges');
     });
 
+    it('offers no askPictures in any shape', () => {
+      const shapes: Parameters<typeof planReplyFor>[0][] = [
+        { split: true, subtask: false },
+        { split: false, subtask: true },
+        { split: true, subtask: false, partActions: true },
+        { split: false, subtask: false, answerOnly: true, finding: true },
+        { split: false, subtask: false, held: { part: false } },
+      ];
+      for (const shape of shapes) expect(fields(shape)).not.toContain('askPictures');
+    });
+
     it('reads a page change of a plain answer with the flag', () => {
       const PAGE = { page: 'backlogs', action: 'remove', reason: 'the brief drops it' };
       const answer = planReplyFor({ split: false, subtask: false, answerOnly: true, pageChanges: true });

@@ -1,7 +1,7 @@
 import { completePlan } from '../../../../agent-result/definitions/plan/plan';
 import type { TaskLimits } from '../../../plan/tasks';
 import { mechanismErrors, type MechanismName } from './mechanism-errors';
-import { planErrors } from './plan-errors';
+import { askPicturesErrors, planErrors } from './plan-errors';
 
 const LISTED: MechanismName[] = [{ name: 'backlog' }, { name: 'cache', new: true }];
 const LIMITS: TaskLimits = { maySplit: true, maxTasks: 10 };
@@ -74,5 +74,15 @@ describe('planErrors with the read-only repositories', () => {
   it('passes a folder that shares its name with the read-only repository but is not one of its paths', () => {
     const value = completePlan({ summary: ['why'], plan: ['change it - files: src/demo/a.ts - proof: a.spec.ts'] });
     expect(planErrors(value, LIMITS, false, [], ['demo', 'web'], ['demo'])).toEqual([]);
+  });
+});
+
+describe('askPicturesErrors', () => {
+  it('refuses a filled askPictures when there is nothing to ask, and accepts it otherwise', () => {
+    const asks = { askPictures: 'Here they are again.' };
+    expect(askPicturesErrors(asks, true)).toEqual([expect.stringContaining('no picture to ask about')]);
+    expect(askPicturesErrors(asks, false)).toEqual([]);
+    expect(askPicturesErrors({ askPictures: '  ' }, true)).toEqual([]);
+    expect(askPicturesErrors({}, true)).toEqual([]);
   });
 });

@@ -37,4 +37,12 @@ describe('ImageThumbs', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it('opens the picture that was clicked within its series', async () => {
+    render(<ImageThumbs images={images} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Home, 390 by 844' }));
+
+    expect(within(screen.getByRole('dialog')).getByText('2 of 2')).toBeInTheDocument();
+  });
 });

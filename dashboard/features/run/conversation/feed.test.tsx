@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { FlowView } from '@contract/api';
 import type { ConversationView, PlanChatEntry } from '@contract/backlog/plan-chat';
+import type { AttachmentRef } from '@contract/documents/attachments';
 import { getStepEvents } from '../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider } from '../../shell';
 import { expectNoRawJson } from '../../../test/render/raw-json';
@@ -44,6 +45,60 @@ const conversation = (overrides: Partial<ConversationView> = {}): ConversationVi
 });
 
 describe('ConversationFeed', () => {
+  describe('the pictures of an ask', () => {
+    const picture = { id: 'p1', name: 'home.png', size: 1, path: '/files/run-1/images/plan/1/home.png' };
+    const asked: PlanChatEntry[] = [
+      { ...entry('ask-1', 'planner', 'Is this right?'), kind: 'question', from: 'plan', attachments: [picture] },
+      { ...entry('escalate-ask-1', 'planner', 'Is this right?'), kind: 'escalation', from: 'plan' },
+    ];
+    const card = (answer: string, attachments: AttachmentRef[]) => ({
+      kind: 'question' as const,
+      id: 'q1',
+      label: 'q1',
+      answer,
+      parts: {
+        decide: 'Is this right?',
+        sides: [],
+        full: '',
+        askedAt: '2026-11-15T07:11:43.444Z',
+        entry: 'escalate-ask-1',
+        attachments,
+      },
+    });
+    const pictures = () => screen.queryAllByRole('button', { name: 'home.png' });
+
+    it('shows them once on an open card, once on an answered card and once on the line of a closed ask', () => {
+      const open = feed(flowView({ status: 'waiting', items: [card('', [picture])] }), feedEntries(asked));
+      expect(pictures()).toHaveLength(1);
+      open.unmount();
+
+      const answered = feed(flowView({ items: [card('Yes', [picture])] }), feedEntries(asked));
+      expect(pictures()).toHaveLength(1);
+      answered.unmount();
+
+      feed(flowView(), feedEntries(asked));
+      expect(pictures()).toHaveLength(1);
+    });
+
+    it('shows none on a question that is not about pictures, beside an ask that is', () => {
+      const plain: PlanChatEntry[] = [
+        { ...entry('ask-2', 'planner', 'Which name?'), kind: 'question', from: 'implement' },
+        { ...entry('escalate-ask-2', 'planner', 'Which name?'), kind: 'escalation', from: 'implement' },
+      ];
+      const plainCard = {
+        ...card('', []),
+        id: 'q2',
+        parts: { ...card('', []).parts, decide: 'Which name?', entry: 'escalate-ask-2' },
+      };
+      feed(flowView({ status: 'waiting', items: [plainCard] }), feedEntries([...asked, ...plain]));
+
+      expect(pictures()).toHaveLength(1);
+      expect(
+        within(screen.getByText('Which name?').closest('article')!).queryAllByRole('button', { name: 'home.png' }),
+      ).toHaveLength(0);
+    });
+  });
+
   it("opens a plan chat message's image full size", async () => {
     const entries: PlanChatEntry[] = [
       {

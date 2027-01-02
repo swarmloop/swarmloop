@@ -1,3 +1,4 @@
+import type { AttachmentRef } from '../../contract/documents/attachments';
 import type { AnswerSource, QuestionParts } from '../../contract/api';
 import { createHash } from 'node:crypto';
 import type { Clock } from '../../core/clock';
@@ -126,7 +127,7 @@ export class SubtaskPlannerAnswer {
     taskId: string,
     text: string,
     lines: PlannerLine[],
-    shown: Pick<QuestionParts, 'attachments' | 'approval'> = {},
+    shown: Pick<QuestionParts, 'attachments' | 'approval' | 'ask'> = {},
   ): Promise<string | null> {
     const open = openQuestions(
       (await this.documents.latestBody(parent.key, ARTIFACTS.subtaskQuestions.kind)) ?? '',
@@ -325,6 +326,8 @@ export class SubtaskPlannerAnswer {
     contract: string,
     plan?: StarterPlan,
     start?: LookStart,
+    attachments?: AttachmentRef[],
+    ask?: string,
   ): Promise<StarterAnswerResult | Escalated | null> {
     const turn = { id: `subtask-${task.id}`, at: opened.startedAt, text: questions };
     const state: StarterState | null = plan
@@ -347,7 +350,8 @@ export class SubtaskPlannerAnswer {
               ]
             : decisionErrors(given, false);
         },
-        [questions],
+        // An ask that names its event is another input than the same words asked for another event.
+        [questions, ...(ask ? [ask] : [])],
         start,
         false,
         'answer-part',
@@ -362,19 +366,20 @@ export class SubtaskPlannerAnswer {
         ARTIFACTS.starterAnswerResult.format(given),
       );
     }
-    await this.record(opened, task, questions, given);
+    await this.record(opened, task, questions, given, attachments);
     return isEscalated(given) ? { escalate: given.escalate } : given;
   }
 
   /**
    * The question and its decision, or its escalation, as entries of the parent's plan chat, so its plan window shows
-   * them. The escalation's key names the ask, so a replay hands it up once.
+   * them, with the pictures of the question. The escalation's key names the ask, so a replay hands it up once.
    */
   private async record(
     opened: OpenedStep,
     task: Subtask,
     questions: string,
     given: StarterAnswerResult | Escalated,
+    attachments?: AttachmentRef[],
   ): Promise<void> {
     const key = opened.run.key;
     const at = this.clock.iso();
@@ -385,6 +390,7 @@ export class SubtaskPlannerAnswer {
       key: ask,
       kind: 'question',
       text: `Subtask ${task.id} asks: ${questions.trim()}`,
+      ...(attachments?.length ? { attachments } : {}),
     });
     const answer = isEscalated(given)
       ? { key: `escalate-${ask}`, kind: 'escalation' as const, text: given.escalate.trim() }

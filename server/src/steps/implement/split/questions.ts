@@ -38,7 +38,7 @@ export function askedQuestion(
   question: string,
   askedAt: string,
   lines: PlannerLine[] = [],
-  shown: Pick<QuestionParts, 'attachments' | 'approval'> = {},
+  shown: Pick<QuestionParts, 'attachments' | 'approval' | 'ask'> = {},
 ): StoredQuestion {
   const words = lines.find((line) => line.who === 'epic planner' && line.text !== NO_PLANNER_WORDS)?.text;
   return {
