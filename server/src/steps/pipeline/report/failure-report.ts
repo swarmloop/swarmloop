@@ -13,6 +13,12 @@ export function failureIssues(failures: Failure[], log: string): Issue[] {
   );
 }
 
+/** The count and every name of the failed jobs in words, or an empty string when none failed. */
+export function failedJobsWords(names: string[]): string {
+  if (names.length === 0) return '';
+  return `${names.length} ${names.length === 1 ? 'job' : 'jobs'} failed: ${names.join(', ')}`;
+}
+
 export function renderFail(failures: Failure[], seen: Seen[], intro = ''): string {
   const head = intro.trim() ? `${intro.trim()}\n` : '';
   if (failures.length === 0) {

@@ -7,14 +7,15 @@ import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../../../contract/reasons/error
 import { isRendererWait } from '../../../contract/reasons/renderer-words';
 import { REASON } from '../../../contract/states/run-state';
 import { actionsFor } from '../../../contract/commands/run-actions';
-import { blockedOnPerson, heldByPlanner, waitsOnMerge } from '../../../contract/states/waits';
+import { awaitedTasks, blockedOnPerson, heldByPlanner, waitsOnMerge } from '../../../contract/states/waits';
 import { isSubtask, parseSubtasks, statusLine, SUBTASKS_KIND } from '../../../contract/steps/subtask';
 import type { RunAction, RunOutcome, RunState, StateReason } from '../../../contract/states/run-state';
 import type { FlowItem, FlowView } from '../../../contract/api';
+import type { RunDependencyChip } from '../../../contract/views/run-brief';
 import { parkedConflictIn } from '../../../pipeline/commands/parked-conflict';
-import { CHECK_BLOCK_SENTENCE } from '../../../steps/shared/visits/check-block-resume';
 import { latest } from '../status';
-import { waitSentence } from './wait-sentences';
+import { resultLine } from '../../../contract/reasons/event-text';
+import { failedSentence, waitSentence } from './wait-sentences';
 
 /** The honest state of the run and what the server allows in it. */
 export function stateView(
@@ -109,9 +110,6 @@ function blockedSentence(run: RunRow, parkedConflict: boolean): string {
   if (code === ERROR_CODES.REBASE_CONFLICT && parkedConflict) {
     return 'The rebase stopped at a conflict with the base branch. Resume has the implement agent resolve it; checks and code review judge the resolution, then the open tasks move onto the resolved branch.';
   }
-  if (code === REASON.checkFailed) {
-    return CHECK_BLOCK_SENTENCE;
-  }
   const next = nextWords(stateView(run, {}, { parkedConflict }).actions);
   if (code === REASON.passedOn) {
     return `The planner passed this run on to you. Its reason is below; once the cause is fixed, ${next}.`;
@@ -122,10 +120,10 @@ function blockedSentence(run: RunRow, parkedConflict: boolean): string {
   return `${next}; the reason below says what stopped it.`;
 }
 
-/** A run that cannot go on by itself: a wait on its planner or a person, or the failed check. */
+/** A run that cannot go on by itself: a wait on its planner or a person. */
 function endsBlocked(run: RunRow): boolean {
   const { state, reason: ended } = storedState(run);
-  return blockedOnPerson(state, ended) || ended?.code === REASON.checkFailed;
+  return blockedOnPerson(state, ended);
 }
 
 /**
@@ -142,12 +140,21 @@ function stopSentence(run: RunRow, maxReturns: number, documents: DocumentEntity
   return state === 'waiting' && heldByPlanner(state, reason) ? `${waitSentence(reason)} ${text}` : text;
 }
 
+/** What a run says by its status alone: the end of a failed run, a done run, a running step. Null for any other status. */
+function statusSentence(run: RunRow): string | null {
+  if (run.status === 'failed') return failedSentence(storedState(run).reason);
+  if (run.status === 'done') return doneSentence(run);
+  if (run.status === 'running') return 'This step is running. The output is below.';
+  return null;
+}
+
 export function sentence(
   run: RunRow,
   open: FlowItem[],
   documents: DocumentEntity[],
   stats: StepStatEntity[],
   maxReturns: number,
+  dependsOn: readonly RunDependencyChip[] = [],
 ): string {
   const stop = stopSentence(run, maxReturns, documents);
   if (stop) {
@@ -159,14 +166,9 @@ export function sentence(
       return `Automatic retries stopped after ${maxReturns} attempts. Resume starts another.`;
     }
   }
-  if (run.status === 'failed') {
-    return 'This step failed. Resume retries it.';
-  }
-  if (run.status === 'done') {
-    return doneSentence(run);
-  }
-  if (run.status === 'running') {
-    return 'This step is running. The output is below.';
+  const byStatus = statusSentence(run);
+  if (byStatus) {
+    return byStatus;
   }
   const held = spendHold(run, documents, stats);
   if (held) {
@@ -182,7 +184,7 @@ export function sentence(
     }
     return 'Answer the open questions before the run continues.';
   }
-  const waits = waitingSentence(run, documents);
+  const waits = waitingSentence(run, documents, dependsOn);
   if (waits) {
     return waits;
   }
@@ -211,14 +213,19 @@ function ownWait(run: RunRow, reason: StateReason): StateReason {
 }
 
 /** What a waiting run says: the sentence of its wait, and for a split run that waits for its subtasks their counts after it. Null for a run with no wait. */
-function waitingSentence(run: RunRow, documents: DocumentEntity[]): string | null {
+function waitingSentence(
+  run: RunRow,
+  documents: DocumentEntity[],
+  dependsOn: readonly RunDependencyChip[],
+): string | null {
   if (run.status !== 'waiting') return null;
   const { reason } = storedState(run);
-  const said = waitSentence(reason && ownWait(run, reason));
+  const tasks = awaitedTasks(reason?.code, dependsOn).map((task) => task.slug || task.key);
+  const said = waitSentence(reason && ownWait(run, reason), tasks);
   if (!said || !reason) return null;
   if (!SUBTASK_WAIT_CODES.some((code) => code === reason.code)) return said;
-  const tasks = parseSubtasks(latest(documents, SUBTASKS_KIND));
-  return tasks.length > 0 ? `${said} Waiting for subtasks: ${statusLine(tasks)}` : said;
+  const subtasks = parseSubtasks(latest(documents, SUBTASKS_KIND));
+  return subtasks.length > 0 ? `${said} Waiting for subtasks: ${statusLine(subtasks)}` : said;
 }
 
 /** The spend note holds a waiting run only while its step has not waited, failed or run since: that visit was a later resume. */
@@ -231,12 +238,18 @@ function spendHold(run: RunRow, documents: DocumentEntity[], stats: StepStatEnti
   return isWaiting(last) || last === 'failed' || last === 'running' ? null : note;
 }
 
+/** The documents of the step the run is on: those of its latest visit, or all of them when it has none. */
+function stepDocuments(run: RunRow, documents: DocumentEntity[], stats: StepStatEntity[]): DocumentEntity[] {
+  const stat = [...stats].reverse().find((item) => item.step === run.currentStep);
+  return stat ? documents.filter((document) => document.stepStatId === stat.id) : documents;
+}
+
 /** The log of the step the run is on: its residual or error, with the kill reason of the step in front. */
 function stepLog(run: RunRow, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
   const stat = [...stats].reverse().find((item) => item.step === run.currentStep);
   const kind =
     run.currentStep === 'code-review' ? 'review_residual' : run.currentStep === 'pipeline' ? 'pipeline_log' : null;
-  const current = stat ? documents.filter((document) => document.stepStatId === stat.id) : documents;
+  const current = stepDocuments(run, documents, stats);
   const residual = (kind ? latest(current, kind) : null) ?? latest(current, 'error');
   const text = residual?.trim() || null;
   const head = stat?.killReason ?? null;
@@ -246,10 +259,13 @@ function stepLog(run: RunRow, documents: DocumentEntity[], stats: StepStatEntity
   return text ?? head;
 }
 
-/** The reason a failed or stopped run shows, or a waiting run its planner passed on: the planner's message, then the step's log. */
+/**
+ * The reason a stopped run shows, or a waiting run its planner passed on: the planner's message, then the step's log.
+ * A failed run shows its `failure` line instead, so its whole text is never the reason.
+ */
 export function reason(run: RunRow, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
   const { state, reason: held, outcome } = storedState(run);
-  if (run.status !== 'failed' && run.status !== 'stopped' && !blockedOnPerson(state, held)) {
+  if (run.status === 'failed' || (run.status !== 'stopped' && !blockedOnPerson(state, held))) {
     return null;
   }
   if (outcome === 'skipped') return null;
@@ -258,4 +274,23 @@ export function reason(run: RunRow, documents: DocumentEntity[], stats: StepStat
     return log;
   }
   return log ? `${held.message}\n${log}` : held.message;
+}
+
+/** The lines of a text. */
+const linesOf = (text: string | null | undefined): number => (text?.trim() ? text.trim().split('\n').length : 0);
+
+/**
+ * What a failed run shows of its end: the first line of its stored reason, or of the step's log when none is stored, and
+ * how many lines the whole leaves out. The whole stays in the step's documents. Undefined for a run that did not fail or says nothing.
+ */
+export function failure(run: RunRow, documents: DocumentEntity[], stats: StepStatEntity[]): FlowView['failure'] {
+  const { state, reason: stored } = storedState(run);
+  if (state !== 'failed') return undefined;
+  const log = stepLog(run, documents, stats);
+  const current = stepDocuments(run, documents, stats);
+  const written = latest(current, 'error');
+  const line = resultLine(stored?.message || log || '');
+  if (!line) return undefined;
+  const whole = Math.max(linesOf(stored?.message), linesOf(written), linesOf(log));
+  return { line, leftOut: Math.max(0, whole - 1) };
 }

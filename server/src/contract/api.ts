@@ -204,6 +204,8 @@ export interface FlowView {
   items: FlowItem[];
   paths: { repo: string; path: string }[];
   reason: string | null;
+  /** A failed run's end in one line, and how many lines of the whole that line leaves out; the whole is in the step's documents. Absent when the run did not fail. */
+  failure?: { line: string; leftOut: number };
   launches: LaunchView[];
   projects: string[];
   /** `removed` after retention took the worktrees of a done run; the next action recreates them. */

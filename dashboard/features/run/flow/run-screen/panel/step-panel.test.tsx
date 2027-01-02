@@ -338,6 +338,24 @@ describe('StepPanel', () => {
       expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
     });
 
+    it('keeps Resume only in the step menu for a failed run, and main for a run its planner passed on', async () => {
+      const user = userEvent.setup({ delay: null });
+      const failed = detail({
+        onResume: vi.fn(),
+        flow: { state: 'failed', stateReason: { code: 'STEP_FAILED', message: 'The step failed' } },
+      });
+      await user.click(await screen.findByRole('button', { name: 'Step menu' }));
+      expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+      expect(await screen.findByRole('menuitem', { name: /Resume/ })).toBeInTheDocument();
+      failed.unmount();
+
+      detail({
+        onResume: vi.fn(),
+        flow: { state: 'waiting', stateReason: { code: REASON.passedOn, message: 'Passed on', on: 'person' } },
+      });
+      expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    });
+
     it('reads a failed first-round code review as failed, though its chip is idle', async () => {
       vi.mocked(getStep).mockResolvedValue(
         stepView({

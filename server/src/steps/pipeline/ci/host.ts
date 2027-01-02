@@ -1,4 +1,4 @@
-import type { CodeHost } from '../../../integrations/code-host/code-host';
+import type { CodeHost, PipelineCheck, PipelineJob } from '../../../integrations/code-host/code-host';
 import { isHostOutage } from '../../../core/errors/swarmloop-error';
 import { checkTrace, appChecks, runRows, type Failure, type RunRow, type Seen } from '../report/report';
 import { haltSignal } from '../../../core/runtime/halt-scope';
@@ -23,13 +23,40 @@ export async function readNotes(host: CodeHost, runs: RunRow[]): Promise<string>
   return notes.filter(Boolean).join(' ');
 }
 
-/** The jobs whose status is in `counted`, with their logs, or why a log could not be read. */
-export async function readFailures(seen: Seen[], host: CodeHost, counted: string[]): Promise<Failure[]> {
-  const wanted = finishedRuns(seen).flatMap((item) =>
+/** The jobs of the finished runs whose status is in `counted` and that may fail the pipeline, each with its run. */
+function failedJobs(
+  seen: Seen[],
+  counted: string[],
+): { project: string; pipelineId: number; url: string; job: PipelineJob }[] {
+  return finishedRuns(seen).flatMap((item) =>
     item.jobs
       .filter((job) => counted.includes(job.status) && !job.allowFailure)
       .map((job) => ({ project: item.project, pipelineId: item.id, url: item.url, job })),
   );
+}
+
+/** The app checks whose status is in `counted`, each with the name a failure shows. */
+function failedChecks(seen: Seen[], counted: string[]): { project: string; check: PipelineCheck; name: string }[] {
+  return seen.flatMap((item) =>
+    appChecks(item, counted).map((check) => ({
+      project: item.project,
+      check,
+      name: [check.app, check.name].filter(Boolean).join(' / '),
+    })),
+  );
+}
+
+/** The names of every failed job and app check, with no log read. */
+export function failedNames(seen: Seen[], counted: string[]): string[] {
+  return [
+    ...failedJobs(seen, counted).map((item) => item.job.name),
+    ...failedChecks(seen, counted).map((item) => item.name),
+  ];
+}
+
+/** The jobs whose status is in `counted`, with their logs, or why a log could not be read. */
+export async function readFailures(seen: Seen[], host: CodeHost, counted: string[]): Promise<Failure[]> {
+  const wanted = failedJobs(seen, counted);
   const loaded = await Promise.all(
     wanted.map(async (item) => {
       try {
@@ -57,16 +84,14 @@ export async function readFailures(seen: Seen[], host: CodeHost, counted: string
       ...(row.unavailable === undefined ? {} : { unavailable: row.unavailable }),
     });
   }
-  const checks = seen.flatMap((item) =>
-    appChecks(item, counted).map((check): Failure => ({
-      project: item.project,
-      pipelineId: check.id,
-      name: [check.app, check.name].filter(Boolean).join(' / '),
-      stage: '',
-      url: check.url,
-      trace: checkTrace(check),
-      check: true,
-    })),
-  );
+  const checks = failedChecks(seen, counted).map(({ project, check, name }): Failure => ({
+    project,
+    pipelineId: check.id,
+    name,
+    stage: '',
+    url: check.url,
+    trace: checkTrace(check),
+    check: true,
+  }));
   return [...failures, ...checks];
 }

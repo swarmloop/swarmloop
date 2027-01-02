@@ -3,6 +3,7 @@ import { join } from 'path';
 import { waitsOnMerge } from '../../contract/states/waits';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
+import { RunQueriesService } from '../../api/run-queries/run-queries.service';
 import { storedState } from '../../history/run-state';
 import { job, shot, workflowCheck } from '../../steps/pipeline/pipeline.step.spec-helpers';
 import type { PipelineJob, PipelineSnapshot } from '../../integrations/code-host/code-host';
@@ -17,6 +18,8 @@ const MATRIX_FAILED = [job(5, 'unit (1)', false), job(6, 'unit (2)', false, 'suc
 const MATRIX_PASSED = [job(5, 'unit (1)', false, 'success'), job(6, 'unit (2)', false, 'success')];
 const UNIT_FAILED = [job(7, 'unit', false)];
 const UNIT_PASSED = [job(7, 'unit', false, 'success')];
+const BOTH_FAILED = [job(5, 'unit (1)', false), job(6, 'unit (2)', false)];
+const TESTS_LOG = 'FAIL tests/first.spec.ts\nFAIL tests/second.spec.ts\nat Object.<anonymous> (stack line)\n';
 
 type Flow = Awaited<ReturnType<typeof createFlowHarness>>;
 
@@ -118,6 +121,28 @@ describe('a failed CI job runs once more on the same commit', () => {
     expect(second.message).toContain('pipeline already failed for this commit');
     expect(flow.host.reruns).toEqual([{ project: 'group/demo', id: 9 }]);
     expect(await flow.app.app.get(DocumentRepository).latestBody(KEY, 'flaky')).toBeNull();
+  });
+
+  it('a failed CI end stores one line naming its jobs, shows it with no log line, and keeps the whole in the step', async () => {
+    const flow = await createFlowHarness(KEY, { realHost: true });
+    await flow.begin('pipeline');
+    flow.host.ci.fail(head(flow), TESTS_LOG);
+    scriptPipeline(flow, BOTH_FAILED, null);
+    await flow.app.pipeline.step('pipeline', KEY, { auto: true, startBy: 'machine' });
+
+    await flow.app.pipeline.step('pipeline', KEY, { auto: true, startBy: 'machine' });
+
+    const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
+    expect(storedState(run).reason?.message).toBe(
+      'pipeline step failed: pipeline already failed for this commit: 2 jobs failed: unit (1), unit (2)',
+    );
+    const view = await flow.app.app.get(RunQueriesService).flow(KEY);
+    expect(view.failure?.line).toBe(storedState(run).reason?.message);
+    expect(view.failure?.line).not.toContain('FAIL');
+    expect(view.reason).toBeNull();
+    expect(view.sentence).toContain('The step failed.');
+    const log = await flow.app.app.get(DocumentRepository).latestBody(KEY, 'pipeline_log');
+    expect(log).toContain('tests/second.spec.ts');
   });
 
   it('a machine wake of a failed CI step after the re-run failed again asks the host no more', async () => {

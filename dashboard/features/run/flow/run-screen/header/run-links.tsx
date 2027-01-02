@@ -73,6 +73,30 @@ export function AfterLinks({ waitsFor }: { waitsFor: RunDependencyChip[] }): Rea
   );
 }
 
+/** A label with the chips of the runs it names, each linked to its run; a merged run is muted. */
+export function DependencyGroup({ label, runs }: { label: string; runs: RunDependencyChip[] }): ReactElement {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+      <Typography variant="caption" color="text.secondary">
+        {label}
+      </Typography>
+      {runs.map((run) => (
+        <Chip
+          key={run.key}
+          component={Link}
+          href={`/runs/${run.key}` as Route}
+          clickable
+          size="small"
+          label={run.slug}
+          variant={run.merged ? 'outlined' : 'filled'}
+          color={run.merged ? 'default' : 'warning'}
+          sx={run.merged ? { opacity: 0.6 } : undefined}
+        />
+      ))}
+    </Box>
+  );
+}
+
 /** The `Depends on` and `Needed by` groups of chips; a merged run is muted. Each group is left out when empty. */
 export function DependencyChips({ flow }: { flow: FlowView }): ReactElement | null {
   const groups = [
@@ -85,24 +109,7 @@ export function DependencyChips({ flow }: { flow: FlowView }): ReactElement | nu
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 1, mt: 2 }}>
       {groups.map((group) => (
-        <Box key={group.label} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-          <Typography variant="caption" color="text.secondary">
-            {group.label}
-          </Typography>
-          {group.runs.map((run) => (
-            <Chip
-              key={run.key}
-              component={Link}
-              href={`/runs/${run.key}` as Route}
-              clickable
-              size="small"
-              label={run.slug}
-              variant={run.merged ? 'outlined' : 'filled'}
-              color={run.merged ? 'default' : 'warning'}
-              sx={run.merged ? { opacity: 0.6 } : undefined}
-            />
-          ))}
-        </Box>
+        <DependencyGroup key={group.label} label={group.label} runs={group.runs} />
       ))}
     </Box>
   );

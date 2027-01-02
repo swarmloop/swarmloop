@@ -187,7 +187,7 @@ describe('PlannerTab', () => {
     expect(await screen.findByRole('textbox', { name: 'Message to the planner' })).toBeInTheDocument();
     expect(screen.getByText("goes to this task's planner")).toBeInTheDocument();
     expect(screen.queryByText(/is where the planner of this subtask is asked/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
     expect(screen.getByText('Use cursors')).toBeInTheDocument();
   });
 

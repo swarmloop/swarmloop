@@ -9,7 +9,7 @@ import type { CodeHost } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { readFailures } from '../ci/host';
+import { failedNames, readFailures } from '../ci/host';
 import { pipelineReturn } from '../ci/only';
 import { REASON } from '../../../contract/states/run-state';
 import { ciJobsRun, keepCiJobs } from './ci-jobs';
@@ -17,7 +17,7 @@ import { stopEnd, finish } from './result';
 import { noteSkippedByPaths } from '../ci/skipped';
 import { defaultBranchTests, type DefaultBranchDeps } from './default-branch-tests';
 import { saveFailureTraces } from './job-trace-log';
-import { failureIssues, renderFail, renderUnreadable } from './failure-report';
+import { failedJobsWords, failureIssues, renderFail, renderUnreadable } from './failure-report';
 import type { Failure, Seen } from './report';
 
 export interface RedDeps {
@@ -65,7 +65,9 @@ export async function red(
   const body = traces ? renderFail(failures, seen, note) : `${note.trim()}\n`;
   // A visit that re-ran the failed jobs wrote this log itself, so it is not the same failure as an earlier one.
   if (ctx.options.auto && !rerun && (await sameFailure(ctx, seen))) {
-    return finish('failed', report(opened, 'pipeline already failed for this commit', body), 'failed', body);
+    const jobs = failedJobsWords(failedNames(seen, counted));
+    const head = `pipeline already failed for this commit${jobs ? `: ${jobs}` : ''}`;
+    return finish('failed', report(opened, head, body), 'failed', body);
   }
   if (opened.run.attemptsPipeline >= env.MAX_PIPELINE_RETURNS) {
     const text = report(opened, 'pipeline return limit reached', body);

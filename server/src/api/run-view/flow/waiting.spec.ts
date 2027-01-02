@@ -3,7 +3,7 @@ import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { REASON } from '../../../contract/states/run-state';
 import { stateColumns } from '../../../history/run-state';
 import { HELD_ACTION, reasonText } from '../../../steps/contract/route';
-import { reason, resumeState, sentence } from './waiting';
+import { failure, reason, resumeState, sentence } from './waiting';
 
 const HELD = `m. ${HELD_ACTION}`;
 const HELD_CODES: string[] = [
@@ -77,8 +77,10 @@ describe('a run its planner holds', () => {
     expect(resumeState(run('waiting', 'implement', 'REBASE_CONFLICT'), [], { parkedConflict: false })).toBe('blocked');
   });
 
-  it('keeps the sentence of a failed run', () => {
-    expect(say(run('failed', 'implement', 'GIT_RULES'))).toBe('This step failed. Resume retries it.');
+  it('gives a failed run the sentence of its end, and a failed step to a code that is no end', () => {
+    expect(say(run('failed', 'implement', 'IMAGE_MISSING'))).toContain('The image the step needs is missing');
+    expect(say(run('failed', 'implement', 'GIT_RULES'))).toContain('The step failed.');
+    expect(say(run('failed', 'checks', 'CHECK_FAILED'))).toContain('A required check failed again');
   });
 });
 
@@ -131,5 +133,33 @@ describe('a stored spend note after a returned visit', () => {
     const returned = [{ id: 1, step: 'research', status: 'returned' }] as StepStatEntity[];
     const waited = [{ id: 1, step: 'research', status: 'waiting' }] as StepStatEntity[];
     expect(sentence(run, [], note, returned, 3)).toBe(sentence(run, [], note, waited, 3));
+  });
+});
+
+describe('the line of a failed run', () => {
+  const failed = (message: string): RunEntity => run('failed', 'pipeline', 'STEP_FAILED', { message });
+  const stats = [{ id: 2, step: 'pipeline', killReason: null }] as StepStatEntity[];
+  const log = (lines: number): DocumentEntity[] =>
+    [
+      { stepStatId: 2, kind: 'pipeline_log', body: Array.from({ length: lines }, (_, i) => `line ${i}`).join('\n') },
+    ] as DocumentEntity[];
+
+  it('gives the first line of an old long reason and counts the lines it leaves out', () => {
+    const long = 'pipeline step failed: 2 jobs failed\nresult: fail\njob: unit\nstack';
+    expect(failure(failed(long), [], stats)).toEqual({ line: 'pipeline step failed: 2 jobs failed', leftOut: 3 });
+    expect(reason(failed(long), [], stats)).toBeNull();
+  });
+
+  it('counts the lines of a long step log beside a one-line reason', () => {
+    expect(failure(failed('pipeline step failed: x'), log(50), stats)).toEqual({
+      line: 'pipeline step failed: x',
+      leftOut: 49,
+    });
+  });
+
+  it('is absent for a run that did not fail, and a passed-on run keeps its log', () => {
+    const passed = run('waiting', 'pipeline', 'PASSED_ON', { message: 'Pick the other branch' });
+    expect(failure(passed, log(3), stats)).toBeUndefined();
+    expect(reason(passed, log(3), stats)).toContain('line 2');
   });
 });

@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { NEEDS_ANSWERS, REASON } from '@contract/reasons/reason-words';
@@ -7,6 +8,11 @@ import { useConversation } from '../../conversation/use-conversation';
 import { WaitCard, WaitedCard } from './wait-card';
 
 vi.mock('../../conversation/use-conversation', () => ({ useConversation: vi.fn() }));
+
+const go = vi.fn();
+vi.mock('../../../../lib/view-url', () => ({
+  useViewUrl: () => ({ pathname: '/runs/K', words: new URLSearchParams(), go }),
+}));
 
 const waiting = (code: string, on: 'person' | 'planner' | 'outside', sentence: string) =>
   flowView({ state: 'waiting', stateReason: { code, message: sentence, on }, sentence });
@@ -56,6 +62,61 @@ describe('WaitCard', () => {
 
     expect(screen.getByText('goes on by itself')).toBeInTheDocument();
     expect(screen.getByText(sentence)).toBeInTheDocument();
+  });
+
+  it('shows a failed CI run with its title, sentence, job line, left-out count and a link to CI, and no log line', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(
+      <WaitCard
+        flow={flowView({
+          status: 'failed',
+          state: 'failed',
+          currentStep: 'pipeline',
+          sentence: 'The step failed. Its planner has the run, so you need do nothing.',
+          stateReason: { code: 'STEP_FAILED', message: 'pipeline step failed: 2 jobs failed: unit, lint' },
+          failure: { line: 'pipeline step failed: 2 jobs failed: unit, lint', leftOut: 840 },
+          reason: null,
+        })}
+      />,
+    );
+
+    expect(screen.getByText('The step failed')).toBeInTheDocument();
+    expect(screen.getByText('with its planner')).toBeInTheDocument();
+    expect(screen.getByText(/Its planner has the run/)).toBeInTheDocument();
+    expect(screen.getByText('pipeline step failed: 2 jobs failed: unit, lint')).toBeInTheDocument();
+    expect(screen.getByText(/840 more lines are left out/)).toBeInTheDocument();
+    expect(screen.queryByText(/FAIL |stack/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open CI' }));
+    expect(go).toHaveBeenCalledWith({ path: '/runs/run-1/pipeline', words: { tab: 'output' } });
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+  });
+
+  it('names and links each task a run still waits for, and only those', () => {
+    render(
+      <WaitCard
+        flow={flowView({
+          state: 'waiting',
+          stateReason: { code: REASON.waitsForMain, message: 'm', on: 'run' },
+          sentence: 'It waits for the tasks f1, f2 to merge.',
+          dependsOn: [
+            { key: 'PROJ-1', slug: 'f1', merged: false },
+            { key: 'PROJ-2', slug: 'f2', merged: false },
+            { key: 'PROJ-3', slug: 'f3', merged: true },
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByText('Waits for a task')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'f1' })).toHaveAttribute('href', '/runs/PROJ-1');
+    expect(screen.getByRole('link', { name: 'f2' })).toHaveAttribute('href', '/runs/PROJ-2');
+    expect(screen.queryByRole('link', { name: 'f3' })).toBeNull();
+  });
+
+  it('keeps the title of a wait on main when no task is awaited', () => {
+    render(<WaitCard flow={waiting(REASON.waitsForMain, 'planner', 'It waits for the main run.')} />);
+
+    expect(screen.getByText('Waits for the main run')).toBeInTheDocument();
   });
 
   it('draws nothing for a run that works', () => {

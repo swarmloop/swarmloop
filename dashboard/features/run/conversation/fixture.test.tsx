@@ -123,7 +123,7 @@ describe('a whole conversation', () => {
     expect(screen.getByText('Question for you')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Plan v2' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Problem' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
     const folds = container.querySelectorAll('details');
     expect(folds).toHaveLength(1);
     expect(folds[0].querySelector('summary')?.textContent).toBe('Show the whole review');

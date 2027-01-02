@@ -190,7 +190,8 @@ describe('research answers in result blocks', () => {
 
     const failed = await stateOf(flow, KEY);
     expect(failed.state).toBe('failed');
-    expect(failed.reason).toContain('impact.0.status');
+    expect(failed.failure?.line).toBeTruthy();
+    expect(await flow.app.app.get(DocumentRepository).latestBody(KEY, 'error')).toContain('impact.0.status');
     expect((await find()).currentStep).toBe('research');
 
     await flow.person('resume');

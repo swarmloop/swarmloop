@@ -1,6 +1,6 @@
 import { ERROR_CODES } from '../reasons/error-codes';
 import { NEEDS_ANSWERS, REASON } from '../reasons/reason-words';
-import { waitOf } from './waits';
+import { failedCode, waitOf } from './waits';
 
 const PLANNER = 'Waits for its planner';
 const PERSON = 'Waits for you';
@@ -44,9 +44,24 @@ export const WAIT_TITLES: Readonly<Record<string, string>> = {
   [NEEDS_ANSWERS]: 'Waits for your answer',
   [REASON.passedOn]: 'Passed on to you',
   [ERROR_CODES.SPEND_LIMIT]: PERSON,
+  // The ends that fail a run: the same table, so every code a run can end with has its title.
+  [ERROR_CODES.STEP_FAILED]: 'The step failed',
+  [ERROR_CODES.CHECK_FAILED]: 'A check failed again',
+  [ERROR_CODES.INPUT_MISSING]: 'An input is missing',
+  [ERROR_CODES.IMAGE_MISSING]: 'The image is missing',
+  [ERROR_CODES.WORKSPACE_LOST]: 'The workspace was lost',
 };
 
-/** The title of the card of a wait, or null for a code with no row in `WAITS`. */
-export function waitTitle(code: unknown): string | null {
+/** The title of a run that waits for tasks, whatever its code says. */
+const TASK_WAIT = 'Waits for a task';
+
+/** The title of the card of a wait, or null for a code with no row in `WAITS`. A run that waits for tasks says so. */
+export function waitTitle(code: unknown, awaitsTasks = false): string | null {
+  if (awaitsTasks) return TASK_WAIT;
   return waitOf(code) && typeof code === 'string' ? (WAIT_TITLES[code] ?? null) : null;
+}
+
+/** The title of the card of a failed run, by the code of its end. */
+export function failedTitle(code: unknown): string {
+  return WAIT_TITLES[failedCode(code)];
 }

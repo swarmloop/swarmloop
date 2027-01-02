@@ -4,7 +4,7 @@ import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import type { FlowView, StepView } from '@contract/api';
 import { resumeEffect } from '@contract/states/state-words';
-import { movesOnlyByPerson, waitOf } from '@contract/states/waits';
+import { heldByPlanner, movesOnlyByPerson, waitOf } from '@contract/states/waits';
 import { isReviewStep, pipelineStepOf } from '@contract/steps/steps';
 import { resumeLabel, resumeTip } from '../../../../../lib/ci-infra';
 import { runViewOf, type RunTab } from '../../../../../lib/view-paths';
@@ -59,8 +59,8 @@ function PanelHeader({ flow, scope, chip, onReplay, onResume }: Frame): ReactEle
   }
   const status = scope.run.current ? flow.status : undefined;
   const code = flow.stateReason?.code;
-  // Resume is the main button only when nothing but the person moves the run: a wait on a person, or a stop or failure that has no wait of its own.
-  const resumeMain = waitOf(code) === null || movesOnlyByPerson(code);
+  // Resume is the main button only when no planner holds the run and nothing but the person moves it: a wait on a person, or a stop that has no wait of its own. A held run has Resume in the step menu.
+  const resumeMain = !heldByPlanner(flow.state, flow.stateReason) && (waitOf(code) === null || movesOnlyByPerson(code));
   // A finished visit that waited offers Replay while the run works on; any other visit only when the run is not running.
   const replayable =
     step !== 'code-review' &&
