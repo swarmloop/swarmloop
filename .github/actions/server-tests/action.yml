@@ -1,0 +1,55 @@
+name: Server tests
+description: Installs the server, the PostgreSQL 16 client tools and the jest cache, then runs one part of the server suite. The calling job starts PostgreSQL and sets DATABASE_HOST, DATABASE_PORT, DATABASE_USER and DATABASE_PASSWORD.
+inputs:
+  part:
+    description: The part of the pass to run, out of the parts of the pass.
+    required: true
+  seed:
+    description: The seed of the pass; an empty value runs the pass with no fixed seed.
+    default: ''
+  server:
+    description: The server scope of the change, `related` for only the specs related to the changed files.
+    required: true
+  related:
+    description: The changed files, one for each line, that the related specs are found from.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: server/package-lock.json
+    - run: npm ci
+      shell: bash
+      working-directory: server
+    - uses: actions/cache@v4
+      with:
+        path: server/.jest-cache
+        key: server-jest-${{ github.job }}-${{ inputs.seed }}-part${{ inputs.part }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
+        restore-keys: server-jest-${{ github.job }}-${{ inputs.seed }}-part${{ inputs.part }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
+    # The runner's own Ubuntu release may not carry version 16, so the client comes from the PostgreSQL apt repository.
+    # A source this job does not use may be down and fail `apt-get update`, so only the install of the client must pass.
+    - run: |
+        sudo apt-get update || true
+        sudo apt-get install -y postgresql-common
+        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y || true
+        sudo apt-get install -y postgresql-client-16
+      shell: bash
+    # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
+    - run: |
+        set --
+        if [ "$SERVER" = related ]; then
+          mapfile -t files < <(printf '%s\n' "$RELATED" | sed '/^$/d')
+          set -- --passWithNoTests --findRelatedTests "${files[@]}"
+        fi
+        if [ -n "$SEED" ]; then set -- --seed="$SEED" "$@"; fi
+        npx jest --randomize --maxWorkers=100% --shard="$PART/5" "$@"
+      shell: bash
+      working-directory: server
+      env:
+        SERVER: ${{ inputs.server }}
+        RELATED: ${{ inputs.related }}
+        SEED: ${{ inputs.seed }}
+        PART: ${{ inputs.part }}

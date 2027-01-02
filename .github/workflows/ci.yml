@@ -240,39 +240,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/server-tests
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-      - run: npm ci
-        working-directory: server
-      - uses: actions/cache@v4
-        with:
-          path: server/.jest-cache
-          key: server-jest-${{ github.job }}-part${{ matrix.part }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
-          restore-keys: server-jest-${{ github.job }}-part${{ matrix.part }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
-      # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
-      # The runner's own Ubuntu release may not carry version 16, so the client comes from the PostgreSQL apt repository.
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-16
-      - run: |
-          set --
-          if [ "$SERVER" = related ]; then
-            mapfile -t files < <(printf '%s\n' "$RELATED" | sed '/^$/d')
-            set -- --passWithNoTests --findRelatedTests "${files[@]}"
-          fi
-          npx jest --randomize --maxWorkers=100% --shard=${{ matrix.part }}/3 "$@"
-        working-directory: server
+          part: ${{ matrix.part }}
+          server: ${{ needs.changes.outputs.server }}
+          related: ${{ needs.changes.outputs.related }}
         env:
-          SERVER: ${{ needs.changes.outputs.server }}
-          RELATED: ${{ needs.changes.outputs.related }}
           DATABASE_HOST: localhost
           DATABASE_PORT: '5432'
           DATABASE_USER: postgres
@@ -299,40 +275,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5]
         seed: [1, 20260101, 987654321]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/server-tests
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-      - run: npm ci
-        working-directory: server
-      - uses: actions/cache@v4
-        with:
-          path: server/.jest-cache
-          key: server-jest-${{ github.job }}-${{ matrix.seed }}-part${{ matrix.part }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
-          restore-keys: server-jest-${{ github.job }}-${{ matrix.seed }}-part${{ matrix.part }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
-      # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
-      # The runner's own Ubuntu release may not carry version 16, so the client comes from the PostgreSQL apt repository.
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-16
-      - run: |
-          set --
-          if [ "$SERVER" = related ]; then
-            mapfile -t files < <(printf '%s\n' "$RELATED" | sed '/^$/d')
-            set -- --passWithNoTests --findRelatedTests "${files[@]}"
-          fi
-          npx jest --randomize --maxWorkers=100% --seed=${{ matrix.seed }} --shard=${{ matrix.part }}/3 "$@"
-        working-directory: server
+          part: ${{ matrix.part }}
+          seed: ${{ matrix.seed }}
+          server: ${{ needs.changes.outputs.server }}
+          related: ${{ needs.changes.outputs.related }}
         env:
-          SERVER: ${{ needs.changes.outputs.server }}
-          RELATED: ${{ needs.changes.outputs.related }}
           DATABASE_HOST: localhost
           DATABASE_PORT: '5432'
           DATABASE_USER: postgres

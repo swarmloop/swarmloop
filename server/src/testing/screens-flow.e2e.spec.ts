@@ -60,18 +60,20 @@ describe('a change to a named screen is captured for the implementer and in the 
    * The app is up on a repository with the files; the implement agent writes `changed` into the worktree on every pass. The research
    * agent answers `research` on top of its default: `checkPages` names the pages the brief asks to check, `checkAnswers` the
    * answers it names as right. With `without`, the first implement pass also takes that page out of `screens.pages`, uncommitted.
+   * The code review is the real one only when `realReview` is set; a test that reads no reviewer's prompt scripts it.
    */
   async function boot(
     files: Record<string, string>,
     scripts: ConstructorParameters<typeof BlockAgentRunner>[0] = {},
     research: { checkPages?: string[]; checkAnswers?: CheckAnswer[] } = { checkPages: ['overview'] },
     without?: string,
+    realReview = true,
   ) {
     blocks = new BlockAgentRunner(scripts, { research: { ...DEFAULT_RESEARCH, ...research } });
     flow = await createFlowHarness(KEY, {
       blocks,
       realImplement: 'all',
-      realReview: true,
+      realReview,
       realSteps: ['checks'],
       repoFiles: files,
       sandboxCalls: checkDocker(() => 0).calls,
@@ -228,7 +230,7 @@ describe('a change to a named screen is captured for the implementer and in the 
   });
 
   it('fails the checks with the capture log, which the implementer reads, and passes after the fix', async () => {
-    await boot(manifest(SCREENS));
+    await boot(manifest(SCREENS), {}, undefined, undefined, false);
     // The plan's baseline capture goes through; the first capture of the checks fails, and the fix passes it.
     capture.mockImplementationOnce((input) => fake.capturePages(input));
     capture.mockResolvedValueOnce({ ok: false, images: [], log: 'font "Plex Sans" did not load' });
@@ -242,7 +244,7 @@ describe('a change to a named screen is captured for the implementer and in the 
   });
 
   it('leaves the run waiting with its next try when the renderer cannot be reached', async () => {
-    await boot(manifest(SCREENS));
+    await boot(manifest(SCREENS), {}, undefined, undefined, false);
     // The plan's baseline capture goes through; the checks' capture finds the renderer down.
     capture.mockImplementationOnce((input) => fake.capturePages(input));
     capture.mockRejectedValue(new SwarmloopError('the renderer is down', { code: ERROR_CODES.DOCKER_UNAVAILABLE }));
@@ -281,6 +283,7 @@ describe('a change to a named screen is captured for the implementer and in the 
       },
       { checkPages: ['overview', 'run'] },
       'run',
+      false,
     );
     await start();
 
