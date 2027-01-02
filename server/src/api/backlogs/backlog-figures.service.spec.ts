@@ -50,13 +50,13 @@ async function withApp(body: (app: App) => Promise<void>): Promise<void> {
 }
 
 /**
- * `shop`: M1 active with a merged, a running, a blocked and a planned task, M2 proposed with a planned task. `idle`: M1
+ * `shop`: M1 active with a merged, a running, a blocked and a planned task, M2 queued with a planned task. `idle`: M1
  * active with no task. `blog`: M1 accepted.
  */
 async function seedBacklogs(app: App): Promise<void> {
   const data = app.get(DataSource);
   const shop = await seedMilestone(app, { name: 'shop' });
-  const proposed = await seedMilestoneOf(app, shop.backlogId, 2, 'proposed');
+  const queued = await seedMilestoneOf(app, shop.backlogId, 2, 'queued');
   const task = (milestoneId: number, slug: string, position: number) => ({
     backlogId: shop.backlogId,
     milestoneId,
@@ -78,7 +78,7 @@ async function seedBacklogs(app: App): Promise<void> {
   await sendBack(app, live, 'implement', '2026-11-09T11:00:00.000Z', 'another reason');
   await seedRun(data, { key: 'stuck', createdAt: at, state: 'failed', task: task(shop.milestoneId, 'stuck', 3) });
   await seedRun(data, { ...plannedSeed({ key: 'later', createdAt: at }), task: task(shop.milestoneId, 'later', 4) });
-  await seedRun(data, { ...plannedSeed({ key: 'idea', createdAt: at }), task: task(proposed, 'idea', 1) });
+  await seedRun(data, { ...plannedSeed({ key: 'idea', createdAt: at }), task: task(queued, 'idea', 1) });
   await seedMilestone(app, { name: 'idle' });
   const blog = await app.get(BacklogRepository).saveBacklog({
     name: 'blog',
@@ -137,7 +137,7 @@ function activeTotal(figures: BacklogFigures | undefined): number | null {
 }
 
 describe('BacklogFiguresService', () => {
-  it('gives each backlog its group, the Overview scope, the proposed blocks, the blocked count and the change time', () =>
+  it('gives each backlog its group, the Overview scope, the queued blocks, the blocked count and the change time', () =>
     withApp(async (app) => {
       await seedBacklogs(app);
       const rows = app.get(RunListRows);
@@ -155,12 +155,17 @@ describe('BacklogFiguresService', () => {
           expect(figures.scope).toEqual(overview.scopes.find(({ backlog }) => backlog === figures.backlog));
         }
         expect(view.all).toEqual(overview.scopes.find(({ backlog }) => backlog === null));
-        expect(shop.proposed.map(({ number, status, block }) => [number, status, block.tasks.total])).toEqual([
-          [2, 'proposed', 1],
+        expect(
+          shop.scope.milestones
+            .filter(({ status }) => status === 'queued')
+            .map(({ number, block }) => [number, block.tasks.total]),
+        ).toEqual([[2, 1]]);
+        expect(shop.scope.milestones.map(({ number, status }) => [number, status])).toEqual([
+          [1, 'active'],
+          [2, 'queued'],
         ]);
-        expect(shop.scope.milestones.map(({ number }) => number)).toEqual([1]);
         expect(shop.scope.milestones[0].block.sentBack).toEqual({ review: 1, checks: 1, pipeline: 1, total: 3 });
-        expect(blog.proposed).toEqual([]);
+        expect(blog.scope.milestones.map(({ status }) => status)).toEqual(['accepted']);
         expect(shop.changedAt).toEqual(expect.stringMatching(/^\d{4}-\d\d-\d\dT/));
         expect((await app.get(BacklogRepository).findBacklog('shop'))?.changedAt).toEqual(shop.changedAt);
       } finally {

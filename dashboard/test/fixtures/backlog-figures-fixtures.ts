@@ -13,7 +13,6 @@ export function backlogFiguresView(): BacklogFiguresView {
   const working: BacklogFigures = {
     backlog: 'inshop-crm-legacy-rewrite',
     scope: crm,
-    proposed: [{ ...queued, number: 3, title: 'Archive', status: 'proposed' }],
     group: 'working',
     shown: active.number,
     changedAt: '2026-01-07T09:27:00.000Z',
@@ -28,7 +27,6 @@ export function backlogFiguresView(): BacklogFiguresView {
       working: { runs: [], count: 0 },
       milestones: [accepted, { ...queued, number: 2, status: 'active' }],
     },
-    proposed: [],
     group: 'not-started',
     shown: 2,
     changedAt: '2026-01-05T12:00:00.000Z',
@@ -42,7 +40,6 @@ export function backlogFiguresView(): BacklogFiguresView {
       working: { runs: [], count: 0 },
       milestones: [{ ...accepted, number: 1, title: 'One look' }],
     },
-    proposed: [],
     group: 'done',
     shown: 1,
     changedAt: '2025-12-31T08:00:00.000Z',
@@ -65,7 +62,7 @@ export function backlogFiguresFor(names: string[]): BacklogFiguresView {
 }
 
 /**
- * The figures entry of the backlog that `dropMilestoneBacklog` makes: M1 is active and M2 proposed with its own figures.
+ * The figures entry of the backlog that `dropMilestoneBacklog` makes: M1 is active and M2 queued with its own figures.
  * The milestones in `gone` are left out, as the figures show them after their delete.
  */
 export function dropFigures(name: string, gone: readonly number[] = []): BacklogFigures {
@@ -77,13 +74,12 @@ export function dropFigures(name: string, gone: readonly number[] = []): Backlog
   ];
   const picks: OverviewMilestonePick[] = [
     { ...active, number: 1, title: 'Steady' },
-    { ...queued, number: 2, title: 'Dropped', status: 'proposed' as const },
+    { ...queued, number: 2, title: 'Dropped', status: 'queued' as const },
   ].filter((pick) => !gone.includes(pick.number));
   return {
     ...working,
     backlog: name,
     scope: { ...working.scope, backlog: name, milestones: picks, activeMilestone: 1, items: null },
-    proposed: [],
     shown: 1,
   };
 }

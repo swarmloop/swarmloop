@@ -92,7 +92,6 @@ export function chatMessage(overrides: Partial<BacklogMessageView> = {}): Backlo
     author: 'person',
     kind: 'message',
     text: 'Plan the checkout',
-    proposes: null,
     offers: [],
     createdAt: '2026-01-01T10:00:00.000Z',
     ...overrides,
@@ -161,7 +160,7 @@ const ASKING = {
 
 /**
  * A backlog as the board shows it: M1 is active with five tasks (f121 waits for f95, f122 has split into two subtasks,
- * f123's run waits for a person), M2 is queued, M3 proposed and M4 accepted, each with one task, and f133 has no
+ * f123's run waits for a person), M2 is queued, M3 queued and M4 accepted, each with one task, and f133 has no
  * milestone. M1 has a cost whose parts differ.
  */
 export function boardBacklog(): BacklogView {
@@ -176,7 +175,7 @@ export function boardBacklog(): BacklogView {
         cost: { usd: 1240, tasksUsd: 1030, plannerUsd: 210 },
       }),
       milestone({ number: 2, title: 'Queue', status: 'queued', queuedAfter: 1 }),
-      milestone({ number: 3, title: 'Ideas', status: 'proposed' }),
+      milestone({ number: 3, title: 'Ideas', status: 'queued', queuedAfter: 2 }),
       milestone({ number: 4, title: 'Setup', status: 'accepted' }),
     ],
     tasks: [
@@ -282,7 +281,7 @@ export const LISTED_BACKLOG_NAMES = Array.from(
 
 /**
  * The board's backlog under another name, owned by the fixture's signed-in user so its planner chat has a message box,
- * with no milestone that proposes itself, so the Overview has no card for it.
+ * with no queued milestone, so the Overview has no card for it.
  */
 export function listedBacklog(name: string): BacklogView {
   const board = boardBacklog();
@@ -290,12 +289,12 @@ export function listedBacklog(name: string): BacklogView {
     ...board,
     name,
     owner: 'fixture',
-    milestones: board.milestones.map((item) => (item.status === 'proposed' ? { ...item, status: 'accepted' } : item)),
+    milestones: board.milestones.map((item) => (item.number === 3 ? { ...item, status: 'accepted' } : item)),
   };
 }
 
 /**
- * A backlog the signed-in person owns, for a test that deletes a milestone: M1 is active with one task, M2 is proposed
+ * A backlog the signed-in person owns, for a test that deletes a milestone: M1 is active with one task, M2 is queued
  * with two tasks. The milestones in `gone` and what belongs to them are left out, as a read after
  * their delete shows it.
  */
@@ -311,7 +310,7 @@ export function dropMilestoneBacklog(name: string, gone: readonly number[] = [])
     owner: 'fixture',
     milestones: [
       milestone({ number: 1, title: 'Steady', status: 'active' }),
-      milestone({ number: 2, title: 'Dropped', status: 'proposed' }),
+      milestone({ number: 2, title: 'Dropped', status: 'queued', queuedAfter: 1 }),
     ].filter((item) => kept(item.number)),
     tasks,
     shown: 'all',

@@ -5,16 +5,15 @@ import { settled } from '@contract/steps/subtask';
 import { localTime } from '../../../lib/format/format';
 import { actionSentence } from './action-words';
 
-type Milestone = BacklogView['milestones'][number];
-
-/** A start the planner offered on a message that the owner can still take: a milestone (the first proposed one also starts the backlog), or a task. */
-export type LiveOffer =
-  { kind: 'milestone'; number: number; first: boolean } | { kind: 'task'; slug: string; title: string };
+/** A start the planner offered on a message that the owner can still take: a task. */
+export interface LiveOffer {
+  slug: string;
+  title: string;
+}
 
 export type ChatRow =
   | { type: 'older'; key: string; sentence: string }
   | { type: 'message'; key: string; message: BacklogMessageView; offers: LiveOffer[] }
-  | { type: 'proposal'; key: string; message: BacklogMessageView; milestone: Milestone; offers: LiveOffer[] }
   | { type: 'info'; key: string; sentence: string; attachments?: AttachmentRef[] }
   | { type: 'decision'; key: string; sentence: string }
   | { type: 'problem'; key: string; sentence: string; reason: string; resume: boolean }
@@ -25,50 +24,25 @@ interface Dated {
   row: ChatRow;
 }
 
-/**
- * The starts of a message the owner can still take: the milestone it proposes and the starts it offers, each only
- * while the milestone is still proposed, or the task has not started and is not settled.
- */
-export function liveOffers(
-  message: BacklogMessageView,
-  view: BacklogView,
-  first: number | undefined,
-  tasks: readonly BacklogTaskName[],
-): LiveOffer[] {
-  const offered = message.offers.map((offer) => ('milestone' in offer ? offer.milestone : offer.task));
-  const asked = [...(message.proposes === null ? [] : [message.proposes]), ...offered];
+/** The starts of a message the owner can still take: each offered task, while it has not started and is not settled. */
+export function liveOffers(message: BacklogMessageView, tasks: readonly BacklogTaskName[]): LiveOffer[] {
+  const slugs = message.offers.flatMap((offer) => ('task' in offer ? [offer.task] : []));
   const live: LiveOffer[] = [];
-  for (const name of new Set(asked)) {
-    if (typeof name === 'number') {
-      const milestone = view.milestones.find((item) => item.number === name);
-      if (milestone?.status === 'proposed') live.push({ kind: 'milestone', number: name, first: name === first });
-      continue;
-    }
-    const task = tasks.find((item) => item.slug === name);
-    if (task && !task.runKey && !settled(task)) {
-      live.push({ kind: 'task', slug: name, title: task.title });
-    }
+  for (const slug of new Set(slugs)) {
+    const task = tasks.find((item) => item.slug === slug);
+    if (task && !task.runKey && !settled(task)) live.push({ slug, title: task.title });
   }
   return live;
 }
 
-function messageRow(
-  message: BacklogMessageView,
-  view: BacklogView,
-  first: number | undefined,
-  tasks: readonly BacklogTaskName[],
-): ChatRow {
+function messageRow(message: BacklogMessageView, tasks: readonly BacklogTaskName[]): ChatRow {
   const key = `message-${message.id}`;
   if (message.kind === 'info' || message.kind === 'refused' || message.kind === 'failed') {
     // A line that passes a question on carries the question's images, so the person sees what they are asked about.
     const files = message.attachments ?? [];
     return { type: 'info', key, sentence: message.text, ...(files.length > 0 ? { attachments: files } : {}) };
   }
-  const milestone = view.milestones.find((item) => item.number === message.proposes);
-  const offers = message.author === 'planner' ? liveOffers(message, view, first, tasks) : [];
-  if (milestone?.status === 'proposed' && message.author === 'planner') {
-    return { type: 'proposal', key, message, milestone, offers };
-  }
+  const offers = message.author === 'planner' ? liveOffers(message, tasks) : [];
   return { type: 'message', key, message, offers };
 }
 
@@ -128,12 +102,8 @@ export function chatRows(
   login: string | null,
   decisions: readonly BacklogDecisionView[] = [],
 ): ChatRow[] {
-  const first = view.milestones
-    .filter((milestone) => milestone.status === 'proposed')
-    .map((milestone) => milestone.number)
-    .sort((a, b) => a - b)[0];
   const dated: Dated[] = [
-    ...chat.messages.map((message) => ({ at: message.createdAt, row: messageRow(message, view, first, chat.tasks) })),
+    ...chat.messages.map((message) => ({ at: message.createdAt, row: messageRow(message, chat.tasks) })),
     ...chat.events
       .filter((event) => event.kind === 'action' && event.facts.via === undefined)
       .map((event, index) => ({

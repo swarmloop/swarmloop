@@ -10,7 +10,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   It also holds the stops of its child runs (its parts included).
 - **The backlog planner** works in turns, woken by events: a person's message, a run's stop, a merge, a milestone whose work is done (`milestone-ready`), `main` going red or green.
   It acts only through the actions and commands a person has: tasks, milestones, decisions, starting runs, messages to a run's planner.
-  It deletes a proposed or a queued milestone (`deleteMilestone`, with its tasks that have not started) only when the person asked for it in the chat, and never sends the person to a button the page does not have.
+  It deletes a queued or the active milestone (`deleteMilestone`, with its tasks, when none has started) only when the person asked for it in the chat, and never sends the person to a button the page does not have.
   A turn that fails does not hold the backlog: its failure stays in the chat, the next message or event starts a new turn that takes over its items, and only Resume runs its own input again.
   One planner of a level runs at a time.
   A person's message, a step's question and an answered escalation wait for a running turn of their run, and are declined only when the planner was asked and gave nothing.
@@ -23,7 +23,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The chat is renewed, with a line in the log and nothing in the chat, when it is gone, when the turn runs on another agent than the chat's, or when its last request passed a share of the model's context.
   A renewed chat starts from the short state brief, which lists every decision that holds.
   The full task briefs, the ended decisions and the old lines still open are in files the planner reads when it needs them.
-  A turn that takes `milestone-ready` also gets `milestone-<number>-messages.md`: the person's messages whole, those the turn that proposed the milestone took and every one a turn took since the milestone was made (a milestone made on the page has only the second kind).
+  A turn that takes `milestone-ready` also gets `milestone-<number>-messages.md`: the person's messages whole, those the turn that added the milestone took and every one a turn took since the milestone was made (a milestone made on the page has only the second kind).
   The file is written from the stored messages by three small indexed reads (`milestonePersonMessages`: the milestone, then its messages by turn and by time), for a milestone the turn holds at its start and for one that arrives while it runs, once for each milestone in the turn; the event's facts name its path.
   A write that fails fails the turn, which keeps its events.
   A turn that took `milestone-ready` and leaves the milestone active with all its work done, having neither accepted it nor added work, is asked once in the turn, in the follow-up a refused action gets, and a second answer that does neither leaves one chat line saying the milestone waits and that a message to the planner moves it.
@@ -72,11 +72,11 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A person holds a stop only for `SPEND_LIMIT`, a picture OK that the person approves, and a pass-on with the planner's reason.
   A resume or a replay of a run that ended the same way a third time on the same tree is not sent: the run is passed on with what was tried, on the held path as on the backlog's.
 - **A start only the owner takes is offered with a button.**
-  The backlog planner never starts a milestone, the backlog or a task.
-  It offers one with `offerRun` (a proposed milestone, whose first proposed one also carries Run backlog, or an idle task, whatever its milestone); the offer puts that start's button on its message and one click is the owner's own start, through the endpoint the button already uses.
+  The backlog planner never starts the backlog or a task.
+  It offers a task with `offerRun` (an idle task, whatever its milestone); the offer puts that start's button on its message and one click is the owner's own start, through the endpoint the button already uses.
   The planner says so in one line and does not ask for a reply.
-  A turn's message proposes the first milestone the turn proposed.
-  A button that starts a milestone names it (`Run M1`).
+  `do not run this yet` has one place, the backlog items: a milestone runs once it has a task and none is active, so the planner makes one (`addMilestone`) only when the person asked for it or agreed to it in the chat, with all its tasks in the same answer, and none by itself after an acceptance.
+  An older message that offered a milestone shows as its text.
 - **Every planner is told the agents of its work and sizes the work for them**: the prompt of a run's plan and plan-improve names the agents that plan, build and review the work of its own tier, and the subtask tier too when the run may split (it is not a subtask, and `SPLIT` is `auto` or the run is already an epic); the backlog planner's turn names the agents its task runs will use (the main tier, and the subtask tier while tasks may split).
   The work is sized so those agents do it well in one pass: less for a weaker agent, more for a stronger one.
   A run whose own implement and review agents can do the whole change well in one pass does not split, whatever the subtask agents are.

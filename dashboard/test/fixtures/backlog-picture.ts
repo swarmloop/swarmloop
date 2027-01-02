@@ -79,7 +79,6 @@ export function pictureFigures(template: BacklogFigures, name: string): BacklogF
     ...template,
     backlog: name,
     scope: { ...scope, backlog: name, milestones: oneTaskQueued(scope) },
-    proposed: [],
     shown: 1,
   };
 }
@@ -88,8 +87,6 @@ export function pictureFigures(template: BacklogFigures, name: string): BacklogF
 function oneTaskQueued(scope: OverviewScope): OverviewScope['milestones'] {
   const waiting = { merged: 0, running: 0, waiting: 1, total: 1, percent: 0, epics: 0, subtasks: 1 };
   return scope.milestones.map((pick) =>
-    pick.status === 'proposed' || pick.status === 'queued'
-      ? { ...pick, block: { ...pick.block, tasks: { ...pick.block.tasks, ...waiting } } }
-      : pick,
+    pick.status === 'queued' ? { ...pick, block: { ...pick.block, tasks: { ...pick.block.tasks, ...waiting } } } : pick,
   );
 }

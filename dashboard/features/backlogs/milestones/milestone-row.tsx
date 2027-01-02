@@ -8,7 +8,7 @@ import type { Segment } from '../../../components/ui/progress/segments';
 import { milestoneStatus } from '../../../components/ui/milestone/status';
 import { RunStateIcon } from '../../../components/ui/status/state-icon';
 import { useCountedTime } from '../../../lib/format/counted-time';
-import { activeWords, mergedOfTotal, milestoneTitle } from './milestone-words';
+import { activeWords, hasStarted, mergedOfTotal, milestoneTitle } from './milestone-words';
 
 function activeBar(pick: OverviewMilestonePick): { segments: Segment[]; label: string } {
   const { merged, running, waiting } = pick.block.tasks;
@@ -36,11 +36,11 @@ function ActiveCaption({ pick, paused }: { pick: OverviewMilestonePick; paused: 
 }
 
 function Caption({ pick, paused }: { pick: OverviewMilestonePick; paused: boolean }): ReactElement {
-  if (pick.status === 'active') return <ActiveCaption pick={pick} paused={paused} />;
+  if (hasStarted(pick)) return <ActiveCaption pick={pick} paused={paused} />;
   return <>{milestoneStatus(paused, pick.block, pick.status).word.toLowerCase()}</>;
 }
 
-/** One milestone of the panel: its status icon, `M<n> · <title>`, merged of total, and for the active one its money, time left and bar; any other shows its status word. */
+/** One milestone of the panel: its status icon, `M<n> · <title>`, merged of total, and for the active one, once it has started, its money, time left and bar; any other shows its status word. */
 export function MilestoneRow({
   pick,
   backlog,
@@ -63,7 +63,7 @@ export function MilestoneRow({
       title={milestoneTitle(pick)}
       figure={mergedOfTotal(pick)}
       caption={<Caption pick={pick} paused={paused} />}
-      bar={pick.status === 'active' ? activeBar(pick) : undefined}
+      bar={hasStarted(pick) ? activeBar(pick) : undefined}
       selected={selected}
       href={`${backlogPath(backlog)}?milestone=${pick.number}` as Route}
       onClick={onPick}

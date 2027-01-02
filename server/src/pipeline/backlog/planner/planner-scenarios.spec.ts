@@ -29,26 +29,24 @@ const mounts = [{ hostPath: '/tmp/turn/web', containerPath: '/work/web', readonl
 const REPOS: RepositoryState[] = [{ name: 'web', address: null, commit: 'abc123' }];
 
 describe('planner scenarios: scripted turn results', () => {
-  it('carries the milestone it proposes in the message, and starts nothing before the owner runs it', () =>
+  it('adds a queued milestone with its tasks in one answer, and starts nothing by the answer itself', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();
       await harness.turns.apply(
         'alpha',
         'turn-1',
         turnResult(
-          'I propose M2: search. Run it?',
-          { action: 'proposeMilestone', title: 'Search', goal: 'Find things' },
+          'I added M2: search.',
+          { action: 'addMilestone', title: 'Search', goal: 'Find things' },
           { action: 'addTasks', tasks: [task('search', { milestone: 2 })] },
         ),
       );
       const { messages } = await harness.chat.lastMessages(backlogId, 10);
-      expect(messages.map((message) => [message.text, message.proposes])).toEqual([
-        ['I propose M2: search. Run it?', 2],
-      ]);
+      expect(messages.map((message) => [message.text, message.offers])).toEqual([['I added M2: search.', []]]);
       const milestones = await harness.backlogs.milestones(backlogId);
       expect(milestones.map((milestone) => [milestone.number, milestone.status])).toEqual([
         [1, 'active'],
-        [2, 'proposed'],
+        [2, 'queued'],
       ]);
       const [added] = await harness.tasks(backlogId);
       expect([added.slug, added.status, added.runKey]).toEqual(['search', 'waiting', null]);

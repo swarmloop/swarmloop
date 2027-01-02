@@ -38,7 +38,7 @@
       "goal": "Ship it.",
       "number": 3,
       "queuedAfter": null,
-      "status": "proposed",
+      "status": "queued",
       "title": "Milestone 3"
     }
   ],

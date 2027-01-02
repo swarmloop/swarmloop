@@ -211,7 +211,7 @@ describe('chainBacklog', () => {
   });
 
   it('puts the active milestone first and the queued chain after it, whatever the numbers and positions', () => {
-    const milestones = [milestone(1, 'proposed'), milestone(2, 'queued', 3), milestone(3, 'active')];
+    const milestones = [milestone(1, 'queued', 2), milestone(2, 'queued', 3), milestone(3, 'active')];
     const chained = chainBacklog(
       [
         record('proposed', 1, { files: ['x.ts'], milestoneId: 1 }),
@@ -237,13 +237,13 @@ describe('chainBacklog', () => {
     expect(dependsOf(chained)).toEqual({ queued: ['active'], now: [], active: ['now'] });
   });
 
-  it('ranks a run now task before a proposed milestone when no milestone is active', () => {
+  it('ranks a run now task before a queued milestone when no milestone is active', () => {
     const chained = chainBacklog(
       [
         record('proposed', 1, { files: ['x.ts'], milestoneId: 1 }),
         record('now', 2, { files: ['x.ts'], milestoneId: null, runNow: true }),
       ],
-      [milestone(1, 'proposed')],
+      [milestone(1, 'queued')],
       new Map(),
     );
     expect(dependsOf(chained)).toEqual({ proposed: ['now'], now: [] });

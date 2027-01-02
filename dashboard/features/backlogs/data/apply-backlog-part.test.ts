@@ -19,7 +19,7 @@ const byNumber = (row: { number: number }): string => String(row.number);
 
 const before = {
   view: backlogView({
-    milestones: [milestone(), milestone({ number: 4, title: 'Shipping', status: 'proposed' })],
+    milestones: [milestone(), milestone({ number: 4, title: 'Shipping', status: 'queued' })],
     tasks: [
       task({ slug: 'one', position: 0 }),
       task({ slug: 'two', position: 1 }),

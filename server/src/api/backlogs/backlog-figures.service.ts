@@ -1,5 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
-import type { OverviewBlock, OverviewMilestonePick, OverviewScope, RunsView } from '../../contract/api';
+import type { OverviewScope, RunsView } from '../../contract/api';
 import type { BacklogFigures, BacklogFiguresView } from '../../contract/backlog/figures';
 import { viewPartOf } from '../../contract/views/live-parts';
 import { Clock } from '../../core/clock';
@@ -11,10 +11,8 @@ import { LiveWatches } from '../../live/watch-registry';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { OverviewService, workingKeysOf } from '../overview/overview.service';
 import { figureKeysOf, mergeChanged } from '../overview/shown-changes';
-import { BacklogFacts, type BacklogFactsRead, type HeldBacklogFacts } from '../overview/scopes/backlog-facts';
+import { BacklogFacts, type HeldBacklogFacts } from '../overview/scopes/backlog-facts';
 import { allBacklogsOf } from '../overview/scopes/scopes';
-import { pausedOf } from '../overview/figures/scope-blocks';
-import { milestoneCost } from '../../pipeline/backlog/milestone-cost';
 import { groupOf } from './backlog-groups';
 
 /**
@@ -65,7 +63,6 @@ export class BacklogFiguresService {
     const kept = this.overview.backlogFiguresOf(facts, sentBack);
     const now = this.clock.now();
     const scopes = kept.scopesOf(runs, facts, now, facts.costs);
-    const proposed = proposedOf(facts, kept.blocksByMilestone(now, proposedReads(facts)));
     const all = scopes.find(({ backlog }) => backlog === null) as OverviewScope;
     const backlogs = facts.backlogs.flatMap((record): BacklogFigures[] => {
       const scope = scopes.find(({ backlog }) => backlog === record.name);
@@ -78,7 +75,6 @@ export class BacklogFiguresService {
         {
           backlog: record.name,
           scope,
-          proposed: proposed.get(record.name) ?? [],
           group,
           shown,
           changedAt: record.changedAt,
@@ -147,30 +143,3 @@ function scopedTo(facts: HeldBacklogFacts, records: readonly BacklogRecord[]): H
 /** The keys of the runs the changes name. */
 const keysOf = (changes: readonly WatchChange[]): Set<string> =>
   new Set(changes.flatMap((change) => (change.kind === 'backlog' || change.kind === 'items' ? [] : [change.key])));
-
-/** What `blocksByMilestone` reads for the proposed milestones: no estimate, their kept cost, the backlog's repository count. */
-function proposedReads(facts: BacklogFactsRead) {
-  const repositories = new Map(facts.backlogs.map(({ name, repositories: list }) => [name, list.length]));
-  return {
-    milestones: facts.milestones.filter(({ status }) => status === 'proposed'),
-    etaOf: () => null,
-    costOf: (id: number) => facts.costs.get(id) ?? milestoneCost(undefined),
-    repositoriesOf: (name: string) => repositories.get(name) ?? 0,
-    pausedOf: pausedOf(facts),
-  };
-}
-
-/** The proposed milestones of each backlog by name, by number, each with its block. */
-function proposedOf(
-  facts: BacklogFactsRead,
-  blocks: ReadonlyMap<number, OverviewBlock>,
-): Map<string, OverviewMilestonePick[]> {
-  const byBacklog = new Map<string, OverviewMilestonePick[]>();
-  const proposed = facts.milestones.filter(({ status }) => status === 'proposed').sort((a, b) => a.number - b.number);
-  for (const { id, backlogName, number, title, goal, status } of proposed) {
-    const block = blocks.get(id);
-    if (block)
-      byBacklog.set(backlogName, [...(byBacklog.get(backlogName) ?? []), { number, title, goal, status, block }]);
-  }
-  return byBacklog;
-}

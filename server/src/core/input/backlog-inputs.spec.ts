@@ -8,7 +8,7 @@ import type {
   CreateBacklogBody,
   EndDecisionBody,
   MoveItemBody,
-  ProposeMilestoneBody,
+  AddMilestoneBody,
   RecordDecisionBody,
   RepositoryAccessBody,
 } from '../../contract/commands/backlog-actions';
@@ -26,7 +26,7 @@ import {
   moveItemBody,
   milestoneNumber,
   position,
-  proposeMilestoneBody,
+  addMilestoneBody,
   recordDecisionBody,
   repositoryAccessBody,
   revision,
@@ -34,7 +34,7 @@ import {
 } from './backlog-inputs';
 
 const create: CreateBacklogBody = { name: 'swarmloop', repositories: ['a'], readOnly: ['a'], mergeMode: 'green' };
-const propose: ProposeMilestoneBody = { title: 'T', goal: 'G' };
+const addition: AddMilestoneBody = { title: 'T', goal: 'G' };
 const repository: AddRepositoryBody = { repository: 'a', readOnly: true };
 const access: RepositoryAccessBody = { repository: 'a', readOnly: false };
 const decision: RecordDecisionBody = { text: 'why', milestone: 1, replaces: [2] };
@@ -89,7 +89,7 @@ interface Case {
 
 const cases: Case[] = [
   { name: 'createBacklogBody', schema: createBacklogBody, full: create, required: 'name', array: 'repositories' },
-  { name: 'proposeMilestoneBody', schema: proposeMilestoneBody, full: propose, required: 'title' },
+  { name: 'addMilestoneBody', schema: addMilestoneBody, full: addition, required: 'title' },
   { name: 'addRepositoryBody', schema: addRepositoryBody, full: repository, required: 'repository' },
   { name: 'repositoryAccessBody', schema: repositoryAccessBody, full: access, required: 'repository' },
   { name: 'recordDecisionBody', schema: recordDecisionBody, full: decision, required: 'text' },
@@ -148,8 +148,8 @@ describe('backlog input rules', () => {
   });
 
   it('accepts an empty goal and refuses a missing one', () => {
-    expect(checkInput(proposeMilestoneBody, { title: 'T', goal: '' })).toEqual({ title: 'T', goal: '' });
-    expect(refusal(proposeMilestoneBody, { title: 'T' })).toBe('"goal" is required');
+    expect(checkInput(addMilestoneBody, { title: 'T', goal: '' })).toEqual({ title: 'T', goal: '' });
+    expect(refusal(addMilestoneBody, { title: 'T' })).toBe('"goal" is required');
   });
 
   it('refuses a blank text', () => {

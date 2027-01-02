@@ -84,8 +84,8 @@ export class PlannerBacklogCalls {
     const { owner, backlog, context } = call;
     const name = backlog.name;
     switch (action.action) {
-      case 'proposeMilestone':
-        return this.actions.proposeMilestone(owner, name, { title: action.title, goal: action.goal }, context);
+      case 'addMilestone':
+        return this.actions.addMilestone(owner, name, { title: action.title, goal: action.goal }, context);
       case 'acceptMilestone':
         return this.actions.acceptMilestone(owner, name, action.milestone, context);
       case 'deleteMilestone':

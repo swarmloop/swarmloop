@@ -208,7 +208,7 @@ describe('a task merges with the method the repository allows', () => {
       flow.host.defaultBranchPasses();
       const { actions, scheduler } = flow.backlog();
       await actions.createBacklog(OWNER, { name: 'shop', repositories: ['demo'], mergeMode: 'green' });
-      await actions.proposeMilestone(OWNER, 'shop', { title: 'Ship the shop', goal: 'Customers can order.' });
+      await actions.addMilestone(OWNER, 'shop', { title: 'Ship the shop', goal: 'Customers can order.' });
       await actions.addTasks(OWNER, 'shop', [
         {
           id: 'a',
@@ -220,7 +220,6 @@ describe('a task merges with the method the repository allows', () => {
           milestone: 1,
         },
       ]);
-      await actions.runMilestone(OWNER, 'shop', 1);
       const backlogs = flow.app.app.get(BacklogRepository);
       const id = (await backlogs.findBacklog('shop'))!.id as number;
 

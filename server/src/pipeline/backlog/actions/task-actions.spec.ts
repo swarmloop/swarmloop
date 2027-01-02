@@ -29,7 +29,7 @@ describe('task actions', () => {
 
   it('refuses a task with no files, for an add and a change, and writes nothing', () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
       await harness.actions.addTasks('ada', 'shop', [task('one')]);
       const [stored] = await tasksOf(harness);
       await harness.backlogs.saveTask({ ...stored, files: [] });
@@ -70,7 +70,7 @@ describe('task actions', () => {
   it('refuses invalid scope, ids and statuses and writes nothing', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('base')]);
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
       await harness.actions.acceptMilestone('ada', 'shop', 1).catch(() => undefined);
       const before = await harness.actionEvents('shop');
       const refused: [() => Promise<unknown>, unknown][] = [
@@ -94,7 +94,7 @@ describe('task actions', () => {
 
   it('changes a task that has not started and refuses a started one', () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
       await harness.actions.addTasks('ada', 'shop', [task('one')]);
       await harness.actions.changeTask('ada', 'shop', 'one', {
         title: 'New',
@@ -462,7 +462,7 @@ describe('task actions', () => {
 
   it('moves the revision of a task when it is moved to a milestone', () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
       await harness.actions.addTasks('ada', 'shop', [task('idea')]);
       const part = await harness.actions.moveItem('ada', 'shop', 'idea', { milestone: 1 });
       expect(part.tasks.changed[0].revision).toBe(1);
@@ -470,7 +470,7 @@ describe('task actions', () => {
 
   it('changing a task answers the part with its row, its milestones and the action event, and no other task', () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
       await harness.actions.addTasks('ada', 'shop', [task('one', { milestone: 1 }), task('two', { milestone: 1 })]);
       const part = await harness.actions.changeTask('ada', 'shop', 'one', { title: 'First' });
       expect(part.tasks.changed.map((row) => [row.slug, row.title])).toEqual([['one', 'First']]);
@@ -481,7 +481,7 @@ describe('task actions', () => {
 
   it('changes the position of a task and renumbers its group, in a milestone or among the items', () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
       await harness.actions.addTasks('ada', 'shop', [task('a'), task('b'), task('c')]);
       const slugs = async () => (await tasksOf(harness)).sort((l, r) => l.position - r.position).map((t) => t.slug);
 
@@ -670,7 +670,7 @@ describe('task actions', () => {
 
   it('refuses a task in a milestone or run now with no repository, and lets an item wait without one', () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
       await expect(
         harness.actions.addTasks('ada', 'shop', [task('bare', { repositories: [], milestone: 1 })]),
       ).rejects.toThrow(BadRequestException);
@@ -686,7 +686,7 @@ describe('task actions', () => {
 
   it('adds, moves and drops backlog items', () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
       await harness.actions.addItem('ada', 'shop', { id: 'idea', title: 'Idea', description: 'Think' });
       expect((await tasksOf(harness))[0]).toMatchObject({
         milestoneId: null,
@@ -735,9 +735,8 @@ describe('run now', () => {
     try {
       harness.setMain('web');
       const backlog = (await harness.seedBacklog('shop', { owner: 'ada' })) as { id: number };
-      const milestone = (await harness.seedMilestone(backlog.id, 1, 'proposed')) as { id: number };
-      await harness.seedTask(backlog.id, 'base', { milestoneId: milestone.id });
-      await harness.seedTask(backlog.id, 'next', { milestoneId: milestone.id, depends: ['base'] });
+      await harness.seedTask(backlog.id, 'base');
+      await harness.seedTask(backlog.id, 'next', { depends: ['base'] });
 
       await expect(harness.actions.runTaskNow('bob', 'shop', 'next')).rejects.toThrow(ForbiddenException);
       await harness.tick();

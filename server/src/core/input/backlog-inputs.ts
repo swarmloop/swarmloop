@@ -40,7 +40,7 @@ export const createBacklogBody = Joi.object({
     .required(),
 }).required();
 
-export const proposeMilestoneBody = Joi.object({
+export const addMilestoneBody = Joi.object({
   title: text.required(),
   goal: Joi.string().allow('').required(),
 }).required();

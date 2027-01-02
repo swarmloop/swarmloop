@@ -10,7 +10,6 @@ function message(author: 'person' | 'planner', turn: string | null): BacklogMess
     author,
     kind: 'message',
     text: 'hello',
-    proposes: null,
     turn,
     attachments: [],
     offers: [],
@@ -58,7 +57,7 @@ describe('messageState', () => {
 
 describe('messageView offers', () => {
   it('carries the starts a stored message offers', () => {
-    const offers = [{ milestone: 2 }, { task: 'add-login' }];
+    const offers = [{ task: 'add-login' }];
     expect(messageView({ ...message('planner', 't1'), offers }).offers).toEqual(offers);
     expect(messageView(message('person', null)).offers).toEqual([]);
   });

@@ -196,25 +196,27 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A repository a merged task names that the backlog does not hold has no main the pass reads, so it does not hold the milestone.
   A task counts as done with its merge, not with main's CI, and the accept action does not check main or a pause.
 - **One active milestone.**
-  Run milestone and Run backlog use one queue rule: with no active milestone the first chosen becomes active and the others queue in a chain behind it; with an active one every chosen milestone queues behind the last of its chain.
-  The chosen ones go in their stored order (`queued_after_id`; unlinked ones by number), so queued milestones start in the order they were queued, and Run backlog queues the proposed ones in theirs.
-  No action moves a milestone by hand.
-  Accept starts the milestone queued behind it in the same write.
-  A start (Run milestone or Run backlog) is refused when the order it makes puts a milestone ahead of one its unfinished tasks need.
-  So is an add, a change or a move of a task that makes the active or a queued milestone need an unfinished task of a milestone that is not active or queued before it.
+  A milestone is made queued, behind the last one, by the owner's `POST /backlogs/:name/milestones` or the planner's `addMilestone` (`BacklogActions.addMilestone`), and no action makes one active or starts it by hand.
+  One function says which milestone is active (`keepOneActiveMilestone`, `scheduling/rules.ts`): a milestone is active only while it has a task, of any status.
+  An active milestone with no task goes back to the queue, first in it.
+  With none active, the first queued milestone in queue order that has a task becomes active, and the others stay linked behind it in order.
+  A milestone with no task waits in its place and holds none behind it.
+  Of several active milestones with a task the lowest-numbered stays and each later one queues behind the chain so far, followed by its own chain.
+  The scheduler's pass applies the function to the milestones and tasks it already holds, paused or not, and writes only the rows that change, so a task added, moved or deleted by anyone needs no code of its own.
+  Accept and the delete of a milestone apply it in their own write, so the next milestone with a task starts in the same write that ends the one before it.
+  With an empty queue nothing starts, whatever the backlog items hold.
+  A task write that makes the active or a queued milestone need an unfinished task of a milestone that is not active or queued before it is refused and writes nothing.
   A need is a written `depends` on an unfinished task of another milestone, not a chain edge.
-  The needed milestone must be active, or queued before the one that needs it; the refusal names both and says to put the needed one first, then use Run backlog (`checkMilestoneOrder`, `scheduling/rules.ts`).
-  A start checks the milestones it starts or queues.
+  The needed milestone must be active, or queued before the one that needs it; the refusal names both and says the needing one cannot come before the needed one in the queue (`checkMilestoneOrder`, `scheduling/rules.ts`).
   A task write checks the active and every queued milestone, against the tasks as read before it, with the tasks as they will be after it (`TaskMoves.checkQueueOrder`): it refuses only a break the write makes, names both milestones, and writes nothing, and a break already stored between a pair of milestones stays as it is.
-  A start makes the file chain again from the new order in the same write.
+  `do not run this yet` has one place, the backlog items: a task with no milestone starts only by Run now.
 - **Delete a milestone.**
-  `DELETE /backlogs/:name/milestones/:number` is the owner's, as run is, and the planner takes the same action as `deleteMilestone`, only when the person asked for it in the chat.
-  It takes only a proposed or a queued milestone; an active or an accepted one is refused with a sentence that says its status.
+  `DELETE /backlogs/:name/milestones/:number` is the owner's, and the planner takes the same action as `deleteMilestone`, only when the person asked for it in the chat.
+  It takes a queued or the active milestone when none of its tasks has started; an accepted one is refused with a sentence that says so.
   It is refused, with nothing deleted, when one of the milestone's tasks has started or a task outside the milestone declares a dependency on one of them (`milestoneDeleteRefusal`), because it would wait for good; a chain edge does not hold it, because the chain is made again in the same write.
-  One transaction claims the milestone's tasks in one write (so a task that changed since it was read refuses the delete as it refuses a task delete), deletes them as a batch, deletes the milestone, links the milestones of its status group again without it (`MilestoneMoves.relink`) and makes the file chain again.
+  One transaction claims the milestone's tasks in one write (so a task that changed since it was read refuses the delete as it refuses a task delete), deletes them as a batch, deletes the milestone, applies the one function for the active milestone to the others, so the next one with a task starts when the active one was deleted, and makes the file chain again.
   It records a `delete milestone` action with the milestone and its tasks, removes the attachments of the tasks after the commit, and reaches every open page as the change of that transaction: the milestone's number leaves the order of the items part, and its tasks are removed.
-  A milestone number is never given again: `backlogs.last_milestone_number` holds the highest number the backlog gave, and a new milestone takes one above it (or above the highest milestone it holds, when that is more) in one statement, so an old chat message that proposed the deleted milestone offers no start for the next one.
-  A pass that finds more than one active milestone (an old backlog) keeps the lowest-numbered and queues each later one, in number order, behind the end of the chain so far, followed by its own existing chain, so the result is one chain, before anything starts.
+  A milestone number is never given again: `backlogs.last_milestone_number` holds the highest number the backlog gave, and a new milestone takes one above it (or above the highest milestone it holds, when that is more) in one statement, so an old chat message that named the deleted milestone names no other one.
 - **Delete a backlog.**
   `DELETE /backlogs/:name` is the owner's only (`BacklogActions.deleteBacklog`), and the dashboard asks for it through the confirm dialog, as a dangerous action.
   The delete writes nothing to the code host or to git: it removes only what swarmloop keeps on this machine.

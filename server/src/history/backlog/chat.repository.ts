@@ -87,7 +87,6 @@ export class BacklogChatRepository {
         author: 'person',
         kind: 'message',
         text,
-        proposes: null,
         turn: null,
         attachments,
         offers: [],

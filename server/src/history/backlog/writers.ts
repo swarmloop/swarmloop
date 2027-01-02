@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { NEXT_MILESTONE_NUMBER } from './rows/milestone-number';
 import { In } from 'typeorm';
 import type { Clock } from '../../core/clock';
 import type { BacklogEventKind, MergeMode, MilestoneStatus } from '../../contract/backlog/backlog';
@@ -322,8 +323,7 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
     async claimMilestoneNumber(backlogId) {
       const [claimed] = await rows<{ last_milestone_number: string }>(
         manager,
-        `UPDATE backlogs SET last_milestone_number = GREATEST(last_milestone_number,
-           (SELECT COALESCE(MAX(number), 0) FROM backlog_milestones WHERE backlog_id = :id)) + 1
+        `UPDATE backlogs SET last_milestone_number = ${NEXT_MILESTONE_NUMBER}
          WHERE id = :id RETURNING last_milestone_number`,
         { id: backlogId },
       );

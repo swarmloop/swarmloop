@@ -30,7 +30,8 @@ export class BacklogMessageEntity {
   text!: string;
 
   @Column({ type: 'integer', nullable: true })
-  proposes!: number | null;
+  /** No longer written: a milestone is not offered any more. The column stays, as schema changes are additive. */
+  proposes?: number | null;
 
   @Column({ type: 'text', nullable: true })
   turn!: string | null;

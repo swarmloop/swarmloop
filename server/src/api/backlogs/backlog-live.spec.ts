@@ -79,8 +79,8 @@ describe('BacklogLive', () => {
 
   it("a deleted milestone leaves the items part's order, and its tasks are removed", () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Two', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'Two', goal: '' });
       await harness.actions.addTasks('ada', 'shop', [task('keep', { milestone: 1 }), task('gone', { milestone: 2 })]);
 
       const batch = await heard(harness, () => harness.actions.deleteMilestone('ada', 'shop', 2).then(() => undefined));
@@ -160,7 +160,7 @@ describe('BacklogLive', () => {
 
   it("sends the milestone and the summary with a planner turn's cost, as a reload shows them", () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
       const backlog = (await harness.backlogs.findBacklog('shop')) as { id: number };
       const [milestone] = await harness.backlogs.milestones(backlog.id);
       await harness.chat.saveTurn({
@@ -503,7 +503,7 @@ describe('BacklogLive', () => {
   describe('the reads of a run change', () => {
     /** A milestone of `count` tasks, the first one started, and a live whose memory holds a first status change of it. */
     async function warmed(harness: Harness, count: number) {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
       const slugs = Array.from({ length: count }, (_, index) => `t${index}`);
       await harness.actions.addTasks(
         'ada',
@@ -571,8 +571,8 @@ describe('BacklogLive', () => {
 
   it('sends one event for a batch of a status change, a decision and an instruction, equal to what a fresh read gives', () =>
     withActions(async (harness) => {
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Two', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'Two', goal: '' });
       await harness.actions.addTasks('ada', 'shop', [
         task('base', { milestone: 1 }),
         task('after', { milestone: 2, depends: ['base'] }),

@@ -7,7 +7,7 @@ import {
   getBacklogDecisions,
   getBacklogFigures,
   listBacklogs,
-  runMilestone,
+  runBacklogTaskNow,
   sendBacklogMessage,
 } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
@@ -17,8 +17,8 @@ import {
   backlogView,
   chatMessage,
   itemsPart,
-  milestone,
   summaryOf,
+  taskName,
 } from '../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
@@ -32,8 +32,6 @@ vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getBacklogDecisions: vi.fn(),
   getBacklogFigures: vi.fn(),
   sendBacklogMessage: vi.fn(),
-  runMilestone: vi.fn(),
-  runBacklog: vi.fn(),
   runBacklogTaskNow: vi.fn(),
   resumeBacklogTurn: vi.fn(),
 }));
@@ -189,27 +187,23 @@ describe('PlannerPanel', () => {
     expect(screen.queryByRole('heading', { name: 'No backlog' })).not.toBeInTheDocument();
   });
 
-  it("keeps the owner's start buttons under a message that offers a milestone", async () => {
-    const proposed = backlogView({
-      name: 'shop',
-      owner: 'ada',
-      milestones: [milestone({ number: 1, status: 'proposed' })],
-      tasks: [],
-    });
-    vi.mocked(getBacklog).mockResolvedValue(proposed);
-    vi.mocked(listBacklogs).mockResolvedValue([summaryOf(proposed)]);
+  it("keeps the owner's Run button under a message that offers a task", async () => {
+    const shop = backlogView({ name: 'shop', owner: 'ada', tasks: [] });
+    vi.mocked(getBacklog).mockResolvedValue(shop);
+    vi.mocked(listBacklogs).mockResolvedValue([summaryOf(shop)]);
     vi.mocked(getBacklogChat).mockResolvedValue(
       backlogChatView({
-        messages: [chatMessage({ author: 'planner', text: 'It is ready.', offers: [{ milestone: 1 }] })],
+        tasks: [taskName({ slug: 'add-login', title: 'Add login', status: 'waiting', milestone: null })],
+        messages: [chatMessage({ author: 'planner', text: 'It is ready.', offers: [{ task: 'add-login' }] })],
       }),
     );
-    vi.mocked(runMilestone).mockResolvedValue(itemsPart());
+    vi.mocked(runBacklogTaskNow).mockResolvedValue(itemsPart());
     show(<Page backlog="shop" />);
     const user = await open();
 
-    await user.click(await screen.findByRole('button', { name: 'Run M1' }));
+    await user.click(await screen.findByRole('button', { name: 'Run Add login' }));
 
-    expect(runMilestone).toHaveBeenCalledWith('shop', 1);
+    expect(runBacklogTaskNow).toHaveBeenCalledWith('shop', 'add-login');
   });
 
   it('keeps the text typed for each backlog with that backlog, and sends it to the backlog shown', async () => {

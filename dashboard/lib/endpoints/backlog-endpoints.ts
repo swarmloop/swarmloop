@@ -62,12 +62,8 @@ export const sendBacklogMessage = (
   );
 export const resumeBacklogTurn = (name: string): Promise<BacklogChatView> =>
   api<BacklogChatView>(`${backlog(name)}/turns/resume`, post());
-export const runMilestone = (name: string, number: number): Promise<BacklogItemsPart> =>
-  api<BacklogItemsPart>(`${backlog(name)}/milestones/${number}/run`, post());
 export const deleteBacklogMilestone = (name: string, number: number): Promise<BacklogItemsPart> =>
   api<BacklogItemsPart>(`${backlog(name)}/milestones/${number}`, { method: 'DELETE' });
-export const runBacklog = (name: string): Promise<BacklogItemsPart> =>
-  api<BacklogItemsPart>(`${backlog(name)}/run`, post());
 export const pauseBacklog = (name: string): Promise<BacklogItemsPart> =>
   api<BacklogItemsPart>(`${backlog(name)}/pause`, post());
 export const unpauseBacklog = (name: string): Promise<BacklogItemsPart> =>

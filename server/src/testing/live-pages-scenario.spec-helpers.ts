@@ -149,7 +149,7 @@ export async function buildScenario(app: TestApp): Promise<Scenario> {
     createdAt: AT,
   });
   const id = backlog.id as number;
-  const milestone = (number: number, status: 'accepted' | 'active' | 'proposed') =>
+  const milestone = (number: number, status: 'accepted' | 'active' | 'queued') =>
     backlogs.saveMilestone({
       backlogId: id,
       number,
@@ -160,7 +160,7 @@ export async function buildScenario(app: TestApp): Promise<Scenario> {
     });
   const accepted = await milestone(1, 'accepted');
   const active = await milestone(2, 'active');
-  const proposed = await milestone(3, 'proposed');
+  const proposed = await milestone(3, 'queued');
   await backlogs.saveTask(taskInput(id, accepted.id as number, 'shipped', DONE_RUN, 1));
   await backlogs.saveTask(taskInput(id, active.id as number, 'working', RUNNING_RUN, 1));
   await backlogs.saveTask(taskInput(id, active.id as number, 'broken', FAILED_RUN, 2));
@@ -189,7 +189,6 @@ export async function buildScenario(app: TestApp): Promise<Scenario> {
     author: 'planner',
     kind: 'message',
     text: 'I wrote the first milestone.',
-    proposes: null,
     turn: 'turn-seed',
     attachments: [],
     offers: [],
@@ -264,7 +263,6 @@ export async function plannerTurn(app: TestApp, scenario: Scenario): Promise<voi
       author: 'planner',
       kind: 'message',
       text: 'I added the search task and recorded the order.',
-      proposes: null,
       turn: 'turn-2',
       attachments: [],
       offers: [],

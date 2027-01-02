@@ -24,8 +24,10 @@ export type TurnStatus = 'running' | 'applied' | 'done' | 'failed' | 'waiting';
 /** Where a person's message stands: no running turn has it, the running turn has it, or the turn that took it was applied. */
 export type MessageState = 'waiting' | 'read' | 'answered';
 
-/** A start only the owner takes, which the planner offers with its message: a milestone, or a task by its id. */
-export type StartOffer = { milestone: number } | { task: string };
+/** A start only the owner takes, which the planner offers with its message: a task by its id. */
+export interface StartOffer {
+  task: string;
+}
 
 /** A message of the conversation between a person and the planner of a backlog. */
 export interface BacklogMessageView {
@@ -33,8 +35,6 @@ export interface BacklogMessageView {
   author: MessageAuthor;
   kind: MessageKind;
   text: string;
-  /** The number of the milestone the planner offers to run right under this message; empty for any other message. */
-  proposes: number | null;
   /** The starts the planner offers with this message; the dashboard shows each one's button while it is still possible. */
   offers: StartOffer[];
   createdAt: string;
@@ -71,7 +71,7 @@ export interface BacklogChatView {
   lastTurn: BacklogTurnView | null;
   /** The newest events of the backlog, newest first. */
   events: BacklogEventView[];
-  /** The tasks its events and messages name, and those of the milestones its messages propose or offer. */
+  /** The tasks its events and messages name, and the tasks its messages offer. */
   tasks: BacklogTaskName[];
 }
 
@@ -113,7 +113,7 @@ export interface LiveBacklog {
   turn?: BacklogTurnView;
   /** The items of the backlog's page that changed. */
   items?: BacklogItemsPart;
-  /** The names of the tasks the message offers or proposes, which the chat may not hold yet. */
+  /** The names of the tasks the message offers, which the chat may not hold yet. */
   names?: BacklogTaskName[];
   /** The backlog's entry of the list (by name), sent with its items, and the names in the list's order. */
   summaries?: ListChanges<BacklogSummary>;

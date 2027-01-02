@@ -63,7 +63,7 @@ describe('a question of a backlog run goes to the person only when the backlog p
   async function setUp(): Promise<number> {
     const { actions } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
-    await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
+    await actions.addMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
     await actions.addTasks(OWNER, BACKLOG, [
       {
         id: 'a',
@@ -76,7 +76,6 @@ describe('a question of a backlog run goes to the person only when the backlog p
         depends: [],
       },
     ]);
-    await actions.runMilestone(OWNER, BACKLOG, 1);
     return (await backlogs().findBacklog(BACKLOG))!.id as number;
   }
 

@@ -10,7 +10,7 @@ interface BacklogStanding {
 
 /**
  * Working while the active milestone has tasks and its time is not finished; done when every milestone is accepted;
- * otherwise not started. `milestones` is every milestone of the backlog, the proposed ones included; `active` is the
+ * otherwise not started. `milestones` is every milestone of the backlog; `active` is the
  * Overview's pick of the active milestone, if any.
  */
 export function groupOf(input: {

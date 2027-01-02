@@ -31,7 +31,7 @@ export interface BacklogFactsRead {
   readiness: ReadinessItem[];
   /** The one milestone estimate of each active milestone, by milestone id; null when no task is open. */
   etas: ReadonlyMap<number, RunEta | null>;
-  /** The kept cost of every milestone, the proposed ones included, by milestone id. */
+  /** The kept cost of every milestone, by milestone id. */
   costs: ReadonlyMap<number, MilestoneCost>;
   /** The runs that hold a task of a backlog that is open or in an active milestone: the task counts and times read them. */
   tasks: StatsTaskRow[];

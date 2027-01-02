@@ -123,7 +123,7 @@ describe('BacklogRepository', () => {
             number: 2,
             title: 'Second',
             goal: 'Goal',
-            status: 'proposed',
+            status: 'queued',
             createdAt: NOW,
           });
           await writers.saveTask(task(id, 'first', { milestoneId: milestone.id as number, depends: [] }));
@@ -179,7 +179,7 @@ describe('BacklogRepository', () => {
           number: 2,
           title: 'B',
           goal: '',
-          status: 'proposed',
+          status: 'queued',
           createdAt: NOW,
         });
         const saved = await backlogs.saveTask(task(id, 'one', { milestoneId: first.id as number, depends: [] }));

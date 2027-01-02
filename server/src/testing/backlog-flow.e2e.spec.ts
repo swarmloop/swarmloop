@@ -15,6 +15,7 @@ import {
   FILES,
   OWNER,
   type FlowWorld,
+  deliverRun,
   driveBacklog,
   setUpBacklog,
   startFlow,
@@ -77,17 +78,74 @@ describe('a backlog with one milestone carries every task to the default branch'
     // Every task is merged, so the milestone is ready.
     const events = await backlogs().events(id, 100);
     expect(events.filter((event) => event.kind === 'milestone-ready')).toHaveLength(1);
-    // No person acted but the owner: the setup and the run of the milestone, and the only command is the start of each run.
+    // No person acted but the owner: the setup, and the only command is the start of each run.
     expect(events.filter((event) => event.kind === 'run-needs-person')).toEqual([]);
     const actions = events.filter((event) => event.kind === 'action').map((event) => event.facts);
-    expect(actions.map((facts) => facts.action).sort()).toEqual([
-      'add tasks',
-      'create backlog',
-      'propose milestone',
-      'run milestone',
-    ]);
+    expect(actions.map((facts) => facts.action).sort()).toEqual(['add milestone', 'add tasks', 'create backlog']);
     expect(new Set(actions.map((facts) => facts.who))).toEqual(new Set([OWNER]));
     expect(new Set(accepted)).toEqual(new Set(['start']));
+  });
+
+  it('queues a milestone added while another is active, passes over an empty one, and starts each next one once it has a task', async () => {
+    const flow = world.flow;
+    const { actions } = flow.backlog();
+    const task = (id: string, milestone: number) => ({
+      id,
+      title: `Task ${id}`,
+      description: `Do ${id}.`,
+      repositories: ['demo'],
+      files: [FILES[id]],
+      proof: [`${id}.spec.ts`],
+      milestone,
+    });
+    const statuses = async (id: number) =>
+      (await backlogs().milestones(id)).map((milestone) => [milestone.number, milestone.status]);
+    await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
+    const id = (await backlogs().findBacklog(BACKLOG))!.id as number;
+    // A paused backlog keeps one active milestone but starts no task, so the first one stays unstarted.
+    await actions.pause(OWNER, BACKLOG);
+    await actions.addMilestone(OWNER, BACKLOG, { title: 'First', goal: 'One.' });
+    await actions.addTasks(OWNER, BACKLOG, [task('a', 1)]);
+    await flow.backlog().scheduler.tick();
+    expect(await statuses(id)).toEqual([[1, 'active']]);
+    // One more milestone made while M1 is active queues: an empty one, then one with its tasks.
+    await actions.addMilestone(OWNER, BACKLOG, { title: 'Empty', goal: 'Two.' });
+    await actions.addMilestone(OWNER, BACKLOG, { title: 'Third', goal: 'Three.' });
+    await actions.addTasks(OWNER, BACKLOG, [task('b', 3)]);
+    await actions.addMilestone(OWNER, BACKLOG, { title: 'Fourth', goal: 'Four.' });
+    await actions.addTasks(OWNER, BACKLOG, [task('c', 4)]);
+    await flow.backlog().scheduler.tick();
+    expect(await statuses(id)).toEqual([
+      [1, 'active'],
+      [2, 'queued'],
+      [3, 'queued'],
+      [4, 'queued'],
+    ]);
+    // Deleting the unstarted active milestone starts the next one that has a task, past the empty one.
+    await actions.deleteMilestone(OWNER, BACKLOG, 1);
+    expect(await statuses(id)).toEqual([
+      [2, 'queued'],
+      [3, 'active'],
+      [4, 'queued'],
+    ]);
+    // Its task merges, the milestone is accepted, and the one after it starts.
+    await actions.unpause(OWNER, BACKLOG);
+    for (let round = 0; round < 40; round += 1) {
+      await flow.backlog().scheduler.tick();
+      const [only] = (await backlogs().tasks(id)).filter((other) => other.slug === 'b');
+      if (only.status === 'merged') break;
+      if (only.runKey !== null && (await runs().findRun(only.runKey)) && !flow.host.merged.size) {
+        await deliverRun(world, 'b', only.runKey);
+      }
+      await flow.tick();
+    }
+    await flow.backlog().scheduler.tick();
+    await actions.acceptMilestone(OWNER, BACKLOG, 3);
+    expect(await statuses(id)).toEqual([
+      [2, 'queued'],
+      [3, 'accepted'],
+      [4, 'active'],
+    ]);
   });
 
   it('starts a task that carries attachments with copies in the run, and both keep them after the run is freed', async () => {
@@ -95,7 +153,7 @@ describe('a backlog with one milestone carries every task to the default branch'
     const files = flow.app.app.get(AttachmentStore);
     const { actions } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
-    await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
+    await actions.addMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
     const mockup = await files.stage('mockup.png', Buffer.from('png'));
     await actions.addTasks(OWNER, BACKLOG, [
       {
@@ -109,7 +167,6 @@ describe('a backlog with one milestone carries every task to the default branch'
         attachments: [mockup.id],
       },
     ]);
-    await actions.runMilestone(OWNER, BACKLOG, 1);
     const id = (await backlogs().findBacklog(BACKLOG))!.id as number;
     const [before] = await backlogs().tasks(id);
     const owner = before.attachmentsOwner as string;

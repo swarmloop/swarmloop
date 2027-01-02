@@ -85,7 +85,7 @@ export function checkNotStartedForDelete(task: Pick<BacklogTaskRecord, 'slug' | 
 }
 
 /**
- * Why a milestone cannot be deleted, as a sentence; null when it can. Only a proposed or a queued milestone goes, none of
+ * Why a milestone cannot be deleted, as a sentence; null when it can. Only a queued or the active milestone goes, none of
  * its tasks has started, and no task outside it declares a dependency on one of its tasks
  * (the chain's edges are made again by the delete itself).
  */
@@ -94,9 +94,7 @@ export function milestoneDeleteRefusal(
   tasks: Pick<BacklogTaskRecord, 'slug' | 'runKey' | 'depends' | 'chained' | 'milestoneId'>[],
 ): string | null {
   const label = `M${milestone.number}`;
-  if (milestone.status !== 'proposed' && milestone.status !== 'queued') {
-    return `${label} is ${milestone.status}: only a proposed or a queued milestone can be deleted`;
-  }
+  if (milestone.status === 'accepted') return `${label} is accepted: an accepted milestone cannot be deleted`;
   const own = tasks.filter((task) => task.milestoneId === milestone.id);
   const started = own.find(isStarted);
   if (started) return `${label} cannot be deleted: ${started.slug} has started`;

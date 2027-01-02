@@ -24,8 +24,6 @@ interface Dropped {
 
 /** What the rules and the service made of the actions of a turn. */
 interface Evaluation {
-  /** The number of the milestone the turn proposed, when it did. */
-  proposed: number | null;
   /** The starts the turn offers the owner, each with the line that says it. */
   offers: { offer: StartOffer; text: string }[];
   dropped: Dropped[];
@@ -196,7 +194,7 @@ export class PlannerTurnActions {
   ): Promise<Evaluation> {
     const afterCommit: (() => Promise<void>)[] = [];
     const call = { owner: backlog.owner, backlog, context: { turn, writers, afterCommit } };
-    const result: Evaluation = { proposed: null, offers: [], dropped: [], infos: [], afterCommit };
+    const result: Evaluation = { offers: [], dropped: [], infos: [], afterCommit };
     for (const [index, given] of value.actions.entries()) {
       try {
         const judged = await this.rules.judge(writers, backlog, given, turn);
@@ -206,18 +204,11 @@ export class PlannerTurnActions {
         }
         const action = judged.action;
         if (action.action === 'offerRun') {
-          const offer =
-            action.milestone === undefined ? { task: action.task as string } : { milestone: action.milestone };
-          result.offers.push({ offer, text: action.reason || describeAction(action) });
+          result.offers.push({ offer: { task: action.task }, text: action.reason || describeAction(action) });
           continue;
         }
         if (isRunAction(action)) await this.calls.record(call, index, commandOf(action));
         else await this.calls.run(call, action);
-        // Numbers only grow, so the first milestone the turn proposes is the one its message proposes.
-        if (action.action === 'proposeMilestone' && result.proposed === null) {
-          const numbers = (await writers.milestones(backlog.id as number)).map((milestone) => milestone.number);
-          result.proposed = Math.max(...numbers);
-        }
         if (showsReason(action) && action.reason) {
           // A question passed on shows its images in the chat, so the person sees what is asked.
           const shown =
@@ -243,14 +234,14 @@ export class PlannerTurnActions {
     value: BacklogTurnResult,
     evaluation: Evaluation,
   ): Promise<void> {
-    const { proposed, offers } = evaluation;
+    const { offers } = evaluation;
     const said = value.say.trim() ? value.say : offers.map(({ text }) => text).join('\n');
     if (said) {
       const starts = offers.map(({ offer }) => offer);
-      await this.say(writers, backlog, `${turn}-say`, turn, said, 'message', proposed, starts);
+      await this.say(writers, backlog, `${turn}-say`, turn, said, 'message', starts);
     }
     for (const { index, text, attachments } of evaluation.infos) {
-      await this.say(writers, backlog, `${turn}-info-${index}`, turn, text, 'info', null, [], attachments);
+      await this.say(writers, backlog, `${turn}-info-${index}`, turn, text, 'info', [], attachments);
     }
     for (const { index, action, reason } of evaluation.dropped) {
       const text = `I did not ${describeAction(action)}: ${reason}`;
@@ -265,7 +256,6 @@ export class PlannerTurnActions {
     turn: string,
     text: string,
     kind: MessageKind,
-    proposes: number | null = null,
     offers: StartOffer[] = [],
     attachments: AttachmentRef[] = [],
   ): Promise<boolean> {
@@ -275,7 +265,6 @@ export class PlannerTurnActions {
       author: 'planner',
       kind,
       text,
-      proposes,
       turn,
       attachments,
       offers,

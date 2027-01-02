@@ -50,7 +50,7 @@ export async function startFlow(key: string): Promise<FlowWorld> {
 export async function setUpBacklog(world: FlowWorld): Promise<number> {
   const { actions } = world.flow.backlog();
   await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
-  await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
+  await actions.addMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
   const task = (id: string, rest: { depends?: string[] } = {}) => ({
     id,
     title: `Task ${id}`,
@@ -62,7 +62,6 @@ export async function setUpBacklog(world: FlowWorld): Promise<number> {
     ...rest,
   });
   await actions.addTasks(OWNER, BACKLOG, [task('a'), task('b', { depends: ['a'] }), task('c')]);
-  await actions.runMilestone(OWNER, BACKLOG, 1);
   return (await world.flow.app.app.get(BacklogRepository).findBacklog(BACKLOG))!.id as number;
 }
 

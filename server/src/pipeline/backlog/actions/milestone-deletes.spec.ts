@@ -1,15 +1,18 @@
 import { ForbiddenException } from '@nestjs/common';
-import { startRun, task, tasksOf, withActions, type Harness } from '../task-actions.spec-helpers';
+import { settleActive } from './actions.spec-helpers';
+import { putActive, startRun, task, tasksOf, withActions, type Harness } from './task-actions.spec-helpers';
 
-/** A backlog of `ada` with `count` proposed milestones. */
+/** A backlog of `ada` with `count` queued milestones. */
 async function withMilestones(harness: Harness, count: number) {
   for (let index = 1; index <= count; index += 1) {
-    await harness.actions.proposeMilestone('ada', 'shop', { title: `Part ${index}`, goal: '' });
+    await harness.actions.addMilestone('ada', 'shop', { title: `Part ${index}`, goal: '' });
   }
 }
 
 const numbers = async (harness: Harness) =>
   (await harness.queries.view('shop')).milestones.map((milestone) => milestone.number);
+const statuses = async (harness: Harness) =>
+  (await harness.queries.view('shop')).milestones.map((milestone) => milestone.status);
 const links = async (harness: Harness) =>
   (await harness.queries.view('shop')).milestones.map((milestone) => milestone.queuedAfter);
 const slugs = async (harness: Harness) => (await tasksOf(harness)).map((record) => record.slug);
@@ -17,7 +20,7 @@ const deleteEvents = async (harness: Harness) =>
   (await harness.actionEvents('shop')).filter((event) => event.facts.action === 'delete milestone');
 
 describe('MilestoneDeletes', () => {
-  it('deletes a proposed milestone with its tasks, their attachments and an event', () =>
+  it('deletes a queued milestone with its tasks, their attachments and an event', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 2);
       const sheet = await harness.files.stage('sheet.png', Buffer.from('sheet'));
@@ -44,7 +47,6 @@ describe('MilestoneDeletes', () => {
   it('links the queued milestones again without the one deleted from the middle of the queue', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 4);
-      for (const number of [1, 2, 3, 4]) await harness.actions.runMilestone('ada', 'shop', number);
       expect(await links(harness)).toEqual([null, 1, 2, 3]);
 
       await harness.actions.deleteMilestone('ada', 'shop', 3);
@@ -56,29 +58,60 @@ describe('MilestoneDeletes', () => {
   it('links the first queued milestone behind the active one when the first queued one goes', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 3);
-      for (const number of [1, 2, 3]) await harness.actions.runMilestone('ada', 'shop', number);
 
       await harness.actions.deleteMilestone('ada', 'shop', 2);
 
       expect(await links(harness)).toEqual([null, 1]);
     }));
 
-  it('refuses an active and an accepted milestone with its status, and changes nothing', () =>
+  it('deletes the active milestone while none of its tasks has started, and starts the next one with a task past an empty one', () =>
+    withActions(async (harness) => {
+      await withMilestones(harness, 3);
+      await harness.actions.addTasks('ada', 'shop', [task('a', { milestone: 1 }), task('c', { milestone: 3 })]);
+      await settleActive(harness.backlogs, 'shop');
+      expect(await statuses(harness)).toEqual(['active', 'queued', 'queued']);
+
+      await harness.actions.deleteMilestone('ada', 'shop', 1);
+
+      expect(await numbers(harness)).toEqual([2, 3]);
+      expect(await statuses(harness)).toEqual(['queued', 'active']);
+      expect(await slugs(harness)).toEqual(['c']);
+    }));
+
+  it('keeps the queue order of the others when an empty milestone that a demoted one stands before is deleted', () =>
+    withActions(async (harness) => {
+      await withMilestones(harness, 3);
+      await harness.actions.addTasks('ada', 'shop', [task('c', { milestone: 3 })]);
+      await settleActive(harness.backlogs, 'shop');
+      await harness.actions.deleteTask('ada', 'shop', 'c');
+      await settleActive(harness.backlogs, 'shop');
+      expect(await links(harness)).toEqual([3, 1, null]);
+
+      await harness.actions.deleteMilestone('ada', 'shop', 1);
+
+      expect(await numbers(harness)).toEqual([2, 3]);
+      expect(await statuses(harness)).toEqual(['queued', 'queued']);
+      expect(await links(harness)).toEqual([3, null]);
+    }));
+
+  it('refuses an active milestone with a started task and an accepted one, and changes nothing', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 2);
-      await harness.actions.runMilestone('ada', 'shop', 1);
       await harness.actions.addTasks('ada', 'shop', [task('a', { milestone: 1 })]);
+      await settleActive(harness.backlogs, 'shop');
+      const begun = (await tasksOf(harness))[0];
+      await startRun(harness, begun.key);
       const before = await harness.queries.view('shop');
       const events = await harness.actionEvents('shop');
       await expect(harness.actions.deleteMilestone('ada', 'shop', 1)).rejects.toThrow(
-        'M1 is active: only a proposed or a queued milestone can be deleted',
+        'M1 cannot be deleted: a has started',
       );
 
       const backlog = (await harness.backlogs.findBacklog('shop')) as { id: number };
       const [one] = await harness.backlogs.milestones(backlog.id);
       await harness.backlogs.saveMilestone({ ...one, status: 'accepted' });
       await expect(harness.actions.deleteMilestone('ada', 'shop', 1)).rejects.toThrow(
-        'M1 is accepted: only a proposed or a queued milestone can be deleted',
+        'M1 is accepted: an accepted milestone cannot be deleted',
       );
 
       const after = await harness.queries.view('shop');
@@ -106,6 +139,7 @@ describe('MilestoneDeletes', () => {
   it('deletes nothing and names both tasks when a task of another milestone depends on one of them', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 2);
+      await putActive(harness, 2);
       await harness.actions.addTasks('ada', 'shop', [
         task('base', { milestone: 2 }),
         task('later', { milestone: 1, depends: ['base'] }),
@@ -151,6 +185,7 @@ describe('MilestoneDeletes', () => {
     withActions(async (harness) => {
       await withMilestones(harness, 2);
       await harness.actions.addTasks('ada', 'shop', [task('keep', { milestone: 1 })]);
+      await settleActive(harness.backlogs, 'shop');
       const addAndDelete = async (number: number, slugs: string[]) => {
         await harness.actions.addTasks(
           'ada',
@@ -161,7 +196,7 @@ describe('MilestoneDeletes', () => {
       };
 
       const small = await addAndDelete(2, ['a', 'b']);
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Again', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'Again', goal: '' });
       const large = await addAndDelete(3, ['c', 'd', 'e', 'f', 'g', 'h']);
 
       // The live label of each deleted run is read by its key, one read for each task a write touches, as for any task write.
@@ -183,18 +218,17 @@ describe('MilestoneDeletes', () => {
     withActions(async (harness) => {
       await withMilestones(harness, 3);
       await harness.actions.deleteMilestone('ada', 'shop', 3);
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Fresh', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'Fresh', goal: '' });
       expect(await numbers(harness)).toEqual([1, 2, 4]);
       await harness.actions.deleteMilestone('ada', 'shop', 4);
       await harness.actions.deleteMilestone('ada', 'shop', 2);
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Again', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'Again', goal: '' });
       expect(await numbers(harness)).toEqual([1, 5]);
     }));
 
-  it('deletes a queued milestone whose task is chained to the next milestone, remakes the chain and links the next behind the active one', () =>
+  it('deletes a queued milestone whose task is chained to the next milestone, remakes the chain and starts the next milestone with a task', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 3);
-      for (const number of [1, 2, 3]) await harness.actions.runMilestone('ada', 'shop', number);
       await harness.actions.addTasks('ada', 'shop', [
         task('two', { milestone: 2, files: ['x.ts'] }),
         task('three', { milestone: 3, files: ['x.ts'] }),
@@ -206,9 +240,9 @@ describe('MilestoneDeletes', () => {
       await harness.actions.deleteMilestone('ada', 'shop', 2);
 
       expect(await numbers(harness)).toEqual([1, 3]);
-      expect(await links(harness)).toEqual([null, 1]);
+      expect(await links(harness)).toEqual([3, null]);
       expect(await dependsOf()).toEqual({ three: [] });
-      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Next', goal: '' });
+      await harness.actions.addMilestone('ada', 'shop', { title: 'Next', goal: '' });
       expect(await numbers(harness)).toEqual([1, 3, 4]);
     }));
 });

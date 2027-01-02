@@ -181,7 +181,7 @@ describe('a backlog of two repositories is planned, run and accepted through the
     throw new Error(`the milestone was not ready in ${ROUNDS} passes`);
   }
 
-  it('proposes on a message, starts only on the owner, and accepts the milestone with no other person', async () => {
+  it('adds a milestone with its tasks on a message, starts it by the pass, and accepts it with no other person', async () => {
     const { actions } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: REPOSITORIES, mergeMode: 'green' });
     const id = (await backlogs().findBacklog(BACKLOG))!.id as number;
@@ -189,15 +189,14 @@ describe('a backlog of two repositories is planned, run and accepted through the
     await flow.app.app.get(BacklogChatService).post(OWNER, BACKLOG, 'Plan the shop with orders.', 'first');
     await flow.app.settled();
 
-    // The planner proposed the milestone, and nothing starts before the owner's start.
-    expect((await backlogs().milestones(id)).map((milestone) => milestone.status)).toEqual(['proposed']);
+    // The planner added the milestone with its tasks in one answer: it is queued, and no task has started before a pass.
+    expect((await backlogs().milestones(id)).map((milestone) => milestone.status)).toEqual(['queued']);
     const chat = await flow.app.app.get(BacklogChatService).chat(BACKLOG);
     expect(chat.messages.map((message) => message.author)).toEqual(['person', 'planner']);
     expect(chat.lastTurn?.status).toBe('done');
     await flow.tick();
     expect((await backlogs().tasks(id)).map((task) => task.runKey)).toEqual([null, null]);
 
-    await actions.runMilestone(OWNER, BACKLOG, 1);
     // The start of a task takes its brief file away; the task that waits for it keeps its own.
     expect([existsSync(briefOf(id, 'a')), existsSync(briefOf(id, 'b'))]).toEqual([true, true]);
     await flow.backlog().scheduler.tick();
@@ -350,9 +349,8 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
   async function blockedTask(step: string) {
     const { actions, scheduler } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
-    await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
+    await actions.addMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
     await actions.addTasks(OWNER, BACKLOG, [{ ...TASKS[0], repositories: ['demo'], depends: [] }]);
-    await actions.runMilestone(OWNER, BACKLOG, 1);
     const id = (await backlogs().findBacklog(BACKLOG))!.id as number;
     await scheduler.tick();
     const runKey = (await backlogs().tasks(id))[0].runKey as string;

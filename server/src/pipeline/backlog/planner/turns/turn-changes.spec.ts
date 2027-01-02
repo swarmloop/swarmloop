@@ -34,6 +34,7 @@ function stateOf(tasks: TaskState[], decisions: { id: number; text: string }[] =
       mergeMode: 'green',
       paused: false,
     },
+    nextMilestone: 2,
     active: {
       number: 1,
       title: 'First',

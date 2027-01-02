@@ -123,6 +123,8 @@ export interface TurnState {
   };
   active: MilestoneState | null;
   planned: MilestoneState[];
+  /** The number the next milestone the turn adds takes, so one answer can add it and its tasks. */
+  nextMilestone: number;
   /** The tasks that belong to no milestone. */
   items: TaskState[];
   /** The decisions that hold, oldest first. */
@@ -170,11 +172,12 @@ export class BacklogTurnState {
     const backlog = await this.backlogs.findBacklog(backlogName);
     if (backlog === null) throw new SwarmloopError(`no backlog ${backlogName}`);
     const id = backlog.id as number;
-    const [milestones, records, decisions, oldDecisions] = await Promise.all([
+    const [milestones, records, decisions, oldDecisions, nextMilestone] = await Promise.all([
       this.backlogs.milestones(id),
       this.backlogs.tasks(id),
       this.backlogs.decisions(id),
       this.backlogs.oldDecisionCount(id),
+      this.backlogs.nextMilestoneNumber(id),
     ]);
     const tasks = await this.taskStates(milestones, records);
     const recent = await this.chat.lastMessages(id, TURN_MESSAGES);
@@ -196,9 +199,8 @@ export class BacklogTurnState {
         paused: backlog.paused,
       },
       active: milestones.filter((milestone) => milestone.status === 'active').map(milestoneState)[0] ?? null,
-      planned: milestones
-        .filter((milestone) => milestone.status === 'proposed' || milestone.status === 'queued')
-        .map(milestoneState),
+      planned: milestones.filter((milestone) => milestone.status === 'queued').map(milestoneState),
+      nextMilestone,
       items: tasks.filter((task) => task.milestoneId === null).map((task) => task.state),
       decisions: decisions.map(decisionState),
       oldDecisions,

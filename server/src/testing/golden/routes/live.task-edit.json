@@ -54,7 +54,7 @@
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
-                "status": "proposed",
+                "status": "queued",
                 "title": "Milestone 3"
               }
             ],
@@ -113,7 +113,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -189,7 +189,7 @@
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
-                "status": "proposed",
+                "status": "queued",
                 "title": "Milestone 3"
               }
             ],
@@ -248,7 +248,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -324,7 +324,7 @@
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
-                "status": "proposed",
+                "status": "queued",
                 "title": "Milestone 3"
               }
             ],
@@ -383,7 +383,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -459,7 +459,7 @@
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
-                "status": "proposed",
+                "status": "queued",
                 "title": "Milestone 3"
               }
             ],
@@ -518,7 +518,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -594,7 +594,7 @@
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
-                "status": "proposed",
+                "status": "queued",
                 "title": "Milestone 3"
               }
             ],
@@ -653,7 +653,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -729,7 +729,7 @@
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
-                "status": "proposed",
+                "status": "queued",
                 "title": "Milestone 3"
               }
             ],
@@ -788,7 +788,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],
@@ -864,7 +864,7 @@
                 "goal": "Ship it.",
                 "number": 3,
                 "queuedAfter": null,
-                "status": "proposed",
+                "status": "queued",
                 "title": "Milestone 3"
               }
             ],
@@ -923,7 +923,7 @@
                 },
                 {
                   "number": 3,
-                  "status": "proposed",
+                  "status": "queued",
                   "title": "Milestone 3"
                 }
               ],

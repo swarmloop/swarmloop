@@ -1,3 +1,5 @@
+import { keepOneActiveMilestone, milestonesWithTasks } from '../scheduling/rules';
+import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import type { Clock } from '../../../core/clock';
 import { BacklogActions } from './actions';
 import type { BacklogActionSupport } from './action-support';
@@ -8,9 +10,8 @@ import type { TaskAttachments } from './task-attachments';
 import type { TaskMoves } from './task-moves';
 import type { BacklogQueries } from '../queries';
 import { BacklogDecisionActions } from './decision-actions';
-import { MilestoneAccept } from './milestones/accept';
-import { MilestoneDeletes } from './milestones/deletes';
-import { MilestoneMoves } from './milestones/moves';
+import { MilestoneAccept } from './milestone-accept';
+import { MilestoneDeletes } from './milestone-deletes';
 
 /** The parts the action service is built from, the ones a spec builds the way the server wires them. */
 export interface ActionParts {
@@ -35,17 +36,29 @@ export function actionsOver({
   attachments,
   backlogDeletes,
 }: ActionParts): BacklogActions {
-  const milestoneMoves = new MilestoneMoves(queries, support, moves);
   return new BacklogActions(
     queries,
     clock,
     support,
     scope,
     taskActions,
-    milestoneMoves,
-    new MilestoneDeletes(queries, support, moves, milestoneMoves, attachments, clock),
+    new MilestoneDeletes(queries, support, moves, attachments, clock),
     new MilestoneAccept(queries, support, clock),
     backlogDeletes,
     new BacklogDecisionActions(queries, support, clock),
   );
+}
+
+/** What the scheduler's pass does to a backlog: the one rule for which milestone is active, applied to what is stored. */
+export async function settleActive(backlogs: BacklogRepository, name: string): Promise<void> {
+  const backlog = (await backlogs.findBacklog(name)) as { id: number };
+  const milestones = await backlogs.milestones(backlog.id);
+  const moves = keepOneActiveMilestone(
+    milestones.map((milestone) => ({ ...milestone, id: milestone.id as number })),
+    milestonesWithTasks(await backlogs.tasks(backlog.id)),
+  );
+  for (const move of moves) {
+    const milestone = milestones.find((other) => other.id === move.id) as (typeof milestones)[number];
+    await backlogs.saveMilestone({ ...milestone, status: move.status, queuedAfterId: move.queuedAfterId });
+  }
 }

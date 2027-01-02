@@ -36,14 +36,12 @@ function controller() {
   const view = jest.fn().mockResolvedValue(VIEW);
   const actions = {
     createBacklog: answer,
-    runBacklog: answer,
     pause: answer,
     unpause: answer,
     addRepository: answer,
     setRepositoryAccess: answer,
     recordDecision: answer,
-    proposeMilestone: answer,
-    runMilestone: answer,
+    addMilestone: answer,
     deleteMilestone: answer,
     addTasks: answer,
     changeTask: answer,
@@ -80,19 +78,24 @@ function controller() {
 }
 
 describe('BacklogsController', () => {
+  it('has no route that starts a milestone or the backlog', () => {
+    const routes = Object.getOwnPropertyNames(BacklogsController.prototype);
+    expect(routes).not.toContain('run');
+    expect(routes).not.toContain('runMilestone');
+    expect(routes).toContain('addMilestone');
+  });
+
   it('hands the actor and the body of each write route to the service and returns its answer', async () => {
     const { controller: routes, answer } = controller();
     const body = { text: 'x' } as never;
     const calls: [() => Promise<unknown>, unknown[]][] = [
       [() => routes.create('ada', body), ['ada', body]],
-      [() => routes.run('ada', 'shop'), ['ada', 'shop']],
       [() => routes.pause('ada', 'shop'), ['ada', 'shop']],
       [() => routes.unpause('ada', 'shop'), ['ada', 'shop']],
       [() => routes.addRepository('ada', 'shop', body), ['ada', 'shop', body]],
       [() => routes.setRepositoryAccess('ada', 'shop', body), ['ada', 'shop', body]],
       [() => routes.recordDecision('ada', 'shop', body), ['ada', 'shop', body]],
-      [() => routes.proposeMilestone('ada', 'shop', body), ['ada', 'shop', body]],
-      [() => routes.runMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
+      [() => routes.addMilestone('ada', 'shop', body), ['ada', 'shop', body]],
       [() => routes.deleteMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
       [() => routes.addTasks('ada', 'shop', body), ['ada', 'shop', body]],
       [() => routes.changeTask('ada', 'shop', 'one', body), ['ada', 'shop', 'one', body]],

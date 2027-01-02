@@ -12,7 +12,7 @@ interface MilestoneDeleteProps {
   view: BacklogView;
   /** The figures of the picked milestone: its own task total. */
   block: OverviewBlock;
-  /** The picked milestone; Delete is offered for a proposed or a queued one. */
+  /** The picked milestone; Delete is offered for a queued or an active one. */
   pick: OverviewMilestonePick | null;
   owner: boolean;
   onItems: (items: BacklogItemsPart) => void;
@@ -24,7 +24,7 @@ export function count(value: number, noun: string): string {
   return `${value} ${noun}${value === 1 ? '' : 's'}`;
 }
 
-/** Delete for the owner of a proposed or a queued milestone, through a confirm; the page then shows the active milestone, or All milestones. */
+/** Delete for the owner of a queued or an active milestone that has not started, through a confirm; the page then shows the active milestone, or All milestones. */
 export function MilestoneDelete({
   view,
   block,
@@ -34,7 +34,7 @@ export function MilestoneDelete({
   onSelect,
 }: MilestoneDeleteProps): ReactElement | null {
   const [asking, setAsking] = useState(false);
-  if (!owner || (pick?.status !== 'proposed' && pick?.status !== 'queued')) return null;
+  if (!owner || (pick?.status !== 'queued' && pick?.status !== 'active') || block.time.startedAt !== null) return null;
   const label = `M${pick.number}`;
   return (
     <>
@@ -54,8 +54,13 @@ export function MilestoneDelete({
         body={`Deleting ${label} also deletes its ${count(block.tasks.total, 'task')}. This cannot be undone.`}
         verb="Delete milestone"
         onConfirm={async () => {
-          onItems(await deleteBacklogMilestone(view.name, pick.number));
-          onSelect(view.milestones.find((milestone) => milestone.status === 'active')?.number ?? 'all');
+          const part = await deleteBacklogMilestone(view.name, pick.number);
+          onItems(part);
+          const others = [...part.milestones.changed, ...view.milestones].filter(
+            (milestone) => milestone.number !== pick.number,
+          );
+          // The returned milestones come first: the one the delete made active is still queued in the view held before it.
+          onSelect(others.find((milestone) => milestone.status === 'active')?.number ?? 'all');
         }}
         onClose={() => setAsking(false)}
       />

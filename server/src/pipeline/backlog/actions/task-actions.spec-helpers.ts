@@ -39,3 +39,19 @@ export async function started(harness: Harness, slug: string) {
   await startRun(harness, record.key);
   return record.key;
 }
+
+/** Stores milestone `number` as the active one and the other open milestones queued behind it in number order, as a pass of the scheduler leaves them. */
+export async function putActive(harness: Harness, number: number) {
+  const backlog = (await harness.backlogs.findBacklog('shop')) as { id: number };
+  const stored = await harness.backlogs.milestones(backlog.id);
+  const first = stored.find((milestone) => milestone.number === number)!;
+  let behind: number | null = null;
+  for (const milestone of [first, ...stored.filter((other) => other !== first)]) {
+    const saved = await harness.backlogs.saveMilestone({
+      ...milestone,
+      status: milestone === first ? 'active' : 'queued',
+      queuedAfterId: behind,
+    });
+    behind = saved.id as number;
+  }
+}

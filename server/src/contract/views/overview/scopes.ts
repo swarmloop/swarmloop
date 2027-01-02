@@ -121,7 +121,7 @@ export interface OverviewScope {
   main: OverviewMain;
   /** The running top-level runs of the scope, newest first, and how many there are. */
   working: { runs: OverviewWorking[]; count: number };
-  /** Every milestone but the proposed, by number; empty for All backlogs. */
+  /** Every milestone, by number; empty for All backlogs. */
   milestones: OverviewMilestonePick[];
   /** The same blocks summed over the scope's milestones. */
   all: OverviewBlock;

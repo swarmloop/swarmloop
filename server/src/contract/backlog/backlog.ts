@@ -7,7 +7,7 @@ export const BACKLOG_EVENTS_SHOWN = 50;
 
 /** `green` merges a task on green; `ok` waits for the owner. */
 export type MergeMode = 'green' | 'ok';
-export type MilestoneStatus = 'proposed' | 'queued' | 'active' | 'accepted';
+export type MilestoneStatus = 'queued' | 'active' | 'accepted';
 export type TaskMadeBy = 'person' | 'planner';
 /** The `via` fact of an action event that a backlog planner turn made. */
 export const PLANNER_VIA = 'the planner';
@@ -55,7 +55,7 @@ export interface BacklogMilestoneView {
   title: string;
   goal: string;
   status: MilestoneStatus;
-  /** The number of the milestone whose acceptance starts this queued one; null when it is not queued. */
+  /** The number of the milestone this queued one waits behind; null when it is not queued, or when it heads the queue with none active. */
   queuedAfter: number | null;
   /** The time left for its open tasks in milliseconds; null when none is open, one waits for a person, or it takes longer than usual. */
   etaMs: number | null;

@@ -54,7 +54,6 @@ async function seedPlanner(
     author: 'person',
     kind: 'message',
     text: 'Plan it',
-    proposes: null,
     turn: null,
     attachments: [],
     offers: [],

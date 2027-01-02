@@ -166,12 +166,14 @@ describe('milestoneDeleteRefusal', () => {
     ...extra,
   });
 
-  it('names the status of a milestone that is not proposed or queued', () => {
-    for (const status of ['active', 'accepted'] as const) {
-      expect(milestoneDeleteRefusal({ ...queued, status }, [])).toBe(
-        `M3 is ${status}: only a proposed or a queued milestone can be deleted`,
-      );
-    }
+  it('refuses an accepted milestone and names its status, and allows the active one with no started task', () => {
+    expect(milestoneDeleteRefusal({ ...queued, status: 'accepted' }, [])).toBe(
+      'M3 is accepted: an accepted milestone cannot be deleted',
+    );
+    expect(milestoneDeleteRefusal({ ...queued, status: 'active' }, [row('idle', 3)])).toBeNull();
+    expect(milestoneDeleteRefusal({ ...queued, status: 'active' }, [row('begun', 3, { runKey: 'begun-1' })])).toBe(
+      'M3 cannot be deleted: begun has started',
+    );
   });
 
   it('names the first task of the milestone that has started', () => {

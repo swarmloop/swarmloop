@@ -36,8 +36,8 @@ export function describeCommand(command: PlannerRunCommand): string {
 
 function describeBacklogAction(action: Exclude<BacklogTurnAction, RunAction>): string {
   switch (action.action) {
-    case 'proposeMilestone':
-      return `propose the milestone "${action.title}"`;
+    case 'addMilestone':
+      return `add the milestone "${action.title}"`;
     case 'acceptMilestone':
       return `accept milestone M${action.milestone}`;
     case 'deleteMilestone':
@@ -67,9 +67,7 @@ function describeBacklogAction(action: Exclude<BacklogTurnAction, RunAction>): s
     case 'setRepositoryAccess':
       return repositoryAccessWords(action);
     case 'offerRun':
-      return action.milestone === undefined
-        ? `offer to run ${action.task}`
-        : `offer to run milestone M${action.milestone}`;
+      return `offer to run ${action.task}`;
   }
 }
 

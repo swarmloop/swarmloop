@@ -51,7 +51,7 @@ describe('PlannerBacklogCalls', () => {
   it("a deleteMilestone deletes the milestone through the owner's action", () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed(['web']);
-      await runAction(harness, { action: 'proposeMilestone', title: 'Second', goal: 'G' });
+      await runAction(harness, { action: 'addMilestone', title: 'Second', goal: 'G' });
       await runAction(harness, {
         action: 'addTasks',
         tasks: [{ id: 'one', title: 'One', description: 'D', repositories: ['web'], files: ['one.ts'], milestone: 2 }],
@@ -67,7 +67,7 @@ describe('PlannerBacklogCalls', () => {
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed(['web']);
       const actions: BacklogTurnAction[] = [
-        { action: 'proposeMilestone', title: 'Second', goal: 'G', reason: 'why' },
+        { action: 'addMilestone', title: 'Second', goal: 'G', reason: 'why' },
         { action: 'recordDecision', text: 'kept', reason: 'why' },
         { action: 'addItem', id: 'item', title: 'Item', description: 'D', reason: 'why' },
         { action: 'changeTask', task: 'item', repositories: ['web'], files: ['i.ts'], reason: 'why' },

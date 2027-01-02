@@ -19,7 +19,7 @@ describe('groupOf', () => {
     const milestones = [
       { number: 1, status: 'accepted' as const },
       { number: 3, status: 'queued' as const },
-      { number: 2, status: 'proposed' as const },
+      { number: 2, status: 'queued' as const },
     ];
     expect(groupOf({ milestones, active: undefined })).toEqual({ group: 'not-started', shown: 2 });
   });
@@ -37,10 +37,10 @@ describe('groupOf', () => {
     expect(groupOf({ milestones, active: undefined })).toEqual({ group: 'done', shown: 2 });
   });
 
-  it('is not done while a proposed milestone is left', () => {
+  it('is not done while a queued milestone is left', () => {
     const milestones = [
       { number: 1, status: 'accepted' as const },
-      { number: 2, status: 'proposed' as const },
+      { number: 2, status: 'queued' as const },
     ];
     expect(groupOf({ milestones, active: undefined })).toEqual({ group: 'not-started', shown: 2 });
   });

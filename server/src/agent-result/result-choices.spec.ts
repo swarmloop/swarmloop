@@ -8,7 +8,7 @@ const choiceLines = lines.filter((line) => / needs: /.test(line));
 
 /** The action list the planner prompt got before the fields were derived from the shared schemas. */
 const RECORDED = [
-  '- proposeMilestone needs: title (string), goal (string); may also give: reason (string)',
+  '- addMilestone needs: title (string), goal (string); may also give: reason (string)',
   '- acceptMilestone needs: milestone (number); may also give: reason (string)',
   '- deleteMilestone needs: milestone (number); may also give: reason (string)',
   '- recordDecision needs: text (string); may also give: personMessage (number), milestone (number), replaces (array of number), reason (string)',
@@ -31,8 +31,8 @@ const RECORDED = [
   '- rebase needs: run (string); may also give: reason (string)',
   '- skipTask needs: run (string), task (string); may also give: reason (string)',
   '- stop needs: run (string); may also give: reason (string)',
-  '- offerRun needs: nothing; may also give: milestone (number), task (string), reason (string)',
-  '- actions[].action (one of "proposeMilestone", "acceptMilestone", "deleteMilestone", "recordDecision", "endDecision", "addTasks", "changeTask", "deleteTask", "skipBacklogTask", "addItem", "moveItem", "dropItem", "pause", "unpause", "setRepositoryAccess", "answerRun", "passQuestion", "planChat", "resume", "replay", "rebase", "skipTask", "stop", "offerRun", required): The action to take; the fields it needs are listed under it',
+  '- offerRun needs: task (string); may also give: reason (string)',
+  '- actions[].action (one of "addMilestone", "acceptMilestone", "deleteMilestone", "recordDecision", "endDecision", "addTasks", "changeTask", "deleteTask", "skipBacklogTask", "addItem", "moveItem", "dropItem", "pause", "unpause", "setRepositoryAccess", "answerRun", "passQuestion", "planChat", "resume", "replay", "rebase", "skipTask", "stop", "offerRun", required): The action to take; the fields it needs are listed under it',
   '- actions[].reason (string, optional): One line that says why. For answerRun, passQuestion, recordDecision and endDecision it is shown to the person as an info line. passQuestion and endDecision need it',
   '- actions[].title (string, optional): The title',
   '- actions[].description (string, optional): The brief of the task',
@@ -41,8 +41,8 @@ const RECORDED = [
   '- actions[].files (array of string, optional): The files it changes; with several repositories, start each file with its repository: <repository>/README.md',
   "- actions[].proof (array of string, optional): The tests or checks that prove it, each one something the task's own run can check (a test, a check command or a CI job of its repository); never git, which a planner turn does not have",
   '- actions[].attachments (array of string, optional): The ids of the files that go on the task, as the chat message or the task shows them; an id may also be a picture of a run, `<run key>:<file>`, as the `pictures:` line of a task shows it; a change gives the whole list the task keeps',
-  '- actions[].milestone (number, optional): The number of the milestone; acceptMilestone, deleteMilestone: the milestone to accept, or to delete with its tasks. recordDecision: the milestone whose acceptance ends the decision, when it holds only until then. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
-  '- actions[].goal (string, optional): proposeMilestone: the goal of the milestone',
+  '- actions[].milestone (number, optional): The number of the milestone; acceptMilestone, deleteMilestone: the milestone to accept, or to delete with its tasks. recordDecision: the milestone whose acceptance ends the decision, when it holds only until then.',
+  '- actions[].goal (string, optional): addMilestone: the goal of the milestone',
   '- actions[].tasks (array of object, optional): addTasks: the tasks to add',
   "- actions[].tasks[].id (string, required): The task's slug: lowercase letters, digits and dashes",
   '- actions[].tasks[].fixesMain (string, optional): The repository whose red main the task fixes',
@@ -56,7 +56,7 @@ const RECORDED = [
   "- actions[].tasks[].proof (array of string, optional): The tests or checks that prove it, each one something the task's own run can check (a test, a check command or a CI job of its repository); never git, which a planner turn does not have",
   '- actions[].tasks[].attachments (array of string, optional): The ids of the files that go on the task, as the chat message or the task shows them; an id may also be a picture of a run, `<run key>:<file>`, as the `pictures:` line of a task shows it; a change gives the whole list the task keeps',
   '- actions[].tasks[].milestone (number, optional): The number of the milestone',
-  '- actions[].task (string, optional): changeTask, deleteTask, skipBacklogTask, moveItem, dropItem: the task id; skipTask: the id of the run task; offerRun: the task, or the proposed milestone, whose start button the owner gets on your message; one of the two',
+  '- actions[].task (string, optional): changeTask, deleteTask, skipBacklogTask, moveItem, dropItem: the task id; skipTask: the id of the run task; offerRun: the task whose start button the owner gets on your message',
   '- actions[].revision (number, optional): changeTask, deleteTask: the revision of the task as your brief shows it; a task that changed since is refused with the task as it is now. A task added earlier in the same answer is at revision 0',
   '- actions[].position (number, optional): changeTask: the 0-based place the task takes among the tasks of its group (its milestone, or the items with none) as your brief lists them; a task never goes above a task it depends on, nor below one that depends on it',
   '- actions[].id (string, optional): addItem: the item id',
@@ -103,9 +103,9 @@ describe('choiceList for the backlog turn', () => {
     expect(lines).toContain('- acceptMilestone needs: milestone (number); may also give: reason (string)');
   });
 
-  it('gives an offer to run as a milestone or a task, none of them needed', () => {
+  it('gives an offer to run as a task, which it needs', () => {
     const line = lines.find((item) => item.startsWith('- offerRun needs:'));
-    expect(line).toBe('- offerRun needs: nothing; may also give: milestone (number), task (string), reason (string)');
+    expect(line).toBe('- offerRun needs: task (string); may also give: reason (string)');
   });
 
   it('lists the optional fields of a task change', () => {

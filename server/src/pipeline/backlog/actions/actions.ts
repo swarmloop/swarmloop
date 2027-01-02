@@ -8,7 +8,7 @@ import type {
   CreateBacklogBody,
   MoveItemBody,
   EndDecisionBody,
-  ProposeMilestoneBody,
+  AddMilestoneBody,
   RecordDecisionBody,
   RepositoryAccessBody,
 } from '../../../contract/commands/backlog-actions';
@@ -21,17 +21,17 @@ import {
   createBacklogBody,
   endDecisionBody,
   moveItemBody,
-  proposeMilestoneBody,
+  addMilestoneBody,
   recordDecisionBody,
   repositoryAccessBody,
 } from '../../../core/input/backlog-inputs';
+import { endOfQueue } from '../scheduling/rules';
 import { checkInput } from '../../../core/input/check-input';
 import { BacklogActionSupport, outcome, type Outcome, type PlannerContext } from './action-support';
 import { BacklogQueries } from '../queries';
-import { MilestoneDeletes } from './milestones/deletes';
+import { MilestoneDeletes } from './milestone-deletes';
 import { BacklogDeletes } from './backlog-deletes';
-import { MilestoneMoves } from './milestones/moves';
-import { MilestoneAccept } from './milestones/accept';
+import { MilestoneAccept } from './milestone-accept';
 import { BacklogScopeActions } from './scope-actions';
 import { BacklogTaskActions } from './task-actions';
 import { BacklogDecisionActions } from './decision-actions';
@@ -45,7 +45,6 @@ export class BacklogActions {
     private readonly support: BacklogActionSupport,
     private readonly scope: BacklogScopeActions,
     private readonly taskActions: BacklogTaskActions,
-    private readonly milestoneMoves: MilestoneMoves,
     private readonly milestoneDeletes: MilestoneDeletes,
     private readonly milestoneAccept: MilestoneAccept,
     private readonly backlogDeletes: BacklogDeletes,
@@ -61,24 +60,34 @@ export class BacklogActions {
     return this.scope.createBacklog(actor, checkInput<CreateBacklogBody>(createBacklogBody, body));
   }
 
-  async proposeMilestone<Context extends PlannerContext | undefined = undefined>(
+  /**
+   * The owner's milestone, made queued behind the last one. It starts by the one rule for the active milestone, once it has a task
+   * and none is active ahead of it; an action never makes a milestone active.
+   */
+  async addMilestone<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,
-    body: ProposeMilestoneBody,
+    body: AddMilestoneBody,
     context?: Context,
   ): Promise<Outcome<Context>> {
-    const { title, goal: given } = checkInput<ProposeMilestoneBody>(proposeMilestoneBody, body);
-    const who = this.support.person(actor);
-    const backlog = await this.support.load(name, context);
+    const { title, goal: given } = checkInput<AddMilestoneBody>(addMilestoneBody, body);
+    const { who, backlog } = await this.support.owned(actor, name, context);
     const goal = given.trim();
     const change = await this.support.change(context, name, async (writers) => {
+      const behind = endOfQueue(
+        (await writers.milestones(backlog.id as number)).map((milestone) => ({
+          ...milestone,
+          id: milestone.id as number,
+        })),
+      );
       const number = await writers.claimMilestoneNumber(backlog.id as number);
       await writers.saveMilestone({
         backlogId: backlog.id as number,
         number,
         title,
         goal,
-        status: 'proposed',
+        status: 'queued',
+        queuedAfterId: behind,
         proposedTurn: context?.turn ?? null,
         createdAt: this.clock.iso(),
       });
@@ -86,7 +95,7 @@ export class BacklogActions {
         writers,
         backlog.id as number,
         who,
-        'propose milestone',
+        'add milestone',
         { milestone: `M${number}` },
         context,
       );
@@ -111,16 +120,6 @@ export class BacklogActions {
     context?: Context,
   ): Promise<Outcome<Context>> {
     return this.milestoneDeletes.deleteMilestone(actor, name, number, context);
-  }
-
-  /** Starts the milestone when none is active; while one is active it queues behind the end of the queue, by the rule Run backlog uses. */
-  async runMilestone(actor: string | null, name: string, number: number): Promise<BacklogItemsPart> {
-    return this.milestoneMoves.runMilestone(actor, name, number);
-  }
-
-  /** Queues every proposed milestone in number order: the first starts when none is active, the others wait behind it or behind the queue. */
-  async runBacklog(actor: string | null, name: string): Promise<BacklogItemsPart> {
-    return this.milestoneMoves.runBacklog(actor, name);
   }
 
   pause<Context extends PlannerContext | undefined = undefined>(

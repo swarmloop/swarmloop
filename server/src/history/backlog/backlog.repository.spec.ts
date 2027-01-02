@@ -18,7 +18,7 @@ describe('BacklogRepository', () => {
         number: 1,
         title: 'First',
         goal: 'Goal',
-        status: 'proposed',
+        status: 'queued',
         createdAt: NOW,
       });
       const saved = await backlogs.saveTask(task(backlog.id as number, 'one', { milestoneId: milestone.id as number }));
@@ -481,7 +481,7 @@ describe('BacklogRepository', () => {
         number: 2,
         title: 'Second',
         goal: '',
-        status: 'proposed',
+        status: 'queued',
         createdAt: NOW,
       });
       await db.app
@@ -504,7 +504,7 @@ describe('BacklogRepository', () => {
     withBacklogs(async (backlogs) => {
       const id = (await seedBacklog(backlogs)).id as number;
       const add = async (number: number) =>
-        backlogs.saveMilestone({ backlogId: id, number, title: 'M', goal: '', status: 'proposed', createdAt: NOW });
+        backlogs.saveMilestone({ backlogId: id, number, title: 'M', goal: '', status: 'queued', createdAt: NOW });
       await add(1);
       const third = await add(3);
 

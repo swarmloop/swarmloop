@@ -13,6 +13,7 @@ import { LiveHub } from '../../live/live.hub';
 import { rows } from '../database/raw-query';
 import { BacklogEntity } from './backlog.entities';
 import { purgeBacklog } from './rows/purge';
+import { NEXT_MILESTONE_NUMBER } from './rows/milestone-number';
 import * as reads from './record-reads';
 import type { LastMerge, LatestMainEvent, MilestoneOfBacklog, TaskOwner } from './record-reads';
 import * as decisionReads from './rows/decisions';
@@ -152,6 +153,16 @@ export class BacklogRepository implements BacklogWriters {
 
   milestones(backlogId: number): Promise<MilestoneRecord[]> {
     return reads.milestones(this.dataSource.manager, backlogId);
+  }
+
+  /** The number the backlog's next milestone takes, by its primary key; the claim of a number uses the same expression. */
+  async nextMilestoneNumber(backlogId: number): Promise<number> {
+    const [found] = await rows<{ next: string }>(
+      this.dataSource.manager,
+      `SELECT ${NEXT_MILESTONE_NUMBER} AS next FROM backlogs WHERE id = :id`,
+      { id: backlogId },
+    );
+    return Number(found.next);
   }
 
   /** The milestones of the backlogs in scope by backlog id, in one statement. */

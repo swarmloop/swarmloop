@@ -48,34 +48,23 @@ async function untilRunningShown(h: Harness, count: number): Promise<void> {
 }
 
 describe('BacklogPlanner', () => {
-  it('answers a message with a proposed milestone, starts nothing before the owner runs it, and starts its tasks after', () =>
+  it('answers a message with a milestone and its tasks, which start once it is active', () =>
     withTurns(async (h) => {
       const id = await backlogOf(h);
       h.agent.script = [
         turnResult(
-          'I propose M1: search. Run it?',
-          { action: 'proposeMilestone', title: 'Search', goal: 'Find things' },
+          'I added M1: search.',
+          { action: 'addMilestone', title: 'Search', goal: 'Find things' },
           addTask('search', { milestone: 1 }),
         ),
       ];
       await h.say(id, 'plan search for me');
       await backgroundWork.settled();
 
-      expect(await h.lines(id)).toEqual(['person: plan search for me', 'planner: I propose M1: search. Run it?']);
-      expect((await h.chat.lastMessages(id, 10)).messages.map((message) => message.proposes)).toEqual([null, 1]);
+      expect(await h.lines(id)).toEqual(['person: plan search for me', 'planner: I added M1: search.']);
       await h.tick();
       await backgroundWork.settled();
-      expect(h.started()).toEqual([]);
-      expect(h.agent.launches).toHaveLength(1);
-
-      await h.actions.runMilestone('ada', 'one', 1);
-      await h.tick();
       expect(h.started()).toEqual(['search']);
-      expect(h.shown.some((entry) => entry.message?.proposes === 1)).toBe(true);
-      // The live message carries the names of the tasks of the milestone it proposes, so the chat lists them with no other read.
-      expect(h.shown.find((entry) => entry.message?.proposes === 1)?.names).toMatchObject([
-        { slug: 'search', milestone: 1 },
-      ]);
       expect(h.shown.at(-1)?.turn).toMatchObject({ status: 'done' });
     }));
 
@@ -83,7 +72,7 @@ describe('BacklogPlanner', () => {
     withTurns(async (h) => {
       const id = await backlogOf(h);
       h.agent.script = [turnResult('First.'), turnResult('Second.')];
-      await h.seedMilestone(id, 1, 'proposed');
+      await h.seedMilestone(id, 1, 'queued');
       await h.say(id, 'before');
       await backgroundWork.settled();
       const active = await h.seedMilestone(id, 2);
@@ -328,13 +317,14 @@ describe('BacklogPlanner', () => {
     }));
 
   describe('a milestone whose work is done', () => {
-    /** Milestone 1 active with one merged task, and milestone 2 queued behind it. */
+    /** Milestone 1 active with one merged task, and milestone 2 queued behind it with a task. */
     async function twoMilestones(h: Harness): Promise<{ id: number; first: number }> {
       const id = await backlogOf(h);
       const first = (await h.seedMilestone(id, 1)).id as number;
       await h.seedTask(id, 'a', { milestoneId: first, status: 'merged' });
       const second = await h.seedMilestone(id, 2, 'queued');
       await h.backlogs.saveMilestone({ ...second, queuedAfterId: first });
+      await h.seedTask(id, 'b', { milestoneId: second.id as number });
       return { id, first };
     }
 

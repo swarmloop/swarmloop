@@ -1,4 +1,4 @@
-import type { OverviewMilestonePick, OverviewScope } from '../api';
+import type { OverviewScope } from '../api';
 
 export type BacklogGroup = 'working' | 'not-started' | 'done';
 
@@ -6,8 +6,6 @@ export interface BacklogFigures {
   backlog: string;
   /** The Overview's own scope of this backlog: state, main, active percent, milestones with their blocks. */
   scope: OverviewScope;
-  /** The proposed milestones by number, with their blocks from the same computation (blocksByMilestone). */
-  proposed: OverviewMilestonePick[];
   group: BacklogGroup;
   /** The milestone the list row speaks of: the active one while working, the next one not done when not started, the last one when done; null with no milestone. */
   shown: number | null;

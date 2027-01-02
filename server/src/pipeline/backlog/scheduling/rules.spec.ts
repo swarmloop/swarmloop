@@ -5,8 +5,8 @@ import {
   checkRepositories,
   checkTransition,
   orderByQueue,
-  queueMilestones,
-  repairActiveMilestones,
+  endOfQueue,
+  keepOneActiveMilestone,
 } from './rules';
 
 describe('backlog rules', () => {
@@ -18,17 +18,13 @@ describe('backlog rules', () => {
   });
 
   it('allows only the milestone transitions of the flow', () => {
-    expect(checkTransition('proposed', 'queued')).toBe('queued');
-    expect(checkTransition('proposed', 'active')).toBe('active');
     expect(checkTransition('queued', 'active')).toBe('active');
     expect(checkTransition('active', 'accepted')).toBe('accepted');
     expect(checkTransition('active', 'queued')).toBe('queued');
     for (const [from, to] of [
-      ['proposed', 'accepted'],
       ['queued', 'accepted'],
-      ['queued', 'proposed'],
-      ['active', 'proposed'],
       ['accepted', 'active'],
+      ['accepted', 'queued'],
     ] as const) {
       expect(() => checkTransition(from, to)).toThrow(ConflictException);
     }
@@ -39,49 +35,6 @@ describe('backlog rules', () => {
     number: id,
     status,
     queuedAfterId,
-  });
-
-  it('with no active milestone makes the first chosen active and chains the others behind it by number', () => {
-    const milestones = [
-      milestone(1, 'accepted'),
-      milestone(2, 'proposed'),
-      milestone(4, 'proposed'),
-      milestone(3, 'proposed'),
-    ];
-    expect(queueMilestones(milestones.slice(1), milestones)).toEqual([
-      { id: 2, status: 'active', queuedAfterId: null },
-      { id: 3, status: 'queued', queuedAfterId: 2 },
-      { id: 4, status: 'queued', queuedAfterId: 3 },
-    ]);
-  });
-
-  it('with an active milestone queues the chosen ones behind the last of its chain', () => {
-    const milestones = [
-      milestone(1, 'active'),
-      milestone(2, 'queued', 1),
-      milestone(3, 'queued', 2),
-      milestone(5, 'proposed'),
-      milestone(4, 'proposed'),
-    ];
-    expect(queueMilestones([milestones[3], milestones[4]], milestones)).toEqual([
-      { id: 4, status: 'queued', queuedAfterId: 3 },
-      { id: 5, status: 'queued', queuedAfterId: 4 },
-    ]);
-  });
-
-  it('queues the proposed milestones in their stored order, linked ones before the unlinked by number', () => {
-    const milestones = [
-      milestone(1, 'proposed'),
-      milestone(2, 'proposed', 3),
-      milestone(3, 'proposed'),
-      milestone(4, 'proposed'),
-    ];
-    expect(queueMilestones(milestones, milestones)).toEqual([
-      { id: 1, status: 'active', queuedAfterId: null },
-      { id: 3, status: 'queued', queuedAfterId: 1 },
-      { id: 2, status: 'queued', queuedAfterId: 3 },
-      { id: 4, status: 'queued', queuedAfterId: 2 },
-    ]);
   });
 
   it('orders a group by its links, starts a chain where a link leaves the group and cuts a cycle', () => {
@@ -96,60 +49,88 @@ describe('backlog rules', () => {
     expect(orderByQueue(cycle).map(({ id }) => id)).toEqual([1, 2]);
   });
 
-  it('refuses an already queued or accepted chosen milestone', () => {
-    const milestones = [milestone(1, 'active'), milestone(2, 'queued', 1), milestone(3, 'accepted')];
-    expect(() => queueMilestones([milestones[1]], milestones)).toThrow(ConflictException);
-    expect(() => queueMilestones([milestones[2]], [milestone(3, 'accepted')])).toThrow(ConflictException);
-  });
+  describe('keepOneActiveMilestone', () => {
+    const keep = (milestones: ReturnType<typeof milestone>[], withTask: number[]) =>
+      keepOneActiveMilestone(milestones, new Set(withTask));
 
-  it('repairs two active milestones by queuing the later ones behind the chain in number order', () => {
-    const milestones = [
-      milestone(1, 'active'),
-      milestone(2, 'queued', 1),
-      milestone(4, 'active'),
-      milestone(3, 'active'),
-    ];
-    expect(repairActiveMilestones(milestones)).toEqual([
-      { id: 3, status: 'queued', queuedAfterId: 2 },
-      { id: 4, status: 'queued', queuedAfterId: 3 },
-    ]);
-    expect(repairActiveMilestones([milestone(1, 'active'), milestone(2, 'proposed')])).toEqual([]);
-  });
-
-  it('repairs two active milestones that each have a queue into one chain', () => {
-    const milestones = [
-      milestone(1, 'active'),
-      milestone(2, 'active'),
-      milestone(3, 'queued', 1),
-      milestone(4, 'queued', 2),
-    ];
-    const moves = repairActiveMilestones(milestones);
-    expect(moves).toEqual([{ id: 2, status: 'queued', queuedAfterId: 3 }]);
-    const after = milestones.map((m) => {
-      const move = moves.find((other) => other.id === m.id);
-      return move === undefined ? m : { ...m, ...move };
+    it('passes over an empty head: the first queued milestone with a task becomes active and the empty one waits behind it', () => {
+      expect(keep([milestone(1, 'queued'), milestone(2, 'queued', 1)], [2])).toEqual([
+        { id: 2, status: 'active', queuedAfterId: null },
+        { id: 1, status: 'queued', queuedAfterId: 2 },
+      ]);
     });
-    const parents = after.filter((m) => m.status === 'queued').map((m) => m.queuedAfterId);
-    expect(new Set(parents).size).toBe(parents.length);
-    expect(after.map((m) => [m.id, m.status, m.queuedAfterId])).toEqual([
-      [1, 'active', null],
-      [2, 'queued', 3],
-      [3, 'queued', 1],
-      [4, 'queued', 2],
-    ]);
+
+    it('moves nothing when the empty milestones of the queue have no task and none is active', () => {
+      expect(keep([milestone(1, 'queued'), milestone(2, 'queued', 1)], [])).toEqual([]);
+    });
+
+    it('keeps the active milestone when the first task of an empty queued one comes later', () => {
+      const milestones = [milestone(1, 'active'), milestone(2, 'queued', 1)];
+      expect(keep(milestones, [1])).toEqual([]);
+      expect(keep(milestones, [1, 2])).toEqual([]);
+    });
+
+    it('puts an active milestone with no task back first in the queue and starts the next one with a task', () => {
+      const milestones = [milestone(1, 'active'), milestone(2, 'queued', 1), milestone(3, 'queued', 2)];
+      expect(keep(milestones, [2, 3])).toEqual([
+        { id: 2, status: 'active', queuedAfterId: null },
+        { id: 1, status: 'queued', queuedAfterId: 2 },
+        { id: 3, status: 'queued', queuedAfterId: 1 },
+      ]);
+    });
+
+    it('leaves no milestone active when none has a task', () => {
+      expect(keep([milestone(1, 'active'), milestone(2, 'queued', 1)], [])).toEqual([
+        { id: 1, status: 'queued', queuedAfterId: null },
+      ]);
+    });
+
+    it('makes a queued milestone whose tasks have all merged active', () => {
+      expect(keep([milestone(1, 'accepted'), milestone(2, 'queued', 1)], [2])).toEqual([
+        { id: 2, status: 'active', queuedAfterId: null },
+      ]);
+    });
+
+    it('queues the later of two active milestones behind the chain in number order', () => {
+      const milestones = [
+        milestone(1, 'active'),
+        milestone(2, 'queued', 1),
+        milestone(4, 'active'),
+        milestone(3, 'active'),
+      ];
+      expect(keep(milestones, [1, 2, 3, 4])).toEqual([
+        { id: 3, status: 'queued', queuedAfterId: 2 },
+        { id: 4, status: 'queued', queuedAfterId: 3 },
+      ]);
+    });
+
+    it('makes one chain of two active milestones that each have a queue', () => {
+      const milestones = [
+        milestone(1, 'active'),
+        milestone(2, 'active'),
+        milestone(3, 'queued', 1),
+        milestone(4, 'queued', 2),
+      ];
+      expect(keep(milestones, [1, 2, 3, 4])).toEqual([{ id: 2, status: 'queued', queuedAfterId: 3 }]);
+    });
+
+    it('queues a third active milestone behind the end of the second one’s chain', () => {
+      const milestones = [
+        milestone(1, 'active'),
+        milestone(2, 'active'),
+        milestone(3, 'active'),
+        milestone(4, 'queued', 2),
+      ];
+      expect(keep(milestones, [1, 2, 3, 4])).toEqual([
+        { id: 2, status: 'queued', queuedAfterId: 1 },
+        { id: 3, status: 'queued', queuedAfterId: 4 },
+      ]);
+    });
   });
 
-  it('queues a third active milestone behind the end of the second one’s chain', () => {
-    const milestones = [
-      milestone(1, 'active'),
-      milestone(2, 'active'),
-      milestone(3, 'active'),
-      milestone(4, 'queued', 2),
-    ];
-    expect(repairActiveMilestones(milestones)).toEqual([
-      { id: 2, status: 'queued', queuedAfterId: 1 },
-      { id: 3, status: 'queued', queuedAfterId: 4 },
-    ]);
+  it('puts a new milestone behind the last one that is not accepted', () => {
+    expect(endOfQueue([milestone(1, 'accepted'), milestone(2, 'active'), milestone(3, 'queued', 2)])).toBe(3);
+    expect(endOfQueue([milestone(1, 'accepted')])).toBeNull();
   });
 
   describe('checkMilestoneOrder', () => {
@@ -162,10 +143,10 @@ describe('backlog rules', () => {
       status: extra.status ?? ('pending' as const),
     });
 
-    it('refuses a start that puts a milestone ahead of a proposed one its task needs, with the sentence that names it', () => {
-      const milestones = [milestone(1, 'proposed'), milestone(2, 'proposed')];
+    it('refuses a queue that puts a milestone ahead of a queued one its task needs, with the sentence that names it', () => {
+      const milestones = [milestone(1, 'queued', 2), milestone(2, 'queued')];
       expect(() => checkMilestoneOrder(milestones, [task('one', 1), task('two', 2, ['one'])], [2])).toThrow(
-        'M2 cannot start before M1, whose unfinished tasks it needs: put M1 first, then use Run backlog',
+        "M2 cannot come before M1 in the queue: it needs M1's unfinished tasks",
       );
     });
 
@@ -175,7 +156,7 @@ describe('backlog rules', () => {
         ConflictException,
       );
       expect(() => checkMilestoneOrder(milestones, [task('two', 2, ['three']), task('three', 3)], [2])).toThrow(
-        'M2 cannot start before M3',
+        'M2 cannot come before M3',
       );
     });
 
@@ -186,7 +167,7 @@ describe('backlog rules', () => {
     });
 
     it('allows a need that is merged or skipped, and a need that is only a chain edge', () => {
-      const milestones = [milestone(1, 'proposed'), milestone(2, 'proposed')];
+      const milestones = [milestone(1, 'queued'), milestone(2, 'queued', 1)];
       for (const status of ['merged', 'skipped'] as const) {
         const tasks = [task('one', 1, [], { status }), task('two', 2, ['one'])];
         expect(() => checkMilestoneOrder(milestones, tasks, [2])).not.toThrow();
@@ -199,7 +180,7 @@ describe('backlog rules', () => {
       const milestones = [milestone(1, 'active'), milestone(2, 'queued', 1), milestone(3, 'queued', 2)];
       const before = [task('x', 2, ['y']), task('y', 3), task('p', 3), task('q', 2)];
       const after = [...before.slice(0, 2), task('p', 3, ['q']), task('q', 2)];
-      expect(() => checkMilestoneOrder(milestones, before, [2, 3])).toThrow('M2 cannot start before M3');
+      expect(() => checkMilestoneOrder(milestones, before, [2, 3])).toThrow('M2 cannot come before M3');
       expect(() => checkMilestoneOrder(milestones, before, [2, 3], before)).not.toThrow();
       expect(() => checkMilestoneOrder(milestones, after, [2, 3], before)).not.toThrow();
       const worse = [
@@ -209,7 +190,7 @@ describe('backlog rules', () => {
         task('z', 1, ['r']),
         task('r', 3),
       ];
-      expect(() => checkMilestoneOrder(milestones, worse, [1, 2, 3], before)).toThrow('M1 cannot start before M3');
+      expect(() => checkMilestoneOrder(milestones, worse, [1, 2, 3], before)).toThrow('M1 cannot come before M3');
     });
   });
 });

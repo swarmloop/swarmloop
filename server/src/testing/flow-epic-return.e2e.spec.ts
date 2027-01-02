@@ -188,7 +188,7 @@ describe('a return to a split parent whose tasks are merged', () => {
     remoteProject(url);
     flow.host.defaultBranchPasses();
     await actions.createBacklog('owner', { name: 'shop', repositories: ['demo'], mergeMode: 'green' });
-    await actions.proposeMilestone('owner', 'shop', { title: 'Ship the shop', goal: 'Customers can order.' });
+    await actions.addMilestone('owner', 'shop', { title: 'Ship the shop', goal: 'Customers can order.' });
     const backlogs = flow.app.app.get(BacklogRepository);
     const backlog = (await backlogs.findBacklog('shop'))!;
     const [milestone] = await backlogs.milestones(backlog.id as number);

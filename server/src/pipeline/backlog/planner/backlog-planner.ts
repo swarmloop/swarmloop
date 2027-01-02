@@ -300,7 +300,6 @@ export class BacklogPlanner implements OnModuleDestroy {
       author: 'planner',
       kind: 'failed',
       text: `This turn failed: ${reason}\n\nResume runs it again with the same messages and events.`,
-      proposes: null,
       turn: turnKey,
       attachments: [],
       offers: [],
@@ -336,7 +335,7 @@ export class BacklogPlanner implements OnModuleDestroy {
     const recent = await this.chat.lastMessages(backlog.id as number, 20);
     for (const message of recent.messages.filter((item) => item.turn === turnKey && item.author === 'planner')) {
       const view = messageView(message);
-      // The chat may not hold the tasks the message offers or proposes: it carries their names, as the chat's own read does.
+      // The chat may not hold the tasks the message offers: it carries their names, as the chat's own read does.
       const names = await this.queries.chatNames(backlog.id as number, chatNamed([], [view]));
       this.live?.backlog({ backlog: backlog.name, message: view, names });
     }
