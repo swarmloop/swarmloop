@@ -1,30 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import JestSlowestFiles from './jest-slowest-files.mjs';
 import { formatSlowestFiles } from './slowest-files.mjs';
 
 const root = '/repo/server';
-
-/** Runs the Jest reporter over two fake file results, with SPEC_TIMES_FILE set to `specTimesFile` for the run. */
-function reportFakeRun(rootDir, specTimesFile) {
-  const saved = process.env.SPEC_TIMES_FILE;
-  if (specTimesFile === undefined) delete process.env.SPEC_TIMES_FILE;
-  else process.env.SPEC_TIMES_FILE = specTimesFile;
-  try {
-    new JestSlowestFiles({ rootDir }).onRunComplete(null, {
-      testResults: [
-        { testFilePath: join(rootDir, 'src/b.spec.ts'), perfStats: { start: 0, end: 2500 } },
-        { testFilePath: join(rootDir, 'src/a.spec.ts'), perfStats: { start: 100, end: 1100 } },
-      ],
-    });
-  } finally {
-    if (saved === undefined) delete process.env.SPEC_TIMES_FILE;
-    else process.env.SPEC_TIMES_FILE = saved;
-  }
-}
 
 test('orders files from the slowest to the fastest', () => {
   const block = formatSlowestFiles(root, [
@@ -60,34 +38,4 @@ test('shows paths relative to the package and times in seconds', () => {
 
 test('prints nothing for an empty run', () => {
   assert.equal(formatSlowestFiles(root, []), '');
-});
-
-test("writes every file's seconds, by its path relative to the package folder, to SPEC_TIMES_FILE", () => {
-  const folder = mkdtempSync(join(tmpdir(), 'spec-times-'));
-  try {
-    reportFakeRun(folder, 'spec-times.json');
-    assert.deepEqual(JSON.parse(readFileSync(join(folder, 'spec-times.json'), 'utf8')), {
-      'src/a.spec.ts': 1,
-      'src/b.spec.ts': 2.5,
-    });
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-});
-
-test('a table that cannot be written prints its own line on stderr and leaves the run to finish', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'spec-times-'));
-  const written = [];
-  const writeStderr = process.stderr.write;
-  process.stderr.write = (chunk) => {
-    written.push(String(chunk));
-    return true;
-  };
-  try {
-    assert.doesNotThrow(() => reportFakeRun(folder, 'missing/spec-times.json'));
-  } finally {
-    process.stderr.write = writeStderr;
-    rmSync(folder, { recursive: true, force: true });
-  }
-  assert.ok(written.some((line) => line.startsWith('spec times: not written (')));
 });

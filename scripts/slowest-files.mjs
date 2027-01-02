@@ -16,9 +16,3 @@ export function formatSlowestFiles(root, files, limit = 10) {
   });
   return ['slowest test files', ...lines, ''].join('\n');
 }
-
-/** The seconds of every file, keyed by its path relative to the package folder and sorted by that key. */
-export function specSeconds(root, files) {
-  const seconds = files.map((file) => [specKey(root, file.path), Number((file.ms / 1000).toFixed(3))]);
-  return Object.fromEntries(seconds.sort(([a], [b]) => (a < b ? -1 : 1)));
-}

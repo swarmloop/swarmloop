@@ -14,13 +14,13 @@ const { testSequencer } = require('../../jest.config.js') as { testSequencer: st
 const TimedSequencer = require(testSequencer.replace('<rootDir>', root)) as new () => Sequencer;
 const specTimes = require('../../spec-times.json') as Record<string, number>;
 const { specKey } = require('../../../scripts/spec-key.cjs') as { specKey: (root: string, path: string) => string };
-const PARTS = 3;
+const PARTS = 4;
 
 function specOf(key: string): SpecFile {
   return { path: resolve(root, key), context: { config: { rootDir: root } } };
 }
 
-/** The parts Jest's --shard=1/3 .. 3/3 give to a list of spec files. */
+/** The parts Jest's --shard=1/4 .. 4/4 give to a list of spec files. */
 function partsOf(files: SpecFile[]): SpecFile[][] {
   const sequencer = new TimedSequencer();
   return Array.from({ length: PARTS }, (_, index) =>
