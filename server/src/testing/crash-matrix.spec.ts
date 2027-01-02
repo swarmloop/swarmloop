@@ -338,6 +338,7 @@ describe('crash matrix', () => {
   });
 
   it('a container that runs after its final result was stored is ended, and the visit is settled', async () => {
+    holdRelaunches(endsAtOnce);
     const killAttempt = jest.fn().mockResolvedValue(true);
     app = await createTestApp({ sandbox: { attemptRunning: () => Promise.resolve(true), killAttempt } });
     const run = await orphan(app);
@@ -376,10 +377,13 @@ describe('crash matrix', () => {
   });
 
   it('reconciling twice without new facts changes nothing', async () => {
+    holdRelaunches(endsAtOnce);
     app = await createTestApp();
     const run = await orphan(app);
     const reconciler = app.app.get(Reconciler);
     await reconciler.reconcile(run);
+    // The keeper stores the estimate of the waiting run on its own turn: it ends before the run is read.
+    await app.settled();
     const runs = app.app.get(RunRepository);
     const settled = await runs.findRun(KEY);
     const stored = await visits(app);
@@ -388,6 +392,7 @@ describe('crash matrix', () => {
 
     await reconciler.reconcile(run);
     await reconciler.reconcileRuns();
+    await app.settled();
 
     expect(await runs.findRun(KEY)).toEqual(settled);
     expect(await visits(app)).toEqual(stored);
@@ -473,6 +478,7 @@ describe('crash matrix', () => {
     });
     jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue({ findMergeRequest, openMergeRequest } as never);
     jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);
+    holdRelaunches(endsAtOnce);
     app = await createTestApp();
     const runs = app.app.get(RunRepository);
     const documents = app.app.get(DocumentRepository);
@@ -567,6 +573,7 @@ describe('crash matrix', () => {
   });
 
   it('two passes started together over one dead attempt make one relaunch command', async () => {
+    holdRelaunches(endsAtOnce);
     app = await createTestApp();
     await app.app.get(RunRepository).begin(KEY, 'implement');
     const reconciler = app.app.get(Reconciler);
