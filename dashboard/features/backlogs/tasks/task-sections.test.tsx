@@ -103,6 +103,16 @@ describe('TaskSections drag', () => {
       expectedRevision: 0,
     });
   });
+
+  it("shows the server's sentence under Up next when it refuses the drop", async () => {
+    vi.mocked(changeBacklogTask).mockRejectedValue(new Error('M4 needs M5, which is not queued before it.'));
+    sections(waiting(2));
+
+    screen.getByRole('button', { name: 'Move Waiting 0' }).focus();
+    await userEvent.keyboard(' {ArrowDown} ');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('M4 needs M5, which is not queued before it.');
+  });
 });
 
 describe('TaskSections for Backlog items and All milestones', () => {

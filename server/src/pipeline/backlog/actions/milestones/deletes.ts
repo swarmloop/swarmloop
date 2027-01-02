@@ -25,7 +25,7 @@ function withoutLinksTo(tasks: BacklogTaskRecord[], gone: BacklogTaskRecord[]): 
 /**
  * Deletes a proposed or a queued milestone with its tasks. The delete is one transaction: its
  * tasks are claimed and deleted as a batch, the milestones of its status group are linked again without it and the
- * file chain is made again, so the backlog is as consistent after the delete as after a move.
+ * file chain is made again, so the backlog is consistent after the delete.
  */
 @Injectable()
 export class MilestoneDeletes {

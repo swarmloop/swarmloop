@@ -1,10 +1,9 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import type { BacklogItemsPart } from '../../../../contract/backlog/chat';
-import type { MoveMilestoneBody } from '../../../../contract/commands/backlog-actions';
 import type { BacklogWriters } from '../../../../history/backlog/writers';
 import { BacklogActionSupport, outcome, type Backlog, type Milestone } from '../action-support';
 import { BacklogQueries } from '../../queries';
-import { checkMilestoneOrder, checkTransition, orderByQueue, queueMilestones } from '../../scheduling/rules';
+import { checkMilestoneOrder, checkTransition, queueMilestones } from '../../scheduling/rules';
 import { TaskMoves } from '../task-moves';
 
 /** The milestones with their ids as numbers, as the queue and order rules read them. */
@@ -20,9 +19,9 @@ interface Queue {
 }
 
 /**
- * Where a queued or a proposed milestone goes among those of its own status, and the starts that queue milestones (Run
- * milestone and Run backlog). The order lives in `queuedAfterId`. A start or a move changes the order the milestones start
- * in, so it is checked against the tasks' needs and the file chain is made again from it in the same write.
+ * The starts that queue milestones (Run milestone and Run backlog), and the link of a queue again after a delete.
+ * The order lives in `queuedAfterId`. A start changes the order the milestones start in, so it is checked against the
+ * tasks' needs and the file chain is made again from it in the same write.
  */
 @Injectable()
 export class MilestoneMoves {
@@ -48,61 +47,6 @@ export class MilestoneMoves {
       if (proposed.length === 0) throw new ConflictException('the backlog has no proposed milestone to run');
       return { chosen: proposed, action: 'run backlog', facts: { milestones: String(proposed.length) } };
     });
-  }
-
-  /**
-   * Puts the milestone after `body.after`, or first, and relinks the group in one write. The first queued milestone
-   * is queued behind the active one (or behind none), the first proposed one behind none, each other one behind the
-   * one before it. A queued milestone that is moved is refused when the new queue puts a milestone ahead of one its tasks need.
-   */
-  async moveMilestone(
-    actor: string | null,
-    name: string,
-    number: number,
-    body: MoveMilestoneBody,
-  ): Promise<BacklogItemsPart> {
-    const { who, backlog } = await this.support.owned(actor, name);
-    // Read, check and write in one transaction: an accept or a run that lands first is seen, never saved over.
-    const change = await this.support.change(undefined, name, async (writers) => {
-      const milestones = await writers.milestones(backlog.id as number);
-      const milestone = this.support.milestone(milestones, number);
-      if (milestone.status !== 'queued' && milestone.status !== 'proposed') {
-        throw new ConflictException(`M${number} is ${milestone.status}: only a queued or a proposed milestone moves`);
-      }
-      const after = this.after(milestones, milestone, body.after);
-      const group = orderByQueue(
-        milestones
-          .filter((other) => other.status === milestone.status)
-          .map((other) => ({ ...other, id: other.id as number })),
-      );
-      const others = group.filter((other) => other.id !== milestone.id);
-      const at = after === null ? 0 : others.findIndex((other) => other.id === after.id) + 1;
-      const ordered = [
-        ...others.slice(0, at),
-        group.find((other) => other.id === milestone.id) as (typeof group)[number],
-        ...others.slice(at),
-      ];
-      const linked = await this.relink(writers, milestones, milestone.status, ordered);
-      const tasks = await writers.tasks(backlog.id as number);
-      if (milestone.status === 'queued') {
-        const queued = linked.filter((other) => other.status === 'queued').map((other) => other.id as number);
-        // The moved milestone's own needs are refused in full, stored before the move or not; the rest of the queue
-        // is refused only for a break the move makes.
-        checkMilestoneOrder(withIds(linked), tasks, [milestone.id as number]);
-        checkMilestoneOrder(
-          withIds(linked),
-          tasks,
-          queued.filter((id) => id !== milestone.id),
-          withIds(milestones),
-        );
-      }
-      await this.moves.rechain(writers, backlog, { tasks, milestones: linked });
-      await this.support.record(writers, backlog.id as number, who, 'move milestone', {
-        milestone: `M${number}`,
-        after: after === null ? 'first' : `M${after.number}`,
-      });
-    });
-    return outcome<undefined>(this.queries, change);
   }
 
   /**
@@ -176,19 +120,6 @@ export class MilestoneMoves {
     }
     await this.moves.rechain(writers, backlog, { tasks, milestones: after });
     await this.support.record(writers, backlog.id as number, who, action, facts);
-  }
-
-  /** The milestone it follows: null for the first place, else one of the same status that is not the milestone itself. */
-  private after(milestones: Milestone[], milestone: Milestone, number: number | null): Milestone | null {
-    if (number === null) return null;
-    const found = this.support.milestone(milestones, number);
-    if (found.id === milestone.id) throw new ConflictException(`M${number} cannot follow itself`);
-    if (found.status !== milestone.status) {
-      throw new ConflictException(
-        `M${number} is ${found.status}: M${milestone.number} is ${milestone.status}, so it follows a ${milestone.status} milestone`,
-      );
-    }
-    return found;
   }
 
   /** What the first milestone of a group is linked to: the active milestone for the queued ones, nothing for the proposed ones. */

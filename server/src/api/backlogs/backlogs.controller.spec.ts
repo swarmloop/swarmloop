@@ -44,7 +44,6 @@ function controller() {
     recordDecision: answer,
     proposeMilestone: answer,
     runMilestone: answer,
-    moveMilestone: answer,
     deleteMilestone: answer,
     addTasks: answer,
     changeTask: answer,
@@ -93,7 +92,6 @@ describe('BacklogsController', () => {
       [() => routes.setRepositoryAccess('ada', 'shop', body), ['ada', 'shop', body]],
       [() => routes.recordDecision('ada', 'shop', body), ['ada', 'shop', body]],
       [() => routes.proposeMilestone('ada', 'shop', body), ['ada', 'shop', body]],
-      [() => routes.moveMilestone('ada', 'shop', 2, body), ['ada', 'shop', 2, body]],
       [() => routes.runMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
       [() => routes.deleteMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
       [() => routes.addTasks('ada', 'shop', body), ['ada', 'shop', body]],
@@ -329,7 +327,6 @@ describe('BacklogQueries view', () => {
 describe('BacklogsController input door', () => {
   const addTasks = jest.fn().mockResolvedValue(VIEW);
   const changeTask = jest.fn().mockResolvedValue(VIEW);
-  const moveMilestone = jest.fn().mockResolvedValue(VIEW);
   const deleteMilestone = jest.fn().mockResolvedValue(VIEW);
   let app: Awaited<ReturnType<typeof boot>>;
 
@@ -337,7 +334,7 @@ describe('BacklogsController input door', () => {
     const module = await Test.createTestingModule({
       controllers: [BacklogsController],
       providers: [
-        { provide: ActionsToken, useValue: { addTasks, changeTask, moveMilestone, deleteMilestone } },
+        { provide: ActionsToken, useValue: { addTasks, changeTask, deleteMilestone } },
         { provide: BacklogQueries, useValue: {} },
         { provide: Clock, useValue: new FakeClock() },
       ],
@@ -386,12 +383,6 @@ describe('BacklogsController input door', () => {
     expect(changeTask).not.toHaveBeenCalled();
   });
 
-  it('refuses a milestone number that is not a count', async () => {
-    const answer = await send('PATCH', '/backlogs/shop/milestones/abc', { after: null });
-    expect(answer.status).toBe(400);
-    expect(moveMilestone).not.toHaveBeenCalled();
-  });
-
   it('refuses a milestone number that is not a count for a delete, and does not call the action', async () => {
     const answer = await send('DELETE', '/backlogs/shop/milestones/abc', undefined);
     expect(answer.status).toBe(400);
@@ -399,8 +390,8 @@ describe('BacklogsController input door', () => {
   });
 
   it('hands a valid request to the action with the number converted', async () => {
-    const answer = await send('PATCH', '/backlogs/shop/milestones/2', { after: 1 });
+    const answer = await send('DELETE', '/backlogs/shop/milestones/2', undefined);
     expect(answer.status).toBe(200);
-    expect(moveMilestone).toHaveBeenCalledWith(null, 'shop', 2, { after: 1 });
+    expect(deleteMilestone).toHaveBeenCalledWith(null, 'shop', 2);
   });
 });

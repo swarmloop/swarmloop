@@ -86,16 +86,16 @@ function orderBreaks(milestones: QueuedMilestone[], tasks: OrderedTask[], checke
 const breakKey = ({ needing, needed }: OrderBreak) => `${needing.id}>${needed.id}`;
 
 /**
- * Refuses a start or a queue that puts a milestone ahead of one its unfinished tasks need, with the first such pair in words.
- * With `before`, the order a move starts from, only a break the move makes is refused: one already there stays as it is.
+ * Refuses a start, a queue or a task write that puts a milestone ahead of one its unfinished tasks need, with the first such pair in words.
+ * With `before`, the tasks as they were read before a write (the same milestones), only a break the write makes is refused: one already there stays as it is.
  */
 export function checkMilestoneOrder(
   milestones: QueuedMilestone[],
   tasks: OrderedTask[],
   checked: number[],
-  before?: QueuedMilestone[],
+  before?: OrderedTask[],
 ): void {
-  const known = new Set(before ? orderBreaks(before, tasks, checked).map(breakKey) : []);
+  const known = new Set(before ? orderBreaks(milestones, before, checked).map(breakKey) : []);
   const found = orderBreaks(milestones, tasks, checked).find((conflict) => !known.has(breakKey(conflict)));
   if (found === undefined) return;
   const { needing, needed } = found;

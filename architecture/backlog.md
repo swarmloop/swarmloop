@@ -164,7 +164,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The planner gets the head of the report in the event's facts, with how many lines are left out, and the whole report as `<repository>-checks-report.md` in the turn's files.
   A report with a flaky line always gives one tuning task, which names every flaky test of the report whatever time it costs, and no task for each flaky test.
 - **Files.**
-  A task names every file it changes and the backlog chains it by them, except a doc file of its own repository, which ties no tasks (rule 19): the chain reads one docs list per repository of the backlog at each run, so edges that doc files alone made go at the next run; every add, change and move of a task, every move of a milestone, every run of a milestone or of the backlog and every growth of an epic's files runs `chainBacklog` (`pipeline/backlog/scheduling/file-chain.ts`) over every task that is not settled, through the epic's `sharedFileEdges`.
+  A task names every file it changes and the backlog chains it by them, except a doc file of its own repository, which ties no tasks (rule 19): the chain reads one docs list per repository of the backlog at each run, so edges that doc files alone made go at the next run; every add, change and move of a task, every run of a milestone or of the backlog and every growth of an epic's files runs `chainBacklog` (`pipeline/backlog/scheduling/file-chain.ts`) over every task that is not settled, through the epic's `sharedFileEdges`.
   A task that fixes main gains no chain edge and counts as started in the chain, so it starts on its red main beside the started tasks it shares files with, which rebase onto it after it merges; a dependency a person or the planner wrote stays.
   Two entries overlap when they are equal or one is a folder above the other (`filesOverlap`, with or without a trailing slash).
   An entry is compared with its repository as rule 19 says, so tasks of different repositories run side by side unless `depends` orders them.
@@ -197,19 +197,21 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A task counts as done with its merge, not with main's CI, and the accept action does not check main or a pause.
 - **One active milestone.**
   Run milestone and Run backlog use one queue rule: with no active milestone the first chosen becomes active and the others queue in a chain behind it; with an active one every chosen milestone queues behind the last of its chain.
-  The chosen ones go in their stored order (`queued_after_id`, set by the move milestone action; unlinked ones by number), so queued milestones start in the order the owner put them in, and Run backlog queues the proposed ones in theirs.
+  The chosen ones go in their stored order (`queued_after_id`; unlinked ones by number), so queued milestones start in the order they were queued, and Run backlog queues the proposed ones in theirs.
+  No action moves a milestone by hand.
   Accept starts the milestone queued behind it in the same write.
-  A start (Run milestone or Run backlog) and a move of a queued milestone are refused when the order they make puts a milestone ahead of one its unfinished tasks need.
+  A start (Run milestone or Run backlog) is refused when the order it makes puts a milestone ahead of one its unfinished tasks need.
+  So is an add, a change or a move of a task that makes the active or a queued milestone need an unfinished task of a milestone that is not active or queued before it.
   A need is a written `depends` on an unfinished task of another milestone, not a chain edge.
   The needed milestone must be active, or queued before the one that needs it; the refusal names both and says to put the needed one first, then use Run backlog (`checkMilestoneOrder`, `scheduling/rules.ts`).
   A start checks the milestones it starts or queues.
-  A move of a queued milestone refuses every break that puts the moved milestone ahead of one its tasks need, a need stored before the move included, and refuses any other break only when the move makes it, so a bad order already stored between other milestones can be repaired by moving; a move of a proposed milestone starts nothing and is not checked.
-  A start and a move make the file chain again from the new order in the same write.
+  A task write checks the active and every queued milestone, against the tasks as read before it, with the tasks as they will be after it (`TaskMoves.checkQueueOrder`): it refuses only a break the write makes, names both milestones, and writes nothing, and a break already stored between a pair of milestones stays as it is.
+  A start makes the file chain again from the new order in the same write.
 - **Delete a milestone.**
-  `DELETE /backlogs/:name/milestones/:number` is the owner's, as run and move are, and the planner takes the same action as `deleteMilestone`, only when the person asked for it in the chat.
+  `DELETE /backlogs/:name/milestones/:number` is the owner's, as run is, and the planner takes the same action as `deleteMilestone`, only when the person asked for it in the chat.
   It takes only a proposed or a queued milestone; an active or an accepted one is refused with a sentence that says its status.
   It is refused, with nothing deleted, when one of the milestone's tasks has started or a task outside the milestone declares a dependency on one of them (`milestoneDeleteRefusal`), because it would wait for good; a chain edge does not hold it, because the chain is made again in the same write.
-  One transaction claims the milestone's tasks in one write (so a task that changed since it was read refuses the delete as it refuses a task delete), deletes them as a batch, deletes the milestone, links the milestones of its status group again without it (the code of the move) and makes the file chain again.
+  One transaction claims the milestone's tasks in one write (so a task that changed since it was read refuses the delete as it refuses a task delete), deletes them as a batch, deletes the milestone, links the milestones of its status group again without it (`MilestoneMoves.relink`) and makes the file chain again.
   It records a `delete milestone` action with the milestone and its tasks, removes the attachments of the tasks after the commit, and reaches every open page as the change of that transaction: the milestone's number leaves the order of the items part, and its tasks are removed.
   A milestone number is never given again: `backlogs.last_milestone_number` holds the highest number the backlog gave, and a new milestone takes one above it (or above the highest milestone it holds, when that is more) in one statement, so an old chat message that proposed the deleted milestone offers no start for the next one.
   A pass that finds more than one active milestone (an old backlog) keeps the lowest-numbered and queues each later one, in number order, behind the end of the chain so far, followed by its own existing chain, so the result is one chain, before anything starts.
@@ -231,7 +233,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A drop above a task it depends on, or of a dependency below its dependent, is refused with a 409 only when a person or the planner wrote that dependency and neither task has started: `f121 waits for f95: it stays below it`.
   A chain edge and a started task hold no move, in either direction: the chain is made again from the new order.
   Two may set the order, and by the same change: a person, by dragging the task on the board, and the backlog planner, by a `changeTask` with a `position`; the revision check, the file chain run and the 409 are the same for both.
-  The planner places a task it adds by a `changeTask` after the `addTasks` of the same answer, at revision 0; a started task takes no move. `PATCH /backlogs/:name/milestones/:number { after }` moves a queued or proposed milestone after another of its status (null: first) runs the file chain again in the same write, and records a `move milestone` action.
+  The planner places a task it adds by a `changeTask` after the `addTasks` of the same answer, at revision 0; a started task takes no move.
 - **The dashboard** shows no button that accepts a milestone (the planner does, through the one accept action), lists the milestones in the left panel newest first, and counts a skipped task as done in every progress.
 - **When `main` moves,** an epic takes a green head that carries a merged fix of main its worktree lacks, also while its parts run ([epics](epics.md)); any other head waits for its merge.
 - **Another running task** is rebased only when the host reads its request as behind or conflicting or refuses its merge as a conflict.

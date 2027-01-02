@@ -161,7 +161,8 @@ Its screens:
   the tabs `Tasks <n>` and `Planner chat`, a path segment each (`/backlogs/<name>` and `/backlogs/<name>/chat`);
   the page reads only the tasks of the milestone it shows, by the milestone word of its read (a number, `items` or `all`), each row with the slug it waits for, and the backlog's task count, which opens the Planner on the first visit of a backlog with no tasks;
   the task editor reads the task's files and the names of the other tasks when it opens, and a task outside the shown milestone is read through the task's own read;
-  the Tasks tab holds the three sections Running, Up next (three shown, in order, put in order by dragging with mouse, touch or keyboard, with Run now or `waits for <slug>`) and Merged (five shown, latest first), every task, epic and subtask row opening its run, then the folded milestones' order, where queued and proposed milestones are put in order by dragging;
+  the Tasks tab holds the three sections Running, Up next (three shown, in order, put in order by dragging with mouse, touch or keyboard, with Run now or `waits for <slug>`) and Merged (five shown, latest first), every task, epic and subtask row opening its run;
+  a dragged task the server refuses, for a break of the queue's order as for any other reason, shows the server's sentence under Up next;
   the card carries one `newest report` link at the right of its merge mode line, to the newest report of the task merged last among the tasks the page shows, and none while none has merged; and the Overview's card has none;
   the owner's `Delete backlog` icon ends the card's buttons, the Overview's card has none, and the Repositories row has no delete;
   the list on the left holds the backlog's milestones newest first, by number whatever their status, each with its status icon, and its `+ New` opens the Planner;

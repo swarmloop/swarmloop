@@ -8,7 +8,6 @@ import type {
   CreateBacklogBody,
   EndDecisionBody,
   MoveItemBody,
-  MoveMilestoneBody,
   ProposeMilestoneBody,
   RecordDecisionBody,
   RepositoryAccessBody,
@@ -26,7 +25,6 @@ import {
   endDecisionBody,
   moveItemBody,
   milestoneNumber,
-  moveMilestoneBody,
   position,
   proposeMilestoneBody,
   recordDecisionBody,
@@ -37,7 +35,6 @@ import {
 
 const create: CreateBacklogBody = { name: 'swarmloop', repositories: ['a'], readOnly: ['a'], mergeMode: 'green' };
 const propose: ProposeMilestoneBody = { title: 'T', goal: 'G' };
-const move: MoveMilestoneBody = { after: 2 };
 const repository: AddRepositoryBody = { repository: 'a', readOnly: true };
 const access: RepositoryAccessBody = { repository: 'a', readOnly: false };
 const decision: RecordDecisionBody = { text: 'why', milestone: 1, replaces: [2] };
@@ -93,7 +90,6 @@ interface Case {
 const cases: Case[] = [
   { name: 'createBacklogBody', schema: createBacklogBody, full: create, required: 'name', array: 'repositories' },
   { name: 'proposeMilestoneBody', schema: proposeMilestoneBody, full: propose, required: 'title' },
-  { name: 'moveMilestoneBody', schema: moveMilestoneBody, full: move, required: 'after' },
   { name: 'addRepositoryBody', schema: addRepositoryBody, full: repository, required: 'repository' },
   { name: 'repositoryAccessBody', schema: repositoryAccessBody, full: access, required: 'repository' },
   { name: 'recordDecisionBody', schema: recordDecisionBody, full: decision, required: 'text' },

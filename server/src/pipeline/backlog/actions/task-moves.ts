@@ -18,6 +18,7 @@ import {
   type PlannerContext,
 } from './action-support';
 import { BacklogQueries } from '../queries';
+import { checkMilestoneOrder } from '../scheduling/rules';
 import { saveEdges, chainBacklog, type ChainedBacklog } from '../scheduling/file-chain';
 import { RepositoryDocs } from '../../../steps/shared/subtasks/repository-docs';
 import { claimOrRefuse, holdOrRefuse } from './task-claim';
@@ -78,10 +79,12 @@ export class TaskMoves implements OnApplicationBootstrap {
     const task = this.find(existing, slug);
     checkNotStartedForChange(task);
     checkNotSettled(task);
-    const milestoneId = this.milestoneId(await reads.milestones(backlog.id as number), body.milestone);
+    const milestones = await reads.milestones(backlog.id as number);
+    const milestoneId = this.milestoneId(milestones, body.milestone);
     checkRunnable({ ...task, milestoneId }, backlog.readOnly);
     const others = existing.filter((other) => other.slug !== slug);
     const { chained, mine } = await this.chainChecked(backlog, others, [{ ...task, milestoneId }], reads);
+    this.checkQueueOrder(milestones, existing, chained);
     const change = await this.support.change(context, name, async (writers) => {
       await claimOrRefuse(writers, task, task.revision ?? 0);
       await writers.saveTask(mine[0]);
@@ -200,6 +203,16 @@ export class TaskMoves implements OnApplicationBootstrap {
     const mine = chained.tasks.slice(others.length);
     checkTasks(mine, { ...scope, others: chained.tasks.slice(0, others.length) });
     return { chained, mine };
+  }
+
+  /**
+   * Refuses a task write that makes the active or a queued milestone need an unfinished task of a milestone that is not
+   * active or queued before it, naming both. `before` is the tasks as read, so a break already stored stays as it is.
+   */
+  checkQueueOrder(milestones: Milestone[], before: BacklogTaskRecord[], chained: ChainedBacklog): void {
+    const known = milestones.map((milestone) => ({ ...milestone, id: milestone.id as number }));
+    const queue = known.filter(({ status }) => status === 'active' || status === 'queued').map(({ id }) => id);
+    checkMilestoneOrder(known, chained.tasks, queue, before);
   }
 
   /**

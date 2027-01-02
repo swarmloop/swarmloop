@@ -20,7 +20,6 @@ import {
   getRepositoryMain,
   listBacklogs,
   mergeBacklogTask,
-  moveBacklogMilestone,
   pauseBacklog,
   resumeBacklogTurn,
   runBacklog,
@@ -136,14 +135,10 @@ describe('backlog endpoints', () => {
     ]);
   });
 
-  it('sends the position of a task and moves a milestone behind another or first', async () => {
+  it('sends the position of a task', async () => {
     await changeBacklogTask('a b', 'one', { position: 2, milestone: 3 });
-    await moveBacklogMilestone('a b', 4, 2);
-    await moveBacklogMilestone('a b', 4, null);
     expect(calls()).toEqual([
       ['/backlogs/a%20b/tasks/one', { method: 'PATCH', body: JSON.stringify({ position: 2, milestone: 3 }) }],
-      ['/backlogs/a%20b/milestones/4', { method: 'PATCH', body: JSON.stringify({ after: 2 }) }],
-      ['/backlogs/a%20b/milestones/4', { method: 'PATCH', body: JSON.stringify({ after: null }) }],
     ]);
   });
 
