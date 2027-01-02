@@ -20,6 +20,9 @@ import { CommandService } from '../pipeline/commands/command.service';
 import { StartGate } from '../pipeline/commands/start-gate';
 import { RunGuards } from '../pipeline/lifecycle/run-guards';
 import { SubtaskPort } from '../pipeline/subtasks/port';
+import { SubtaskMergeRecord } from '../pipeline/subtasks/merge-record';
+import { MergeOutcomeRecord } from '../steps/shared/publishing/merge-outcome';
+import { MergeRequestLookup } from '../steps/merge-request/lookup';
 import { specPlanning } from '../pipeline/subtasks/port.spec-helpers';
 import { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import { Clock } from '../core/clock';
@@ -123,6 +126,9 @@ export async function boot(
         useFactory: specPlanning,
         inject: [AgentDoor, VisitRepository, DocumentRepository, AppConfig, Clock, RunRepository],
       },
+      SubtaskMergeRecord,
+      MergeOutcomeRecord,
+      MergeRequestLookup,
       SubtaskPort,
       { provide: SubtaskOps, useExisting: SubtaskPort },
       EpicTasksMove,

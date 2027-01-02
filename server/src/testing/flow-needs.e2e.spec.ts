@@ -124,6 +124,7 @@ describe('a task that needs a sibling waits for it', () => {
     await documents().putDocument(run, 'repos', 'demo\n');
     const record = { project: 'demo', iid, url: `https://code.example/demo/${iid}`, draft: false, summary };
     await documents().putDocument(run, 'merge_request', renderMergeRequest([record]));
+    run.codeHost = 'gitlab';
     writeRunState(run, { status: 'done', currentStep: 'done' });
     await storeRun(runs(), run);
   }
@@ -419,6 +420,23 @@ describe('a task that needs a sibling waits for it', () => {
     expect(await handoff()).not.toContain('b merged: adds the retry policy');
     expect(await startsOf('a')).toContainEqual({ by: 'planner', level: 1 });
     expect(await documents().latestBody(KEY, 'contract')).toMatch(/- subtask a: Keep the policy in b\./);
+  });
+
+  it('reruns a task with the merged sibling when the need was written after the sibling finished and before it merged', async () => {
+    await seedEpic([task('a'), task('b')]);
+    await works('a');
+    await done('b', 1, 'adds the retry policy');
+    flow.app.clock.advance(60_000);
+    const asked = jest.spyOn(flow.app.app.get(SubtaskPort), 'askAbout').mockResolvedValue('Keep the policy in b.');
+    await needs('a', 'implement', '- b: which retry policy wins');
+    flow.app.clock.advance(1000);
+
+    await pass();
+    await pass();
+
+    expect(asked).not.toHaveBeenCalled();
+    expect(relaunched('a')).toEqual([`${KEY}-a`]);
+    expect(await handoff()).toContain('b merged: adds the retry policy');
   });
 
   it('puts a need that names a sibling merged at the very time the need was written to the planner as a question', async () => {

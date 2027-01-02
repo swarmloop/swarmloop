@@ -1,7 +1,6 @@
 import { mkdirSync, mkdtempSync } from 'fs';
 import { memoryAgentSteps, seedSession } from '../../testing/memory-agent-steps';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
-import { RunNames } from '../../steps/shared/reports/run-names';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../config/env/env';
@@ -18,8 +17,6 @@ import { git } from '../../testing/git-fixture';
 import { renderMergeRequest } from '../../steps/merge-request/record';
 import { renderQuestions } from '../../steps/research/record';
 import { planChangesOf } from '../../steps/shared/planning/plan-changes';
-import { ReportRefresh } from '../../steps/shared/reports/report-refresh';
-import { RunReport } from '../../steps/shared/reports/run-report';
 import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import { StartGate } from '../commands/start-gate';
 import { launchingDoor } from '../../testing/agent-door.spec-helpers';
@@ -103,6 +100,7 @@ async function asked(
       { originOf: async () => null } as never,
       { of: async () => null } as never,
       specPlanning(door, visits, documents, config, clock, runs),
+      {} as never,
     );
   };
   let port = createPort();
@@ -247,6 +245,7 @@ describe('SubtaskPort asking', () => {
       { originOf: async () => null } as never,
       { of: async () => null } as never,
       specPlanning({} as never, {} as never, documents, config, clock, {} as never),
+      {} as never,
     );
   };
   const run = { key: 'child', status: 'waiting', currentStep: 'research' } as RunEntity;
@@ -277,6 +276,7 @@ describe('SubtaskPort merge requests', () => {
       { originOf: async (repo: string) => origins[repo] ?? null } as never,
       { of: async () => null } as never,
       specPlanning({} as never, {} as never, documents, config, clock, {} as never),
+      {} as never,
     );
   }
 
@@ -309,7 +309,7 @@ describe('SubtaskPort merge requests', () => {
     );
 
     expect(await port.mergeRequests({ key: 'child' } as RunEntity)).toEqual([
-      { repo: 'web', project: 'group/web', iid: 4 },
+      { repo: 'web', project: 'group/web', iid: 4, url: 'https://gitlab.example/group/web/-/merge_requests/4' },
     ]);
   });
 
@@ -329,134 +329,8 @@ describe('SubtaskPort merge requests', () => {
     });
 
     expect(await port.mergeRequests({ key: 'child' } as RunEntity)).toEqual([
-      { repo: 'demo', project: 'group/one', iid: 1 },
+      { repo: 'demo', project: 'group/one', iid: 1, url: 'https://gitlab.example/group/one/-/merge_requests/1' },
     ]);
-  });
-
-  describe('recordMerged', () => {
-    const PARTS = {
-      line: 'The field ships.',
-      done: ['x'],
-      worthALook: [],
-      notes: { requirements: 'a', quality: 'b', regressions: 'c', security: 'd', performance: 'e' },
-      risk: 'low',
-      riskReason: 'small',
-    };
-    const MR_URL = 'https://gitlab.example/mr/9';
-
-    function mergeSetup(refreshThrows = false) {
-      const dir = mkdtempSync(join(tmpdir(), 'swarmloop-subtask-merged-'));
-      const parent = {
-        id: 1,
-        key: 'parent',
-        createdAt: '2026-11-16T10:00:00.000Z',
-        updatedAt: '2026-11-16T10:30:00.000Z',
-        doneAt: null,
-        status: 'waiting',
-        spentUsd: 0,
-        targetPath: dir,
-        codeHost: 'gitlab',
-      } as unknown as RunEntity;
-      const child = {
-        id: 2,
-        key: 'child',
-        parentRunId: 1,
-        taskId: 't1',
-        status: 'done',
-        doneAt: '2026-11-16T10:20:00.000Z',
-        updatedAt: '2026-11-16T10:20:00.000Z',
-        spentUsd: 0,
-        mergeOutcome: null,
-      } as unknown as RunEntity;
-      const documents: Record<string, string> = {
-        requirements: JSON.stringify({ prompt: 'Ship the field\n', tickets: [] }),
-        subtasks: JSON.stringify([{ id: 't1', title: 'Add the field', status: 'running' }]),
-        review_report_result: JSON.stringify(PARTS),
-        merge_request: renderMergeRequest([
-          {
-            project: 'group/demo',
-            iid: 9,
-            url: MR_URL,
-            draft: true,
-            summary: '<!-- swarmloop:report -->\nold\n<!-- /swarmloop:report -->',
-          },
-        ]),
-      };
-      const runs = {
-        findById: async () => child,
-        findRun: async () => parent,
-        childRuns: async () => [child],
-        childLines: async () => [child],
-        release: async (_run: RunEntity, change: { merge: unknown }) => {
-          child.mergeOutcome = JSON.stringify(change.merge);
-        },
-      };
-      const docs = {
-        latestBody: async (_key: string, kind: string) => documents[kind] ?? null,
-        listDocuments: async () => [{ stepStatId: 0, kind: 'subtasks', body: documents.subtasks }],
-        documentsOfKinds: async (_runId: number, kinds: string[]) =>
-          kinds.flatMap((kind) => (documents[kind] === undefined ? [] : [{ kind, body: documents[kind] }])),
-        putDocument: async (_run: RunEntity, kind: string, body: string) => {
-          documents[kind] = body;
-        },
-      };
-      const none = { listStats: async () => [], activePhases: async () => ['ci'], list: async () => [] };
-      const clock = new FakeClock();
-      const report = new RunReport(docs as never, none as never, none as never, none as never, runs as never, clock);
-      const update = jest.fn(async () => undefined);
-      const host = {
-        findMergeRequest: async () => ({
-          record: {
-            project: 'group/demo',
-            iid: 9,
-            url: MR_URL,
-            summary: '<!-- swarmloop:report -->\nold\n<!-- /swarmloop:report -->',
-            draft: true,
-          },
-        }),
-        updateMergeRequest: update,
-      };
-      const refresh = refreshThrows
-        ? ({ refresh: () => Promise.reject(new Error('host down')) } as unknown as ReportRefresh)
-        : new ReportRefresh(
-            runs as never,
-            docs as never,
-            report,
-            { hostFor: async () => host } as never,
-            new RunNames({ documents: docs } as never),
-          );
-      const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: dir }));
-      const port = new SubtaskPort(
-        runs as never,
-        docs as never,
-        {} as never,
-        {} as never,
-        config,
-        clock,
-        {} as never,
-        { originOf: async () => null } as never,
-        { of: async () => null } as never,
-        specPlanning({} as never, {} as never, docs as never, config, clock, runs as never),
-        undefined,
-        undefined,
-        refresh,
-      );
-      return { port, parent, child, update };
-    }
-
-    it("re-renders the parent's merge request body with the new Tasks count when a task merges", async () => {
-      const { port, parent, child, update } = mergeSetup();
-      await port.recordMerged(parent, child, { demo: 'abc123' });
-      const body = (update.mock.calls[0] as unknown as [string, number, string])[2];
-      expect(body).toContain('| Tasks |');
-      expect(body).toContain('1/1 merged');
-      expect(body).toContain('- Add the field: merged, 0');
-    });
-
-    it('finishes when the refresh fails', async () => {
-      const { port, parent, child } = mergeSetup(true);
-      await expect(port.recordMerged(parent, child, { demo: 'abc123' })).resolves.toBeUndefined();
-    });
   });
 });
 
@@ -490,6 +364,7 @@ describe("the parent's actions on a subtask's question", () => {
       { originOf: async () => null } as never,
       { of: async () => null } as never,
       specPlanning({} as never, {} as never, documents as never, config, clock, runs as never),
+      {} as never,
     );
     return { port, documents };
   }
@@ -617,6 +492,7 @@ describe('SubtaskPort rerun', () => {
       { originOf: async () => null } as never,
       { of: async () => null } as never,
       specPlanning({} as never, {} as never, documents as never, config, clock, runs as never),
+      {} as never,
     );
     return {
       port,
@@ -796,6 +672,7 @@ describe('SubtaskPort withoutCi', () => {
       { originOf: async () => null } as never,
       { of: async () => null } as never,
       specPlanning({} as never, visits, documents, config, clock, {} as never),
+      {} as never,
     );
   }
   const child = { id: 7, key: 'child' } as RunEntity;

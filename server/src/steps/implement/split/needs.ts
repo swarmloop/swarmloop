@@ -106,8 +106,12 @@ export class SplitNeeds {
     if (named.length === 0) return early;
     const written = await this.subtasks.needsWrittenAt(child);
     if (written === null) return early;
+    const times = await this.subtasks.settledAt(
+      parent,
+      named.map((need) => need.id),
+    );
     for (const need of named) {
-      const at = await this.subtasks.settledAt(parent, need.id);
+      const at = times.get(need.id) ?? null;
       if (at !== null && at <= written) early.add(need.id);
     }
     return early;

@@ -1,12 +1,7 @@
 import type { DeliveryEntry } from '../../contract/documents/delivery';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
-import { deliveryOf, parseDelivery, toPublish } from '../../steps/contract/delivery-list';
-
-/** The delivery list a stored body holds: null for a blank or missing one, which reads as a run made before the list existed. */
-export function parsedDelivery(body: string | null | undefined): DeliveryEntry[] | null {
-  return body?.trim() ? parseDelivery(body) : null;
-}
+import { deliveryOf, parsedDelivery, toPublish } from '../../steps/contract/delivery-list';
 
 /** The delivery list stored for each of the runs, by run id, in one read whatever the number of runs. Null as `parsedDelivery` gives it. */
 export async function storedDeliveries(

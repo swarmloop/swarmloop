@@ -23,6 +23,11 @@ export function parseDelivery(body: string): DeliveryEntry[] {
     });
 }
 
+/** The delivery list a stored body holds: null for a blank or missing one, which reads as a run made before the list existed. */
+export function parsedDelivery(body: string | null | undefined): DeliveryEntry[] | null {
+  return body?.trim() ? parseDelivery(body) : null;
+}
+
 /**
  * What the run delivers of each repository. A run made before the list existed has none: every repository of it
  * reads as published, which is what its merge requests and CI wait did then.

@@ -34,11 +34,23 @@ export function neverLaunched(child: RunEntity, visited: boolean): boolean {
   return neverStarted(child, visited) && storedState(child).reason?.code !== REASON.queued;
 }
 
-/** The merge commit per repository that the merge outcome of a run records; a merge without a sha gives ''. */
-export function mergedOf(child: RunEntity): Record<string, string> | undefined {
+/**
+ * The merge commit per repository name that the merge outcome of a run records; a merge without a sha gives ''. An
+ * outcome keys its facts by host project, and a run stored before that by repository name: a key that is the project of
+ * a repository gives that repository, any other key is kept.
+ */
+export function mergedOf(
+  child: RunEntity,
+  repositories: readonly { repo: string; project: string }[],
+): Record<string, string> | undefined {
   const outcome = readOutcome(child.mergeOutcome);
   if (!outcome || !('merged' in outcome)) return undefined;
-  return Object.fromEntries(Object.entries(outcome.merged).map(([repo, fact]) => [repo, fact.sha ?? '']));
+  return Object.fromEntries(
+    Object.entries(outcome.merged).map(([key, fact]) => [
+      repositories.find((found) => found.project === key)?.repo ?? key,
+      fact.sha ?? '',
+    ]),
+  );
 }
 
 const MOVING_NOTE = "moving onto the epic's new tip";

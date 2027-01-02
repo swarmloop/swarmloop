@@ -21,5 +21,11 @@ An item that comes back rebased is running again, so it holds nothing; an item t
 
 A run that is not in a backlog is merged by a person on the host.
 The merge watch reads how the merge requests of a done run's written repositories ended, every `MERGE_WATCH_MIN`, and marks the run merged or closed.
+One writer, in `steps/shared/publishing`, writes a merged run's outcome: the commit, who merged, the host's time and the commit link, with the requirements met.
+It writes only when every request of a written repository has ended and no repository still waits for its request.
+Both queues call it once all of a run's requests are merged, before the task or the part is saved as merged.
+A host that does not answer, or a write that fails, writes nothing and fails nothing: the task or the part is still saved as merged, and the merge watch writes the run later.
+The outcome is written only while the run has none, as a condition of the write itself, so the queue and the merge watch never both write it.
+The watch still finds the merges and closes a person made on the host.
 Requests in a read-only repository are left out, as the [commit, merge request and CI](commit-merge-request-and-ci.md) file states.
 A merge method is tried in its order (squash, rebase, merge commit).

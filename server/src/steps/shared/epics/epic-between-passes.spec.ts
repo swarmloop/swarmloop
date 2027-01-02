@@ -57,9 +57,8 @@ describe('takesMain', () => {
       revisionsOfKind: () => Promise.resolve([]),
       revisionsOfKindOf: () => Promise.resolve(new Map()),
     }) as unknown as DocumentRepository;
-  const runs = { children: () => Promise.resolve(new Map()) };
   const takes = (stored: Record<string, string>, change: Parameters<typeof epic>[0], base: Partial<RunEntity> = {}) =>
-    takesMain(documentsOf(stored), runs, { ...epic(change), ...base });
+    takesMain(documentsOf(stored), { ...epic(change), ...base });
   const open = JSON.stringify([{ id: 'a', status: 'waiting' }]);
   const settledList = JSON.stringify([{ id: 'a', status: 'merged' }]);
 
@@ -160,19 +159,17 @@ describe('takesMainOf', () => {
       for (const [kind, body] of Object.entries(stored)) await documents.putDocument(run, kind, body);
       rows.push((await runs.findRun(name)) as RunEntity);
     }
-    return { db, runs, documents, rows };
+    return { db, documents, rows };
   }
 
   it('gives each epic the answer takesMain gives, with the documents of all of them read in one statement', async () => {
-    const { db, runs, documents, rows } = await seeded(EPICS);
+    const { db, documents, rows } = await seeded(EPICS);
     try {
-      const { result, counted } = await measureStatements(db.app.get(DataSource), () =>
-        takesMainOf(documents, runs, rows),
-      );
+      const { result, counted } = await measureStatements(db.app.get(DataSource), () => takesMainOf(documents, rows));
       expect(documentReads(counted)).toHaveLength(1);
       for (const [index, { name, takes }] of EPICS.entries()) {
         expect([name, result.has(name)]).toEqual([name, takes]);
-        expect(await takesMain(documents, runs, rows[index])).toBe(takes);
+        expect(await takesMain(documents, rows[index])).toBe(takes);
       }
     } finally {
       await db.close();
@@ -180,13 +177,13 @@ describe('takesMainOf', () => {
   });
 
   it('sends no statement for epics that are between passes or run, and for none', async () => {
-    const { db, runs, documents, rows } = await seeded(
+    const { db, documents, rows } = await seeded(
       EPICS.filter(({ code }) => code === null || code === 'SUBTASKS_RUNNING'),
     );
     try {
       const { result, counted } = await measureStatements(db.app.get(DataSource), async () => [
-        await takesMainOf(documents, runs, rows),
-        await takesMainOf(documents, runs, []),
+        await takesMainOf(documents, rows),
+        await takesMainOf(documents, []),
       ]);
       expect(documentReads(counted)).toEqual([]);
       expect([...result[0]]).toEqual(['between-passes']);
@@ -198,16 +195,17 @@ describe('takesMainOf', () => {
 });
 
 describe('takesMainOf on the gap path', () => {
-  /** A settle time later than the reviews the specs store: the review was recorded while the last part still ran. */
-  const LATER = '2999-01-01T00:00:00.000Z';
-  const parts = JSON.stringify([
-    { id: 'a', status: 'merged' },
-    { id: 'b', status: 'skipped' },
-  ]);
+  /** A merged part for each of `count` and a skipped one. */
+  const partsOf = (count: number) =>
+    JSON.stringify([
+      ...Array.from({ length: count }, (_, index) => ({ id: index === 0 ? 'a' : `p${index}`, status: 'merged' })),
+      { id: 'b', status: 'skipped' },
+    ]);
   const review = reviewResultOf('requirements');
 
   /** Epics that wait on a question after a requirements return, each with a merged part and a skipped part. */
-  async function seeded(count: number) {
+  /** The task list is stored after the review, so the parts settled while the review was recorded and it is a gap. */
+  async function seeded(count: number, parts = 1) {
     const db = await repositoryDatabase();
     const runs = db.app.get(RunRepository);
     const documents = db.app.get(DocumentRepository);
@@ -218,7 +216,6 @@ describe('takesMainOf on the gap path', () => {
       run.epicAt = '2026-01-01T00:00:00.000Z';
       writeRunState(run, { status: 'waiting', currentStep: 'implement', reason: reason('ASKS_PLANNER') });
       await storeRun(runs, run);
-      await documents.putDocument(run, 'subtasks', parts);
       await documents.putDocument(
         run,
         review.kind,
@@ -230,24 +227,19 @@ describe('takesMainOf on the gap path', () => {
         }),
       );
       await documents.putDocument(run, 'return', 'requirements returned the change\n');
-      const part = await runs.openSubtask(`${key}-a`, run.id, 'a');
-      await storeRun(runs, Object.assign(part, { doneAt: LATER }));
+      await documents.putDocument(run, 'subtasks', partsOf(parts));
       rows.push((await runs.findRun(key)) as RunEntity);
     }
-    return { db, runs, documents, rows };
+    return { db, documents, rows };
   }
 
   /** The single form for one epic with `parts` merged parts. */
   async function singleCounted(parts: number) {
-    const { db, runs, documents, rows } = await seeded(1);
+    const { db, documents, rows } = await seeded(1, parts);
     try {
       const [epicRow] = rows;
-      for (let index = 1; index < parts; index++) {
-        const part = await runs.openSubtask(`gap-0-${index}`, epicRow.id, `p${index}`);
-        await storeRun(runs, Object.assign(part, { doneAt: LATER }));
-      }
       const { result, counted: statements } = await measureStatements(db.app.get(DataSource), () =>
-        takesMain(documents, runs, epicRow),
+        takesMain(documents, epicRow),
       );
       return { taken: result, statements: statements.length };
     } finally {
@@ -256,12 +248,12 @@ describe('takesMainOf on the gap path', () => {
   }
 
   async function counted(count: number) {
-    const { db, runs, documents, rows } = await seeded(count);
+    const { db, documents, rows } = await seeded(count);
     try {
       const { result, counted: statements } = await measureStatements(db.app.get(DataSource), () =>
-        takesMainOf(documents, runs, rows),
+        takesMainOf(documents, rows),
       );
-      const single = await Promise.all(rows.map((row) => takesMain(documents, runs, row)));
+      const single = await Promise.all(rows.map((row) => takesMain(documents, row)));
       return { taken: rows.map((row) => result.has(row.key)), single, statements: statements.length };
     } finally {
       await db.close();

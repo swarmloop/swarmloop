@@ -14,7 +14,7 @@ import { runBusy } from '../../history/commands/run-busy';
 import { SubtaskRebases } from './rebases';
 
 const EVENT: RebaseEvent = { tip: 'web@abc', note: 'rebased onto the epic' };
-const REQUEST: SubtaskMergeRequest = { repo: 'web', project: 'acme/web', iid: 1 };
+const REQUEST: SubtaskMergeRequest = { repo: 'web', project: 'acme/web', iid: 1, url: 'https://host/acme/web/1' };
 
 interface StoredCommand {
   type: string;

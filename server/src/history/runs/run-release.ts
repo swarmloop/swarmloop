@@ -32,6 +32,25 @@ interface ReleaseDeps {
  * The outcome figures of the write are added in the same transaction, and so is the status of the current step.
  */
 export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: ReleaseChange): Promise<RunEntity> {
+  await writeRelease(deps, run, change, false);
+  return run;
+}
+
+/**
+ * The same write as `releaseRun`, made only while the run has no merge outcome: that is a condition of the update
+ * itself, so of two writers the later one finds a row that does not match. It then writes nothing, adds no figures and
+ * tells nobody, and the run is given back as stored. True when this call wrote.
+ */
+export function releaseUnmergedRun(deps: ReleaseDeps, run: RunEntity, change: ReleaseChange): Promise<boolean> {
+  return writeRelease(deps, run, change, true);
+}
+
+async function writeRelease(
+  deps: ReleaseDeps,
+  run: RunEntity,
+  change: ReleaseChange,
+  unmergedOnly: boolean,
+): Promise<boolean> {
   const { stepStartedAt, requirements, ...state } = change;
   const attempt = run.activeAttempt;
   const partWait = !!state.facts?.epicPlanner;
@@ -56,10 +75,17 @@ export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: Rele
         .createQueryBuilder()
         .update()
         .set(columns)
-        .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attempt', { id: run.id, attempt })
+        .where(
+          `id = :id AND active_attempt IS NOT DISTINCT FROM :attempt${unmergedOnly ? ' AND merge_outcome IS NULL' : ''}`,
+          {
+            id: run.id,
+            attempt,
+          },
+        )
         .returning('*')
         .execute();
       const row = released.affected ? runOf(manager, (released.raw as Record<string, unknown>[])[0]) : undefined;
+      if (!row && unmergedOnly) return null;
       if (row) {
         await touchBacklog(manager, run.backlogId, at);
         if (before) await addOutcomeChange(manager, run.id, before, row);
@@ -71,9 +97,10 @@ export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: Rele
     }),
   );
   adoptRow(run, stored ?? (await deps.runs.findOneByOrFail({ id: run.id })));
+  if (unmergedOnly && !stored) return false;
   deps.notify(run.key, Object.keys(columns), run);
   deps.tell(run.key, steps);
-  return run;
+  return true;
 }
 
 /**

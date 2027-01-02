@@ -33,7 +33,8 @@ function world(
       return asked && options.waitsAfter ? options.waitsAfter : needs;
     },
     needsWrittenAt: async () => AT,
-    settledAt: async () => '2026-01-02T00:00:00.000Z',
+    settledAt: async (_parent: unknown, ids: readonly string[]) =>
+      new Map(ids.map((id) => [id, '2026-01-02T00:00:00.000Z'])),
     mergeSummary: async () => 'adds the writers',
     catchUp: async () => void record.push('catch up'),
     rerun: async (_child: RunEntity, lines: string[]) => {

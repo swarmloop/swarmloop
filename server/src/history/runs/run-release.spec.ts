@@ -48,7 +48,8 @@ describe('the outcome figures of a run write', () => {
     const { db, data, runs, save } = await open();
     try {
       const copy = (await runs.findById((await save('listed')).id))!;
-      const pending = () => data.query<{ run_id: string; created_at: string }[]>('SELECT run_id, created_at FROM checks_pending_runs');
+      const pending = () =>
+        data.query<{ run_id: string; created_at: string }[]>('SELECT run_id, created_at FROM checks_pending_runs');
       await runs.release(copy, { status: 'waiting' });
       expect(await pending()).toEqual([]);
 
@@ -56,7 +57,12 @@ describe('the outcome figures of a run write', () => {
       const listed = await pending();
       expect(listed.map((row) => Number(row.run_id))).toEqual([copy.id]);
 
-      await runs.release(copy, { status: 'done', doneAt: DONE_AT, merge: { merged: {} }, requirements: { met: 1, total: 1 } });
+      await runs.release(copy, {
+        status: 'done',
+        doneAt: DONE_AT,
+        merge: { merged: {} },
+        requirements: { met: 1, total: 1 },
+      });
       expect(await pending()).toEqual(listed);
     } finally {
       await db.close();
@@ -69,7 +75,11 @@ describe('the outcome figures of a run write', () => {
       const top = await save('top');
       const part = await save('part', { parentRunId: top.id, backlogId: null, milestoneId: null });
       const alone = await save('alone', { backlogId: null, milestoneId: null });
-      const standaloneChild = await save('standalone-child', { parentRunId: alone.id, backlogId: null, milestoneId: null });
+      const standaloneChild = await save('standalone-child', {
+        parentRunId: alone.id,
+        backlogId: null,
+        milestoneId: null,
+      });
       for (const run of [part, alone, standaloneChild]) {
         await runs.release((await runs.findById(run.id))!, { status: 'done', doneAt: DONE_AT });
       }
@@ -173,6 +183,24 @@ describe('the outcome figures of a run write', () => {
     }
   });
 
+  it('writes the outcome of a run that has none once: the second write finds the row taken and changes nothing', async () => {
+    const { db, data, runs, save, totals } = await open();
+    try {
+      const first = (await runs.findById((await save('once')).id))!;
+      const second = (await runs.findById(first.id))!;
+      const sha = (value: string) => ({ merged: { demo: { sha: value, by: null, at: DONE_AT, url: null } } });
+      expect(await runs.releaseUnmerged(first, { status: 'done', doneAt: DONE_AT, merge: sha('aaa') })).toBe(true);
+      const figures = await totals();
+      expect(await runs.releaseUnmerged(second, { status: 'done', doneAt: DONE_AT, merge: sha('bbb') })).toBe(false);
+      const stored = await data.getRepository(RunEntity).findOneByOrFail({ id: first.id });
+      expect(JSON.parse(stored.mergeOutcome as string)).toEqual(sha('aaa'));
+      expect(second.mergeOutcome).toBe(stored.mergeOutcome);
+      expect(await totals()).toEqual(figures);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('keeps the requirements of a merged run that has none, once, and adds only them', async () => {
     const { db, runs, save, quarters } = await open();
     try {
@@ -252,7 +280,9 @@ describe('the outcome figures of a run write', () => {
       expect(storedState(part).reason?.since).toBeTruthy();
 
       await runs.release(part, { status: 'waiting', facts: { needsAnswers: true, epicPlanner: true } });
-      expect(storedState(part).reason).toEqual(expect.objectContaining({ code: 'NEEDS_ANSWERS', since: expect.any(String) }));
+      expect(storedState(part).reason).toEqual(
+        expect.objectContaining({ code: 'NEEDS_ANSWERS', since: expect.any(String) }),
+      );
     } finally {
       await db.close();
     }

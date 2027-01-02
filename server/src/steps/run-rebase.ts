@@ -231,12 +231,12 @@ export class RunRebase {
 
   /** True when the machine's main move takes this epic now: it waits on its parts or on their questions. */
   takesMain(run: RunEntity): Promise<boolean> {
-    return takesMain(this.documents, this.runs, run);
+    return takesMain(this.documents, run);
   }
 
   /** The keys of the epics among these that the main move takes now, the documents of all of them read once. */
   takesMainOf(epics: readonly RunEntity[]): Promise<Set<string>> {
-    return takesMainOf(this.documents, this.runs, epics);
+    return takesMainOf(this.documents, epics);
   }
 
   private async turnBackToDraft(run: RunEntity): Promise<void> {

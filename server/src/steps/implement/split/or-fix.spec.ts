@@ -41,7 +41,12 @@ describe('implementRunner', () => {
     const store = app.app.get(DocumentRepository);
     for (const [kind, body] of Object.entries(documents)) await store.putDocument(parent, kind, body);
     const run = await app.app.get(RunRepository).findRun(KEY);
-    return implementRunner(new InputReader(store), store, { settledAt: () => Promise.resolve(EARLIER) }, run);
+    return implementRunner(
+      new InputReader(store),
+      store,
+      { settledAt: (_parent, ids) => Promise.resolve(new Map(ids.map((id) => [id, EARLIER]))) },
+      run,
+    );
   }
 
   it('gives a parked conflict of the run own branch to the agent while tasks are open', async () => {
@@ -101,7 +106,12 @@ describe('who runs the implement of a split parent', () => {
   });
 
   const runner = (settledAt: string) =>
-    implementRunner(new InputReader(documents), documents, { settledAt: () => Promise.resolve(settledAt) }, parent);
+    implementRunner(
+      new InputReader(documents),
+      documents,
+      { settledAt: (_parent, ids) => Promise.resolve(new Map(ids.map((id) => [id, settledAt]))) },
+      parent,
+    );
 
   const requirementsReview = () =>
     documents.putDocument(parent, reviewResultOf('requirements').kind, reviewResultOf('requirements').format(missing));

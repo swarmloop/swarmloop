@@ -3,7 +3,7 @@ import { Clock } from '../../core/clock';
 import { ServerSettingRepository } from '../../history/accounts/server-setting.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
-import { mergeRequirements } from '../merges/merge-watch';
+import { mergeRequirements } from '../../steps/shared/publishing/merge-outcome';
 
 /** The server setting that says the pass has ended. */
 const DONE_KEY = 'requirementsCatchUp';

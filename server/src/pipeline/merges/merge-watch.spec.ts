@@ -96,6 +96,22 @@ describe('MergeWatch', () => {
     });
   });
 
+  it('leaves the outcome a merge queue wrote while the watch asked the host, and tells nobody', async () => {
+    await doneRun('PROJ-RACE', ['acme/demo']);
+    const first = { merged: { 'acme/demo': { sha: 'first', by: 'swarmloop', at: '2026-05-01T09:59:00Z', url: null } } };
+    jest.spyOn(app.get(MergeRequestLookup), 'state').mockImplementation(async () => {
+      await app
+        .get(RunRepository)
+        .releaseUnmerged(await find('PROJ-RACE'), { status: 'done', doneAt: '2026-05-01T09:00:00Z', merge: first });
+      return merged('someone-else', 'second');
+    });
+
+    await app.get(MergeWatch).run();
+
+    expect(JSON.parse((await find('PROJ-RACE')).mergeOutcome!)).toEqual(first);
+    expect(await app.get(EventRepository).listLoops((await find('PROJ-RACE')).id)).toEqual([]);
+  });
+
   /** A done run whose requirements review marks `met` of its two requirements met. */
   async function reviewedRun(key: string, met = 1, project = 'acme/demo'): Promise<void> {
     await doneRun(key, [project]);

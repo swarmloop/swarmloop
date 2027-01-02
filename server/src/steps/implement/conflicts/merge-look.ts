@@ -10,7 +10,6 @@ import type { MergeMarks } from '../../shared/publishing/merge-marks';
 import type { PlanConversation } from '../../shared/planning/plan-conversation';
 import type { TaskLimits } from '../../plan/tasks';
 import { StartRefused } from '../../shared/agent-start/start-refused';
-import { mergedOf } from '../../shared/subtasks/subtask-status';
 import type { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import type { StepContext } from '../../step-core';
 import type { InputReader } from '../../contract/input-reader';
@@ -139,7 +138,7 @@ export class MergeLook {
     if (!conversation) return null;
     const source = `Task ${task.id} merged`;
     const summary = child ? await subtasks.mergeSummary(child) : '';
-    const commits = Object.entries((child && mergedOf(child)) ?? {})
+    const commits = Object.entries(task.merged ?? {})
       .filter(([, sha]) => sha)
       .map(([repo, sha]) => `${repo}=${sha}`);
     const notStarted = state.tasks.filter((item) => !hasStarted(item));

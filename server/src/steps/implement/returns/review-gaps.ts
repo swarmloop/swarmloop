@@ -65,7 +65,14 @@ async function recordedAfterSettling(
   tasks: Pick<Subtask, 'id'>[],
 ): Promise<boolean> {
   const review = await latestRequirementsReview(documents, run.key);
-  const times = await Promise.all(tasks.map((task) => subtasks.settledAt(run, task.id)));
+  const times = [
+    ...(
+      await subtasks.settledAt(
+        run,
+        tasks.map((task) => task.id),
+      )
+    ).values(),
+  ];
   if (!review || times.some((time) => time === null)) return true;
   return times.every((time) => time !== null && Date.parse(review.createdAt) > Date.parse(time));
 }
