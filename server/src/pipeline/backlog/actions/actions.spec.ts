@@ -107,6 +107,19 @@ describe('BacklogActions', () => {
       expect(heard).toBe(1);
     }));
 
+  it('keeps the turn that proposed a milestone, none for one made on the page, and keeps it when the milestone is accepted', () =>
+    withActions(async (harness) => {
+      await harness.actions.createBacklog('ada', NEW);
+      const context = { turn: 'turn-9', writers: harness.backlogs, afterCommit: [] };
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Part 1', goal: 'Goal' }, context);
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Part 2', goal: 'Goal' });
+      await harness.actions.runMilestone('ada', 'shop', 1);
+      await finishWork(harness, 1);
+      await harness.actions.acceptMilestone('ada', 'shop', 1);
+      const stored = await harness.backlogs.milestones(await shopId(harness));
+      expect(stored.map((milestone) => milestone.proposedTurn)).toEqual(['turn-9', null]);
+    }));
+
   it('queues the proposed milestones behind the one it runs and starts each when the one before is accepted', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 3);

@@ -259,7 +259,8 @@ export class BacklogEvents {
   }
 
   /**
-   * A milestone is raised once its work is done and the mains of its merged tasks pass.
+   * A milestone is raised once for each time its work becomes done, and the mains of its merged tasks pass. The key names
+   * that work by the mark of the last task that joined the milestone, so tasks added since the last event raise it again.
    * A repository the backlog holds passes only when the look reads it and its main passes, so a paused backlog's milestone waits.
    * A repository the backlog does not hold has no main the pass reads, so it does not hold the milestone.
    */
@@ -270,8 +271,8 @@ export class BacklogEvents {
     const ready = backlogProgress(look.milestones, look.records, passes);
     if (ready.length === 0) return;
     await this.backlogs.transaction(async (writers) => {
-      for (const number of ready) {
-        await writers.recordEvent(backlogId, `milestone-ready:${number}`, 'milestone-ready', {
+      for (const { number, workMark } of ready) {
+        await writers.recordEvent(backlogId, `milestone-ready:${number}:${workMark}`, 'milestone-ready', {
           milestone: String(number),
         });
       }

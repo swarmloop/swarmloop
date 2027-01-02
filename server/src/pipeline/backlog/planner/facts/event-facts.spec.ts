@@ -82,6 +82,17 @@ async function storeReport(h: Harness, backlogId: number, key: string, report: C
 }
 
 describe('EventFacts', () => {
+  it("names the file of the person's messages for a milestone that is ready", () =>
+    withFacts(async (h, facts) => {
+      const id = await h.addBacklog();
+      const event = await eventOf(h, id, 'milestone-ready', { milestone: '3' });
+
+      expect(await facts.of('ada', event, 'turn-1')).toEqual({
+        milestone: '3',
+        messages: "the person's messages of this milestone, whole, are in /work/brief/milestone-3-messages.md",
+      });
+    }));
+
   it('gives a run question what is decided and each side', () =>
     withFacts(async (h, facts) => {
       const id = await h.addBacklog();

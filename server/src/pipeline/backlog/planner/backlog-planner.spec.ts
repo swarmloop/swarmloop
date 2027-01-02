@@ -327,6 +327,78 @@ describe('BacklogPlanner', () => {
       expect((await h.lines(id)).at(-1)).toBe('planner: Here is the plan.');
     }));
 
+  describe('a milestone whose work is done', () => {
+    /** Milestone 1 active with one merged task, and milestone 2 queued behind it. */
+    async function twoMilestones(h: Harness): Promise<{ id: number; first: number }> {
+      const id = await backlogOf(h);
+      const first = (await h.seedMilestone(id, 1)).id as number;
+      await h.seedTask(id, 'a', { milestoneId: first, status: 'merged' });
+      const second = await h.seedMilestone(id, 2, 'queued');
+      await h.backlogs.saveMilestone({ ...second, queuedAfterId: first });
+      return { id, first };
+    }
+
+    const readyEvents = async (h: Harness, id: number) =>
+      (await h.backlogs.events(id, 100)).filter((event) => event.kind === 'milestone-ready');
+
+    const statuses = async (h: Harness, id: number) =>
+      (await h.backlogs.milestones(id)).map((milestone) => milestone.status);
+
+    it('is accepted by the planner on milestone-ready, and the queued milestone starts', () =>
+      withTurns(async (h) => {
+        const { id } = await twoMilestones(h);
+        h.agent.script = [turnResult('All done.', { action: 'acceptMilestone', milestone: 1 })];
+        await h.tick();
+        await backgroundWork.settled();
+
+        expect(await statuses(h, id)).toEqual(['accepted', 'active']);
+      }));
+
+    it('is told again after the planner added a task that merged while main was pending, and is then accepted', () =>
+      withTurns(async (h) => {
+        const { id, first } = await twoMilestones(h);
+        h.agent.script = [turnResult('A point is missing.', addTask('fix', { milestone: 1 }))];
+        await h.tick();
+        await backgroundWork.settled();
+        expect(await statuses(h, id)).toEqual(['active', 'queued']);
+
+        const fix = (await h.backlogs.tasks(id)).find((task) => task.slug === 'fix')!;
+        await h.backlogs.saveTask({ ...fix, status: 'merged', milestoneId: first });
+        h.fake.setHead('acme/web', 'fix-merged');
+        h.setMain('web', 'pending');
+        await h.tick();
+        expect(await readyEvents(h, id)).toHaveLength(1);
+
+        h.setMain('web');
+        h.agent.script = [turnResult('Now it is done.', { action: 'acceptMilestone', milestone: 1 })];
+        await h.tick();
+        await backgroundWork.settled();
+        expect(await readyEvents(h, id)).toHaveLength(2);
+
+        expect(await statuses(h, id)).toEqual(['accepted', 'active']);
+      }));
+
+    it('keeps the event of a turn that failed for the turn that is run again', () =>
+      withTurns(async (h) => {
+        const { id } = await twoMilestones(h);
+        h.agent.script = ['crash'];
+        await h.tick();
+        await backgroundWork.settled();
+        const [failed] = await h.turnsOf(id);
+        expect(failed.status).toBe('failed');
+        expect(await statuses(h, id)).toEqual(['active', 'queued']);
+
+        h.agent.script = [turnResult('All done.', { action: 'acceptMilestone', milestone: 1 })];
+        await h.planner.resume('one');
+        await backgroundWork.settled();
+
+        expect((await h.chat.itemsOfTurn(failed.turnKey)).events.map((event) => event.kind)).toEqual([
+          'milestone-ready',
+        ]);
+        expect(await statuses(h, id)).toEqual(['accepted', 'active']);
+      }));
+  });
+
   it("gives the items of a failed turn to the turn a person's message starts, and leaves nothing to Resume", () =>
     withTurns(async (h) => {
       const id = await backlogOf(h);

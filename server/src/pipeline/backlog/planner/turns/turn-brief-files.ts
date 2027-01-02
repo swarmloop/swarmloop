@@ -4,12 +4,13 @@ import { join } from 'path';
 import { AppConfig } from '../../../../config/env/env';
 import { sessionHome } from '../../../../history/accounts/session-group';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../../history/backlog/backlog.repository';
+import { BacklogChatRepository } from '../../../../history/backlog/chat.repository';
 import type { TaskWriteListener } from '../../../../history/backlog/task-writes';
 import type { DecisionRecord } from '../../../../history/backlog/writers';
 import { root } from '../../../../history/files/run-paths';
 import { agentStateDir } from '../../../../sandbox/launch/launch';
 import { plannerChatKey } from '../chat-key';
-import { hasBriefFile } from './turn-lines';
+import { hasBriefFile, storedMessageText } from './turn-lines';
 
 async function makeDir(dir: string): Promise<void> {
   await mkdir(dir, { recursive: true });
@@ -34,6 +35,7 @@ export class TurnBriefFiles implements TaskWriteListener, OnModuleInit, OnModule
 
   constructor(
     private readonly backlogs: BacklogRepository,
+    private readonly chat: BacklogChatRepository,
     private readonly config: AppConfig,
   ) {}
 
@@ -100,6 +102,24 @@ export class TurnBriefFiles implements TaskWriteListener, OnModuleInit, OnModule
     });
   }
 
+  /**
+   * Writes the person's messages of a milestone, whole, to `milestone-<number>-messages.md`: the ones the turn that
+   * proposed it took and every one since it was made. A write that fails throws, so the turn fails and keeps its events.
+   */
+  writeMilestoneMessages(backlogId: number, number: number): Promise<void> {
+    return this.run(backlogId, async () => {
+      const messages = await this.chat.milestonePersonMessages(backlogId, number);
+      const dir = this.dir(backlogId);
+      await makeDir(dir);
+      await writeFileOf(
+        join(dir, `milestone-${number}-messages.md`),
+        messages.length === 0
+          ? `The person wrote no message for milestone ${number}.\n`
+          : `${messages.map(storedMessageText).join('\n\n')}\n`,
+      );
+    });
+  }
+
   private dir(backlogId: number): string {
     return join(agentStateDir(root(this.config), plannerChatKey(backlogId), sessionHome('backlog-plan')), 'briefs');
   }
@@ -108,12 +128,20 @@ export class TurnBriefFiles implements TaskWriteListener, OnModuleInit, OnModule
     return rm(join(this.dir(task.backlogId), 'tasks', `${task.slug}.md`), { force: true });
   }
 
-  /** Runs the write after the earlier writes of the backlog; a failed write is logged and the next one still runs. */
+  /** Runs the write after the earlier writes of the backlog, and gives its failure to the caller; the next write still runs. */
+  private run(backlogId: number, write: () => Promise<void>): Promise<void> {
+    const done = (this.queues.get(backlogId) ?? Promise.resolve()).then(write);
+    this.queues.set(
+      backlogId,
+      done.catch(() => undefined),
+    );
+    return done;
+  }
+
+  /** Runs the write as `run` does; a failed write is logged. */
   private enqueue(backlogId: number, write: () => Promise<void>): Promise<void> {
-    const next = (this.queues.get(backlogId) ?? Promise.resolve()).then(write).catch((error: unknown) => {
+    return this.run(backlogId, write).catch((error: unknown) => {
       this.logger.error(`Could not write the brief files of backlog ${backlogId}: ${String(error)}`);
     });
-    this.queues.set(backlogId, next);
-    return next;
   }
 }

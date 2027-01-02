@@ -1,5 +1,4 @@
-import type { BacklogView } from '../backlog/backlog';
-import { milestoneWork, milestoneWorkDone } from './milestone-work';
+import { milestoneWorkDone } from './milestone-work';
 import type { SubtaskStatus } from './subtask';
 
 const tasks = (...statuses: SubtaskStatus[]) => statuses.map((status) => ({ status }));
@@ -19,25 +18,5 @@ describe('milestoneWorkDone', () => {
 
   it('is false for a milestone with no tasks', () => {
     expect(milestoneWorkDone([])).toBe(false);
-  });
-});
-
-describe('milestoneWork', () => {
-  it('counts settled over total for the one milestone only, skipped included', () => {
-    const view = {
-      tasks: [
-        { milestone: 1, status: 'merged' },
-        { milestone: 1, status: 'skipped' },
-        { milestone: 1, status: 'running' },
-        { milestone: 2, status: 'merged' },
-      ],
-    } as unknown as BacklogView;
-    expect(milestoneWork(view, 1)).toEqual({ settled: 2, total: 3, done: false });
-    expect(milestoneWork(view, 2)).toEqual({ settled: 1, total: 1, done: true });
-  });
-
-  it('is done when the milestone has all its work settled', () => {
-    const view = { tasks: [{ milestone: 1, status: 'skipped' }] } as unknown as BacklogView;
-    expect(milestoneWork(view, 1)).toEqual({ settled: 1, total: 1, done: true });
   });
 });

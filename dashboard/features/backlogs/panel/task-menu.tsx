@@ -128,7 +128,6 @@ export function TaskMenu({
           title={`Delete ${task.title}?`}
           body="The task is removed from the backlog."
           verb="Delete task"
-          tone="danger"
           onConfirm={async () => onItems(await deleteBacklogTask(view.name, task.slug))}
           onClose={() => setDialog(null)}
         />
@@ -139,7 +138,6 @@ export function TaskMenu({
           title={`Skip ${task.title}?`}
           body="The task is not done and the milestone goes on without it."
           verb="Skip task"
-          tone="danger"
           onConfirm={async () => onItems(await skipBacklogTask(view.name, task.slug))}
           onClose={() => setDialog(null)}
         />

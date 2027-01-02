@@ -5,7 +5,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 **Target.**
 - **What a backlog holds:**
   - repositories, each with its access: written, or read only;
-  - milestones: at most one active, the others queued behind it in order, accepted by the planner or the owner through one accept action that refuses while work is left;
+  - milestones: at most one active, the others queued behind it in order, accepted by the planner alone through one accept action that refuses while work is left;
   - tasks with a brief, `depends`, a milestone and a state; a task is one run (below);
   - decisions;
   - items (ideas outside milestones);
@@ -184,12 +184,17 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Before a planner adds a task or changes its brief, it compares the brief with the project's `AGENTS.md` and `ARCHITECTURE.md`, as `A new task or a plan change` of the planner core says.
 - **A merged task** is read by its planner against its brief and the milestone's goal.
   The task-merged facts carry the report, the review's per-id statuses, the marks and the commit note, and no reviewer notes.
-  The planner adds a task only by the cases of the backlog skill's `When a task is added`: a red main, an environment on main that does not build, a run that cannot go on for a cause no task fixes, a merged task that missed what its brief or the milestone's goal asked, and a part of the goal no task covers.
+  The planner adds a task only by the cases of the backlog skill's `When a task is added`: a red main, an environment on main that does not build, a run that cannot go on for a cause no task fixes, a merged task that missed what its brief or the milestone's goal asked, a part of the goal no task covers, and a point of the person's messages for a ready milestone that no merged task carries out, no waiting task or backlog item holds and the person did not drop.
   A milestone's work is done when it has a task and every task is merged or skipped (`milestoneWorkDone`, one rule for the server and the dashboard); a milestone with no task is not done.
   The pass that sees the active milestone's work done, and the mains of its merged tasks green or with no CI, raises `milestone-ready` for the planner in the same pass, before the planner wakes.
+  The event is raised once for each time the work becomes done: its key is `milestone-ready:<number>:<mark>`, where the mark of the milestone (`work_mark`) names the last time a task joined it (the run of the task and the time), written by the one task writer when a task is added to the milestone or moved into it.
+  Tasks added since the last event, whether they were then merged, skipped, deleted or moved away, give the next pass a new key, so the planner is told again.
+  The mark is no counter and a save that keeps a task's milestone writes none.
+  The planner checks the person's messages before it accepts; the event names the file that holds them (see the process file of the planners).
+  A paused backlog or a main that is red or pending raises no event, so the way past them is a message to the planner, which may accept a milestone whose work is done.
   A pending or unreadable main leaves it for a later pass; a red one is told as `main-red`, so its fix joins the milestone that is still active.
   A repository a merged task names that the backlog does not hold has no main the pass reads, so it does not hold the milestone.
-  A task counts as done with its merge, not with main's CI, and the owner's Accept does not wait for main.
+  A task counts as done with its merge, not with main's CI, and the accept action does not check main or a pause.
 - **One active milestone.**
   Run milestone and Run backlog use one queue rule: with no active milestone the first chosen becomes active and the others queue in a chain behind it; with an active one every chosen milestone queues behind the last of its chain.
   The chosen ones go in their stored order (`queued_after_id`, set by the move milestone action; unlinked ones by number), so queued milestones start in the order the owner put them in, and Run backlog queues the proposed ones in theirs.
@@ -227,7 +232,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A chain edge and a started task hold no move, in either direction: the chain is made again from the new order.
   Two may set the order, and by the same change: a person, by dragging the task on the board, and the backlog planner, by a `changeTask` with a `position`; the revision check, the file chain run and the 409 are the same for both.
   The planner places a task it adds by a `changeTask` after the `addTasks` of the same answer, at revision 0; a started task takes no move. `PATCH /backlogs/:name/milestones/:number { after }` moves a queued or proposed milestone after another of its status (null: first) runs the file chain again in the same write, and records a `move milestone` action.
-- **The dashboard** shows the owner an Accept button on the active milestone (the same accept action), lists the milestones in the left panel newest first, and counts a skipped task as done in every progress.
+- **The dashboard** shows no button that accepts a milestone (the planner does, through the one accept action), lists the milestones in the left panel newest first, and counts a skipped task as done in every progress.
 - **When `main` moves,** an epic takes a green head that carries a merged fix of main its worktree lacks, also while its parts run ([epics](epics.md)); any other head waits for its merge.
 - **Another running task** is rebased only when the host reads its request as behind or conflicting or refuses its merge as a conflict.
 - **Decisions.**

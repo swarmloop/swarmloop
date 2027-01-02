@@ -310,7 +310,7 @@ export async function plannerTurnsHarness(
     new TurnTies(h.backlogs, chat, h.runs),
     takes,
     models.stored,
-    new TurnBriefFiles(h.backlogs, config),
+    new TurnBriefFiles(h.backlogs, chat, config),
     live,
   );
   const shown: LiveBacklog[] = [];

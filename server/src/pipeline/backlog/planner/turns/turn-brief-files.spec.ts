@@ -5,6 +5,7 @@ import { join } from 'path';
 import { AppConfig } from '../../../../config/env/env';
 import { testEnv } from '../../../../config/env/env.spec-helpers';
 import { sessionHome } from '../../../../history/accounts/session-group';
+import type { BacklogChatRepository } from '../../../../history/backlog/chat.repository';
 import type { BacklogRepository, BacklogTaskRecord } from '../../../../history/backlog/backlog.repository';
 import type { TaskWriteListener } from '../../../../history/backlog/task-writes';
 import type { DecisionRecord } from '../../../../history/backlog/writers';
@@ -24,14 +25,20 @@ function task(slug: string, overrides: Partial<BacklogTaskRecord> = {}): Backlog
   } as BacklogTaskRecord;
 }
 
-function setup(oldDecisions: DecisionRecord[] = []) {
+function setup(oldDecisions: DecisionRecord[] = [], messages: unknown[] = [], failing = false) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-turn-brief-'));
   let listener: TaskWriteListener | null = null;
   const backlogs = {
     registerListener: (next: TaskWriteListener) => (listener = next),
     oldDecisions: async () => oldDecisions,
   } as unknown as BacklogRepository;
-  const files = new TurnBriefFiles(backlogs, new AppConfig(testEnv({ SWARMLOOP_ROOT: root })));
+  const chat = {
+    milestonePersonMessages: async () => {
+      if (failing) throw new Error('the read failed');
+      return messages;
+    },
+  } as unknown as BacklogChatRepository;
+  const files = new TurnBriefFiles(backlogs, chat, new AppConfig(testEnv({ SWARMLOOP_ROOT: root })));
   files.onModuleInit();
   const dir = join(agentStateDir(root, plannerChatKey(3), sessionHome('backlog-plan')), 'briefs');
   return { files, dir, listener: () => listener };
@@ -145,5 +152,35 @@ describe('TurnBriefFiles', () => {
 
     expect(readFileSync(join(dir, 'tasks', 'idea.md'), 'utf8')).toBe('Brief of idea');
     logged.mockRestore();
+  });
+
+  it("writes the person's messages of a milestone whole, and says so when there are none", async () => {
+    const long = 'a whole request '.repeat(100);
+    const { files, dir } = setup(
+      [],
+      [
+        { id: 4, author: 'person', createdAt: 't1', text: long, attachments: [] },
+        { id: 9, author: 'person', createdAt: 't2', text: 'and one more', attachments: [] },
+      ],
+    );
+
+    await files.writeMilestoneMessages(3, 2);
+    expect(readFileSync(join(dir, 'milestone-2-messages.md'), 'utf8')).toBe(
+      `#4 person (t1): ${long}\n\n#9 person (t2): and one more\n`,
+    );
+    expect(statSync(join(dir, 'milestone-2-messages.md')).mode & 0o777).toBe(0o644);
+
+    const empty = setup();
+    await empty.files.writeMilestoneMessages(3, 2);
+    expect(readFileSync(join(empty.dir, 'milestone-2-messages.md'), 'utf8')).toContain('no message');
+  });
+
+  it('fails the write of the milestone messages when the read fails, and still runs the next write', async () => {
+    const { files, dir } = setup([], [], true);
+
+    await expect(files.writeMilestoneMessages(3, 2)).rejects.toThrow('the read failed');
+    await files.taskSaved(null, task('idea'));
+
+    expect(readFileSync(join(dir, 'tasks', 'idea.md'), 'utf8')).toBe('Brief of idea');
   });
 });

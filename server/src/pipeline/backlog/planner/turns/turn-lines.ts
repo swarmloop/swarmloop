@@ -120,6 +120,23 @@ export function messageText(message: {
   return `#${message.id} ${message.author} (${message.at}): ${message.text}${files}`;
 }
 
+/** A stored message as its planner line: the same words whether the brief, the follow-up or a milestone's file writes it. */
+export function storedMessageText(message: {
+  id?: number;
+  author: string;
+  createdAt: string;
+  text: string;
+  attachments: AttachmentRef[];
+}): string {
+  return messageText({
+    id: message.id as number,
+    author: message.author,
+    at: message.createdAt,
+    text: message.text,
+    attachments: message.attachments,
+  });
+}
+
 export function eventText(event: TurnState['events'][number]): string {
   const facts = Object.entries(event.facts).map(
     ([name, value]) => `    ${name}: ${value.replaceAll('\n', '\n      ')}`,

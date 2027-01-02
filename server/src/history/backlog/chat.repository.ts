@@ -5,7 +5,7 @@ import { In, IsNull, Not } from 'typeorm';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import { Clock } from '../../core/clock';
 import type { TurnStatus } from '../../contract/backlog/chat';
-import { BacklogEventEntity } from './backlog.entities';
+import { BacklogEventEntity, MilestoneEntity } from './backlog.entities';
 import { BacklogMessageEntity, BacklogTurnEntity } from './planner.entities';
 import { messageTotalOf } from './rows/message-total';
 import { toMessage, toTurn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
@@ -142,6 +142,35 @@ export class BacklogChatRepository {
     });
     const events = await manager.find(BacklogEventEntity, { where: { turn: turnKey }, order: { id: 'ASC' } });
     return { messages: messages.map(toMessage), events: events.map(toEvent) };
+  }
+
+  /**
+   * The person's messages that a milestone came from, whole and oldest first: the ones the turn that proposed it took,
+   * and every one a turn took since it was made. Three small reads by the indexes of the milestone and of the person's messages (its row, then the messages by its turn and by its time); a milestone made
+   * on the page has no proposing turn, so it holds those since it was made.
+   */
+  async milestonePersonMessages(backlogId: number, number: number): Promise<BacklogMessageRecord[]> {
+    const manager = this.dataSource.manager;
+    const milestone = await manager.findOne(MilestoneEntity, {
+      select: { proposedTurn: true, createdAt: true },
+      where: { backlogId, number },
+    });
+    if (milestone === null) return [];
+    // Each range is one index range of the person's taken messages, read with the turn or the time as a value.
+    const taken = () =>
+      manager
+        .createQueryBuilder(BacklogMessageEntity, 'message')
+        .where('message.backlogId = :backlogId', { backlogId })
+        .andWhere("message.author = 'person' AND message.turn IS NOT NULL");
+    const proposed =
+      milestone.proposedTurn === null || milestone.proposedTurn === undefined
+        ? []
+        : await taken().andWhere('message.turn = :turn', { turn: milestone.proposedTurn }).getMany();
+    const since = await taken().andWhere('message.createdAt >= :since', { since: milestone.createdAt }).getMany();
+    const found = [...new Map([...proposed, ...since].map((row) => [row.id, row])).values()].sort(
+      (first, second) => first.id - second.id,
+    );
+    return found.map(toMessage);
   }
 
   saveTurn(record: BacklogTurnRecord): Promise<BacklogTurnRecord> {

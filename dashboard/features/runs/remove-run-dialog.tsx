@@ -19,7 +19,6 @@ export function RemoveRunDialog({
       title={`Remove run ${run?.title ?? ''}?`}
       body="Its saved rows and files are deleted. This cannot be undone."
       verb="Remove run"
-      tone="danger"
       onConfirm={onConfirm}
       onClose={onClose}
     />

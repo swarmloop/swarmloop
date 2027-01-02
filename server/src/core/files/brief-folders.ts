@@ -32,6 +32,11 @@ export function flakyLogFile(test: string, recordId: number): string {
   return `flaky-${recordId}-${slug || 'test'}.txt`;
 }
 
+/** Where the person's messages of a milestone are read in the sandbox. */
+export function milestoneMessagesPath(number: number): string {
+  return `${BRIEF_MOUNT}/milestone-${number}-messages.md`;
+}
+
 type BriefFolder = (typeof BRIEF_FOLDERS)[number];
 
 export function briefFolderPath(folder: BriefFolder): string {

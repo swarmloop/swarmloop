@@ -16,7 +16,6 @@ export function ConfirmDialog({
   title,
   body,
   verb,
-  tone,
   onConfirm,
   onClose,
 }: {
@@ -25,7 +24,6 @@ export function ConfirmDialog({
   body: ReactNode;
   /** The action button's label, the action itself. */
   verb: string;
-  tone: 'danger' | 'primary';
   /** Sends the action. A rejection shows in the dialog; a resolve closes it. */
   onConfirm: () => Promise<unknown>;
   onClose: () => void;
@@ -76,7 +74,7 @@ export function ConfirmDialog({
           Cancel
         </Button>
         <Button
-          color={tone === 'danger' ? 'error' : 'primary'}
+          color="error"
           variant="contained"
           disabled={busy}
           onClick={() => void confirm()}

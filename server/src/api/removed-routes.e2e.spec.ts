@@ -29,6 +29,7 @@ describe('routes that no longer exist', () => {
     ['GET', '/auth/cli/logins/abc'],
     ['GET', '/tokens/cli/ABCD-1234'],
     ['POST', '/tokens/cli/ABCD-1234/approve'],
+    ['POST', '/backlogs/shop/milestones/1/accept'],
   ];
 
   it.each(routes)('answers 404 for %s %s', async (method, path) => {

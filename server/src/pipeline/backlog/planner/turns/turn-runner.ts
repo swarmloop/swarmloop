@@ -28,6 +28,7 @@ import { PlannerTurnActions } from '../actions';
 import { plannerChatFor } from '../chat';
 import { BacklogTurnPrompt } from './turn-prompt';
 import { TurnBriefFiles } from './turn-brief-files';
+import { ReadyMilestones } from './ready-milestones';
 import { TurnTies } from './turn-ties';
 import { turnView } from '../views';
 import { TurnTakes } from './turn-takes';
@@ -90,6 +91,8 @@ interface TurnChat {
   chatKey: string;
   fresh: string;
   instructionsFor: (runtime: string) => string;
+  /** The milestones the turn was told are ready, which its answer is judged against. */
+  ready: ReadyMilestones;
 }
 
 /** The stop of a call the turn's own time limit killed, or null. */
@@ -133,7 +136,9 @@ export class BacklogTurnRunner {
     try {
       const space = await this.workspace.open(backlog, turnKey);
       const held = await this.chat.itemsOfTurn(turnKey);
+      const ready = new ReadyMilestones();
       await this.copyFiles(backlog.id as number, turnKey, held.messages);
+      await this.writeMilestoneMessages(backlog.id as number, ready.show(held.events));
       const stored = (await this.settings.read(backlog.owner))?.agents ?? null;
       const agents = backlogPlanAgents(this.config.env, stored);
       const env = this.config.env;
@@ -155,9 +160,10 @@ export class BacklogTurnRunner {
         chatKey: planner.chatKey,
         fresh: built.fresh,
         instructionsFor: built.instructionsFor,
+        ready,
       });
       let answer = await send({ prompt: planner.resume ? built.prompt : built.fresh, resume: planner.resume });
-      const added = await this.cameWhileWorking(backlog, turnKey, held);
+      const added = await this.cameWhileWorking(backlog, turnKey, held, ready);
       if (added) {
         const followUp = await this.prompt.followUp(backlogName, turnKey, added);
         answer = await send({
@@ -169,7 +175,7 @@ export class BacklogTurnRunner {
       }
       const turn = (await this.chat.findTurn(turnKey)) as BacklogTurnRecord;
       await this.chat.saveTurn({ ...turn, seenState: built.seen });
-      await this.actions.apply(backlogName, turnKey, answer.value);
+      await this.actions.apply(backlogName, turnKey, answer.value, ready);
       return { status: 'done' };
     } catch (error) {
       const wait = waitOf(error);
@@ -191,12 +197,23 @@ export class BacklogTurnRunner {
   }
 
   /** What the turn took after its brief was written, once its take window is closed; null when nothing came. */
-  private async cameWhileWorking(backlog: BacklogRecord, turnKey: string, held: Items): Promise<Items | null> {
+  private async cameWhileWorking(
+    backlog: BacklogRecord,
+    turnKey: string,
+    held: Items,
+    ready: ReadyMilestones,
+  ): Promise<Items | null> {
     await this.takes.close(turnKey);
     const added = itemsAfter(await this.chat.itemsOfTurn(turnKey), held);
     if (added.messages.length + added.events.length === 0) return null;
     await this.copyFiles(backlog.id as number, turnKey, added.messages);
+    await this.writeMilestoneMessages(backlog.id as number, ready.show(added.events));
     return added;
+  }
+
+  /** The person's messages of each milestone the turn is told is ready, into the files the planner reads; a failed write fails the turn, which keeps its events. */
+  private async writeMilestoneMessages(backlogId: number, numbers: number[]): Promise<void> {
+    for (const number of numbers) await this.files.writeMilestoneMessages(backlogId, number);
   }
 
   /** The files of the given messages, copied into the turn's own folder so the planner finds them read only. */
@@ -272,7 +289,7 @@ export class BacklogTurnRunner {
           mounts: space.mounts,
           failover: true,
           result: backlogTurn,
-          check: nameRefusalsOnce((value) => this.actions.check(backlog.name, turnKey, value)),
+          check: nameRefusalsOnce((value) => this.actions.check(backlog.name, turnKey, value, planner.ready)),
           call: { ties: await this.ties.of(backlog.id as number, turnKey) },
         });
         const ran: Agent = result.agent ?? agent;

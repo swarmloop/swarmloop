@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { mediaWidth } from '../../test/environment/viewport';
 import { ConfirmDialog } from './confirm-dialog';
 
-function confirm(onConfirm: () => Promise<unknown> = () => Promise.resolve(), tone: 'danger' | 'primary' = 'danger') {
+function confirm(onConfirm: () => Promise<unknown> = () => Promise.resolve()) {
   const onClose = vi.fn();
   render(
     <ConfirmDialog
@@ -12,7 +12,6 @@ function confirm(onConfirm: () => Promise<unknown> = () => Promise.resolve(), to
       title="Stop run-1?"
       body="The agent stops now."
       verb="Stop"
-      tone={tone}
       onConfirm={onConfirm}
       onClose={onClose}
     />,
@@ -30,14 +29,9 @@ describe('ConfirmDialog', () => {
     expect(buttons.map((button) => button.textContent)).toEqual(['Cancel', 'Stop']);
   });
 
-  it('draws the verb button in the error color for danger and in the primary color otherwise', () => {
-    const { unmount } = render(
-      <ConfirmDialog open title="t" body="b" verb="Stop" tone="danger" onConfirm={vi.fn()} onClose={vi.fn()} />,
-    );
+  it('draws the verb button in the error color', () => {
+    confirm();
     expect(screen.getByRole('button', { name: 'Stop' })).toHaveClass('MuiButton-containedError');
-    unmount();
-    render(<ConfirmDialog open title="t" body="b" verb="Go" tone="primary" onConfirm={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Go' })).toHaveClass('MuiButton-containedPrimary');
   });
 
   it('starts with the focus on Cancel, so Enter and Escape never confirm', async () => {

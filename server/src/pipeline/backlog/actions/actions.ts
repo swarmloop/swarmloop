@@ -81,6 +81,7 @@ export class BacklogActions {
         title,
         goal,
         status: 'proposed',
+        proposedTurn: context?.turn ?? null,
         createdAt: this.clock.iso(),
       });
       await this.support.record(
@@ -95,7 +96,7 @@ export class BacklogActions {
     return outcome(this.queries, change, context);
   }
 
-  /** Accepting is the owner's and the planner's, and only when the milestone's work is done; see `MilestoneAccept`. */
+  /** Accepting is the planner's, and only when the milestone's work is done; see `MilestoneAccept`. */
   acceptMilestone<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,

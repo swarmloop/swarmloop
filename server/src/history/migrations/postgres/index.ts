@@ -39,6 +39,7 @@ import { WaitedReviewers1803900000000 } from './1803900000000-waited-reviewers';
 import { ReviewWithoutVerdict1804000000000 } from './1804000000000-review-without-verdict';
 import { OldRunRows1804100000000 } from './1804100000000-old-run-rows';
 import { MilestoneRequirementsToDecisions1804200000000 } from './1804200000000-milestone-requirements-to-decisions';
+import { MilestoneReadyWork1804300000000 } from './1804300000000-milestone-ready-work';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -85,5 +86,6 @@ export function postgresMigrations(): MigrationClass[] {
     ReviewWithoutVerdict1804000000000,
     OldRunRows1804100000000,
     MilestoneRequirementsToDecisions1804200000000,
+    MilestoneReadyWork1804300000000,
   ];
 }

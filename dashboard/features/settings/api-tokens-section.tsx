@@ -245,7 +245,6 @@ export function ApiTokensSection(): ReactElement {
         title={`Revoke ${revoking?.name}?`}
         body="Whatever uses this token stops working at once."
         verb="Revoke"
-        tone="danger"
         onConfirm={async () => {
           if (revoking) {
             await revokeToken(revoking.id);

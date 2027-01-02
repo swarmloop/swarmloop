@@ -53,7 +53,6 @@ export function MilestoneDelete({
         title={`Delete ${label} · ${pick.title}?`}
         body={`Deleting ${label} also deletes its ${count(block.tasks.total, 'task')}. This cannot be undone.`}
         verb="Delete milestone"
-        tone="danger"
         onConfirm={async () => {
           onItems(await deleteBacklogMilestone(view.name, pick.number));
           onSelect(view.milestones.find((milestone) => milestone.status === 'active')?.number ?? 'all');

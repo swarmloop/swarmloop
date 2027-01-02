@@ -35,7 +35,6 @@ export function RunDialogs({
         title={`Stop ${flow.key}?`}
         body={stopBody(flow)}
         verb="Stop"
-        tone="danger"
         onConfirm={stopRun}
         onClose={() => setConfirmStop(false)}
       />
@@ -44,7 +43,6 @@ export function RunDialogs({
         title={stopsRunning ? `Stop ${flow.currentStep}?` : `Replay from ${replay}?`}
         body={replay ? (stopsRunning ? stopAndStartBody(flow, replay) : replayBody(flow, replay)) : ''}
         verb={stopsRunning ? 'Stop and start' : 'Replay'}
-        tone="danger"
         onConfirm={() =>
           replay && pending
             ? startReplay(replay, pending.prompt, pending.phases, ...(pending.attachments ? [pending.attachments] : []))

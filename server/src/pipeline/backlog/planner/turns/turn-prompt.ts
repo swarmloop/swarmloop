@@ -14,6 +14,7 @@ import {
   decisionText,
   eventText,
   messageText,
+  storedMessageText,
   milestoneText,
   oldDecisionsText,
   tasksText,
@@ -153,15 +154,7 @@ export class BacklogTurnPrompt {
     turnKey: string,
     added: { messages: BacklogMessageRecord[]; events: BacklogEventRecord[] },
   ): Promise<string> {
-    const messages = added.messages.map((message) =>
-      messageText({
-        id: message.id as number,
-        author: message.author,
-        at: message.createdAt,
-        text: message.text,
-        attachments: message.attachments,
-      }),
-    );
+    const messages = added.messages.map(storedMessageText);
     const events = await this.state.eventsOf(backlogName, turnKey, added.events);
     return [
       FOLLOW_UP_HEAD,
