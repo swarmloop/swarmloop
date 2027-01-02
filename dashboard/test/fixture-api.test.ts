@@ -194,16 +194,21 @@ describe('the fixture API', () => {
     expect((await answer('/backlogs/swarmloop/tasks/f95')).body).toMatchObject({ slug: 'f95' });
   });
 
-  it('answers the picture backlog with 4 running, 1 green, 9 up next and 10 merged tasks over four repositories', async () => {
+  it('answers the picture backlog with 4 running, 1 green, 40 up next and 10 merged tasks over four repositories', async () => {
     for (const name of ['swarmloop', 'inshop-crm-legacy-rewrite']) {
       const board = (await answer(`/backlogs/${name}?milestone=all`)).body as BacklogView;
       const first = board.tasks.filter((task) => task.milestone === 1);
       expect(first.filter((task) => task.status === 'running')).toHaveLength(4);
       expect(first.filter((task) => task.status === 'green')).toHaveLength(1);
-      expect(first.filter((task) => task.status === 'waiting')).toHaveLength(9);
+      expect(first.filter((task) => task.status === 'waiting')).toHaveLength(40);
       expect(first.filter((task) => task.status === 'merged')).toHaveLength(10);
       expect(board.repositories).toHaveLength(4);
-      expect(board.milestones.map((one) => one.title)).toEqual(['Record what the legacy system does', 'The rewrite']);
+      expect(board.milestones.map((one) => one.title).slice(0, 2)).toEqual([
+        'Record what the legacy system does',
+        'The rewrite',
+      ]);
+      expect(board.milestones).toHaveLength(20);
+      expect(board.milestones.at(-1)?.title).toHaveLength(80);
     }
     const picture = (await answer('/backlogs/inshop-crm-legacy-rewrite?milestone=all')).body as BacklogView;
     const exported = picture.tasks.find((task) => task.slug === 'settings-export');

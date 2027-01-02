@@ -42,7 +42,12 @@
           }
         },
         "backlog": null,
-        "items": null,
+        "items": {
+          "merged": 0,
+          "running": 0,
+          "total": 0,
+          "waiting": 0
+        },
         "lastMergeAt": null,
         "main": {
           "red": [],

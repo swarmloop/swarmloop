@@ -1,9 +1,12 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addBacklogTasks, changeBacklogTask, getBacklogTaskNames } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogView, itemsPart, task } from '../../../test/fixtures/backlog-fixtures';
+import { backlogFiguresView } from '../../../test/fixtures/backlog-figures-fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
+import { lastPlaceOf } from '../drag/milestone-groups';
+import { MilestoneRow } from '../milestones/milestone-row';
 import { TaskSections } from './task-sections';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
@@ -112,6 +115,101 @@ describe('TaskSections drag', () => {
     await userEvent.keyboard(' {ArrowDown} ');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('M4 needs M5, which is not queued before it.');
+  });
+});
+
+describe('TaskSections dropped on the list of milestones and on Backlog items', () => {
+  const picks = backlogFiguresView().backlogs[0]?.scope.milestones ?? [];
+  const open = picks.find((pick) => pick.status !== 'accepted');
+  const accepted = picks.find((pick) => pick.status === 'accepted');
+
+  /** Up next beside the milestone rows of the list on the left and a stand-in for the Backlog items pill. */
+  function board(tasks: Task[], milestone: number | 'items' = 3): void {
+    if (!open || !accepted) throw new Error('the fixture needs an open and an accepted milestone');
+    render(
+      <>
+        <ul>
+          <MilestoneRow pick={open} backlog="swarmloop" paused={false} selected={false} onPick={vi.fn()} />
+          <MilestoneRow pick={accepted} backlog="swarmloop" paused={false} selected={false} onPick={vi.fn()} />
+        </ul>
+        <button type="button" {...lastPlaceOf(null)}>
+          Backlog items
+        </button>
+        <p>outside</p>
+        <TaskSections view={backlogView({ tasks })} owner milestone={milestone} onItems={vi.fn()} />
+      </>,
+    );
+  }
+  const dragTo = (handle: string, at: HTMLElement): void => {
+    document.elementFromPoint = vi.fn(() => at);
+    const button = screen.getByRole('button', { name: `Move ${handle}` });
+    fireEvent.pointerDown(button, { pointerId: 1 });
+    fireEvent.pointerUp(button, { pointerId: 1 });
+  };
+  const rowOf = (pick: { number: number; title: string }): HTMLElement =>
+    screen.getByText(`M${pick.number} · ${pick.title}`).closest('li') as HTMLElement;
+
+  it('sends the task to the end of an open milestone of the list', async () => {
+    board(waiting(2));
+    dragTo('Waiting 0', rowOf(open as { number: number; title: string }));
+
+    await vi.waitFor(() => expect(changeBacklogTask).toHaveBeenCalledTimes(1));
+    expect(changeBacklogTask).toHaveBeenCalledExactlyOnceWith('swarmloop', 'wait-0', {
+      position: Number.MAX_SAFE_INTEGER,
+      milestone: open?.number,
+      expectedRevision: 0,
+    });
+  });
+
+  it('sends a task of a milestone to Backlog items as no milestone', async () => {
+    board(waiting(2));
+    dragTo('Waiting 1', screen.getByRole('button', { name: 'Backlog items' }));
+
+    await vi.waitFor(() => expect(changeBacklogTask).toHaveBeenCalledTimes(1));
+    expect(changeBacklogTask).toHaveBeenCalledExactlyOnceWith('swarmloop', 'wait-1', {
+      position: Number.MAX_SAFE_INTEGER,
+      milestone: null,
+      expectedRevision: 0,
+    });
+  });
+
+  it('sends a task from Backlog items to a milestone of the list', async () => {
+    board(
+      waiting(2).map((item) => ({ ...item, milestone: null })),
+      'items',
+    );
+    dragTo('Waiting 0', rowOf(open as { number: number; title: string }));
+
+    await vi.waitFor(() => expect(changeBacklogTask).toHaveBeenCalledTimes(1));
+    expect(changeBacklogTask).toHaveBeenCalledExactlyOnceWith('swarmloop', 'wait-0', {
+      position: Number.MAX_SAFE_INTEGER,
+      milestone: open?.number,
+      expectedRevision: 0,
+    });
+  });
+
+  it('changes nothing on an accepted milestone or outside any place', async () => {
+    board(waiting(2));
+    dragTo('Waiting 0', rowOf(accepted as { number: number; title: string }));
+    dragTo('Waiting 0', screen.getByText('outside'));
+    // A move is sent a moment after the drop: a valid drop after them shows that no earlier one was sent.
+    dragTo('Waiting 0', rowOf(open as { number: number; title: string }));
+
+    await vi.waitFor(() => expect(changeBacklogTask).toHaveBeenCalledTimes(1));
+    expect(changeBacklogTask).toHaveBeenCalledExactlyOnceWith('swarmloop', 'wait-0', {
+      position: Number.MAX_SAFE_INTEGER,
+      milestone: open?.number,
+      expectedRevision: 0,
+    });
+  });
+
+  it("shows the server's sentence and keeps the row when the drop is refused", async () => {
+    vi.mocked(changeBacklogTask).mockRejectedValue(new Error('M4 needs M5, which is not queued before it.'));
+    board(waiting(2));
+    dragTo('Waiting 0', rowOf(open as { number: number; title: string }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('M4 needs M5, which is not queued before it.');
+    expect(screen.getByText('Waiting 0')).toBeInTheDocument();
   });
 });
 

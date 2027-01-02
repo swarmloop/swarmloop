@@ -9,6 +9,8 @@ export interface ItemsPill {
   count: number;
   selected: boolean;
   onSelect: () => void;
+  /** The attributes that make the pill a place a dragged task drops on. */
+  drop?: Record<`data-${string}`, string | number>;
 }
 
 interface MilestoneSwitchProps {
@@ -32,11 +34,13 @@ function Pill({
   percent,
   pressed,
   onClick,
+  drop,
 }: {
   words: string;
   percent?: string;
   pressed: boolean;
   onClick: () => void;
+  drop?: Record<`data-${string}`, string | number>;
 }): ReactElement {
   return (
     <Button
@@ -45,6 +49,7 @@ function Pill({
       color="inherit"
       aria-pressed={pressed}
       onClick={onClick}
+      {...drop}
       sx={{
         borderRadius: 0.6,
         px: 1.5,
@@ -84,7 +89,12 @@ export function MilestoneSwitch({ scope, selected, onSelect, items }: MilestoneS
         />
       ))}
       {items === undefined ? null : (
-        <Pill words={`Backlog items ${items.count}`} pressed={items.selected} onClick={items.onSelect} />
+        <Pill
+          words={`Backlog items ${items.count}`}
+          pressed={items.selected}
+          onClick={items.onSelect}
+          drop={items.drop}
+        />
       )}
       <Box
         aria-hidden

@@ -1,5 +1,6 @@
 import { api } from '../api';
 import type {
+  AddMilestoneBody,
   AddRepositoryBody,
   AddTaskBody,
   ChangeTaskBody,
@@ -62,6 +63,8 @@ export const sendBacklogMessage = (
   );
 export const resumeBacklogTurn = (name: string): Promise<BacklogChatView> =>
   api<BacklogChatView>(`${backlog(name)}/turns/resume`, post());
+export const addBacklogMilestone = (name: string, body: AddMilestoneBody): Promise<BacklogItemsPart> =>
+  api<BacklogItemsPart>(`${backlog(name)}/milestones`, post(body));
 export const deleteBacklogMilestone = (name: string, number: number): Promise<BacklogItemsPart> =>
   api<BacklogItemsPart>(`${backlog(name)}/milestones/${number}`, { method: 'DELETE' });
 export const pauseBacklog = (name: string): Promise<BacklogItemsPart> =>

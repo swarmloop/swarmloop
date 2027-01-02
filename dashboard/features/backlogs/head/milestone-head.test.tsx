@@ -56,7 +56,7 @@ function head(over: { pick?: OverviewMilestonePick | null; owner?: boolean; item
       owner={owner}
       login="ada"
       onItems={vi.fn()}
-      items={null}
+      items={{ merged: 0, running: 0, waiting: 0, total: 0 }}
       itemsPicked={itemsPicked}
       onSelect={vi.fn()}
     />,
@@ -81,7 +81,7 @@ describe('MilestoneHead', () => {
           owner
           login="ada"
           onItems={vi.fn()}
-          items={null}
+          items={{ merged: 0, running: 0, waiting: 0, total: 0 }}
           itemsPicked={false}
           onSelect={vi.fn()}
         />,

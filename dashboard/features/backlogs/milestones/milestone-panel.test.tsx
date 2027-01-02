@@ -1,22 +1,30 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getBacklogFigures } from '../../../lib/endpoints/backlog-endpoints';
+import { getBacklog, getBacklogFigures } from '../../../lib/endpoints/backlog-endpoints';
+import { getSession } from '../../../lib/endpoints/endpoints';
+import { backlogView } from '../../../test/fixtures/backlog-fixtures';
 import { backlogFiguresView } from '../../../test/fixtures/backlog-figures-fixtures';
 import { receive } from '../../../test/environment/fake-socket';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { LiveBridgeProvider, SidePanelProvider } from '../../shell';
 import { MilestonePanel } from './milestone-panel';
 
-vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({ getBacklogFigures: vi.fn(), createBacklog: vi.fn() }));
+vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
+  getBacklogFigures: vi.fn(),
+  getBacklog: vi.fn(),
+  addBacklogMilestone: vi.fn(),
+  createBacklog: vi.fn(),
+}));
+vi.mock('../../../lib/endpoints/endpoints', () => ({ getSession: vi.fn() }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
-function renderPanel(onPick?: () => void) {
+function renderPanel(onPick?: () => void, onNew?: (backlog: string) => void) {
   render(
     <QueryWrapper>
       <LiveBridgeProvider>
         <SidePanelProvider>
-          <MilestonePanel onPick={onPick} />
+          <MilestonePanel onPick={onPick} onNew={onNew} />
         </SidePanelProvider>
       </LiveBridgeProvider>
     </QueryWrapper>,
@@ -26,6 +34,8 @@ function renderPanel(onPick?: () => void) {
 beforeEach(() => {
   window.history.pushState(null, '', '/backlogs/inshop-crm-legacy-rewrite');
   vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
+  vi.mocked(getBacklog).mockResolvedValue(backlogView({ name: 'inshop-crm-legacy-rewrite', owner: 'ada' }));
+  vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
 });
 
 describe('MilestonePanel', () => {
@@ -81,13 +91,40 @@ describe('MilestonePanel', () => {
     expect(rows.filter((row) => row.getAttribute('aria-current') === 'page')).toHaveLength(0);
   });
 
-  it('opens the Planner for the backlog from + New', async () => {
-    renderPanel();
+  it('gives the owner a + New that asks for the new milestone dialog of the backlog, not the Planner', async () => {
+    const onNew = vi.fn();
+    renderPanel(undefined, onNew);
     await screen.findAllByRole('link');
 
-    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: '+ New' }));
+    await userEvent.setup({ delay: null }).click(await screen.findByRole('button', { name: '+ New' }));
 
-    await waitFor(() => expect(new URLSearchParams(window.location.search).get('planner')).toBe(''));
+    expect(onNew).toHaveBeenCalledExactlyOnceWith('inshop-crm-legacy-rewrite');
+    expect(new URLSearchParams(window.location.search).has('planner')).toBe(false);
+  });
+
+  it('has no + New for another person', async () => {
+    vi.mocked(getSession).mockResolvedValue({ user: 'grace' });
+    renderPanel(undefined, vi.fn());
+    await screen.findAllByRole('link');
+    await waitFor(() => expect(getSession).toHaveBeenCalled());
+    await waitFor(() => expect(getBacklog).toHaveBeenCalled());
+
+    expect(screen.queryByRole('button', { name: '+ New' })).not.toBeInTheDocument();
+  });
+
+  it('carries the drop place of the last place on an open milestone row only', async () => {
+    renderPanel();
+
+    const rows = (await screen.findAllByRole('link')).map((link) => link.closest('li'));
+    const groups = rows.map((row) => row?.getAttribute('data-drag-group') ?? null);
+    const statuses = backlogFiguresView().backlogs[0]?.scope.milestones.map(({ status }) => status) ?? [];
+    expect(groups.filter((group) => group !== null)).toHaveLength(
+      statuses.filter((status) => status !== 'accepted').length,
+    );
+    expect(rows.find((row) => row?.hasAttribute('data-drag-group'))).toHaveAttribute(
+      'data-drag-index',
+      String(Number.MAX_SAFE_INTEGER),
+    );
   });
 
   it('tells the page a row was picked', async () => {

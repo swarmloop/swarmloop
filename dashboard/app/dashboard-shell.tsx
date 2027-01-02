@@ -9,7 +9,7 @@ import Drawer from '@mui/material/Drawer';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import type { RunSummary } from '@contract/api';
-import { MilestonePanel } from '../features/backlogs';
+import { MilestonePanel, NewMilestoneDialog } from '../features/backlogs';
 import { TOP_STRIP_OFFSET } from '../lib/appearance/top-strip';
 import { usePhone } from '../lib/appearance/use-phone';
 import { ReadinessProvider, ReadinessStatus, useReadiness } from '../features/readiness';
@@ -94,6 +94,8 @@ function DashboardFrame({
   const onBacklogs = /^\/backlogs(\/|$)/.test(pathname);
   const phone = usePhone();
   const [listOpen, setListOpen] = useState(false);
+  // The new milestone dialog is drawn here, not in the drawer, which draws its contents again when the width crosses 900 px.
+  const [makingIn, setMakingIn] = useState<string | null>(null);
   // A link in the drawer (the main nav, the account menu) opens another page: the list must not cover it.
   useEffect(() => setListOpen(false), [pathname]);
   // A run's address names no backlog: an old `in` word on it is taken out, with no history entry.
@@ -175,6 +177,7 @@ function DashboardFrame({
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {onBacklogs ? (
             <MilestonePanel
+              onNew={setMakingIn}
               onPick={() => {
                 hold();
                 setListOpen(false);
@@ -217,6 +220,16 @@ function DashboardFrame({
       <SidePanelHost />
       <PlannerPanel />
       <RemoveRunDialog run={pendingRemove} onClose={() => setPendingRemove(null)} onConfirm={confirmRemove} />
+      {makingIn === null ? null : (
+        <NewMilestoneDialog
+          backlog={makingIn}
+          onClose={() => setMakingIn(null)}
+          onMade={() => {
+            hold();
+            setListOpen(false);
+          }}
+        />
+      )}
       <NewRunDialog
         open={open}
         onClose={() => setOpen(false)}

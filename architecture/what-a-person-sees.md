@@ -154,7 +154,7 @@ Its screens:
 - **Backlogs:** the page of one backlog shows its milestone at a glance:
   the backlog switch of the header names the backlog, and the page holds no pill row of backlogs;
   a milestone switch with the pills of the Overview;
-  when a task has no milestone, the switch holds a `Backlog items <n>` pill after the milestone pills and before `All milestones`, with n the running and waiting tasks of the scope's items block, which the server counts as a milestone's tasks are, and the URL word `milestone=items`;
+  the switch always holds a `Backlog items <n>` pill after the milestone pills and before `All milestones`, reading 0 when no task is without a milestone, with n the running and waiting tasks of the scope's items block, which the server always gives and counts as a milestone's tasks are, and the URL word `milestone=items`, which picks it also when it is empty;
   picking it shows the heading `Backlog items`, its count the total of that block with skipped tasks left out as a milestone's count leaves them, with the line `Tasks with no milestone. They start only when you start them or move them into a milestone.`, no progress card and no milestone actions, the same three sections for those tasks, and `+ Task` adds a task with no milestone;
   in All milestones every task row names its milestone (`M8`) or `Backlog items`;
   the milestone's title and goal with three chips (the state in words, the time since the last merge, main) and its repositories, above the same milestone progress card as the Overview's (which holds the running count), which stack on a narrow area;
@@ -163,9 +163,11 @@ Its screens:
   the task editor reads the task's files and the names of the other tasks when it opens, and a task outside the shown milestone is read through the task's own read;
   the Tasks tab holds the three sections Running, Up next (three shown, in order, put in order by dragging with mouse, touch or keyboard, with Run now or `waits for <slug>`) and Merged (five shown, latest first), every task, epic and subtask row opening its run;
   a dragged task the server refuses, for a break of the queue's order as for any other reason, shows the server's sentence under Up next;
+  a dragged task can be dropped at the end of a milestone of the list on the left that is not accepted, also an empty one, and on `Backlog items` in the switch, which takes it back out of its milestone, and the drop is the one move of a task that `Move to` makes too;
+  a drag by mouse or touch shows the task's title following the pointer, above the place it would land on, and outlines that place in the primary colour;
   the card carries one `newest report` link at the right of its merge mode line, to the newest report of the task merged last among the tasks the page shows, and none while none has merged; and the Overview's card has none;
   the owner's `Delete backlog` icon ends the card's buttons, the Overview's card has none, and the Repositories row has no delete;
-  the list on the left holds the backlog's milestones newest first, by number whatever their status, each with its status icon, and its `+ New` opens the Planner;
+  the list on the left holds the backlog's milestones newest first, by number whatever their status, each with its status icon, and its `+ New`, shown to the backlog's owner only, opens a dialog for a title and a goal, which may be empty, and the page then shows the new milestone, also on another open page;
   picking a milestone in the list opens it without scrolling the list or the page, and the Planner chat's message box takes no focus on its own;
 - **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen as a drawer over the page, on one conversation.
   The panel is on the selected backlog, as the Backlog switch entry decides, and has no switch of its own.

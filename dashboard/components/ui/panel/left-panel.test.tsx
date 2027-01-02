@@ -32,6 +32,12 @@ describe('LeftPanel', () => {
     expect(screen.getByRole('heading', { name: 'Active runs' })).toBeInTheDocument();
   });
 
+  it('draws no + New without onNew', () => {
+    panel({ onNew: undefined });
+
+    expect(screen.queryByRole('button', { name: '+ New' })).not.toBeInTheDocument();
+  });
+
   it('calls onNew from + New', async () => {
     const onNew = panel();
 

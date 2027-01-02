@@ -82,16 +82,14 @@ function scopeOf(parts: ScopeParts, input: ScopeInput, active: OverviewMilestone
   };
 }
 
-/** The counts of the tasks with no milestone, as a milestone's tasks are counted; null with none. */
-function itemsOf(rows: StatsTaskRow[], settled: readonly SettledTasks[]): StatusCounts | null {
+/** The counts of the tasks with no milestone, as a milestone's tasks are counted; zero counts with none. */
+function itemsOf(rows: StatsTaskRow[], settled: readonly SettledTasks[]): StatusCounts {
   const loose = rows.filter((row) => !inMilestone(row));
   const looseSettled = settled.filter(({ milestoneId }) => milestoneId === null);
-  return loose.length + looseSettled.length === 0
-    ? null
-    : countsWithSettled(
-        loose.map(({ taskState }) => statusOf(taskState)),
-        looseSettled,
-      );
+  return countsWithSettled(
+    loose.map(({ taskState }) => statusOf(taskState)),
+    looseSettled,
+  );
 }
 
 /** The picks of every backlog: each milestone with its block. */
@@ -134,7 +132,6 @@ export function allBacklogsOf(scopes: OverviewScope[], input: AllBacklogsInput):
   const lastMergeAt = merges.length === 0 ? null : merges.reduce((last, at) => (at > last ? at : last));
   const repositories = scopes.reduce((sum, { main }) => sum + main.repositories, 0);
   const working = [...scopes.flatMap((scope) => scope.working.runs), ...workingNowOf(input.runs, sentBackOf).runs];
-  const items = scopes.flatMap((scope) => (scope.items === null ? [] : [scope.items]));
   return {
     backlog: null,
     paused: false,
@@ -151,15 +148,12 @@ export function allBacklogsOf(scopes: OverviewScope[], input: AllBacklogsInput):
       repositories,
       now,
     ),
-    items:
-      items.length === 0
-        ? null
-        : {
-            merged: items.reduce((sum, one) => sum + one.merged, 0),
-            running: items.reduce((sum, one) => sum + one.running, 0),
-            waiting: items.reduce((sum, one) => sum + one.waiting, 0),
-            total: items.reduce((sum, one) => sum + one.total, 0),
-          },
+    items: {
+      merged: scopes.reduce((sum, { items }) => sum + items.merged, 0),
+      running: scopes.reduce((sum, { items }) => sum + items.running, 0),
+      waiting: scopes.reduce((sum, { items }) => sum + items.waiting, 0),
+      total: scopes.reduce((sum, { items }) => sum + items.total, 0),
+    },
   };
 }
 

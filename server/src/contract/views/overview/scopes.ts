@@ -127,7 +127,7 @@ export interface OverviewScope {
   all: OverviewBlock;
   /**
    * The tasks of the scope's backlogs with no milestone, counted as a milestone's tasks are: skipped left out of the
-   * total. Null when there is none.
+   * total. Zero counts when there is none.
    */
-  items: StatusCounts | null;
+  items: StatusCounts;
 }

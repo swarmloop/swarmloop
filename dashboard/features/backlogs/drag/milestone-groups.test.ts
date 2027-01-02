@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { backlogView, task } from '../../../test/fixtures/backlog-fixtures';
-import { groupMilestone, groupTasks, taskGroupKey } from './milestone-groups';
+import { groupMilestone, groupTasks, lastPlaceOf, taskGroupKey } from './milestone-groups';
 
 describe('groupTasks', () => {
   it('sorts the tasks of a milestone by position and lists the tasks with no milestone apart', () => {
@@ -23,5 +23,12 @@ describe('task group keys', () => {
     expect(taskGroupKey(null)).toBe('tasks:items');
     expect(groupMilestone('tasks:M4')).toBe(4);
     expect(groupMilestone('tasks:items')).toBeNull();
+  });
+});
+
+describe('lastPlaceOf', () => {
+  it('names the group of a milestone or of the backlog items and an index past any end', () => {
+    expect(lastPlaceOf(2)).toEqual({ 'data-drag-group': 'tasks:M2', 'data-drag-index': Number.MAX_SAFE_INTEGER });
+    expect(lastPlaceOf(null)['data-drag-group']).toBe('tasks:items');
   });
 });

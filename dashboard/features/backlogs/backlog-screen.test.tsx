@@ -352,13 +352,36 @@ describe('BacklogScreen with Backlog items', () => {
     expect(screen.queryByText('Milestone one task')).not.toBeInTheDocument();
   });
 
-  it('has no Backlog items pill for a backlog with no task without a milestone, and the word items falls back', async () => {
+  it('stays on Backlog items when a live figures change takes its count to 0', async () => {
+    vi.mocked(getBacklog).mockResolvedValue(itemsView());
+    const figures = figuresWithItems();
+    vi.mocked(getBacklogFigures).mockResolvedValue(figures);
+    renderBacklog(CRM);
+    await userEvent.setup({ delay: null }).click(await screen.findByRole('button', { name: 'Backlog items 3' }));
+    expect(screen.getByRole('button', { name: 'Backlog items 3' })).toHaveAttribute('aria-pressed', 'true');
+
+    const crm = figures.backlogs.find((entry) => entry.backlog === CRM);
+    if (!crm) throw new Error('the fixture has no CRM backlog');
+    const emptied = { ...crm, scope: { ...crm.scope, items: { merged: 0, running: 0, waiting: 0, total: 0 } } };
+    act(() =>
+      receive('figures', {
+        tz: new Date().getTimezoneOffset(),
+        part: { changed: { backlogs: [emptied] }, removed: [] },
+      }),
+    );
+
+    expect(await screen.findByRole('button', { name: 'Backlog items 0' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: 'Backlog items' })).toBeInTheDocument();
+  });
+
+  it('always has the Backlog items pill, reading 0 with no loose task, and the word items picks it', async () => {
     window.history.pushState(null, '', `/backlogs/${CRM}?milestone=items`);
     vi.mocked(getBacklog).mockResolvedValue(crmView());
     render(<BacklogScreen />, { wrapper: Wrapper });
 
-    expect(await screen.findByRole('heading', { name: 'Sales pipeline' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Backlog items/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Backlog items' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Backlog items 0' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Milestone one task')).not.toBeInTheDocument();
   });
 });
 

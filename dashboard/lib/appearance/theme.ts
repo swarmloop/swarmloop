@@ -84,6 +84,12 @@ export const theme = createTheme({
           from: { opacity: 0 },
           to: { opacity: 1 },
         },
+        // The place a held task would land on, drawn over its own button and selection too. Both attributes are needed:
+        // MUI's button sets `outline: 0` with one class, which a one-attribute rule would not beat.
+        '[data-drag-group][data-drag-over]': {
+          outline: '2px solid var(--mui-palette-primary-main)',
+          outlineOffset: -2,
+        },
         // The one link style. :where() has zero specificity, so a component that styles its own anchor keeps its look.
         ':where(a)': {
           color: 'var(--mui-palette-primary-main)',

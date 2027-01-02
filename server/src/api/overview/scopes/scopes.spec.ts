@@ -159,6 +159,7 @@ describe('scopesOf', () => {
   });
 
   describe('the items: the tasks of a backlog with no milestone', () => {
+    const none = { merged: 0, running: 0, waiting: 0, total: 0 };
     const noMilestone = {
       backlogId: 1,
       milestoneId: null,
@@ -191,12 +192,12 @@ describe('scopesOf', () => {
     it('counts them as a milestone is counted: skipped left out of the total, and blocked waiting', () => {
       const [shop, blog, all] = withItems();
       expect(shop.items).toEqual({ merged: 1, running: 1, waiting: 2, total: 4 });
-      expect(blog.items).toBeNull();
+      expect(blog.items).toEqual(none);
       expect(all.items).toEqual({ merged: 1, running: 1, waiting: 2, total: 4 });
     });
 
-    it('gives null for every scope when no task is without a milestone', () => {
-      expect(scopes().map(({ items }) => items)).toEqual([null, null, null]);
+    it('gives zero counts for every scope when no task is without a milestone', () => {
+      expect(scopes().map(({ items }) => items)).toEqual([none, none, none]);
     });
 
     it('leaves the milestones, their sums and the state chip as they were', () => {

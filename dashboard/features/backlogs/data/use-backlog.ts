@@ -16,6 +16,11 @@ interface BacklogState {
   onItems: (items: BacklogItemsPart) => void;
 }
 
+/** Whether the signed-in person owns the backlog the view shows: the one rule of who may change its milestones. */
+export function isOwner(login: string | null, view: BacklogView): boolean {
+  return login !== null && login === view.owner;
+}
+
 /**
  * One backlog with the signed-in login. The view holds the tasks of the milestone word it is read with, takes each
  * event of the backlog, and loads again after a reconnect; a null word reads no task rows.

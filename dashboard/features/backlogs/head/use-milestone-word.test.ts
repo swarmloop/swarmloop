@@ -13,15 +13,10 @@ vi.mock('next/navigation', () => ({
 const [crm] = overviewScopes();
 const milestones = crm.milestones;
 
-function select(
-  query: string,
-  list: OverviewMilestonePick[] = milestones,
-  active: number | null = 1,
-  hasItems = false,
-) {
+function select(query: string, list: OverviewMilestonePick[] = milestones, active: number | null = 1) {
   search = query;
   window.history.pushState(null, '', `/backlogs/x${query ? `?${query}` : ''}`);
-  return renderHook(() => useMilestoneWord(list, active, hasItems)).result.current;
+  return renderHook(() => useMilestoneWord(list, active)).result.current;
 }
 
 beforeEach(() => {
@@ -50,16 +45,10 @@ describe('useMilestoneWord', () => {
     expect(select('milestone=99').pick?.number).toBe(1);
   });
 
-  it('picks Backlog items for the word items when the backlog has one', () => {
-    const selected = select('milestone=items', milestones, 1, true);
+  it('picks Backlog items for the word items', () => {
+    const selected = select('milestone=items');
     expect(selected.items).toBe(true);
     expect(selected.pick).toBeNull();
-  });
-
-  it('falls back to the active milestone for the word items when the backlog has no item', () => {
-    const selected = select('milestone=items', milestones, 1, false);
-    expect(selected.items).toBe(false);
-    expect(selected.pick?.number).toBe(1);
   });
 
   it('writes the word as a new history entry', () => {
