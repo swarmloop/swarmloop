@@ -12,9 +12,9 @@ import { BacklogTabs } from './backlog-tabs';
 import { BoardPlaceholder } from './first-paint';
 import { BacklogHeading } from './head/backlog-heading';
 import { MilestoneHead } from './head/milestone-head';
-import { useMilestoneWord } from './head/use-milestone-word';
+import { shownWord, useMilestoneWord } from './head/use-milestone-word';
 import { milestonesByNumber, shownTaskCount } from './milestones/milestone-words';
-import { useBacklog } from './data/use-backlog';
+import { isOwner, useBacklog } from './data/use-backlog';
 import { useBacklogChat } from './data/use-backlog-chat';
 import type { TaskSelection } from './tasks/section-tasks';
 import { backlogInPath, useBacklogFigures, usePanelPage, useSelectedBacklog, useSidePanel } from '../shell';
@@ -37,15 +37,15 @@ interface BacklogBoardProps {
   name: string;
   scope: OverviewScope;
   pick: OverviewMilestonePick | null;
-  /** The tasks with no milestone, or null when there are none. */
-  items: StatusCounts | null;
+  /** The tasks with no milestone, counted. */
+  items: StatusCounts;
   selectedItems: boolean;
   onSelect: (selection: TaskSelection) => void;
 }
 
 /** The page of a backlog whose figures are known: it reads the tasks of the milestone the page shows, and the planner chat. */
 function BacklogBoard({ name, scope, pick, items, selectedItems, onSelect }: BacklogBoardProps): ReactElement {
-  const shown: TaskSelection = selectedItems ? 'items' : (pick?.number ?? 'all');
+  const shown: TaskSelection = shownWord(selectedItems, pick);
   const { view, login, error, onItems } = useBacklog(name, shown);
   const { chat, onChat } = useBacklogChat(name);
   const { openPlanner } = useSidePanel();
@@ -67,7 +67,7 @@ function BacklogBoard({ name, scope, pick, items, selectedItems, onSelect }: Bac
   if (!view || !chat) {
     return <BoardPlaceholder />;
   }
-  const owner = login !== null && login === view.owner;
+  const owner = isOwner(login, view);
   return (
     <Box sx={PAGE_SX}>
       <MilestoneHead
@@ -109,12 +109,11 @@ export function BacklogScreen(): ReactElement {
   usePanelPage({ backlog: name, task: null });
   const entry = figures?.backlogs.find((item) => item.backlog === name) ?? null;
   const milestones = milestonesByNumber(entry);
-  const items = entry?.scope.items ?? null;
   const {
     pick,
     items: selectedItems,
     setMilestone,
-  } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null, items !== null);
+  } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null);
   const missing = figures !== null && addressed !== null && addressed !== name;
   useEffect(() => {
     if (missing) {
@@ -133,7 +132,7 @@ export function BacklogScreen(): ReactElement {
       name={entry.backlog}
       scope={{ ...entry.scope, milestones }}
       pick={pick}
-      items={items}
+      items={entry.scope.items}
       selectedItems={selectedItems}
       onSelect={setMilestone}
     />

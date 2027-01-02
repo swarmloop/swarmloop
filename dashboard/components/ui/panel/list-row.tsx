@@ -43,7 +43,7 @@ interface ListRowProps {
   /** At the end of the title line: a row action. */
   action?: ReactNode;
   /** Handlers of the row's list item, for a reveal on hover. */
-  itemProps?: HTMLAttributes<HTMLLIElement>;
+  itemProps?: HTMLAttributes<HTMLLIElement> & Record<`data-${string}`, string | number>;
 }
 
 /** A click the browser handles itself: another button, or a modifier key (a new tab). Enter on the row arrives as a keyboard event with no `button`, and counts as plain. */
@@ -89,7 +89,7 @@ export function ListRow({
           },
         };
   return (
-    <ListItem disablePadding disableGutters sx={{ mb: 0.5 }} {...itemProps}>
+    <ListItem disablePadding disableGutters sx={{ mb: 0.5, borderRadius: 1 }} {...itemProps}>
       <ListItemButton
         component="div"
         data-nav

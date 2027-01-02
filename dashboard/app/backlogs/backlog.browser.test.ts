@@ -11,6 +11,10 @@ const SIZES = [
   { name: 'phone', width: 390, height: 844 },
 ] as const;
 const SCHEMES = ['light', 'dark'] as const;
+/** A title of 80 characters and a goal of some sentences, as a person can write them. */
+const LONG_MILESTONE_TITLE = 'Move every saved report and scheduled export to the new storage service, all at once';
+const LONG_MILESTONE_GOAL =
+  'Every saved report and every scheduled export is stored in the new service, with the same names and the same owners. The old storage is read only until the last export has run there.';
 
 test('the backlog page shows the fixture tasks of the active milestone in several states', async ({ page }) => {
   await page.goto('/backlogs/swarmloop');
@@ -146,7 +150,7 @@ test('picking another backlog in the header on a backlog page shows that backlog
 }) => {
   await gotoAtSize(page, '/backlogs/swarmloop?milestone=1', { width: 1440, height: 900 });
   await settledPage(page);
-  const pill = (on: Page) => on.getByRole('group', { name: 'Milestone' }).getByRole('button', { name: /^M1/ });
+  const pill = (on: Page) => on.getByRole('group', { name: 'Milestone' }).getByRole('button', { name: /^M1 ·/ });
   await expect(pill(page)).toBeVisible();
   await expect(page.getByText('Task f95').first()).toBeVisible();
   await expect(page.getByText('Task f130')).toHaveCount(0);
@@ -405,6 +409,54 @@ for (const size of SIZES) {
       await saveLook(page, testInfo, { page: 'backlogs', state: 'active-not-started', scheme, ...size });
     });
 
+    test(`the new milestone dialog, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await gotoAtSize(page, '/backlogs/swarmloop?milestone=1', { width: size.width, height: size.height });
+      await settledPage(page);
+      if (size.name === 'phone') await page.getByRole('button', { name: 'Open the list of milestones' }).click();
+      await page.getByRole('button', { name: '+ New', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'New milestone' });
+      await dialog.getByLabel('Title').fill(LONG_MILESTONE_TITLE);
+      await dialog.getByLabel('Goal').fill(LONG_MILESTONE_GOAL);
+      await settledPage(page);
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByLabel('Title')).toHaveValue(LONG_MILESTONE_TITLE);
+      await saveLook(page, testInfo, { page: 'backlogs', state: 'new-milestone', scheme, ...size });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByLabel('Goal')).toHaveValue(LONG_MILESTONE_GOAL);
+    });
+
+    test(`a task held in a drag, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await gotoAtSize(page, '/backlogs/swarmloop?milestone=1', { width: size.width, height: size.height });
+      await settledPage(page);
+      const handle = page.getByRole('button', { name: /^Move Task f150 waits/ });
+      await handle.scrollIntoViewIfNeeded();
+      const from = await handle.boundingBox();
+      if (from === null) throw new Error('the handle is not on the page');
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      // The look is taken at the top of the page, so the held task is carried there, then onto its place.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      // On a desktop the place is a milestone of the list; on a phone the list is in its drawer, so it is the Backlog items pill.
+      const place =
+        size.name === 'desktop'
+          ? page.getByRole('navigation', { name: 'Milestones' }).getByRole('listitem').filter({ hasText: 'M18 · ' })
+          : page.getByRole('group', { name: 'Milestone' }).getByRole('button', { name: /^Backlog items/ });
+      const to = await place.boundingBox();
+      if (to === null) throw new Error('the place is not on the page');
+      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+      await expect(place).toHaveAttribute('data-drag-over', '');
+      await expect(page.getByTestId('held-title')).toBeVisible();
+      await expectHeldClearOf(page, place);
+      await saveLook(page, testInfo, { page: 'backlogs', state: 'drag', scheme, ...size });
+      await expect(place).toHaveAttribute('data-drag-over', '');
+      await expectHeldClearOf(page, place);
+      // Released outside every place, so nothing moves.
+      await page.mouse.move(2, 2);
+      await page.mouse.up();
+    });
+
     test(`the hovered Delete backlog, saved as a look on a ${size.name} in ${scheme}`, async ({ page }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme });
       await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
@@ -526,7 +578,7 @@ test('deleting a queued milestone with two tasks drops it on a second open page 
   const second = await openInWindowOfItsOwn(page.context());
   await second.goto(url);
   await settledPage(second);
-  const pill = (on: Page) => on.getByRole('group', { name: 'Milestone' }).getByRole('button', { name: /^M2/ });
+  const pill = (on: Page) => on.getByRole('group', { name: 'Milestone' }).getByRole('button', { name: /^M2 ·/ });
   await expect(pill(second)).toBeVisible();
   await expect(second.getByText('Task drop-one')).toBeVisible();
   await expect(second.getByText('Task drop-two')).toBeVisible();
@@ -544,3 +596,65 @@ test('deleting a queued milestone with two tasks drops it on a second open page 
   await expect(second.getByText('Task drop-one')).toHaveCount(0);
   await expect(second.getByText('Task drop-two')).toHaveCount(0);
 });
+
+test('dragging an Up next row holds its title, outlines the place it would land on and drops nothing outside any place', async ({
+  page,
+}) => {
+  await gotoAtSize(page, '/backlogs/swarmloop?milestone=1', { width: 1440, height: 900 });
+  await settledPage(page);
+  const centre = async (target: ReturnType<Page['locator']>) => {
+    const box = await target.boundingBox();
+    if (box === null) throw new Error('the place is not on the page');
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
+  };
+  const row = page.getByRole('navigation', { name: 'Milestones' }).getByRole('listitem').filter({ hasText: 'M20 · ' });
+  const pill = page.getByRole('group', { name: 'Milestone' }).getByRole('button', { name: /^Backlog items/ });
+  const held = page.getByTestId('held-title');
+
+  const handle = page.getByRole('button', { name: /^Move Task f150 waits/ });
+  await handle.scrollIntoViewIfNeeded();
+  const from = await centre(handle);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  const to = await centre(row);
+  await page.mouse.move(to.x, to.y, { steps: 5 });
+
+  await expect(held).toContainText('Task f150 waits');
+  await expect(row).toHaveAttribute('data-drag-over', '');
+  const box = await held.boundingBox();
+  if (box === null) throw new Error('the held title is not on the page');
+  const apart =
+    box.y + box.height <= to.box.y ||
+    box.y >= to.box.y + to.box.height ||
+    box.x + box.width <= to.box.x ||
+    box.x >= to.box.x + to.box.width;
+  expect(apart).toBe(true);
+
+  // The pills are at the top of the page: the held task is carried there.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const onPill = await centre(pill);
+  await page.mouse.move(onPill.x, onPill.y, { steps: 5 });
+  await expect(pill).toHaveAttribute('data-drag-over', '');
+  await expect(pill).toHaveCSS('outline-width', '2px');
+  await expect(pill).toHaveCSS('outline-style', 'solid');
+  await expect(row).not.toHaveAttribute('data-drag-over', '');
+
+  await page.mouse.move(700, 20, { steps: 5 });
+  await page.mouse.up();
+  await expect(held).toHaveCount(0);
+  await expect(pill).not.toHaveAttribute('data-drag-over', '');
+  await expect(page.getByText('Task f121').first()).toBeVisible();
+});
+
+/** The held title's box and the marked place's box do not intersect. */
+async function expectHeldClearOf(page: Page, place: ReturnType<Page['locator']>): Promise<void> {
+  const held = await page.getByTestId('held-title').boundingBox();
+  const to = await place.boundingBox();
+  if (held === null || to === null) throw new Error('the held title or its place is not on the page');
+  const apart =
+    held.y + held.height <= to.y ||
+    held.y >= to.y + to.height ||
+    held.x + held.width <= to.x ||
+    held.x >= to.x + to.width;
+  expect(apart).toBe(true);
+}

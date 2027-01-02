@@ -79,7 +79,13 @@ export function dropFigures(name: string, gone: readonly number[] = []): Backlog
   return {
     ...working,
     backlog: name,
-    scope: { ...working.scope, backlog: name, milestones: picks, activeMilestone: 1, items: null },
+    scope: {
+      ...working.scope,
+      backlog: name,
+      milestones: picks,
+      activeMilestone: 1,
+      items: { merged: 0, running: 0, waiting: 0, total: 0 },
+    },
     shown: 1,
   };
 }

@@ -77,8 +77,8 @@ describe('Shell on the Backlogs tab at desktop width', () => {
     ).toEqual(['Overview', 'Runs', 'Backlogs', 'Statistics']);
     expect(within(nav).getByRole('link', { name: 'Backlogs' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Runs' })).not.toHaveAttribute('aria-current');
-    const heading = await screen.findByRole('heading', { name: /^Milestones/ });
     expect((await screen.findAllByRole('link', { name: /^.*M\d · / })).length).toBeGreaterThan(0);
+    const heading = await screen.findByRole('heading', { name: /^Milestones/ });
     expect(screen.queryByRole('link', { name: /^inshop-crm-legacy-rewrite/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open the list of milestones' })).not.toBeInTheDocument();
     const paper = heading.closest('.MuiDrawer-paper') as HTMLElement;

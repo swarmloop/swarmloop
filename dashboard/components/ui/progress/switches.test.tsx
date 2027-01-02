@@ -68,6 +68,18 @@ describe('MilestoneSwitch', () => {
     expect(pills()).toEqual(['M0 · done', 'M1 · 45%', 'M2 · not started', 'Backlog items 5', 'All milestones']);
   });
 
+  it('makes the Backlog items pill a drop place when it is given one', () => {
+    render(
+      <MilestoneSwitch
+        scope={scopes[0]}
+        selected={null}
+        onSelect={vi.fn()}
+        items={{ count: 0, selected: false, onSelect: vi.fn(), drop: { 'data-drag-group': 'tasks:items' } }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Backlog items 0' })).toHaveAttribute('data-drag-group', 'tasks:items');
+  });
+
   it('shows no Backlog items pill without items', () => {
     render(<MilestoneSwitch scope={scopes[0]} selected={null} onSelect={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /Backlog items/ })).not.toBeInTheDocument();

@@ -8,6 +8,7 @@ import type { BacklogChatView, BacklogItemsPart } from '@contract/backlog/chat';
 import type { StatusCounts } from '@contract/steps/status-counts';
 import { MilestoneHeading } from '../../../components/ui/milestone/heading';
 import { MilestoneProgress } from '../../../components/ui/milestone/progress';
+import { lastPlaceOf } from '../drag/milestone-groups';
 import { BacklogDelete } from './backlog-delete';
 import { MilestoneActions } from './milestone-actions';
 import { NewestReport } from './newest-report';
@@ -22,8 +23,8 @@ interface MilestoneHeadProps {
   owner: boolean;
   login: string | null;
   onItems: (items: BacklogItemsPart) => void;
-  /** The tasks with no milestone, or null when there are none; they get the Backlog items pill. */
-  items: StatusCounts | null;
+  /** The tasks with no milestone, counted; they get the Backlog items pill. */
+  items: StatusCounts;
   itemsPicked: boolean;
   onSelect: (selection: number | 'all' | 'items') => void;
 }
@@ -42,10 +43,12 @@ export function MilestoneHead({
   onSelect,
 }: MilestoneHeadProps): ReactElement {
   const block = pick?.block ?? scope.all;
-  const itemsPill =
-    items === null
-      ? undefined
-      : { count: items.running + items.waiting, selected: itemsPicked, onSelect: () => onSelect('items') };
+  const itemsPill = {
+    count: items.running + items.waiting,
+    selected: itemsPicked,
+    onSelect: () => onSelect('items'),
+    drop: lastPlaceOf(null),
+  };
   return (
     <Box className="backlog-heading">
       <MilestoneHeading scope={scope} pick={pick} onSelect={onSelect} items={itemsPill} />

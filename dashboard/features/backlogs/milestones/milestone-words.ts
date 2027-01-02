@@ -21,7 +21,7 @@ export function milestoneWord(milestone: number | null): string {
 
 /** The task count of what the page shows: the scope's items when they are picked, else the milestone picked or all of them. */
 export function shownTaskCount(scope: OverviewScope, pick: OverviewMilestonePick | null, itemsPicked: boolean): number {
-  if (itemsPicked && scope.items !== null) return scope.items.total;
+  if (itemsPicked) return scope.items.total;
   return (pick?.block ?? scope.all).tasks.total;
 }
 

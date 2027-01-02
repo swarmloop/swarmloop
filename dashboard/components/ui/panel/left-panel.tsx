@@ -3,7 +3,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { NewButton } from './new-button';
 
-/** The left panel: a title with its count and '+ New', the list, and an optional footer; one fill, surface.panel. */
+/** The left panel: a title with its count and '+ New' when given, the list, and an optional footer; one fill, surface.panel. */
 export function LeftPanel({
   title,
   count,
@@ -15,7 +15,7 @@ export function LeftPanel({
   title: string;
   /** The count after the title; null while it is not known. */
   count: number | null;
-  onNew: () => void;
+  onNew?: () => void;
   /** What a person must fix before '+ New' works; it is off with these words as its hover text. */
   newBlockedBy?: string;
   children: ReactNode;
@@ -36,7 +36,7 @@ export function LeftPanel({
               </>
             )}
           </Typography>
-          <NewButton onClick={onNew} blockedBy={newBlockedBy} />
+          {onNew ? <NewButton onClick={onNew} blockedBy={newBlockedBy} /> : null}
         </Box>
         {children}
       </Box>

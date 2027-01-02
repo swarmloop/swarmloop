@@ -8,6 +8,8 @@ import type { Segment } from '../../../components/ui/progress/segments';
 import { milestoneStatus } from '../../../components/ui/milestone/status';
 import { RunStateIcon } from '../../../components/ui/status/state-icon';
 import { useCountedTime } from '../../../lib/format/counted-time';
+import { lastPlaceOf } from '../drag/milestone-groups';
+import { openMilestones } from '../task-editing/task-editor-form';
 import { activeWords, hasStarted, mergedOfTotal, milestoneTitle } from './milestone-words';
 
 function activeBar(pick: OverviewMilestonePick): { segments: Segment[]; label: string } {
@@ -40,7 +42,7 @@ function Caption({ pick, paused }: { pick: OverviewMilestonePick; paused: boolea
   return <>{milestoneStatus(paused, pick.block, pick.status).word.toLowerCase()}</>;
 }
 
-/** One milestone of the panel: its status icon, `M<n> · <title>`, merged of total, and for the active one, once it has started, its money, time left and bar; any other shows its status word. */
+/** One milestone of the panel, which takes a dropped task at its end unless it is accepted: its status icon, `M<n> · <title>`, merged of total, and for the active one, once it has started, its money, time left and bar; any other shows its status word. */
 export function MilestoneRow({
   pick,
   backlog,
@@ -67,6 +69,7 @@ export function MilestoneRow({
       selected={selected}
       href={`${backlogPath(backlog)}?milestone=${pick.number}` as Route}
       onClick={onPick}
+      itemProps={openMilestones({ milestones: [pick] }).length > 0 ? lastPlaceOf(pick.number) : undefined}
     />
   );
 }

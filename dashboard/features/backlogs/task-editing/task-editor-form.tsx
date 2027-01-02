@@ -20,7 +20,7 @@ import { useAttachments } from '../../../components/composer/use-attachments';
 type Task = BacklogView['tasks'][number];
 
 /** The milestones a task may sit in: every one that is not accepted. */
-export function openMilestones(view: BacklogView): BacklogView['milestones'] {
+export function openMilestones<T extends { status: string }>(view: { milestones: T[] }): T[] {
   return view.milestones.filter((item) => item.status !== 'accepted');
 }
 
