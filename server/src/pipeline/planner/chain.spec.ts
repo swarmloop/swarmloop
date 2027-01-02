@@ -3,7 +3,7 @@ import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
-import { storedState } from '../../history/run-state';
+import { storedState, writeRunState } from '../../history/run-state';
 import { handoffText } from '../../steps/shared/visits/handoff';
 import { holdServices, seedBacklogTask } from '../../steps/shared/questions/question-holds.spec-helpers';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
@@ -654,6 +654,78 @@ describe('PlannerChain', () => {
       } finally {
         await h.db.close();
       }
+    });
+    describe('while the epic is in a pass', () => {
+      const running = async (h: Awaited<ReturnType<typeof setup>>) =>
+        h.runs.change('EPIC-1', (row) => {
+          Object.assign(row, { epicAt: AT, currentStep: 'implement' });
+          writeRunState(row, { status: 'running' });
+        });
+
+      it('hands a picture the person approves up once, with its images and approver', async () => {
+        const h = await setup();
+        try {
+          await running(h);
+          h.epicAnswers.push('Never asked.');
+          h.turns.push({ reply: 'Never asked.' });
+
+          await h.chain.askUp(h.task, { ...picture('person'), ask: 'visit-1' }, 0);
+          await h.chain.askUp(h.task, { ...picture('person'), ask: 'visit-1' }, 0);
+
+          expect(h.shown).toEqual([{ attachments: [image('a.png')], approval: 'person', ask: 'visit-1' }]);
+          expect(h.epicAnswers).toEqual(['Never asked.']);
+          expect(h.turns).toHaveLength(1);
+        } finally {
+          await h.db.close();
+        }
+      });
+
+      it("hands a picture the planner approves up to the backlog's planner once", async () => {
+        const h = await setup();
+        try {
+          await seedBacklogTask(h.db.app, 'EPIC-1');
+          await running(h);
+          h.epicAnswers.push('Never asked.');
+
+          await h.chain.askUp(h.task, picture('planner'), 0);
+          await h.chain.askUp(h.task, picture('planner'), 0);
+
+          expect(h.shown).toEqual([{ attachments: [image('a.png')], approval: 'planner' }]);
+          expect(h.sent).toEqual([{ part: 'EPIC-1-a', questions: [], holder: 'backlog' }]);
+          expect(h.epicAnswers).toEqual(['Never asked.']);
+        } finally {
+          await h.db.close();
+        }
+      });
+
+      it('hands a refused start up when no ask is pending in the part chat', async () => {
+        const h = await setup();
+        try {
+          await running(h);
+          h.turns.push({ reply: '', escalate: 'Which order?' });
+
+          await h.chain.askUp(h.task, { from: 'plan', text: 'Which order?' }, 0);
+
+          expect(h.sides).toHaveLength(1);
+        } finally {
+          await h.db.close();
+        }
+      });
+
+      it("leaves an implement escalation pending in the part's chat for the pass to read", async () => {
+        const h = await setup();
+        try {
+          await running(h);
+          h.turns.push({ reply: '', escalate: 'Which retry policy?' });
+
+          await h.chain.askUp(h.task, question, 0);
+
+          expect(h.sides).toEqual([]);
+          expect(await h.chat.pendingEscalations('EPIC-1-a')).toMatchObject([{ from: 'implement', state: 'pending' }]);
+        } finally {
+          await h.db.close();
+        }
+      });
     });
   });
 });
